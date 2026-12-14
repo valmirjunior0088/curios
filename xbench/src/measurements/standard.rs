@@ -190,7 +190,22 @@ pub fn std_image_division() {
                     .map(|blob| blob.bytes.as_slice().len())
                     .sum::<usize>()
         };
-        let [lowered, forms, _, _, _, _, _, _, _, _, _, _, _] = apart_parts(&apart)
+        let minted = {
+            let held = std
+                .text()
+                .expect("a program's unit holds its lowering")
+                .minted();
+            held.table()
+                .expect("what the lowering minted serializes")
+                .len()
+                + held
+                    .blobs(&|_| true)
+                    .expect("what the lowering minted serializes")
+                    .iter()
+                    .map(|blob| blob.bytes.as_slice().len())
+                    .sum::<usize>()
+        };
+        let [lowered, forms, ..] = apart_parts(&apart)
             .expect("what a unit stores apart")
             .map(|part| part.as_slice().len());
         // Each lowered item, then each erased form, is a blob stored alone, and the elaborated items are the members of one run.
@@ -280,9 +295,13 @@ pub fn std_image_division() {
         );
         sized(
             "what a recompile alone restores",
-            imports + records + asked + erasures + reads,
+            imports + minted + records + asked + erasures + reads,
         );
         sized("what a recompile alone restores/its import scopes", imports);
+        sized(
+            "what a recompile alone restores/what its lowering minted",
+            minted,
+        );
         sized(
             "what a recompile alone restores/what its verdicts stand on",
             reads,

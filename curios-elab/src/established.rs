@@ -18,7 +18,7 @@ use {
         ConceptDecl, Definitions, Global, InductDecl, Item, Made, Nominal, Place, Places, RecGroup,
         RecItem, Sharing, StructDecl, Term, Totality, WitnessKey,
     },
-    curios_surface::{Minted, island_as_named},
+    curios_surface::{Islands, island_as_named},
     std::{
         cell::RefCell,
         collections::{HashMap, HashSet},
@@ -32,7 +32,7 @@ pub struct Preceding<'a> {
     pub places: &'a Places,
     pub mounts: &'a [Mount],
     pub classifications: &'a Classifications,
-    pub minted: Option<&'a Minted>,
+    pub islands: Option<&'a Islands>,
 }
 
 /// The places of one unit's names: its unit's own, or made here for a module nothing keeps them with.
@@ -62,7 +62,7 @@ struct Standing<'a> {
     /// What its elaboration concluded of each of its definitions besides their terms ([`Classified`](crate::Classified)).
     classifications: &'a Classifications,
     /// What its lowering recorded of each of its declarations, where one wrote it: the module each is written in ([`Standing::island`]).
-    minted: Option<&'a Minted>,
+    islands: Option<&'a Islands>,
     /// Which of its items this unit answers for, where it is a baseline ([`Answering`]). `None` for a unit in scope, which answers for every name it holds.
     answering: Option<RefCell<Answering>>,
     /// Whether this unit is other than the one the baseline was compiled after ([`Established::after`]).
@@ -83,8 +83,8 @@ enum Answering {
 impl<'a> Standing<'a> {
     /// The module `name`, which this unit declares, is declared in: what its lowering recorded, or where the name itself stands for a unit no lowering wrote ([`island_as_named`]).
     fn island(&self, name: &Global) -> Qualifier {
-        self.minted
-            .map_or_else(|| island_as_named(name), |minted| minted.island(name))
+        self.islands
+            .map_or_else(|| island_as_named(name), |islands| islands.of(name))
     }
 
     fn places(&self) -> &Places {
@@ -326,7 +326,7 @@ impl<'a> Established<'a> {
                     consed: Consed::default(),
                     places: Placed::Made(Places::of(definitions)),
                     classifications,
-                    minted: None,
+                    islands: None,
                     answering: None,
                     moved: false,
                     fixed: false,
@@ -352,7 +352,7 @@ impl<'a> Established<'a> {
                     consed: Consed::default(),
                     places: Placed::Kept(unit.places),
                     classifications: unit.classifications,
-                    minted: unit.minted,
+                    islands: unit.islands,
                     answering: None,
                     moved: false,
                     fixed: false,
@@ -411,7 +411,7 @@ impl<'a> Established<'a> {
             places: Placed::Kept(places),
             classifications,
             // Never asked of a baseline: the unit being compiled answers for its own names by what its own lowering recorded.
-            minted: None,
+            islands: None,
             answering: Some(RefCell::new(Answering::Kept(HashSet::new()))),
             moved: false,
             fixed: false,

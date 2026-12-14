@@ -8,7 +8,7 @@ use {
     curios_erase::{AskedItems, AskedTable},
     curios_module::PreparedText,
     curios_unit::{Pack, Unit, packed},
-    std::{cell::RefCell, collections::BTreeMap},
+    std::{cell::RefCell, collections::BTreeMap, rc::Rc},
 };
 
 /// What a unit stores of the lowering's baseline half `text` holds: its own part, then each record and scan, each stored alone.
@@ -184,6 +184,13 @@ pub fn stored_apart(whole: &Unit, incremental: &Unit) -> Option<StoredApart> {
         .expect("the imports serialize")
         .to_vec()
     };
+    let minted = |unit: &Unit| {
+        Rc::clone(
+            unit.text()
+                .expect("a program's unit holds its lowering")
+                .minted(),
+        )
+    };
     let lints = |unit: &Unit| {
         unit.lints()
             .iter()
@@ -224,6 +231,10 @@ pub fn stored_apart(whole: &Unit, incremental: &Unit) -> Option<StoredApart> {
         ("its lowered items", items(whole) == items(incremental)),
         ("its anchors", anchors(whole) == anchors(incremental)),
         ("its imports", imports(whole) == imports(incremental)),
+        (
+            "what its lowering minted",
+            minted(whole) == minted(incremental),
+        ),
         ("its lints", lints(whole) == lints(incremental)),
     ];
     let named = |unit: &Unit| {

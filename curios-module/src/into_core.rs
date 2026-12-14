@@ -74,14 +74,14 @@ use {
     curios_abi::ForeignStore,
     curios_archive::Bytes,
     curios_common::{
-        Blob, Digest, Filed, Mount, Persistent, Qualifier, Recorded, Report, RootKind, Said,
-        Source, SourceName, Span, SyntaxRegistry, grown,
+        Blob, Digest, Filed, Mount, Persistent, Qualifier, Recorded, Records as _, Report,
+        RootKind, Said, Source, SourceName, Span, SyntaxRegistry, grown,
     },
     curios_document::Documentation,
     curios_surface::{
-        Anchors, Apply, Argument, Entrypoint, GroupItem, Import, Imports, KeyedAs, Keying, Label,
-        LineNamed, LineRole, Lint, LintKind, Lowered, Minted, Module, ModuleExport, Name, Paths,
-        Spellings, Subterm, Term, TopItem, UnitPaths, UseGroup, WritablePath, spell,
+        Anchors, Apply, Argument, Entrypoint, GroupItem, Import, Imports, Islands, KeyedAs, Keying,
+        Label, LineNamed, LineRole, Lint, LintKind, Lowered, Minted, Module, ModuleExport, Name,
+        Paths, Spellings, Subterm, Term, TopItem, UnitPaths, UseGroup, WritablePath, spell,
     },
     curios_tracing::profile,
     std::{
@@ -629,8 +629,12 @@ pub struct PreparedText {
     #[archived_skip]
     revision: Option<Revision>,
     /// What this unit's lowering minted, which its elaboration's counters start above, with the names of each declaration that resolved to nothing. A count within the unit: nothing here resumes above a predecessor. Shared with the elaboration that seeds from it.
-    #[archived_with(curios_archive::Shared)]
-    minted: Rc<Minted>,
+    ///
+    /// **Stored apart from the unit**, the declarations of each module a blob ([`PreparedText::minted_recorded`]): the unit's own elaboration, its reports and lints, a question about a place of its text and a lowering over it read them, and nothing compiled after it.
+    #[archived_skip]
+    minted: Recorded<Rc<Minted>>,
+    /// The module each declaration of the unit is written in, gathered from what its lowering minted: what a unit compiled after it asks of that.
+    islands: Islands,
     /// Every binding a `use` brought into scope, with the spelling a reader wrote it under and, per definition, the ones in scope where it was written — see `Context::imports`. What a goal report's candidate pool reaches beyond the names the program already mentions, and half of what a report spells a name by ([`PreparedText::spellings`]).
     ///
     /// **Stored apart from the unit**, each body's imports and each module's offer a blob ([`PreparedText::imports_recorded`]): they are read by the unit's own reports and its documentation, and by nothing compiled after it.
@@ -1061,7 +1065,21 @@ impl PreparedText {
 
     /// What this unit's lowering minted — see the field.
     pub fn minted(&self) -> &Rc<Minted> {
+        self.minted
+            .get_with(|table, entries| Minted::restored(table, entries).map(Rc::new))
+            .unwrap_or_else(|error| {
+                panic!("what a unit's lowering minted failed to restore: {error}")
+            })
+    }
+
+    /// What this unit's lowering minted as it holds it, stored apart from what the unit is for its successors.
+    pub fn minted_recorded(&self) -> &Recorded<Rc<Minted>> {
         &self.minted
+    }
+
+    /// The module each declaration of this unit is written in: see the field.
+    pub fn islands(&self) -> &Islands {
+        &self.islands
     }
 
     /// What each source declaration of this unit lowered to beside its items, by the place of its first item — see the field. Read out of the unit's baseline half now, where the unit was restored and no lowering has asked before.
@@ -1126,14 +1144,16 @@ impl PreparedText {
         &self.anchors
     }
 
-    /// This unit with `imports` as its import scopes and `anchors` as where its declarations lie, each its own part and the blobs of its entries ([`PreparedText::imports_recorded`], [`PreparedText::anchors_recorded`]), each read when something first asks: what a restored unit is given, since restoring it leaves it with neither.
+    /// This unit with `imports` as its import scopes, `anchors` as where its declarations lie and `minted` as what its lowering minted, each its own part and the blobs of its entries ([`PreparedText::imports_recorded`], [`PreparedText::anchors_recorded`], [`PreparedText::minted_recorded`]), each read when something first asks: what a restored unit is given, since restoring it leaves it with neither.
     pub fn with_reported(
         mut self,
         imports: (impl Into<Bytes>, Vec<Blob>),
         anchors: (impl Into<Bytes>, Vec<Blob>),
+        minted: (impl Into<Bytes>, Vec<Blob>),
     ) -> Self {
         self.imports = Recorded::stored(imports.0, imports.1);
         self.anchors = Recorded::stored(anchors.0, anchors.1);
+        self.minted = Recorded::stored(minted.0, minted.1);
         self
     }
 
@@ -3044,6 +3064,8 @@ fn into_core_unit_within(
         .flat_map(|(_, lints)| lints.iter().cloned())
         .chain(dead)
         .collect();
+    let mut minted = shared.minted.into_inner();
+    minted.entry = entry_mints;
     let unit = PreparedText {
         mounts: own.clone(),
         compiled: source.compiled(),
@@ -3060,11 +3082,8 @@ fn into_core_unit_within(
         by_text: texts,
         revision,
         core: curios_core::Definitions { items },
-        minted: Rc::new({
-            let mut minted = shared.minted.into_inner();
-            minted.entry = entry_mints;
-            minted
-        }),
+        islands: minted.islands(),
+        minted: Recorded::held(Rc::new(minted)),
         imports: Recorded::held(shared.imports.into_inner()),
         visible: visible_mounts,
         broken,
@@ -3329,7 +3348,10 @@ pub fn into_core_with_prelude(
             definitions: unit.core,
             entrypoint: entry.expect("an entry source's parse holds its final term"),
         },
-        minted: unit.minted,
+        minted: unit
+            .minted
+            .into_held()
+            .expect("a unit lowered here holds what its lowering minted"),
         foreigns: unit.foreigns,
         names: EntryNames {
             imports: unit

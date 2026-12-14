@@ -3,7 +3,7 @@
 use {
     crate::{
         Indexed, Kind, anchors_indexed, apart_parts, asked_indexed, digests, found, halved, halves,
-        imports_indexed, listed, lowering_indexed, reads_indexed, traces_indexed,
+        imports_indexed, listed, lowering_indexed, minted_indexed, reads_indexed, traces_indexed,
     },
     curios_abi::ForeignStore,
     curios_archive::{Bytes, joined, parted},
@@ -224,19 +224,21 @@ impl Produced {
         };
         let (traces_table, traces) = traces_indexed(&self.traces)?;
         let (asked_table, asked) = asked_indexed(self.erased.recorded())?;
-        let ((text, lowering), (imports, scopes), (anchors, places)) = match &self.written {
-            Written::Program { text, .. } => (
-                lowering_indexed(text)?,
-                imports_indexed(text)?,
-                anchors_indexed(text)?,
-            ),
-            // The parts a lowering stores, each empty: the parts a unit stores apart from itself are the same whatever it was written in.
-            Written::CoreText { .. } => {
-                let empty = || (Cow::Borrowed(&[][..]), Kind::Stored(Vec::new()));
-                (empty(), empty(), empty())
-            }
-        };
-        let mut kinds = vec![elaborated, traces, asked, lowering, scopes, places];
+        let ((text, lowering), (imports, scopes), (anchors, places), (minted, mints)) =
+            match &self.written {
+                Written::Program { text, .. } => (
+                    lowering_indexed(text)?,
+                    imports_indexed(text)?,
+                    anchors_indexed(text)?,
+                    minted_indexed(text)?,
+                ),
+                // The parts a lowering stores, each empty: the parts a unit stores apart from itself are the same whatever it was written in.
+                Written::CoreText { .. } => {
+                    let empty = || (Cow::Borrowed(&[][..]), Kind::Stored(Vec::new()));
+                    (empty(), empty(), empty(), empty())
+                }
+            };
+        let mut kinds = vec![elaborated, traces, asked, lowering, scopes, places, mints];
 
         let mut parts = vec![
             digests(items.iter().map(|blob| &blob.digest)),
@@ -250,6 +252,7 @@ impl Produced {
                 .chain([
                     &anchors[..],
                     &imports[..],
+                    &minted[..],
                     &text[..],
                     &traces_table[..],
                     &asked_table[..],
@@ -327,8 +330,10 @@ impl Produced {
             lowering,
             scopes,
             places,
+            mints,
             anchors,
             imports,
+            minted,
             text,
             traces_table,
             asked_table,
@@ -347,6 +352,7 @@ impl Produced {
                             .with_reported(
                                 (imports, found(&scopes, find)?),
                                 (anchors, found(&places, find)?),
+                                (minted, found(&mints, find)?),
                             )
                             .with_items(found(&items, find)?)?,
                     ),
@@ -527,7 +533,7 @@ impl Unit {
             places: self.places(),
             mounts: self.mounts(),
             classifications: self.classifications(),
-            minted: self.text().map(|text| &**text.minted()),
+            islands: self.text().map(PreparedText::islands),
         }
     }
 
@@ -591,12 +597,19 @@ impl Unit {
             lowering,
             scopes,
             places,
-            ..,
+            mints,
+            // The rest are the parts' own tables, which name no blob.
+            _anchors,
+            _imports,
+            _minted,
+            _text,
+            _traces_table,
+            _asked_table,
         ] = apart_parts(&own).ok_or("not what a unit stores apart from itself")?;
 
         let mut named = BTreeSet::new();
         for list in [
-            items, forms, elaborated, traces, asked, lowering, scopes, places, reads,
+            items, forms, elaborated, traces, asked, lowering, scopes, places, mints, reads,
         ] {
             named.extend(listed(&list)?);
         }

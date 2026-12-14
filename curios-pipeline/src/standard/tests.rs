@@ -8,7 +8,7 @@ use {
     curios_common::{Qualifier, RootKind, test_support::*},
     curios_core::{Definition, Global, Item, Places, Term},
     curios_elab::{Error, Established, Reading, test_support::*},
-    curios_module::{Overlay, RootSource, SYNTAX, UnitSource, into_core_unit},
+    curios_module::{Overlay, PreparedText, RootSource, SYNTAX, UnitSource, into_core_unit},
     curios_prelude::{root_prefixes, with_prelude},
     curios_prelude_build::{std_directory, std_source},
     curios_surface::{
@@ -436,7 +436,8 @@ fn every_let_of_the_library_reads_back_as_a_report_prints_it(part: usize) {
             scope: &lexicons,
             syntax: &SYNTAX,
             spellings: Some(&spellings),
-            minted: std.text().map(|text| &**text.minted()),
+            islands: std.text().map(PreparedText::islands),
+            minted: None,
             anchors: &[],
         };
         // Made once: the library's own lexicon is what every reader of it is spelled by.

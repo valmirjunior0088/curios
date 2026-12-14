@@ -100,7 +100,7 @@ pub fn segments(bytes: &[u8]) -> Option<(&[u8], &[u8])> {
 ///
 /// **Two halves by reader, in the one segment a record vouches for.** A file's record digests its artifact, so both halves are believed together, and a unit stays one file replaced by one rename. What differs is who decodes which: opening a unit decodes the first and keeps the second as bytes.
 ///
-/// What a unit stores apart is a part for each reader, every one behind its length ([`Unit::stored`](crate::Unit::stored), [`apart_parts`]): the digests of its lowered items, its erased forms and its elaborated items, each a blob of the cabinet, found where the unit is restored and read by whoever names its declaration or links it; where its declarations lie, read by a report placed in one of them; then what only a later compile of the same unit or a command about it reads: its import scopes, and its baseline half, a part for each stage that keeps a record, the text's, the elaborator's and erasure's.
+/// What a unit stores apart is a part for each reader, every one behind its length ([`Unit::stored`](crate::Unit::stored), [`apart_parts`]): the digests of its lowered items, its erased forms and its elaborated items, each a blob of the cabinet, found where the unit is restored and read by whoever names its declaration or links it; where its declarations lie, read by a report placed in one of them; then what only a later compile of the same unit or a command about it reads: its import scopes, what its lowering minted, and its baseline half, a part for each stage that keeps a record, the text's, the elaborator's and erasure's.
 pub fn halved(unit: &[u8], baseline: &[u8]) -> Vec<u8> {
     let mut bytes = Vec::with_capacity(8 + unit.len() + baseline.len());
     bytes.extend_from_slice(&(unit.len() as u64).to_le_bytes());
@@ -118,8 +118,8 @@ pub fn halves(bytes: &[u8]) -> Option<(&[u8], &[u8])> {
     (length <= rest.len()).then(|| rest.split_at(length))
 }
 
-/// The thirteen parts of what a unit stores apart from itself ([`Unit::stored`](crate::Unit::stored)), each a run of the buffer `stored` is in: the digests of its lowered items, of its erased forms, of its elaborated items, of what each declaration asked as it elaborated, of what erasing each item read, of the lowering's records and scans, of its import scopes and of each source's texts (`digests`), where its declarations lie, which a report reads, then what only a compile of the same unit or a command about it reads: its import scopes, the text's part of its baseline half, and the rest of the elaborator's and erasure's. `None` for bytes that are no such layout, one cut short among them: every part states its length, and together they are the bytes.
-pub fn apart_parts(stored: &Bytes) -> Option<[Bytes; 13]> {
+/// The fifteen parts of what a unit stores apart from itself ([`Unit::stored`](crate::Unit::stored)), each a run of the buffer `stored` is in: the digests of its lowered items, of its erased forms, of its elaborated items, of what each declaration asked as it elaborated, of what erasing each item read, of the lowering's records and scans, of its import scopes, of each source's texts and of what the declarations of each module minted (`digests`), where its declarations lie, which a report reads, then what only a compile of the same unit or a command about it reads: its import scopes, what its entry minted, the text's part of its baseline half, and the rest of the elaborator's and erasure's. `None` for bytes that are no such layout, one cut short among them: every part states its length, and together they are the bytes.
+pub fn apart_parts(stored: &Bytes) -> Option<[Bytes; 15]> {
     parted(stored)?.try_into().ok()
 }
 

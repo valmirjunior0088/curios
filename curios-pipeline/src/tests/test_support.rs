@@ -552,6 +552,19 @@ pub fn restored_with_unreadable_anchors(unit: &Unit) -> Unit {
     })
 }
 
+/// `unit` stored and restored as [`restored`] restores one, with what the declarations of each of its modules minted unreadable: a compile that reads one of them dies of it.
+pub fn restored_with_unreadable_mints(unit: &Unit) -> Unit {
+    restored_unreadable(unit, || {
+        unit.text()
+            .expect("a program's unit holds its lowering")
+            .minted()
+            .digests()
+            .expect("what a module minted is named")
+            .into_iter()
+            .collect()
+    })
+}
+
 /// `unit` stored and restored as [`restored`] restores one, each blob `unreadable` names holding bytes that are no value of its kind. The names are asked for once the unit is stored, a record being named by what its filing completed it with.
 fn restored_unreadable(unit: &Unit, unreadable: impl FnOnce() -> BTreeSet<Digest>) -> Unit {
     let stored = unit.stored().expect("a unit serializes");

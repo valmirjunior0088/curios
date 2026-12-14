@@ -63,8 +63,7 @@ pub use lint::{ArchivedLint, ArchivedLintKind, Lint, LintKind};
 
 mod minted;
 pub use minted::{
-    ArchivedHiding, ArchivedMinted, ArchivedMints, ArchivedStoredMints, ByDeclarationProxy, Hiding,
-    Minted, Mints, StoredMints, island_as_named,
+    ArchivedHiding, ArchivedIslands, ArchivedMints, Hiding, Islands, Minted, Mints, island_as_named,
 };
 
 mod spell;
@@ -78,7 +77,7 @@ pub use from_core::{left_to_elaboration, written_operator, written_pattern};
 mod spelling;
 use spelling::*;
 pub use spelling::{
-    DisplayNames, Faithful, FaithfulUniverse, FormScope, IntrinsicForm, IntrinsicOperand, Islands,
+    DisplayNames, Faithful, FaithfulUniverse, FormScope, IntrinsicForm, IntrinsicOperand,
     LiteralEntry, ReaderNames, ReaderPosition, Rename, Shorten, Spellable, Spelled, Spelling,
     build_rename, carrier_former, display_names, intrinsic_call, intrinsic_form, intrinsic_former,
     intrinsic_global,

@@ -92,6 +92,11 @@ pub enum Kind {
         text: Rc<PreparedText>,
         digests: Vec<Digest>,
     },
+    /// What a lowering minted, the declarations of each module stored alone, by their digests.
+    Minted {
+        text: Rc<PreparedText>,
+        digests: Vec<Digest>,
+    },
 }
 
 impl Kind {
@@ -105,7 +110,8 @@ impl Kind {
             Kind::Reads(entries) => Box::new(entries.iter().map(|(digest, ..)| digest)),
             Kind::Lowering { digests, .. }
             | Kind::Imports { digests, .. }
-            | Kind::Anchors { digests, .. } => Box::new(digests.iter()),
+            | Kind::Anchors { digests, .. }
+            | Kind::Minted { digests, .. } => Box::new(digests.iter()),
         }
     }
 
@@ -200,6 +206,14 @@ impl Kind {
                     .collect::<BTreeSet<_>>();
 
                 anchors(text)?.blobs(&|digest| wanted.contains(digest))
+            }
+            Kind::Minted { text, digests } => {
+                let wanted = digests
+                    .iter()
+                    .filter(|digest| fresh(digest))
+                    .collect::<BTreeSet<_>>();
+
+                text.minted().blobs(&|digest| wanted.contains(digest))
             }
             Kind::Reads(entries) => {
                 let entries = entries
@@ -330,6 +344,25 @@ pub fn anchors_indexed(text: &Rc<PreparedText>) -> Result<(Cow<'_, [u8]>, Kind),
     Ok((
         Cow::Owned(curios_archive::to_bytes(held)?.to_vec()),
         Kind::Anchors {
+            text: Rc::clone(text),
+            digests: held.digests()?,
+        },
+    ))
+}
+
+/// What a unit stores of what `text`'s lowering minted: its own part and the kind of its entries, what it was restored from where it was and its own otherwise.
+pub fn minted_indexed(text: &Rc<PreparedText>) -> Result<(Cow<'_, [u8]>, Kind), String> {
+    if let Some((table, entries)) = text.minted_recorded().as_stored() {
+        return Ok((
+            Cow::Borrowed(table.as_slice()),
+            Kind::Stored(entries.to_vec()),
+        ));
+    }
+    let held = text.minted();
+
+    Ok((
+        Cow::Owned(held.table()?),
+        Kind::Minted {
             text: Rc::clone(text),
             digests: held.digests()?,
         },

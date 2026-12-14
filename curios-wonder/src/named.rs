@@ -748,7 +748,7 @@ impl<'s> Saying<'s> {
             (&lexicon, own.places()),
             &lexicons,
             &Rc::new(spellings),
-            own.minted(),
+            own.islands(),
             &SYNTAX,
         );
 

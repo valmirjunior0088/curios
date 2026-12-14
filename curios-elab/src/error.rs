@@ -19,7 +19,6 @@ use {
     curios_surface::{
         Anchors, DisplayNames, FaithfulUniverse, Hiding, Islands, Lowered, Minted, ReaderNames,
         ReaderPosition, Rename, Spellable, Spelled, Spelling, Spellings, build_rename, embed,
-        island_as_named,
     },
     std::{cell::OnceCell, fmt, rc::Rc},
 };
@@ -3300,6 +3299,8 @@ pub struct Reading<'a, T: Shaped = Term> {
     pub syntax: &'a SyntaxRegistry,
     /// How each of the unit's names can be written and where: the imports each definition's `use` lines brought into scope, and the absolute paths each global is reachable by with who may write them. With it a global displays as resolution would find it from where the report's reader stands, rather than as its shortest unambiguous suffix, which is not always a name in scope (`/sys/Nat/add` shortens to `add`, which nothing imported). By pointer, since every member of a batch is rendered against the one table. `None` where no lowering's tables stand behind the unit: a root of the prelude as its build refuses it, a module built by hand.
     pub spellings: Option<&'a Rc<Spellings>>,
+    /// The module each of the unit's definitions is declared in, where a lowering stands behind the unit: where each name itself stands otherwise.
+    pub islands: Option<&'a Islands>,
     /// What the unit's lowering minted, where a lowering stands behind the unit: each use of a written binder that hides a module's name, which a mismatch at one names beside its report (`Mints::hides`).
     pub minted: Option<&'a Minted>,
     /// Where the declarations an error's positions lie in were written, the unit's own first and then its scope's: an error holds extents of declarations ([`curios_core::Extent`]), and this is where one becomes a line of a file.
@@ -3320,12 +3321,8 @@ impl<T: Build + 'static> Reading<'_, T> {
             return spelling;
         };
 
-        // A report's reader stands in one of this unit's definitions, and resolution reads that definition's module: what the unit's lowering recorded of it, or where its name stands for a unit no lowering wrote.
-        let minted = self.minted.cloned();
-        let islands: Islands = Box::new(move |name| match &minted {
-            Some(minted) => minted.island(name),
-            None => island_as_named(name),
-        });
+        // A report's reader stands in one of this unit's definitions, and resolution reads that definition's module.
+        let islands = self.islands.cloned().unwrap_or_default();
 
         spelling.with_reader_names(Rc::new(ReaderNames::new(Rc::clone(spellings), islands)))
     }

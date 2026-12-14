@@ -412,6 +412,84 @@ fn a_program_that_checks_restores_no_anchors_of_the_units_before_it() {
     );
 }
 
+/// A unit two modules of which each declare a type, a concept and a function, so that names of one declaration share what it minted.
+const TWO_MODULES: &str = "use /std/{Nat}
+
+pub mod shapes {
+    use /std/{Nat}
+
+    pub induct Shape: pub Type
+    | dot()
+    | line(length: Nat)
+    end
+
+    pub let long(shape: Shape) -> Nat =>
+        match shape
+        | dot() => 0
+        | line(length) => length
+        end;
+}
+
+pub concept Sized(A: Type): Type {
+    size(a: A) -> Nat,
+}
+
+pub let twice(n: Nat) -> Nat => n + n;
+";
+
+/// A unit compiled after another restores nothing of what the other's lowering minted, where each binder and each name of its text is written: what it asks of that is the module each declaration is written in, which the unit stores with what it is for its successors ([`PreparedText::islands`]). So a unit whose every mint is unreadable stands before another that names its type, its constructors, its concept's method and its functions.
+#[test]
+fn a_unit_compiled_after_another_restores_nothing_its_lowering_minted() {
+    let unreadable = restored_with_unreadable_mints(&unit_of(TWO_MODULES));
+
+    unit_after(
+        "after",
+        "use /lib/shapes/{Shape, long}
+
+pub let size(n: /std/Nat) -> /std/Nat => /lib/twice(long(Shape/line(n)));
+
+pub let sized(@A: Type, a: A, use /lib/Sized(A)) -> /std/Nat => /lib/Sized/size(a);
+",
+        &[&unreadable],
+    );
+    assert!(
+        catch_unwind(AssertUnwindSafe(|| {
+            unreadable
+                .text()
+                .expect("a program's unit holds its lowering")
+                .minted();
+        }))
+        .is_err(),
+        "what the unit's lowering minted is read by nothing that asked for it"
+    );
+}
+
+/// What a lowering minted is restored as it was held, the names of one declaration sharing one entry, and the module each declaration is written in is what the entry says it is.
+#[test]
+fn what_a_lowering_minted_is_restored_as_it_was_held() {
+    let unit = unit_of(TWO_MODULES);
+    let back = restored(&unit);
+    let held = unit.text().expect("a program's unit holds its lowering");
+    let read = back.text().expect("a program's unit holds its lowering");
+
+    assert_eq!(held.minted(), read.minted());
+    assert_eq!(held.islands(), read.islands());
+    for (name, mints) in read.minted().from.iter() {
+        assert_eq!(read.islands().of(name), mints.island, "{name:?}");
+    }
+
+    let of = |constructor: &str| {
+        let name = Global::Authored(Qualifier::from(["lib", "shapes", "Shape", constructor]));
+        Rc::clone(
+            read.minted()
+                .from
+                .get(&name)
+                .expect("a declaration's mints"),
+        )
+    };
+    assert!(Rc::ptr_eq(&of("dot"), &of("line")));
+}
+
 /// Each lowered item a unit keeps as it was stored, restored or kept from its baseline over an edit, archives again to the bytes it was stored as, which a filing hands on as they are ([`PreparedText::items_blobs`]).
 #[test]
 fn an_item_kept_as_it_was_stored_archives_again_to_its_stored_bytes() {

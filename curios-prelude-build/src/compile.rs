@@ -140,6 +140,7 @@ fn reported<T: Build + 'static>(
         scope: &lexicons.iter().collect::<Vec<_>>(),
         syntax: &SYNTAX,
         spellings: None,
+        islands: None,
         minted: None,
         anchors: &[anchors],
     })

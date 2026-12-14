@@ -3,12 +3,12 @@
 use {
     crate::{
         CoreEntry, CoreFile, CoreHead, CoreItem, CoreNominals, CoreText, CoreValue, Decoration,
-        DecoratorField, FlatMatch, Frame, LetSignature, Lowered, Node, Printable, Rendered, Shown,
-        ShownOptions, Spellings, TopForeign, TopLet, TopTest, WordAt, bracketed, core_written,
-        decoration_fields, family_declared, from_core, level_spelled, nested, print_core_entry,
-        print_core_item, print_core_term, print_shown, print_shown_entry, print_shown_item,
-        print_term, reader_level, record_declared, spellings_reaching, text_value, tree,
-        truth_value, universe_context_written, value, word_value,
+        DecoratorField, FlatMatch, Frame, Islands, LetSignature, Lowered, Node, Printable,
+        Rendered, Shown, ShownOptions, Spellings, TopForeign, TopLet, TopTest, WordAt, bracketed,
+        core_written, decoration_fields, family_declared, from_core, level_spelled, nested,
+        print_core_entry, print_core_item, print_core_term, print_shown, print_shown_entry,
+        print_shown_item, print_term, reader_level, record_declared, spellings_reaching,
+        text_value, tree, truth_value, universe_context_written, value, word_value,
     },
     curios_abi::{ForeignFunction, StdioCodes},
     curios_common::{InfixOp, MAX_LINE_WIDTH, Plicity, Qualifier, Symbol, SyntaxRegistry},
@@ -158,9 +158,6 @@ pub struct ReaderNames {
     memo: RefCell<Asked>,
 }
 
-/// The module the definition a global names is declared in, asked for by the global ([`Minted::island`](crate::Minted::island)): what a reader standing in it reaches a name from.
-pub type Islands = Box<dyn Fn(&Global) -> Qualifier>;
-
 /// The spellings a render already asked for, keyed by the definition the reader stands in and the global spelled, shortest first — none where the reader can reach it by none.
 type Asked = HashMap<(Option<Global>, Global), Rc<[String]>>;
 
@@ -183,7 +180,7 @@ impl ReaderNames {
                 let island = reader
                     .owner
                     .as_ref()
-                    .map(|owner| (self.islands)(owner))
+                    .map(|owner| self.islands.of(owner))
                     .unwrap_or_else(Qualifier::empty);
                 let spellings: Rc<[String]> =
                     spellings_reaching(&self.spellings, &island, reader.owner.as_ref(), global)

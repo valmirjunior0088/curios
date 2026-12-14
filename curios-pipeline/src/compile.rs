@@ -25,7 +25,7 @@ use {
         into_core_unit, into_core_with_prelude,
     },
     curios_surface::{
-        Anchors, Arm, Entrypoint, Lint, Lowered, Matrix, Minted, Node, ReaderPosition, Spelling,
+        Anchors, Arm, Entrypoint, Islands, Lint, Lowered, Matrix, Node, ReaderPosition, Spelling,
         Spellings, Transient, spell,
     },
     curios_tracing::profile,
@@ -396,6 +396,7 @@ fn read_for_report<T: Build + 'static>(
         scope: lexicons,
         syntax,
         spellings: Some(&spellings),
+        islands: Some(text.islands()),
         minted: Some(text.minted()),
         anchors: &anchors_of(text, predecessors),
     };
@@ -417,6 +418,7 @@ pub fn spelling_at<T: Build + 'static>(
         scope,
         syntax,
         spellings: None,
+        islands: None,
         minted: None,
         anchors: &[],
     };
@@ -434,7 +436,7 @@ pub fn spelling_for<T: Build + 'static>(
     kept: (&curios_core::Lexicon, &curios_core::Places),
     scope: &[&curios_core::Lexicon],
     spellings: &Rc<Spellings>,
-    minted: &Minted,
+    islands: &Islands,
     syntax: &SyntaxRegistry,
 ) -> Spelling {
     Reading {
@@ -443,7 +445,8 @@ pub fn spelling_for<T: Build + 'static>(
         scope,
         syntax,
         spellings: Some(spellings),
-        minted: Some(minted),
+        islands: Some(islands),
+        minted: None,
         anchors: &[],
     }
     .spelling()
@@ -546,6 +549,7 @@ pub fn erasure_reported(
         scope: lexicons,
         syntax,
         spellings: None,
+        islands: None,
         minted: None,
         anchors,
     };
@@ -942,6 +946,8 @@ where
             .chain(scope.iter().map(|text| text.anchors()))
             .collect::<Vec<_>>()
     });
+    // Gathered by the first report that places its reader, as an accepted unit's are where it is made.
+    let islands = LazyCell::new(|| minted.islands());
     // Made by the first report that spells a name or asks what its reader writes, and by no elaboration that reports nothing. Shared with the context, which holds the question past this call.
     let names = Rc::new(names);
     let spellings = Rc::new(LazyCell::new({
@@ -991,6 +997,7 @@ where
         scope: &lexicons,
         syntax,
         spellings: Some(&**spellings),
+        islands: Some(&*islands),
         minted: Some(&minted),
         anchors: &anchors,
     };

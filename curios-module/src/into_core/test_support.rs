@@ -319,13 +319,14 @@ pub fn into_core(
     syntax: &SyntaxRegistry,
 ) -> Result<LoweredFixture, Error> {
     let (unit, entry) = lower_unit(&UnitSource::entry(entrypoint, loader), &[], syntax, None)?;
+    let minted = Rc::clone(unit.minted());
 
     Ok((
         curios_core::Program {
             definitions: unit.core,
             entrypoint: entry.expect("an entry source's parse holds its final term"),
         },
-        unit.minted,
+        minted,
         unit.foreigns,
         unit.mounts,
     ))

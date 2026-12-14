@@ -4,10 +4,9 @@
 
 use {
     crate::Lint,
-    curios_common::{Qualifier, Sorted},
+    curios_common::{Blob, Digest, InKeyOrder, Qualifier, Records, Sorted},
     curios_core::{Binds, Extent, Free, Global, Unread, Unresolved, WrittenBinder},
     std::{
-        borrow::Borrow,
         collections::{BTreeMap, HashMap},
         rc::Rc,
         sync::LazyLock,
@@ -85,11 +84,11 @@ pub struct Hiding {
 /// **Beside the module, never on it.** What it holds is read where elaboration begins a declaration's attempt and where it reports and lints the declaration, and means nothing to any stage after it; carried on the [`Definitions`](curios_core::Definitions) every stage shares, it would be a field each later one had to prove empty, and one the certifier could reach.
 ///
 /// **By name, persistent**, so what a unit lowered over a baseline minted is the baseline's with the names of what it lowered again placed again; the names of one declaration share its entry.
+///
+/// **The declarations of each module a blob of its own**, stored apart from the unit ([`Records`]): the unit's own report, its lints, a question about a place of its text and its own recompile read them, and a unit compiled after it reads where each declaration is written alone ([`Islands`]).
 #[derive(Debug, Clone, Default, PartialEq)]
-#[curios_archive::archived]
 pub struct Minted {
     /// What the declaration each top-level name was lowered from minted.
-    #[archived_with(ByDeclaration)]
     pub from: Sorted<Global, Rc<Mints>>,
     /// What the entry minted, the term a program closes with.
     pub entry: Mints,
@@ -175,54 +174,116 @@ pub fn island_as_named(name: &Global) -> Qualifier {
     }
 }
 
-/// [`Minted`]'s table as it is stored: each declaration's entry once, in the order its first name has among the names, and each name with the entry of its declaration by that order.
+/// What the declarations written in one module minted, as a cabinet keeps it, a blob of its own: each declaration's entry once, in the order its first name has among the names, and each name with the entry of its declaration by that order.
+#[derive(Default)]
 #[curios_archive::archived]
-pub struct StoredMints {
+struct ModuleMints {
     declarations: Vec<Mints>,
     from: Vec<(Global, u32)>,
 }
 
-/// How [`Minted`]'s table is archived: as a [`StoredMints`], one entry for each declaration however many names share it, restored shared again.
-pub struct ByDeclarationProxy;
+impl ModuleMints {
+    /// The blob these entries are stored as: their archive, and the digest of it.
+    fn blob(&self) -> Result<Blob, String> {
+        curios_archive::to_bytes(self).map(|bytes| Blob::of(bytes.to_vec()))
+    }
+}
 
-/// The field adapter: `#[archived_with(ByDeclaration)]`.
-pub type ByDeclaration = curios_archive::Via<ByDeclarationProxy>;
-
-impl curios_archive::Proxy<Sorted<Global, Rc<Mints>>> for ByDeclarationProxy {
-    type Archivable = StoredMints;
-
-    fn to_archivable(from: &Sorted<Global, Rc<Mints>>) -> impl Borrow<StoredMints> {
-        let mut stored = StoredMints {
-            declarations: Vec::new(),
-            from: Vec::with_capacity(from.len()),
+/// What a lowering minted, restored out of what a unit stores of it: what the entry minted, and the declarations of each module a blob of its own, the names of one declaration sharing its entry again.
+impl Records for Minted {
+    fn restored(table: &[u8], entries: &[Blob]) -> Result<Self, String> {
+        let mut minted = Self {
+            from: Sorted::new(),
+            entry: curios_archive::from_bytes::<Mints>(table)?,
         };
-        let mut ordinals = HashMap::new();
-        for (name, mints) in from.iter() {
-            let ordinal = *ordinals.entry(Rc::as_ptr(mints)).or_insert_with(|| {
-                stored.declarations.push((**mints).clone());
-                u32::try_from(stored.declarations.len() - 1)
-                    .expect("a unit's declarations are counted in a u32")
-            });
-            stored.from.push((*name, ordinal));
+        for blob in entries {
+            let ModuleMints { declarations, from } =
+                curios_archive::from_bytes::<ModuleMints>(blob.bytes.as_slice())?;
+            let declarations = declarations.into_iter().map(Rc::new).collect::<Vec<_>>();
+            for (name, ordinal) in from {
+                let mints = declarations
+                    .get(ordinal as usize)
+                    .ok_or("a name of a declaration no table holds")?;
+                minted.from.insert(name, Rc::clone(mints));
+            }
         }
 
-        stored
+        Ok(minted)
+    }
+}
+
+impl Minted {
+    /// What the declarations of each module minted, as a cabinet keeps it, by the modules.
+    fn modules(&self) -> impl Iterator<Item = ModuleMints> {
+        let mut modules = BTreeMap::<Qualifier, ModuleMints>::new();
+        let mut ordinals = HashMap::new();
+        for (name, mints) in self.from.iter() {
+            let module = modules.entry(mints.island).or_default();
+            let ordinal = *ordinals.entry(Rc::as_ptr(mints)).or_insert_with(|| {
+                module.declarations.push((**mints).clone());
+                u32::try_from(module.declarations.len() - 1)
+                    .expect("a module's declarations are counted in a u32")
+            });
+            module.from.push((*name, ordinal));
+        }
+
+        modules.into_values()
     }
 
-    fn from_archivable(stored: StoredMints) -> Result<Sorted<Global, Rc<Mints>>, String> {
-        let declarations = stored
-            .declarations
-            .into_iter()
-            .map(Rc::new)
-            .collect::<Vec<_>>();
-        let mut from = Sorted::new();
-        for (name, ordinal) in stored.from {
-            let mints = declarations
-                .get(ordinal as usize)
-                .ok_or("a name of a declaration no table holds")?;
-            from.insert(name, Rc::clone(mints));
+    /// The bytes of this table's own part, beside the blob of each module's declarations: what the entry minted.
+    pub fn table(&self) -> Result<Vec<u8>, String> {
+        curios_archive::to_bytes(&self.entry).map(|bytes| bytes.to_vec())
+    }
+
+    /// The digest of each module's declarations as a unit names them, in the order of the modules.
+    pub fn digests(&self) -> Result<Vec<Digest>, String> {
+        self.modules()
+            .map(|module| module.blob().map(|blob| blob.digest))
+            .collect()
+    }
+
+    /// The modules' declarations `wanted` asks for, as the blobs a cabinet keeps them as, made now.
+    pub fn blobs(&self, wanted: &dyn Fn(&Digest) -> bool) -> Result<Vec<Blob>, String> {
+        let mut blobs = Vec::new();
+        for module in self.modules() {
+            let blob = module.blob()?;
+            if wanted(&blob.digest) {
+                blobs.push(blob);
+            }
         }
 
-        Ok(from)
+        Ok(blobs)
+    }
+
+    /// The module each declaration is written in, gathered by name: what a later unit asks of it, with nothing else of it read.
+    pub fn islands(&self) -> Islands {
+        let mut elsewhere = Sorted::new();
+        for (name, mints) in self.from.iter() {
+            if mints.island != island_as_named(name) {
+                elsewhere.insert(*name, mints.island);
+            }
+        }
+
+        Islands { elsewhere }
+    }
+}
+
+/// The module each name a unit declares is declared in ([`Mints::island`]), gathered from what its lowering minted ([`Minted::islands`]) where the unit is made: what a unit compiled after it and a reader of one of its definitions ask, and the one part of what a lowering mints that is stored with the unit.
+///
+/// **A name is held where its declaration is written elsewhere than the name stands**: a constructor and a concept's method, whose names stand in their declaration's own namespace. Every other name is declared where it stands ([`island_as_named`]), as each name of a unit no lowering wrote is.
+#[derive(Debug, Clone, Default, PartialEq)]
+#[curios_archive::archived]
+pub struct Islands {
+    #[archived_with(InKeyOrder)]
+    elsewhere: Sorted<Global, Qualifier>,
+}
+
+impl Islands {
+    /// The module `name` is declared in.
+    pub fn of(&self, name: &Global) -> Qualifier {
+        self.elsewhere
+            .get(name)
+            .copied()
+            .unwrap_or_else(|| island_as_named(name))
     }
 }
