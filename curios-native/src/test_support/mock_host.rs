@@ -681,6 +681,8 @@ pub struct MockHost {
     minted: Arc<Mutex<Vec<Handle>>>,
     /// Scripted network endpoints: `host:port` → the peer a connection reads from. Read-only during the run; connecting elsewhere is refused.
     endpoints: HashMap<Vec<u8>, Script>,
+    /// The hosts a scripted name resolves to, in the order a lookup answers them: a name that is none of them resolves to itself.
+    resolving: HashMap<Vec<u8>, Vec<Vec<u8>>>,
     /// Scripted inbound peers, one served per `socket_accept` (FIFO).
     inbound: Mutex<VecDeque<Script>>,
     /// Whether `socket_connect` answers `WouldBlock` and settles through a watch and `socket_finish_connect`, as a connect to a remote peer does, rather than at once as loopback does.
@@ -1019,10 +1021,19 @@ impl HostOps for MockHost {
     }
 
     fn dns_lookup(&self, host: Box<[u8]>, port: u64) -> Later<Result<Vec<Box<[u8]>>, Failure>> {
-        // One synthetic address blob: the `host:port` key `net` uses, so `socket_connect` can recover the scripted endpoint from the blob.
+        // A synthetic address blob for each host the name resolves to, itself where it was scripted to no other: the `host:port` key `net` uses, so `socket_connect` can recover the scripted endpoint from the blob.
+        let hosts = match self.resolving.get(&host[..]) {
+            Some(hosts) => hosts.clone(),
+            None => vec![host.to_vec()],
+        };
         Looked::later(
-            lookup_address(&host, port)
-                .map(|endpoint| vec![endpoint.into_bytes().into_boxed_slice()]),
+            hosts
+                .iter()
+                .map(|host| {
+                    lookup_address(host, port)
+                        .map(|endpoint| endpoint.into_bytes().into_boxed_slice())
+                })
+                .collect(),
         )
     }
 
@@ -1859,6 +1870,7 @@ pub struct MockHostBuilder {
     input_pauses: Vec<usize>,
     files: HashMap<Vec<u8>, Vec<u8>>,
     endpoints: HashMap<Vec<u8>, Script>,
+    resolving: HashMap<Vec<u8>, Vec<Vec<u8>>>,
     inbound: VecDeque<Script>,
     connect_pending: bool,
     pending_flushes: u64,
@@ -2088,6 +2100,23 @@ impl MockHostBuilder {
         self
     }
 
+    /// Script `name` to resolve to `hosts`, in that order, each an endpoint `net` scripts or one nothing listens at.
+    pub fn resolving<H: AsRef<[u8]>>(
+        mut self,
+        name: &str,
+        hosts: impl IntoIterator<Item = H>,
+    ) -> Self {
+        self.resolving.insert(
+            name.as_bytes().to_vec(),
+            hosts
+                .into_iter()
+                .map(|host| host.as_ref().to_vec())
+                .collect(),
+        );
+
+        self
+    }
+
     /// Make every `socket_connect` pend: it answers `WouldBlock`, a watch marks the socket writable, and `socket_finish_connect` then answers what a synchronous connect would have — the way a connect to a remote peer settles.
     pub fn connect_pending(mut self) -> Self {
         self.connect_pending = true;
@@ -2237,6 +2266,7 @@ impl MockHostBuilder {
             files,
             minted,
             endpoints: self.endpoints,
+            resolving: self.resolving,
             inbound: Mutex::new(self.inbound),
             connect_pending: self.connect_pending,
             pending_flushes: Mutex::new(self.pending_flushes),

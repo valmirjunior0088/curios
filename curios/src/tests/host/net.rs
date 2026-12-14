@@ -37,6 +37,23 @@ fn an_exchange_round_trips_a_scripted_endpoint() {
     assert_eq!(io.output(), b"HTTP/1.0 200 OK\r\n\r\nhello");
 }
 
+// A name that resolves to two addresses is tried at each in turn: nothing listens at the first, and the exchange is with the second. Where nothing listens at either, the refusal of the last is the answer.
+#[test]
+fn a_name_of_two_addresses_connects_at_the_one_that_listens() {
+    let (system, io) = MockHost::builder()
+        .resolving("example.com", ["first.example", "second.example"])
+        .net([("second.example:80", "HTTP/1.0 200 OK\r\n\r\nhello")])
+        .build();
+    run_text(EXCHANGE, system).expect("expected result");
+    assert_eq!(io.output(), b"HTTP/1.0 200 OK\r\n\r\nhello");
+
+    let (system, io) = MockHost::builder()
+        .resolving("example.com", ["first.example", "second.example"])
+        .build();
+    run_text(EXCHANGE, system).expect("expected result");
+    assert_eq!(io.output(), b"connection_refused");
+}
+
 // Connecting to an endpoint that was never scripted is refused, and the status decodes to `connection_refused()`.
 #[test]
 fn an_exchange_with_an_unscripted_endpoint_is_refused() {

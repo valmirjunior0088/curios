@@ -1,6 +1,6 @@
-use /std/{Bytes, Str, Bool, Try, Io}
+use /std/{Bytes, Str, Bool, List, Try, Io}
 use /std/tcp/{Port, Socket, owned}
-use /std/tcp/resolve/{resolve}
+use /std/tcp/resolve/{resolve_each}
 use /std/internal/{Handle, Status}
 
 satisfy Io/Read(Socket) {
@@ -78,12 +78,30 @@ let connect_addr(s: Io/Scope, host: Str, addr: Bytes, tls: Bool) -> Try(Io, Io/E
     let () = Try/rescue(upgrade(h, host, tls), (e) => close_raising(h, e))!;
     Try/pure(Socket { h });
 
---- A connection to `host` at `port`, in the clear, opened into `s`. When `s` ends the connection is closed, and where `s` finished, what it holds of the writes it accepted is handed on and its sending half ended first, a courtesy whose failure is no one's: a body that must know its last writes left flushes them itself.
+-- A connection to the first of the addresses a name resolved to that takes one, each tried in its turn: `addr`, and then those of `rest`. Where none takes one, the failure of the last is the answer.
+let connect_each(
+    s: Io/Scope,
+    host: Str,
+    addr: Bytes,
+    rest: List(Bytes),
+    tls: Bool,
+) -> Try(Io, Io/Error, Socket) =>
+    match rest
+    | [] => connect_addr(s, host, addr, tls)
+    | [next, ..more] =>
+        let tried = Try/run(connect_addr(s, host, addr, tls))!;
+        match tried
+        | success(socket) => Try/pure(socket)
+        | failure(_) => connect_each(s, host, next, more, tls)
+        end
+    end;
+
+--- A connection to `host` at `port`, in the clear, opened into `s`. A name that resolves to several addresses is tried at each in the order the system answers them, and the failure of the last is the answer where none takes the connection. When `s` ends the connection is closed, and where `s` finished, what it holds of the writes it accepted is handed on and its sending half ended first, a courtesy whose failure is no one's: a body that must know its last writes left flushes them itself.
 pub let connect(s: Io/Scope, host: Str, port: Port) -> Try(Io, Io/Error, Socket) =>
-    let addr = resolve(host, port)!;
-    connect_addr(s, host, addr, false);
+    let found = resolve_each(host, port)!;
+    connect_each(s, host, found.first, found.rest, false);
 
 --- A connection to `host` at `port` under TLS, the certificate checked against `host`, opened into `s` as `connect` opens one.
 pub let connect_tls(s: Io/Scope, host: Str, port: Port) -> Try(Io, Io/Error, Socket) =>
-    let addr = resolve(host, port)!;
-    connect_addr(s, host, addr, true);
+    let found = resolve_each(host, port)!;
+    connect_each(s, host, found.first, found.rest, true);
