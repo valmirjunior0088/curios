@@ -8,7 +8,7 @@ use {
     std::sync::Arc,
 };
 
-/// A recursive group function called by the computed member's eager initializer — a supported program.
+/// A recursive group function called by the computed member's initializer — a supported program.
 #[test]
 fn a_join_all_shaped_knot_verifies() {
     let mut builder = Builder::new();
@@ -83,7 +83,7 @@ fn a_self_referential_lazy_value_verifies() {
         .expect("the self-referential lazy value is supported");
 }
 
-/// A later computed member may evaluate an earlier one; only forward and self evaluation are unsatisfiable.
+/// A later computed member may evaluate an earlier one, as an earlier may a later: only a cycle is unsatisfiable.
 #[test]
 fn a_backward_computed_reference_verifies() {
     let mut builder = Builder::new();

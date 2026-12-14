@@ -1,6 +1,6 @@
 //! The behavior half of the semantic oracle: one total function over the closed operation alphabet.
 //!
-//! Every query matches the closed alphabets without a fallback arm, so a newly added operation cannot be silently misclassified — the compiler rejects the unhandled variant. Behavior reported here is *node-local*: it excludes the bodies of functions an `Apply` invokes, the callback an intrinsic runs, and the sub-blocks a match, switch, or fold evaluates; composing those to a fixed point is the effect summary's job ([`super::Summary`]), and this module supplies the leaves it joins.
+//! Every query matches the closed alphabets without a fallback arm, so a newly added operation cannot be silently misclassified — the compiler rejects the unhandled variant. Behavior reported here is *node-local*: it excludes the bodies of functions an `Apply` invokes, the callback an intrinsic runs, and the sub-blocks a match, a switch or a sequence's peel evaluates; composing those to a fixed point is the effect summary's job ([`super::Summary`]), and this module supplies the leaves it joins.
 //!
 //! Arity is not restated here — it lives on the operation enums where the verifier already reads it. The fold half of the oracle — operation × constant operands → value, would-trap, or unknown — is [`Semantics::fold_operation`] and [`Semantics::fold_sequence`] below, and the algebra an operation's combinations obey — which scalar operation is a monoid, and its identity, and which sequence operation is its grain's free monoid's product — is [`Semantics::monoid_identity`] and [`Semantics::free_monoid_part`], what the rebase reassociates a recursion around.
 
@@ -15,14 +15,14 @@ use {
     curios_num::{Binary, Floating, Integer, Natural, ScalarTrap},
 };
 
-/// What allocating a value commits a pass to. Immutable allocation is not language-observable and may be discarded or duplicated; mutable allocation (a cell) may not. Ordered by severity so [`join`](Allocation::join) is `max`.
+/// What allocating a value commits a pass to. Immutable allocation is not language-observable and may be discarded or duplicated; mutable allocation (a cell, a box) may not. Ordered by severity so [`join`](Allocation::join) is `max`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default)]
 pub enum Allocation {
     #[default]
     None,
     /// A value whose identity is not observable (a tuple, a variant, a slice view, a list).
     Immutable,
-    /// A mutable allocation whose identity a program observes (a cell).
+    /// A mutable allocation whose identity a program observes (a cell, a box).
     Mutable,
 }
 
@@ -40,7 +40,7 @@ impl Allocation {
 /// The language-observable events a computation may cause. Every dimension is independent — a three-valued purity label would lose distinctions a sound pass needs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct ObservableBehavior {
-    /// May raise a runtime trap (out-of-bounds access, division by zero, an `Unreachable` terminator).
+    /// May raise a runtime trap (an access out of bounds, a float conversion out of range, a decode of the wrong length, an `Unreachable` terminator).
     pub may_trap: bool,
     /// May fail to terminate. No intrinsic diverges; this is acquired through the call graph (a recursive component) by the effect summary.
     pub may_diverge: bool,
@@ -48,9 +48,9 @@ pub struct ObservableBehavior {
     pub may_exit: bool,
     /// May interact with the host (a foreign call).
     pub host_effect: bool,
-    /// May read mutable state (a cell read).
+    /// May read mutable state (a cell polled, a box read).
     pub state_read: bool,
-    /// May write mutable state (a cell write).
+    /// May write mutable state (a cell filled, a box set).
     pub state_write: bool,
 }
 
@@ -66,7 +66,7 @@ impl ObservableBehavior {
         }
     }
 
-    /// Whether any observable event may occur — the signal that a computation run for effect must be preserved even when its result is unused.
+    /// Whether any observable event may occur — what the inversion asks of a statement before it runs it later than it is written, and, beside what the statement allocates, part of what makes one at the top level computed where the program first reads it ([`Rhs::computes`]).
     pub fn is_effectful(self) -> bool {
         self.may_trap
             || self.may_diverge
@@ -186,7 +186,7 @@ impl LocalBehavior {
         self
     }
 
-    /// Whether evaluating this computation for effect is observable — an unused binding is safe to delete only when this is false.
+    /// Whether evaluating this computation is observable, by an event it may cause or by the mutable allocation it makes: part of what decides whether a statement at the top level is computed where the program first reads it ([`Rhs::computes`]).
     pub fn is_observable(self) -> bool {
         self.observable.is_effectful() || self.operational.allocation.is_observable()
     }
@@ -242,7 +242,7 @@ impl Semantics {
 
     /// The behavior of a scalar operation. The float-to-integer conversions may trap on non-finite or out-of-range input, and `FltOfLeBytes` may trap on a binary that is not exactly eight bytes — the [`TrapKind::MalformedInput`] its own fold reports, and the reason this arm must cover every operation whose fold reports a *language-partial* trap. No size is refused among them: `Nat` and `Int` grow past the i31 fast path into a boxed magnitude, so add, multiply and left shift are total here, as `curios-cps`'s `Intrinsic::effect` states them from the other side. Every other scalar operation is total and allocation-free.
     ///
-    /// The divisions do not trap either: `/sys`'s division takes a proof that its divisor is nonzero, so a term reaching here has already been refused if it could not supply one, and `IntDiv`'s signed overflow — a *range* fact the precondition says nothing about — is a quotient past the i31, which grows into a boxed magnitude. What the classification decides is only whether an unused binding may be deleted, which is safe for a division whatever its divisor; a guard keeps its proof by position, and nothing here moves an operation above one.
+    /// The divisions do not trap either: `/sys`'s division takes a proof that its divisor is nonzero, so a term reaching here has already been refused if it could not supply one, and `IntDiv`'s signed overflow — a *range* fact the precondition says nothing about — is a quotient past the i31, which grows into a boxed magnitude. What the classification decides is whether a statement may run later than it is written and whether one at the top level is bound where it stands, each safe for a division whatever its divisor; a guard keeps its proof by position, and nothing here moves an operation above one.
     pub fn operation(operation: Operation) -> LocalBehavior {
         match operation {
             Operation::FltToNat
@@ -307,7 +307,7 @@ impl Semantics {
         }
     }
 
-    /// The behavior of a sequence operation. Indexing may trap out of bounds; slicing may trap and allocates a view; append, concat, build, fill, and the pointwise combinations allocate; length and equality are total.
+    /// The behavior of a sequence operation. Indexing may trap out of bounds; slicing may trap and allocates a view; append, concat, build, replicate, and the pointwise combinations allocate; length and equality are total.
     ///
     /// The pointwise rows do not trap. Their one bound is that the operands share a length, and that is stated in the type and discharged before erasure — nothing survives to this stage that could fail it, so treating them as fallible would keep a dead-result elimination from removing one whose result nothing reads.
     pub fn sequence(operation: SequenceOp) -> LocalBehavior {
@@ -390,7 +390,7 @@ pub enum FoldOutcome {
     Value(Constant),
     /// The operation is known to trap at runtime; the optimizer must keep it as an explicit residual computation.
     WouldTrap(TrapKind),
-    /// Nothing is known: an operand is not a constant, the operation has no constant carrier (a list operation), or the fold deliberately declines (an `Int` shift by a negative count, which `curios-core` also leaves unfolded).
+    /// Nothing is known: an operand is not a constant, the operation has no constant carrier (a list operation), or the fold deliberately declines (a numeral or a run past the allowance it is given).
     Unknown,
 }
 
@@ -410,7 +410,7 @@ pub enum TrapKind {
 }
 
 impl Semantics {
-    /// Constant-fold a scalar operation over its operands, under the numeric law: `Nat` and `Int` exact and unbounded — `Nat` subtraction is monus, and a product or left shift whose result would pass `allowance` bits is declined rather than built — and bit-preserving binary64. Comparisons yield a [`Constant::Bool`]; the `0`/`1` carrier is the lowering's decision. i31 appears nowhere here.
+    /// Constant-fold a scalar operation over its operands, under the numeric law: `Nat` and `Int` exact and unbounded — `Nat` subtraction is monus, and a product, a power or a left shift whose result would pass `allowance` bits is declined rather than built — and bit-preserving binary64. Comparisons yield a [`Constant::Bool`]; the `0`/`1` carrier is the lowering's decision. i31 appears nowhere here.
     pub fn fold_operation(
         operation: Operation,
         operands: &[Constant],
@@ -774,7 +774,7 @@ fn fold_outcome(result: Option<Result<Constant, TrapKind>>) -> FoldOutcome {
 
 /// Map a shared-semantics outcome ([`ScalarTrap`]) into the fold's constant/trap split.
 ///
-/// `Err` is a *proven* trap and not a decline: the operation has an answer the carrier cannot hold, so the program traps wherever it runs, and recording that lets the trap stand at its execution point instead of surviving as an operation nobody can fold. Declining — leaving the term alone — is the outer `None`, and the two must not be confused.
+/// `Err` is a *proven* trap and not a decline: the operation has no answer its carrier holds — a zero divisor, a conversion out of range, a decode of the wrong length — so the program traps wherever it runs, and recording that lets the trap stand at its execution point instead of surviving as an operation nobody can fold. Declining — leaving the term alone — is the outer `None`, and the two must not be confused.
 fn scalar_result<T>(
     result: Result<T, ScalarTrap>,
     wrap: fn(T) -> Constant,

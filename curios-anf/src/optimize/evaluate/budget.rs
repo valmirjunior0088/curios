@@ -28,7 +28,7 @@ pub const PASS_REIFY_BUDGET: usize = 100_000;
 
 /// The widest scalar a fold may build, in bits — [`MAX_REIFY_BYTES`] read in the unit a numeral grows in.
 ///
-/// The erased carriers are unbounded, so multiplication and the left shifts can be asked to build without bound while costing one step each; a step budget cannot see that and a width can. A constant wider than one replacement may reify could not be placed in the module even if it were built, so this is the point past which folding is work with no possible use. Exhaustion here is a *decline*, like every other bound in this module: partial evaluation that folds less is always sound.
+/// The erased carriers are unbounded, so multiplication, the power and the left shifts can be asked to build without bound while costing one step each; a step budget cannot see that and a width can. A constant wider than one replacement may reify could not be placed in the module even if it were built, so this is the point past which folding is work with no possible use. Exhaustion here is a *decline*, like every other bound in this module: partial evaluation that folds less is always sound.
 pub const MAX_FOLD_BITS: u64 = MAX_REIFY_BYTES as u64 * 8;
 
 /// The longest list a fold may build, in elements — [`MAX_REIFY_BYTES`] read in the unit a list grows in, an element charged a replacement as a byte of payload is.
@@ -82,7 +82,7 @@ impl Budget {
 
 /// What one replacement may materialize: its own shape cap, its payload cap, and its slice of the pass pool.
 ///
-/// The two node quantities answer different questions and neither substitutes for the other. `nodes` bounds the *shape* of the value being built, so a single value cannot be arbitrarily wide; `pool` is what the whole pass has left, so replacements cannot multiply the module between them. A deep-copied closure region is not part of a value's shape, so it charges the pool alone -- but it must still *refuse* when the pool cannot afford it, which is the half that bounds growth rather than merely observing it.
+/// The two node quantities answer different questions and neither substitutes for the other. `nodes` bounds the *shape* of the value being built, so a single value cannot be arbitrarily wide; `pool` is what the whole pass has left, so replacements cannot multiply the module between them. A deep-copied closure region is no part of a value's shape, and is charged to both all the same ([`ReifyBudget::bulk`]).
 pub struct ReifyBudget {
     nodes: usize,
     payload: usize,

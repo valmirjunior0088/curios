@@ -2,7 +2,7 @@
 //!
 //! Between compactions, arena slots never move and identities are never reused: removal writes `None` (a tombstone). [`Module::compact`] is the one explicit, deterministic pass that renumbers, and it reports where every identity a caller may hold went. Constants are interned by their exact bitwise identity, so equal constants share one identity; the interning index is a derived lookup structure, never iterated, and identity order is insertion order — construction is deterministic, so identities are too.
 //!
-//! The module's top level is an ordered item list plus an entry block: items are ordinary statements at module scope, evaluated eagerly in order (the record pruning's granularity and the effect contract depend on), and the entry block computes the program's result after them.
+//! The module's top level is an ordered item list plus an entry block: items are ordinary statements at module scope, each in scope for those after it and for the entry block, which computes the program's result. What an item's value computes is computed the first time the program reads it ([`lower_to_cps`](super::lower_to_cps)), so the order says what an item may name and nothing about what runs.
 
 #[cfg(test)]
 mod tests;
@@ -139,7 +139,7 @@ impl Module {
         Self::default()
     }
 
-    /// The ordered top-level items: statements at module scope, evaluated eagerly in this order before the entry block.
+    /// The ordered top-level items: statements at module scope, each in scope for those after it and for the entry block.
     pub fn items(&self) -> &[StatementId] {
         &self.items
     }
@@ -645,7 +645,7 @@ impl Module {
             self.rec_groups.set(id, group);
         }
 
-        // `ValueDef` holds only a debug name, so the values arena needs no content rewrite.
+        // `ValueDef` names no identity, so the values arena needs no content rewrite.
         self.items = self
             .items
             .iter()

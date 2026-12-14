@@ -97,7 +97,7 @@ fn a_recursive_function_diverges_unless_its_definition_was_proved_total() {
     );
 }
 
-/// The conclusion the erased stage hands CPS is the *conjunction*, and it is the only form of either fact that crosses.
+/// What the erased stage hands CPS of a call nothing reads is the *conjunction*.
 ///
 /// CPS has no lattice and no notion of purity: termination arrived from above Core, effects are this stage's summary, and both are in hand exactly once — at the lowering. A function proved total but performing an effect must not cross as droppable, which is the half a test of the verdict alone would miss.
 #[test]
@@ -118,7 +118,7 @@ fn only_a_total_and_effect_free_function_crosses_as_droppable() {
     }
 }
 
-/// A call through a field of a product the module constructs is a call to what the construction holds — the shape a concept method's call erases to, the method projected off its witness and applied, which pruning would otherwise judge an unknown callee and keep for effect. A projection off a product the walk cannot see constructed stays unknown.
+/// A call through a field of a product the module constructs is a call to what the construction holds — the shape a concept method's call erases to, the method projected off its witness and applied, which would otherwise be an unknown callee, taken to do anything. A projection off a product the walk cannot see constructed stays unknown.
 #[test]
 fn a_call_through_a_constructed_products_field_is_judged_as_that_field() {
     let mut builder = Builder::new();

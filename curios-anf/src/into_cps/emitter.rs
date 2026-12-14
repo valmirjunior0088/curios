@@ -29,7 +29,7 @@ pub struct Emitter<'a> {
     module: curios_cps::Module,
     values: BTreeMap<ValueId, curios_cps::Atom>,
     functions: BTreeMap<FunctionId, curios_cps::FunctionId>,
-    /// Computed members of recursive knots, mapped to its result cell, initializer channel, and forcing function. A reference to such a member lowers to a call of that function at the referencing region's entry, so the member is computed on first use, once, and the tie is invisible to everything but this lowering.
+    /// The computed members of knots, each with its storage and its functions. A read of such a member lowers to a call of its forcing function right before the statement that reads it, so the member is computed on first use, once, and the tie is invisible to everything but this lowering.
     knot_members: BTreeMap<ValueId, KnotMember>,
     /// What every nominal shape's CPS heap type is and what it is called, memoized across the lowering: rows it registers in `module`.
     layout: Layout<'a>,

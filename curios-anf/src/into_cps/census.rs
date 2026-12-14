@@ -296,7 +296,7 @@ impl Classifier<'_> {
         Some((evidence, deps))
     }
 
-    /// `None` when any use poisons; otherwise whether list evidence was seen, with the stored-into fields accumulated onto `deps`. `visited` guards the alias walk — cycles cannot occur in ANF, but a shared alias target is classified once.
+    /// `None` when any use poisons; otherwise whether list evidence was seen, with the stored-into fields accumulated onto `deps`. `visited` guards the alias walk: a recursive function that hands its parameter on to itself closes a cycle, and a shared alias target is classified once.
     fn value_holds(
         &self,
         value: ValueId,

@@ -4,7 +4,7 @@
 //!
 //! **A call in its function body's tail takes its caller's place.** Such a call is handed back as a jump rather than entered, and the loop running the body runs the callee next in the same host frame, so a walk of any length costs one call's depth — the run-time meaning of a tail call, which is what makes a recursion written as one a loop. Only a call that waits on its answer takes a frame, and only such calls meet the depth cap; the steps every body walks are charged as ever.
 //!
-//! Closedness and scope: a candidate call is evaluated from an empty frame; every atom it transitively reads must resolve to a constant, a module function, or a top-level item value (a CAF forced on demand and memoized), never a runtime binder. A function reference closes on demand against the current frame. Scalar and packed-binary operations fold through [`Semantics`] — the single source of truth under the numeric law — while list operations, closures, and `ListMap` are interpreted directly.
+//! Closedness and scope: a candidate call is evaluated from an empty frame; every atom it transitively reads must resolve to a constant, a module function, or a value a `Let` or a recursive group of the module binds, forced from an empty frame on demand and memoized, never a runtime binder. A function reference closes on demand against the current frame. Scalar and packed-binary operations fold through [`Semantics`] — the single source of truth under the numeric law — while list operations, closures, and `ListMap` are interpreted directly.
 
 use {
     super::{Bail, Budget, Closure, ListWindow, MAX_FOLD_BITS, MAX_FOLD_ELEMENTS, Value},
@@ -90,7 +90,7 @@ pub enum Residual {
     Call(FunctionId, Vec<Value>),
 }
 
-/// Where a forced CAF's value comes from: a top-level item `Let` right-hand side, or an eager recursive-group member's initializer block.
+/// Where a forced value comes from: the right-hand side of the `Let` that binds it, or the initializer block of a recursive group's computed member.
 enum CafSource<'m> {
     Rhs(&'m Rhs),
     Block(BlockId),
@@ -114,7 +114,7 @@ pub struct Evaluator<'m> {
 }
 
 impl<'m> Evaluator<'m> {
-    /// Build an interpreter over a module. The top-level value bindings are the module's item chain.
+    /// Build an interpreter over a module, indexing every value a `Let` binds, wherever it stands, and every computed member.
     pub fn new(module: &'m Module) -> Self {
         let mut definitions = BTreeMap::new();
         let mut rec_caf = BTreeMap::new();
@@ -152,7 +152,7 @@ impl<'m> Evaluator<'m> {
         }
     }
 
-    /// Whether an atom names a closed value — a constant, a module function, or a top-level item value — so a call over such atoms is a candidate.
+    /// Whether an atom may name a closed value — a constant, a module function, or a value a `Let` or a recursive group binds, which forcing shows closed or declines — so a call over such atoms is a candidate.
     pub fn is_closed_atom(&self, atom: Atom) -> bool {
         match atom {
             Atom::Constant(_) | Atom::Function(_) => true,
@@ -188,7 +188,7 @@ impl<'m> Evaluator<'m> {
         }
     }
 
-    /// Close a function over its free values against the current frame. A free value that is a top-level CAF resolves on demand at use; one that is neither in scope nor top-level declines the fold.
+    /// Close a function over its free values against the current frame. A free value a `Let` or a recursive group binds resolves on demand at use; one that is neither in the frame nor bound so, a parameter or an arm's binder, declines the fold.
     fn close(&self, function: FunctionId, frame: &Frame) -> Result<Value, Bail> {
         let mut captured = Vec::new();
         for &free in self.free_values.of(function).iter() {
@@ -205,7 +205,7 @@ impl<'m> Evaluator<'m> {
         })))
     }
 
-    /// The memoized value of a top-level CAF. A failed forcing poisons the value with a hard bail — never `Effect`, so an effectful CAF is never residualized as a call — except on fuel exhaustion, which leaves it uncached for a fresher attempt.
+    /// The memoized value of one a `Let` or a recursive group binds, forced from an empty frame. A failed forcing poisons the value with a hard bail — never `Effect`, so an effectful CAF is never residualized as a call — except on fuel exhaustion, which leaves it uncached for a fresher attempt.
     fn force_toplevel(&mut self, value: ValueId) -> Result<Value, Bail> {
         if let Some(cached) = self.cache.get(&value) {
             return cached.clone().ok_or(Bail::Unknown);

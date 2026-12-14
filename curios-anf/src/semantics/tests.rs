@@ -40,7 +40,7 @@ fn traps_and_effects_classify_by_operation() {
 
 #[test]
 fn a_decode_that_folds_to_a_trap_is_classified_as_one() {
-    // The classifier and the folder have to name the same set, and `FltOfLeBytes` is where they can disagree: `TrapKind::MalformedInput` exists for this operation alone, and a classifier reporting it pure would let `prune` drop a top-level item whose only observable effect is the malformed decode.
+    // The classifier and the folder have to name the same set, and `FltOfLeBytes` is where they can disagree: `TrapKind::MalformedInput` exists for this operation alone, and a classifier reporting it pure would let the inversion run it later than it is written.
     let eight = Constant::Bytes(Binary::from_bytes(vec![0, 0, 0, 0, 0, 0, 0xf0, 0x3f]));
     let four = Constant::Bytes(Binary::from_bytes(vec![0, 0, 0x80, 0x3f]));
 

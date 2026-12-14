@@ -2,7 +2,7 @@
 //!
 //! The closed-term evaluator leaves one shape it cannot finish: a self-recursive function applied to a **constant** inductive value with *runtime* companion arguments — `Fmt/go_with` over a parsed format-string spine, with a runtime `finish` and accumulator. CPS never runs closed recursion to a constant, so this residual would ship the whole combinator web unless the arena unrolls it.
 //!
-//! This pass mints one specialized function per `(target, position, spine)`: a verbatim deep copy with the baked parameter dropped and instead bound locally to the reified spine — *binding, not substitution* — then folded: a match on the now-known spine takes its arm, a known projection reads its field, and a self-recursive call whose spine argument folds to a strictly smaller literal is rewritten to the next specialization. The chain is finite because every mint keys on a strict subterm of its requester's spine; the budgets are belt and braces. A recursive call whose spine does not fold falls back to the generic target — always correct, never required to fire.
+//! This pass mints one specialized function per `(target, position, spine)`: a verbatim deep copy with the baked parameter dropped and instead bound locally to the reified spine — *binding, not substitution* — then folded: a match on the now-known spine takes its arm, a known projection reads its field, and a self-recursive call whose spine argument folds to a literal is rewritten to that literal's specialization. One is minted once for each `(target, position, spine)`, so a recursion that comes back to a spine it had calls the copy already made, and one whose literals never repeat is ended by the budgets of mints and of nodes. A recursive call whose spine does not fold falls back to the generic target — always correct, never required to fire.
 
 use {
     super::{ReifyBudget, ReifyScope, Value, deep_copy_function, reify, reify_check},
@@ -355,7 +355,7 @@ impl Minter {
         Some(spec)
     }
 
-    /// Fold what the baked spine decides in a minted body: take known match arms, read known projections, and re-specialize self-recursive calls over strictly smaller spines. Iterates to a fixed point.
+    /// Fold what the baked spine decides in a minted body: take known match arms, read known projections, and re-specialize self-recursive calls whose spine folds to a literal. Iterates to a fixed point.
     fn fold_known(&mut self, module: &mut Module, spec: FunctionId, target: FunctionId) {
         loop {
             let def_index = definition_index(module);

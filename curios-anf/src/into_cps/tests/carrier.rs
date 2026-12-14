@@ -744,7 +744,7 @@ fn a_sequence_case_split_reads_through_its_grain() {
 ///
 /// The suffix is a view, allocated each time the arm runs — once per element in a loop peeling its sequence. Many such arms discard it, so emitting it unconditionally would put an allocation per element into a loop for a value nothing reads.
 ///
-/// **No later pass can undo that**, which is why the check belongs at the point of emission: `BytesRest` is `MayTrap`, so dead-result elimination must keep one, and the reason this one cannot trap — it reads past the head of a sequence the dispatch found non-empty — is a property of the dispatch this same function emits rather than a range fact recoverable downstream.
+/// CPS would drop it as unread too (`curios_cps::Intrinsic::drops_unread`); declining it here leaves the next stage nothing to delete.
 #[test]
 fn an_unused_peel_suffix_is_not_built() {
     let module = bytes_case_split(|_, element, _| Atom::Value(element));

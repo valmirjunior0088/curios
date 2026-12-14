@@ -1,6 +1,6 @@
 //! Derived analyses — computed on demand from the current module state as one immutable snapshot, never maintained as shadow state.
 //!
-//! The snapshot holds exactly the facts its consumers need: per-value use counts, per-function lexical free values (functions store no capture lists — this is where captures come from), the function reference graph (an edge for a referenced function atom and for a function bound within another's body, so recursion through nesting is visible), and its strongly connected components with a recursion test. All maps are ordered, every walk of this module's own is an explicit worklist, the components are `curios-common`'s search's over the functions in identity order, and the same module always produces an equal snapshot.
+//! The snapshot holds exactly the facts its consumers need: per-value use counts, per-function lexical free values (functions store no capture lists — this is where captures come from), the function reference graph (an edge for a referenced function atom and for a function bound within another's body, so recursion through nesting is visible), and its strongly connected components with a recursion test. All maps are ordered, every walk the snapshot takes is an explicit worklist, the components are `curios-common`'s search's over the functions in identity order, and the same module always produces an equal snapshot.
 //!
 //! Precondition: the module verifies. Analysis of an unverified module may produce arbitrary (but still terminating) results.
 
@@ -128,7 +128,7 @@ impl Analysis {
         }
     }
 
-    /// How many times a value is referenced as an operand or terminator atom anywhere in the module. Definitions are not uses; an unreferenced value is absent.
+    /// How many times a value is referenced as an operand or terminator atom anywhere in the module. Definitions are not uses; a value nothing references answers zero.
     pub fn value_uses(&self, value: ValueId) -> usize {
         self.value_uses.get(value.index()).copied().unwrap_or(0)
     }

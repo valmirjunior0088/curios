@@ -1,6 +1,6 @@
 //! The closed-term evaluation driver.
 //!
-//! A two-phase plan/apply split: interpretation borrows the module immutably (a closure names a module function) while installing a replacement mutates it. The plan phase finds every closed candidate call and records its freestanding result; the apply phase materializes each result, splices the construction statements ahead of the candidate, rewrites the candidate to an alias or a residual, and re-verifies.
+//! A two-phase plan/apply split: interpretation borrows the module immutably (a closure names a module function) while installing a replacement mutates it. The plan phase finds every closed candidate call and records its freestanding result; the apply phase materializes each result, splices the construction statements ahead of the candidate, and rewrites the candidate to an alias or a residual. Neither phase verifies: whoever runs the rounds does, once after the last.
 
 #[cfg(test)]
 mod tests;

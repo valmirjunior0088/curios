@@ -22,7 +22,7 @@ use {
 
 pub struct Lowerer<'a> {
     source: &'a Module,
-    /// Whether a call of each source function, its result unread, may simply not happen, and given which of the values it applies — the conjunction of the carried termination verdict and this stage's effect summary, which is the only form of either fact that crosses into CPS.
+    /// Whether a call of each source function, its result unread, may simply not happen, and given which of the values it applies — the conjunction of the carried termination verdict and this stage's effect summary.
     droppable: BTreeMap<FunctionId, Option<BTreeSet<ValueId>>>,
     /// Use counts over the finished arena, read only to decline emitting a binding nothing reads. The module does not change during lowering, so one analysis taken at entry stays exact throughout.
     analysis: Analysis,
@@ -1147,7 +1147,7 @@ impl Lowerer<'_> {
 
     /// Lower a scalar switch: each `(key, block)` arm and the optional default becomes a parameterless continuation into the join, selected by one `Switch`.
     ///
-    /// A `Switch` reads its scrutinee as a machine word, and a `Nat` narrows to one exactly only below the i31, saturating past it — so a key the i31 does not hold is not a table slot at all. Each such key is decided by an equality test on the default path instead, in key order, which leaves the table indexing only words and the saturated value matching no key. An integer's keys are each such a test, since no signed narrowing of the scrutinee indexes a table; where every key is one, the tests are entered with no `Switch` at all.
+    /// A `Switch` reads its scrutinee as a machine word, and a `Nat` past the word saturates to its top — so a key the i31 does not hold is not a table slot at all. Each such key is decided by an equality test on the default path instead, in key order, which leaves the table indexing only words and the saturated value matching no key. An integer's keys are each such a test, since no signed narrowing of the scrutinee indexes a table; where every key is one, the tests are entered with no `Switch` at all.
     fn lower_switch(
         &mut self,
         scrutinee: curios_cps::Atom,
@@ -1582,7 +1582,7 @@ impl Lowerer<'_> {
 
         let length = self.emitter.add_value(None);
         let element = self.emitter.bind_value(cons.element);
-        // Declined where nothing reads it: a suffix allocates a rope view, and this is the only place that may decline to build one — a later pass cannot drop a read on the grounds its result is dead.
+        // Declined where nothing reads it: a suffix allocates a view. CPS would drop it as unread too (`curios_cps::Intrinsic::drops_unread`).
         let suffix = (self.analysis.value_uses(cons.suffix) > 0)
             .then(|| self.emitter.bind_value(cons.suffix));
 
@@ -1635,7 +1635,7 @@ impl Lowerer<'_> {
 
     // === Effects =========================================================
 
-    /// Lower a control-splitting statement (an application, cell, or intrinsic) returning to a fresh continuation. That continuation receives the statement's results — one for value-producing forms, zero for a cell write, whose bound result is the unit carrier.
+    /// Lower a control-splitting statement (an application, cell, or intrinsic) returning to a fresh continuation. That continuation receives the statement's results — one for value-producing forms, zero for setting a box, whose bound result is the unit carrier.
     ///
     /// The continuation is named after the operation it resumes from, read off the node `make` builds rather than passed in: where a call returns to and where an eliminator's arms converge are different things, and calling both of them `join` would leave most of the hints in a dump saying the wrong one.
     fn split(
@@ -1687,7 +1687,6 @@ impl Lowerer<'_> {
         })
     }
 
-    /// Turn the guest operation's private status into an ordinary constructor before delivering its language result.
     /// Whether the outcome `constructor` holds the value its operation answers: where its row keeps a field for it, and not where the row keeps none, the value being a proof there.
     fn holds_value(&self, constructor: ConstructorId) -> bool {
         self.source
@@ -1695,6 +1694,7 @@ impl Lowerer<'_> {
             .is_some_and(|constructor| constructor.width() == 1)
     }
 
+    /// Turn the guest operation's private status into an ordinary constructor before delivering its language result.
     fn lower_outcome(
         &mut self,
         join: curios_cps::ContinuationId,

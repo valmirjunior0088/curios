@@ -1,6 +1,6 @@
 //! The CPS operation each erased operation names.
 //!
-//! A total table, one arm per [`Operation`], plus the three small families the sequence operations fan out into by grain. Nothing here reduces or decides: the erased roster and the CPS roster are two spellings of the same set, and this is the translation between them, kept apart from the lowering so that adding an operation is an edit to a table rather than to a walk.
+//! A total table, one arm per [`Operation`], plus the three small families the sequence operations fan out into by grain. Nothing here reduces or decides: this is what each erased operation is below, kept apart from the lowering so that adding an operation is an edit to a table rather than to a walk.
 
 use super::{BoxOperation, CellOperation, Operation, SequenceGrain, SequenceOp};
 
@@ -19,7 +19,7 @@ pub enum SequenceLowering {
     List,
 }
 
-/// How a scalar [`Operation`] is lowered, the CPS intrinsic of its name where it has one. `Bool` operations run on the `0`/`1` `Nat` carrier, the conjunction and the disjunction under operations of their own, which a first operand can decide (`curios_cps::Intrinsic::decided_by_first`), and `Byte` comparisons on the `Nat` carrier.
+/// How a scalar [`Operation`] is lowered, the CPS intrinsic of its name where it has one. `Bool` operations run on the `0`/`1` `Nat` carrier, the conjunction and the disjunction under operations of their own, which a first operand can decide (`curios_cps::Intrinsic::decided_by_first`).
 pub fn operation_lowering(operation: Operation) -> ScalarLowering {
     match operation {
         Operation::BoolAnd => ScalarLowering::Intrinsic(curios_cps::Intrinsic::BoolAnd),

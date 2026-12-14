@@ -137,7 +137,7 @@ fn resumed(module: &curios_cps::Module, id: curios_cps::ContinuationId) -> &curi
     executable(module, module.continuation(id).unwrap().body)
 }
 
-/// A group with a function member and a computed member ties through the same cells a value-only knot does: the function member's forward reference to the computed member is a cell read at its entry, never a direct capture of a value that does not exist yet.
+/// A group with a function member and a computed member ties through the same storage a value-only knot does: the function member's read of the computed member forces it there, when the function runs, and is never a direct capture of a value that does not exist yet.
 #[test]
 fn a_mixed_recursive_group_lowers_through_cells() {
     let mut builder = Builder::new();
@@ -183,7 +183,7 @@ fn a_mixed_recursive_group_lowers_through_cells() {
 
 #[test]
 fn a_value_only_knot_lowers_through_cells() {
-    // rec { lazy = Pair { force: fn() = lazy } } — the knot ties through a compiler-internal cell: allocated, stored once, read at closure entry.
+    // rec { lazy = Pair { force: fn() = lazy } } — the knot ties through a cell and a box: the closure forces `lazy` where it reads it, when it runs.
     let mut builder = Builder::new();
     let schema = builder.product(ProductSchema {
         debug_name: Some("Lazy".into()),

@@ -278,7 +278,7 @@ impl ReifyScope {
 
     /// Drop the previous replacement's copies before reifying the next one's value.
     ///
-    /// The memo is scoped to one replacement because a copy is bound where it is spliced: the `Functions` statement goes immediately before *its* candidate, so the function it binds is in scope for that candidate and for nothing that does not follow it. Carrying an atom into the next replacement would name a function bound in a block that need not dominate it. The pass-stable facts above are untouched. `owner` is the block the candidate stands in, which [`ReifyScope::escapes_knot`] reads; `candidate` the function whose call it folds where its replacement holds a description, which [`ReifyScope::reaches_candidate`] reads; and `named` the functions the candidate names where its replacement holds one, which [`ReifyScope::in_scope`] reads.
+    /// The memo dropped here is one replacement's: its copies may be bound in the candidate's own block, which need not dominate the next candidate. A copy bound ahead of an item is kept past it, with where it stands ([`ReifyScope::reusable`]). The pass-stable facts above are untouched. `owner` is the block the candidate stands in, which [`ReifyScope::escapes_knot`] reads; `candidate` the function whose call it folds where its replacement holds a description, which [`ReifyScope::reaches_candidate`] reads; and `named` the functions the candidate names where its replacement holds one, which [`ReifyScope::in_scope`] reads.
     pub fn begin_replacement(
         &mut self,
         position: Option<usize>,
@@ -361,7 +361,7 @@ impl ReifyScope {
 
     /// The copy already materialized for this specialization, if one is in scope here.
     ///
-    /// A copy made for *this* replacement is always in scope: it is spliced immediately before the candidate that is about to use it. A copy made for an earlier replacement is in scope only when both are item-level and this candidate is not earlier in the item list, because [`Module::verify`] binds an item's functions where the item stands rather than making them ambient — so a reuse from above would name a function bound below it.
+    /// A copy made for *this* replacement is always in scope: it is bound ahead of the candidate that is about to use it. A copy made for an earlier replacement is in scope only when it was bound ahead of an item and this candidate's own splice point is no earlier in the item list, because [`Module::verify`] binds an item's functions where the item stands rather than making them ambient — so a reuse from above would name a function bound below it.
     fn reusable(&self, specialization: &Specialization) -> Option<Atom> {
         if let Some(&atom) = self.local.get(specialization) {
             return Some(atom);
@@ -379,7 +379,7 @@ impl ReifyScope {
             .retain(|specialization, _| !self.local.contains_key(specialization));
     }
 
-    /// Record a copy for reuse: within this replacement always, and module-wide when the candidate is item-level.
+    /// Record a copy for reuse: within this replacement always, and module-wide when the group is bound ahead of an item.
     fn record(&mut self, specialization: Specialization, atom: Atom) {
         if let Some(position) = self.position {
             self.shared.insert(specialization.clone(), (atom, position));

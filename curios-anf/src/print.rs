@@ -4,7 +4,7 @@
 //!
 //! **The elision rule.** Print every declaration something else refers to, state each fact once at its definition site, and spell every reference as short as is unambiguous. Applied to identities, an identity prints exactly when something else can refer to it: `~v`, `~f`, `~p`, `~d`, `~t` and `~x` print, and `~b`, `~s`, `~c` and `~r` are structural and never do. Applied to the header, only the schemas, families and foreign rows the program actually reaches are declared — a dense `products()` arena is never pruned, so a five-line program would otherwise carry every row of the standard library. There is deliberately no flag for the full header: a reader who needs the unreached rows has the module in front of them in a checkout.
 //!
-//! **The dump is faithful**, which fixes the boundary the rule stops at: faithful forbids *hiding*, not *not repeating*. Nothing here inlines a single-use binding, folds a constant, reorders a statement or drops dead code — a binding nothing reads prints as `let _ = …;`, which is how dead code announces itself rather than how it disappears. Two things are not printed, and both are absences rather than elisions: `Function::role` says where a function came from, read by one optimizer pass's copy budget and by the marks a sealed program is given, by no verifier, by no semantics and by no lowering (it does not exist in `curios-cps`), so it is not part of the program; and a `_` binder is what a hintless value with no uses *is*, following `curios-core`'s own rule for an unreferenced unnameable binder.
+//! **The dump is faithful**, which fixes the boundary the rule stops at: faithful forbids *hiding*, not *not repeating*. Nothing here inlines a single-use binding, folds a constant, reorders a statement or drops dead code — a binding nothing reads prints as `let _ = …;`, which is how dead code announces itself rather than how it disappears. Two things are not printed, and both are absences rather than elisions: `Function::role` says where a function came from, read by the closed-term evaluator, for what it copies, and by the marks a sealed program is given, by no verifier, by no semantics and by no lowering (it does not exist in `curios-cps`), so it is not part of the program; and a `_` binder is what a hintless value with no uses *is*, following `curios-core`'s own rule for an unreferenced unnameable binder.
 //!
 //! **A part prints as the whole does, narrowed** ([`Module::part`]): the functions of one declaration's lineages, each outermost one as the binding it is, under the chain of functions it stands in — an item, the entry or a function — each of those by its header and a `…` for what its body holds besides, and the header declaring what the part reaches.
 //!
@@ -242,8 +242,6 @@ impl Reach {
         }
     }
 }
-
-// === The renderer ============================================================
 
 // === A part ==================================================================
 
@@ -1077,7 +1075,7 @@ fn grain_prefix(grain: &SequenceGrain) -> &'static str {
 
 // === Operation names =========================================================
 //
-// The table follows `/sys`'s own spelling, which is where a reader met these operations — `Nat/add`, `Byte/to_nat`, `Flt/of_le_bytes`. Core's printer (`curios-surface`'s `intrinsic_form`) hardcodes the same paths for the same reason: this is display text, not a name the compiler emits, so it reaches no `SyntaxRegistry` slot and no prelude declaration. A handful of operations are lowering-internal and have no `/sys` declaration to follow — `Bool/neq`, which the surface desugars through `Bool/xor`, and `List/build`, which is what a list literal lowers to — and those are spelled in the same style rather than left to leak a Rust variant name.
+// The table follows `/sys`'s own spelling, which is where a reader met these operations — `Nat/add`, `Byte/to_nat`, `Flt/of_le_bytes`. Core's printer (`curios-surface`'s `intrinsic_form`) hardcodes the same paths for the same reason: this is display text, not a name the compiler emits, so it reaches no `SyntaxRegistry` slot and no prelude declaration. `List/build`, which is what a list literal lowers to, has no `/sys` declaration to follow, and is spelled in the same style rather than left to leak a Rust variant name.
 
 fn operation_name(operation: Operation) -> String {
     let name = match operation {

@@ -1,6 +1,6 @@
 //! The ANF transformations — the ones whose leverage is semantic, and nothing else.
 //!
-//! Pruning, the fold of suspension tests in a program that cannot suspend, compile-time partial evaluation with literal-spine specialization beside it, reconstruction recovery, the monoid worker/wrapper rebase, and the inversion of a structural recursion into its fold. General structural and local optimization — folding, dead code, inlining, contification, specialization — belongs to CPS, which runs after the lowering; ANF's leverage is what it still knows: don't hand CPS work it can delete (pruning), run what compile time has already decided (partial evaluation), and make a loop of a recursion that would take a frame an element, re-based around a monoid (worker/wrapper) or read as the fold its peel splits (inversion).
+//! Pruning, the fold of suspension tests in a program that cannot suspend, compile-time partial evaluation with literal-spine specialization beside it, reconstruction recovery, the monoid worker/wrapper rebase, and the inversion of a structural recursion into a loop. General structural and local optimization — folding, dead code, inlining, contification, specialization — belongs to CPS, which runs after the lowering; ANF's leverage is what it still knows: don't hand CPS work it can delete (pruning), run what compile time has already decided (partial evaluation), and make a loop of a recursion that would take a frame an element, re-based around a monoid (worker/wrapper) or inverted to take its levels from the innermost out (inversion).
 
 mod prune;
 use prune::*;
@@ -25,7 +25,7 @@ use {
     curios_tracing::profile,
 };
 
-/// The rounds a fold of closed applications runs at most. A curried chain folds one application per round. A cap the loop reaches, not a bound it stays under: every program in `programs/` installs replacements in all of them, because each reified closure copy carries closed applications of its own into the next round.
+/// The rounds a fold of closed applications runs at most. A curried chain folds one application per round, and the copy a reified closure makes may carry closed applications of its own into the next. No program in `programs/` reaches the cap: each settles in three rounds or four, the last installing nothing.
 const ROUNDS: usize = 8;
 
 /// The span [`optimize`] opens.
@@ -58,7 +58,7 @@ pub fn optimize(module: &mut Module) {
     specialize_literal_spines(module);
     eliminate_reconstruction(module);
     rebase_monoid_recursion(module);
-    // After the rebase, which makes an accumulator's loop of a recursion a monoid closes, where the fold would keep the order of its combines.
+    // After the rebase, which makes an accumulator's loop of a recursion a monoid closes, where the inversion's loop would keep the order of its combines.
     invert_structural_recursion(module);
     prune_unreachable(module);
     compact(module);
