@@ -137,10 +137,18 @@ pub fn return_protocols(module: &Module) -> BTreeMap<FunctionId, ReturnProtocol>
         }
         let protocol = match (admissible && agreed).then_some(demand).zip(shape) {
             // The slots are delivered in order from zero, so covering the demanded indices means covering everything up to the last of them, read or not.
-            Some((Demand::Projected(indices), shape)) => match indices.last() {
-                Some(&last) if last >= 1 => ReturnProtocol::Fields(last + 1, shape),
-                _ => ReturnProtocol::Tuple,
-            },
+            //
+            // An index the returned row has no field at asks nothing of it: it is read in another row's vocabulary, in an arm that does not run where this one arrives, and that arm ends at the read once the row is in sight.
+            Some((Demand::Projected(indices), shape)) => {
+                let held = |index: &&usize| match shape {
+                    ReturnShape::Tuple => true,
+                    ReturnShape::Row(row) => **index < module.row(row).width(),
+                };
+                match indices.iter().rfind(held) {
+                    Some(&last) if last >= 1 => ReturnProtocol::Fields(last + 1, shape),
+                    _ => ReturnProtocol::Tuple,
+                }
+            }
             _ => ReturnProtocol::Tuple,
         };
         protocols.extend(members.into_iter().map(|function| (function, protocol)));

@@ -419,6 +419,35 @@ fn row_projecting_resume(module: &mut Module, name: &str, row: RowId) -> Continu
     resume
 }
 
+/// A field read past the returned row's last is read in a wider row's vocabulary, by an arm that cannot run where the narrow one arrives: the function answers the fields its row has, and none is made up beside them.
+#[test]
+fn a_read_past_the_returned_row_asks_for_no_field_of_it() {
+    let mut module = Module::default();
+    let row = option_row(&mut module);
+    let wide = module.add_row(Row {
+        debug_name: Some("Wide".into()),
+        slots: vec![Slot::Opaque; 3],
+    });
+    let callee = row_returning_callee(&mut module, "callee", row);
+    let resume = row_projecting_resume(&mut module, "resume", row);
+    let first = module.continuation(resume).unwrap().clone();
+    let past = module.add_value(Some("past".into()));
+    let body = module.add_node(Node::LetIntrinsic {
+        result: past,
+        op: Intrinsic::RowGet(wide, 2),
+        args: vec![Atom::Value(first.params[0])],
+        next: first.body,
+    });
+    module.continuation_mut(resume).unwrap().body = body;
+    calling_function(&mut module, "entry", callee, Some(resume));
+
+    assert_eq!(
+        return_protocols(&module)[&callee],
+        ReturnProtocol::Fields(2, ReturnShape::Row(row))
+    );
+    assert!(split_returns(&mut module));
+}
+
 /// The shape a resume rebuilds in is the class's, not the callee's own. `forwarder` returns only by tail-calling `callee`, so it has no return edge of its own to read a vocabulary off — and its caller's resume reads the result as the row `callee` builds. Deriving the shape per function would rebuild a structural tuple here, which the `RowGet` below would cast to the row's final type — a trap at run time and nowhere earlier.
 #[test]
 fn a_forwarder_rebuilds_in_its_class_vocabulary() {

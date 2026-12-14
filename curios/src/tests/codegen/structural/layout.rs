@@ -675,3 +675,43 @@ fn a_reader_matching_again_on_what_its_caller_matched_answers() {
         assert_eq!(run(&decided_twice("P", right, made, read)), b"7", "{right}");
     }
 }
+
+/// [`decided_twice`] through a function's result: what arrives is answered by a recursive function, so the narrow structure is taken apart across its return, and the arm that reads the wide one's third field runs for neither.
+#[test]
+fn a_narrow_structure_answered_by_a_call_is_read_as_itself_under_a_wider_ones_arm() {
+    let source = r#"
+        use /std/{Bool, List, Nat, Proc}
+        struct P: Type { a: Nat, b: Nat }
+        struct Q: Type { c: Nat, d: Nat, e: Nat }
+        let T(b: Bool) -> Type => match b | true => P | false => Q end;
+        let narrow(k: Nat, n: Nat) -> P =>
+            match k | 0 => P{ a = n, b = n + 2 } | m + 1 => let r = narrow(m, n + m); P{ a = r.b, b = r.a + 1 } end;
+        let wide(k: Nat, n: Nat) -> Q =>
+            match k | 0 => Q{ c = n, d = n + 2, e = n } | m + 1 => let r = wide(m, n + m); Q{ c = r.d, d = r.c + 1, e = r.e + r.c } end;
+        let read(b: Bool, x: T(b)) -> Nat =>
+            match b | true => x.a + x.b | false => x.c + x.e end;
+        let entry() -> /std/Io({}) =>
+            let args = Proc/args()!;
+            let n = List/length(args);
+            let b = n == 0;
+            /std/print(Nat/to_str(match b | true => read(b, narrow(n + 3, n)) | false => read(b, wide(n + 3, n)) end));
+        entry()
+    "#;
+
+    assert_eq!(run(source), b"11");
+}
+
+/// A shift's count is known past every width a value is held at: it bounds what the shift answers by nothing, and zero shifted by it is zero.
+#[test]
+fn a_shift_by_a_count_past_every_width_answers() {
+    let source = r#"
+        use /std/{List, Nat, Proc}
+        let entry() -> /std/Io({}) =>
+            let args = Proc/args()!;
+            let n = List/length(args);
+            /std/print(Nat/to_str(Nat/shl(n, 18446744073709551615) + Nat/shr(n + 5, 18446744073709551616)));
+        entry()
+    "#;
+
+    assert_eq!(run(source), b"0");
+}
