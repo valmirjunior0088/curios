@@ -8,7 +8,6 @@ pub use chains/{let chains}
 
 use /std/{Bool, Eq, Hash, Show, Spell}
 use /std/ops/{Cmp, Ord, Eql}
-use /std/Bool/{False}
 
 --- The three-way answer a comparison gives.
 pub induct Ordering: pub Type
@@ -53,30 +52,6 @@ pub let is_le(r: Ordering) -> Bool =>
 --- Whether the answer is `gt` or `eq`.
 pub let is_ge(r: Ordering) -> Bool =>
     match r | lt() => false | eq() | gt() => true end;
-
---- `lt` is not `eq`.
-pub let lt_neq_eq(p: Eq()(Ordering/lt(), Ordering/eq())) -> False =>
-    Bool/false_neq_true(Eq/cong(is_eq, p));
-
---- `gt` is not `eq`.
-pub let gt_neq_eq(p: Eq()(Ordering/gt(), Ordering/eq())) -> False =>
-    Bool/false_neq_true(Eq/cong(is_eq, p));
-
---- `eq` is not `lt`.
-pub let eq_neq_lt(p: Eq()(Ordering/eq(), Ordering/lt())) -> False =>
-    Bool/false_neq_true(Eq/cong(is_lt, p));
-
---- `gt` is not `lt`.
-pub let gt_neq_lt(p: Eq()(Ordering/gt(), Ordering/lt())) -> False =>
-    Bool/false_neq_true(Eq/cong(is_lt, p));
-
---- `eq` is not `gt`.
-pub let eq_neq_gt(p: Eq()(Ordering/eq(), Ordering/gt())) -> False =>
-    Bool/false_neq_true(Eq/cong(is_gt, p));
-
---- `lt` is not `gt`.
-pub let lt_neq_gt(p: Eq()(Ordering/lt(), Ordering/gt())) -> False =>
-    Bool/false_neq_true(Eq/cong(is_gt, p));
 
 satisfy Eql(Ordering) {
     ..
