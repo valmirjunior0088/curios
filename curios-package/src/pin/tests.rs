@@ -3,7 +3,7 @@
 use {
     super::*,
     curios_common::{fill, test_support::*},
-    std::{collections::BTreeMap, fs},
+    std::{collections::BTreeMap, fs, os::unix},
 };
 
 /// A package whose manifest holds `manifest`, and where a pin standing in it writes.
@@ -75,6 +75,45 @@ fn a_carried_module_is_pinned_to_the_hash_of_its_bytes() {
             .map(|native| &native.module),
         Some(&crate::Module::Filed("foreign/probe.wasm".into()))
     );
+}
+
+/// A manifest reached by a symbolic link is written where the link points, and the link stays one.
+#[test]
+fn a_manifest_behind_a_link_stays_behind_it() {
+    let root = Temporary::new("pin", "linked");
+    fs::create_dir_all(root.join("kept")).expect("create the package directory");
+    fs::write(
+        root.join("kept").join(MANIFEST),
+        concat!(
+            "compiler = \"",
+            env!("CARGO_PKG_VERSION"),
+            "\"\nname = \"app\"\n"
+        ),
+    )
+    .expect("write the manifest");
+    unix::fs::symlink(Path::new("kept").join(MANIFEST), root.join(MANIFEST)).expect("the link");
+    let governing = Pinning::found(None, &root, None).expect("the package's own manifest");
+    let hash = carried(&root, "foreign/probe.wasm", b"\0asm\x01\0\0\0");
+
+    let pinned = pin(
+        &governing,
+        Subject::Foreign(Target::Native),
+        "probe",
+        &Repoint::Carried("foreign/probe.wasm".into()),
+        false,
+        |_| {},
+    )
+    .expect("the module is carried");
+
+    assert!(pinned.wrote);
+    assert!(
+        fs::symlink_metadata(root.join(MANIFEST))
+            .expect("the link")
+            .file_type()
+            .is_symlink()
+    );
+    let written = fs::read_to_string(root.join("kept").join(MANIFEST)).expect("read it back");
+    assert!(written.contains(&hash.to_string()), "{written}");
 }
 
 /// A gateway is pinned into the provider's `browser` table, beside whatever its native table says, and described as the JavaScript it is rather than as a module to compile.

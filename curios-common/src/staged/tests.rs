@@ -1,7 +1,81 @@
 use {
     super::*,
-    std::{os::unix::fs::PermissionsExt, process::Command},
+    crate::test_support::*,
+    std::{
+        os::{unix, unix::fs::PermissionsExt},
+        process::Command,
+    },
 };
+
+/// A directory of its own holding `source`, a file of `mode` whose bytes are `old`.
+fn holding(name: &str, mode: u32) -> (Temporary, PathBuf) {
+    let directory = Temporary::new("staged", name);
+    fs::create_dir_all(directory.join("kept")).expect("a scratch directory");
+    let source = directory.join("kept").join("source");
+    fs::write(&source, b"old").expect("the source");
+    fs::set_permissions(&source, fs::Permissions::from_mode(mode)).expect("its permissions");
+
+    (directory, source)
+}
+
+/// A file written over through a symbolic link takes its bytes where the link points, and the link stays one, with no staging file left beside either.
+#[test]
+fn a_file_written_over_through_a_link_leaves_the_link() {
+    let (directory, source) = holding("link", 0o644);
+    let link = directory.join("link");
+    unix::fs::symlink("kept/source", &link).expect("the link");
+
+    let written = rewrite_whole(&link, b"new");
+
+    assert!(written.is_ok(), "{written:?}");
+    assert!(
+        fs::symlink_metadata(&link)
+            .expect("the link")
+            .file_type()
+            .is_symlink()
+    );
+    assert_eq!(fs::read(&source).expect("the file"), b"new");
+    assert_eq!(fs::read_dir(&*directory).expect("the directory").count(), 2);
+    assert_eq!(
+        fs::read_dir(directory.join("kept"))
+            .expect("the directory")
+            .count(),
+        1
+    );
+}
+
+/// A file written over keeps who may read it.
+#[test]
+fn a_file_written_over_keeps_its_permissions() {
+    let (_directory, source) = holding("mode", 0o640);
+
+    let written = rewrite_whole(&source, b"new");
+
+    assert!(written.is_ok(), "{written:?}");
+    assert_eq!(fs::read(&source).expect("the file"), b"new");
+    assert_eq!(
+        fs::metadata(&source)
+            .expect("the file")
+            .permissions()
+            .mode()
+            & 0o777,
+        0o640
+    );
+}
+
+/// A file its permissions close to writing is refused, though the directory would let a rename replace it, and keeps its bytes.
+#[test]
+fn a_file_closed_to_writing_is_refused_and_keeps_its_bytes() {
+    let (_directory, source) = holding("closed", 0o444);
+
+    let written = rewrite_whole(&source, b"new");
+
+    assert_eq!(
+        written.map_err(|error| error.kind()),
+        Err(io::ErrorKind::PermissionDenied)
+    );
+    assert_eq!(fs::read(&source).expect("the file"), b"old");
+}
 
 /// An executable written again while it runs takes its new bytes, where a write in place is refused as a busy text file, and leaves no staging file behind.
 #[test]

@@ -7,6 +7,7 @@ use {
     std::{
         fs,
         io::Write,
+        os::{unix, unix::fs::PermissionsExt},
         path::Path,
         process::{Command, Output, Stdio},
     },
@@ -45,6 +46,69 @@ fn curios(root: &Path, arguments: &[&str], stdin: &str) -> Output {
 
 /// A declaration the formatter moves: indented where the canonical form puts it at the margin.
 const UNFORMATTED: &str = "    pub let word: /std/Str = \"formatted\";\n";
+
+/// A rewrite that fails leaves the source as it was: in a process that may write files of 1,024 bytes, which stands for a full disk, a longer text is refused, and the source keeps every byte with no staging file left beside it.
+#[test]
+fn a_rewrite_that_fails_leaves_the_source_whole() {
+    let root = temporary("limit");
+    let source = (0..60)
+        .map(|index| format!("    pub let word_{index}: /std/Str = \"formatted\";\n"))
+        .collect::<String>();
+    write(&root, "long.crs", &source);
+
+    // `ulimit -f` counts blocks of 512 bytes, and the signal the limit raises is ignored, which a program the shell becomes inherits, so the write answers its error.
+    let limited = Command::new("sh")
+        .env_remove(CABINET)
+        .current_dir(&*root)
+        .args([
+            "-c",
+            r#"trap '' XFSZ; ulimit -f 2; exec "$0" format long.crs"#,
+            env!("CARGO_BIN_EXE_curios"),
+        ])
+        .output()
+        .expect("run the compiler under a limit");
+
+    assert_eq!(limited.status.code(), Some(1), "{limited:?}");
+    assert!(
+        String::from_utf8_lossy(&limited.stderr).contains("unwritable file"),
+        "{limited:?}"
+    );
+    assert_eq!(fs::read_to_string(root.join("long.crs")).unwrap(), source);
+    assert_eq!(fs::read_dir(&*root).unwrap().count(), 1);
+}
+
+/// A source reached by a symbolic link is rewritten where the link points: the link stays a link, and the file keeps its permissions.
+#[test]
+fn a_source_behind_a_link_stays_behind_it_with_its_permissions() {
+    let root = temporary("link");
+    write(&root, "kept/scratch.crs", UNFORMATTED);
+    let kept = root.join("kept/scratch.crs");
+    fs::set_permissions(&kept, fs::Permissions::from_mode(0o640)).unwrap();
+    unix::fs::symlink("kept/scratch.crs", root.join("scratch.crs")).unwrap();
+
+    let piped = curios(&root, &["format", "-"], UNFORMATTED);
+    let rewritten = curios(&root, &["format", "scratch.crs"], "");
+    assert!(
+        rewritten.status.success(),
+        "{}",
+        String::from_utf8_lossy(&rewritten.stderr)
+    );
+
+    assert!(
+        fs::symlink_metadata(root.join("scratch.crs"))
+            .unwrap()
+            .file_type()
+            .is_symlink()
+    );
+    assert_eq!(
+        fs::read_to_string(&kept).unwrap(),
+        String::from_utf8_lossy(&piped.stdout)
+    );
+    assert_eq!(
+        fs::metadata(&kept).unwrap().permissions().mode() & 0o777,
+        0o640
+    );
+}
 
 /// No target is every file the governing package declares, so a file beside them that nothing declares is left as it is — and `--check` names what would change without writing it.
 #[test]

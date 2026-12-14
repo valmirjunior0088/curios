@@ -6,7 +6,8 @@
 mod tests;
 
 use std::{
-    fs, io,
+    fs,
+    io::{self, Write},
     path::{Path, PathBuf},
 };
 
@@ -15,15 +16,32 @@ pub fn write_whole(path: &Path, bytes: &[u8]) -> io::Result<()> {
     write_whole_prepared(path, bytes, |_| Ok(()))
 }
 
-/// Write `bytes` to `path` whole, `prepare` handed the staged file before it takes the name: where an executable is made executable, so the name never names a file that cannot run.
+/// Write `bytes` over the file `path` names, whole: staged beside the file a symbolic link resolves to, under that file's permissions, then renamed into its place. So a link stays a link, the file keeps who may read it, and it holds the bytes it had or these, never part of either. A file closed to writing is refused as a write in place refuses it, since a rename asks only the directory's leave. A hard link to the file keeps the bytes it had.
+pub fn rewrite_whole(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    let resolved = fs::canonicalize(path)?;
+    let permissions = fs::OpenOptions::new()
+        .write(true)
+        .open(&resolved)?
+        .metadata()?
+        .permissions();
+
+    write_whole_prepared(&resolved, bytes, |staged| {
+        fs::set_permissions(staged, permissions)
+    })
+}
+
+/// Write `bytes` to `path` whole, `prepare` handed the staged file while it is empty, before a byte is in it and before it takes the name: where an executable is made executable, so the name never names a file that cannot run, and where a file's permissions are put on what replaces it, so its bytes are never open to a reader the file was closed to.
 pub fn write_whole_prepared(
     path: &Path,
     bytes: &[u8],
     prepare: impl FnOnce(&Path) -> io::Result<()>,
 ) -> io::Result<()> {
     let staged = staging(path);
-    let written = fs::write(&staged, bytes)
-        .and_then(|()| prepare(&staged))
+    let written = fs::File::create(&staged)
+        .and_then(|mut file| {
+            prepare(&staged)?;
+            file.write_all(bytes)
+        })
         .and_then(|()| fs::rename(&staged, path));
     if written.is_err() {
         let _ = fs::remove_file(&staged);

@@ -28,7 +28,7 @@ use test_runner::*;
 use {
     curios::{CABINET, TALLIES, bindings_of, emit_exe, fault, unlinked},
     curios_abi::RunAs,
-    curios_common::{Code, Kind, OsError, Report, Source, SourceName, Style},
+    curios_common::{Code, Kind, OsError, Report, Source, SourceName, Style, rewrite_whole},
     curios_cranelift::module_exports,
     curios_document::write_documentation,
     curios_module::SYNTAX,
@@ -873,11 +873,13 @@ fn dispatch() -> Result<(), Failure> {
                                         true => tree.stood(Step::Format, true, becomes, Vec::new()),
                                         false => {
                                             tree.open(Step::Format, true);
-                                            let written = fs::write(&path, text).map_err(|error| {
-                                                Refused::of("unwritable file")
-                                                    .stating(OsError(&error))
-                                                    .about_path(&path)
-                                            });
+                                            // Staged and renamed into place, so a write that fails leaves the source as it was.
+                                            let written = rewrite_whole(&path, text.as_bytes())
+                                                .map_err(|error| {
+                                                    Refused::of("unwritable file")
+                                                        .stating(OsError(&error))
+                                                        .about_path(&path)
+                                                });
                                             tree.stands(written, becomes)?;
                                         }
                                     }
