@@ -191,8 +191,8 @@ pub let of_map(
 ) -> Eq()(try_get(Map/map(m, f), key), Option/map(try_get(m, key), f)) =>
     Node/mapped_find(m.root, f, Hash/hash(key));
 
--- A Map/map's trie is a function of its entries: the position a sound branch forks at is the first its keys differ at, and which twig holds a key is that key's digit there. So a proof about a Map/map binds to what it holds, and two maps built in different orders, or by different operations, are equal where they agree at every key.
---- Two maps with the same value at every key are one Map/map.
+-- A map's trie is a function of its entries: the position a sound branch forks at is the first its keys differ at, and which twig holds a key is that key's digit there. So a proof about a map binds to what it holds, and two maps built in different orders, or by different operations, are equal where they agree at every key.
+--- Two maps with the same value at every key are one map.
 pub let inj(
     @K: Type,
     use Hash/Key(K),
@@ -256,7 +256,7 @@ let either(
             (n: Node(K, V)) => f(Node/find(n, k), r),
             Eq/sym(Node/picked(tw.list, digit(k, at), @prove()))));
 
--- Inserting a sound node's entries into a Map/map one by one leaves at a key the node's value there, and the Map/map's where the node Map/has none.
+-- Inserting a sound node's entries into a map one by one leaves at a key the node's value there, and the map's where the node has none.
 let inserted_all(
     @K: Type,
     use Hash/Key(K),
@@ -289,7 +289,7 @@ let inserted_all(
                 (_) => Eq/refl(),
                 try_get(acc, key)))
     end
--- Inserting placed twigs' entries into a Map/map one by one leaves at a key what the twigs answer there, asked in turn.
+-- Inserting placed twigs' entries into a map one by one leaves at a key what the twigs answer there, asked in turn.
 and inserted_in(
     @K: Type,
     use Hash/Key(K),
@@ -330,7 +330,7 @@ and inserted_in(
                 inserted_all(h, Node/twig_sound(h, at, d, a, twigs.0), acc, key)))
     end;
 
---- `Map/union` Map/has at every key the second Map/map's value, and the first's where the second Map/has none.
+--- `Map/union` has at every key the second map's value, and the first's where the second has none.
 pub let of_union(
     @K: Type,
     use Hash/Key(K),
@@ -341,7 +341,7 @@ pub let of_union(
 ) -> Eq()(try_get(Map/union(a, b), key), Option/or(try_get(b, key), try_get(a, key))) =>
     inserted_all(b.root, b.sound, a, key);
 
--- What `Map/filter`'s step keeps of a value found at `key`, over what the Map/map it began with Map/has there.
+-- What `Map/filter`'s step keeps of a value found at `key`, over what the map it began with has there.
 let kept(
     @V: Type,
     @K: Type,
@@ -355,7 +355,7 @@ let kept(
     | _ => rest
     end;
 
--- Inserting the entries of a sound node `pred` accepts into a Map/map one by one leaves at a key the node's value there where `pred` accepts it, and the Map/map's otherwise.
+-- Inserting the entries of a sound node `pred` accepts into a map one by one leaves at a key the node's value there where `pred` accepts it, and the map's otherwise.
 let kept_all(
     @K: Type,
     use Hash/Key(K),
@@ -408,7 +408,7 @@ let kept_all(
                 (_) => Eq/refl(),
                 try_get(acc, key)))
     end
--- Inserting the entries of placed twigs `pred` accepts into a Map/map one by one leaves at a key what the twigs keep there, asked in turn.
+-- Inserting the entries of placed twigs `pred` accepts into a map one by one leaves at a key what the twigs keep there, asked in turn.
 and kept_in(
     @K: Type,
     use Hash/Key(K),
@@ -455,7 +455,7 @@ and kept_in(
                 kept_all(h, Node/twig_sound(h, at, d, a, twigs.0), pred, acc, key)))
     end;
 
---- `Map/filter` Map/has at every key the value there where `pred` accepts it, and none otherwise.
+--- `Map/filter` has at every key the value there where `pred` accepts it, and none otherwise.
 pub let of_filter(
     @K: Type,
     use Hash/Key(K),
@@ -468,7 +468,7 @@ pub let of_filter(
     Option/filter(try_get(m, key), (v: V) => pred(key, v))) =>
     kept_all(m.root, m.sound, pred, Map/empty(), key);
 
---- `Map/intersection` Map/has at every key the first Map/map's value where the second Map/has an entry there, and none otherwise.
+--- `Map/intersection` has at every key the first map's value where the second has an entry there, and none otherwise.
 pub let of_intersection(
     @K: Type,
     use Hash/Key(K),
@@ -482,7 +482,7 @@ pub let of_intersection(
     Option/filter(try_get(a, key), (_: V) => Map/has(b, key))) =>
     of_filter(a, (k: K, _: V) => Map/has(b, k), key);
 
---- `Map/difference` Map/has at every key the first Map/map's value where the second Map/has no entry there, and none otherwise.
+--- `Map/difference` has at every key the first map's value where the second has no entry there, and none otherwise.
 pub let of_difference(
     @K: Type,
     use Hash/Key(K),
