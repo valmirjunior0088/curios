@@ -6,7 +6,7 @@ A program every stage accepts may be emitted as a module an engine refuses: a pr
 
 ## What is wrong today
 
-Both were run at `5490e3a05`.
+Both were run at `3f24f6378`.
 
 **A program with closures of 100 arities crashes the compiler.** With one closure of each arity from 1 to 99, each called through a value the command line decides, it runs. With arity 100 added, `curios run` panics at `curios/src/compile.rs:34`: "`into_wasm` emitted a module that does not validate: tables count exceeds limit of 100". The emitter declares a table for each closure arity (`emit_clsr_tables`, `curios-emit/src/module_emitter.rs`) and another for each arity a heap calls at (`emit_heap_tables`).
 

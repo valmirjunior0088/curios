@@ -1,0 +1,364 @@
+taken = 2026-12-14
+subject = "curios 0.17.1 (25b6af0fe)"
+built = "debug"
+
+[platform]
+machine = "AMD Ryzen 7 5800X3D 8-Core Processor, x86_64, 16 cpus, 31.2 GiB"
+state = "governor performance, boost on, smt on"
+software = "kernel 7.3.6-ogc3.1.fc45.x86_64, microcode 0xa201213"
+
+[[pinned]]
+tool = "rustc"
+version = "1.99.1"
+
+[[pinned]]
+tool = "wasmtime"
+version = "50.0.0"
+
+[[pinned]]
+tool = "wasmtime in Curios"
+version = "50.0.0"
+
+[[pinned]]
+tool = "binaryen"
+version = "version_133"
+
+[[figures]]
+name = "the index/bytes"
+measure = "count"
+readings = [[7913073], [7913073], [7913073], [7913073], [7913073]]
+
+[[figures]]
+name = "its blobs/bytes"
+measure = "count"
+readings = [[111613420], [111613420], [111613420], [111613420], [111613420]]
+
+[[figures]]
+name = "what a successor restores/bytes"
+measure = "count"
+readings = [[4585069], [4585069], [4585069], [4585069], [4585069]]
+
+[[figures]]
+name = "what a successor restores/restore"
+measure = "microseconds"
+readings = [[16795, 16244, 16350, 16267, 16289], [16705, 16297, 16237, 16300, 16285], [16558, 16075, 16163, 16168, 16163], [16586, 16025, 16080, 16094, 16149], [16526, 16037, 16055, 16021, 16040]]
+
+[[figures]]
+name = "what a successor restores/restore/calls"
+measure = "count"
+readings = [[1, 1, 1, 1, 1], [1, 1, 1, 1, 1], [1, 1, 1, 1, 1], [1, 1, 1, 1, 1], [1, 1, 1, 1, 1]]
+
+[[figures]]
+name = "what a successor restores/restore/allocated"
+measure = "bytes"
+readings = [[10879230, 10879230, 10879230, 10879230, 10879230], [10879230, 10879230, 10879230, 10879230, 10879230], [10879230, 10879230, 10879230, 10879230, 10879230], [10879230, 10879230, 10879230, 10879230, 10879230], [10879230, 10879230, 10879230, 10879230, 10879230]]
+
+[[figures]]
+name = "what a successor restores/restore/allocations"
+measure = "allocations"
+readings = [[92104, 92104, 92104, 92104, 92104], [92104, 92104, 92104, 92104, 92104], [92104, 92104, 92104, 92104, 92104], [92104, 92104, 92104, 92104, 92104], [92104, 92104, 92104, 92104, 92104]]
+
+[[figures]]
+name = "what a successor restores/the lowering's state/bytes"
+measure = "count"
+readings = [[783694], [783694], [783694], [783694], [783694]]
+
+[[figures]]
+name = "what a successor restores/the lowering's state/restore"
+measure = "microseconds"
+readings = [[2760, 2724, 2742, 2766, 2781], [2656, 2662, 2685, 2650, 2659], [2662, 2668, 2639, 2651, 2666], [2641, 2629, 2639, 2621, 2620], [2640, 2634, 2634, 2655, 2629]]
+
+[[figures]]
+name = "what a successor restores/the lowering's state/restore/calls"
+measure = "count"
+readings = [[1, 1, 1, 1, 1], [1, 1, 1, 1, 1], [1, 1, 1, 1, 1], [1, 1, 1, 1, 1], [1, 1, 1, 1, 1]]
+
+[[figures]]
+name = "what a successor restores/the lowering's state/restore/allocated"
+measure = "bytes"
+readings = [[1594811, 1594811, 1594811, 1594811, 1594811], [1594811, 1594811, 1594811, 1594811, 1594811], [1594811, 1594811, 1594811, 1594811, 1594811], [1594811, 1594811, 1594811, 1594811, 1594811], [1594811, 1594811, 1594811, 1594811, 1594811]]
+
+[[figures]]
+name = "what a successor restores/the lowering's state/restore/allocations"
+measure = "allocations"
+readings = [[13006, 13006, 13006, 13006, 13006], [13006, 13006, 13006, 13006, 13006], [13006, 13006, 13006, 13006, 13006], [13006, 13006, 13006, 13006, 13006], [13006, 13006, 13006, 13006, 13006]]
+
+[[figures]]
+name = "what a successor restores/the elaborated module, consed/bytes"
+measure = "count"
+readings = [[26902294], [26902294], [26902294], [26902294], [26902294]]
+
+[[figures]]
+name = "what a successor restores/the elaborated module, consed/restore"
+measure = "microseconds"
+readings = [[60431, 50888, 50501, 50042, 50386], [60803, 51119, 50718, 51027, 50681], [60368, 50568, 50720, 50590, 50321], [60165, 50574, 50269, 50453, 50119], [61180, 50483, 50111, 50282, 50278]]
+
+[[figures]]
+name = "what a successor restores/the elaborated module, consed/restore/calls"
+measure = "count"
+readings = [[1, 1, 1, 1, 1], [1, 1, 1, 1, 1], [1, 1, 1, 1, 1], [1, 1, 1, 1, 1], [1, 1, 1, 1, 1]]
+
+[[figures]]
+name = "what a successor restores/the elaborated module, consed/restore/allocated"
+measure = "bytes"
+readings = [[135194966, 135194966, 135194966, 135194966, 135194966], [135194966, 135194966, 135194966, 135194966, 135194966], [135194966, 135194966, 135194966, 135194966, 135194966], [135194966, 135194966, 135194966, 135194966, 135194966], [135194966, 135194966, 135194966, 135194966, 135194966]]
+
+[[figures]]
+name = "what a successor restores/the elaborated module, consed/restore/allocations"
+measure = "allocations"
+readings = [[478034, 478034, 478034, 478034, 478034], [478034, 478034, 478034, 478034, 478034], [478034, 478034, 478034, 478034, 478034], [478034, 478034, 478034, 478034, 478034], [478034, 478034, 478034, 478034, 478034]]
+
+[[figures]]
+name = "what a successor restores/the elaborated module, consed/its items/bytes"
+measure = "count"
+readings = [[26902294], [26902294], [26902294], [26902294], [26902294]]
+
+[[figures]]
+name = "what a successor restores/the elaborated module, consed/its items, each archived alone/bytes"
+measure = "count"
+readings = [[50963473], [50963473], [50963473], [50963473], [50963473]]
+
+[[figures]]
+name = "what a successor restores/its erased forms' index/bytes"
+measure = "count"
+readings = [[347474], [347474], [347474], [347474], [347474]]
+
+[[figures]]
+name = "what a successor restores/its erased forms' index/restore"
+measure = "microseconds"
+readings = [[4173, 3816, 3854, 3876, 3860], [4087, 3821, 3804, 3816, 3804], [4126, 3815, 3804, 3819, 3825], [4178, 3801, 3818, 3816, 3812], [4127, 3806, 3840, 3805, 3788]]
+
+[[figures]]
+name = "what a successor restores/its erased forms' index/restore/calls"
+measure = "count"
+readings = [[1, 1, 1, 1, 1], [1, 1, 1, 1, 1], [1, 1, 1, 1, 1], [1, 1, 1, 1, 1], [1, 1, 1, 1, 1]]
+
+[[figures]]
+name = "what a successor restores/its erased forms' index/restore/allocated"
+measure = "bytes"
+readings = [[791248, 791248, 791248, 791248, 791248], [791248, 791248, 791248, 791248, 791248], [791248, 791248, 791248, 791248, 791248], [791248, 791248, 791248, 791248, 791248], [791248, 791248, 791248, 791248, 791248]]
+
+[[figures]]
+name = "what a successor restores/its erased forms' index/restore/allocations"
+measure = "allocations"
+readings = [[9718, 9718, 9718, 9718, 9718], [9718, 9718, 9718, 9718, 9718], [9718, 9718, 9718, 9718, 9718], [9718, 9718, 9718, 9718, 9718], [9718, 9718, 9718, 9718, 9718]]
+
+[[figures]]
+name = "what a successor restores/the certifier's record/bytes"
+measure = "count"
+readings = [[1640776], [1640776], [1640776], [1640776], [1640776]]
+
+[[figures]]
+name = "what a successor restores/the certifier's record/restore"
+measure = "microseconds"
+readings = [[5811, 5697, 5733, 5720, 5740], [5715, 5714, 5711, 5678, 5698], [5725, 5704, 5688, 5695, 5721], [5758, 5658, 5692, 5674, 5656], [5706, 5647, 5699, 5675, 5665]]
+
+[[figures]]
+name = "what a successor restores/the certifier's record/restore/calls"
+measure = "count"
+readings = [[1, 1, 1, 1, 1], [1, 1, 1, 1, 1], [1, 1, 1, 1, 1], [1, 1, 1, 1, 1], [1, 1, 1, 1, 1]]
+
+[[figures]]
+name = "what a successor restores/the certifier's record/restore/allocated"
+measure = "bytes"
+readings = [[3799096, 3799096, 3799096, 3799096, 3799096], [3799096, 3799096, 3799096, 3799096, 3799096], [3799096, 3799096, 3799096, 3799096, 3799096], [3799096, 3799096, 3799096, 3799096, 3799096], [3799096, 3799096, 3799096, 3799096, 3799096]]
+
+[[figures]]
+name = "what a successor restores/the certifier's record/restore/allocations"
+measure = "allocations"
+readings = [[35755, 35755, 35755, 35755, 35755], [35755, 35755, 35755, 35755, 35755], [35755, 35755, 35755, 35755, 35755], [35755, 35755, 35755, 35755, 35755], [35755, 35755, 35755, 35755, 35755]]
+
+[[figures]]
+name = "what a reader of a declaration restores/bytes"
+measure = "count"
+readings = [[62724890], [62724890], [62724890], [62724890], [62724890]]
+
+[[figures]]
+name = "what a reader of a declaration restores/its lowered items, each stored alone/bytes"
+measure = "count"
+readings = [[26927693], [26927693], [26927693], [26927693], [26927693]]
+
+[[figures]]
+name = "what a reader of a declaration restores/its erased forms, each stored alone/bytes"
+measure = "count"
+readings = [[8894903], [8894903], [8894903], [8894903], [8894903]]
+
+[[figures]]
+name = "what a reader of a declaration restores/its elaborated items, one run read by item/bytes"
+measure = "count"
+readings = [[26902294], [26902294], [26902294], [26902294], [26902294]]
+
+[[figures]]
+name = "what a report restores/bytes"
+measure = "count"
+readings = [[2714018], [2714018], [2714018], [2714018], [2714018]]
+
+[[figures]]
+name = "what a report restores/where its declarations lie, each source's texts alone/bytes"
+measure = "count"
+readings = [[2714018], [2714018], [2714018], [2714018], [2714018]]
+
+[[figures]]
+name = "what a recompile alone restores/bytes"
+measure = "count"
+readings = [[48725132], [48725132], [48725132], [48725132], [48725132]]
+
+[[figures]]
+name = "what a recompile alone restores/its import scopes/bytes"
+measure = "count"
+readings = [[1750491], [1750491], [1750491], [1750491], [1750491]]
+
+[[figures]]
+name = "what a recompile alone restores/what its lowering minted/bytes"
+measure = "count"
+readings = [[4355547], [4355547], [4355547], [4355547], [4355547]]
+
+[[figures]]
+name = "what a recompile alone restores/what its verdicts stand on/bytes"
+measure = "count"
+readings = [[1249146], [1249146], [1249146], [1249146], [1249146]]
+
+[[figures]]
+name = "what a recompile alone restores/the lowering's records and scans/bytes"
+measure = "count"
+readings = [[12259045], [12259045], [12259045], [12259045], [12259045]]
+
+[[figures]]
+name = "what a recompile alone restores/what its declarations asked/bytes"
+measure = "count"
+readings = [[28143286], [28143286], [28143286], [28143286], [28143286]]
+
+[[figures]]
+name = "what a recompile alone restores/what its erasures asked/bytes"
+measure = "count"
+readings = [[967617], [967617], [967617], [967617], [967617]]
+
+[[figures]]
+name = "structures/the module consed in one table"
+measure = "count"
+readings = [[128503], [128503], [128503], [128503], [128503]]
+
+[[figures]]
+name = "structures/each item in its own"
+measure = "count"
+readings = [[270973], [270973], [270973], [270973], [270973]]
+
+[[figures]]
+name = "a filing's steps/consing the elaborated module"
+measure = "microseconds"
+readings = [[119699, 104058, 105243, 103975, 104938], [118831, 105215, 103892, 105136, 104851], [119986, 106933, 105265, 105319, 103661], [118739, 106241, 102473, 104633, 102586], [118631, 105264, 101935, 101840, 102167]]
+
+[[figures]]
+name = "a filing's steps/consing the elaborated module/calls"
+measure = "count"
+readings = [[1, 1, 1, 1, 1], [1, 1, 1, 1, 1], [1, 1, 1, 1, 1], [1, 1, 1, 1, 1], [1, 1, 1, 1, 1]]
+
+[[figures]]
+name = "a filing's steps/consing the elaborated module/allocated"
+measure = "bytes"
+readings = [[122550497, 122550497, 122550497, 122550497, 122550497], [122550497, 122550497, 122550497, 122550497, 122550497], [122550497, 122550497, 122550497, 122550497, 122550497], [122550497, 122550497, 122550497, 122550497, 122550497], [122550497, 122550497, 122550497, 122550497, 122550497]]
+
+[[figures]]
+name = "a filing's steps/consing the elaborated module/allocations"
+measure = "allocations"
+readings = [[602435, 602435, 602435, 602435, 602435], [602435, 602435, 602435, 602435, 602435], [602435, 602435, 602435, 602435, 602435], [602435, 602435, 602435, 602435, 602435], [602435, 602435, 602435, 602435, 602435]]
+
+[[figures]]
+name = "a filing's steps/serializing the elaborated module alone"
+measure = "microseconds"
+readings = [[34915, 32614, 31431, 29956, 29654], [35091, 32565, 31665, 31024, 30755], [34972, 31090, 30341, 30292, 29569], [34822, 32385, 31390, 30353, 30011], [33820, 32194, 31626, 29851, 28946]]
+
+[[figures]]
+name = "a filing's steps/serializing the elaborated module alone/calls"
+measure = "count"
+readings = [[1, 1, 1, 1, 1], [1, 1, 1, 1, 1], [1, 1, 1, 1, 1], [1, 1, 1, 1, 1], [1, 1, 1, 1, 1]]
+
+[[figures]]
+name = "a filing's steps/serializing the elaborated module alone/allocated"
+measure = "bytes"
+readings = [[46686496, 46686496, 46686496, 46686496, 46686496], [46686496, 46686496, 46686496, 46686496, 46686496], [46686496, 46686496, 46686496, 46686496, 46686496], [46686496, 46686496, 46686496, 46686496, 46686496], [46686496, 46686496, 46686496, 46686496, 46686496]]
+
+[[figures]]
+name = "a filing's steps/serializing the elaborated module alone/allocations"
+measure = "allocations"
+readings = [[3846, 3846, 3846, 3846, 3846], [3846, 3846, 3846, 3846, 3846], [3846, 3846, 3846, 3846, 3846], [3846, 3846, 3846, 3846, 3846], [3846, 3846, 3846, 3846, 3846]]
+
+[[figures]]
+name = "a filing's steps/indexing the unit, its items named alone"
+measure = "microseconds"
+readings = [[20117, 17747, 17690, 17511, 17490], [20453, 17901, 17498, 17513, 17489], [20804, 17782, 17502, 17475, 17461], [19896, 17511, 17539, 17493, 17499], [19963, 17429, 17312, 17287, 17219]]
+
+[[figures]]
+name = "a filing's steps/indexing the unit, its items named alone/calls"
+measure = "count"
+readings = [[1, 1, 1, 1, 1], [1, 1, 1, 1, 1], [1, 1, 1, 1, 1], [1, 1, 1, 1, 1], [1, 1, 1, 1, 1]]
+
+[[figures]]
+name = "a filing's steps/indexing the unit, its items named alone/allocated"
+measure = "bytes"
+readings = [[46263751, 46263751, 46263751, 46263751, 46263751], [46263751, 46263751, 46263751, 46263751, 46263751], [46263751, 46263751, 46263751, 46263751, 46263751], [46263751, 46263751, 46263751, 46263751, 46263751], [46263751, 46263751, 46263751, 46263751, 46263751]]
+
+[[figures]]
+name = "a filing's steps/indexing the unit, its items named alone/allocations"
+measure = "allocations"
+readings = [[147455, 147455, 147455, 147455, 147455], [147455, 147455, 147455, 147455, 147455], [147455, 147455, 147455, 147455, 147455], [147455, 147455, 147455, 147455, 147455], [147455, 147455, 147455, 147455, 147455]]
+
+[[figures]]
+name = "a filing's steps/serializing its blobs, one run consed"
+measure = "microseconds"
+readings = [[413029, 411449, 414659, 406844, 408232], [408588, 414034, 405228, 413271, 405695], [413609, 401098, 396151, 378209, 404189], [410134, 400359, 396680, 379223, 396412], [409467, 410001, 406780, 415233, 413352]]
+
+[[figures]]
+name = "a filing's steps/serializing its blobs, one run consed/calls"
+measure = "count"
+readings = [[1, 1, 1, 1, 1], [1, 1, 1, 1, 1], [1, 1, 1, 1, 1], [1, 1, 1, 1, 1], [1, 1, 1, 1, 1]]
+
+[[figures]]
+name = "a filing's steps/serializing its blobs, one run consed/allocated"
+measure = "bytes"
+readings = [[473737655, 473737655, 473737655, 473737655, 473737655], [473737655, 473737655, 473737655, 473737655, 473737655], [473737655, 473737655, 473737655, 473737655, 473737655], [473737655, 473737655, 473737655, 473737655, 473737655], [473737655, 473737655, 473737655, 473737655, 473737655]]
+
+[[figures]]
+name = "a filing's steps/serializing its blobs, one run consed/allocations"
+measure = "allocations"
+readings = [[1452062, 1452062, 1452062, 1452062, 1452062], [1452062, 1452062, 1452062, 1452062, 1452062], [1452062, 1452062, 1452062, 1452062, 1452062], [1452062, 1452062, 1452062, 1452062, 1452062], [1452062, 1452062, 1452062, 1452062, 1452062]]
+
+[[figures]]
+name = "a filing's steps/digesting the index"
+measure = "microseconds"
+readings = [[3604, 3588, 3578, 3574, 3557], [3602, 3590, 3577, 3575, 3558], [3609, 3590, 3578, 3575, 3571], [3614, 3596, 3586, 3591, 3577], [3624, 3631, 3623, 3611, 3588]]
+
+[[figures]]
+name = "a filing's steps/digesting the index/calls"
+measure = "count"
+readings = [[1, 1, 1, 1, 1], [1, 1, 1, 1, 1], [1, 1, 1, 1, 1], [1, 1, 1, 1, 1], [1, 1, 1, 1, 1]]
+
+[[figures]]
+name = "a filing's steps/digesting the index/allocated"
+measure = "bytes"
+readings = [[312, 312, 312, 312, 312], [312, 312, 312, 312, 312], [312, 312, 312, 312, 312], [312, 312, 312, 312, 312], [312, 312, 312, 312, 312]]
+
+[[figures]]
+name = "a filing's steps/digesting the index/allocations"
+measure = "allocations"
+readings = [[35, 35, 35, 35, 35], [35, 35, 35, 35, 35], [35, 35, 35, 35, 35], [35, 35, 35, 35, 35], [35, 35, 35, 35, 35]]
+
+[[figures]]
+name = "a filing's steps/restoring the unit"
+measure = "microseconds"
+readings = [[27653, 25568, 24778, 24874, 24734], [27465, 25394, 24643, 24634, 24597], [27623, 25657, 24953, 24638, 24734], [27572, 25656, 25384, 24756, 24598], [27424, 25164, 24542, 24565, 24551]]
+
+[[figures]]
+name = "a filing's steps/restoring the unit/calls"
+measure = "count"
+readings = [[1, 1, 1, 1, 1], [1, 1, 1, 1, 1], [1, 1, 1, 1, 1], [1, 1, 1, 1, 1], [1, 1, 1, 1, 1]]
+
+[[figures]]
+name = "a filing's steps/restoring the unit/allocated"
+measure = "bytes"
+readings = [[19263252, 19263252, 19263252, 19263252, 19263252], [19263252, 19263252, 19263252, 19263252, 19263252], [19263252, 19263252, 19263252, 19263252, 19263252], [19263252, 19263252, 19263252, 19263252, 19263252], [19263252, 19263252, 19263252, 19263252, 19263252]]
+
+[[figures]]
+name = "a filing's steps/restoring the unit/allocations"
+measure = "allocations"
+readings = [[99738, 99738, 99738, 99738, 99738], [99738, 99738, 99738, 99738, 99738], [99738, 99738, 99738, 99738, 99738], [99738, 99738, 99738, 99738, 99738], [99738, 99738, 99738, 99738, 99738]]
