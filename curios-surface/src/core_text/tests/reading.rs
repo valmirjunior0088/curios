@@ -323,6 +323,26 @@ fn a_dispatch_key_out_of_order_is_refused_where_its_arm_stands() {
     }
 }
 
+/// A definition's decorator names one node, the group a lone member makes: any other is refused at the word, where `nodes`, a field no node holds, is refused at its own.
+#[test]
+fn a_node_no_definition_makes_is_refused_at_the_word() {
+    let read = |text: &str| {
+        let file = text
+            .parse::<CoreFile>()
+            .unwrap_or_else(|error| panic!("{text}\n{}", error.format()));
+        to_core(&file, &FormScope::over(SYNTAX, []))
+            .map(|(definitions, _)| matches!(definitions.items[0], Item::Rec(_)))
+            .map_err(|error| (error.refusal, error.span.map(|span| span.start)))
+    };
+
+    assert_eq!(read("let /f: #NatType = 1;\n"), Ok(false));
+    assert_eq!(read("#{node = Rec}\nlet /f: #NatType = 1;\n"), Ok(true));
+    assert_eq!(
+        read("#{node = Foo}\nlet /f: #NatType = 1;\n"),
+        Err((Refusal::UnknownNode("Foo".to_string()), Some(9)))
+    );
+}
+
 /// A host answers a name once, so a second row under a name is refused where it stands, whichever way the two came to it, and so is a row whose own name, a witness's, spells no path for the host to answer.
 #[test]
 fn a_row_under_a_name_taken_or_none_is_refused_where_it_stands() {

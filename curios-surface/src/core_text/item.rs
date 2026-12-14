@@ -8,7 +8,7 @@ use {
     super::{
         Fields, ReadError, Reader, Refusal, concept_entry_read, core_read, descends_read,
         family_entry_read, malformed, record_entry_read, universe_context_read, value_bool,
-        value_global, value_list, value_term, value_text, value_variant, value_word,
+        value_global, value_list, value_span, value_term, value_text, value_variant, value_word,
     },
     crate::{
         CoreFile, CoreHead, CoreItem, CoreNominals, CoreText, CoreValue, FormScope, LetSignature,
@@ -184,7 +184,8 @@ fn test_read(test: &TopTest<CoreText>, reader: &mut Reader<'_>) -> Result<Defini
 /// What a group's member makes: its definition, and what the decorator states of its item.
 struct Member {
     definition: Definition,
-    node: Option<String>,
+    /// Whether the decorator's `node` states that the member, though alone, is a group.
+    grouped: bool,
     /// Whether the decorator states that the group this member is the first of descends.
     descends: bool,
 }
@@ -206,7 +207,7 @@ fn group_read(members: &[TopLet<CoreText>], reader: &mut Reader<'_>) -> Result<I
         })
     };
     let grouped = match read.as_slice() {
-        [lone] => lone.node.as_deref() == Some("Rec"),
+        [lone] => lone.grouped,
         _ => true,
     };
     if !grouped {
@@ -336,13 +337,20 @@ fn member_read(
     let (core, span) = (&member.core, member.label.span());
     let name = core.name;
     let mut fields = Fields::of(&core.fields, span)?;
-    let node = match index {
-        0 => fields
-            .take("node")
-            .map(value_word)
-            .transpose()?
-            .map(str::to_string),
-        _ => None,
+    let grouped = match index {
+        0 => match fields.take("node") {
+            None => false,
+            Some(node) => match value_word(node)? {
+                "Rec" => true,
+                other => {
+                    return Err(ReadError::at(
+                        Refusal::UnknownNode(other.to_string()),
+                        value_span(node).or(span),
+                    ));
+                }
+            },
+        },
+        _ => false,
     };
     let descends = match index {
         0 => descends_read(&mut fields)?,
@@ -376,7 +384,7 @@ fn member_read(
 
     Ok(Member {
         definition,
-        node,
+        grouped,
         descends,
     })
 }
