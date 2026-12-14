@@ -25,7 +25,7 @@ pub struct Proc: pub Type {
     program: Path,
     --- The arguments, as the bytes the child receives.
     args: List(Bytes),
-    --- The working directory, or the parent's.
+    --- The working directory, or the parent's. One that does not exist fails the start as a program that does not exist does, with `not_found`: the system answers one code for both.
     cwd: Option(Path),
     --- Entries laid over the inherited environment, each a name and its value as the bytes the child receives.
     env: List({Bytes, Bytes}),
