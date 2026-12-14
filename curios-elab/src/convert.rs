@@ -2306,8 +2306,11 @@ impl Convert {
         );
         let metavars = t.metavars();
 
-        // Occurs check: a candidate mentioning `id` itself is an infinite solution.
-        if metavars.contains(&id) {
+        // Occurs check: a candidate mentioning `id` itself is an infinite solution. A written `?` stays spelled as it is once solved, as a report shows it, so what it came to is asked too.
+        if context
+            .unsolved_among(metavars.iter().copied())
+            .contains(&id)
+        {
             return Ok(Candidacy::checked(Solved::Failed, "occurs check"));
         }
 

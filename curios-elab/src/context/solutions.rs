@@ -1039,12 +1039,14 @@ impl Solutions {
         &self,
         terms: impl IntoIterator<Item = &'a Term>,
     ) -> BTreeSet<MetavarId> {
+        self.unsolved_among(terms.into_iter().flat_map(|term| term.metavars()))
+    }
+
+    /// The unsolved metavariables `ids` come down to: each one unsolved, and those the solutions of the solved ones mention, followed to the end.
+    pub fn unsolved_among(&self, ids: impl IntoIterator<Item = MetavarId>) -> BTreeSet<MetavarId> {
         let mut unsolved = BTreeSet::new();
         let mut seen = BTreeSet::new();
-        let mut pending = terms
-            .into_iter()
-            .flat_map(|term| term.metavars())
-            .collect::<Vec<_>>();
+        let mut pending = ids.into_iter().collect::<Vec<_>>();
         while let Some(id) = pending.pop() {
             if !seen.insert(id) {
                 continue;

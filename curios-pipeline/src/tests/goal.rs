@@ -341,3 +341,38 @@ fn a_goal_beside_a_refusal_classifies_as_mixed() {
     assert_eq!(reports[0].headline, "type mismatch");
     assert_eq!(reports[1].headline, "`/std/Nat` expected");
 }
+
+/// A written `?` is given no type that contains itself, though a solved one stays spelled as the `?` its report shows: `b` is no list of itself, and no function from itself.
+#[test]
+fn a_goal_is_given_no_type_that_contains_itself() {
+    for call in ["e(b, [b])", "e([b], b)", "e(b, Option/some(b))", "g(b, b)"] {
+        let error = compile(&fill!(
+            r#"
+            use /std/{Nat, Option}
+            let e(@S: Type, a: S, b: S) -> Nat => 0;
+            let g(@S: Type, m: (S) -> Nat, s: S) -> Nat => m(s);
+            let f(b: ?) -> Nat => ${call};
+            /std/Io/pure(())
+            "#,
+            call
+        ))
+        .unwrap_err();
+
+        assert!(error.contains("└─ [error]"), "{call} is accepted: {error}");
+    }
+}
+
+/// What fits a goal is tried with a local of every type, one whose type is a `?` of its own among them: a candidate that would have to be given itself is no candidate.
+#[test]
+fn a_goal_is_offered_what_fits_beside_a_local_of_an_unknown_type() {
+    let error = compile(
+        r#"
+        use /std/{Nat}
+        let f(b: ?, o: Nat) -> Nat => match o | 1 => 0 | _ => ? end;
+        /std/Io/pure(())
+        "#,
+    )
+    .unwrap_err();
+
+    assert!(error.contains("└─ [goal]"), "unexpected error: {error}");
+}

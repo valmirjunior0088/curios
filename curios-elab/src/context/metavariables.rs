@@ -686,6 +686,14 @@ impl<'s> Context<'s> {
         self.underway.attempt.solutions.solution(id)
     }
 
+    /// The unsolved metavariables `ids` come down to ([`Solutions::unsolved_among`](super::Solutions::unsolved_among)).
+    pub(crate) fn unsolved_among(
+        &self,
+        ids: impl IntoIterator<Item = MetavarId>,
+    ) -> BTreeSet<MetavarId> {
+        self.underway.attempt.solutions.unsolved_among(ids)
+    }
+
     pub(crate) fn resolve_metavar(&self, metavar: &Metavar) -> Option<Term> {
         self.underway.attempt.solutions.resolve(metavar)
     }
