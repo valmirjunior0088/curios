@@ -178,7 +178,38 @@ fn a_row_reached_at_two_leaves_is_typed_at_each() {
     assert_eq!(run(source), b"521");
 }
 
-// What inference solved in such a row's body is written out before a leaf takes the body, so a solution that names a binder of the row's own walk names the leaf's in each instance. `(some(_), _ + 1)` is reached where `some`'s payload is `0` and where it is a successor, cases the rows before it wrote, and the proposition its `prove()` leaves to inference is the goal at `some` of that payload.
+// What such a row answers may wait for a type the arms after it settle, as a pair or a lambda does at a type nothing states: each leaf reads it under its own binders, whenever it is settled. `[a, ..rest]` is reached at a list of one and at a list of three or more, `[a, ..rest], a == 7` likewise.
+#[test]
+fn a_row_reached_at_two_leaves_answers_a_pair_whose_type_nothing_states() {
+    let source = r#"
+        use /std/{Nat, List, Str}
+        let pair(l: List(Nat)) -> Nat =>
+            let r = match l | [a, b] => (a, b) | [a, ..rest] => (a, List/length(rest)) | [] => (0, 0) end;
+            r.0 + r.1;
+        let guarded(l: List(Nat)) -> Nat =>
+            let r = match l
+                | [a, b] => (a, b)
+                | [a, ..rest], a == 7 => (a, List/length(rest))
+                | _ => (0, 0)
+                end;
+            r.0 + r.1;
+        let applied(l: List(Nat)) -> Nat =>
+            let f = match l
+                | [a, b] => ((n) => n + a + b)
+                | [a, ..rest] => ((n) => n + a + List/length(rest))
+                | [] => ((n) => n)
+                end;
+            f(1);
+        let each(l: List(Nat)) -> Nat => pair(l) + 100 * guarded(l) + 10000 * applied(l);
+        /std/print(Str/flatten([
+            Nat/to_str(each([7, 1, 1, 1])), " ", Nat/to_str(each([7])), " ", Nat/to_str(each([6, 1, 1])),
+        ]))
+        "#;
+
+    assert_eq!(run(source), b"111010 80707 90008");
+}
+
+// What inference solved in such a row's body is read at each leaf under that leaf's binders, so a solution that names a binder of the row's own walk names the leaf's in each instance. `(some(_), _ + 1)` is reached where `some`'s payload is `0` and where it is a successor, cases the rows before it wrote, and the proposition its `prove()` leaves to inference is the goal at `some` of that payload.
 #[test]
 fn a_row_reached_at_two_leaves_holds_what_inference_solved_at_each() {
     let source = r#"

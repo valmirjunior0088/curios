@@ -1495,14 +1495,11 @@ impl<'m> Compiler<'m> {
             stands.len(),
             "a leaf names each binder its row's walk binds"
         );
-        let renamed = walked
-            .binders
-            .iter()
-            .copied()
-            .zip(stands)
-            .collect::<Vec<_>>();
+        // Closed over the walk's binders and opened at the leaf's, which reaches the spine of a hole the walk leaves, where a substitution does not: a pair at a type nothing has settled yet waits as such a hole, and its solution is read through what its spine holds at each leaf.
+        let names = walked.binders.iter().collect::<Vec<_>>();
+        let stands = stands.iter().collect::<Vec<_>>();
 
-        Ok(walked.body.substitute(&renamed))
+        Ok(Scope::close(Many(names.len()), &names, walked.body.clone()).open(&stands))
     }
 
     /// The match a dispatch rebuilt, at the type `type_` it stands at. Beneath another dispatch, and where the matrix ends in no row that cannot fail, it is the match as rebuilt. The outermost one takes that row: it states no case, so it is typed where the match stands and against the match's own type, once, after the rows before it. It is written in place where one leaf takes it; where more do, it is bound once as a function of no argument and called from each, so it is written once and evaluated only where a value falls through to it.
@@ -2706,8 +2703,6 @@ impl<'m> Compiler<'m> {
             }
             let leaf = self.body_of(context, line);
             let (body, _) = elaborate(context, &leaf, Mode::Check(expected))?;
-            // Materialized before a leaf puts its binders in the places of the walk's, as a row with guards is in place: a solution committed under the walk's binders names them, and a substitution reaches no solution.
-            let body = zonk_solved_term_metas(context, &body);
 
             return Ok(Walked { binders, body });
         }
