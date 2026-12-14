@@ -1,10 +1,8 @@
 //! Rewriting every identity a node holds, through old→new maps.
 //!
-//! Two passes need this and they need it for opposite reasons. Deep-copying a region mints fresh identities for what it duplicates and rewrites references into them, leaving anything outside the region alone. Compaction moves *every* live identity at once and must rewrite all of them. One traversal serves both because the shape being walked is the same; only the maps differ.
+//! Deep-copying a region mints fresh identities for what it duplicates and rewrites references into them, leaving what is outside the region as it is. Compaction moves *every* live identity at once. Linking lands a fragment at fresh identities in every arena, and at whatever its constants, foreign rows and schemas intern to in the tables beside them, which neither of the other two ever moves: those are a separate set of maps ([`Tables`]), absent for a copy and for compaction. One traversal serves the three because the shape being walked is the same.
 //!
-//! Linking needs it a third way: a fragment appended to a program lands at fresh identities in every arena and at whatever its constants, foreign rows and schemas intern to in the tables beside them, which neither of the other two ever moves. Those tables are a separate set of maps ([`Tables`]), absent for a copy and for compaction.
-//!
-//! **The lookup is deliberately lenient** — an identity absent from a map passes through unchanged. That is what lets a copier hand over partial maps covering only its region. It also means a compaction whose maps are incomplete rewrites nothing and reports nothing, so compaction verifies the module afterwards rather than trusting the walk.
+//! **What an identity no map holds means is the pass's to say** ([`Unmapped`]). To a copy it names what lies outside the region, and stays. To compaction and to linking it is a fault, and stops the pass: left as it is it would name some other entity of the module written into, one the verifier cannot tell from the one meant.
 
 use {
     crate::{
@@ -12,12 +10,22 @@ use {
         Function, FunctionId, ProductId, RecGroup, RecGroupId, RecValue, Rhs, Statement,
         StatementId, Terminator, UnconsSequenceStep, ValueId, VariantArm,
     },
-    std::collections::BTreeMap,
+    std::{collections::BTreeMap, fmt::Display},
 };
 
-/// Look an identity up in a remap expected to contain it, keeping it unchanged when it does not (an identity outside the copied region).
-pub fn lookup<I: Ord + Copy>(map: &BTreeMap<I, I>, id: I) -> I {
-    map.get(&id).copied().unwrap_or(id)
+/// Where `map`, which holds every identity it is asked for, sends `id`.
+pub fn moved<I: Ord + Copy + Display>(map: &BTreeMap<I, I>, id: I) -> I {
+    *map.get(&id)
+        .unwrap_or_else(|| panic!("{id} has no place in the module it is written into"))
+}
+
+/// What becomes of an identity none of a [`Remap`]'s maps holds.
+#[derive(Debug, Clone, Copy)]
+pub enum Unmapped {
+    /// It stays: the maps cover one region of the module written into, and it names what lies outside.
+    Stays,
+    /// It stops the pass: the maps hold every identity the source names.
+    Faults,
 }
 
 /// Where the identities a module keeps outside its arenas go: constants, foreign rows and schemas, which only linking moves.
@@ -42,22 +50,26 @@ pub struct Remap<'a> {
     pub redirect: Option<(FunctionId, FunctionId)>,
     /// The tables' identities, where the rewrite moves them: `None` for a copy within one module and for compaction, which leave every one where it is.
     pub tables: Option<&'a Tables>,
+    /// What becomes of an identity of the arenas that no map holds. The tables' maps hold every identity they are asked for.
+    pub unmapped: Unmapped,
 }
 
 impl Remap<'_> {
+    fn mapped<I: Ord + Copy + Display>(&self, map: &BTreeMap<I, I>, id: I) -> I {
+        match self.unmapped {
+            Unmapped::Stays => map.get(&id).copied().unwrap_or(id),
+            Unmapped::Faults => moved(map, id),
+        }
+    }
+
     pub fn atom(&self, atom: Atom) -> Atom {
         match atom {
-            Atom::Value(value) => {
-                if let Some(&fresh) = self.values.get(&value) {
-                    Atom::Value(fresh)
-                } else if let Some(&replacement) = self.substitution.get(&value) {
-                    replacement
-                } else {
-                    Atom::Value(value)
-                }
-            }
+            Atom::Value(value) => match self.substitution.get(&value) {
+                Some(&replacement) if !self.values.contains_key(&value) => replacement,
+                _ => Atom::Value(self.value(value)),
+            },
             Atom::Function(function) => {
-                let mapped = lookup(self.functions, function);
+                let mapped = self.mapped(self.functions, function);
                 let mapped = match self.redirect {
                     Some((from, to)) if mapped == from => to,
                     _ => mapped,
@@ -70,36 +82,36 @@ impl Remap<'_> {
 
     fn constant(&self, constant: ConstantId) -> ConstantId {
         self.tables
-            .map_or(constant, |tables| lookup(&tables.constants, constant))
+            .map_or(constant, |tables| moved(&tables.constants, constant))
     }
 
     fn foreign(&self, foreign: ForeignId) -> ForeignId {
         self.tables
-            .map_or(foreign, |tables| lookup(&tables.foreigns, foreign))
+            .map_or(foreign, |tables| moved(&tables.foreigns, foreign))
     }
 
     pub fn product(&self, product: ProductId) -> ProductId {
         self.tables
-            .map_or(product, |tables| lookup(&tables.products, product))
+            .map_or(product, |tables| moved(&tables.products, product))
     }
 
     pub fn family(&self, family: FamilyId) -> FamilyId {
         self.tables
-            .map_or(family, |tables| lookup(&tables.families, family))
+            .map_or(family, |tables| moved(&tables.families, family))
     }
 
     fn constructor(&self, constructor: ConstructorId) -> ConstructorId {
         self.tables.map_or(constructor, |tables| {
-            lookup(&tables.constructors, constructor)
+            moved(&tables.constructors, constructor)
         })
     }
 
     pub fn value(&self, value: ValueId) -> ValueId {
-        lookup(self.values, value)
+        self.mapped(self.values, value)
     }
 
     pub fn block(&self, block: BlockId) -> BlockId {
-        lookup(self.blocks, block)
+        self.mapped(self.blocks, block)
     }
 
     pub fn statement(&self, statement: &Statement) -> Statement {
@@ -111,11 +123,11 @@ impl Remap<'_> {
             Statement::Functions { functions } => Statement::Functions {
                 functions: functions
                     .iter()
-                    .map(|&function| lookup(self.functions, function))
+                    .map(|&function| self.mapped(self.functions, function))
                     .collect(),
             },
             Statement::Rec { group } => Statement::Rec {
-                group: lookup(self.rec_groups, *group),
+                group: self.mapped(self.rec_groups, *group),
             },
         }
     }
@@ -266,7 +278,7 @@ impl Remap<'_> {
     }
 
     pub fn statement_id(&self, statement: StatementId) -> StatementId {
-        lookup(self.statements, statement)
+        self.mapped(self.statements, statement)
     }
 
     /// A block's own contents — the statement list a copier rebuilds itself, and the terminator.
@@ -297,7 +309,7 @@ impl Remap<'_> {
             functions: group
                 .functions
                 .iter()
-                .map(|&function| lookup(self.functions, function))
+                .map(|&function| self.mapped(self.functions, function))
                 .collect(),
             values: group
                 .values

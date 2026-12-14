@@ -22,8 +22,8 @@ mod tests;
 use {
     crate::{
         Atom, Block, BlockId, Constant, FreeMonoidPart, Function, FunctionId, Module, Operation,
-        Rhs, Role, Semantics, SequenceGrain, SequenceOp, Statement, StatementId, Terminator,
-        ValueId, droppable_functions, self_references,
+        Rhs, Semantics, SequenceGrain, SequenceOp, Statement, StatementId, Terminator, ValueId,
+        droppable_functions, self_references,
     },
     curios_num::Binary,
     curios_tracing::profile,
@@ -449,11 +449,8 @@ fn rebase_one(
     worker_params.extend(left.into_iter().chain(right));
     let worker_name = debug_name.as_ref().map(|name| format!("{name}@w"));
     // Both halves are what the split function was, and the termination verdict is the split definition's: re-basing a recursion moves where the accumulators live, never what the recursion is part of or whether it descends.
-    let (role, total, lineage) = module
-        .function(function)
-        .map_or((Role::Evaluation, false, None), |function| {
-            (function.role, function.total, function.lineage)
-        });
+    let split = module.function(function).expect("a split function is live");
+    let (role, total, lineage) = (split.role, split.total, split.lineage);
     module.define_function(
         worker,
         Function {

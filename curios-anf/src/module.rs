@@ -11,8 +11,8 @@ use {
     super::{
         Atom, Block, BlockId, Constant, ConstantId, Constructor, ConstructorId, FamilyId, Field,
         ForeignId, Function, FunctionId, ProductFields, ProductId, ProductSchema, RecGroup,
-        RecGroupId, RegisterShape, Remap, Rhs, Role, Statement, StatementId, Terminator, ValueId,
-        VariantFamily, lookup,
+        RecGroupId, RegisterShape, Remap, Rhs, Role, Statement, StatementId, Terminator, Unmapped,
+        ValueId, VariantFamily, moved,
     },
     curios_abi::ForeignFunction,
     curios_common::Arena,
@@ -588,7 +588,7 @@ impl Module {
     ///
     /// The one pass that invalidates identities, so it reports the two spaces anything *outside* a module can hold: [`Atom`] carries a `ValueId`, a `FunctionId`, or a `ConstantId`, and constants are interned in a plain vector this never touches. Blocks, statements and recursive groups are named only from within, so they are compacted and not reported.
     ///
-    /// Valid only on a finished module — a reserved-but-undefined slot reads as a tombstone here and would be dropped. Callers verify afterwards: a remap gap rewrites nothing and says nothing, and a stale index still addresses a live slot, so the walk cannot be trusted to fail loudly on its own.
+    /// Valid only on a finished module — a reserved-but-undefined slot reads as a tombstone here and would be dropped. An identity a node names and no arena holds stops it.
     pub fn compact(&mut self) -> Compaction {
         // Every map first, before any content is rewritten: a node's identities may name any arena, so a rewrite needs all five settled.
         let values = self.values.compact();
@@ -606,6 +606,7 @@ impl Module {
             substitution: &std::collections::BTreeMap::new(),
             redirect: None,
             tables: None,
+            unmapped: Unmapped::Faults,
         };
 
         // The arenas hold their entries at fresh indices now; their *contents* still name the old ones.
@@ -656,7 +657,7 @@ impl Module {
             *value = remap.value(*value);
         }
         for import in &mut self.imports.functions {
-            import.function = lookup(remap.functions, import.function);
+            import.function = moved(remap.functions, import.function);
         }
 
         Compaction { values, functions }

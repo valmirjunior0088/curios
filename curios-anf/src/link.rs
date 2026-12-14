@@ -23,7 +23,7 @@ use {
     crate::{
         Atom, BlockId, ConstantId, ConstructorId, FamilyId, Field, FieldShape, ForeignId,
         FunctionId, Module, ProductFields, ProductId, ProductSchema, RecGroupId, Remap,
-        StatementId, Tables, ValueId, lookup,
+        StatementId, Tables, Unmapped, ValueId, moved,
     },
     std::{
         collections::{BTreeMap, BTreeSet},
@@ -64,26 +64,26 @@ impl Linked {
         match atom {
             Atom::Value(value) => match self.imported.get(&value) {
                 Some(&standing) => standing,
-                None => Atom::Value(lookup(&self.values, value)),
+                None => Atom::Value(moved(&self.values, value)),
             },
-            Atom::Function(function) => Atom::Function(lookup(&self.functions, function)),
-            Atom::Constant(constant) => Atom::Constant(lookup(&self.constants, constant)),
+            Atom::Function(function) => Atom::Function(moved(&self.functions, function)),
+            Atom::Constant(constant) => Atom::Constant(moved(&self.constants, constant)),
         }
     }
 
     /// Where a function the fragment defined landed.
     pub fn function(&self, function: FunctionId) -> FunctionId {
-        lookup(&self.functions, function)
+        moved(&self.functions, function)
     }
 
     /// Where a product schema of the fragment landed, resolved or registered.
     pub fn product(&self, product: ProductId) -> ProductId {
-        lookup(&self.products, product)
+        moved(&self.products, product)
     }
 
     /// Where a variant family of the fragment landed, resolved or registered.
     pub fn family(&self, family: FamilyId) -> FamilyId {
-        lookup(&self.families, family)
+        moved(&self.families, family)
     }
 
     /// Each product schema of the fragment with where it landed.
@@ -153,6 +153,7 @@ impl Module {
                 substitution: landing.substitution,
                 redirect: None,
                 tables: Some(landing.tables),
+                unmapped: Unmapped::Faults,
             };
             let written = self.add_rec_group(remap.rec_group(group));
             rec_groups.insert(RecGroupId(index as u32), written);
@@ -168,6 +169,7 @@ impl Module {
                 substitution: landing.substitution,
                 redirect: None,
                 tables: Some(landing.tables),
+                unmapped: Unmapped::Faults,
             };
             let written = self.add_statement(remap.statement(statement));
             statements.insert(StatementId(index as u32), written);
@@ -182,6 +184,7 @@ impl Module {
             substitution: landing.substitution,
             redirect: None,
             tables: Some(landing.tables),
+            unmapped: Unmapped::Faults,
         };
         for (index, slot) in source.blocks().iter().enumerate().skip(mark.blocks) {
             let id = BlockId(index as u32);
@@ -269,7 +272,7 @@ impl Module {
             },
         );
         if let Some(entry) = fragment.entry() {
-            self.set_entry(lookup(&blocks, entry));
+            self.set_entry(moved(&blocks, entry));
         }
 
         let Tables {
@@ -400,9 +403,9 @@ impl Module {
             debug_name: field.debug_name.clone(),
             shape: match field.shape {
                 FieldShape::Product(product) => {
-                    FieldShape::Product(lookup(&tables.products, product))
+                    FieldShape::Product(moved(&tables.products, product))
                 }
-                FieldShape::Family(family) => FieldShape::Family(lookup(&tables.families, family)),
+                FieldShape::Family(family) => FieldShape::Family(moved(&tables.families, family)),
                 shape => shape,
             },
         };

@@ -114,10 +114,7 @@ pub fn interface(module: &Module, function: FunctionId) -> Interface {
     summaries.function(module, function);
     summaries.settle(module);
     let summary = &summaries.functions[&function];
-    let params = module
-        .function(function)
-        .map(|definition| definition.params.as_slice())
-        .unwrap_or_default();
+    let params = params(module, function);
 
     Interface {
         answers: answered(module, function, &mut BTreeSet::new()),
@@ -133,10 +130,7 @@ pub fn interface(module: &Module, function: FunctionId) -> Interface {
 
 /// The summary an imported function stands under: what its interface says of it, over the stub's own parameters. Its stub body says nothing, and is never read.
 fn imported(module: &Module, function: FunctionId, interface: &Interface) -> Evaluation {
-    let params = module
-        .function(function)
-        .map(|definition| definition.params.as_slice())
-        .unwrap_or_default();
+    let params = params(module, function);
 
     Evaluation {
         effect: interface.performs.then_some(None),
@@ -147,6 +141,14 @@ fn imported(module: &Module, function: FunctionId, interface: &Interface) -> Eva
             .collect(),
         ..Evaluation::default()
     }
+}
+
+/// The parameters of `function`, which the module holds: the structure is checked before a recursion is read.
+fn params(module: &Module, function: FunctionId) -> &[ValueId] {
+    &module
+        .function(function)
+        .unwrap_or_else(|| panic!("{function} is live in the module whose recursion is read"))
+        .params
 }
 
 /// A member by the name its source gave it, which is how a refusal a program earns calls it. One the source never named falls back to its id, so the refusal still says which.
@@ -554,10 +556,7 @@ impl<'c> Summaries<'c> {
                 evaluation.effect.get_or_insert(Some(function));
             }
         }
-        let params = module
-            .function(function)
-            .map(|definition| definition.params.clone())
-            .unwrap_or_default();
+        let params = params(module, function);
         for applied in summary.applies {
             match params.iter().position(|&param| param == applied) {
                 Some(position) => {

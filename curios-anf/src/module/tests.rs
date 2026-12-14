@@ -1,6 +1,7 @@
 use {
     crate::{test_support::*, *},
     curios_num::{Binary, Integer, Natural, Rounding, test_support::*},
+    std::collections::BTreeSet,
 };
 
 #[test]
@@ -210,4 +211,20 @@ fn a_rewritten_binding_states_a_carrier_only_while_its_producer_names_none() {
         "the operation names the carrier now"
     );
     assert_eq!(register(aliased), Some(RegisterShape::Flt));
+}
+
+#[test]
+#[should_panic(expected = "~v0 has no place in the module it is written into")]
+fn compacting_a_module_that_names_a_value_it_dropped_stops() {
+    let mut module = Module::new();
+    let dropped = module.add_value(None);
+    let kept = module.add_value(None);
+    let alias = module.add_statement(Statement::Let {
+        result: kept,
+        rhs: Rhs::Alias(Atom::Value(dropped)),
+    });
+    module.push_item(alias);
+    module.retain_values(&BTreeSet::from([kept]));
+
+    module.compact();
 }

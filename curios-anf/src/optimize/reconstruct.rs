@@ -14,7 +14,7 @@ mod tests;
 use {
     crate::{
         Atom, BlockId, Constant, ConstructorId, FunctionId, Module, ProductId, Rebindings, Remap,
-        Rhs, Statement, StatementId, Terminator, ValueId,
+        Rhs, Statement, StatementId, Terminator, Unmapped, ValueId,
     },
     curios_tracing::profile,
     std::collections::{BTreeMap, BTreeSet},
@@ -308,6 +308,7 @@ fn substitute(module: &mut Module, substitution: &BTreeMap<ValueId, Atom>) {
         substitution,
         redirect: None,
         tables: None,
+        unmapped: Unmapped::Stays,
     };
     let statements = module
         .statements()

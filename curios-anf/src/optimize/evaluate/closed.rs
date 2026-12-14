@@ -342,8 +342,9 @@ fn apply(module: &mut Module, plans: Vec<Result<Planned, Bail>>) -> (usize, usiz
         let statements = match owner {
             Owner::Block(block) => module
                 .block(block)
-                .map(|block| block.statements.clone())
-                .unwrap_or_default(),
+                .expect("a spliced block is live")
+                .statements
+                .clone(),
             Owner::Items => module.items().to_vec(),
         };
         let mut rebuilt = Vec::with_capacity(statements.len());

@@ -83,7 +83,7 @@ pub fn evaluate_since(module: &mut Module, mark: &Mark) -> bool {
 ///
 /// Pruning tombstones; every later walk then steps over the dead slots, and both the verifier and the analysis walk the whole arena — which, once what a program links and does not reach is pruned, is mostly tombstones.
 ///
-/// The verification is not belt-and-braces. A compaction that misses an identity rewrites nothing and reports nothing — the stale index still addresses a live slot, just the wrong entity — so this is the one call site where the structural check is the only thing standing between a remap gap and silent miscompilation.
+/// An identity the compaction's maps lack stops it. The verification after it holds what the passes before it wrote to the representation's contract, over the module as it is lowered.
 fn compact(module: &mut Module) {
     module.compact();
     module

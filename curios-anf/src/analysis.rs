@@ -90,7 +90,7 @@ impl Analysis {
 
         // Free values, deepest first: a function frees what its region uses and what the functions bound inside it free, minus what its region (and parameter list) binds.
         let mut order: Vec<FunctionId> = regions.keys().copied().collect();
-        order.sort_by_key(|id| std::cmp::Reverse((depths.get(id).copied().unwrap_or(0), *id)));
+        order.sort_by_key(|id| std::cmp::Reverse((depths[id], *id)));
         let mut free_values: BTreeMap<FunctionId, BTreeSet<ValueId>> = BTreeMap::new();
         for id in order {
             let region = &regions[&id];
@@ -135,14 +135,16 @@ impl Analysis {
 
     /// The values a function references but does not bind — its derived captures, including values reached only through functions bound inside its body.
     pub fn free_values(&self, function: FunctionId) -> &BTreeSet<ValueId> {
-        static EMPTY: BTreeSet<ValueId> = BTreeSet::new();
-        self.free_values.get(&function).unwrap_or(&EMPTY)
+        self.free_values
+            .get(&function)
+            .unwrap_or_else(|| panic!("{function} was not live where it was analysed"))
     }
 
     /// The functions a function references — by atom, or by binding them within its body.
     pub fn references(&self, function: FunctionId) -> &BTreeSet<FunctionId> {
-        static EMPTY: BTreeSet<FunctionId> = BTreeSet::new();
-        self.references.get(&function).unwrap_or(&EMPTY)
+        self.references
+            .get(&function)
+            .unwrap_or_else(|| panic!("{function} was not live where it was analysed"))
     }
 
     /// The strongly connected components of the reference graph, each sorted, in deterministic condensation (reverse topological) order.
@@ -193,9 +195,10 @@ impl<'m> FreeValues<'m> {
 
     /// [`Analysis::analyze`]'s free-value step for one function: what its region uses and what the functions bound inside it free, minus what its region and parameter list bind. Nesting is a tree, so the recursion through children terminates.
     fn derive(&self, function: FunctionId) -> BTreeSet<ValueId> {
-        let Some(definition) = self.module.function(function) else {
-            return BTreeSet::new();
-        };
+        let definition = self
+            .module
+            .function(function)
+            .unwrap_or_else(|| panic!("{function} is live where its captures are asked for"));
         let mut region = walk_region(
             self.module,
             std::iter::empty(),

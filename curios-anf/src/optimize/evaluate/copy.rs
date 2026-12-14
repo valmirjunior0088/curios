@@ -5,7 +5,7 @@
 use {
     crate::{
         Atom, Block, BlockId, Function, FunctionId, Module, RecGroup, RecGroupId, RecValue, Remap,
-        Statement, StatementId, ValueDef, ValueId, control_blocks, lookup,
+        Statement, StatementId, Unmapped, ValueId, control_blocks, moved,
     },
     std::collections::{BTreeMap, BTreeSet},
 };
@@ -24,18 +24,12 @@ pub fn deep_copy_function(
     let blocks = clone_all(&region.blocks, |id| module.block(id).cloned())?;
     let statements = clone_all(&region.statements, |id| module.statement(id).cloned())?;
     let rec_groups = clone_all(&region.rec_groups, |id| module.rec_group(id).cloned())?;
+    let definitions = clone_all(&region.values, |id| module.value(id).cloned())?;
 
-    let values: BTreeMap<ValueId, ValueId> = region
-        .values
-        .iter()
-        .map(|&value| {
-            // A copy carries the definition whole, what its type states among it: the copy holds a subset of what the original held.
-            let definition = module.value(value).cloned().unwrap_or(ValueDef {
-                debug_name: None,
-                register: None,
-            });
-            (value, module.add_value_def(definition))
-        })
+    // A copy carries the definition whole, what its type states among it: the copy holds a subset of what the original held.
+    let values: BTreeMap<ValueId, ValueId> = definitions
+        .into_iter()
+        .map(|(value, definition)| (value, module.add_value_def(definition)))
         .collect();
     let block_ids: BTreeMap<BlockId, BlockId> = region
         .blocks
@@ -54,21 +48,21 @@ pub fn deep_copy_function(
             functions: group
                 .functions
                 .iter()
-                .map(|&function| lookup(&function_ids, function))
+                .map(|&function| moved(&function_ids, function))
                 .collect(),
             values: group
                 .values
                 .iter()
                 .map(|member| RecValue {
-                    value: lookup(&values, member.value),
-                    init: lookup(&block_ids, member.init),
+                    value: moved(&values, member.value),
+                    init: moved(&block_ids, member.init),
                 })
                 .collect(),
         };
         rec_group_ids.insert(*old, module.add_rec_group(remapped));
     }
 
-    let redirect = self_reference.map(|original| (lookup(&function_ids, source), original));
+    let redirect = self_reference.map(|original| (moved(&function_ids, source), original));
 
     // A copier mints its own statements, so it renumbers none: an empty map leaves every statement identity untouched.
     let statement_remap = BTreeMap::new();
@@ -81,6 +75,7 @@ pub fn deep_copy_function(
         substitution,
         redirect,
         tables: None,
+        unmapped: Unmapped::Stays,
     };
 
     let mut statement_ids = BTreeMap::new();
@@ -93,29 +88,25 @@ pub fn deep_copy_function(
             statements: block
                 .statements
                 .iter()
-                .map(|statement| lookup(&statement_ids, *statement))
+                .map(|statement| moved(&statement_ids, *statement))
                 .collect(),
             terminator: remap.terminator(&block.terminator),
         };
-        module.define_block(lookup(&block_ids, *old), remapped);
+        module.define_block(moved(&block_ids, *old), remapped);
     }
     for (old, function) in &functions {
         let remapped = Function {
             lineage: function.lineage,
             debug_name: function.debug_name.clone(),
-            params: function
-                .params
-                .iter()
-                .map(|&p| lookup(&values, p))
-                .collect(),
-            body: lookup(&block_ids, function.body),
+            params: function.params.iter().map(|&p| moved(&values, p)).collect(),
+            body: moved(&block_ids, function.body),
             role: function.role,
             total: function.total,
         };
-        module.define_function(lookup(&function_ids, *old), remapped);
+        module.define_function(moved(&function_ids, *old), remapped);
     }
 
-    Some(lookup(&function_ids, source))
+    Some(moved(&function_ids, source))
 }
 
 /// The identities a function region owns, in deterministic order: the function and every function nested in it, and all of their control blocks, statements, bound values, and recursive groups. Iterative.
