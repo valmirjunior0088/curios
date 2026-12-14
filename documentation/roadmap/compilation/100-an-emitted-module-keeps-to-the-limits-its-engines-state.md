@@ -2,7 +2,7 @@
 
 A program every stage accepts may be emitted as a module an engine refuses. One with closures of 100 arities crashes the compiler. One with a list or `Bytes` literal of 10,001 elements, or a `match` of 65,521 arms, makes a module browsers refuse, and the compiler does not say so. These modules are valid WebAssembly: what they pass is a size limit, which each engine states for itself. This specification states every limit once, emits within them, and holds each module to them.
 
-**Its next step is a delivery, stage 1.**
+**Its next step is a delivery, stage 2.**
 
 ## The rule
 
@@ -19,7 +19,7 @@ Shown at `8c692bedc`, each beside the size just under it, which runs.
 | Closures of 100 arities, each called through a value the command line decides | `curios run` panics at `curios/src/compile.rs:34`: "`into_wasm` emitted a module that does not validate: tables count exceeds limit of 100" |
 | A list of 10,001 constants | it runs natively; `curios compile --target browser` writes its page, and `WebAssembly.compile` refuses the module in Node 26: "Requested length 10001 for array.new_fixed too large, maximum is 10000" |
 | A `Bytes` literal of 10,001 computed bytes | the same |
-| A `match` of 65,520 arms, each a constant | the encoder overflows its stack; with more stack, "too many locals" |
+| A `match` of 65,520 arms, each a constant | `curios run` panics: "`into_wasm` emitted a module that does not validate: too many locals: locals exceed maximum" |
 | A `match` of 65,521 arms, those constants moved into their arms by a prototype | the compiler's validation passes it; V8 refuses it: "invalid table count (> max br_table size)" |
 
 - **Tables.** The emitter declares a table for each closure arity (`emit_clsr_tables`, `curios-emit/src/module_emitter.rs`) and another for each arity a heap calls at (`emit_heap_tables`).
@@ -57,7 +57,6 @@ SpiderMonkey also refuses a function whose frame passes 512 KiB. A frame is that
 
 ## Stages
 
-1. **The encoder takes its own stack.** `write_instr` (`curios-wasm/src/writer.rs`) recurses inside `recurse`, and the encoder's entry takes a segment, as [Depth is bought with stack](../../design/compilation/depth-is-bought-with-stack-not-with-hand-rolled-frames.md) has it. *Check:* a module of 80,000 nested blocks encodes on a test thread.
 2. **One envelope, held by the encoder.** `Envelope` (`curios-emit/src/spill.rs`), which holds three limits, moves to `curios-wasm` and holds each row of the table. `to_bytes` answers the bytes or the first limit passed, and the native build, the page and the playground each report it as a compiler fault. Wasmtime's validation stays, for typing. *Check:* for each row, under an envelope of small figures, a module at the limit encodes and one past it is refused by name.
 3. **An arm's constants are bound in its arm.** A branch's edge that passes constants gets a block of its own, which binds them. *Check:* a `match` holds as many locals at 400 arms as at 10, and answers alike.
 4. **A long jump table is split.** A pass over the finished module turns a `br_table` past the limit into a comparison and two tables. *Check:* under a small envelope, every case and the default are reached; 65,521 arms compile in Node.

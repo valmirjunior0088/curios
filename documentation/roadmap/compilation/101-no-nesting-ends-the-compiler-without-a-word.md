@@ -17,7 +17,7 @@
 - **The rule is the decision's and stays**: a walk over depth recurses inside the bracket, and no nesting limit is stated, which the decision rejects for making a program's acceptance follow the host's stack.
 - **What holds a walk to it is a test.** One test of `curios/src/tests/`, where programs that cross stages go, takes each form of a table through `check` and through the module the pipeline emits, on a test's thread, at a depth an unbracketed walk does not survive there. The table holds what nests and what a later stage turns into depth: a literal whose elements are no constants, a body of `let`s, a chain of calls. A form it cannot yet take at that depth, for a cost that is filed, is listed in it under that entry and taken at the depth the cost allows.
 - **The room is taken where the test stops**, the six walks above first.
-- **The encoder's recursion is not this specification's.** It is the entry "The encoder of a module recurses over its blocks with no room taken", which the session carrying [An emitted module keeps to the limits its engines state](100-an-emitted-module-keeps-to-the-limits-its-engines-state.md) has taken.
+- **The encoder takes its room already.** `write_scoped` (`curios-wasm/src/writer.rs`) passes `recurse` at each block, `to_bytes` enters through `grown`, and an expression's blocks are freed in a loop: a module of 80,000 nested blocks is encoded on a test thread.
 
 ## Open
 

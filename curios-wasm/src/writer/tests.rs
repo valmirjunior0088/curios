@@ -53,6 +53,45 @@ fn a_functions_code_size_is_its_entry_after_the_size() {
     }
 }
 
+/// A module's blocks nest as deep as its program asks, one for each arm of a `match`, and are encoded on whatever thread asks: each is its opcode, its type and its `end`, about one empty body.
+#[test]
+fn blocks_nested_eighty_thousand_deep_are_encoded_on_a_test_thread() {
+    const DEPTH: usize = 80_000;
+
+    let mut module = Module::new("m");
+    module.add_type(
+        TypeName::from("t"),
+        SubType {
+            is_final: true,
+            super_types: vec![],
+            comp_type: CompType::Func(FuncType {
+                inputs: ResultType::from([]),
+                outputs: ResultType::from([]),
+            }),
+        },
+    );
+    let instrs = (0..DEPTH).fold(Vec::new(), |instructions, _| {
+        vec![Instr::Block {
+            label_name: LabelName::from("b"),
+            block_type: BlockType::Empty,
+            instructions,
+        }]
+    });
+    module.add_func(
+        FuncName::from("f"),
+        Func {
+            type_name: TypeName::from("t"),
+            params: vec![],
+            locals: vec![],
+            expr: Expr::from(instrs),
+        },
+    );
+
+    // No locals, then each block's opcode, its empty type and its `end`, then the body's own `end`.
+    assert_eq!(code_sizes(&module)[&FuncName::from("f")], 1 + 3 * DEPTH + 1);
+    assert!(to_bytes(&module, &Names::NONE).len() > 3 * DEPTH);
+}
+
 /// Each section `bytes` holds, in order, by its id, and each subsection of its name section, by its id after the section's.
 fn sections(bytes: &[u8]) -> Vec<String> {
     fn leb(bytes: &[u8], mut at: usize) -> (usize, usize) {

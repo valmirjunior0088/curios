@@ -22,6 +22,7 @@ use {
         RecType, RefType, ResultType, StorageType, StructType, SubType, Table, TableName,
         TableType, TypeName, ValType,
     },
+    curios_common::{grown, recurse},
     std::{
         collections::HashMap,
         io::{Result, Write},
@@ -542,6 +543,22 @@ where
         Ok(())
     }
 
+    /// The instructions a block holds, under its label. A module nests its blocks as deep as the program it was emitted from asks, one for each arm of a `match`, so each takes its room here.
+    fn write_scoped<'f, 'l>(
+        &mut self,
+        state: &mut State<'f, 'l>,
+        label_name: &'l LabelName,
+        instructions: &'l [Instr],
+    ) -> Result<()> {
+        state.scoped(label_name, |state| {
+            recurse(|| {
+                instructions
+                    .iter()
+                    .try_for_each(|instr| self.write_instr(state, instr))
+            })
+        })
+    }
+
     fn write_instr<'f, 'l>(&mut self, state: &mut State<'f, 'l>, instr: &'l Instr) -> Result<()> {
         match instr {
             Instr::Unreachable => self.buffer.push_byte(0x00)?,
@@ -553,13 +570,7 @@ where
                 self.buffer.push_byte(0x02)?;
                 self.write_block_type(block_type)?;
 
-                state.scoped(label_name, |state| {
-                    for instr in instructions {
-                        self.write_instr(state, instr)?;
-                    }
-
-                    Ok(())
-                })?;
+                self.write_scoped(state, label_name, instructions)?;
                 self.buffer.push_byte(0x0b)?;
             }
             Instr::Loop {
@@ -570,13 +581,7 @@ where
                 self.buffer.push_byte(0x03)?;
                 self.write_block_type(block_type)?;
 
-                state.scoped(label_name, |state| {
-                    for instr in instructions {
-                        self.write_instr(state, instr)?;
-                    }
-
-                    Ok(())
-                })?;
+                self.write_scoped(state, label_name, instructions)?;
                 self.buffer.push_byte(0x0b)?;
             }
             Instr::If {
@@ -588,24 +593,12 @@ where
                 self.buffer.push_byte(0x04)?;
                 self.write_block_type(block_type)?;
 
-                state.scoped(label_name, |state| {
-                    for instr in then_instructions {
-                        self.write_instr(state, instr)?;
-                    }
-
-                    Ok(())
-                })?;
+                self.write_scoped(state, label_name, then_instructions)?;
 
                 if !else_instructions.is_empty() {
                     self.buffer.push_byte(0x05)?;
 
-                    state.scoped(label_name, |state| {
-                        for instr in else_instructions {
-                            self.write_instr(state, instr)?;
-                        }
-
-                        Ok(())
-                    })?;
+                    self.write_scoped(state, label_name, else_instructions)?;
                 }
 
                 self.buffer.push_byte(0x0b)?;
@@ -1699,16 +1692,18 @@ pub fn code_sizes(module: &Module) -> HashMap<FuncName, usize> {
     let mut unused = Vec::new();
     let writer = Writer::new(&indices, &mut unused);
 
-    module
-        .funcs()
-        .iter()
-        .map(|(name, func)| {
-            let code = writer
-                .code(name, func)
-                .expect("encoding into memory does not fail");
-            (name.clone(), code.len())
-        })
-        .collect()
+    grown(|| {
+        module
+            .funcs()
+            .iter()
+            .map(|(name, func)| {
+                let code = writer
+                    .code(name, func)
+                    .expect("encoding into memory does not fail");
+                (name.clone(), code.len())
+            })
+            .collect()
+    })
 }
 
 /// Which names a module's custom name section carries, one flag for each of its subsections: what its consumer asks the artifact to hold. The default is the module's name and its functions', which a sampler, a browser's stack and a debugger read; every other kind is read only by a reader of the binary itself.
@@ -1770,9 +1765,8 @@ impl Default for Names {
 pub fn to_bytes(module: &Module, names: &Names) -> Vec<u8> {
     let mut bytes = Vec::new();
 
-    Writer::new(&Indices::new(module), &mut bytes)
-        .write_module(module, names)
-        .unwrap();
+    // On a segment of its own, as every other stage enters: each block the encoder is inside is a level of its recursion.
+    grown(|| Writer::new(&Indices::new(module), &mut bytes).write_module(module, names)).unwrap();
 
     bytes
 }
