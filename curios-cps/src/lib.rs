@@ -51,6 +51,7 @@ mod rebuild;
 pub use rebuild::rebuild_in_place;
 
 mod represent;
+use represent::wire_repr;
 pub use represent::{Representation, Storage, representation};
 
 mod survey;

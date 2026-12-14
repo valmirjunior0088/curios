@@ -14,8 +14,8 @@ mod tests;
 use {
     crate::{
         Atom, Callee, ContinuationId, Droppable, Edge, FunctionId, Intrinsic, Literal, Module,
-        Node, NodeId, RowId, ValueExpr, ValueId, atoms, collect_control_targets, evaluate,
-        visit_atoms_mut,
+        Node, NodeId, Repr, RowId, ValueExpr, ValueId, atoms, collect_control_targets, evaluate,
+        visit_atoms_mut, wire_repr,
     },
     curios_num::{Integer, Natural},
     std::collections::{BTreeMap, BTreeSet, VecDeque},
@@ -249,8 +249,16 @@ enum Rewrite {
     Splice,
     /// Take a switch's edge.
     Take(Edge),
-    /// End the block where no run arrives, dropping the binding and everything after it.
-    Impossible(ValueId, NodeId),
+    /// End the block where no run arrives, dropping what the node binds and everything after it.
+    Impossible(Option<(ValueId, NodeId)>),
+}
+
+/// What a construction in view was built as: a structural tuple or a nominal row, with its fields, a row written over another's memory, or a list.
+enum Built<'m> {
+    Tuple(&'m [Atom]),
+    Row(RowId, &'m [Atom]),
+    Rebuilt(RowId),
+    List,
 }
 
 /// What names a value in its place, as [`Shrink::substitutable`] admits it at every site naming that value.
@@ -669,6 +677,9 @@ impl<'m> Shrink<'m> {
                 ..
             } => Some(Rewrite::Propagate(*result, Atom::Literal(literal.clone()))),
             Node::LetValue { result, .. } if unread(result) => Some(Rewrite::Unbind(*result)),
+            Node::LetValue { result, next, .. } => self
+                .misread(node)
+                .then_some(Rewrite::Impossible(Some((*result, *next)))),
             Node::LetIntrinsic {
                 result,
                 op,
@@ -695,8 +706,8 @@ impl<'m> Shrink<'m> {
                 if op.drops_unread() && unread(result) {
                     return Some(Rewrite::Unbind(*result));
                 }
-                self.misread(*op, args)
-                    .then_some(Rewrite::Impossible(*result, *next))
+                self.misread(node)
+                    .then_some(Rewrite::Impossible(Some((*result, *next))))
             }
             Node::LetFun { functions, .. } if functions.is_empty() => Some(Rewrite::Splice),
             Node::LetCont { continuations, .. } if continuations.is_empty() => {
@@ -712,7 +723,7 @@ impl<'m> Shrink<'m> {
                 .or(default.as_ref())
                 .cloned()
                 .map(Rewrite::Take),
-            _ => None,
+            _ => self.misread(node).then_some(Rewrite::Impossible(None)),
         }
     }
 
@@ -743,10 +754,12 @@ impl<'m> Shrink<'m> {
                 self.set(id, Node::ApplyCont(edge));
                 self.changed = true;
             }
-            Rewrite::Impossible(result, next) => {
+            Rewrite::Impossible(bound) => {
                 self.set(id, Node::Unreachable);
-                self.module.remove_value(result);
-                self.clean(next);
+                if let Some((result, next)) = bound {
+                    self.module.remove_value(result);
+                    self.clean(next);
+                }
                 self.changed = true;
             }
         }
@@ -765,9 +778,9 @@ impl<'m> Shrink<'m> {
         self.changed = true;
     }
 
-    /// The construction the value `args` names was built by, where it is in view: the row it was built as, `None` for a structural tuple, and its fields.
-    fn built(&self, args: &[Atom]) -> Option<(Option<RowId>, &[Atom])> {
-        let [Atom::Value(aggregate)] = args else {
+    /// The construction `atom` was built by, where it is in view.
+    fn built(&self, atom: &Atom) -> Option<Built<'_>> {
+        let Atom::Value(aggregate) = atom else {
             return None;
         };
         let definer = self.census.defined.get(aggregate)?;
@@ -775,40 +788,85 @@ impl<'m> Shrink<'m> {
             return None;
         };
         match value {
-            ValueExpr::Tuple(fields) => Some((None, fields)),
-            ValueExpr::Row(row, fields) => Some((Some(*row), fields)),
-            ValueExpr::Literal(_) | ValueExpr::List(_) | ValueExpr::Rebuilt { .. } => None,
+            ValueExpr::Tuple(fields) => Some(Built::Tuple(fields)),
+            ValueExpr::Row(row, fields) => Some(Built::Row(*row, fields)),
+            ValueExpr::Rebuilt { row, .. } => Some(Built::Rebuilt(*row)),
+            ValueExpr::List(_) => Some(Built::List),
+            ValueExpr::Literal(_) => None,
         }
     }
 
     /// The field a projection of a visible construction reads, or the answer a row test of one gives.
     fn forwarded(&self, op: Intrinsic, args: &[Atom]) -> Option<Fold> {
-        let (built, fields) = self.built(args)?;
-        match op {
-            Intrinsic::TupleGet(field) if built.is_none() => {
+        let [read] = args else {
+            return None;
+        };
+        match (op, self.built(read)?) {
+            (Intrinsic::TupleGet(field), Built::Tuple(fields)) => {
                 fields.get(field).cloned().map(Fold::Operand)
             }
-            Intrinsic::RowGet(row, field) if built == Some(row) => {
+            (Intrinsic::RowGet(row, field), Built::Row(built, fields)) if built == row => {
                 fields.get(field).cloned().map(Fold::Operand)
             }
-            Intrinsic::IsRow(asked) => Some(Fold::Literal(Literal::Nat(Natural::from(u32::from(
-                built == Some(asked),
-            ))))),
+            (Intrinsic::IsRow(asked), built) => {
+                let is = matches!(built, Built::Row(row, _) | Built::Rebuilt(row) if row == asked);
+                Some(Fold::Literal(Literal::Nat(Natural::from(u32::from(is)))))
+            }
             _ => None,
         }
     }
 
-    /// Whether `op` reads a visible construction in a vocabulary it was not built in: a `RowGet` of a structural tuple or of another row, a `TupleGet` of a row.
+    /// Whether `node` reads a visible construction as what it was not built as: a projection in a vocabulary that is another's, or an operand, a branch's scrutinee, a host call's argument or a row's slot read as a value of another kind.
     ///
     /// No run arrives at one. The program is well typed, so a value is read as what it was built as; but a type may be decided by a value, and a body inlined under an arm that decides that value keeps its arm for the other, which then holds the read of a type its argument never has. The arm is dead, and the block ends at the read, which would trap where it ran, before anything folds the switch above it.
-    fn misread(&self, op: Intrinsic, args: &[Atom]) -> bool {
-        let Some((built, _)) = self.built(args) else {
+    fn misread(&self, node: &Node) -> bool {
+        let stored = |row: RowId, index: usize, atom: &Atom| {
+            self.mistaken(atom, self.module.slot_repr(row, index))
+        };
+        match node {
+            Node::LetIntrinsic { op, args, .. } => match (op, args.as_slice()) {
+                (Intrinsic::TupleGet(_), [read]) => {
+                    matches!(self.built(read), Some(built) if !matches!(built, Built::Tuple(_)))
+                }
+                (Intrinsic::RowGet(row, _), [read]) => match self.built(read) {
+                    Some(Built::Row(built, _) | Built::Rebuilt(built)) => built != *row,
+                    Some(Built::Tuple(_) | Built::List) => true,
+                    None => false,
+                },
+                _ => args
+                    .iter()
+                    .enumerate()
+                    .any(|(index, atom)| self.mistaken(atom, op.operand_repr(index))),
+            },
+            Node::Switch { scrutinee, .. } => self.mistaken(scrutinee, Repr::Nat),
+            Node::Foreign { function, args, .. } | Node::Halt { function, args } => args
+                .iter()
+                .zip(&function.signature().imported_params())
+                .any(|(atom, wire)| self.mistaken(atom, wire_repr(wire))),
+            Node::LetValue {
+                value: ValueExpr::Row(row, atoms),
+                ..
+            } => atoms
+                .iter()
+                .enumerate()
+                .any(|(index, atom)| stored(*row, index, atom)),
+            Node::LetValue {
+                value: ValueExpr::Rebuilt { row, slots, .. },
+                ..
+            } => slots.iter().any(|(index, atom)| stored(*row, *index, atom)),
+            _ => false,
+        }
+    }
+
+    /// Whether `atom` is a visible construction and `repr` the representation of no such value: a number and a packed binary are built by no construction, and a list by none but a list's.
+    fn mistaken(&self, atom: &Atom, repr: Repr) -> bool {
+        let Some(built) = self.built(atom) else {
             return false;
         };
-        match op {
-            Intrinsic::TupleGet(_) => built.is_some(),
-            Intrinsic::RowGet(row, _) => built != Some(row),
-            _ => false,
+        match repr {
+            Repr::Nat | Repr::Flt | Repr::Length | Repr::Number | Repr::Bytes => true,
+            Repr::List => !matches!(built, Built::List),
+            Repr::Ref => false,
         }
     }
 

@@ -847,3 +847,112 @@ fn an_arm_that_reads_a_construction_in_another_row_ends_at_the_read() {
         "the other arm returns the field:\n{module}"
     );
 }
+
+/// `main(a, t)`: `built = [a]`, then `switch t { 0 => return len(built), 1 => … }`, the second arm reading the list as a number: in a comparison of floats, as what a branch asks, in a row's slot of a float, and in a host call's argument. The program's types let no run do any of them, so the arm ends at the read, and what follows goes with it. The first takes the length.
+#[test]
+fn an_arm_that_reads_a_list_as_a_number_ends_at_the_read() {
+    let flt = || Atom::Literal(Literal::Flt(floating(2.5)));
+    type Read = fn(&mut Module, ValueId, ContinuationId, Atom) -> Node;
+    let reads: [(&str, Read); 4] = [
+        ("an operation", |module, built, deliver, flt| {
+            let result = module.add_value(None);
+            let next = jump(module, deliver, vec![Atom::Value(result)]);
+            Node::LetIntrinsic {
+                result,
+                op: Intrinsic::FltLt,
+                args: vec![Atom::Value(built), flt],
+                next,
+            }
+        }),
+        ("a branch", |module, built, deliver, _| {
+            let next = jump(module, deliver, vec![nat(4)]);
+            let taken = continuation(module, vec![], next);
+            Node::Switch {
+                scrutinee: Atom::Value(built),
+                cases: BTreeMap::from([(
+                    0,
+                    Edge {
+                        target: taken,
+                        args: vec![],
+                    },
+                )]),
+                default: None,
+            }
+        }),
+        ("a row's slot", |module, built, deliver, _| {
+            let row = module.add_row(Row {
+                debug_name: None,
+                slots: vec![Slot::Flt],
+            });
+            let result = module.add_value(None);
+            let next = jump(module, deliver, vec![Atom::Value(result)]);
+            Node::LetValue {
+                result,
+                value: ValueExpr::Row(row, vec![Atom::Value(built)]),
+                next,
+            }
+        }),
+        ("a host call", |_, built, _, _| {
+            halt(vec![Atom::Value(built)])
+        }),
+    ];
+    for (name, read) in reads {
+        let mut module = Module::new();
+        let main = module.reserve_function();
+        let main_return = module.reserve_continuation();
+        let a = module.add_value(Some("a".into()));
+        let t = module.add_value(Some("t".into()));
+        let built = module.add_value(Some("built".into()));
+
+        let length = module.add_value(Some("length".into()));
+        let deliver = jump(&mut module, main_return, vec![Atom::Value(length)]);
+        let len = module.add_node(Node::LetIntrinsic {
+            result: length,
+            op: Intrinsic::ListLen,
+            args: vec![Atom::Value(built)],
+            next: deliver,
+        });
+        let misread = read(&mut module, built, main_return, flt());
+        // A branch's own target is bound around it, as lowering binds one.
+        let targets = match &misread {
+            Node::Switch { cases, .. } => cases.values().map(|edge| edge.target).collect(),
+            _ => Vec::new(),
+        };
+        let ended = module.add_node(misread);
+        let body = match targets.is_empty() {
+            true => ended,
+            false => holding(&mut module, targets, ended),
+        };
+        let (live, dead) = (
+            continuation(&mut module, vec![], len),
+            continuation(&mut module, vec![], body),
+        );
+        let edge = |target| Edge {
+            target,
+            args: vec![],
+        };
+        let switch = module.add_node(Node::Switch {
+            scrutinee: Atom::Value(t),
+            cases: BTreeMap::from([(0, edge(live)), (1, edge(dead))]),
+            default: None,
+        });
+        let held = holding(&mut module, vec![live, dead], switch);
+        let build = module.add_node(Node::LetValue {
+            result: built,
+            value: ValueExpr::List(vec![Atom::Value(a)]),
+            next: held,
+        });
+        entry(&mut module, main, vec![a, t], main_return, build);
+
+        assert!(shrink(&mut module), "{name}");
+        module.verify().unwrap();
+        assert!(
+            matches!(module.node(ended), Some(Node::Unreachable)),
+            "{name} ends the arm:\n{module}"
+        );
+        assert!(
+            matches!(module.node(len), Some(Node::LetIntrinsic { .. })),
+            "{name} leaves the other arm its length:\n{module}"
+        );
+    }
+}

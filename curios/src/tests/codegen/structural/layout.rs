@@ -715,3 +715,57 @@ fn a_shift_by_a_count_past_every_width_answers() {
 
     assert_eq!(run(source), b"0");
 }
+
+/// A type a `Bool` decides between a scalar and something built, read by a function that matches the `Bool` its callers have already matched. Inlined under an arm that decides it, the reader keeps its other arm, where what was built is compared or branched on as the scalar: no run takes it, and each program answers.
+#[test]
+fn a_reader_of_a_number_or_of_something_built_answers() {
+    let scalars = [
+        (
+            "Flt",
+            "match x < 2.5 | true => 4 | false => 9 end",
+            "Flt/of_nat(n)",
+        ),
+        ("Bool", "match x | true => 4 | false => 9 end", "n < 3"),
+        ("Nat", "match x | 0 => 4 | _ => 9 end", "n"),
+    ];
+    let built = [
+        (
+            "List(Nat)",
+            "List/fold(x, 1, (y, a) => a * 3 + y)",
+            "[n, 2]",
+        ),
+        (
+            "Option(Nat)",
+            "match x | none() => 1 | some(s) => s + 11 end",
+            "Option/some(n)",
+        ),
+    ];
+    for (scalar, reads, scalar_made) in scalars {
+        for (made_type, takes, made) in built {
+            let source = fill!(
+                r#"
+                use /std/{Bool, Flt, List, Nat, Option, Proc}
+
+                let Held(b: Bool) -> Type => match b | true => ${scalar} | false => ${made_type} end;
+
+                let read(b: Bool, x: Held(b)) -> Nat => match b | true => ${reads} | false => ${takes} end;
+
+                let go(b: Bool, n: Nat) -> Nat =>
+                    match b | true => read(b, ${scalar_made}) | false => read(b, ${made}) end;
+
+                let entry() -> /std/Io({}) =>
+                    let n = List/length(Proc/args()!);
+                    /std/print(Nat/to_str(go(n == 0, n) * 100 + go(n == 1, n)));
+                entry()
+                "#,
+                scalar,
+                made_type,
+                reads,
+                takes,
+                scalar_made,
+                made
+            );
+            assert_eq!(run(&source), b"411", "{scalar} or {made_type}");
+        }
+    }
+}

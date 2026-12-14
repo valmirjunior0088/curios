@@ -593,17 +593,23 @@ fn raw_carrier(repr: &Repr) -> Option<Repr> {
     }
 }
 
-/// The raw carrier a host call reads this wire type at. Mirrors the `WireType`-to-`LoadAs` mapping the emitter already applies at foreign call sites: a `Bool` or a `Byte` crosses as its word, while a `Nat` or `Int` arrives as the reference it is and is narrowed to the wire at the call, refusing a value the wire cannot carry.
-fn wire_carrier(wire: &WireType) -> Option<Repr> {
+/// The representation a host call reads an argument of this wire type at, as the emitter loads one at the call.
+pub fn wire_repr(wire: &WireType) -> Repr {
     match wire {
-        WireType::Bool | WireType::Byte => Some(Repr::Nat),
-        WireType::Flt => Some(Repr::Flt),
-        WireType::Nat
-        | WireType::Int
-        | WireType::Bytes
-        | WireType::Handle
-        | WireType::List(_)
-        | WireType::Option(_) => None,
+        WireType::Bool | WireType::Byte => Repr::Nat,
+        WireType::Flt => Repr::Flt,
+        WireType::Nat | WireType::Int => Repr::Number,
+        WireType::Bytes => Repr::Bytes,
+        WireType::List(_) => Repr::List,
+        WireType::Handle | WireType::Option(_) => Repr::Ref,
+    }
+}
+
+/// The raw carrier a host call reads this wire type at: a `Bool` or a `Byte` crosses as its word, while a `Nat` or `Int` arrives as the reference it is and is narrowed to the wire at the call, refusing a value the wire cannot carry.
+fn wire_carrier(wire: &WireType) -> Option<Repr> {
+    match wire_repr(wire) {
+        Repr::Number => None,
+        repr => raw_carrier(&repr),
     }
 }
 
