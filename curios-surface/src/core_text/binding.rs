@@ -49,7 +49,7 @@ pub fn let_written<T: Printable, D: Rendered>(
             let value = each.value().instantiate(&terms[..index]);
             LetGroup {
                 members: vec![binding(
-                    cores.next().unwrap_or_default(),
+                    cores.next().expect("a block labels each of its bindings"),
                     frame.spelling.word(&labels[index]),
                     sub(type_, frame),
                     sub(value, frame),
@@ -83,7 +83,7 @@ pub fn rec_written<T: Printable, D: Rendered>(
         .enumerate()
         .map(|(index, member)| {
             binding(
-                cores.next().unwrap_or_default(),
+                cores.next().expect("a group labels each of its members"),
                 frame.spelling.word(&labels[index]),
                 sub(member.type_.open(&terms), frame),
                 sub(member.body.open(&terms), frame),

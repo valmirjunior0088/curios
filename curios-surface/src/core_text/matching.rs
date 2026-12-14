@@ -12,7 +12,6 @@ use {
         MatrixArm, NatLiteral, Nested, Numeral, Printable, Radix, Rendered, Slot, label_terms,
         numeral_pattern, sub,
     },
-    curios_common::Plicity,
     curios_core::{
         Arity, Atom, Carrier, Cases, Free, InductArm, Keyed, Keys, Many, Match, One, Scope, Term,
         Two,
@@ -173,7 +172,7 @@ fn cores<'l, D: Rendered, P: Copy + 'l, const N: usize>(
     frame: Frame<'_, D>,
 ) -> [Vec<DecoratorField<D>>; N] {
     let mut labels = labels.map(|label| frame.label_fields(label));
-    array::from_fn(|_| labels.next().unwrap_or_default())
+    array::from_fn(|_| labels.next().expect("a scope labels each of its binders"))
 }
 
 /// One arm: its pattern, then its body.
@@ -191,26 +190,23 @@ fn constructor_arm<T: Printable, D: Rendered>(
     induct_arm: InductArm<T>,
     frame: Frame<'_, D>,
 ) -> MatrixArm<D> {
-    let mut cores = induct_arm
+    let cores = induct_arm
         .label_iter()
         .map(|label| frame.label_fields(label))
-        .collect::<Vec<_>>()
-        .into_iter();
+        .collect::<Vec<_>>();
     let labels = frame.labels(induct_arm.label_iter());
     let terms = label_terms(&labels);
     let args = labels
         .iter()
+        .zip(cores)
         .enumerate()
-        .map(|(index, label)| {
-            let mark = induct_arm
+        .map(|(index, (label, core))| {
+            let mark = *induct_arm
                 .plicities()
                 .get(index)
-                .copied()
-                .unwrap_or(Plicity::Explicit);
-            (
-                mark,
-                Nested::Slot(decorated(cores.next().unwrap_or_default(), label, frame)),
-            )
+                .expect("a constructor's arm marks every binder");
+
+            (mark, Nested::Slot(decorated(core, label, frame)))
         })
         .collect();
     let body = induct_arm.open(&terms.iter().collect::<Vec<_>>());

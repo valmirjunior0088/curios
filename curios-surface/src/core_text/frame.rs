@@ -383,10 +383,12 @@ pub fn nominal_arguments<T: Printable, D: Rendered>(
         .into_iter()
         .enumerate()
         .map(|(index, each)| {
-            let mark = marks
-                .and_then(|marks| marks.get(offset + index))
-                .copied()
-                .unwrap_or(Plicity::Explicit);
+            let mark = match marks {
+                Some(marks) => *marks
+                    .get(offset + index)
+                    .expect("a declaration marks every argument of its former"),
+                None => Plicity::Explicit,
+            };
 
             argument(mark, sub(each, frame))
         })
@@ -406,10 +408,9 @@ pub fn parameter_types<T: Printable, D: Rendered>(
     let raw = cursor.label();
     let label = frame.label(raw);
     let core = frame.label_fields(raw);
-    let plicity = plicities
+    let plicity = *plicities
         .get(cursor.args().len())
-        .copied()
-        .unwrap_or(Plicity::Explicit);
+        .expect("a telescope marks every binder");
     // A hintless binder is compiler-minted (an anonymous parameter), so its label appears only when the rest of the telescope references it — `(B) -> C` renders as written, not `(#6577: B) -> C`.
     let named = match raw {
         Some(name) => name.hint().is_some() || cursor.binder_used(),
@@ -443,10 +444,9 @@ pub fn lambda_parameters<T: Printable, D: Rendered>(
     };
     let label = minting.label(cursor.label());
     let core = minting.label_fields(cursor.label());
-    let plicity = plicities
+    let plicity = *plicities
         .get(cursor.args().len())
-        .copied()
-        .unwrap_or(Plicity::Explicit);
+        .expect("a telescope marks every binder");
     let annotation = match minting.reader() {
         Some(leave) => D::omitted(leave),
         None => D::stated(sub(entry.domain, minting)),

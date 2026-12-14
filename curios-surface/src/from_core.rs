@@ -641,7 +641,7 @@ fn written_row(row: &Row, frame: Frame) -> Option<(MatchPattern, Vec<Guard>, Ter
     Some((written, read, body))
 }
 
-/// A row's pattern as a program writes it, under `leave`: each binder under the next of `names`, `_` where nothing names it, and a wildcard as `_`. What a report names an arm by, and what a reader is shown of a match not yet compiled.
+/// A row's pattern as a program writes it, under `leave`: each binder under the next of `names`, which holds one for each, and a wildcard as `_`. What a report names an arm by, and what a reader is shown of a match not yet compiled.
 pub fn written_pattern<D: Dialect>(
     leave: D::Leave,
     pattern: &LoweredPattern,
@@ -752,11 +752,11 @@ fn written_slot<D: Dialect>(
     }
 }
 
-/// The next of a row's names, or `_` past the last: a row's body binds one name for each binder its pattern writes.
+/// The next of a row's names: a row's body binds one name for each binder its pattern writes.
 fn next_name<D: Dialect>(names: &mut dyn Iterator<Item = Slot<D>>) -> Slot<D> {
     names
         .next()
-        .unwrap_or_else(|| Slot::Wildcard(Blank::default()))
+        .expect("a row binds one name for each binder of its pattern")
 }
 
 /// One field of a tuple's or a structure's pattern as a program writes it, under the label it is written with.
@@ -807,10 +807,7 @@ fn parameter_types(
         return sub(cursor.body().expect("a cursor past every entry"), frame);
     };
     let label = frame.mint.cursor_label(&cursor);
-    let plicity = marks
-        .get(cursor.args().len())
-        .copied()
-        .unwrap_or(Plicity::Explicit);
+    let plicity = *marks.get(cursor.args().len())?;
     // A hintless binder is one the compiler minted, so its label is written only where the rest of the telescope refers to it: `(B) -> C` reads as written.
     let named = hint.is_some() || cursor.binder_used();
     let written = sub(type_.clone(), frame)?;
@@ -859,10 +856,7 @@ fn lambda_parameters(
         return sub(cursor.body().expect("a cursor past every entry"), frame);
     };
     let label = frame.mint.cursor_label(&cursor);
-    let plicity = marks
-        .get(cursor.args().len())
-        .copied()
-        .unwrap_or(Plicity::Explicit);
+    let plicity = *marks.get(cursor.args().len())?;
     // Asked before the cursor moves past the binder it asks about.
     let named = hint.is_some() || cursor.binder_used();
     let word = frame.word(&label);
@@ -959,11 +953,14 @@ fn nominal_arguments(
         .into_iter()
         .enumerate()
         .map(|(index, term)| {
-            let mark = marks.and_then(|marks| marks.get(offset + index)).copied();
+            let mark = match marks {
+                Some(marks) => *marks.get(offset + index)?,
+                None => Plicity::Explicit,
+            };
 
-            (mark.unwrap_or(Plicity::Explicit), term)
+            Some((mark, term))
         })
-        .collect();
+        .collect::<Option<Vec<_>>>()?;
 
     hidden_run(members, &frame)
 }
@@ -1458,14 +1455,11 @@ fn written_match(elimination: curios_core::Match<Lowered>, frame: Frame) -> Opti
                     .iter()
                     .enumerate()
                     .map(|(slot, label)| {
-                        let mark = case.plicities().get(slot).copied();
+                        let mark = *case.plicities().get(slot)?;
 
-                        (
-                            mark.unwrap_or(Plicity::Explicit),
-                            Nested::Slot(binder(label, &body, frame)),
-                        )
+                        Some((mark, Nested::Slot(binder(label, &body, frame))))
                     })
-                    .collect();
+                    .collect::<Option<Vec<_>>>()?;
                 arms.push(MatrixArm::of(
                     MatchPattern::Variant {
                         tag: tag.as_string().into(),

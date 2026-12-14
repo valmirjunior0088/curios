@@ -63,8 +63,13 @@ fn former_written<T: Printable, D: Rendered>(
                 false => T::apply_marked(
                     reference,
                     prefix.into_iter().enumerate().map(|(index, argument)| {
-                        let mark = marks.and_then(|marks| marks.get(index)).copied();
-                        (mark.unwrap_or(Plicity::Explicit), argument)
+                        let mark = match marks {
+                            Some(marks) => *marks
+                                .get(index)
+                                .expect("a declaration marks every argument of its former"),
+                            None => Plicity::Explicit,
+                        };
+                        (mark, argument)
                     }),
                 ),
             };
