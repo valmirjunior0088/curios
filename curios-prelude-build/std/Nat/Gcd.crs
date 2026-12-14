@@ -1,6 +1,5 @@
 use /std/{Nat, Eq}
 use /std/Nat/{Divides}
-use /std/Bool/{Holds}
 
 --- A greatest common divisor of `a` and `b`, with what makes it one: it divides both, and every common divisor divides it.
 ---
@@ -18,7 +17,7 @@ pub struct Gcd(a: Nat, b: Nat): pub Type {
 
 -- It divides `a` as the divisor's multiple and the remainder, which is `a` by Euclid's identity, and a common divisor of `a` and `b` divides the remainder by [`Divides/rem`].
 --- One step of Euclid's algorithm: a greatest common divisor of `b` and `a % b` is one of `a` and `b`.
-pub let step(a: Nat, b: Nat, @ok: Holds(0 < b), below: Gcd(b, a % b)) -> Gcd(a, b) =>
+pub let step(a: Nat, b: Nat, @ok: Nat/NonZero(b), below: Gcd(b, a % b)) -> Gcd(a, b) =>
     Gcd {
         value = below.value,
         left =
@@ -70,7 +69,7 @@ pub let symmetric(a: Nat, b: Nat) -> Eq()(Nat/gcd(a, b), Nat/gcd(b, a)) =>
             greatest(d, p, q) => g.greatest(d, q, p) });
 
 --- `gcd(a, b)` is `gcd(b, a % b)`: the equation Euclid's algorithm computes by, at a divisor reduction does not open.
-pub let euclid(a: Nat, b: Nat, @ok: Holds(0 < b)) -> Eq()(Nat/gcd(a, b), Nat/gcd(b, a % b)) =>
+pub let euclid(a: Nat, b: Nat, @ok: Nat/NonZero(b)) -> Eq()(Nat/gcd(a, b), Nat/gcd(b, a % b)) =>
     Eq/sym(unique(step(a, b, of(b, a % b))));
 
 -- A common divisor of `a * c` and `b * c` divides `gcd(a, b) * c`: [`Gcd`]'s `greatest` with every operand scaled, by the recursion `of` takes.

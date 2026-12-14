@@ -1,5 +1,5 @@
 -- Euclid's layer at the boundaries its statements name: a zero dividend, a divisor of one, a dividend below its divisor, an exact multiple with its neighbours, and a multiple by a divisor no literal names.
-use /std/{Nat, Eq}
+use /std/{Nat, Eq, prove}
 use /std/Nat/{Divides, DivMod}
 use /std/Bool/{True, Holds}
 
@@ -34,9 +34,9 @@ let _one_past_a_multiple_has_a_remainder_of_one: {
 let _a_multiple_by_any_divisor_has_its_multiplier_as_quotient(
     k: Nat,
     d: Nat,
-    @ok: Holds(0 < d),
+    @ok: Nat/NonZero(d),
 ) -> Eq()(k, k * d / d) =>
-    DivMod/unique(k * d, d, k, 0, Eq/refl(), ok).quotient;
+    DivMod/unique(k * d, d, k, 0, Eq/refl(), prove()).quotient;
 
 let _a_divisor_leaves_no_remainder: Holds(12 % 4 == 0) =
     Divides/to_rem(12, 4, Divides/intro(3, Eq/refl()));
@@ -44,14 +44,14 @@ let _a_divisor_leaves_no_remainder: Holds(12 % 4 == 0) =
 let _a_multiple_by_any_divisor_leaves_no_remainder(
     k: Nat,
     d: Nat,
-    @ok: Holds(0 < d),
+    @ok: Nat/NonZero(d),
 ) -> Holds(k * d % d == 0) =>
     Divides/to_rem(k * d, d, Divides/intro(k, Eq/refl()));
 
 let _a_quotient_by_a_divisor_is_exact: Eq()(12, 12 / 4 * 4) =
     Divides/exact(12, 4, Divides/intro(3, Eq/refl()));
 
-let _zero_is_every_divisor_s_exact_multiple(d: Nat, @ok: Holds(0 < d)) -> Eq()(0, 0 / d * d) =>
+let _zero_is_every_divisor_s_exact_multiple(d: Nat, @ok: Nat/NonZero(d)) -> Eq()(0, 0 / d * d) =>
     Divides/exact(0, d, Divides/zero(d));
 
 let _a_divisor_of_a_sum_and_a_summand_divides_the_other: Divides(3, 9) =

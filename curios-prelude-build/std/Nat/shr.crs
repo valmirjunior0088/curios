@@ -93,7 +93,7 @@ pub let quotient(
     x: Nat,
     k: Nat,
 ) -> Eq()(shr(x, k), Nat/div(x, Nat/pow(2, k), @Nat/pow/nonzero(2, k, True/qed()))) =>
-    let _ = Nat/pow/positive(2, k, True/qed());
+    let _ = Nat/pow/nonzero(2, k, True/qed());
     let _ = bounds(x, k);
     Nat/DivMod/unique(
         x,

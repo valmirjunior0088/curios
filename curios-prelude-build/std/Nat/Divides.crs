@@ -86,7 +86,7 @@ pub let antisym(@a: Nat, @b: Nat, p: Divides(a, b), q: Divides(b, a)) -> Eq()(a,
     end;
 
 --- A zero remainder is a divisor: `n % d == 0` gives `Divides(d, n)`, the quotient as the witness.
-pub let of_rem(n: Nat, d: Nat, @ok: Holds(0 < d), h: Holds(n % d == 0)) -> Divides(d, n) =>
+pub let of_rem(n: Nat, d: Nat, @ok: Nat/NonZero(d), h: Holds(n % d == 0)) -> Divides(d, n) =>
     Divides/intro(
         n / d,
         Eq/subst(
@@ -97,7 +97,7 @@ pub let of_rem(n: Nat, d: Nat, @ok: Holds(0 < d), h: Holds(n % d == 0)) -> Divid
 --- A divisor leaves no remainder: `Divides(d, n)` gives `n % d == 0`, the converse of [`of_rem`].
 ---
 --- Neither reduction nor the facts in scope show a multiple's remainder by a symbolic divisor to be zero, so a proof that needs it takes this lemma.
-pub let to_rem(n: Nat, d: Nat, @ok: Holds(0 < d), p: Divides(d, n)) -> Holds(n % d == 0) =>
+pub let to_rem(n: Nat, d: Nat, @ok: Nat/NonZero(d), p: Divides(d, n)) -> Holds(n % d == 0) =>
     match p
     | intro(k, e) =>
         Eq/subst(
@@ -109,7 +109,7 @@ pub let to_rem(n: Nat, d: Nat, @ok: Holds(0 < d), p: Divides(d, n)) -> Holds(n %
 --- A quotient by a divisor is exact: under `Divides(d, n)`, `n` is `n / d` copies of `d`.
 ---
 --- What the evidence buys of `/`, which is the quotient either way: the multiple with nothing left over.
-pub let exact(n: Nat, d: Nat, @ok: Holds(0 < d), p: Divides(d, n)) -> Eq()(n, n / d * d) =>
+pub let exact(n: Nat, d: Nat, @ok: Nat/NonZero(d), p: Divides(d, n)) -> Eq()(n, n / d * d) =>
     match p
     | intro(k, e) =>
         Eq/subst((x: Nat) => Eq()(n, x * d), Nat/DivMod/unique(n, d, k, 0, e, prove()).quotient, e)
@@ -121,7 +121,7 @@ pub let rem(
     @d: Nat,
     a: Nat,
     b: Nat,
-    @ok: Holds(0 < b),
+    @ok: Nat/NonZero(b),
     p: Divides(d, a),
     q: Divides(d, b),
 ) -> Divides(d, a % b) =>

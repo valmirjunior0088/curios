@@ -123,6 +123,8 @@ use /std/ops/{Eql, Add, Sub, Mul, Div, Rem}
 use /std/Bool/{True, Holds}
 
 --- That `n` is not zero, decided — what `/` and `%` on `Nat` ask of a divisor, as `Int`'s do of theirs.
+---
+--- A law that states a quotient or a remainder asks this of its divisor too, so each division it states holds the proof it was handed. Handed `0 < n`, each would hold one written from it.
 pub let NonZero(n: Nat) -> Prop =>
     Holds(n != 0);
 

@@ -18,7 +18,7 @@ pub struct DivMod(n: Nat, d: Nat): pub Type {
 pub let below(
     n: Nat,
     d: Nat,
-    @ok: Holds(0 < d),
+    @ok: Nat/NonZero(d),
     small: Holds(n < d),
 ) -> {quotient: Eq()(n / d, 0), remainder: Eq()(n % d, n)} =>
     match d <= n
@@ -32,7 +32,7 @@ pub let below(
 pub let above(
     n: Nat,
     d: Nat,
-    @ok: Holds(0 < d),
+    @ok: Nat/NonZero(d),
     fits: Holds(d <= n),
 ) -> {quotient: Eq()(n / d, (n - d) / d + 1), remainder: Eq()(n % d, (n - d) % d)} =>
     match d <= n
@@ -44,7 +44,7 @@ pub let above(
 let euclid(
     n: Nat,
     d: Nat,
-    @ok: Holds(0 < d),
+    @ok: Nat/NonZero(d),
 ) -> {joined: Eq()(n, n / d * d + n % d), bounded: Holds(n % d < d)} =>
     Nat/descend(
         (m: Nat) => m,
@@ -61,7 +61,7 @@ let euclid(
 --- Division with remainder, certified: the quotient and remainder `/` and `%` compute, with their equation and bound.
 ---
 --- Bound by a `let` where a proof reads one of the two, as in `let _ = Nat/DivMod/of(n, d);`: neither reduction nor the elaborator's procedure knows Euclid's facts of a quotient it is not handed them for.
-pub let of(n: Nat, d: Nat, @ok: Holds(0 < d)) -> DivMod(n, d) =>
+pub let of(n: Nat, d: Nat, @ok: Nat/NonZero(d)) -> DivMod(n, d) =>
     let proved = euclid(n, d);
     DivMod {
         quotient = n / d,
@@ -75,7 +75,7 @@ pub let le_div_of_mul_le(
     m: Nat,
     n: Nat,
     d: Nat,
-    @ok: Holds(0 < d),
+    @ok: Nat/NonZero(d),
     p: Holds(m * d <= n),
 ) -> Holds(m <= n / d) =>
     let _ = of(n, d);
@@ -86,7 +86,7 @@ pub let div_lt_of_lt_mul(
     m: Nat,
     n: Nat,
     d: Nat,
-    @ok: Holds(0 < d),
+    @ok: Nat/NonZero(d),
     p: Holds(n < m * d),
 ) -> Holds(n / d < m) =>
     let _ = of(n, d);
@@ -101,7 +101,7 @@ pub let unique(
     d: Nat,
     q: Nat,
     r: Nat,
-    @ok: Holds(0 < d),
+    @ok: Nat/NonZero(d),
     joined: Eq()(n, q * d + r),
     bounded: Holds(r < d),
 ) -> {quotient: Eq()(q, n / d), remainder: Eq()(r, n % d)} =>
