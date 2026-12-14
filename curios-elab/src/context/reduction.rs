@@ -22,11 +22,28 @@ impl<'s> Context<'s> {
 
     /// The read half of the reduction cache. The reducer probes it wherever a term's reduction begins — at entry, and at the scrutinee stack's frame push, where a warm scrutinee dispatches in place instead of framing.
     ///
+    /// A reduct a solver could change ([`Context::reduce_standing`]) answers only while it stands, and leaves the reduction it answers the mark a declined question does, so what is taken through it is remembered no longer.
+    ///
     /// **A universe metavariable in the term does not exclude it.** Reduction is parametric in levels — no rule reads one, `Type u` being a payload and not a scrutinee, and an instantiation substitutes a parameter with whatever level stands in the instance, a metavariable included — so a reduct is the same function of its term whether the metas in it are solved or not, and the in-place rewrites that do change what a level *spells* (defaulting, finalization, instance closure) clear the cache where they happen. Excluding one would remember nothing of a web of universe-polymorphic definitions inside the declaration that instantiates them, whose occurrences all carry that declaration's level metas, and a reduct shared as a graph would be re-derived once per occurrence — the `2^n` the bench's `scrutinee_refinement_measurements` times under `numeric, proved`.
     pub(crate) fn cached_reduced(&mut self, term: &Term) -> Option<Term> {
-        self.typing
+        let (reduct, footing) = self
+            .typing
             .caches
-            .reduction_get(term, self.typing.asking.plain())
+            .reduction_get(term, self.typing.asking.plain())?;
+        let Some(footing) = footing else {
+            return Some(reduct);
+        };
+        if !self.stands(&footing) {
+            return None;
+        }
+
+        // What is reduced through it rests on what it rests on, and is remembered as it is.
+        self.note_declined();
+        if footing.asked() {
+            self.note_question();
+        }
+
+        Some(reduct)
     }
 
     /// Record that `term` reduces to `result` — the write half of the reduction cache, hit wherever a reduction's value lands: the reducer's final return, and its scrutinee stack's frame pop. Memoize only closed terms whose WHNF waits on no *unsolved* term metavariable, read through the solutions of those it names ([`Context::any_unsolved`]), which stops at the first. A solve is monotonic, so it can only invalidate a reduct that waits on the metavariable it solved: one the reduct names, or one a solution it names comes down to, as a call kept whole names its arguments as written. Refusing to cache those is what lets `solve_metavar` skip a cache clear; an entry waiting on nothing stays valid under forward solves (re-validation's `rollback_solutions`, which *un*-solves, clears separately). A *universe* metavariable excludes nothing, for the reason [`Context::cached_reduced`] gives.
@@ -36,9 +53,29 @@ impl<'s> Context<'s> {
         let cacheable = term.closed() && !self.any_unsolved([result]);
 
         if cacheable {
-            self.typing
-                .caches
-                .reduction_insert(term, result.clone(), self.typing.asking.plain());
+            self.typing.caches.reduction_insert(
+                term,
+                result.clone(),
+                self.typing.asking.plain(),
+                None,
+            );
+        }
+    }
+
+    /// Record that `term` reduces to `result` until either solver moves: the reduct of a term taken across a question declined for a commit, or across an equation in view that a solution could move, `asked` where a question was put to conversion on the way.
+    ///
+    /// Filed with its footing, where [`Context::reduce`] files none: that a solution can change it is no reason to take it again before one lands. One holding an unsolved metavariable is kept as any other is, since the footing says what would change it.
+    pub(crate) fn reduce_standing(&mut self, term: Term, result: &Term, asked: bool) {
+        if term.closed() {
+            let universes = term.has_universe_meta() || result.has_universe_meta();
+            let levels = Some(self.universe_state());
+            let footing = self.footing(true, levels, universes, asked);
+            self.typing.caches.reduction_insert(
+                term,
+                result.clone(),
+                self.typing.asking.plain(),
+                Some(footing),
+            );
         }
     }
 

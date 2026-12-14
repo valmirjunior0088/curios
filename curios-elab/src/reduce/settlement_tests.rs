@@ -124,6 +124,59 @@ fn a_form_read_against_a_spelling_over_an_unsolved_metavariable_is_reduced_again
     });
 }
 
+/// A stuck form read beside a spelling still open is remembered for as long as no solution lands, and no longer: served again while the hole is open, asked again once one lands, and served again where a rollback takes that solution back. Under the guard `small(n + ?0)`, `n < 5` is the guard's where `?0` is `5` and no other's.
+#[test]
+fn a_form_read_beside_an_open_spelling_is_remembered_until_a_solution_lands() {
+    let Guarded {
+        mut context,
+        small,
+        n,
+    } = guarded();
+    for hole in 0..2 {
+        context.birth_metavar(
+            MetavarId(hole),
+            Vec::new(),
+            Term::intrinsic(Intrinsic::NatType),
+        );
+    }
+    let open = Term::intrinsic(Intrinsic::nat_add(Term::free_var(&n), Term::hole(0)));
+    let below = Term::intrinsic(Intrinsic::nat_lt(Term::free_var(&n), nat(5)));
+
+    context.with_frame(|context| {
+        settle(
+            context,
+            &Term::apply(Term::free_var(&small), [open.clone()]),
+            carrier(open),
+        );
+        assert_eq!(super::reduce(context, below.clone()), Ok(below.clone()));
+        assert_eq!(
+            context.cached_reduced(&below),
+            Some(below.clone()),
+            "remembered while nothing lands"
+        );
+
+        // A solution of another hole moves nothing of the spelling, and is not told apart.
+        let mark = context.solution_mark();
+        context.solve_metavar(MetavarId(1), nat(7));
+        assert_eq!(context.cached_reduced(&below), None, "a solution landed");
+        assert_eq!(super::reduce(context, below.clone()), Ok(below.clone()));
+        context.rollback_solutions(mark);
+
+        let mark = context.solution_mark();
+        context.solve_metavar(MetavarId(0), nat(5));
+        assert_eq!(super::reduce(context, below.clone()), Ok(truth()));
+        context.rollback_solutions(mark);
+        assert_eq!(
+            super::reduce(context, below.clone()),
+            Ok(below.clone()),
+            "the solution that answered it was taken back"
+        );
+
+        context.solve_metavar(MetavarId(0), nat(0));
+        assert_eq!(super::reduce(context, below.clone()), Ok(below));
+    });
+}
+
 /// A settled spelling is left alone by what cannot change what its key reduces to: a refinement registered in a frame inside its entry's, that frame's exit, a judgment standing on its frame, and a rewrite of levels where it holds no universe metavariable, since reduction reads no level. The first three cleared every spelling while they were kept in a table beside the reducts, and settling again after them was most of what the probe at a stuck reduct cost.
 #[test]
 fn a_settled_spelling_outlives_what_cannot_change_it() {

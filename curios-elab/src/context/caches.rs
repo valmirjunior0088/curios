@@ -8,7 +8,7 @@
 //!
 //! **A reduct has one of two lives within it**, as the certifier's memos have them (`curios-cert`'s `memos` module). One whose term and reduct are both [`lasting`] reads nothing a scope holds: no equation is recorded under a spelling that names no local, reduction puts no question to conversion about a term that names none, and such a term names no local definition and no level a rewrite moves. It stands for the declaration, and only a change to what it may have read clears it: a redefinition, and a rollback of a solution it read, which a definition still being elaborated may hold. Every other reduct goes at each boundary of the scope as well.
 //!
-//! **A reduct is filed with when it was filed** ([`Filed`]), of either life, so a rollback keeps every reduct filed before its mark ([`Caches::invalidate_for_rollback`]): the rollback unwinds what was committed after the mark — solutions, links among metavariables, level constraints — and undefines nothing, so a reduct filed before it read nothing it unwinds. Whether a binder is a proof is read off its type under the solutions in force, and is filed and kept the same way.
+//! **A reduct is filed with when it was filed** ([`Filed`]), of either life, so a rollback keeps every reduct filed before its mark ([`Caches::invalidate_for_rollback`]): the rollback unwinds what was committed after the mark — solutions, links among metavariables, level constraints — and undefines nothing, so a reduct filed before it read nothing it unwinds. One taken across a question declined for a commit is filed with its [`Footing`] besides, and answers only until either solver moves. Whether a binder is a proof is read off its type under the solutions in force, and is filed and kept the same way.
 //!
 //! **A bracket of the scope is no boundary of the window around it.** A settlement withholds the frames from its entry's inwards and restores them, and a judgment standing on held frames sets the live ones aside and takes them back; what the live window remembered is what asking again gives once either closes, so each sets it aside at its entry and hands it back at its exit ([`Caches::enter_window`]). What a settlement remembered is kept for the next settlement made under the same refinements, and what the filter in front of the entries remembered for its next reading under the same refined variables, for as long as the deepest frame it read still stands and what else it rests on does (`Frames::begin_reads`, `Frame::settled_windows`, `Frame::filter_windows`, [`Footing`]).
 //!
@@ -95,6 +95,11 @@ impl Footing {
         self.exact
     }
 
+    /// Whether a question was put to conversion on the way.
+    pub fn asked(&self) -> bool {
+        self.withdrawals.is_some()
+    }
+
     /// Whether everything it rests on still stands: every solution it read is committed as it was, and none since where it was taken of an unsolved metavariable; the universe solver stands where it was where a question was declined; and no rewrite, withdrawal or redefinition it reads has landed since.
     pub fn stands(
         &self,
@@ -127,6 +132,8 @@ impl Footing {
 struct Filed<T = Term> {
     answer: T,
     filed: u64,
+    /// What a reduct a solver could change rests on, which answers only while this stands; `None` of every other answer.
+    footing: Option<Footing>,
 }
 
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
@@ -372,14 +379,14 @@ impl Caches {
     /// A hit through the second door is served at the asking spelling's levels and sorts, and is declined where the stored spelling's do not map onto them ([`AcrossUniverses`]).
     ///
     /// A spelling holding a term metavariable, and one whose stored reduct holds one, is answered by the exact table alone: a solution can hold a universe metavariable the key holds too, which carrying would move in the key and not in the solution ([`AcrossUniverses`]).
-    pub fn reduction_get(&mut self, term: &Term, plain: bool) -> Option<Term> {
+    pub fn reduction_get(&mut self, term: &Term, plain: bool) -> Option<(Term, Option<Footing>)> {
         let plain = usize::from(plain);
         let key = self.key(term);
         if let Some(reduct) = self.lasting[plain]
             .get(&key)
             .or_else(|| self.reduction[plain].get(&key))
         {
-            return Some(reduct.answer.clone());
+            return Some((reduct.answer.clone(), reduct.footing.clone()));
         }
         if term.has_local_free() {
             return None;
@@ -387,7 +394,8 @@ impl Caches {
         let hash = term.hash_up_to_universes();
         let stored = |door: &HashMap<u64, Term>, table: &HashMap<Term, Filed>| {
             let key = door.get(&hash)?;
-            Some((key.clone(), table.get(key)?.answer.clone()))
+            let filed = table.get(key).filter(|filed| filed.footing.is_none())?;
+            Some((key.clone(), filed.answer.clone()))
         };
         let (key, reduct) = stored(&self.reduction_door[plain], &self.reduction[plain])
             .or_else(|| stored(&self.lasting_door[plain], &self.lasting[plain]))?;
@@ -395,7 +403,7 @@ impl Caches {
         if reduct == key {
             let served = AcrossUniverses::between(&key, term).is_some();
             sample!("reduction::across_levels", u64::from(served));
-            return served.then(|| term.clone());
+            return served.then(|| (term.clone(), None));
         }
         let adapted = (!term.has_metavar() && !reduct.has_metavar())
             .then(|| AcrossUniverses::between(&key, term))
@@ -403,7 +411,7 @@ impl Caches {
             .and_then(|across| across.carried(&reduct));
         sample!("reduction::across_levels", u64::from(adapted.is_some()));
 
-        adapted
+        adapted.map(|reduct| (reduct, None))
     }
 
     /// The closed machine's memo for the reduction `plain` names.
@@ -411,14 +419,20 @@ impl Caches {
         &mut self.closed[usize::from(plain)]
     }
 
-    pub fn reduction_insert(&mut self, term: Term, reduct: Term, plain: bool) {
+    pub fn reduction_insert(
+        &mut self,
+        term: Term,
+        reduct: Term,
+        plain: bool,
+        footing: Option<Footing>,
+    ) {
         let plain = usize::from(plain);
         let term = self.key(&term);
-        let (table, door) = match lasting(&term) && lasting(&reduct) {
+        let (table, door) = match footing.is_none() && lasting(&term) && lasting(&reduct) {
             true => (&mut self.lasting[plain], &mut self.lasting_door[plain]),
             false => (&mut self.reduction[plain], &mut self.reduction_door[plain]),
         };
-        if !term.has_local_free() {
+        if footing.is_none() && !term.has_local_free() {
             door.entry(term.hash_up_to_universes())
                 .or_insert_with(|| term.clone());
         }
@@ -428,6 +442,7 @@ impl Caches {
             Filed {
                 answer: reduct,
                 filed: self.filings,
+                footing,
             },
         );
     }
@@ -461,6 +476,7 @@ impl Caches {
             Filed {
                 answer: value,
                 filed: self.filings,
+                footing: None,
             },
         );
     }
@@ -632,6 +648,7 @@ impl Caches {
             Filed {
                 answer: proof,
                 filed: self.filings,
+                footing: None,
             },
         );
     }

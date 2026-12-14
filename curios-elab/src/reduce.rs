@@ -1548,11 +1548,16 @@ fn reduce_within(context: &mut Context, term: Term) -> Result<Term, ReduceError>
     }
 
     let entry = term.clone();
-    // How many questions had been declined for a commit when this reduction began: its reduct is remembered only where none was since, one taken across a declined question being one the solver can change.
+    // How many questions had been declined for a commit when this reduction began: its reduct is remembered for good only where none was since, and until either solver moves where one was.
     let declined = context.declined();
+    let questions = context.questions();
     let value = weak_head(context, term)?;
-    if context.declined() == declined {
-        context.reduce(entry, &value);
+    match context.declined() == declined {
+        true => context.reduce(entry, &value),
+        false => {
+            let asked = context.questions() != questions;
+            context.reduce_standing(entry, &value, asked);
+        }
     }
 
     Ok(value)
