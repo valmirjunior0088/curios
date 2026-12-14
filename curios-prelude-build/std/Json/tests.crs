@@ -1,5 +1,5 @@
 -- The JSON codec: escapes, the refusals the grammar names, the numbers RFC 8259 spells and the ones it does not, and that a number is finite.
-use /std/{Json, Str, Flt, Bool, List, Int, Option, Test}
+use /std/{Json, Str, Flt, Bool, List, Int, Nat, Option, Test}
 use /std/Bool/{True, Holds}
 
 -- The document decoded and re-encoded, or the refusal that stopped it.
@@ -324,3 +324,44 @@ let _two_documents_are_equal_in_a_type: Holds(
     Json/obj([("a", Json/arr([Json/null(), Json/bool(true)]))])
         == Json/obj([("a", Json/arr([Json/null(), Json/bool(true)]))])) =
     True/qed();
+
+-- How much longer than its `count` digits a number of so many comes back, decoded and written again, or that it was refused.
+let round_trip(count: Nat) -> Str =>
+    match Json/decode(Str/repeat("7", count))
+    | success(document) => Nat/to_str(Str/length(Json/encode(document)) - count)
+    | failure(_) => "refused"
+    end;
+
+-- A number is read and written in its length: two million digits come back with a point and an exponent beside them. Read a digit at a time into one integer, a number a twelfth as long took a minute and a half.
+test a_number_of_two_million_digits_is_read_and_written_in_its_length =>
+    Test/equal(round_trip(2000000), "9");
+
+-- The zeros that close a number are counted into its exponent and held as none of its digits, in their length.
+test a_number_closed_by_a_million_zeros_is_the_number_its_exponent_writes =>
+    Test/equal(
+        Json/decode(Str/concat("7", Str/repeat("0", 1000000))) == Json/decode("7e1000000"),
+        true);
+
+-- What a number holds is read through its module: its sign, its digits with no zero at either end, and its exponent.
+test a_number_answers_its_sign_its_digits_and_its_exponent =>
+    let n = Json/Number/of(-1200, +3);
+    Test/equal(
+        (Json/Number/negative(n), Json/Number/digits(n), Json/Number/exponent(n)),
+        (true, "12", +5));
+
+-- How a number whose exponent is `count` digits, each `digit`, with `last` after them, comes back, or that it was refused.
+let long_exponent(count: Nat, digit: Str, last: Str) -> Str =>
+    match Json/decode(Str/flatten(["1e", Str/repeat(digit, count), last]))
+    | success(document) => Nat/to_str(Str/length(Json/encode(document)))
+    | failure(_) => "refused"
+    end;
+
+-- An exponent is read as a number up to 4,300 digits and refused past them, in its length either way; the zeros that open one say nothing and are not counted.
+test an_exponent_is_read_to_4300_digits_and_refused_past_them =>
+    Test/equal(
+        [
+            long_exponent(4300, "7", ""),
+            long_exponent(4301, "7", ""),
+            long_exponent(2000000, "7", ""),
+            long_exponent(2000000, "0", "5")],
+        ["4302", "refused", "refused", "6"]);

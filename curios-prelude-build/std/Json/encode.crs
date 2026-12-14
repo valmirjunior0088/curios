@@ -1,27 +1,35 @@
-use /std/{Str, Bool, Byte, Char, Nat, Int, Option, List, Json, Fmt, prove}
+use /std/{Str, Bool, Byte, Char, Nat, Int, Option, List, Json, Fmt}
 
 -- `Int/to_str` signs every integer, which an exponent JSON writes does not need when it is positive.
 --- `e` as an exponent is written: its digits, a minus before a negative one.
 let exponent_text(e: Int) -> Str =>
     Option/unwrap_or(Str/strip_prefix(Int/to_str(e), "+"), Int/to_str(e));
 
+-- The position `n` characters past `at`, or the end of `s` where it holds fewer.
+let onward(s: Str, at: Str/At(s), n: Nat) -> Str/At(s) =>
+    match n
+    | 0 => at
+    | m + 1 =>
+        match Str/At/try_next(s, at)
+        | some(step) => onward(s, step.past, m)
+        | none() => at
+        end
+    end;
+
 -- With `point` the place of the decimal point counted from the first digit, `n · 10^(point - k)` for the mantissa's `k` digits, these are ECMA-262's four layouts of `Number::toString`.
 --- `n` as JavaScript's `Number.prototype.toString` lays out its digits, which `JSON.stringify` writes: positional from `1e-6` up to below `1e21`, `1.5`, `100`, `0.000001`, and past those one digit, the rest after a point and an exponent, `1e21`, `1.5e-7`.
 let encode_num(n: Json/Number) -> Str =>
-    let magnitude = Int/abs(n.mantissa);
-    let digits = Nat/to_str(magnitude);
+    let digits =
+        match Str/is_empty(Json/Number/digits(n))
+        | true => "0"
+        | false => Json/Number/digits(n)
+        end;
     let k = Str/length(digits);
-    let point = n.exponent + Int/of_nat(k);
+    let point = Json/Number/exponent(n) + Int/of_nat(k);
     -- The first `at` digits and the rest, the rest keeping its leading zeros.
     let split(at: Nat) -> {Str, Str} =>
-        let scale = Nat/pow(10, k - at);
-        let _ = Nat/pow/positive(10, k - at, prove());
-        let rest =
-            match k - at
-            | 0 => ""
-            | width => Str/pad_start(Nat/to_str(magnitude % scale), width, '0')
-            end;
-        (Nat/to_str(magnitude / scale), rest);
+        let point = onward(digits, Str/At/start(digits), at);
+        (Str/before(digits, point), Str/after(digits, point));
     let laid =
         match
         | Int/of_nat(k) <= point && point <= +21 =>
@@ -36,7 +44,7 @@ let encode_num(n: Json/Number) -> Str =>
             let mark = match k | 1 => "" | _ => "." end;
             Str/flatten([first, mark, rest, "e", exponent_text(point - +1)])
         end;
-    match n.mantissa < +0
+    match Json/Number/negative(n)
     | true => Str/concat("-", laid)
     | false => laid
     end;

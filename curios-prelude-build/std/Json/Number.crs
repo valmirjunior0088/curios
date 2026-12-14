@@ -1,22 +1,24 @@
-use /std/{Int, Nat, Flt, Bool, Str, Option, Spell, prove}
+use /std/{Int, Nat, Flt, Bool, Char, Str, Option, Spell, prove}
 use /std/ops/{Eql}
 use /std/Bool/{True, Holds}
 
---- Whether `mantissa · 10^exponent` is written the one way `Number` holds a number: a nonzero mantissa that ends in no zero, or zero with exponent zero.
-pub let canonical(mantissa: Int, exponent: Int) -> Bool =>
-    match mantissa == +0
-    | true => exponent == +0
-    | false => Int/rem(mantissa, +10) != +0
+--- Whether `digits`, scaled by `10^exponent` and below zero where `negative`, are written the one way `Number` holds a number: digits that neither open nor close with a zero, or none at all, with no sign and exponent zero.
+pub let canonical(negative: Bool, digits: Str, exponent: Int) -> Bool =>
+    match Str/is_empty(digits)
+    | true => Bool/not(negative) && exponent == +0
+    | false => Bool/not(Str/starts_with(digits, "0")) && Bool/not(Str/ends_with(digits, "0"))
     end;
 
---- An exact decimal number, `mantissa · 10^exponent`, held one way, so `1`, `1.0` and `10e-1` are one number: what RFC 8259 §6 makes a JSON number, a decimal numeral of any size and precision.
-pub struct Number: pub Type {
-    --- The digits, as one integer.
-    mantissa: Int,
-    --- The power of ten the mantissa is scaled by.
+--- An exact decimal number, its digits scaled by a power of ten and held one way, so `1`, `1.0` and `10e-1` are one number: what RFC 8259 §6 makes a JSON number, a decimal numeral of any size and precision. The digits are held as they were written, so reading and writing one costs its length, and what it is worth as an integer or a float is worked out where one is asked for. Its representation is this module's own: a number is made by `of_digits`, `of`, `of_int` and `try_of_flt`, each of which is handed digits and nothing else, so what it holds is a numeral.
+pub struct Number: Type {
+    --- Whether the number is below zero.
+    negative: Bool,
+    --- The digits, from the first that is no zero to the last that is none: none at all of zero.
+    digits: Str,
+    --- The power of ten the digits are scaled by.
     exponent: Int,
-    --- Why the two are the one way the number is held.
-    @canonical: Holds(canonical(mantissa, exponent)),
+    --- Why the three are the one way the number is held.
+    @canonical: Holds(canonical(negative, digits, exponent)),
 }
 
 satisfy Eql(Number) {
@@ -31,13 +33,42 @@ satisfy Spell(Number) {
     ..
 }
 
+--- The number `run` spells, a run of decimal digits, scaled by `10^exponent` and below zero where `negative`: a zero that opens the run is dropped, and one that closes it moved into the exponent.
+pub let of_digits(negative: Bool, run: Str, exponent: Int) -> Number =>
+    match Str/strip_prefix(run, "0")
+    | some(rest) => of_digits(negative, rest, exponent)
+    | none() =>
+        match Str/strip_suffix(run, "0")
+        | some(rest) => of_digits(negative, rest, exponent + +1)
+        | none() =>
+            match Str/is_empty(run)
+            | true =>
+                Number { negative = false, digits = "", exponent = +0, @canonical = True/qed() }
+            | false =>
+                Number {
+                    negative = negative,
+                    digits = run,
+                    exponent = exponent,
+                    @canonical = prove() }
+            end
+        end
+    end;
+
+--- Whether `n` is below zero.
+pub let negative(n: Number) -> Bool =>
+    n.negative;
+
+--- The digits of `n`, from the first that is no zero to the last that is none: none at all of zero.
+pub let digits(n: Number) -> Str =>
+    n.digits;
+
+--- The power of ten the digits of `n` are scaled by.
+pub let exponent(n: Number) -> Int =>
+    n.exponent;
+
 --- `mantissa · 10^exponent`, the mantissa's trailing zeros moved into the exponent.
 pub let of(mantissa: Int, exponent: Int) -> Number =>
-    match
-    | mantissa == +0 => Number { mantissa = +0, exponent = +0, @canonical = True/qed() }
-    | Int/rem(mantissa, +10) == +0 => of(Int/div(mantissa, +10), exponent + +1)
-    | _ => Number { mantissa = mantissa, exponent = exponent, @canonical = prove() }
-    end;
+    of_digits(mantissa < +0, Nat/to_str(Int/abs(mantissa)), exponent);
 
 --- `i` as a number.
 pub let of_int(i: Int) -> Number =>
@@ -48,19 +79,16 @@ pub let try_of_flt(f: Flt) -> Option(Number) =>
     match Flt/try_to_decimal(f)
     | none() => Option/none()
     | some(decimal) =>
-        let magnitude = Int/of_nat(decimal.digits);
-        let mantissa =
-            match decimal.negative
-            | true => +0 - magnitude
-            | false => magnitude
-            end;
-        Option/some(of(mantissa, decimal.exponent))
+        Option/some(of_digits(decimal.negative, Nat/to_str(decimal.digits), decimal.exponent))
     end;
+
+-- What the digits of `n` spell as one integer: worked out where a conversion asks for it.
+let magnitude(n: Number) -> Nat =>
+    Str/fold(n.digits, 0, (c, value) => value * 10 + (Char/to_nat(c) - '0'));
 
 --- The float nearest `n`, correctly rounded as `Flt/of_decimal` rounds: an infinity past binary64's range and a zero of its sign below it.
 pub let to_flt(n: Number) -> Flt =>
-    let magnitude = Int/abs(n.mantissa);
-    Flt/of_decimal(n.mantissa < +0, magnitude, n.exponent, Str/length(Nat/to_str(magnitude)));
+    Flt/of_decimal(n.negative, magnitude(n), n.exponent, Nat/max(1, Str/length(n.digits)));
 
 --- `n` as an integer: `none` where it has a fraction, and where it would have more than 4,300 digits, the bound Python 3.11 puts on converting a decimal to an integer (CVE-2020-10735), since `1e1000000000` is small to hold and enormous to multiply out.
 pub let try_to_int(n: Number) -> Option(Int) =>
@@ -68,8 +96,10 @@ pub let try_to_int(n: Number) -> Option(Int) =>
     | false => Option/none()
     | true =>
         let shift = Int/to_nat(n.exponent);
-        match Str/length(Nat/to_str(Int/abs(n.mantissa))) + shift > 4300
+        match Str/length(n.digits) + shift > 4300
         | true => Option/none()
-        | false => Option/some(n.mantissa * Int/of_nat(Nat/pow(10, shift)))
+        | false =>
+            let value = Int/of_nat(magnitude(n) * Nat/pow(10, shift));
+            Option/some(match n.negative | true => +0 - value | false => value end)
         end
     end;

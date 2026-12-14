@@ -45,12 +45,22 @@ let frac_part() -> Parse(Str, Str) =>
 let exp_fields() -> Parse(Str, Int) =>
     let sign = Parse/optional(Parse/str/char_if((c) => c == '+' || c == '-'))!;
     let run = digits1()!;
-    let magnitude = Int/of_nat(digits_value(run));
-    Parse/pure(
-        match sign
-        | some(c), c == '-' => +0 - magnitude
-        | _ => magnitude
-        end);
+    -- The zeros that open an exponent say nothing, and what is left is read as a number up to 4,300 digits, the bound `Json/Number/try_to_int` has.
+    let opened =
+        match Str/find_index(run, (c) => c != '0')
+        | some(at) => Str/after(run, at)
+        | none() => ""
+        end;
+    match Str/length(opened) > 4300
+    | true => Parse/fail("exponent past 4,300 digits")
+    | false =>
+        let magnitude = Int/of_nat(digits_value(opened));
+        Parse/pure(
+            match sign
+            | some(c), c == '-' => +0 - magnitude
+            | _ => magnitude
+            end)
+    end;
 
 --- The exponent: what follows an `e` of either case, or zero where none is written. An `e` owes a digit.
 let exp_part() -> Parse(Str, Int) =>
@@ -66,10 +76,13 @@ let number() -> Parse(Str, Json) =>
     let whole = int_part()!;
     let fraction = frac_part()!;
     let exponent = exp_part()!;
-    let magnitude = Int/of_nat(digits_value(Str/concat(whole, fraction)));
-    let mantissa =
-        match minus | some(_) => +0 - magnitude | none() => magnitude end;
-    Parse/pure(Json/num(Json/Number/of(mantissa, exponent - Int/of_nat(Str/length(fraction)))));
+    let negative = match minus | some(_) => true | none() => false end;
+    Parse/pure(
+        Json/num(
+            Json/Number/of_digits(
+                negative,
+                Str/concat(whole, fraction),
+                exponent - Int/of_nat(Str/length(fraction)))));
 
 --- Whether `c` may stand in a string as written: any but the quote, the backslash and the control characters below `U+0020`, which the grammar has escaped.
 let is_unescaped(c: Char) -> Bool =>
