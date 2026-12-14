@@ -2910,6 +2910,13 @@ impl Displayed<'_> {
                 f.stating("its variables are bound by the witness's parameters, none used more often than there");
                 f.stating("and it has fewer nodes in all");
             }
+            Error::UnweighedWitnessPremise { premise } => {
+                f.text("unweighed premise");
+                f.stating(format_args!("premise: {}", Code(premise.spelled(spelling))));
+                f.stating("a call, a match, a field read or an operation stands in it over the witness's own parameter");
+                f.stating("a premise is weighed where the witness is declared");
+                f.stating("what that comes to is known only where the witness is used");
+            }
             Error::ExplicitWitnessParam => {
                 f.text("explicit witness parameter");
                 f.stating("a witness's parameters are implicit, `@`, or `use` premises");

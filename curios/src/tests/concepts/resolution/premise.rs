@@ -135,6 +135,125 @@ fn a_premise_no_smaller_than_its_head_is_refused() {
     );
 }
 
+// A premise is weighed as it reduces: one written through a definition that comes to more than the head is refused as the same premise written out is, where the search it would start has no end, and one that is written in more nodes than the head and comes to fewer is taken as the type it stands for.
+#[test]
+fn a_premise_written_through_a_definition_is_weighed_as_it_reduces() {
+    let grows = |definition: &str, premise: &str, closing: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, List, Option, print}
+            concept Grows(A: Type): Type { size(A) -> Nat }
+            ${definition}
+            satisfy Grows(Nat) { size = (_) => 0 }
+            satisfy (@A: Type, use Grows(A)) -> Grows(Option(A)) { size = (_) => 1 }
+            satisfy (@A: Type, use Grows(${premise})) -> Grows(List(Option(Option(Option(A))))) { size = (_) => 2 }
+            ${closing}
+            "#,
+            definition,
+            premise,
+            closing,
+        )
+    };
+
+    let message = error(&grows(
+        "let Wider(A: Type) -> Type => List(Option(Option(Option(Option(A)))));",
+        "Wider(A)",
+        r#"print("unreached")"#,
+    ));
+    assert!(
+        message.contains("non-regular premise"),
+        "expected the premise refusal, got: {message}"
+    );
+
+    let answered = run(&grows(
+        "let First(A: Type, B: Type, C: Type) -> Type => Option(A);",
+        "First(A, Nat, Nat)",
+        "let x: List(Option(Option(Option(Nat)))) = [];
+            print(Nat/to_str(Grows/size(x)))",
+    ));
+    assert_eq!(answered, b"2");
+}
+
+// The head is weighed as it reduces too: written through a definition that makes it look larger than the premise, it is refused as the head written out is.
+#[test]
+fn a_head_written_through_a_definition_is_weighed_as_it_reduces() {
+    let source = r#"
+        use /std/{Nat, List, Option}
+        concept Grows(A: Type): Type { size(A) -> Nat }
+        let Same(A: Type) -> Type => A;
+        satisfy (@A: Type, use Grows(List(Option(A)))) -> Grows(List(Same(Same(Same(A))))) { size = (_) => 1 }
+        /std/print("unreached")
+        "#;
+
+    let message = error(source);
+    assert!(
+        message.contains("non-regular premise"),
+        "expected the premise refusal, got: {message}"
+    );
+}
+
+// What a call over a witness's own parameter comes to is known only where the witness is used, so a premise holding one has no size where the witness is declared and is refused there.
+#[test]
+fn a_call_over_a_witnesss_parameter_is_refused_in_a_premise() {
+    let source = r#"
+        use /std/{Nat, List, Vec}
+        concept Grows(A: Type): Type { size(A) -> Nat }
+        let twice(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => twice(k) + 2 end;
+        satisfy (@n: Nat, use Grows(Vec(Nat, twice(n)))) -> Grows(List(Vec(Nat, n))) { size = (_) => 1 }
+        /std/print("unreached")
+        "#;
+
+    let message = error(source);
+    assert!(
+        message.contains("unweighed premise")
+            && message.contains("premise: `Grows(Vec(Nat, twice(n)))`"),
+        "expected the premise unweighed, got: {message}"
+    );
+}
+
+// A head past a number is a witness of what is past it: nothing of a head is refused, so a concept holds of the vectors that are not empty, found at a length of three and at none.
+#[test]
+fn a_head_at_a_successor_is_a_witness_of_what_is_past_zero() {
+    let first = |length: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Vec, Show, Str, print}
+            concept First(V: Type): Type { told(V) -> Str }
+            satisfy (@A: Type, @n: Nat, use Show(A)) -> First(Vec(A, n + 1)) { told = (_) => "some" }
+            let asked(v: Vec(Nat, ${length})) -> Str => First/told(v);
+            print("read")
+            "#,
+            length,
+        )
+    };
+
+    assert_eq!(run(&first("3")), b"read");
+    let message = error(&first("0"));
+    assert!(
+        message.contains("no witness"),
+        "expected no witness at the empty vector, got: {message}"
+    );
+}
+
+// A successor over a parameter is one node where the parameter is a literal, so the head counts it as that and no more: counted as it is written, two of them would let a premise through that is no smaller at any use, and the search it starts has no end.
+#[test]
+fn a_successor_in_a_head_weighs_the_least_it_comes_to() {
+    let source = r#"
+        use /std/{Nat, Vec, List}
+        concept Grows(A: Type): Type { size(A) -> Nat }
+        struct Three(X: Type, Y: Type, Z: Type): Type { x: X, y: Y, z: Z }
+        satisfy (@n: Nat, @m: Nat, @B: Type, use Grows(Three(Vec(Nat, 9), Vec(Nat, 9), List(B))))
+            -> Grows(Three(Vec(Nat, n + 1), Vec(Nat, m + 1), B)) { size = (_) => 1 }
+        /std/print("unreached")
+        "#;
+
+    let message = error(source);
+    assert!(
+        message.contains("non-regular premise"),
+        "expected the premise refusal, got: {message}"
+    );
+}
+
 // Resolution answers a `use` slot with a concept's witness and nothing else, so a `use` parameter at any other type is refused where it is declared rather than at every call that omits it. A proof was most likely meant to be discharged, which an implicit parameter does, and the refusal says so.
 #[test]
 fn a_use_parameter_at_a_proposition_is_refused_where_it_is_declared() {

@@ -785,7 +785,8 @@ macro_rules! shown_terms {
                     }
                 }
             }
-            Self::NonRegularWitnessPremise { premise, .. } => $visit(premise),
+            Self::NonRegularWitnessPremise { premise, .. }
+            | Self::UnweighedWitnessPremise { premise } => $visit(premise),
             _ => {}
         }
     };
@@ -1406,6 +1407,10 @@ pub enum Error {
     NonRegularWitnessPremise {
         premise: Box<Reported>,
     },
+    /// A `use` premise of a witness in which a call, a match, a field read or an operation stands over one of the witness's own parameters once it is reduced at every part: what that comes to is whatever the parameter makes it where the witness is used, so the premise has no size where the witness is declared, and resolution's end rests on that size.
+    UnweighedWitnessPremise {
+        premise: Box<Reported>,
+    },
     /// A witness telescope declares an explicit parameter; nothing could supply it at resolution time.
     ExplicitWitnessParam,
     /// An arm of an indexed-inductive match was omitted, but inversion could not prove the case impossible at the scrutinee's indices.
@@ -1584,6 +1589,7 @@ variants!(Error {
     UseParameterNotAConcept,
     ImplicitConceptMemberUnfillable,
     NonRegularWitnessPremise,
+    UnweighedWitnessPremise,
     ExplicitWitnessParam,
     MissingArmNotImpossible,
     Poisoned,
@@ -2536,6 +2542,12 @@ impl Error {
 
     pub fn non_regular_witness_premise<T: Into<Term>>(premise: T) -> Self {
         Self::NonRegularWitnessPremise {
+            premise: Box::new(Reported::from(premise)),
+        }
+    }
+
+    pub fn unweighed_witness_premise<T: Into<Term>>(premise: T) -> Self {
+        Self::UnweighedWitnessPremise {
             premise: Box::new(Reported::from(premise)),
         }
     }

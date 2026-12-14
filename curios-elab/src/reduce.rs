@@ -1594,18 +1594,40 @@ pub fn kept_unfolding(context: &mut Context, term: &Term) -> Result<Option<Term>
 ///
 /// **A term is normalized once per display.** A report shows types elaboration built, and a type is a graph — sixty lines of `let`, each pairing the one before it with itself, state a type of sixty-one nodes — so a walk that normalized every occurrence would rebuild the type's tree, which no budget stops: a remembered reduct is free and a level is charged only where it is a new peak. Every position recurses through `normalize_known`, which keeps what this display has normalized. An answer stays true for the whole display, since the walk changes nothing a normal form reads — no definition, refinement or solution — and every term it is asked about is closed: a binder is opened to a fresh variable before its scope is entered, so two terms that are equal here denote the same thing.
 pub fn normalize(context: &mut Context, term: Term) -> Result<Term, ReduceError> {
-    normalize_known(context, &mut HashMap::new(), term)
+    normalize_known(context, &mut Known::folding(true), term)
+}
+
+/// `term` reduced at every part with nothing kept folded for a reader: what a judgement weighs, where [`normalize`] is a report's. A name stands only where no reduction unfolds it, and a stuck form keeps its weak-head shape as there.
+pub fn normalize_whole(context: &mut Context, term: Term) -> Result<Term, ReduceError> {
+    normalize_known(context, &mut Known::folding(false), term)
+}
+
+/// What one normalization holds as it walks.
+struct Known {
+    /// The closed terms it has normalized, each beside its normal form.
+    terms: HashMap<Term, Term>,
+    /// Whether a name is kept where its unfolding says nothing a report's reader wrote ([`stalled_unfolding`], [`unwritten_unfolding`], [`unopened_block`]).
+    folds: bool,
+}
+
+impl Known {
+    fn folding(folds: bool) -> Self {
+        Self {
+            terms: HashMap::new(),
+            folds,
+        }
+    }
 }
 
 /// [`normalize`] beside the terms this display has already normalized.
 fn normalize_known(
     context: &mut Context,
-    known: &mut HashMap<Term, Term>,
+    known: &mut Known,
     term: Term,
 ) -> Result<Term, ReduceError> {
     // Only a closed term is kept: one with a loose index means what the binder around it makes it mean. None reaches here, a binder being opened before its scope is entered, so this states the rule where it is relied on.
     let kept = term.closed();
-    if kept && let Some(normal) = known.get(&term) {
+    if kept && let Some(normal) = known.terms.get(&term) {
         return Ok(normal.clone());
     }
 
@@ -1616,7 +1638,7 @@ fn normalize_known(
 
     let normalized = normalized?;
     if kept {
-        known.insert(term, normalized.clone());
+        known.terms.insert(term, normalized.clone());
     }
 
     Ok(normalized)
@@ -1625,15 +1647,17 @@ fn normalize_known(
 /// The one choke point of the normalization walk, under the level [`normalize`] charged.
 fn normalize_level(
     context: &mut Context,
-    known: &mut HashMap<Term, Term>,
+    known: &mut Known,
     term: Term,
 ) -> Result<Term, ReduceError> {
     let reduced = reduce_forced(context, term.clone())?;
-    if stalled_unfolding(&term, &reduced) || unwritten_unfolding(context, &term, &reduced) {
-        return normalize_arguments(context, known, term);
-    }
-    if let Some(block) = unopened_block(context, &term, &reduced)? {
-        return Ok(block);
+    if known.folds {
+        if stalled_unfolding(&term, &reduced) || unwritten_unfolding(context, &term, &reduced) {
+            return normalize_arguments(context, known, term);
+        }
+        if let Some(block) = unopened_block(context, &term, &reduced)? {
+            return Ok(block);
+        }
     }
     let extent = reduced.extent();
 
@@ -1732,7 +1756,7 @@ fn normalize_level(
 
 fn normalize_each(
     context: &mut Context,
-    known: &mut HashMap<Term, Term>,
+    known: &mut Known,
     terms: Vec<Term>,
 ) -> Result<Vec<Term>, ReduceError> {
     terms
@@ -1743,7 +1767,7 @@ fn normalize_each(
 
 fn normalize_argument_vec(
     context: &mut Context,
-    known: &mut HashMap<Term, Term>,
+    known: &mut Known,
     arguments: Vec<Argument>,
 ) -> Result<Vec<Argument>, ReduceError> {
     arguments
@@ -1828,7 +1852,7 @@ fn unopened_block(
 /// [`normalize`] with the head held as written: the arguments are normalized, the name is not unfolded.
 fn normalize_arguments(
     context: &mut Context,
-    known: &mut HashMap<Term, Term>,
+    known: &mut Known,
     term: Term,
 ) -> Result<Term, ReduceError> {
     let extent = term.extent();
@@ -1850,7 +1874,7 @@ fn normalize_arguments(
 /// Normalize a function/Π telescope (`Func`/`FuncType`): each parameter type, then the body, every one opened under fresh variables standing for the binders before it and re-closed under their labels — the display-side counterpart of [`convert`](mod@crate::convert)'s `compare_func_type` walk.
 fn normalize_telescope(
     context: &mut Context,
-    known: &mut HashMap<Term, Term>,
+    known: &mut Known,
     telescope: Telescope<Term>,
 ) -> Result<Telescope<Term>, ReduceError> {
     normalize_members(context, known, &telescope, normalize_known)
@@ -1859,7 +1883,7 @@ fn normalize_telescope(
 /// Normalize a Σ telescope (`TupleType`): its field types, exactly like [`normalize_telescope`]. The `Done` body is `()`, carrying nothing to reduce.
 fn normalize_tuple_telescope(
     context: &mut Context,
-    known: &mut HashMap<Term, Term>,
+    known: &mut Known,
     telescope: Telescope<()>,
 ) -> Result<Telescope<()>, ReduceError> {
     normalize_members(context, known, &telescope, |_, _, ()| Ok(()))
@@ -1868,9 +1892,9 @@ fn normalize_tuple_telescope(
 /// Each entry normalized under a fresh variable per binder before it, in one walk, each under the mark it had, and the payload opened at all of them and handed to `payload`: what the two normalizers rebuild with one pass of `Telescope::build_marked`, rather than recursing into the reopened rest and re-closing every level.
 fn normalize_members<B: Bound>(
     context: &mut Context,
-    known: &mut HashMap<Term, Term>,
+    known: &mut Known,
     telescope: &Telescope<B>,
-    payload: impl FnOnce(&mut Context, &mut HashMap<Term, Term>, B) -> Result<B, ReduceError>,
+    payload: impl FnOnce(&mut Context, &mut Known, B) -> Result<B, ReduceError>,
 ) -> Result<Telescope<B>, ReduceError> {
     let mut entries = Vec::new();
     let mut cursor = telescope.cursor();

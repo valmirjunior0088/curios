@@ -15,19 +15,22 @@ use {
     super::{
         BoundAt, Callee, Context, EmbeddingDiagnosis, Error, HeldFrames, Joining, Need, Occurrence,
         OpenKey, Outcome, ParkedWork, Reporting, Runner, ShapeDiagnosis, Witness,
-        attempt_discharge, convert_outcome, declared, normalize, pending, reduce_with,
-        resolved_for_display,
+        attempt_discharge, convert_outcome, declared, normalize, normalize_whole, pending,
+        reduce_with, resolved_for_display,
     },
     crate::{SlotPositions, is_prop, member_applied, stuck_on_metavar},
     curios_common::{Mount, Plicity, Qualifier, Symbol, SyntaxName},
     curios_core::{
         Advance, ArgumentSite, Build, CalleeId, ConceptDecl, Enter, Entry, Extent, Field, Free,
-        Global, HeadKey, Instance, Mention, Metavar, MetavarId, Proj, StructType, Subterm, Term,
-        Traverse, UniverseContext, Universes, Visit, WitnessKey, WitnessOrigin, WitnessRole,
-        project_literal,
+        Global, HeadKey, Instance, Intrinsic, Mention, Metavar, MetavarId, Proj, StructType,
+        Subterm, Term, Traverse, UniverseContext, Universes, Visit, WitnessKey, WitnessOrigin,
+        WitnessRole, project_literal,
     },
     curios_surface::{Lowered, Node, Transient},
-    std::collections::{BTreeMap, BTreeSet, HashSet, VecDeque},
+    std::{
+        collections::{BTreeMap, BTreeSet, HashSet, VecDeque},
+        ops::ControlFlow,
+    },
 };
 
 /// The outcome of one resolution attempt.
@@ -1429,10 +1432,11 @@ pub fn register_witness(
         ));
     }
 
+    // Each side is weighed as it reduces at every part, a goal being met as it reduces, and by the bound that holds however the parameters are filled: the head by the least it comes to, a premise by the most.
     // Termination (Paterson's conditions): every `use` premise is strictly smaller than the concept application it serves — its variables are this witness's own binders, none of them occurs more often than in the head, and it has fewer nodes in all — so resolution through it is structurally decreasing, with no fuel or tabling. A premise may name a constant beside a binder, `Lift(Io, M)` under a head `Lift(Io, (A) => Try(M, E, A))`, which a variables-only rule would refuse for nothing: the constant weighs one node and decreases like any other. A dictionary is weighed on neither side: a goal is looked up by its key, so one that grows there goes on growing however large a dictionary its head holds, and one that shrinks there ends however large a dictionary its premise does.
     let binder_names: BTreeSet<&Free> = binders.iter().map(|(_, n, _)| n).collect();
-    let (head_size, head_occurrences) =
-        measure(&keyed(context, &concept_name, &params), &binder_names);
+    let head = reduced_keyed(context, &concept_name, &params)?;
+    let (head_size, head_occurrences) = measure(&head, &binder_names, Side::Head);
     for (parameter, _, type_) in &binders {
         if !matches!(parameter, Parameter::Premise) {
             continue;
@@ -1454,10 +1458,14 @@ pub fn register_witness(
                 .locals()
                 .all(|free| binder_names.contains(free))
         });
-        let (premise_size, premise_occurrences) = measure(
-            &keyed(context, premise_concept, premise_args),
-            &binder_names,
-        );
+        let weighed = reduced_keyed(context, premise_concept, premise_args)?;
+        if weighed
+            .iter()
+            .any(|(_, arg)| stands_over(arg, &binder_names))
+        {
+            return Err(Error::unweighed_witness_premise(premise.clone()));
+        }
+        let (premise_size, premise_occurrences) = measure(&weighed, &binder_names, Side::Premise);
         let decreasing = premise_size < head_size
             && premise_occurrences.iter().all(|(free, count)| {
                 head_occurrences
@@ -1496,15 +1504,98 @@ pub fn register_witness(
     Ok(())
 }
 
-/// Paterson's measure of the arguments a key reads ([`keyed`]): their node count and how often each of the witness's own binders occurs in them, counted per path rather than per shared node so a subterm used twice weighs twice — the size a witness head must strictly exceed each of its premises in.
-fn measure(args: &[(usize, &Term)], binders: &BTreeSet<&Free>) -> (usize, BTreeMap<Free, usize>) {
+/// Which side of a witness is weighed ([`measure`]). The search ends where every premise is smaller than its head however the witness's parameters are filled, so the two are held to opposite bounds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Side {
+    /// The head, weighed by the least it comes to: a form left standing over a parameter ([`stands`]) and a number's successor over one count one node and none of the parameters they name, since the one reduces to anything where the parameter is filled and the other is one node where it is a literal.
+    Head,
+    /// A premise, weighed by the most it comes to: a successor as it is written, which never grows, and no form left standing over a parameter, which `register_witness` refuses first ([`stands_over`]).
+    Premise,
+}
+
+/// The arguments a key reads of `concept` applied to `args` ([`keyed`]), each beside its position and reduced at every part ([`normalize_whole`]): a goal is met as it reduces, so a definition weighs what it comes to, whatever it is written as.
+fn reduced_keyed(
+    context: &mut Context,
+    concept: &Global,
+    args: &[Term],
+) -> Result<Vec<(usize, Term)>, Error> {
+    let read = keyed(context, concept, args)
+        .into_iter()
+        .map(|(position, arg)| (position, arg.clone()))
+        .collect::<Vec<_>>();
+
+    read.into_iter()
+        .map(|(position, arg)| {
+            let whole = normalize_whole(context, arg.clone()).map_err(|error| {
+                Error::from_reduce(error, |refusal| Error::reduce_exhausted(arg, refusal))
+            })?;
+
+            Ok((position, whole))
+        })
+        .collect()
+}
+
+/// Whether `node`, of a term reduced at every part, is a form left standing: an application, a match, a field read, a block, a recursion, a foreign call, or an operation of `/sys` over operands. A type `/sys` forms over another, a list and a number are a value's own shape, and are parts.
+fn stands(node: &Term) -> bool {
+    match &**node {
+        Subterm::Apply(_)
+        | Subterm::Match(_)
+        | Subterm::Proj(_)
+        | Subterm::Let(_)
+        | Subterm::Rec(_)
+        | Subterm::Foreign(_) => true,
+        Subterm::Intrinsic(
+            Intrinsic::ListType(_)
+            | Intrinsic::BoxType(_)
+            | Intrinsic::IoType(_)
+            | Intrinsic::List { .. }
+            | Intrinsic::Nat(_),
+        ) => false,
+        Subterm::Intrinsic(operation) => !operation.operands().is_empty(),
+        _ => false,
+    }
+}
+
+/// Whether `node` names one of `binders`.
+fn names_any(node: &Term, binders: &BTreeSet<&Free>) -> bool {
+    node.mentions().locals().any(|free| binders.contains(free))
+}
+
+/// Whether `term`, reduced at every part, holds a form left standing ([`stands`]) that names one of `binders`: what it comes to is whatever the binder makes it, so no size read off it bounds the goal it becomes.
+fn stands_over(term: &Term, binders: &BTreeSet<&Free>) -> bool {
+    term.try_walk(
+        &mut (),
+        |_, node| match stands(node) && names_any(node, binders) {
+            true => ControlFlow::Break(()),
+            false => ControlFlow::Continue(Enter::Descend),
+        },
+        |_, _, _| (),
+    )
+    .is_break()
+}
+
+/// Paterson's measure of the arguments a key reads ([`keyed`]), reduced ([`reduced_keyed`]) and weighed as `side` is: their node count and how often each of the witness's own binders occurs in them, counted per path rather than per shared node so a subterm used twice weighs twice — the size a witness head must strictly exceed each of its premises in.
+fn measure(
+    args: &[(usize, Term)],
+    binders: &BTreeSet<&Free>,
+    side: Side,
+) -> (usize, BTreeMap<Free, usize>) {
     let mut size = 0;
     let mut occurrences = BTreeMap::new();
 
     for (_, arg) in args {
         let (arg_size, arg_occurrences) = arg.walk(
             &mut (),
-            |_, _| Enter::<(usize, BTreeMap<Free, usize>)>::Descend,
+            |_, node| {
+                // In the head, what a parameter can make smaller is counted as the least it comes to: one node, and none of the parameters it names.
+                let least = side == Side::Head
+                    && (stands(node) || matches!(&**node, Subterm::Intrinsic(Intrinsic::Nat(_))))
+                    && names_any(node, binders);
+                match least {
+                    true => Enter::Skip((1, BTreeMap::new())),
+                    false => Enter::Descend,
+                }
+            },
             |_, term, children| {
                 let mut size = 1;
                 let mut occurrences = BTreeMap::new();
