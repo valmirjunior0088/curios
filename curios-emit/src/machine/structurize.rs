@@ -312,9 +312,9 @@ impl<'a> MachineFunctionBridge<'a> {
                 operand: self.operand(scrutinee, values),
                 cases: cases
                     .iter()
-                    .map(|(tag, edge)| (*tag, self.edge(edge, values)))
+                    .map(|(tag, edge)| (*tag, self.arm(edge, blocks)))
                     .collect(),
-                default: default.as_ref().map(|edge| self.edge(edge, values)),
+                default: default.as_ref().map(|edge| self.arm(edge, blocks)),
             }),
             MachineTerminator::DirectCall {
                 function,
@@ -547,6 +547,37 @@ impl<'a> MachineFunctionBridge<'a> {
             params: self.jump_args(args, values),
             resume,
         })
+    }
+
+    /// One arm of a switch: its edge, behind a block of the arm's own that binds the constants the edge passes, where it passes any. Bound ahead of the switch they would all be held across it, a local for each arm, though one arm runs.
+    fn arm(
+        &mut self,
+        edge: &MachineEdge,
+        blocks: &mut Vec<(EmissionBlockName, EmissionBlock)>,
+    ) -> EmissionJumpTarget {
+        let mut constants = Vec::new();
+        let target = self.edge(edge, &mut constants);
+        if constants.is_empty() {
+            return target;
+        }
+
+        let arm = EmissionBlockName::from(format!(
+            "arm/{}/{}",
+            self.function_id.index(),
+            self.literal_entropy.fresh()
+        ));
+        blocks.push((
+            arm.clone(),
+            EmissionBlock {
+                params: vec![],
+                region: EmissionBody::new(constants, vec![], EmissionTail::Jump(target)),
+            },
+        ));
+
+        EmissionJumpTarget {
+            target: arm,
+            params: vec![],
+        }
     }
 
     fn edge(

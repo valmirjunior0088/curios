@@ -267,6 +267,28 @@ fn ten_thousand_operators_in_one_function_fit_the_engine_s_locals() {
     }
 }
 
+/// A `match` holds an arm's constant in that arm alone: one of four hundred arms is emitted with the locals of one of ten, where constants bound ahead of the branch are all held across it, a local for each arm, and pass the engines' fifty thousand at as many arms.
+#[test]
+fn a_match_holds_an_arm_s_constant_in_that_arm_alone() {
+    let choosing = |count: usize| {
+        let arms = joined(
+            (0..count).map(|arm| format!("| {arm} => {}", arm * 7 + 3)),
+            " ",
+        );
+        program(
+            &fill!(
+                "let f(n: Nat) -> Nat => match n ${arms} | _ => 1 end;\n",
+                arms
+            ),
+            "f(a + 9)",
+        )
+    };
+
+    assert_eq!(most_locals(&choosing(400)), most_locals(&choosing(10)));
+    assert_eq!(run(&choosing(10)), b"66\n");
+    assert_eq!(run(&choosing(400)), b"66\n");
+}
+
 /// A function's locals grow with what it binds: a chain of calls whose answers are all kept to the end is emitted with locals in its length, each value in the one local the function holds it in, where a block binding again every value live into it bound the chain's whole live set at each call.
 #[test]
 fn a_chain_of_calls_whose_answers_are_all_kept_is_emitted_with_locals_in_its_length() {
