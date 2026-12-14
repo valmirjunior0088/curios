@@ -55,7 +55,7 @@ let document(entries: Map(Str, Node)) -> Map(Str, Toml) =>
 pub let root(b: Build) -> Map(Str, Toml) =>
     document(closed(b));
 
--- A pair written into `entries` by its dotted path: each key before the last is a table a dotted key made, here or by an earlier pair, and the last is a key that holds nothing yet.
+-- A pair written into `entries` by its dotted path: each key before the last is a table a dotted key made, here or by an earlier pair, or one the path of a header below it implied, which no header has opened, and the last is a key that holds nothing yet.
 let assigned(entries: Map(Str, Node), path: List(Str), v: Toml) -> Result(Rule, Map(Str, Node)) =>
     match path
     | [] => Result/failure(Rule/empty_key_path())
@@ -70,7 +70,7 @@ let assigned(entries: Map(Str, Node), path: List(Str), v: Toml) -> Result(Rule, 
             Result/success(Map/insert(entries, name, Node/table(Origin/dotted(), written)));
         match Map/try_get(entries, name)
         | none() => within(Map/empty())
-        | some(table(dotted(), inner)) => within(inner)
+        | some(table(dotted(), inner)) | some(table(implicit(), inner)) => within(inner)
         | some(table(_, _)) => Result/failure(Rule/extends_table_defined_elsewhere())
         | some(many(_, _)) => Result/failure(Rule/extends_array_with_dotted_keys())
         | some(value(held)) => Result/failure(closed_to(held))
