@@ -1,6 +1,6 @@
 //! A type a goal reports reads back where the goal stood: a signature, a function, a tuple, a family and its applications, a proposition, a lambda, an alias and a built-in operation.
 
-use super::test_support::*;
+use {super::test_support::*, curios_common::fill};
 
 #[test]
 fn a_polymorphic_signature_over_imported_names_reads_back() {
@@ -149,4 +149,34 @@ fn a_built_in_operation_reads_back() {
     "#;
 
     reads_back(source).unwrap();
+}
+
+/// What elaboration fills is left out of a constructor's call in a report whatever the family takes: a hidden proof is no more written for a family with parameters than for one with none.
+#[test]
+fn a_constructors_hidden_proof_is_left_out_whatever_its_family_takes() {
+    let report = |family: &str, call: &str| {
+        compile(&fill!(
+            r#"
+            use /std/{Nat, Eq}
+            use /std/Bool/{Holds}
+            ${family}
+            let x: Eq()(${call}3), ${call}4)) = Eq/refl();
+            /std/Io/pure(())
+            "#,
+            family,
+            call
+        ))
+        .unwrap_err()
+    };
+    let plain = report(
+        "induct Plain: Type | mk(n: Nat, @ok: Holds(n < 10)) end",
+        "Plain/mk(",
+    );
+    assert!(plain.contains("Plain/mk(3)"), "unexpected report: {plain}");
+
+    let boxed = report(
+        "induct Box(A: Type): Type | mk(a: A, n: Nat, @ok: Holds(n < 10)) end",
+        "Box/mk(1, ",
+    );
+    assert!(boxed.contains("Box/mk(1, 3)"), "unexpected report: {boxed}");
 }

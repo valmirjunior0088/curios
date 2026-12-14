@@ -238,22 +238,20 @@ impl Writing {
                 )
             }
             Subterm::Variant(variant) => {
-                // A constructor is called by its family's parameters, every one hidden, then its payload: one mark for each, in that order.
-                let marks = context
+                // A constructor is called by its family's parameters, every one hidden, then its payload.
+                let declaration = context
                     .induct_decl(&variant.name)
-                    .and_then(|declaration| {
-                        declaration
-                            .constructors()
-                            .iter()
-                            .find(|(tag, _)| *tag == variant.tag)
-                            .map(|(_, signature)| signature.plicities())
-                    })
-                    .unwrap_or_default();
+                    .expect("an elaborated term names a declaration in hand");
+                let leading = declaration.parameter_marks();
+                let payload = declaration
+                    .payload_plicities(&variant.tag)
+                    .expect("a constructor's value names a constructor of its family");
                 let callee = CalleeId::Function(Mention::Declaration(variant.name));
-                let (leading, payload) = marks.split_at(variant.params.len().min(marks.len()));
                 let params = self.instantiated_all(&variant.params);
-                let filled =
-                    self.filled_again(context, &with_marks(&variant.payload, payload), |context| {
+                let filled = self.filled_again(
+                    context,
+                    &with_marks(&variant.payload, &payload),
+                    |context| {
                         let declaration = context.induct_decl(&variant.name)?;
                         let universe_context = declaration.universe_context().clone();
                         let case = declaration.constructor(&variant.tag)?.clone();
@@ -269,18 +267,19 @@ impl Writing {
                             )
                             .ok()?;
                         Some(payload.open(&params.iter().collect::<Vec<_>>()))
-                    });
+                    },
+                );
                 rebuilt(
                     term,
                     Subterm::Variant(Variant {
                         name: variant.name,
                         universes: variant.universes.clone(),
-                        params: self.marked(context, &variant.params, leading, &callee),
+                        params: self.marked(context, &variant.params, &leading, &callee),
                         tag: variant.tag.clone(),
                         payload: self.held_or_marked(
                             context,
                             &variant.payload,
-                            payload,
+                            &payload,
                             &filled,
                             &callee,
                         ),
