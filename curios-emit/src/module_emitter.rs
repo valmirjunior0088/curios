@@ -193,7 +193,7 @@ impl<'a, 'b> ModuleEmitter<'a, 'b> {
 
     /// One final struct per nominal row: for a family, slot zero the tag and the rest the payload slots its constructors share; for a product, the schema's row outright. Final and unrelated to every other type, so a read of one is an exact cast — the reason rows are keyed here rather than by arity — and each field is declared at the carrier [`curios_cps::Slot`] names rather than uniformly `anyref`, which is what lets a scalar payload live in a register and a list payload arrive already at its rope base.
     ///
-    /// A family's tag is `i8`. Its constructor count is bounded by its declaration and no corpus family approaches the byte, so the discriminant packs into one and reads back through `struct.get_u` with no unboxing at all — the store side is the raw index, where a uniform slot would write an `i31` reference.
+    /// A family's tag is an `i32`, as wide as the compiler counts constructors: their arena is numbered by a `u32` and stops where it would pass one (`curios-anf`'s `Module::add_constructor`), so no tag wraps. A narrower field would save nothing, since none after it is under four bytes and each is aligned to its size, and a wider one would hold numbers no constructor has and cost a constructor of three references sixteen bytes.
     ///
     /// A slot is immutable unless some rebuild writes it ([`Table::slot_written`]), so an engine that sees every construction of a row still reads its other slots as the constants they were built with.
     fn emit_row_types(&mut self) {
@@ -253,8 +253,7 @@ impl<'a, 'b> ModuleEmitter<'a, 'b> {
             }))
         };
         match slot {
-            curios_cps::Slot::Tag => curios_wasm::StorageType::Packed(curios_wasm::PackedType::I8),
-            curios_cps::Slot::Nat => {
+            curios_cps::Slot::Tag | curios_cps::Slot::Nat => {
                 curios_wasm::StorageType::Val(curios_wasm::ValType::Num(curios_wasm::NumType::I32))
             }
             curios_cps::Slot::Flt => {

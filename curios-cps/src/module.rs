@@ -81,7 +81,7 @@ impl Row {
 /// A shape stays [`Slot::Opaque`] when no single heap type names its population: a `Nat` or `Int` is an i31 or a boxed magnitude, a packed carrier an immediate inside the envelope and a rope past it, and a value of a family whose one bare constructor rides the i31 is a row struct only on its other paths. A family-typed field names its row only where the door finds that costs the row no width.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Slot {
-    /// A variant family's discriminant, at slot zero. Stored packed and read unsigned, since a family's constructor count is bounded far below the byte the tag occupies; a product row carries none.
+    /// A variant family's discriminant, at slot zero, as wide as constructors are counted; a product row carries none.
     Tag,
     /// A raw unsigned machine-word payload — a `Bool`, a `Byte`, or a payload-less constructor riding the zero. Never a `Nat` or `Int`, which is a reference and takes [`Slot::Opaque`].
     Nat,

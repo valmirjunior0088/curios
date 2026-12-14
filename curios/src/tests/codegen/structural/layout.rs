@@ -1,6 +1,16 @@
 //! What a value is stored and read at: boxed payloads, immediates, destination carriers, and the type a slot carries.
 
-use crate::test_support::*;
+use {crate::test_support::*, curios_common::fill};
+
+/// Whether `function` reads a field of a nominal row that `field` accepts, by the name the printer gives it.
+fn reads_row(function: &Function<'_>, field: impl Fn(&str) -> bool) -> bool {
+    function
+        .body
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix("struct.get $row/"))
+        .filter_map(|read| read.split_whitespace().nth(1))
+        .any(field)
+}
 
 /// The tree's payloads stay `(ref null any)` in its row, which is what makes the representation analysis's locals-only scope *observable* rather than merely intended: it reaches locals and block parameters, never a heap layout, because a field is a contract between an allocation site and every reader of it rather than one function's private decision. A row's typed slots are the door's decision, made from the recorded shape, and here it types the tag alone; a scalar payload appearing here means the analysis's scope leaked.
 #[test]
@@ -11,14 +21,14 @@ fn trees_constructor_payloads_stay_boxed() {
     // A node's number and its two subtrees, which a leaf's number shares a slot of.
     let payloads = declaration.matches("(field $").count() - 1;
     assert!(
-        declaration.contains("(field $0 i8)")
+        declaration.contains("(field $0 i32)")
             && payloads == 3
             && declaration.matches("(ref null any)").count() == payloads,
         "the tree's payloads are uniformly boxed beside its tag: {declaration}"
     );
 }
 
-/// The leaf constructor rides its payload — the immediate encoding. `build`'s leaf arm returns the payload with no allocation, so its body holds exactly one construction (the node's), and `sum` discriminates leaf from node with `ref.test (ref i31)` in place of a tag read — with only one boxed constructor the tag is never read, so no read of the row's packed tag survives in `sum`.
+/// The leaf constructor rides its payload — the immediate encoding. `build`'s leaf arm returns the payload with no allocation, so its body holds exactly one construction (the node's), and `sum` discriminates leaf from node with `ref.test (ref i31)` in place of a tag read — with only one boxed constructor the tag is never read, so no read of the row's first field survives in `sum`.
 #[test]
 fn trees_leaf_rides_its_payload() {
     let wat = wat(TREES);
@@ -31,7 +41,7 @@ fn trees_leaf_rides_its_payload() {
         sum.body
     );
     assert!(
-        sum.body.contains("struct.get $row/") && !sum.body.contains("struct.get_u $row/"),
+        reads_row(sum, |field| field != "$0") && !reads_row(sum, |field| field == "$0"),
         "sum reads the node's payloads and never its tag: {}",
         sum.body
     );
@@ -118,6 +128,56 @@ fn a_payload_two_constructors_share_carries_what_each_holds() {
         b"odd 5 | +8.5 | odd 7".to_vec(),
         "the `failure` edge must carry the error, and the `success` edge the float",
     );
+}
+
+/// A family of more constructors than a byte counts takes the arm of the constructor a value was built with, where the value is read back from a list and no pass knows it.
+#[test]
+fn a_family_of_three_hundred_constructors_takes_its_own_arms() {
+    let constructors = (0..300)
+        .map(|index| format!("| c{index}(Nat)\n"))
+        .collect::<String>();
+    let arms = (0..300)
+        .map(|index| format!("| c{index}(v) => v + {}\n", index * 1000))
+        .collect::<String>();
+    let source = fill!(
+        r#"
+        use /std/{Nat, List, Str, Proc}
+
+        induct Big: Type
+        ${constructors}
+        end
+
+        let entry() -> /std/Io({}) =>
+            let taint = List/length(Proc/args()!);
+            let pick(k: Nat) -> Big =>
+                match k
+                | 0 => Big/c299(7)
+                | 1 => Big/c298(7)
+                | 2 => Big/c256(7)
+                | _ => Big/c255(7)
+                end;
+            let read(big: Big) -> Nat =>
+                match big
+                ${arms}
+                end;
+            let walk(k: Nat, acc: List(Big)) -> List(Big) =>
+                match k
+                | 0 => acc
+                | m + 1 => walk(m, [..acc, pick(m)])
+                end;
+            let show(bigs: List(Big), acc: Str) -> Str =>
+                match bigs
+                | [] => acc
+                | [big, ..rest] => show(rest, Str/concat(acc, Str/concat(" ", Nat/to_str(read(big)))))
+                end;
+            /std/print(show(walk(taint, []), ""));
+        entry()
+        "#,
+        constructors,
+        arms
+    );
+    let args = ["prog", "a", "b", "c"];
+    assert_eq!(run_raw(&source, &args), b" 255007 256007 298007 299007");
 }
 
 /// A float a parser binds and answers after a later step is `success`'s payload beside the refusal `failure` carries, and the program compiles and reads it.
@@ -504,7 +564,7 @@ fn a_window_walk_holds_its_end_and_length_in_words_read_unsigned() {
 
 /// A family slot is declared at the carrier its recorded shape names, not at `anyref`.
 ///
-/// `Chain` is `stop() | link(Nat, Chain)`, so its slots are the tag, the family's own row, and one uniform reference for the `Nat` — an i31 or a boxed magnitude, which no single heap type names — and the emitted struct says exactly that: `i8`, `(ref null $row/…$/Chain)`, `anyref`. The tag reads back through `struct.get_u` out of a packed byte, with nothing to unbox.
+/// `Chain` is `stop() | link(Nat, Chain)`, so its slots are the tag, the family's own row, and one uniform reference for the `Nat` — an i31 or a boxed magnitude, which no single heap type names — and the emitted struct says exactly that: `i32`, `(ref null $row/…$/Chain)`, `anyref`. The tag reads back as the word it is, with nothing to unbox.
 ///
 /// The slots are grouped by carrier rather than by field position, which is what keeps this from widening the family: a carrier's range is as wide as the constructor holding the most fields of it, so constructors agreeing on a carrier share slots and only a disagreement costs width.
 #[test]
@@ -541,17 +601,17 @@ fn a_monomorphic_slot_carries_its_own_type() {
         .nth(1)
         .expect("a declaration names its type");
     assert!(
-        declaration.contains("(field $0 i8)")
+        declaration.contains("(field $0 i32)")
             && declaration.contains(&format!("(field $1 (ref null {row}))"))
             && declaration.contains("(field $2 (ref null any))"),
-        "the tag packs into a byte, the tail is the family's own row and the `Nat` a uniform reference: {declaration}"
+        "the tag is a word, the tail is the family's own row and the `Nat` a uniform reference: {declaration}"
     );
 
     let functions = functions(&wat);
     let hot = function_with(&functions, "999983");
     assert!(
-        hot.body.contains("struct.get_u $row/"),
-        "the tag is read out of its packed byte, with nothing to unbox: {}",
+        reads_row(hot, |field| field == "$0"),
+        "the tag is read as the word it is, with nothing to unbox: {}",
         hot.body
     );
     // Every read of a slot lands in a local of the slot's own carrier, so none of them is followed by an unbox. The casts that remain in this walk are the function's own `anyref` parameter and a hoisted literal, and neither is a field.

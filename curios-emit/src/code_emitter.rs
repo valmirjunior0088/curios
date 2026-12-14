@@ -2051,21 +2051,15 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
             EmissionArg::Filler => slot_zero_instrs(carriers[slot]),
         };
         if carriers.len() >= Envelope::ENGINE.fields {
-            for (slot, carrier) in carriers.iter().enumerate() {
+            for slot in 0..carriers.len() {
                 let instrs = match slots.iter().position(|written| *written == slot) {
                     Some(index) => stored(self, slot, &values[index]),
                     None => object
                         .iter()
                         .cloned()
-                        .chain([match carrier {
-                            curios_cps::Slot::Tag => curios_wasm::Instr::StructGetU {
-                                type_name: row_type.clone(),
-                                field_name: Table::tuple_field(slot),
-                            },
-                            _ => curios_wasm::Instr::StructGet {
-                                type_name: row_type.clone(),
-                                field_name: Table::tuple_field(slot),
-                            },
+                        .chain([curios_wasm::Instr::StructGet {
+                            type_name: row_type.clone(),
+                            field_name: Table::tuple_field(slot),
                         }])
                         .collect(),
                 };
@@ -2916,16 +2910,9 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
                     self.context
                         .load_value_instrs(&args[0], LoadAs::Concrete(family_type.clone())),
                 );
-                let field_name = Table::tuple_field(index);
-                self.emit_instr(match slot {
-                    curios_cps::Slot::Tag => curios_wasm::Instr::StructGetU {
-                        type_name: family_type,
-                        field_name,
-                    },
-                    _ => curios_wasm::Instr::StructGet {
-                        type_name: family_type,
-                        field_name,
-                    },
+                self.emit_instr(curios_wasm::Instr::StructGet {
+                    type_name: family_type,
+                    field_name: Table::tuple_field(index),
                 });
                 self.emit_store(dest, &slot.repr());
             }
