@@ -1,12 +1,12 @@
-//! A head is read at the type the checkers accepted it at. Erasure reads a callee's type off the finished term and needs its head, and a type's head may show only where reduction puts a question to conversion: a stuck fold's atoms classed, an arm's equation met at another spelling. Both checkers ask it, and erasure reads through the certifier that accepted the term, so its reading asks it too.
+//! A head is read at the type the checkers accepted it at. Erasure reads a callee's type off the finished term and needs its head, and a type's head may show only where reduction puts a question to conversion: a difference's atoms classed, an arm's equation met at another spelling. Both checkers ask it, and erasure reads through the certifier that accepted the term, so its reading asks it too.
 //!
-//! Each program types its callee `g` at a `Pick` of a decision that is `true` to conversion and stuck to the fold alone.
+//! Each program types its callee `g` at a `Pick` of a decision that is `true` to conversion and stuck to the fold alone: that the difference of two terms conversion holds one is nought.
 
 use crate::test_support::*;
 
-// The fold of `==` pairs its atoms by spelling, and `f(same(n))` is no spelling of `f(n)`: the two are one call to conversion, which unfolds `same`.
+// The fold of `-` pairs its atoms by spelling, and `f(same(n))` is no spelling of `f(n)`: the two are one call to conversion, which unfolds `same`.
 #[test]
-fn a_callee_is_typed_through_a_comparison_of_two_spellings_of_one_call() {
+fn a_callee_is_typed_through_a_difference_of_two_spellings_of_one_call() {
     let source = r#"
         use /std/{Nat, Bool}
 
@@ -18,7 +18,7 @@ fn a_callee_is_typed_through_a_comparison_of_two_spellings_of_one_call() {
 
         let same(n: Nat) -> Nat => n;
 
-        let applied(f: (Nat) -> Nat, n: Nat, g: Pick(f(same(n)) == f(n))) -> Nat => g(3);
+        let applied(f: (Nat) -> Nat, n: Nat, g: Pick(f(same(n)) - f(n) == 0)) -> Nat => g(3);
 
         /std/print(Nat/to_str(applied((m) => m + 1, 2, (m) => m + 40)))
         "#;
@@ -54,7 +54,7 @@ fn a_callee_is_typed_through_an_arms_equation_met_at_another_spelling() {
 
 // Two calls differing in a proof of one bound are one term to conversion and two atoms to the fold.
 #[test]
-fn a_callee_is_typed_through_a_comparison_of_calls_differing_in_a_proof() {
+fn a_callee_is_typed_through_a_difference_of_calls_differing_in_a_proof() {
     let source = r#"
         use /std/{Nat, Bool}
         use /std/Bool/{True, Holds}
@@ -70,7 +70,7 @@ fn a_callee_is_typed_through_a_comparison_of_calls_differing_in_a_proof() {
             p: Holds(0 < n),
             q: Holds(0 < n),
             k: (Holds(0 < n)) -> Nat,
-            g: Pick(k(p) == k(q)),
+            g: Pick(k(p) - k(q) == 0),
         ) -> Nat => g(3);
 
         /std/print(Nat/to_str(weighed(1, True/qed(), True/qed(), (_) => 5, (m) => m + 40)))
@@ -81,7 +81,7 @@ fn a_callee_is_typed_through_a_comparison_of_calls_differing_in_a_proof() {
 
 // A function and its expansion over one binder are one term to conversion and two atoms to the fold.
 #[test]
-fn a_callee_is_typed_through_a_comparison_of_a_function_and_its_expansion() {
+fn a_callee_is_typed_through_a_difference_of_a_function_and_its_expansion() {
     let source = r#"
         use /std/{Nat, Bool}
 
@@ -94,7 +94,7 @@ fn a_callee_is_typed_through_a_comparison_of_a_function_and_its_expansion() {
         let through(
             h: ((Nat) -> Nat) -> Nat,
             f: (Nat) -> Nat,
-            g: Pick(h((x) => f(x)) == h(f)),
+            g: Pick(h((x) => f(x)) - h(f) == 0),
         ) -> Nat => g(3);
 
         /std/print(Nat/to_str(through((f) => f(1), (m) => m + 1, (m) => m + 40)))

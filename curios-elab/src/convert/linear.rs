@@ -6,17 +6,18 @@
 //!
 //! **Proposed, never trusted.** The quotient is put to conversion as `?w ≡ term`, in a bracket that is rolled back unless it converts, so the metavariable is solved by the route every solution takes — its scope, its occurrences and its type all checked there — and the equation it came from is then compared again as any pair is. A division that is not exact, a quotient that is wrong, a term outside the metavariable's scope each leave the equation where it was. Nothing here is in the trusted base: the certifier is handed the solved term and decides the equation by its own conversion.
 //!
+//! **A truncated difference is read across where it is above zero.** `?x - y` is an atom the metavariable stands inside, which no equation is linear in; against `z + 1` it was not truncated, so `?x` is `y + z + 1`.
+//!
 //! **Where it declines**, leaving the equation parked as it would have been: a second unsolved metavariable, since one equation does not determine two unknowns and another may yet solve one; a metavariable inside an atom, `f(?m)`, or at a power, `?w * ?w`, neither of which is linear; and a quotient no term of the metavariable's carrier spells.
 
 use {
     super::convert,
-    crate::{Context, zonk_solved_term_metas},
-    curios_algebra::{Atom, Carrier, LinearForm, Monomial, Operation, Part},
+    crate::{Context, LinearForm, LinearView, LinearViews, Part, zonk_solved_term_metas},
+    curios_algebra::{Atom, Carrier, Monomial},
     curios_core::{
-        Build, Intrinsic, LinearViews, Nat, Probe, Produced, ReduceError, Subterm, Term,
-        int_normalize,
+        Build, Intrinsic, Nat, Probe, Produced, ReduceError, Subterm, Term, int_normalize,
     },
-    curios_num::Integer,
+    curios_num::{Integer, Natural},
     std::cmp::Ordering,
 };
 
@@ -50,22 +51,26 @@ pub fn solved_linearly(
     };
     let this = normalized(context, carrier, this)?;
     let that = normalized(context, carrier, that)?;
-    let Some(equation) = Intrinsic::comparison(carrier, Operation::Equal, this, that) else {
-        return Ok(false);
+    let (this, that) = match across(&this, &that).or_else(|| across(&that, &this)) {
+        Some((minuend, added)) => (
+            distributed(context, carrier, minuend)?,
+            distributed(context, carrier, added)?,
+        ),
+        None => (this, that),
+    };
+    let equation = match carrier {
+        Carrier::Natural => Intrinsic::NatEql(this, that),
+        Carrier::Integer => Intrinsic::IntEql(this, that),
+        _ => return Ok(false),
     };
     let mut views = LinearViews::default();
-    // An equation of a bare truncated difference against zero is read by the view as the order of the difference's operands, `?m - 1 == 0` as `?m <= 1`, which pins no value: only a view still an equation solves.
-    let Some(view) = views
-        .view(&equation)
-        .filter(|view| view.relation() == Operation::Equal)
-    else {
+    let Some(LinearView { form, .. }) = views.view(&equation) else {
         return Ok(false);
     };
-    let form = view.form();
-    let Some(unknown) = unknown(context, &views, form) else {
+    let Some(unknown) = unknown(context, &views, &form) else {
         return Ok(false);
     };
-    let Some((coefficient, rest)) = split(form, &unknown) else {
+    let Some((coefficient, rest)) = split(&form, &unknown) else {
         return Ok(false);
     };
     let numerator = rest
@@ -106,6 +111,16 @@ pub fn solved_linearly(
     }
     context.end_solutions(mark);
     solved
+}
+
+/// The equation of a minuend and what its truncated difference is equal to, the subtrahend added: `a = b + (c + 1)` of `a - b = c + 1`. The two hold together because the difference is above zero, so it was not truncated; a side that may be zero is `None`, since every `a` at most `b` then solves the equation and the one read across would choose between them.
+fn across(difference: &Term, other: &Term) -> Option<(Term, Term)> {
+    let Subterm::Intrinsic(Intrinsic::NatSub(minuend, subtrahend)) = &**difference else {
+        return None;
+    };
+    let (floor, _) = Nat::decompose(other);
+    let added = Term::intrinsic(Intrinsic::nat_add(subtrahend.clone(), other.clone()));
+    (floor > Natural::zero()).then_some((minuend.clone(), added))
 }
 
 /// The carrier `intrinsic` produces a value of, where it is `Nat` or `Int`.

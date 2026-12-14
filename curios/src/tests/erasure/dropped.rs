@@ -245,10 +245,10 @@ fn a_function_of_only_proofs_is_called_with_nothing() {
 fn a_proof_valued_function_in_a_kept_slot_erases_and_runs() {
     assert_eq!(
         run(r#"
-        use /std/{Nat, Str}
-        use /std/Bool/{True, Holds}
+        use /std/{Nat, Str, prove}
+        use /std/Bool/{Holds}
         let app(P: (Nat) -> Prop, f: (k: Nat) -> P(k), n: Nat) -> P(n) => f(n);
-        let pf(n: Nat) -> Holds(n <= n) => app((k) => Holds(k <= k), (k) => True/qed(), n);
+        let pf(n: Nat) -> Holds(n <= n) => app((k) => Holds(k <= k), (k) => prove(), n);
         let _: Holds(3 <= 3) = pf(3);
         /std/print("ok")
         "#),

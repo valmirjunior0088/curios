@@ -143,10 +143,10 @@ fn a_bound_whose_proposition_is_pinned_later_is_filled_on_retry() {
         /std/print("unreachable")
         "#,
     )
-    .expect_err("a proposition that reduces to False is not filled");
+    .expect_err("a proposition no value satisfies is not filled");
 
     assert!(
-        error.contains("nothing discharged `Holds(n + 1 <= n)`, which reduces to `Bool/False`"),
+        error.contains("nothing discharged `Holds(n + 1 <= n)`"),
         "expected the undischarged bound, got: {error}"
     );
 }

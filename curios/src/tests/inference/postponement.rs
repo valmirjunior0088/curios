@@ -262,15 +262,15 @@ fn a_written_argument_solves_what_its_calls_type_leaves_open() {
 #[test]
 fn two_stuck_calls_wait_for_the_witness_one_is_stuck_on() {
     let declarations = r#"
-        use /std/{Nat, Bool}
-        use /std/Bool/{True, Holds}
+        use /std/{Nat, Bool, prove}
+        use /std/Bool/{Holds}
         concept Refl(A: Type): Type {
             same(A, A) -> Bool,
             again(a: A) -> Holds(same(a, a)),
         }
         satisfy Refl(Nat) {
             same(a, b) => a == b,
-            again(_) => True/qed(),
+            again(_) => prove(),
         }
         struct Box(V: Type): Type { item: V }
         satisfy (@V: Type, use Refl(V)) -> Refl(Box(V)) {

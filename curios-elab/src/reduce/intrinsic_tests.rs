@@ -24,7 +24,7 @@ fn reduced(context: &mut Context, term: Term) -> Subterm {
     Term::unwrap_or_clone(reduce(context, term).expect("reduces"))
 }
 
-// Symbolic successor bounds the comparison family must decide, every member alike.
+// The symbolic successor bounds the comparisons decide by their defining equations, every member alike, beside those that compare a term with itself past the floor, which stay as they stand.
 #[test]
 fn comparisons_decide_symbolic_successor_bounds() {
     let mut context = context();
@@ -54,20 +54,20 @@ fn comparisons_decide_symbolic_successor_bounds() {
         Subterm::Intrinsic(Intrinsic::Bool(true)),
     );
 
-    // Shared inner: `lt(x, succ x) = true`, `le(succ x, x) = false`.
+    // `x < succ x` is `x <= x`, which no equation decides, and `succ x <= x` is stuck at `x`.
     assert_eq!(
         reduced(
             &mut context,
             Term::intrinsic(Intrinsic::nat_lt(x(), succ(x())))
         ),
-        Subterm::Intrinsic(Intrinsic::Bool(true)),
+        Subterm::Intrinsic(Intrinsic::nat_le(x(), x())),
     );
     assert_eq!(
         reduced(
             &mut context,
             Term::intrinsic(Intrinsic::nat_le(succ(x()), x()))
         ),
-        Subterm::Intrinsic(Intrinsic::Bool(false)),
+        Subterm::Intrinsic(Intrinsic::nat_le(succ(x()), x())),
     );
 
     // The shape a `Str` decoder needs: `eql(succ(succ x), 1) = false` (shapes differ once the shared floor is peeled).

@@ -3,9 +3,7 @@
 //! A total fold answers from values alone; these answer from *form* — an idempotent lattice operation on one operand, a ring identity, a self-comparison — so a term with a symbol in it still decides. Each is applied by [`then_laws`] only after the value fold declined, which is what keeps a law from ever contradicting arithmetic.
 
 use {
-    crate::{
-        Build, Declaration, Intrinsic, Nat, Subterm, Term, int_is_minus_one, int_is_zero, same_atom,
-    },
+    crate::{Build, Declaration, Intrinsic, Nat, Subterm, Term, int_is_minus_one, int_is_zero},
     curios_algebra::{Carrier, Pair, Reduct},
     curios_num::Integer,
 };
@@ -40,7 +38,7 @@ pub fn bitwise_laws(left: &Term, right: &Term, op: &Intrinsic) -> Option<Term> {
         right_zero: int_is_zero(right),
         left_ones: int_is_minus_one(left),
         right_ones: int_is_minus_one(right),
-        same: same_atom(Carrier::Integer, left, right),
+        same: left == right,
     };
     Some(match operation.bitwise_identity(pair)? {
         Reduct::Left => left.clone(),

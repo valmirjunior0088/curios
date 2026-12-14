@@ -26,91 +26,13 @@ use scalar::*;
 use {
     super::{ReduceError, Reducer},
     crate::{
-        Aligned, Build, Cost, Declaration, FUSION_CAP, FreeMonoid, Fronts, Intrinsic, LinearViews,
-        Nat, Operands, Probe, Sequence, Subterm, Term, fronts, int_distributes, int_footprint,
-        int_multiply, int_negate, int_of_nat, int_preimage, int_sum, int_terms, normalize_concat,
-        peel_first_atom, peel_first_elem,
+        Build, Cost, FUSION_CAP, FreeMonoid, Fronts, Intrinsic, Nat, Sequence, Subterm, Term,
+        fronts, int_distributes, int_footprint, int_multiply, int_negate, int_of_nat, int_preimage,
+        int_sum, int_terms, normalize_concat, peel_first_atom, peel_first_elem,
     },
-    curios_algebra::{Comparison, Half},
+    curios_algebra::Half,
     curios_num::{Binary, Floating, Integer, Natural},
 };
-
-/// Two stuck comparisons spelled across the family, aligned: a negated comparison — `Bool/not` is `xor(_, true)` once unfolded — first becomes its dual, `not(a < b)` reading `b <= a`, and `not(a == b)`, which is how `a != b` is spelled, staying as it is; then two `Nat` or `Int` comparisons are read through their linear views, a disequality among them, [`LinearViews::align`], and are one proposition where those agree and otherwise both respelled in the spelling the views give. `None` when nothing moved.
-///
-/// Asked for by name in the conversion chain both checkers run, and **probe-side only**, on the record `documentation/design/arithmetic/a-law-is-decided-where-it-neither-respells-nor-invents.md` keeps: a guard's refinement is keyed on the guard's written spelling, so a fold that respelled a comparison would take every later occurrence past it, where a probe respelled inside the judgment leaves every recorded key as written. Total orders only: on `Flt` every ordered comparison against a NaN is false in both directions, so its negation is not the mirror, and the negation of an `Flt` comparison stays a leaf.
-pub fn align_comparisons(
-    reducer: &mut impl Reducer,
-    this: &Intrinsic,
-    that: &Intrinsic,
-) -> Result<Option<Aligned>, ReduceError> {
-    let this_dual = dual_of_negated(reducer, this)?;
-    let that_dual = dual_of_negated(reducer, that)?;
-    let moved = this_dual.is_some() || that_dual.is_some();
-    let this = this_dual.unwrap_or_else(|| this.clone());
-    let that = that_dual.unwrap_or_else(|| that.clone());
-
-    Ok(match LinearViews::default().align(&this, &that) {
-        Some(Aligned::Same) => Some(Aligned::Same),
-        Some(respelled @ Aligned::Respelled(_)) => {
-            reducer.spend(Cost::term(2))?;
-            Some(respelled)
-        }
-        None => moved.then(|| Aligned::Respelled(Box::new((this, that)))),
-    })
-}
-
-/// The dual of a negated comparison: an `xor` with a `true` operand whose other operand forces to an ordered or equality comparison on a total order, read as the comparison that is true exactly when it is false. `None` for anything else, the `Flt` comparisons included. Each forcing is a [`Probe`]: an operand with no value at the type level is read as written.
-fn dual_of_negated(
-    reducer: &mut impl Reducer,
-    intrinsic: &Intrinsic,
-) -> Result<Option<Intrinsic>, ReduceError> {
-    let Intrinsic::BoolXor(left, right) = intrinsic else {
-        return Ok(None);
-    };
-    let left = reducer
-        .reduce_forced(left.clone())
-        .probed()?
-        .unwrap_or_else(|| left.clone());
-    let right = reducer
-        .reduce_forced(right.clone())
-        .probed()?
-        .unwrap_or_else(|| right.clone());
-    let negated = match (left.as_bool(), right.as_bool()) {
-        (Some(true), _) => right,
-        (_, Some(true)) => left,
-        _ => return Ok(None),
-    };
-    let Subterm::Intrinsic(comparison) = &*negated else {
-        return Ok(None);
-    };
-    let Some(dual) = dual_comparison(comparison) else {
-        return Ok(None);
-    };
-    reducer.spend(Cost::term(1))?;
-    Ok(Some(dual))
-}
-
-/// The comparison that is true exactly when `comparison` is false, on a total order: `a <= b` against `b < a`, spelled `b + 1 <= a` ([`Intrinsic::nat_lt`]). `None` for anything else — an equality of `Nat` or `Int`, whose negation is the `xor` with `true` that `a != b` is spelled as and no other comparison, a `Flt` comparison, whose negation against a NaN is not the mirror, and a comparison of `Bool`'s, whose negation is a law `/std` states.
-///
-/// Its readers: [`align_comparisons`], which spells a negated probe as its dual, and both reducers' refinement probes, which ask a case equation recorded on a guard's written spelling under the guard's dual as well — the false arm of `n <= m` is the fact `m < n`, read the other way.
-///
-/// Read through `curios-algebra`'s `Operation::negation`, the operands swapped where it says so.
-pub fn dual_comparison(comparison: &Intrinsic) -> Option<Intrinsic> {
-    let Declaration::Operation {
-        carrier,
-        operation,
-        operands: Operands::Two([left, right]),
-    } = comparison.algebra()
-    else {
-        return None;
-    };
-    let (negation, swapped) = operation.negation(carrier)?;
-    let (left, right) = match swapped {
-        true => (right, left),
-        false => (left, right),
-    };
-    Intrinsic::comparison(carrier, negation, left.clone(), right.clone())
-}
 
 /// The three pointwise rows fold by one rule: two wholly literal operands of one length combine in the packed representation, and anything else keeps the node it was written as.
 ///
@@ -246,7 +168,7 @@ pub fn reduce_intrinsic(
         }
         Intrinsic::ByteType => Ok(Subterm::Intrinsic(Intrinsic::ByteType)),
         Intrinsic::Byte(value) => Ok(Subterm::Intrinsic(Intrinsic::Byte(*value))),
-        // A round trip through `Byte/of_nat` is the number it was handed — `Intrinsic::undone`, which is what makes `Byte` transparent to the bounds oracle: a bound established in `Nat` survives the trip, where before the trip erased it.
+        // A round trip through `Byte/of_nat` is the number it was handed — `Intrinsic::undone`, so a bound established in `Nat` survives the trip.
         Intrinsic::ByteToNat(inner) => {
             let inner = reducer.reduce_forced(inner.clone())?;
             if let Some(operand) = intrinsic.undone(&inner) {
@@ -283,17 +205,7 @@ pub fn reduce_intrinsic(
                 },
             }))
         }
-        Intrinsic::NatEql(left, right) => reduce_nat_compare(
-            reducer,
-            left,
-            right,
-            |c| match c {
-                Comparison::Eq => Some(true),
-                Comparison::Lt | Comparison::Gt | Comparison::Ne => Some(false),
-                Comparison::Le | Comparison::Ge | Comparison::Stuck => None,
-            },
-            Intrinsic::nat_eql,
-        ),
+        Intrinsic::NatEql(left, right) => reduce_nat_compare(reducer, Relation::Equal, left, right),
         // Addition combines the literal successor floors and recurses on the symbolic tails: `(il + sl) + (ir + sr) = (il + ir) + (sl + sr)`. A zero tail drops by the unit law; two non-zero tails stay as the neutral `add`. Lifting the combined floor back out with `rebuild` is what makes the unit laws and successor peeling *definitional* — `Nat/add(j + 1, m)` normalises to `(Nat/add(j, m)) + 1` — so an indexed constructor's target meets the goal's expected index without unification. The floor only ever moves outward, so the rewrite terminates.
         Intrinsic::NatAdd(left, right) => {
             let left = reducer.reduce_forced(left.clone())?;
@@ -307,7 +219,7 @@ pub fn reduce_intrinsic(
         Intrinsic::NatSub(left, right) => {
             let left = reducer.reduce_forced(left.clone())?;
             let right = reducer.reduce_forced(right.clone())?;
-            // The same cancellation the comparisons take, and for the same law: a borrow never reaches what both sides carry, so `(x + a) - (x + b)` is `a - b` and the floor law below gets to see a literal subtrahend where it would otherwise have seen a sum.
+            // A borrow never reaches what both sides carry, so `(x + a) - (x + b)` is `a - b` and the floor law below gets to see a literal subtrahend where it would otherwise have seen a sum.
             reducer.spend(nat_floors_bound(&left, &right))?;
             let cancelled = Nat::cancellation(&left, &right);
             reducer.spend(sum_bound(Nat::residuals(&cancelled)))?;
@@ -386,17 +298,7 @@ pub fn reduce_intrinsic(
                 non_zero: non_zero.clone(),
             },
         ),
-        Intrinsic::NatLe(left, right) => reduce_nat_compare(
-            reducer,
-            left,
-            right,
-            |c| match c {
-                Comparison::Lt | Comparison::Eq | Comparison::Le => Some(true),
-                Comparison::Gt => Some(false),
-                Comparison::Ge | Comparison::Ne | Comparison::Stuck => None,
-            },
-            Intrinsic::nat_le,
-        ),
+        Intrinsic::NatLe(left, right) => reduce_nat_compare(reducer, Relation::AtMost, left, right),
         // The bitwise operations and the shifts compute on unbounded ℕ, as the running program does: `and`, `or`, `xor` on the infinite binary expansion, `shl` as `· 2^n` and `shr` as `⌊·/2^n⌋`. The backend's i31 is a fast path that grows into a boxed magnitude, never a width that truncates. Past two literals each steps as its defining equation does and by nothing else, a law of one being a lemma of its subject in `/std`.
         Intrinsic::NatAnd(left, right) => reduce_nat_bitwise(reducer, Bitwise::And, left, right),
         Intrinsic::NatOr(left, right) => reduce_nat_bitwise(reducer, Bitwise::Or, left, right),
@@ -419,18 +321,8 @@ pub fn reduce_intrinsic(
         Intrinsic::NatShr(left, right) => reduce_nat_shr(reducer, left, right),
         Intrinsic::IntType => Ok(Subterm::Intrinsic(Intrinsic::IntType)),
         Intrinsic::Int(value) => Ok(Subterm::Intrinsic(Intrinsic::Int(value.clone()))),
-        // The signed comparisons read through the group's difference, as the `Nat` family reads through cancellation: `compare_int` moves what both sides share to one side by sign, and a pair whose residuals are two constants decides.
-        Intrinsic::IntEql(left, right) => reduce_int_compare(
-            reducer,
-            left,
-            right,
-            |c| match c {
-                Comparison::Eq => Some(true),
-                Comparison::Lt | Comparison::Gt | Comparison::Ne => Some(false),
-                Comparison::Le | Comparison::Ge | Comparison::Stuck => None,
-            },
-            Intrinsic::IntEql,
-        ),
+        // `Int`'s comparisons by their four equations over `Nat`'s, a case on the form of each side (`reduce_int_compare`).
+        Intrinsic::IntEql(left, right) => reduce_int_compare(reducer, Relation::Equal, left, right),
         // Addition, subtraction and negation all land in the signed sum normal form (`int_sum`): constants fold, like monomials merge by coefficient, and a subtraction is the sum with the subtrahend's coefficients negated, so `i - i` is `0` and `(i + 1) - 1` is `i` for a symbolic `i`, as `Nat`'s form decides them for its own carrier.
         Intrinsic::IntAdd(left, right) => {
             let left = reducer.reduce_forced(left.clone())?;
@@ -471,17 +363,7 @@ pub fn reduce_intrinsic(
             divisor,
             non_zero,
         } => reduce_int_division(reducer, dividend, divisor, non_zero, Half::Remainder),
-        Intrinsic::IntLe(left, right) => reduce_int_compare(
-            reducer,
-            left,
-            right,
-            |c| match c {
-                Comparison::Lt | Comparison::Eq | Comparison::Le => Some(true),
-                Comparison::Gt => Some(false),
-                Comparison::Ge | Comparison::Ne | Comparison::Stuck => None,
-            },
-            Intrinsic::IntLe,
-        ),
+        Intrinsic::IntLe(left, right) => reduce_int_compare(reducer, Relation::AtMost, left, right),
         // Bitwise ops fold on unbounded ℤ, which the running program computes too: `and`, `or`, `xor` on the infinite two's-complement expansion, `shl` as `· 2^n` and `shr` as the arithmetic `⌊·/2^n⌋`. The backend's signed i31 is a fast path that grows into a boxed magnitude, never a width that truncates.
         Intrinsic::IntAnd(left, right) => Ok(then_laws(
             reduce_int_binary(

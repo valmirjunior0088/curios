@@ -1,6 +1,6 @@
 //! The marking walk: which binders it asks, what it stands in for the binders around them, and that a term it changes nothing in comes back the node it was; and the carrying walk, which hands a term its twin's marks and keeps its own names.
 
-use {super::*, crate::*, std::collections::BTreeMap};
+use {super::*, crate::*, curios_common::Plicity, std::collections::BTreeMap};
 
 /// A checker that answers yes of a sort and of a variable it entered at `Prop`, and keeps a record of what it was asked: a rule chosen to tell the walk's questions apart, and not the one a checker asks.
 #[derive(Default)]
@@ -213,6 +213,71 @@ fn a_literal_under_a_scope_of_unknown_types_is_still_asked() {
         false
     });
     assert_eq!(literals, [vec![true], vec![true]]);
+}
+
+/// A term named more than once under a binder is walked once there: in a chain of forty applications, each handing its line before to both its arguments, over `(h: P) => h`, the literal's binder is asked once, and the walk is the chain's length and not the tree's `2^40` leaves.
+#[test]
+fn a_term_under_a_binder_is_walked_once_however_often_it_is_named() {
+    let (p, f, h) = (binder(0, "P"), binder(1, "f"), binder(2, "h"));
+    let literal = Term::func([(h, Term::free_var(&p))], Term::free_var(&h));
+    let chain = (0..40).fold(literal, |line, _| {
+        Term::apply(Term::free_var(&f), [line.clone(), line])
+    });
+    let function = Term::func([(p, Term::prop()), (f, nat_type())], chain);
+    let mut sorts = Sorts::default();
+
+    let stated = function
+        .stating_proofs_under(&mut sorts, &[])
+        .expect("answers");
+
+    assert_eq!(sorts.asked.len(), 3, "`P`, `f` and the literal's `h`");
+    let Subterm::Func(Func { telescope }) = &*stated else {
+        panic!("not a function literal: {stated:?}");
+    };
+    let mut line = telescope.terminal().clone();
+    while let Subterm::Apply(apply) = &*line.clone() {
+        line = apply.arguments[0].term.clone();
+    }
+    assert_eq!(proofs(&line), [true]);
+}
+
+/// One node under two binders is two terms: `(h: ⟨the binder around it⟩) => h` is asked again under each, and binds a proof under `P: Prop` and none under `n: Nat`, whichever is walked first.
+#[test]
+fn a_node_shared_by_two_scopes_is_asked_under_each() {
+    let h = binder(0, "h");
+    let literal = Term::func([(h, Term::var(Var::bound(0)))], Term::free_var(&h));
+    let under = |type_: Term| {
+        let telescope = Telescope::cons(
+            Plicity::Explicit,
+            type_,
+            Scope::constant(One, Telescope::done(literal.clone())),
+        );
+        Term::from(Subterm::Func(Func { telescope }))
+    };
+
+    for proposition_first in [true, false] {
+        let (first, second) = match proposition_first {
+            true => (Term::prop(), nat_type()),
+            false => (nat_type(), Term::prop()),
+        };
+        let pair = Term::apply(
+            Term::free_var(&binder(1, "f")),
+            [under(first), under(second)],
+        );
+
+        let stated = pair
+            .stating_proofs_under(&mut Sorts::default(), &[])
+            .expect("answers");
+
+        let Subterm::Apply(apply) = &*stated else {
+            panic!("not an application: {stated:?}");
+        };
+        let inner = [0, 1].map(|index| match &*apply.arguments[index].term {
+            Subterm::Func(Func { telescope }) => proofs(telescope.terminal()),
+            other => panic!("not a function literal: {other:?}"),
+        });
+        assert_eq!(inner, [vec![proposition_first], vec![!proposition_first]]);
+    }
 }
 
 /// `(P: Prop, n: Nat, h: P) => n` under the names `names` gives it, its binders stating nothing.

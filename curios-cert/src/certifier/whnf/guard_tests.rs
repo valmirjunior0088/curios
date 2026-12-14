@@ -1,4 +1,4 @@
-//! A guard inside an arm: its dual and the bound its strict order is, a dispatched guard resolved, and an operand compared as written.
+//! A guard inside an arm: what its equation answers and what it does not, a dispatched guard resolved, and an operand compared as written.
 
 use {
     super::test_support::*,
@@ -11,11 +11,11 @@ use {
 /// `witness`, a structure of one method comparing two numbers by `${compared}`: the stand-in for a dispatch, projected and applied as elaboration spells a concept call.
 const WITNESS: &str = "let /witness: {le: (a: #NatType, b: #NatType) -> #BoolType} = ((a: #NatType, b: #NatType) => ${compared},);";
 
-/// A guard's equation is recorded on the guard's written spelling, and the false arm of `n < m` is the fact `m <= n` read the other way: the reducer asks the dual spelling with the literal negated, and the record stays as written.
+/// A failed guard's equation says what the guard is, and nothing of the comparison that holds where it fails: `m <= n` in the arm where `n < m` is `false` is a lemma's, and reduction leaves it the comparison it is.
 #[test]
-fn a_comparison_refined_answers_its_dual_negated() {
+fn a_failed_comparison_answers_itself_and_no_other() {
     let mut certifier = certifier();
-    let [guard, dual] = under(
+    let [guard, other] = under(
         &mut certifier,
         "n: #NatType, m: #NatType",
         "#NatLe(#NatAdd(n, 1), m), #NatLe(m, n)",
@@ -25,15 +25,8 @@ fn a_comparison_refined_answers_its_dual_negated() {
         certifier
             .refine(guard.clone(), term("false"))
             .expect("the equation records");
-        let reduced = certifier
-            .reduce(dual.clone())
-            .expect("a dual probe reduces");
-        assert_eq!(reduced.as_bool(), Some(true));
-        assert_eq!(
-            certifier.refinement_of(&dual),
-            None,
-            "the record stays as written"
-        );
+        assert_eq!(certifier.reduce(guard), Ok(term("false")));
+        assert_eq!(certifier.reduce(other.clone()), Ok(other));
     });
 }
 
@@ -82,25 +75,25 @@ fn a_strict_guard_answers_the_bound_of_its_successor() {
     );
 }
 
-/// A guard written through a dispatch answers its dual at the first probe, in the arm the decision procedure proves dead, exactly as the elaborator answers it there.
+/// A guard written through a dispatch answers the comparison it resolves to at the first probe, in the arm that comparison's own equations prove dead, exactly as the elaborator answers it there.
 ///
-/// **This is the divergence the resolved spelling closes.** A comparison through a concept elaborates to an application — `(?w).1(a, hi)` — whose intrinsic shape only a reduction of its head exposes. Met only as the settled reduct of the written key — at the second probe point, after the decision procedure has folded the probe — that shape would be answered from the procedure, where the elaborator, which registers the dispatch-resolved spelling beside the written one and asks it first, answers it from the equation: in an arm whose guard is decided against its case value, a program the elaborator accepts would be refused by the certifier.
+/// **This is the divergence the resolved spelling closes.** A comparison through a concept elaborates to an application — `(?w).1(a, hi)` — whose intrinsic shape only a reduction of its head exposes. Met only as the settled reduct of the written key — at the second probe point, after the probe has computed — that shape would be answered by its equations, where the elaborator, which registers the dispatch-resolved spelling beside the written one and asks it first, answers it from the arm's: in an arm whose guard computes against its case value, a program the elaborator accepts would be refused by the certifier.
 ///
-/// The stand-in for the dispatch is a witness holding the method, projected and applied as elaboration spells a concept call — a head that carries no name, which is the shape both checkers resolve — and the subject `63 - n` is one whose bound the procedure reads. The control pins the premise: with no equation, the procedure folds the probe to `false`, so the arm is dead and the subject's `true` can have come only from the equation, read the other way.
+/// The stand-in for the dispatch is a witness holding the method, projected and applied as elaboration spells a concept call — a head that carries no name, which is the shape both checkers resolve. The control pins the premise: with no equation, `0 <= n` computes to `true`, so the arm is dead and the subject's `false` can have come only from the arm.
 #[test]
-fn a_dispatched_guard_answers_its_dual_before_the_procedure_folds_it() {
+fn a_dispatched_guard_answers_what_it_resolves_to_before_that_computes() {
     let mut certifier = certifier();
     declared(&mut certifier, &fill!(WITNESS, compared = "#NatLe(a, b)"));
-    let [guard, dual] = under(
+    let [guard, resolved] = under(
         &mut certifier,
         "n: #NatType",
-        "/witness.0(#NatSub(63, n), 63), #NatLe(64, #NatSub(63, n))",
+        "/witness.0(0, n), #NatLe(0, n)",
     );
 
     assert_eq!(
-        certifier.reduce(dual.clone()),
-        Ok(term("false")),
-        "the procedure has to decide the probe, or the arm is not dead"
+        certifier.reduce(resolved.clone()),
+        Ok(term("true")),
+        "the comparison has to compute, or the arm is not dead"
     );
 
     let answered = certifier.scoped(|certifier| {
@@ -108,10 +101,10 @@ fn a_dispatched_guard_answers_its_dual_before_the_procedure_folds_it() {
             .refine(guard, term("false"))
             .expect("the equation records");
 
-        certifier.reduce(dual)
+        certifier.reduce(resolved)
     });
 
-    assert_eq!(answered, Ok(term("true")));
+    assert_eq!(answered, Ok(term("false")));
 }
 
 /// A resolved spelling that drops the scrutinee's locals is not recorded, so no local-free term is refined through it.
@@ -196,7 +189,7 @@ fn a_dispatch_deeper_than_the_layers_opened_resolves_to_nothing() {
 
 /// Resolving a dispatched guard forces none of its operands, so entering the arm costs no evaluation of what the guard compares.
 ///
-/// **This is what makes recording the resolved spelling at entry affordable.** A guard is how a program avoids evaluating its subject — `i < len(b)` over a `b` built by an accumulation — and a resolution that reduced its operands would evaluate that subject at every arm that tests it, before anything asked. Only heads are reduced, so the guard's operand here, an accumulation the budget cannot fold, is carried into the resolved spelling as written; and the dual probe meets it there, so the arm answers without folding it either.
+/// **This is what makes recording the resolved spelling at entry affordable.** A guard is how a program avoids evaluating its subject — `i < len(b)` over a `b` built by an accumulation — and a resolution that reduced its operands would evaluate that subject at every arm that tests it, before anything asked. Only heads are reduced, so the guard's operand here, an accumulation the budget cannot fold, is carried into the resolved spelling as written; and the comparison meets it there, so the arm answers without folding it either.
 ///
 /// The control fixes the premise: the probe alone exhausts the same budget, so neither the recording nor the answer can have come from folding it.
 #[test]
@@ -204,35 +197,35 @@ fn resolving_a_dispatched_guard_forces_none_of_its_operands() {
     let budget = Cost::FRAME.get() * 4;
     let expensive = added("0", 100_000);
     let terms = fill!(
-        "/witness.0(n, ${expensive}), #NatLe(#NatAdd(${expensive}, 1), n)",
+        "/witness.0(n, ${expensive}), #NatLe(n, ${expensive})",
         expensive
     );
     let certifier_over = |budget| {
         let mut certifier = Certifier::new(budget, SYNTAX);
         declared(&mut certifier, &fill!(WITNESS, compared = "#NatLe(a, b)"));
-        let [guard, dual] = under(&mut certifier, "n: #NatType", &terms);
+        let [guard, resolved] = under(&mut certifier, "n: #NatType", &terms);
 
-        (certifier, guard, dual)
+        (certifier, guard, resolved)
     };
 
-    let (mut control, _, dual) = certifier_over(budget);
+    let (mut control, _, resolved) = certifier_over(budget);
     assert!(
         control
-            .reduce(dual)
+            .reduce(resolved)
             .is_err_and(|spent| spent.is_exhausted()),
         "the operand has to be unaffordable, or the subject's answer proves nothing"
     );
 
-    let (mut subject, guard, dual) = certifier_over(budget);
+    let (mut subject, guard, resolved) = certifier_over(budget);
     let answered = subject.scoped(|certifier| {
         certifier
             .refine(guard, term("false"))
             .expect("resolving reduces no operand");
 
-        certifier.reduce(dual)
+        certifier.reduce(resolved)
     });
 
-    assert_eq!(answered, Ok(term("true")));
+    assert_eq!(answered, Ok(term("false")));
 }
 
 /// The reduced spelling a refinement probe compares in reads each operand as a probe: an operand with no value at the type level is kept as written, so the probe misses rather than refusing the judgment it serves. The operand here is an instance whose body, read at the level it states, asks for a successor no offset holds.

@@ -566,7 +566,7 @@ pub fn int_same(left: &Term, right: &Term) -> bool {
 
 /// `left` against `right` read over one table of atoms, with what they share split off by sign, so residuals decide where the originals could not — `Nat::cancellation` over a group, where every term moves to whichever side keeps its coefficient positive: `i + 2 · j - k` against `j` becomes `i + j` against `k`, and a pair that differs in nothing becomes `0` against `0`. Rebuilt by [`int_rebuild_cancelled`], a pair sharing no monomial and at most one nonzero constant is handed back untouched, for the stability `Nat::rebuild_cancelled` records: a rebuilt sum is a different term, and a stuck comparison rebuilt from one would never be found again.
 ///
-/// Sound for every reader because ℤ under `+` is a group: every order relation and equality reads through `a ⋈ b` iff `a - b ⋈ 0`, and splitting the difference by sign is only adding one term to both sides of that. The mathematics is `curios-algebra`'s `Combination::cancel_common`; what is decided here is which terms are one atom, and which terms the residuals are rebuilt from.
+/// Sound for every reader because ℤ under `+` is a group: `a = b` iff `a - b = 0`, and splitting the difference by sign is only adding one term to both sides of that. The mathematics is `curios-algebra`'s `Combination::cancel_common`; what is decided here is which terms are one atom, and which terms the residuals are rebuilt from.
 pub fn int_cancellation(left: &Term, right: &Term) -> Cancelled<Integer, IntOrigin> {
     let mut atoms = Atoms::default();
     let (constant_left, summands_left) = int_terms(left);
@@ -589,31 +589,6 @@ pub fn int_rebuild_cancelled(
             int_from_combination(cancelled.right),
         ),
     }
-}
-
-/// How many summands [`int_rebuild_cancelled`] writes back for `cancelled`: both residuals where anything was taken off, and none where the operands stand.
-pub fn int_residuals(cancelled: &Cancelled<Integer, IntOrigin>) -> usize {
-    match cancelled.progress {
-        Progress::Nothing => 0,
-        Progress::Constant | Progress::Summands => {
-            cancelled.left.summands.len() + cancelled.right.summands.len()
-        }
-    }
-}
-
-/// The difference of two reduced terms split by sign for every pair, where [`int_rebuild_cancelled`] splits it only once something cancels: every monomial on the side that keeps its coefficient positive, the constant likewise, so two pairs with one difference are one pair — `0 < j - i` and `i < j`, `-i < -j` and `j < i`.
-///
-/// **Read, never written back.** A stuck comparison is what a guard refines on, and a refinement is keyed on the guard's written spelling; a fold that split every comparison would take each later occurrence past its own key, the failure `documentation/design/arithmetic/a-law-is-decided-where-it-neither-respells-nor-invents.md` records for swapped operands. So the one reader is the `Int` comparison fold's `compare_preimages`, which splits a comparison to read the preimages of its widened naturals and only ever decides.
-pub fn int_split_by_sign(left: &Term, right: &Term) -> (Term, Term) {
-    let mut atoms = Atoms::default();
-    let (constant_left, summands_left) = int_terms(left);
-    let (constant_right, summands_right) = int_terms(right);
-    let (split_left, split_right) = int_combination(&mut atoms, constant_left, &summands_left)
-        .split_by_sign(int_combination(&mut atoms, constant_right, &summands_right));
-    (
-        int_from_combination(split_left),
-        int_from_combination(split_right),
-    )
 }
 
 #[cfg(test)]

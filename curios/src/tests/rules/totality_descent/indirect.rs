@@ -47,10 +47,10 @@ fn a_call_through_a_parameter_bound_function_does_not_descend() {
 #[test]
 fn the_library_recursion_on_a_bound_serves_a_proof() {
     let source = r#"
-        use /std/{Nat, Str, Char, List}
-        use /std/Bool/{True, Holds}
+        use /std/{Nat, Str, Char, List, prove}
+        use /std/Bool/{Holds}
         let two_more(n: Nat) -> Holds(n < n + 2) =>
-            Nat/descend((k: Nat) => k, (k) => Holds(k < k + 2), (k, ih) => True/qed(), n);
+            Nat/descend((k: Nat) => k, (k) => Holds(k < k + 2), (k, _) => prove(), n);
         /std/print(Str/of_char(List/get(@Char, ['a', 'b', 'c'], 1, @two_more(1))))
         "#;
     assert_eq!(run(source), b"b");

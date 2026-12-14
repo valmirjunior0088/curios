@@ -142,8 +142,8 @@ fn a_guard_settled_in_a_lambda_inside_a_split_answers_nothing_after_the_split() 
         use /std/Bool/{True, Holds}
 
         let F(c: Bool) -> Type => match c | true => {} | false => Nat end;
-        let leak(c: Bool, h: (F(c)) -> Nat, k: (Nat) -> Bool, p: F(c), q: F(c), guard: Holds(match h(p) == h(q) | true => k(0) | false => k(1) end)) -> True =>
-            match (match h(p) == h(q) | true => k(0) | false => k(1) end)
+        let leak(c: Bool, h: (F(c)) -> Nat, k: (Nat) -> Bool, p: F(c), q: F(c), guard: Holds(match h(p) - h(q) == 0 | true => k(0) | false => k(1) end)) -> True =>
+            match (match h(p) - h(q) == 0 | true => k(0) | false => k(1) end)
             | false => match guard end
             | true =>
                 let split: Nat = match c | false => 0 | true => ((settled: Holds(k(0))) => 0)(True/qed()) end;
@@ -164,8 +164,8 @@ fn a_guard_settled_in_one_arm_of_a_split_answers_nothing_in_the_other() {
         use /std/Bool/{True, Holds}
 
         let F(c: Bool) -> Type => match c | false => {} | true => Nat end;
-        let leak(c: Bool, h: (F(c)) -> Nat, k: (Nat) -> Bool, p: F(c), q: F(c), guard: Holds(match h(p) == h(q) | true => k(0) | false => k(1) end)) -> True =>
-            match (match h(p) == h(q) | true => k(0) | false => k(1) end)
+        let leak(c: Bool, h: (F(c)) -> Nat, k: (Nat) -> Bool, p: F(c), q: F(c), guard: Holds(match h(p) - h(q) == 0 | true => k(0) | false => k(1) end)) -> True =>
+            match (match h(p) - h(q) == 0 | true => k(0) | false => k(1) end)
             | false => match guard end
             | true =>
                 match c
@@ -213,11 +213,11 @@ fn a_float_equality_arm_learns_no_equation_of_its_operands() {
 fn a_false_float_comparison_arm_learns_no_mirror() {
     control(
         r#"
-        use /std/{Nat, Bool}
+        use /std/{Nat, Bool, prove}
         use /std/Bool/{True, Holds}
 
         let mirror(a: Nat, b: Nat, h: Holds(Bool/not(Nat/lt(a, b)))) -> Holds(Nat/le(b, a)) =>
-            match Nat/lt(a, b) | true => match h end | false => True/qed() end;
+            match Nat/lt(a, b) | true => match h end | false => prove() end;
 
         let _mirrored: Holds(Nat/le(1, 2)) = mirror(2, 1, True/qed());
 
@@ -226,7 +226,7 @@ fn a_false_float_comparison_arm_learns_no_mirror() {
         b"ok",
     )
     .refused(&[
-        ("{Nat, Bool}", "{Flt, Bool}"),
+        ("{Nat, Bool, prove}", "{Flt, Bool, prove}"),
         (
             "(a: Nat, b: Nat, h: Holds(Bool/not(Nat/lt(a, b)))) -> Holds(Nat/le(b, a))",
             "(a: Flt, b: Flt, h: Holds(Bool/not(Flt/lt(a, b)))) -> Holds(Flt/le(b, a))",
@@ -239,7 +239,7 @@ fn a_false_float_comparison_arm_learns_no_mirror() {
     ])
     .by_elaborator_in(
         "/mirror",
-        |error| matches!(error, Error::TypeMismatch { expected, .. } if pinned(expected) == "/sys/Bool/Holds(b <= a)"),
+        |error| matches!(error, Error::UndischargedBound { bound, .. } if pinned(bound) == "/sys/Bool/Holds(/sys/Flt/le(b, a))"),
     );
 }
 
@@ -305,14 +305,14 @@ fn a_case_reads_its_own_familys_parameter_in_a_group() {
 #[test]
 fn a_guard_settled_under_an_inner_arms_equation_answers_nothing_after_that_arm() {
     control(r#"
-        use /std/{Nat, Bool}
+        use /std/{Nat, Bool, Eq}
         use /std/Bool/{True, Holds}
 
         let F(c: Bool) -> Type => match c | true => {} | false => Nat end;
         let leak(g: (Bool) -> Bool, c: Bool, h: (F(g(c))) -> Nat, k: (Nat) -> Bool, p: F(g(c)), q: F(g(c))) -> True =>
-            match (match h(p) == h(q) | true => k(0) | false => k(1) end)
+            match (match h(p) - h(q) == 0 | true => k(0) | false => k(1) end)
             | true =>
-                let split: {} = match g(c) | false => () | true => let one: Holds(h(p) + h(q) == h(p) + h(p)) = True/qed(); () end;
+                let split: {} = match g(c) | false => () | true => let one: Eq()(h(p) + h(q), h(p) + h(p)) = Eq/refl(); () end;
                 let after: True = True/qed();
                 True/qed()
             | false => True/qed()
@@ -346,7 +346,7 @@ fn a_refused_arm_is_not_withdrawn_by_its_siblings_equation() {
     .by_elaborator_in("/w", |error| matches!(error, Error::TypeMismatch { .. }));
 }
 
-// A guard an inner arm restated is settled in that arm and goes with it: at `c = true` the split re-types `p` and `q` at `{}`, where `h(p) == h(q)` and so the guard is `k(0)`, and settling `inside` asks for the guard's spelling there. The recorded guard steps aside while the split's arm stands, settled nowhere in it, so after the split `after` reads the guard with `c` open, where it is the stuck match and not `k(0)`. Settled inside the arm, the recorded guard's spelling outlived it, and `forged`, closed at `P := (k) => Holds(k(0))`, `c := false` and `k := (n) => n == 1`, stood at `False`. The soundness board's fixed ticket `elimination/2026_10_09_a_guards_reduced_spelling_is_settled_under_one_case_of_a_split_inside_its_arm_and_answers_outside_that_case` holds the same program. The control: inside the split's arm the guard's restatement settles under the arm's re-typing, where `p` and `q` stand at `{}` and the guard is `k(0)`, so `inside` proves `k(0)` there, and after the split `after` claims only what holds anyway.
+// A guard an inner arm restated is settled in that arm and goes with it: at `c = true` the split re-types `p` and `q` at `{}`, where `h(p) - h(q) == 0` and so the guard is `k(0)`, and settling `inside` asks for the guard's spelling there. The recorded guard steps aside while the split's arm stands, settled nowhere in it, so after the split `after` reads the guard with `c` open, where it is the stuck match and not `k(0)`. Settled inside the arm, the recorded guard's spelling outlived it, and `forged`, closed at `P := (k) => Holds(k(0))`, `c := false` and `k := (n) => n == 1`, stood at `False`. The soundness board's fixed ticket `elimination/2026_10_09_a_guards_reduced_spelling_is_settled_under_one_case_of_a_split_inside_its_arm_and_answers_outside_that_case` holds the same program. The control: inside the split's arm the guard's restatement settles under the arm's re-typing, where `p` and `q` stand at `{}` and the guard is `k(0)`, so `inside` proves `k(0)` there, and after the split `after` claims only what holds anyway.
 #[test]
 fn a_guard_restated_in_an_inner_arm_is_settled_nowhere_in_it() {
     control(r#"
@@ -354,8 +354,8 @@ fn a_guard_restated_in_an_inner_arm_is_settled_nowhere_in_it() {
         use /std/Bool/{True, False, Holds}
 
         let F(c: Bool) -> Type => match c | true => {} | false => Nat end;
-        let f(P: ((Nat) -> Bool) -> Prop, c: Bool, h: (F(c)) -> Nat, k: (Nat) -> Bool, p: F(c), q: F(c), into: (Holds(true || k(0))) -> P(k)) -> (Holds(match h(p) == h(q) | true => k(0) | false => k(1) end)) -> P(k) =>
-            match (match h(p) == h(q) | true => k(0) | false => k(1) end)
+        let f(P: ((Nat) -> Bool) -> Prop, c: Bool, h: (F(c)) -> Nat, k: (Nat) -> Bool, p: F(c), q: F(c), into: (Holds(true || k(0))) -> P(k)) -> (Holds(match h(p) - h(q) == 0 | true => k(0) | false => k(1) end)) -> P(k) =>
+            match (match h(p) - h(q) == 0 | true => k(0) | false => k(1) end)
             | true => (_: Holds(true)) =>
                 let split: {} = match c | false => () | true => let inside: Holds(k(0)) = True/qed(); () end;
                 let after: Holds(true || k(0)) = True/qed();
@@ -371,7 +371,7 @@ fn a_guard_restated_in_an_inner_arm_is_settled_nowhere_in_it() {
             ("into: (Holds(true || k(0))) -> P(k)", "into: (Holds(k(0))) -> P(k)"),
             ("let inside: Holds(k(0)) =", "let inside: Holds(true || k(0)) ="),
             ("let after: Holds(true || k(0)) =", "let after: Holds(k(0)) ="),
-            ("let forged = f;", "let forged: False = f((k: (Nat) -> Bool) => Holds(k(0)), false, (n: Nat) => n, (n: Nat) => n == 1, 0, 1, (x: Holds(0 == 1)) => x)(True/qed());"),
+            ("let forged = f;", "let forged: False = f((k: (Nat) -> Bool) => Holds(k(0)), false, (n: Nat) => n, (n: Nat) => n == 1, 1, 0, (x: Holds(0 == 1)) => x)(True/qed());"),
         ])
         .by_elaborator_in("/f", |error| matches!(error, Error::TypeMismatch { .. }));
 }
@@ -385,8 +385,8 @@ fn a_guard_restated_in_a_nested_split_is_settled_nowhere_in_either_arm() {
         use /std/Bool/{True, Holds}
 
         let F(c: Bool) -> Type => match c | true => {} | false => Nat end;
-        let f(P: ((Nat) -> Bool) -> Prop, c: Bool, d: Bool, h: (F(c)) -> Nat, k: (Nat) -> Bool, p: F(c), q: F(c), into: (Holds(true || k(0))) -> P(k)) -> (Holds(match h(p) == h(q) | true => k(0) | false => k(1) end)) -> P(k) =>
-            match (match h(p) == h(q) | true => k(0) | false => k(1) end)
+        let f(P: ((Nat) -> Bool) -> Prop, c: Bool, d: Bool, h: (F(c)) -> Nat, k: (Nat) -> Bool, p: F(c), q: F(c), into: (Holds(true || k(0))) -> P(k)) -> (Holds(match h(p) - h(q) == 0 | true => k(0) | false => k(1) end)) -> P(k) =>
+            match (match h(p) - h(q) == 0 | true => k(0) | false => k(1) end)
             | true => (_: Holds(true)) =>
                 let split: {} = match c | false => () | true => (match d | true => let inside: Holds(true || k(0)) = True/qed(); () | false => () end) end;
                 let after: Holds(true || k(0)) = True/qed();
@@ -404,7 +404,7 @@ fn a_guard_restated_in_a_nested_split_is_settled_nowhere_in_either_arm() {
         ("let after: Holds(true || k(0))", "let after: Holds(k(0))"),
         (
             "/std/print(\"ok\")",
-            "let forged: False = f((k: (Nat) -> Bool) => Holds(k(0)), false, true, (n: Nat) => n, (n: Nat) => n == 1, 0, 1, (x: Holds(0 == 1)) => x)(True/qed());\n\n        /std/print(\"ok\")",
+            "let forged: False = f((k: (Nat) -> Bool) => Holds(k(0)), false, true, (n: Nat) => n, (n: Nat) => n == 1, 1, 0, (x: Holds(0 == 1)) => x)(True/qed());\n\n        /std/print(\"ok\")",
         ),
     ])
     .by_elaborator_in("/f", |error| matches!(error, Error::TypeMismatch { .. }));
@@ -415,14 +415,14 @@ fn a_guard_restated_in_a_nested_split_is_settled_nowhere_in_either_arm() {
 fn a_float_comparisons_mirror_is_not_read_under_its_false_arm() {
     control(
         r#"
-        use /std/{Nat, Bool}
+        use /std/{Nat, Bool, prove}
         use /std/Bool/{True, False, Holds}
 
         pub let M(b: Bool, x: Nat, y: Nat) -> Prop =>
             match b | true => True | false => Holds(Nat/le(y, x)) end;
 
         pub let f(x: Nat, y: Nat) -> M(Nat/lt(x, y), x, y) =>
-            match Nat/lt(x, y) | true => True/qed() | false => True/qed() end;
+            match Nat/lt(x, y) | true => True/qed() | false => prove() end;
 
         let forged = f;
 
@@ -431,7 +431,7 @@ fn a_float_comparisons_mirror_is_not_read_under_its_false_arm() {
         b"ok",
     )
     .refused(&[
-        ("use /std/{Nat, Bool}", "use /std/{Flt, Bool}"),
+        ("use /std/{Nat, Bool, prove}", "use /std/{Flt, Bool, prove}"),
         ("M(b: Bool, x: Nat, y: Nat)", "M(b: Bool, x: Flt, y: Flt)"),
         ("Holds(Nat/le(y, x))", "Holds(Flt/le(y, x))"),
         (
@@ -441,7 +441,9 @@ fn a_float_comparisons_mirror_is_not_read_under_its_false_arm() {
         ("match Nat/lt(x, y) |", "match Flt/lt(x, y) |"),
         ("let forged = f;", "let forged: False = f(+nan.0, 0.0);"),
     ])
-    .by_elaborator_in("/f", |error| matches!(error, Error::TypeMismatch { .. }));
+    .by_elaborator_in("/f", |error| {
+        matches!(error, Error::UndischargedBound { .. })
+    });
 }
 
 // A character dispatch reads the code its view projects, and its default binds nothing and refines no code, so it is checked at the scrutinee itself: its goal is `Holds(c == 'a')` for any character, which `qed` cannot inhabit. Checked at the `'a'` arm's instance — the shape a refinement read off the code and leaked to the default would produce — `bogus('b')` would be a proof of `False`. `curios-cert`'s `recheck::case_tests` puts the module to the certifier under this name. The control states what holds of every character.
@@ -452,7 +454,7 @@ fn a_character_dispatch_default_is_checked_at_its_scrutinee() {
         use /std/{Char}
         use /std/Bool/{True, Holds}
 
-        let bogus(c: Char) -> Holds(c == c) =>
+        let bogus(c: Char) -> Holds(true || c == 'a') =>
             match c
             | 'a' => True/qed()
             | _ => True/qed()
@@ -462,7 +464,7 @@ fn a_character_dispatch_default_is_checked_at_its_scrutinee() {
         "#,
         b"ok",
     )
-    .refused(&[("-> Holds(c == c) =>", "-> Holds(c == 'a') =>")])
+    .refused(&[("-> Holds(true || c == 'a') =>", "-> Holds(c == 'a') =>")])
     .by_elaborator_in("/bogus", |error| {
         matches!(error, Error::TypeMismatch { .. })
     });
@@ -504,7 +506,7 @@ fn a_guards_fall_through_is_checked_where_the_guard_failed() {
         use /std/{Char}
         use /std/Bool/{True, Holds}
 
-        let bogus(c: Char) -> Holds(c == c) =>
+        let bogus(c: Char) -> Holds(true || c == 'a') =>
             match c
             | x, x == 'a' => True/qed()
             | _ => True/qed()
@@ -514,7 +516,7 @@ fn a_guards_fall_through_is_checked_where_the_guard_failed() {
         "#,
         b"ok",
     )
-    .refused(&[("-> Holds(c == c) =>", "-> Holds(c == 'a') =>")])
+    .refused(&[("-> Holds(true || c == 'a') =>", "-> Holds(c == 'a') =>")])
     .by_elaborator_in("/bogus", |error| {
         matches!(error, Error::TypeMismatch { .. })
     });
@@ -528,7 +530,7 @@ fn a_bind_guards_fall_through_is_checked_where_its_string_was_missed() {
         use /std/{Str}
         use /std/Bool/{True, Holds}
 
-        let bogus(s: Str, g: (Str) -> Str) -> Holds(Str/length(g(s)) == Str/length(g(s))) =>
+        let bogus(s: Str, g: (Str) -> Str) -> Holds(true || g(s) == "ok") =>
             match s
             | x, "ok" = g(x) => True/qed()
             | _ => True/qed()
@@ -539,7 +541,7 @@ fn a_bind_guards_fall_through_is_checked_where_its_string_was_missed() {
         b"ok",
     )
     .refused(&[(
-        "-> Holds(Str/length(g(s)) == Str/length(g(s))) =>",
+        "-> Holds(true || g(s) == \"ok\") =>",
         "-> Holds(g(s) == \"ok\") =>",
     )])
     .by_elaborator_in("/bogus", |error| {
@@ -557,7 +559,7 @@ fn a_character_dispatch_on_a_type_an_arm_reduces_is_checked_at_its_scrutinee() {
 
         let T(b: Bool) -> Type => match b | true => Char | false => Nat end;
 
-        let bogus(g: (Nat) -> Bool, n: Nat, x: T(g(n))) -> Holds(match g(n) | true => x == x | false => true end) =>
+        let bogus(g: (Nat) -> Bool, n: Nat, x: T(g(n))) -> Holds(match g(n) | true => true || x == 'a' | false => true end) =>
             match g(n)
             | true =>
                 match x
@@ -571,7 +573,7 @@ fn a_character_dispatch_on_a_type_an_arm_reduces_is_checked_at_its_scrutinee() {
         "#,
         b"ok",
     )
-    .refused(&[("| true => x == x |", "| true => x == 'a' |")])
+    .refused(&[("| true => true || x == 'a' |", "| true => x == 'a' |")])
     .by_elaborator_in("/bogus", |error| {
         matches!(error, Error::TypeMismatch { .. })
     });
@@ -581,14 +583,14 @@ fn a_character_dispatch_on_a_type_an_arm_reduces_is_checked_at_its_scrutinee() {
 #[test]
 fn a_guard_settled_under_a_character_arm_answers_nothing_after_that_arm() {
     control(r#"
-        use /std/{Nat, Bool, Char}
+        use /std/{Nat, Bool, Char, Eq}
         use /std/Bool/{True, Holds}
 
         let F(n: Nat) -> Type => match n | 'a' => {} | _ => Nat end;
         let leak(c: Char, h: (F(Char/to_nat(c))) -> Nat, k: (Nat) -> Bool, p: F(Char/to_nat(c)), q: F(Char/to_nat(c))) -> True =>
-            match (match h(p) == h(q) | true => k(0) | false => k(1) end)
+            match (match h(p) - h(q) == 0 | true => k(0) | false => k(1) end)
             | true =>
-                let split: {} = match c | 'a' => let one: Holds(h(p) + h(q) == h(p) + h(p)) = True/qed(); () | _ => () end;
+                let split: {} = match c | 'a' => let one: Eq()(h(p) + h(q), h(p) + h(p)) = Eq/refl(); () | _ => () end;
                 let after: True = True/qed();
                 True/qed()
             | false => True/qed()

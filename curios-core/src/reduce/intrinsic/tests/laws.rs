@@ -1049,50 +1049,6 @@ fn every_open_fold_law_preserves_the_value_at_every_closed_instantiation() {
             x.clone(),
             nats(),
         ),
-        // Divisibility: two sums whose floors differ modulo the gcd of their coefficients are unequal at every value, so `==` folds to `false` and `!=` to `true`, on `Nat` and on `Int`.
-        (
-            "2 * x + 1 == 2 * y = false",
-            Term::intrinsic(Intrinsic::NatEql(
-                plus(mul(lit(2), x.clone()), lit(1)),
-                mul(lit(2), y.clone()),
-            )),
-            boolean(false),
-            vec![
-                vec![(&nat_x, lit(0)), (&nat_y, lit(0))],
-                vec![(&nat_x, lit(0)), (&nat_y, lit(1))],
-                vec![(&nat_x, lit(1)), (&nat_y, lit(1))],
-                vec![(&nat_x, lit(6)), (&nat_y, lit(7))],
-            ],
-        ),
-        (
-            "4 * x + 6 != 2 * y + 1 = true",
-            Term::intrinsic(
-                Intrinsic::NatEql(
-                    plus(mul(lit(4), x.clone()), lit(6)),
-                    plus(mul(lit(2), y.clone()), lit(1)),
-                )
-                .negated(),
-            ),
-            boolean(true),
-            vec![
-                vec![(&nat_x, lit(0)), (&nat_y, lit(0))],
-                vec![(&nat_x, lit(0)), (&nat_y, lit(3))],
-                vec![(&nat_x, lit(6)), (&nat_y, lit(1))],
-            ],
-        ),
-        (
-            "2 * i + 1 == 2 * j = false",
-            Term::intrinsic(Intrinsic::IntEql(
-                int_add(int_mul(integer(2), i.clone()), integer(1)),
-                int_mul(integer(2), j.clone()),
-            )),
-            boolean(false),
-            vec![
-                vec![(&int_i, integer(-3)), (&int_j, integer(-3))],
-                vec![(&int_i, integer(0)), (&int_j, integer(1))],
-                vec![(&int_i, integer(5)), (&int_j, integer(-2))],
-            ],
-        ),
         // A left shift by a literal count is the coefficient `2ᵏ`, so it lands in the sum normal form: over a bare symbol, and over a floored one, where the product's own fold distributes it.
         (
             "shl(x, 3) = 8 * x",
@@ -1148,18 +1104,6 @@ fn every_open_fold_law_preserves_the_value_at_every_closed_instantiation() {
             integer(0),
             ints(),
         ),
-        (
-            "i == i = true",
-            Term::intrinsic(Intrinsic::IntEql(i.clone(), i.clone())),
-            boolean(true),
-            ints(),
-        ),
-        (
-            "i != i = false",
-            Term::intrinsic(Intrinsic::IntEql(i.clone(), i.clone()).negated()),
-            boolean(false),
-            ints(),
-        ),
         // Subtraction's zero minuend and reassociation.
         ("0 - x = 0", sub(lit(0), x.clone()), lit(0), nats()),
         (
@@ -1173,22 +1117,10 @@ fn every_open_fold_law_preserves_the_value_at_every_closed_instantiation() {
                 vec![(&nat_x, lit(2)), (&nat_y, lit(9))],
             ],
         ),
-        // A quotient and a remainder at ℕ take the case their defining equations are, as often as the divisor is seen to fit and no further: a divisor that holds the dividend whole, one at a symbol over its floor, and a zero dividend.
+        // A quotient and a remainder at ℕ take the case their defining equations are, as often as a literal divisor fits the dividend's floor and no further, and a zero dividend is below every divisor with a floor.
         (
             "0 / (x + 1) = 0",
             nat_div(lit(0), plus(x.clone(), lit(1)), qed()),
-            lit(0),
-            nats(),
-        ),
-        (
-            "(x + 1) / (x + 1) = 1",
-            nat_div(plus(x.clone(), lit(1)), plus(x.clone(), lit(1)), qed()),
-            lit(1),
-            nats(),
-        ),
-        (
-            "(x + 1) % (x + 1) = 0",
-            nat_rem(plus(x.clone(), lit(1)), plus(x.clone(), lit(1)), qed()),
             lit(0),
             nats(),
         ),
@@ -1397,18 +1329,6 @@ fn every_open_fold_law_preserves_the_value_at_every_closed_instantiation() {
             vec![
                 vec![(&nat_x, lit(0)), (&nat_y, lit(0))],
                 vec![(&nat_x, lit(2)), (&nat_y, lit(9))],
-            ],
-        ),
-        (
-            "to_int(x) <= to_int(x * y + x) = true",
-            Term::intrinsic(Intrinsic::IntLe(
-                widen(x.clone()),
-                widen(plus(mul(x.clone(), y.clone()), x.clone())),
-            )),
-            boolean(true),
-            vec![
-                vec![(&nat_x, lit(0)), (&nat_y, lit(0))],
-                vec![(&nat_x, lit(4)), (&nat_y, lit(3))],
             ],
         ),
         // A left shift by a symbolic count is its value times the power `pow(2, k)`, the count's literal floor peeled into the coefficient, at both carriers; a right shift of an integer takes a floored count in two steps, below zero too.

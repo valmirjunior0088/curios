@@ -26,7 +26,7 @@ mod extension_tests;
 mod test_support;
 
 use {
-    crate::{Outcome, Read, read},
+    crate::{Outcome, read},
     curios_algebra::{Carrier, Family, Operation, declares},
     curios_common::{Ordered, Persistent, recurse},
     curios_core::{
@@ -62,7 +62,7 @@ type Walked = Persistent<(usize, bool), (Term, Term)>;
 ///
 /// - A variable converts with nothing but itself, and a metavariable with nothing a comparison that solves nothing can say, so neither has a key.
 /// - A path over a variable or a metavariable is one only with a path over that root. The term is forced, and forcing reduces a local its checker holds a value of and a solved metavariable at a path's root as it does anywhere, so a root left standing is one the checker's conversion cannot open either.
-/// - A stuck intrinsic is one only with a stuck intrinsic of its own kind, compared by its operands. A term here is in weak-head form, and a strategy keeps a call as its own weak-head form only where the call's unfolding is a stuck `match` ([`curios_core::Reducer::unfold_kept`]), so no form beside it unfolds to an intrinsic, and no rule of conversion takes two intrinsics of two kinds to one. Two comparisons of two kinds that state one proposition, `x < y` and `x + 1 <= y`, are one to the `Bool` readers, which know a comparison by what it states ([`curios_core::same_atom`]), and no classing is asked to make them so.
+/// - A stuck intrinsic is one only with a stuck intrinsic of its own kind, compared by its operands. A term here is in weak-head form, and a strategy keeps a call as its own weak-head form only where the call's unfolding is a stuck `match` ([`curios_core::Reducer::unfold_kept`]), so no form beside it unfolds to an intrinsic, and no rule of conversion takes two intrinsics of two kinds to one.
 /// - A quotient has no key: its value is read by its operands ([`Classes`]'s `unread`).
 /// - A value or a type, a former reduction leaves as it is ([`value_former`]), is one only with a term of its own former. No rule of conversion takes a neutral term to a constructor or a type, and eta reads one as a tuple or a structure only at a type with eta, which no two terms put here are at: a classing's atoms are a carrier's, and a probe one with an equation's key is at the type of the scrutinee the key spells, which a `match` takes apart and eta never builds. A function is no such former: one eta reduces is the term it applies.
 ///
@@ -972,17 +972,14 @@ pub fn classed_in(
 /// **Two nodes spelled alike are one, and none other is one outright.** An atom of either that conversion holds one with an atom of the other was spelled as their class's representative before the two are read, one apart in a universe instance alone among them ([`Classes::of`]).
 ///
 /// **A residual is not followed.** A reader that pairs all but one operand of each side hands the other two back for a checker to compare, and here they are spelled already: two that were one are one term, which the reader pairs, and two that are left are two.
-pub fn agree(reducer: &mut impl Reducer, this: &Term, that: &Term) -> Result<bool, ReduceError> {
+pub fn agree(this: &Term, that: &Term) -> bool {
     if this == that {
-        return Ok(true);
+        return true;
     }
     let (Subterm::Intrinsic(left), Subterm::Intrinsic(right)) = (&**this, &**that) else {
-        return Ok(false);
+        return false;
     };
-    Ok(matches!(
-        read(reducer, left.clone(), right.clone())?,
-        Read::Decided(Outcome::Equal, _)
-    ))
+    matches!(read(left, right), Some((Outcome::Equal, _)))
 }
 
 /// `links`, each two classes, in the groups they link: two links are in one group where a chain of links, each sharing a class with the next, runs between them.
@@ -1163,11 +1160,11 @@ fn agree_spines(
     if this == that
         || !(stuck_under(&mut classes.stuck, this) || stuck_under(&mut classes.stuck, that))
     {
-        return agree(reducer, this, that);
+        return Ok(agree(this, that));
     }
     let this = canonical(reducer, classes, this)?;
     let that = canonical(reducer, classes, that)?;
-    agree(reducer, &this, &that)
+    Ok(agree(&this, &that))
 }
 
 /// `term` in its carrier's sum normal form, every product the fold left stuck distributed and charged as `Nat::normalize` charges it, computed once per classification: the canonizer the fold stops short of, taken over the representatives and written back nowhere.

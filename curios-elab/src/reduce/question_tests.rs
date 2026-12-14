@@ -109,7 +109,7 @@ fn a_self_entry_served_across_spellings_keeps_the_asking_binder_names() {
     );
 }
 
-/// A guard answers a term the carriers' readers hold equal to it: its sum commuted, and its dual with the sum commuted, neither a spelling the key is held under. The certifier's `whnf::question_tests` holds this proposition under this name, and `curios_analysis::answers` is the one rule both ask.
+/// A guard answers a term the carriers' readers hold equal to it: its sum commuted, no spelling the key is held under. The control is the order's other comparison over that sum, which the guard refutes by a lemma and by no equation. The certifier's `whnf::question_tests` holds this proposition under this name, and `curios_analysis::answers` is the one rule both ask.
 #[test]
 fn a_guard_answers_a_term_the_readers_hold_equal_to_it() {
     let mut context = context();
@@ -143,7 +143,7 @@ fn a_guard_answers_a_term_the_readers_hold_equal_to_it() {
     );
     assert_eq!(
         reduce(&mut context, dual).map(|reduct| reduct.as_bool()),
-        Ok(Some(false))
+        Ok(None)
     );
 }
 
@@ -239,7 +239,7 @@ impl Asked {
     }
 }
 
-/// A guard answers a term the elaborator's own conversion holds equal to its scrutinee: a call respelled in its argument, the guard's dual over that call, and — where the scrutinee is no operation of the algebra — the call itself. The certifier's `whnf::question_tests` holds this proposition under this name.
+/// A guard answers a term the elaborator's own conversion holds equal to its scrutinee: a call respelled in its argument and, where the scrutinee is no operation of the algebra, the call itself. The order's other comparison over that call is no such term. The certifier's `whnf::question_tests` holds this proposition under this name.
 #[test]
 fn a_guard_answers_a_term_conversion_holds_equal_to_it() {
     let mut context = context();
@@ -250,7 +250,7 @@ fn a_guard_answers_a_term_conversion_holds_equal_to_it() {
     asked.under(&mut context, |context| {
         assert_eq!(decided(context, asked.respelled()), Ok(Some(true)));
         let dual = Term::intrinsic(Intrinsic::NatLe(nat(10), asked.call(&asked.b, &asked.a)));
-        assert_eq!(decided(context, dual), Ok(Some(false)));
+        assert_eq!(decided(context, dual), Ok(None));
         let other = Term::intrinsic(Intrinsic::nat_lt(asked.call(&asked.a, &asked.c), nat(10)));
         assert_eq!(decided(context, other), Ok(None));
     });
@@ -544,49 +544,51 @@ fn a_stuck_fold_is_taken_again_over_atoms_conversion_holds_one() {
     let asked = Asked::over(&mut context);
     let left = asked.call(&asked.a, &asked.b);
     let right = asked.call(&asked.b, &asked.a);
-    let decided =
-        |context: &mut Context, term: Term| reduce(context, term).map(|reduct| reduct.as_bool());
-
-    let equal = Term::intrinsic(Intrinsic::nat_eql(left.clone(), right.clone()));
-    assert_eq!(decided(&mut context, equal.clone()), Ok(Some(true)));
-    let at_most = Term::intrinsic(Intrinsic::nat_le(left.clone(), right.clone()));
-    assert_eq!(decided(&mut context, at_most), Ok(Some(true)));
     let difference = Term::intrinsic(Intrinsic::nat_sub(left.clone(), right.clone()));
-    assert_eq!(reduce(&mut context, difference), Ok(nat(0)));
-
-    let other = Term::intrinsic(Intrinsic::nat_eql(
+    assert_eq!(reduce(&mut context, difference.clone()), Ok(nat(0)));
+    let other = Term::intrinsic(Intrinsic::nat_sub(
         left.clone(),
         asked.call(&asked.a, &asked.c),
     ));
-    assert_eq!(decided(&mut context, other), Ok(None));
+    assert_ne!(reduce(&mut context, other), Ok(nat(0)));
 
-    let read = curios_analysis::Driver::force(&mut context, &equal).ok();
-    assert_eq!(
-        read.map(|reduct| reduct.as_bool()),
-        Some(None),
+    let read = curios_analysis::Driver::force(&mut context, &difference).ok();
+    assert!(
+        read.is_some_and(|reduct| reduct != nat(0)),
         "plain reduction takes no fold again"
     );
 
-    let undecided = Term::intrinsic(Intrinsic::nat_lt(
-        left,
-        Term::intrinsic(Intrinsic::NatMul(right, Term::free_var(&asked.c))),
-    ));
-    let plain = curios_analysis::Driver::force(&mut context, &undecided).ok();
-    assert_eq!(reduce(&mut context, undecided).ok(), plain);
-    assert!(plain.is_some());
+    for undecided in [
+        Intrinsic::nat_eql(left.clone(), right.clone()),
+        Intrinsic::nat_le(left.clone(), right.clone()),
+        Intrinsic::nat_lt(
+            left,
+            Term::intrinsic(Intrinsic::NatMul(right, Term::free_var(&asked.c))),
+        ),
+    ] {
+        let undecided = Term::intrinsic(undecided);
+        let plain = curios_analysis::Driver::force(&mut context, &undecided).ok();
+        assert!(
+            plain
+                .as_ref()
+                .is_some_and(|reduct| reduct.as_bool().is_none())
+        );
+        assert_eq!(reduce(&mut context, undecided).ok(), plain);
+    }
 }
 
-/// A fold inside a question is not taken again, a question being answered by plain reduction: `h(f(a + b) == f(b + a)) == h(true)` stays stuck. The certifier's `whnf::question_tests` holds this proposition under this name.
+/// A fold inside a question is not taken again, a question being answered by plain reduction: `h(f(a + b) - f(b + a) == 0) - h(true)` stays stuck. The certifier's `whnf::question_tests` holds this proposition under this name.
 #[test]
 fn a_fold_inside_a_question_is_not_taken_again() {
     let mut context = context();
     let asked = Asked::over(&mut context);
     let h = &asked.h;
-    let equal = Term::intrinsic(Intrinsic::nat_eql(
+    let difference = Term::intrinsic(Intrinsic::nat_sub(
         asked.call(&asked.a, &asked.b),
         asked.call(&asked.b, &asked.a),
     ));
-    let nested = Term::intrinsic(Intrinsic::nat_eql(
+    let equal = Term::intrinsic(Intrinsic::nat_eql(difference, nat(0)));
+    let nested = Term::intrinsic(Intrinsic::nat_sub(
         Term::apply(Term::free_var(h), [equal.clone()]),
         Term::apply(Term::free_var(h), [Term::intrinsic(Intrinsic::Bool(true))]),
     ));
@@ -596,10 +598,7 @@ fn a_fold_inside_a_question_is_not_taken_again() {
         Ok(Some(true)),
         "one question deep the fold is decided, or the refusal below proves nothing"
     );
-    assert_eq!(
-        reduce(&mut context, nested).map(|reduct| reduct.as_bool()),
-        Ok(None)
-    );
+    assert!(reduce(&mut context, nested).is_ok_and(|reduct| reduct != nat(0)));
 }
 
 /// A stuck elimination takes the arm the carriers' algebra reads its scrutinee as, in both reductions: a structural `Nat` match on `(a + b + 1) * (b + a + 1)` is its successor arm, and plain reduction takes it. The controls are a product with no floor and a `Bool` match on `(a < b && c < b) && ¬(a < b)`, a contradiction across connectives, which steps as its definition does and no further, so both matches stand. The certifier's `whnf::question_tests` holds this proposition under this name.

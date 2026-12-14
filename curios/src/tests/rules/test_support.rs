@@ -1126,11 +1126,10 @@ pub const A_SPINES_ARGUMENTS_ARE_TYPED_UNDER_A_CURRIED_AND_A_PROJECTED_HEAD: &st
 
 pub const AN_INTRINSIC_APPLIED_TO_TWO_PROOFS_CONVERTS_AT_THEIR_PROPOSITION: &str = r#"
     use /std/{Eq, Nat}
-    use /std/Bool/{Holds}
 
-    let halve(a : Nat, b : Nat, @p : Holds(0 < b)) -> Nat => Nat/div(a, b, @p);
+    let halve(a : Nat, b : Nat, @p : Nat/NonZero(b)) -> Nat => Nat/div(a, b, @p);
 
-    let same(a : Nat, b : Nat, p : Holds(0 < b), q : Holds(0 < b)) -> Eq()(halve(a, b, @p), Nat/div(a, b, @q)) => Eq/refl();
+    let same(a : Nat, b : Nat, p : Nat/NonZero(b), q : Nat/NonZero(b)) -> Eq()(halve(a, b, @p), Nat/div(a, b, @q)) => Eq/refl();
 
     /std/print(Nat/to_str(1))
     "#;

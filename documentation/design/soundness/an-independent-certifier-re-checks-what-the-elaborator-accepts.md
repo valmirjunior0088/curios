@@ -6,7 +6,7 @@
 
 Where both must judge alike they share one layer, and a rule in it is one rule for both:
 
-- `curios-core`: what a term *is* — the representation, the intrinsic folds, the closed machine, the linear views comparisons are read through, and the rule every probe keeps.
+- `curios-core`: what a term *is* — the representation, the intrinsic folds, the closed machine, and the rule every probe keeps.
 - `curios-num`: the scalar semantics of the numeric and packed carriers.
 - `curios-algebra`: the carriers' algebra over abstract atoms.
 - `curios-analysis`: the rules both run behind the `Driver`/`Judge` seam — the loop that takes a term to its weak-head form and the chain that forces a folded call, index inversion, the singleton determination walk with the instance a pinned constructor builds, which locals a case's solution re-types and which equations it restates, the reading of a term through local definitions, strict positivity and whether a struct's declaration reaches itself, size-change totality's grading and closure, which spellings of a scrutinee carry an arm's case equation, the erasure-shape queries, the chain conversion runs when two intrinsics meet, and the two decisions over a universe constraint set, whether it forces `lower ≤ upper` and whether it has a model, read off its least model.

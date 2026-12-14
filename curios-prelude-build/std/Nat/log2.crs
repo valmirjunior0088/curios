@@ -3,7 +3,12 @@ use /std/Bool/{Holds}
 
 --- The exponent of the highest power of two not above a positive `n`. Zero has none, since every power of two is above it: [`Nat/bit_length`] is the count that is total.
 pub let log2(n: Nat, @_: Holds(0 < n)) -> Nat =>
-    match n < 2 | true => 0 | false => log2(n / 2) + 1 end;
+    match n < 2
+    | true => 0
+    | false =>
+        let _ = Nat/DivMod/of(n, 2);
+        log2(n / 2) + 1
+    end;
 
 -- By the recursion `log2` takes: halving `n` lowers both powers by one factor of two, and a quotient by two is within one of half.
 --- A positive `n` lies between the power of two at `log2(n)` and the next: `pow(2, log2(n)) <= n < 2 * pow(2, log2(n))`, so `log2(n) + 1` is `n`'s length in bits.

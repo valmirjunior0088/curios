@@ -1,4 +1,4 @@
-//! Peels that decide a value up to the order of its operands: the symmetric comparisons and bitwise operations, and two comparisons' sides paired by identity.
+//! Peels that decide a value up to the order of its operands: the two equalities and the bitwise operations on ℤ.
 
 use {
     super::{test_support::*, *},
@@ -117,56 +117,19 @@ fn no_peel_reads_a_swapped_float_operation() {
     }
 }
 
-// Two comparisons' sides are paired by identity, not by the positions the linear views' rank order put them in: `y == w` against `x == y` leaves `w` against `x`, which is what solves a metavariable standing for `w` wherever its number sorts it.
-#[test]
-fn peel_comparison_pairs_sides_by_identity_not_by_position() {
-    let (w, x, y) = (sym(0, "w"), sym(1, "x"), sym(2, "y"));
-    assert_eq!(
-        peel_comparison(
-            &Intrinsic::NatEql(y.clone(), w.clone()),
-            &Intrinsic::NatEql(x.clone(), y)
-        ),
-        Some(Conclusion::Sufficient((w, x))),
-    );
-}
-
-#[test]
-fn peel_comparison_decides_a_swapped_comparison_equal() {
-    let (x, y) = (sym(0, "x"), sym(1, "y"));
-    assert_eq!(
-        peel_comparison(
-            &Intrinsic::IntEql(x.clone(), y.clone()),
-            &Intrinsic::IntEql(y, x)
-        ),
-        Some(Conclusion::Equal),
-    );
-}
-
-// No side in common is a pair the peel does not read, and neither is an equality against an order: the shape congruence keeps both.
-#[test]
-fn peel_comparison_declines_where_no_side_is_shared() {
-    let (v, w, x, y) = (sym(0, "v"), sym(1, "w"), sym(2, "x"), sym(3, "y"));
-    assert!(
-        peel_comparison(
-            &Intrinsic::NatEql(v, w),
-            &Intrinsic::NatEql(x.clone(), y.clone())
-        )
-        .is_none()
-    );
-    assert!(
-        peel_comparison(
-            &Intrinsic::NatEql(x.clone(), y.clone()),
-            &Intrinsic::NatLe(x, y)
-        )
-        .is_none()
-    );
-}
-
-// One operand paired on each side, in either position, leaves the other two as a residual that is sufficient: the congruence of a commutative operation, read without the order the operands stand in.
+// One operand paired on each side, in either position, leaves the other two as a residual that is sufficient: the congruence of a commutative operation, read without the order the operands stand in. An equality's is the same, which is what solves a metavariable standing for one side of it wherever the other side was written.
 #[test]
 fn peel_commutative_pairs_one_operand_and_hands_back_the_other_two() {
     let (x, y, z) = (sym(0, "x"), sym(1, "y"), sym(2, "z"));
     for (left, right) in [
+        (
+            Intrinsic::nat_eql(x.clone(), y.clone()),
+            Intrinsic::nat_eql(z.clone(), x.clone()),
+        ),
+        (
+            Intrinsic::IntEql(y.clone(), x.clone()),
+            Intrinsic::IntEql(x.clone(), z.clone()),
+        ),
         (and(x.clone(), y.clone()), and(x.clone(), z.clone())),
         (and(x.clone(), y.clone()), and(z.clone(), x.clone())),
         (and(y.clone(), x.clone()), and(x.clone(), z.clone())),
@@ -262,7 +225,7 @@ fn the_list_declines_a_pair_a_sufficient_pairing_takes_apart() {
     let this = Intrinsic::NatEql(y.clone(), w.clone());
     let that = Intrinsic::NatEql(x.clone(), y.clone());
     assert_eq!(
-        peel_comparison(&this, &that),
+        peel_commutative(&this, &that),
         Some(Conclusion::Sufficient((w.clone(), x.clone()))),
     );
     assert!(matches!(

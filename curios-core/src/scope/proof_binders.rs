@@ -53,7 +53,7 @@ impl Term {
             asked,
             entered: binders.iter().rev().cloned().collect(),
             blocks: Vec::new(),
-            closed: HashMap::new(),
+            walked: HashMap::new(),
         }
         .term(self)
     }
@@ -65,8 +65,8 @@ struct Marking<'a, E> {
     entered: Vec<Term>,
     /// The runs of `entered` each `let` block being walked entered its binders as, which a loose index reads in the block's own order, its first binder innermost. A block's binders are entered as each is minted and stay entered, so a binding is walked under the ones before it without entering them again.
     blocks: Vec<Range<usize>>,
-    /// What a term with no loose index came back as, by node. Its binders' types name nothing outside it, so one answer serves every occurrence, and a type shared across a web of definitions is walked once.
-    closed: HashMap<usize, Term>,
+    /// What each node walked came back as, under the binders it was walked under: those the innermost names, since each is entered once and what is entered before it stands for as long as it does, and none for a node with no loose index, whose binders' types name nothing outside it, so one answer serves every occurrence. A type shared across a web of definitions is walked once, and so is a value a chain of `let`s names twice a line.
+    walked: HashMap<(Option<Free>, usize), Term>,
 }
 
 impl<E: ProofBinders> Marking<'_, E> {
@@ -74,8 +74,11 @@ impl<E: ProofBinders> Marking<'_, E> {
         if matches!(&**term, Subterm::Var(_) | Subterm::Sort(_)) {
             return Ok(term.clone());
         }
-        let closed = term.reach() == 0;
-        if closed && let Some(marked) = self.closed.get(&term.identity()) {
+        let under = match term.reach() {
+            0 => None,
+            _ => self.innermost(),
+        };
+        if let Some(marked) = self.walked.get(&(under, term.identity())) {
             return Ok(marked.clone());
         }
 
@@ -118,11 +121,17 @@ impl<E: ProofBinders> Marking<'_, E> {
             _ => self.children(term),
         })?;
 
-        if closed {
-            self.closed.insert(term.identity(), marked.clone());
-        }
+        self.walked.insert((under, term.identity()), marked.clone());
 
         Ok(marked)
+    }
+
+    /// The variable standing for the binder entered last, and `None` where the walk has entered none of its own over a term read under no variable.
+    fn innermost(&self) -> Option<Free> {
+        match &**self.entered.last()? {
+            Subterm::Var(var) => var.as_free().copied(),
+            _ => None,
+        }
     }
 
     /// `value` as it stands under the binders entered, each loose index it reaches read off them, and no more of them read than it reaches.

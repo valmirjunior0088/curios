@@ -160,9 +160,12 @@ impl<'s> Context<'s> {
         self.typing.frames.declare(name, type_);
     }
 
-    /// [`Context::assume`] of each of `bindings` in order, the scope restated once for all of them: an arm's retyped locals.
+    /// [`Context::assume`] of each of `bindings` in order, the scope restated once for all of them: an arm's retyped locals, so an elaboration that read one at the type it had goes.
     pub(crate) fn assume_all(&mut self, bindings: Vec<(Free, Term)>) {
-        self.typing.caches.note_write();
+        if bindings.is_empty() {
+            return;
+        }
+        self.typing.caches.invalidate_for_reassumption();
         for (name, type_) in &bindings {
             self.underway.checked.record_local(*name, type_.clone());
         }

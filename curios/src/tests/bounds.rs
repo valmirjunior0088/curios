@@ -586,14 +586,14 @@ const ROWS: &[Row] = &[
     ),
     // Products of two facts for a variable multiplier: `Nat/DivMod`'s two proofs.
     body(
-        "m: Nat, n: Nat, d: Nat, ok: Holds(0 < d), p: Holds(m * d <= n)",
+        "m: Nat, n: Nat, d: Nat, ok: Holds(d != 0), p: Holds(m * d <= n)",
         "Holds(m <= Nat/div(n, d, @ok))",
-        "let _ = Nat/DivMod/of(n, d, @ok); prove()",
+        "let _ = Nat/DivMod/of(n, d); prove()",
     ),
     body(
-        "m: Nat, n: Nat, d: Nat, ok: Holds(0 < d), p: Holds(n < m * d)",
+        "m: Nat, n: Nat, d: Nat, ok: Holds(d != 0), p: Holds(n < m * d)",
         "Holds(Nat/div(n, d, @ok) < m)",
-        "let _ = Nat/DivMod/of(n, d, @ok); prove()",
+        "let _ = Nat/DivMod/of(n, d); prove()",
     ),
     claim(
         "a: Int, b: Int, p: Holds(+0 <= a), q: Holds(+0 <= b)",
@@ -679,7 +679,7 @@ const ROWS: &[Row] = &[
     body(
         "f: (Nat) -> Nat, step: (k: Nat) -> Holds(f(k) <= f(k + 1)), n: Nat",
         "Holds(f(0) <= f(n))",
-        "match n | 0 => True/qed() | p + 1 => let prior = row(f, step, p); let stepped = step(p); prove() end",
+        "match n | 0 => prove() | p + 1 => let prior = row(f, step, p); let stepped = step(p); prove() end",
     ),
     claim(
         "f: (Nat) -> Nat, a: Nat, b: Nat, m: Nat, h: Holds(f(a + b) <= m)",
@@ -1185,6 +1185,26 @@ fn a_split_opens_nearest_guard_first_and_the_cap_bounds_the_rest() {
         refused.contains("ran out of its bound of 4096 derived rows"),
         "{refused}"
     );
+}
+
+/// A disequality of a term with itself refutes whatever it is read beside. Neither case of its split can stand, so the split is opened before every other, and the ten disequalities beside it, whose cases are past the cap, open none of theirs.
+#[test]
+fn a_disequality_of_a_term_with_itself_is_asked_before_any_other() {
+    for carrier in ["Nat", "Int"] {
+        let others = (0..10)
+            .map(|at| format!("x{at}: {carrier}, y{at}: {carrier}, p{at}: Holds(x{at} != y{at})"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let itself = format!("a: {carrier}, itself: Holds(a != a)");
+        for binders in [format!("{itself}, {others}"), format!("{others}, {itself}")] {
+            assert_eq!(
+                typecheck(&format!(
+                    "{HEADER}\nlet row({binders}) -> Nat => match prove(@False) end;\nIo/pure(())"
+                )),
+                Ok(())
+            );
+        }
+    }
 }
 
 /// A bound whose cases' products run out of a stage's cap is answered by the stages around them: with a disequality in scope it is proved by the stage that reads it, and with none it is refused at the assignment the linear search found, `d = b`, rather than for the cap.

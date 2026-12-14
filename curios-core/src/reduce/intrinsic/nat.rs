@@ -1,143 +1,12 @@
-//! The `Nat` folds that need more than an operand pair: the quotient and the remainder, the power, the shifts and the bitwise operations, each stepped by its defining equations, and the bounds a comparison reads of what stands stuck.
-//!
-//! [`nat_bound`] states how large a shape can be and [`nat_least`] how small; neither may claim more than holds at every value, since a comparison turns each into a verdict.
+//! The `Nat` folds that need more than an operand pair: the quotient and the remainder, the power, the shifts and the bitwise operations, each stepped by its defining equations.
 
 use {
-    super::{compare_nat, operand_bound, shift_bound},
-    crate::{Build, Cost, Declaration, Intrinsic, Nat, ReduceError, Reducer, Subterm, Term},
-    curios_algebra::{
-        Carrier, Comparison, FloorSplit, Half, Modular, Operation, floor_law, power_of_two,
-    },
-    curios_common::recurse,
-    curios_num::{Integer, Natural},
-    std::{collections::HashMap, iter},
+    super::{operand_bound, shift_bound},
+    crate::{Build, Cost, Intrinsic, Nat, ReduceError, Reducer, Subterm, Term},
+    curios_algebra::{FloorSplit, Half, floor_law, power_of_two},
+    curios_num::Natural,
+    std::iter,
 };
-
-/// A statically known upper bound on every value a reduced term can take, or `None` where it has none: a floor over a bounded part, or an operation whose declared meaning bounds it from what its operands are observed to be.
-///
-/// What bounds what is `curios-algebra`'s `Operation::upper_bound`, stated once per operation with the criterion that admits it; what is decided here is which intrinsic is which operation (`Intrinsic::algebra`), and the bounds of its operands the bound reads, each taken only where the operation reads it. Every arm is unconditional, which is what lets its callers, a comparison's floors and a widened product's, turn a bound into a definitional equation.
-///
-/// **A division, a shift and a bitwise operation have no bound**, as `Operation::upper_bound` records: a left shift arrives as the product it is defined to be, and what bounds a quotient, a remainder, a right shift, an `and`, an `or` or a `xor` is a lemma of `/std`.
-///
-/// An over-report only withholds the rule; an *under*-report is a false definitional equation, which is the direction `bound_upper_bounds_every_closed_instantiation` asserts. That gate is a hand-written block per shape rather than an enumeration, so a bound added to the algebra owes it one or it passes while checking nothing. A wrong bound is a false equation and not a wrong value.
-///
-/// **Once per node.** A term is a graph — a `let` chain read by value names each level along every path to it — so a node's bound is remembered by its identity for the call ([`Term::identity`]), and a part shared along many paths is bounded once.
-pub fn nat_bound(term: &Term) -> Option<Natural> {
-    nat_bound_within(term, &mut HashMap::new())
-}
-
-/// [`nat_bound`], with each node's bound remembered in `known` as it is read.
-fn nat_bound_within(term: &Term, known: &mut HashMap<usize, Option<Natural>>) -> Option<Natural> {
-    let Subterm::Intrinsic(intrinsic) = &**term else {
-        return None;
-    };
-    if let Some(bound) = known.get(&term.identity()) {
-        return bound.clone();
-    }
-    let bound = match intrinsic {
-        Intrinsic::Nat(Nat::Zero) => Some(Natural::zero()),
-        Intrinsic::Nat(Nat::Succ(floor, inner)) => {
-            let within = recurse(|| nat_bound_within(inner, known));
-            Operation::Sum.upper_bound(&[Some(floor.clone()), within])
-        }
-        _ => match intrinsic.algebra() {
-            Declaration::Operation {
-                carrier: Carrier::Natural,
-                operation,
-                operands,
-            } => {
-                let reads = operation.bound_reads();
-                let observed = operands
-                    .as_slice()
-                    .iter()
-                    .enumerate()
-                    .map(|(at, operand)| {
-                        reads
-                            .contains(&at)
-                            .then(|| recurse(|| nat_bound_within(operand, known)))
-                            .flatten()
-                    })
-                    .collect::<Vec<_>>();
-                operation.upper_bound(&observed)
-            }
-            _ => None,
-        },
-    };
-    known.insert(term.identity(), bound.clone());
-
-    bound
-}
-
-/// A statically known lower bound on every value a reduced term takes: its floor over what its symbolic part is at least, and an operation's from what its operands are at least (`curios-algebra`'s `Operation::lower_bound`). Zero where nothing is known, which is no claim.
-///
-/// The mirror of [`nat_bound`], and held the mirrored way: an *over*-report is a false definitional equation, the direction `least_lower_bounds_every_closed_instantiation` asserts. What it buys is positivity: a sum over a floor is at least that floor and a product of two such at least theirs, so `0 < (a + 1) * (b + 1)` reduces. Read once per node, as [`nat_bound`] is.
-pub fn nat_least(term: &Term) -> Natural {
-    nat_least_within(term, &mut HashMap::new())
-}
-
-/// [`nat_least`], with what each node is at least remembered in `known` as it is read.
-fn nat_least_within(term: &Term, known: &mut HashMap<usize, Natural>) -> Natural {
-    let Subterm::Intrinsic(intrinsic) = &**term else {
-        return Natural::zero();
-    };
-    if let Some(least) = known.get(&term.identity()) {
-        return least.clone();
-    }
-    let least = match intrinsic {
-        Intrinsic::Nat(Nat::Zero) => Natural::zero(),
-        Intrinsic::Nat(Nat::Succ(floor, inner)) => {
-            floor.clone() + &recurse(|| nat_least_within(inner, known))
-        }
-        _ => match intrinsic.algebra() {
-            Declaration::Operation {
-                carrier: Carrier::Natural,
-                operation,
-                operands,
-            } => {
-                let least = operands
-                    .as_slice()
-                    .iter()
-                    .map(|operand| recurse(|| nat_least_within(operand, known)))
-                    .collect::<Vec<_>>();
-                operation.lower_bound(&least)
-            }
-            _ => Natural::zero(),
-        },
-    };
-    known.insert(term.identity(), least.clone());
-
-    least
-}
-
-/// A reduced `Nat`'s floor and the divisor of its symbolic coefficients, read through every layer of its form, a product the fold left stuck among them (`curios-algebra`'s `Modular`): what the divisibility reading reads of a side, distributed or not, the same on a distributed side as its summands' coefficients give. Once per node, as [`nat_bound`] is read.
-pub fn nat_modular(term: &Term) -> Modular {
-    nat_modular_within(term, &mut HashMap::new())
-}
-
-/// [`nat_modular`], with each node's reading remembered in `known`.
-fn nat_modular_within(term: &Term, known: &mut HashMap<usize, Modular>) -> Modular {
-    if let Some(known) = known.get(&term.identity()) {
-        return known.clone();
-    }
-    let modular = match &**term {
-        Subterm::Intrinsic(Intrinsic::Nat(Nat::Zero)) => Modular::literal(Integer::from(0)),
-        Subterm::Intrinsic(Intrinsic::Nat(Nat::Succ(floor, inner))) => {
-            Modular::literal(Integer::from(floor.clone()))
-                .sum(&recurse(|| nat_modular_within(inner, known)))
-        }
-        Subterm::Intrinsic(Intrinsic::NatAdd(left, right)) => {
-            recurse(|| nat_modular_within(left, known))
-                .sum(&recurse(|| nat_modular_within(right, known)))
-        }
-        Subterm::Intrinsic(Intrinsic::NatMul(left, right)) => {
-            recurse(|| nat_modular_within(left, known))
-                .product(&recurse(|| nat_modular_within(right, known)))
-        }
-        _ => Modular::atom(),
-    };
-    known.insert(term.identity(), modular.clone());
-    modular
-}
 
 /// `Nat/div` and `Nat/rem` by their defining equations, each a case on whether the divisor fits the dividend: two literals fold, and any other pair takes the steps its test decides ([`nat_division_steps`]). What else holds of the two, Euclid's identity and a remainder's being below its divisor among it, is a lemma of `/std/Nat/DivMod`.
 ///
@@ -370,10 +239,10 @@ pub fn reduce_nat_shr(
     })
 }
 
-/// A reduced natural as a `match` reads its scrutinee: its literal floor over what is left, a floorless product of two symbolic sums distributed first ([`Nat::normalize`]). Conversion holds such a product one with the successor it distributes to, so an operation defined by a case on it steps there as a match does, and conversion stays a congruence over it.
-fn nat_case(reducer: &mut impl Reducer, term: &Term) -> Result<(Natural, Term), ReduceError> {
+/// A reduced natural as a `match` reads its scrutinee: its literal floor over what is left, a floorless product of two symbolic sums distributed first ([`Nat::normalize`]) where it holds a successor ([`Nat::distributes_to_successor`]) and left as it stands where the match is stuck on it. Conversion holds such a product one with the successor it distributes to, so an operation defined by a case on it steps there as a match does, and conversion stays a congruence over it.
+pub fn nat_case(reducer: &mut impl Reducer, term: &Term) -> Result<(Natural, Term), ReduceError> {
     let (floor, inner) = Nat::decompose(term);
-    if !floor.is_zero() || !Nat::has_stuck_product(term) {
+    if !floor.is_zero() || !Nat::distributes_to_successor(term) {
         return Ok((floor, inner));
     }
     Ok(Nat::decompose(&Nat::normalize(reducer, term.clone())?))
@@ -399,11 +268,11 @@ fn shift_divisor(reducer: &mut impl Reducer, count: &Term) -> Result<Option<Term
 ///
 /// **A literal divisor takes at once the steps the dividend's floor covers.** `(i + f) / n` is `f / n` steps from `(i + f % n) / n` whatever `i` is, each the equation's own, so a floor costs one division and no step for each divisor it holds.
 ///
-/// **Any other divisor takes its steps by a stride that doubles.** A step taken is followed by two at once, then four, wherever so many divisors fit what is left, and the stride is halved where they are not seen to, so `10¹² / d` under a bound on `d` and `(10¹² · d + x) / d` cost a test for each doubling of the quotient and not one for each of its units. Each stride is charged as the transition it is. A stride past one is put to the comparison alone and no arm's equation: that `2 · d <= n` an arm may assume is no case this definition takes, and what the comparison holds of so many divisors it holds of each before them, so the steps taken are the ones taken one at a time.
+/// **Any other divisor takes a step for each test that is decided**, which past the first is one an arm in force assumes: how often a divisor known by no literal fits is read of no summand and no bound, and is a lemma of `/std`'s to say.
 ///
 /// **A divisor that fits nought is nought**, which only an arm no value reaches assumes of it: the division stays stuck there, as over a literal zero, where a step would take nothing off the dividend and be taken again until the budget ran out.
 ///
-/// **Nothing else is read.** No summand is taken out as a multiple, no bound closes a remainder, and a dividend that is its divisor takes the one step it takes: where the test is undecided the division is the atom it is.
+/// **Nothing else is read.** No summand is taken out as a multiple, no bound closes a remainder, and a dividend that is its divisor is no case of its own: where the test is undecided the division is the atom it is.
 pub fn nat_division_steps(
     reducer: &mut impl Reducer,
     half: Half,
@@ -418,30 +287,15 @@ pub fn nat_division_steps(
             (steps, rest) = (whole, Nat::rebuild(left, inner));
         }
     }
-    let mut stride = Natural::one();
     let decided = loop {
-        let (taken, fits) = match stride.is_one() {
-            true => {
-                let test = Intrinsic::nat_le(divisor.clone(), rest.clone());
-                (divisor.clone(), nat_answered(reducer, test)?)
-            }
-            false => {
-                let several = Term::intrinsic(Intrinsic::Nat(Nat::new(stride.clone())));
-                let several = Intrinsic::nat_mul(several, divisor.clone());
-                let taken = reducer.reduce_forced(Term::intrinsic(several))?;
-                let (verdict, ..) = compare_nat(reducer, taken.clone(), rest.clone())?;
-                let fit = matches!(verdict, Comparison::Lt | Comparison::Eq | Comparison::Le);
-                (taken, fit.then_some(true))
-            }
-        };
-        match fits {
+        let test = Intrinsic::nat_le(divisor.clone(), rest.clone());
+        match nat_answered(reducer, test)? {
             Some(true) if !Nat::is_zero(&rest) => {
                 reducer.spend(Cost::STEP)?;
-                rest = reducer.reduce_forced(Term::intrinsic(Intrinsic::nat_sub(rest, taken)))?;
-                steps += &stride;
-                stride = &stride + &stride;
+                let left = Intrinsic::nat_sub(rest, divisor.clone());
+                rest = reducer.reduce_forced(Term::intrinsic(left))?;
+                steps += &Natural::one();
             }
-            _ if !stride.is_one() => stride = &stride >> &Natural::one(),
             answer => break answer == Some(false),
         }
     };

@@ -24,7 +24,7 @@ use {
         add, case_of, cited, cited_at, citing, eliminate, global, in_scope, literal, multiply, qed,
         solved, split,
     },
-    crate::{Context, answered_guard},
+    crate::{Context, answers_guard},
     curios_algebra::{Carrier, Operation},
     curios_common::{Plicity, recurse},
     curios_core::{Build, Free, Global, Intrinsic, Subterm, Term},
@@ -200,12 +200,12 @@ impl Case<'_> {
         }
     }
 
-    /// What an arm the leaf stands in says of the goal's decision, and the variable that proves it there: where one's guard is the goal's comparison or its negation, the arm's case is the goal's, and a split on it there would have a case no value reaches.
+    /// What an arm the leaf stands in says of the goal's decision, and the variable that proves it there: where one's guard is the goal's comparison, the arm's case is the goal's, and a split on it there would have a case no value reaches.
     fn decided(&self, context: &mut Context, arms: &[Arm]) -> Option<(bool, Free)> {
         let asked = self.asked.as_ref()?;
         arms.iter().find_map(|arm| {
-            let said = answered_guard(context, asked, &arm.asked).ok().flatten()?;
-            Some((said == arm.taken, arm.case))
+            let answered = answers_guard(context, asked, &arm.asked).ok()?;
+            answered.then_some((arm.taken, arm.case))
         })
     }
 

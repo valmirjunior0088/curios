@@ -940,41 +940,41 @@ fn a_restated_equation_steps_aside_until_its_arm_closes() {
     });
 }
 
-/// A reduct taken under an arm's binding does not outlive the types the binding re-assumed its locals at. Binding `b` to `true`, as the arm of a `match b` at `true` does, records no equation and re-assumes `f : (z: D(b)) -> Nat` and `p`, `q : D(b)` at `D(true)`, where `D(b)` is `match b | false => Nat | true => {}`: there `{}` has one inhabitant, `f(p)` and `f(q)` are one atom, and `f(p) + f(q) == f(p) + f(p)` folds to `true`. Before the binding and after it the type is stuck and the comparison stands, with the memos on as with them off.
+/// A reduct taken under an arm's binding does not outlive the types the binding re-assumed its locals at. Binding `b` to `true`, as the arm of a `match b` at `true` does, records no equation and re-assumes `f : (z: D(b)) -> Nat` and `p`, `q : D(b)` at `D(true)`, where `D(b)` is `match b | false => Nat | true => {}`: there `{}` has one inhabitant, `f(p)` and `f(q)` are one atom, and `(f(p) + f(q)) - (f(p) + f(p))` folds to nought. Before the binding and after it the type is stuck and the difference stands, with the memos on as with them off.
 #[test]
 fn a_remembered_reduct_does_not_outlive_the_types_a_binding_re_assumed_its_locals_at() {
     let sequence = |mut certifier: Certifier| {
-        let (locals, [compared]) = hypotheses(
+        let (locals, [difference]) = hypotheses(
             &mut certifier,
             &fill!(
                 "b: #BoolType, f: (z: ${shaped}) -> #NatType, p: ${shaped}, q: ${shaped}",
                 shaped = "#{goal = Type} match b | false => #NatType | true => {} end"
             ),
-            "#NatEql(#NatAdd(f(p), f(q)), #NatAdd(f(p), f(p))),",
+            "#NatSub(#NatAdd(f(p), f(q)), #NatAdd(f(p), f(p))),",
         );
-        let decided = |certifier: &mut Certifier| {
+        let nought = |certifier: &mut Certifier| {
             certifier
-                .reduce_forced(compared.clone())
-                .map(|reduct| reduct.as_bool())
+                .reduce_forced(difference.clone())
+                .map(|reduct| reduct == term("0"))
         };
 
-        let before = decided(&mut certifier);
+        let before = nought(&mut certifier);
         let inside = certifier.scoped(|certifier| {
             certifier.bind(&locals[0], &term("#BoolType"), &term("true"), false);
-            decided(certifier)
+            nought(certifier)
         });
-        let after = decided(&mut certifier);
+        let after = nought(&mut certifier);
 
         [before, inside, after]
     };
 
     let cached = sequence(certifier());
 
-    assert_eq!(cached, [Ok(None), Ok(Some(true)), Ok(None)]);
+    assert_eq!(cached, [Ok(false), Ok(true), Ok(false)]);
     assert_eq!(cached, sequence(Certifier::uncached(1_000_000, SYNTAX)));
 }
 
-/// What an equation's reduced spelling answers with is folded over its atoms as conversion classes them, as any stuck form is: the answer is put to no reduced spelling again, and a fold is none. [`FOLDING`] is assumed `NatEql(h(a + b), h(b + a))`, whose sides conversion holds one. The elaborator's `reduce::refinement_tests` holds this proposition under this name.
+/// What an equation's reduced spelling answers with is folded over its atoms as conversion classes them, as any stuck form is: the answer is put to no reduced spelling again, and a fold is none. [`FOLDING`] is assumed `h(a + b) - h(b + a)`, whose sides conversion holds one. The elaborator's `reduce::refinement_tests` holds this proposition under this name.
 #[test]
 fn what_a_reduced_spelling_answers_is_folded_over_classed_atoms() {
     let binders = "n: #NatType, a: #NatType, b: #NatType, h: (x: #NatType) -> #NatType";
@@ -991,7 +991,7 @@ fn what_a_reduced_spelling_answers_is_folded_over_classed_atoms() {
         &mut subject,
         binders,
         &fill!(
-            "#NatEql(h(#NatAdd(a, b)), h(#NatAdd(b, a))), ${folding}",
+            "#NatSub(h(#NatAdd(a, b)), h(#NatAdd(b, a))), ${folding}",
             folding = FOLDING
         ),
     );
@@ -1003,7 +1003,7 @@ fn what_a_reduced_spelling_answers_is_folded_over_classed_atoms() {
         certifier.reduce(reduct.clone())
     });
 
-    assert_eq!(answered, Ok(term("true")));
+    assert_eq!(answered, Ok(term("0")));
 }
 
 /// What an equation's reduced spelling answers with is asked about as written where reduction stops at it, though it is put to no reduced spelling again. [`FOLDING`] is assumed `NatLe((0 + a) + 1, b)`, which is no key and folds to the key `NatLe(Succ(1, a), b)`, assumed `true`, only where reduction stops. The elaborator's `reduce::refinement_tests` holds this proposition under this name.

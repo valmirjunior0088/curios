@@ -16,8 +16,8 @@ fn spent_inferring(certifier: &mut Certifier, term: &Term) -> u64 {
     after - before
 }
 
-/// `rec f(h, a, b, n) -> Type`, its successor arm calling `f` at `match ${left} == ${right} | false => n | true => pred end`.
-const ASKED_ARGUMENT: &str = "#{node = Rec, descends = true} (let f: (h: (x: #NatType) -> #NatType, a: #NatType, b: #NatType, n: #NatType) -> Type = (h2: (x: #NatType) -> #NatType, a2: #NatType, b2: #NatType, n2: #NatType) => #{goal = Type} match n2 | 0 => #NatType | pred + 1 => f(h2, a2, b2, #{goal = #NatType} match #NatEql(${left}, ${right}) | false => n2 | true => pred end) end; f)";
+/// `rec f(h, a, b, n) -> Type`, its successor arm calling `f` at `match ${left} - ${right} == 0 | false => n | true => pred end`.
+const ASKED_ARGUMENT: &str = "#{node = Rec, descends = true} (let f: (h: (x: #NatType) -> #NatType, a: #NatType, b: #NatType, n: #NatType) -> Type = (h2: (x: #NatType) -> #NatType, a2: #NatType, b2: #NatType, n2: #NatType) => #{goal = Type} match n2 | 0 => #NatType | pred + 1 => f(h2, a2, b2, #{goal = #NatType} match #NatEql(#NatSub(${left}, ${right}), 0) | false => n2 | true => pred end) end; f)";
 
 /// The control every accepting fixture below is read against: a call at the caller's own argument is a cycle with nothing decreasing, and the gate refuses it.
 #[test]

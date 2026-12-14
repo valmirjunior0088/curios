@@ -341,12 +341,20 @@ impl fmt::Debug for Lowered {
     }
 }
 
-/// One node is one term, and two nodes of two hashes are two terms, each answered before the nodes are compared.
+/// One node is one term, and two nodes of two hashes are two terms, each answered before the nodes are compared. Two nodes that each keep the term of Core they are, are one where those terms are: a scope's equality reads no place, so nothing a lowered node holds beside its term tells two apart, and a term's equality compares a pair of shared nodes once, where a comparison of the nodes takes every path to it.
 impl PartialEq for Lowered {
     fn eq(&self, other: &Self) -> bool {
-        Rc::ptr_eq(&self.inner, &other.inner)
-            || (self.scalars().hash == other.scalars().hash
-                && recurse(|| self.look() == other.look()))
+        if Rc::ptr_eq(&self.inner, &other.inner) {
+            return true;
+        }
+        if self.scalars().hash != other.scalars().hash {
+            return false;
+        }
+
+        match (self.inner.core.get(), other.inner.core.get()) {
+            (Some(this), Some(that)) => this == that,
+            _ => recurse(|| self.look() == other.look()),
+        }
     }
 }
 

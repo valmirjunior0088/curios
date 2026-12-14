@@ -46,9 +46,9 @@ fn holds(relation: Operation, form: &LinearForm, values: [i32; 2]) -> bool {
     }
 }
 
-// The reading at its polarity states what the comparison states, at every value its atoms take: over ℤ, and over ℕ where the atoms are naturals, which is where the alignment reads a sum against zero as an order comparison.
+// The reading states what the comparison states, at every value its atoms take: over ℤ, and over ℕ where the atoms are naturals, which is where a sum against zero is read as an order comparison.
 #[test]
-fn a_polarized_reading_states_the_comparison_at_every_value() {
+fn a_reading_states_the_comparison_at_every_value() {
     let relations = [
         Operation::Less,
         Operation::AtMost,
@@ -65,13 +65,13 @@ fn a_polarized_reading_states_the_comparison_at_every_value() {
         {
             for relation in relations {
                 let stated = form(a, b, c, naturals);
-                let (read, polarized, negated) = stated.clone().polarized(relation);
+                let (read, aligned) = stated.clone().aligned(relation);
                 for x in values.clone() {
                     for y in values.clone() {
                         assert_eq!(
-                            holds(read, &polarized, [x, y]) != negated,
+                            holds(read, &aligned, [x, y]),
                             holds(relation, &stated, [x, y]),
-                            "{relation:?} of {stated:?} read as {read:?} of {polarized:?}, negated {negated}, at ({x}, {y})"
+                            "{relation:?} of {stated:?} read as {read:?} of {aligned:?}, at ({x}, {y})"
                         );
                     }
                 }
@@ -80,24 +80,19 @@ fn a_polarized_reading_states_the_comparison_at_every_value() {
     }
 }
 
-// One proposition however it is spelled, at one polarity, and its negation at the other: `x < y` and `x + 1 <= y` read alike, and `y <= x` and `y < x + 1` read as their negation.
+// One proposition however it is spelled: `x < y` and `x + 1 <= y` read alike, and `x == y` and `y == x`; and over naturals `x + y == 0` and `x + y <= 0` do.
 #[test]
-fn a_comparison_and_its_negation_have_one_reading_at_two_polarities() {
-    let less = form(1, -1, 0, false).polarized(Operation::Less);
-    let successor = form(1, -1, 1, false).polarized(Operation::AtMost);
-    let dual = form(-1, 1, 0, false).polarized(Operation::AtMost);
-    let dual_successor = form(-1, 1, -1, false).polarized(Operation::Less);
-    assert_eq!(less, successor);
-    assert!(!less.2);
-    for negation in [dual, dual_successor] {
-        assert_eq!((negation.0, &negation.1), (less.0, &less.1));
-        assert!(negation.2);
-    }
-
-    let equal = form(1, -1, 0, false).polarized(Operation::Equal);
-    let unequal = form(-1, 1, 0, false).polarized(Operation::Unequal);
+fn a_proposition_has_one_reading_however_it_is_spelled() {
     assert_eq!(
-        (equal.0, &equal.1, equal.2),
-        (unequal.0, &unequal.1, !unequal.2)
+        form(1, -1, 0, false).aligned(Operation::Less),
+        form(1, -1, 1, false).aligned(Operation::AtMost)
+    );
+    assert_eq!(
+        form(1, -1, 2, false).aligned(Operation::Equal),
+        form(-1, 1, -2, false).aligned(Operation::Equal)
+    );
+    assert_eq!(
+        form(1, 1, 0, true).aligned(Operation::Equal),
+        form(1, 1, 0, true).aligned(Operation::AtMost)
     );
 }

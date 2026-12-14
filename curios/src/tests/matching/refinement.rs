@@ -30,17 +30,17 @@ fn a_boolean_refinement_reaches_an_occurrence_spelled_differently_on_its_right()
     assert_eq!(run(source), b"refined");
 }
 
-// The false arm of `n < m` is the fact `m <= n`, read the other way. The arm records its equation on the guard as written, and the goal spells the dual, so the reducer asks the dual spelling with the literal negated — in both checkers, since the program certifies.
+// The false arm of `n < m` is the fact `m <= n`, read the other way. The arm records its equation on the guard as written and neither checker reads the dual off it: the prover writes it, `OrderedSemiring/le_of_not` over the arm's own fact.
 #[test]
 fn the_false_arm_of_a_comparison_proves_its_dual() {
     let source = r#"
-        use /std/{Nat, Option}
-        use /std/Bool/{True, Holds}
+        use /std/{Nat, Option, prove}
+        use /std/Bool/{Holds}
 
         let at_least(n : Nat, m : Nat) -> Option(Holds(m <= n)) =>
             match n < m
             | true => Option/none()
-            | false => Option/some(True/qed())
+            | false => Option/some(prove())
             end;
 
         let shown(n : Nat, m : Nat) -> Nat =>
@@ -51,23 +51,23 @@ fn the_false_arm_of_a_comparison_proves_its_dual() {
     assert_eq!(run(source), b"7");
 }
 
-// The false arm of an order proves the strict order it negates, which is a `<=` of the successor. The false arm of `n <= 4` is the fact `4 < n`, spelled `5 <= n` as every strict order is, so the reducer asks the guard's dual with the literal negated — at `Nat` and at `Int`, in both checkers, since the program certifies. `/std/Str/Valid`'s decoder narrows a quotient's range this way.
+// The false arm of an order proves the strict order it negates, which is a `<=` of the successor. The false arm of `n <= 4` is the fact `4 < n`, spelled `5 <= n` as every strict order is, and the prover writes it from the guard that failed, at `Nat` and at `Int`. `/std/Str/Valid`'s decoder narrows a quotient's range this way.
 #[test]
 fn the_false_arm_of_an_order_proves_the_successor_bound_it_negates() {
     let source = r#"
-        use /std/{Nat, Int, Option}
-        use /std/Bool/{True, Holds}
+        use /std/{Nat, Int, Option, prove}
+        use /std/Bool/{Holds}
 
         let above(n : Nat) -> Option(Holds(5 <= n)) =>
             match n <= 4
             | true => Option/none()
-            | false => Option/some(True/qed())
+            | false => Option/some(prove())
             end;
 
         let below(i : Int) -> Option(Holds(i <= +4)) =>
             match +5 <= i
             | true => Option/none()
-            | false => Option/some(True/qed())
+            | false => Option/some(prove())
             end;
 
         let shown(n : Nat, i : Int) -> Nat =>
@@ -81,22 +81,22 @@ fn the_false_arm_of_an_order_proves_the_successor_bound_it_negates() {
     assert_eq!(run(source), b"7");
 }
 
-// A zero check proves the order it rules out, and an order check the zero it rules out: at `Nat` the false arm of `n == 0` is the fact `0 < n`, and the true arm of `0 < n` is the fact `n != 0`, each the arm's own equation read through the alignment of a natural against zero — in both checkers, since the program certifies.
+// A zero check proves the order it rules out, and an order check the zero it rules out: at `Nat` the false arm of `n == 0` is the fact `0 < n`, and the true arm of `0 < n` is the fact `n != 0`, each proved from the arm's own fact and a natural being at least zero.
 #[test]
 fn a_zero_check_and_the_order_it_rules_out_prove_each_other() {
     let source = r#"
-        use /std/{Nat, Option}
-        use /std/Bool/{True, Holds}
+        use /std/{Nat, Option, prove}
+        use /std/Bool/{Holds}
 
         let positive(n : Nat) -> Option(Holds(0 < n)) =>
             match n == 0
             | true => Option/none()
-            | false => Option/some(True/qed())
+            | false => Option/some(prove())
             end;
 
         let apart(n : Nat) -> Option(Holds(n != 0)) =>
             match 0 < n
-            | true => Option/some(True/qed())
+            | true => Option/some(prove())
             | false => Option/none()
             end;
 
@@ -111,37 +111,17 @@ fn a_zero_check_and_the_order_it_rules_out_prove_each_other() {
     assert_eq!(run(source), b"7");
 }
 
-// The alignment gives both sides of a pair the one reading, so an implicit standing in a comparison against zero is still solved by the fact handed to it: through the equality it is written as, and through the order comparison the same fact is.
-#[test]
-fn an_implicit_is_solved_through_a_comparison_against_zero() {
-    let source = r#"
-        use /std/{Nat}
-        use /std/Bool/{True, Holds}
-
-        let same(@a : Nat, h : Holds(a == 0)) -> Nat => a;
-        let apart(@a : Nat, h : Holds(a != 0)) -> Nat => a;
-
-        let through(n : Nat, zero : Holds(n == 0), least : Holds(n <= 0)) -> Nat =>
-            same(zero) + same(least);
-        let across(n : Nat, positive : Holds(0 < n)) -> Nat =>
-            apart(positive);
-
-        /std/print(Nat/to_str(across(7, True/qed()) + through(0, True/qed(), True/qed())))
-        "#;
-    assert_eq!(run(source), b"7");
-}
-
-// The control: one step past the dual is another fact, not another spelling. `n <= 4` failing leaves `n` at 5, so `6 <= n` does not follow, and a retry that answered it would be deciding a proposition rather than looking one up.
+// The control: one step past the dual is another fact. `n <= 4` failing leaves `n` at 5, so `6 <= n` does not follow, and the prover says so.
 #[test]
 fn the_false_arm_of_a_comparison_proves_nothing_one_step_past_its_dual() {
     let source = r#"
-        use /std/{Nat, Option}
-        use /std/Bool/{True, Holds}
+        use /std/{Nat, Option, prove}
+        use /std/Bool/{Holds}
 
         let past(n : Nat) -> Option(Holds(6 <= n)) =>
             match n <= 4
             | true => Option/none()
-            | false => Option/some(True/qed())
+            | false => Option/some(prove())
             end;
 
         let shown(n : Nat) -> Nat => match past(n) | some(_) => n | none() => 0 end;
@@ -150,33 +130,8 @@ fn the_false_arm_of_a_comparison_proves_nothing_one_step_past_its_dual() {
         "#;
     let message = error(source);
     assert!(
-        message.contains("type mismatch") && message.contains("Holds(6 <= n)"),
-        "the probe decided a fact one step past the guard's dual:\n{message}"
-    );
-}
-
-// The dead arm of a dispatched guard meets its dual where the procedure has decided it. A literal less a natural is at most the literal, so the false arm of `63 - n <= 63` is never taken, and `63 < 63 - n` there is `/std/Nat/lt`, whose comparison `64 <= 63 - n` the fold reaches only by folding `63 + 1`, deciding it `false` by that bound in the same step: no probe meets it stuck, the arm's equation is never asked, and a proof of it is refused with the arm named as never taken. The certifier's `a_dispatched_guard_answers_its_dual_before_the_procedure_folds_it` holds what the equation answers where the comparison itself is the probe.
-#[test]
-fn the_dead_arm_of_a_dispatched_guard_meets_a_dual_the_procedure_decided() {
-    let source = r#"
-        use /std/{Nat}
-        use /std/Bool/{True, Holds}
-
-        let nested(n : Nat) -> Nat =>
-            match 63 - n <= 63
-            | false =>
-                let _e : Holds(63 < 63 - n) = True/qed();
-                0
-            | true => 1
-            end;
-
-        /std/print(Nat/to_str(nested(70000)))
-        "#;
-    let message = error(source);
-    assert!(
-        message.contains("this arm is never taken")
-            && message.contains("its guard `63 - n <= 63` is always `true`"),
-        "{message}"
+        message.contains("undischarged bound") && message.contains("6 <= n"),
+        "the prover wrote a fact one step past the guard's dual:\n{message}"
     );
 }
 
@@ -328,7 +283,7 @@ fn a_bound_below_a_length_is_decided_by_the_successor_guard() {
     assert_eq!(run(source), b"6");
 }
 
-// **A guard answers its own term, not a second fact.** A probe looks up a guard's term or its dual and decides no proposition, so a bound the guards do not imply stays stuck — `i < n` and `len(l) == n * k` bound `i * k + k` by `len(l)` and say nothing of `i * k + k + 1`. A bound they do imply through arithmetic is the procedure that proves a bound from the facts in scope, which `tests::bounds` holds: its grid fills `i * k + k <= len(l)` from these two guards by a product.
+// **A guard answers its own term, not a second fact.** A probe looks up a guard's term and decides no proposition, so a bound the guards do not imply stays stuck — `i < n` and `len(l) == n * k` bound `i * k + k` by `len(l)` and say nothing of `i * k + k + 1`. A bound they do imply through arithmetic is the procedure that proves a bound from the facts in scope, which `tests::bounds` holds: its grid fills `i * k + k <= len(l)` from these two guards by a product.
 #[test]
 fn a_bound_the_guards_do_not_imply_is_still_stuck() {
     let source = r#"

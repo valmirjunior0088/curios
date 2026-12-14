@@ -12,8 +12,8 @@ use {
     curios_common::{SyntaxRegistry, recurse},
     curios_core::{
         Apply, Atom, Bound, Build, Cases, Cost, Declaration, Free, Func, Global, Hearing, Instance,
-        Intrinsic, Keys, LinearViews, Match, Mention, Nat, ReduceError, Reducer, Subterm,
-        Telescope, Term, Variant, int_has_stuck_product, value_former,
+        Intrinsic, Keys, Match, Mention, Nat, Operands, ReduceError, Reducer, Subterm, Telescope,
+        Term, Variant, int_has_stuck_product, int_terms, value_former,
     },
     curios_num::Integer,
     curios_tracing::profile,
@@ -154,7 +154,7 @@ fn called_constructor<D: Driver>(driver: &D, term: &Term) -> Option<(Global, Ato
 
 /// What the elimination `cases` reads its scrutinee as, `forced` being the scrutinee as reduction forced it, where the carriers' algebra decides more of it than the fold did: a structural `Nat` with no floor as the successor its products of two symbolic sums distribute to ([`Nat::normalize`]). Conversion holds the scrutinee equal to that value and is a congruence, so it holds the match equal to that value's arm; read here, reduction reaches the arm too.
 ///
-/// **A value only where the elimination then takes an arm**, a successor, so no stuck form is respelled. A match of any other kind reads nothing here: a `Bool` connective is a match on its first operand, which the fold takes, and nothing past it is definitional.
+/// **A value only where the elimination then takes an arm**, a successor, so no stuck form is respelled, and nothing is distributed to learn that it is stuck ([`Nat::distributes_to_successor`]). A match of any other kind reads nothing here: a `Bool` connective is a match on its first operand, which the fold takes, and nothing past it is definitional.
 ///
 /// **Both checkers call it**, in both reductions and at one point, since the distribution asks no judgment, as a fold asks none.
 pub fn read_scrutinee(
@@ -165,10 +165,9 @@ pub fn read_scrutinee(
     match cases {
         Cases::FreeMonoid {
             carrier: curios_core::Carrier::Nat { .. },
-        } if Nat::decompose(forced).0.is_zero() && Nat::has_stuck_product(forced) => {
+        } if Nat::decompose(forced).0.is_zero() && Nat::distributes_to_successor(forced) => {
             profile!("read_scrutinee");
-            let distributed = Nat::normalize(reducer, forced.clone())?;
-            Ok((!Nat::decompose(&distributed).0.is_zero()).then_some(distributed))
+            Nat::normalize(reducer, forced.clone()).map(Some)
         }
         _ => Ok(None),
     }
@@ -379,7 +378,7 @@ pub enum Answered {
 
 /// What an arm's equation says of `term`, where the equation assumes `value` of a scrutinee whose reduct is `key`. Both terms are as reduction leaves a stuck form, weak-head with their operands reduced.
 ///
-/// **One rule, for both reducers.** An equation is a claim about one term, and which terms are that term is answered here once. The term is the key; or the carriers' readers hold the two equal outright (`intrinsics_agree`), as conversion holds them wherever no arm stands — a sum commuted, a comparison with both sides moved, an `==` swapped; or, where the equation's value is a `Bool`, the readers hold the term equal to the key negated, and the value is negated on the way — a guard's dual, however it is spelled. Past that the readers pair atoms by identity, and which atoms are one is the checker's conversion's to say: the rule hands the question back ([`Answered::Atoms`], [`Answered::Whole`]) and is asked again with the answer ([`answers_classed`]). A reduction that asks nothing reads either as [`Answered::Silent`].
+/// **One rule, for both reducers.** An equation is a claim about one term, and which terms are that term is answered here once. The term is the key; or the carriers' readers hold the two equal outright (`intrinsics_agree`), as conversion holds them wherever no arm stands — a sum commuted under a call, an `==` swapped. **What follows from an equation and is not its key is no part of this**: that a failed `a <= b` is `b < a` is a lemma a proof cites, and reduction takes no step by it. Past the key the readers pair atoms by identity, and which atoms are one is the checker's conversion's to say: the rule hands the question back ([`Answered::Atoms`], [`Answered::Whole`]) and is asked again with the answer ([`answers_classed`]). A reduction that asks nothing reads either as [`Answered::Silent`].
 ///
 /// **It calls no judgment**, since it runs inside reduction.
 ///
@@ -412,10 +411,9 @@ pub fn answers(
         });
     };
 
-    let negated = negation(key);
     let mut reduced = Reduced(driver);
-    if let Some(value) = decided(&mut reduced, this, that, &negated, value)? {
-        return Ok(Answered::Value(value));
+    if intrinsics_agree(&mut reduced, this.clone(), that.clone())? {
+        return Ok(Answered::Value(value.clone()));
     }
     let atoms = atoms_of(&mut reduced, term, key)?;
     if classable(&atoms) {
@@ -452,40 +450,10 @@ pub fn answers_classed(
         return Ok(None);
     };
 
-    let negated = negation(&that);
-    decided(
-        &mut reduced,
-        this_operation,
-        that_operation,
-        &negated,
-        value,
+    Ok(
+        intrinsics_agree(&mut reduced, this_operation.clone(), that_operation.clone())?
+            .then(|| value.clone()),
     )
-}
-
-/// The value the readers give `this` against `that`, an equation's key assumed to be `value`: `value` where they hold the two equal outright, and where `value` is a `Bool`, its negation where they hold `this` equal to `negated`, the key negated.
-fn decided(
-    driver: &mut impl IntrinsicDriver,
-    this: &Intrinsic,
-    that: &Intrinsic,
-    negated: &Term,
-    value: &Term,
-) -> Result<Option<Term>, ReduceError> {
-    if intrinsics_agree(driver, this.clone(), that.clone())? {
-        return Ok(Some(value.clone()));
-    }
-    let (Some(literal), Subterm::Intrinsic(negation)) = (value.as_bool(), &**negated) else {
-        return Ok(None);
-    };
-    Ok(intrinsics_agree(driver, this.clone(), negation.clone())?
-        .then(|| Term::intrinsic(Intrinsic::Bool(!literal))))
-}
-
-/// `key` negated, as `Bool/not` unfolds: the spelling the readers take a comparison's dual from.
-fn negation(key: &Term) -> Term {
-    Term::intrinsic(Intrinsic::BoolXor(
-        key.clone(),
-        Term::intrinsic(Intrinsic::Bool(true)),
-    ))
 }
 
 /// What an operation produces, as far as its declaration says: a `Bool` for a comparison and for every operation on `Bool`, and otherwise a value of the carrier it is declared at. `None` for an intrinsic the algebra does not declare.
@@ -503,24 +471,40 @@ fn produces(intrinsic: &Intrinsic) -> Option<Carrier> {
     }
 }
 
-/// What a case equation is told apart by before [`answers`] reads it: the threshold of a comparison, the relation and the constant its linear view is read at, at the polarity that gives a proposition and its negation one reading (`LinearForm::polarized`) — `<` as the `<=` of its successor, `!=` as the negation of `==`, an equality oriented by its atoms, and an equality of a sum of naturals against zero as its order comparison.
+/// What a case equation is told apart by before [`answers`] reads it: which comparison its key is, and how far apart the literals its two sides hold are — for an `==`, whose sides stand in either order, without which is the greater.
 ///
-/// **Two comparisons the readers hold one, or one the negation of the other, have one threshold**, since the readers hold two comparisons one where their views agree once aligned. The atoms are left out: they are what the equations of one catch-all share, and two atoms the readers hold one need not be one term.
+/// **Two comparisons the readers hold one have one threshold**, since they hold two comparisons one where the sides convert, and a side's literal is a part of its normal form. The atoms are left out: they are what the equations of one catch-all share, and two atoms the readers hold one need not be one term.
 ///
 /// **It is what the equations a literal match's catch-all records differ by**: `n == 1`, …, `n == 40` read the same local, and only their constants tell them apart.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Threshold {
     order: bool,
-    constant: Integer,
+    apart: Integer,
 }
 
 impl Threshold {
-    /// The threshold of a `Nat` or `Int` comparison whose view keeps an atom.
+    /// The threshold of a `Nat` or `Int` comparison, `None` for any other operation.
     fn of(comparison: &Intrinsic) -> Option<Self> {
-        let (relation, form, _) = LinearViews::default().polarized(comparison)?;
-        Some(Threshold {
-            order: relation == Operation::AtMost,
-            constant: form.constant,
+        let Declaration::Operation {
+            carrier,
+            operation: operation @ (Operation::AtMost | Operation::Equal),
+            operands: Operands::Two([left, right]),
+        } = comparison.algebra()
+        else {
+            return None;
+        };
+        let literal = |side: &Term| match carrier {
+            Carrier::Natural => Some(Integer::from(Nat::decompose(side).0)),
+            Carrier::Integer => Some(int_terms(side).0),
+            _ => None,
+        };
+        let apart = literal(left)? - literal(right)?;
+        Some(match operation {
+            Operation::AtMost => Threshold { order: true, apart },
+            _ => Threshold {
+                order: false,
+                apart: Integer::from(apart.magnitude()),
+            },
         })
     }
 }

@@ -1,238 +1,99 @@
-//! Deciding a `Nat` comparison, including under symbols.
+//! The two comparisons of `Nat`, `<=` and `==`, by their defining equations.
 //!
-//! [`compare_nat`] cancels what the two sides share before it looks at what is left, so `x + a < x + b` decides on `a` and `b` rather than stalling on the whole spine. `curios-algebra`'s `Comparison` is the verdict — which of the three orderings the operands may still take, so an undecided answer is carried back rather than guessed — and every fact that narrows it is the algebra's: the floors, a bound against a literal, a difference's minuend, the sum it is the residual of, divisibility. What is decided here is what to observe and in what order: which terms to normalize, which side is bare, which side is a difference.
+//! **A comparison is a match on its two sides and computes as one.** `0 <= n` is `true`, `m + 1 <= 0` is `false` and `m + 1 <= n + 1` is `m <= n`; `0 == 0` is `true`, a side that is zero against a successor is `false`, and two successors compare as what is under them. `Int`'s are `Nat`'s of the naturals its two forms hold ([`reduce_int_compare`](super::reduce_int_compare)).
 //!
-//! **A pair decides how much of itself to build.** Two symbolic sides are distributed before they cancel, since what they share may be spelled two ways; a side against a literal is read as it stands, since nothing of it cancels but its floor, and its floor, what it is at least, its bounds and the divisor of its coefficients are read through a product the fold left stuck — so a web of products meets a literal with nothing distributed, as it meets one in the conversion chain.
+//! **Nothing else of the order is read.** That `n <= n`, that a summand both sides carry cancels, that a difference is at most its minuend, that a bound which fails is the strict one the other way: each is a lemma of `/std`, which a proof cites, so a rule of the order is checked as any theorem is and never trusted.
 
 use {
-    super::{compare_int_among, nat_bound, nat_least, nat_modular, sum_bound},
-    crate::{Build, Intrinsic, Nat, ReduceError, Reducer, Subterm, Term, same_atom},
-    curios_algebra::{Carrier, Comparison, Side},
-    curios_common::Keyed,
+    super::nat_case,
+    crate::{Intrinsic, Nat, ReduceError, Reducer, Subterm, Term},
     curios_num::Natural,
-    std::collections::HashMap,
 };
 
-/// The verdicts one comparison has reached of the pairs of terms it was led to.
+/// One of the two comparisons a number is read by.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Relation {
+    AtMost,
+    Equal,
+}
+
+impl Relation {
+    /// The comparison of two naturals.
+    pub fn of_naturals(self, left: Term, right: Term) -> Intrinsic {
+        match self {
+            Relation::AtMost => Intrinsic::nat_le(left, right),
+            Relation::Equal => Intrinsic::nat_eql(left, right),
+        }
+    }
+
+    /// The comparison of two integers.
+    pub fn of_integers(self, left: Term, right: Term) -> Intrinsic {
+        match self {
+            Relation::AtMost => Intrinsic::IntLe(left, right),
+            Relation::Equal => Intrinsic::IntEql(left, right),
+        }
+    }
+
+    /// What the comparison of two naturals is, where one of them is known to be zero or past it, and `None` where the match on them is stuck.
+    fn ended(self, left: Reached, right: Reached) -> Option<bool> {
+        match (self, left, right) {
+            (Relation::AtMost, Reached::Zero, _) => Some(true),
+            (Relation::Equal, Reached::Zero, Reached::Zero) => Some(true),
+            (_, Reached::Successor, Reached::Zero)
+            | (Relation::Equal, Reached::Zero, Reached::Successor) => Some(false),
+            _ => None,
+        }
+    }
+}
+
+/// What a match on a natural finds.
+#[derive(Clone, Copy)]
+enum Reached {
+    Zero,
+    Successor,
+    /// Neither, as of a variable: the match is stuck on it.
+    Open,
+}
+
+impl Reached {
+    fn of(floor: &Natural, inner: &Term) -> Self {
+        match (floor.is_zero(), Nat::is_zero(inner)) {
+            (false, _) => Reached::Successor,
+            (true, true) => Reached::Zero,
+            (true, false) => Reached::Open,
+        }
+    }
+}
+
+/// `left <= right` or `left == right` at `Nat`: the successors both sides have are taken off at once, so many steps of one equation, and what is left is an answer or the comparison it is stuck at.
 ///
-/// **A pair is compared once.** A difference is compared through its minuend, and so is one on the other side, so two sides nested `n` deep, each minuend the successor of a difference, lead to one pair of their subterms along every interleaving of the two descents: as many paths as a binomial coefficient counts, where the pairs are the product of the two sides' sizes. A verdict is a function of the two terms, so the first one reached stands for every path.
-///
-/// It lives as long as the comparison that made it: an arm's equations and a reducer's state are one thing for the whole of a comparison, and may be another for the next.
-#[derive(Default)]
-pub struct Asked {
-    /// A pair is told apart from another by its hash, so a probe compares no term but the two it asks about.
-    verdicts: HashMap<Keyed<(Term, Term)>, Comparison>,
-}
-
-impl Asked {
-    /// What `carrier`'s comparison decides of `left` against `right`, compared where this is the first time the pair is asked about.
-    pub fn verdict(
-        &mut self,
-        reducer: &mut impl Reducer,
-        carrier: Carrier,
-        left: Term,
-        right: Term,
-    ) -> Result<Comparison, ReduceError> {
-        let pair = Keyed::new((left, right));
-        if let Some(verdict) = self.verdicts.get(&pair) {
-            return Ok(*verdict);
-        }
-        let (left, right) = pair.key().clone();
-        let verdict = match carrier {
-            Carrier::Natural => compare_nat_among(reducer, self, left, right)?.0,
-            _ => compare_int_among(reducer, self, left, right)?.0,
-        };
-        self.verdicts.insert(pair, verdict);
-        Ok(verdict)
-    }
-}
-
-/// One side of a comparison once cancellation has run: its floor, the symbolic part above it, what the side is at least, and the whole side.
-struct Operand {
-    floor: Natural,
-    inner: Term,
-    /// The floor over what the symbolic part is at least ([`nat_least`]): the floor itself under a part nothing is known of, and past it under one that holds a power.
-    least: Natural,
-    whole: Term,
-}
-
-impl Operand {
-    fn of(whole: Term) -> Self {
-        let (floor, inner) = Nat::decompose(&whole);
-        let least = floor.clone() + &nat_least(&inner);
-        Operand {
-            floor,
-            inner,
-            least,
-            whole,
-        }
-    }
-
-    /// This side as the algebra reads it for the floor comparison: at least `least` where it is symbolic, and exactly it where it is bare, the two being one number there. Two sides over one symbolic part are each raised by what that part is at least, so their order is their floors'.
-    fn side(&self) -> Side<'_> {
-        Side {
-            floor: &self.least,
-            symbolic: !Nat::is_zero(&self.inner),
-        }
-    }
-}
-
-/// The structural outcome of comparing two `Nat`s, with the operands their shared part cancelled off. Two literals decide in one `Natural` compare; a symbolic pair is read by its floors, by its sides' bounds, through a truncated difference, and by divisibility, each asked only where those before it left the pair open. It decides ONLY where the answer is forced and is `Stuck` otherwise — a sound partial decision procedure, the shared body of the whole comparison family.
-///
-/// Returns the operands with every summand they share taken off, and the floor with it, so an *undecided* comparison still rebuilds a normalized neutral: `cmp(x + m, y + m)` and `cmp(x, y)` reduce to the same term at a literal `m` and at a symbolic one, which conversion needs (e.g. `Lt(a, succ b) ≡ Lt(succ a, succ(succ b))`).
-pub fn compare_nat(
-    reducer: &mut impl Reducer,
-    left: Term,
-    right: Term,
-) -> Result<(Comparison, Term, Term), ReduceError> {
-    compare_nat_among(reducer, &mut Asked::default(), left, right)
-}
-
-/// [`compare_nat`] inside a comparison that has asked about other pairs: what it is led to in turn is asked of `asked`.
-pub fn compare_nat_among(
-    reducer: &mut impl Reducer,
-    asked: &mut Asked,
-    left: Term,
-    right: Term,
-) -> Result<(Comparison, Term, Term), ReduceError> {
-    // The comparison cancels like terms across two symbolic sides, so a stuck product on either is distributed first, by name; against a literal nothing cancels but the floor, and the side is read as it stands.
-    let left = reducer.reduce_forced(left)?;
-    let right = reducer.reduce_forced(right)?;
-    let literal = |side: &Term| {
-        side.as_nat()
-            .is_some_and(|value| value.to_natural().is_some())
-    };
-    let (left, right) = match literal(&left) || literal(&right) {
-        true => (left, right),
-        false => (
-            Nat::normalize(reducer, left)?,
-            Nat::normalize(reducer, right)?,
-        ),
-    };
-    // Cancel first, so everything below reads the residuals: the shared part decides nothing on its own, and removing it is what lets `cmp(x + a, x + b)` reach `cmp(a, b)` — and `cmp(a + b, b + a)` reach equality — instead of stalling on two inners that differ only by what they share.
-    let cancelled = Nat::cancellation(&left, &right);
-    reducer.spend(sum_bound(Nat::residuals(&cancelled)))?;
-    let (left, right) = Nat::rebuild_cancelled(cancelled, &left, &right);
-    let (left, right) = (Operand::of(left), Operand::of(right));
-
-    // The floors decide where one symbolic part stands on both sides, or where a side is bare. Two inners are one part where they are one atom, as [`Nat::cancellation`] matches summands.
-    let same = same_atom(Carrier::Natural, &left.inner, &right.inner);
-    let outcome = Comparison::of_floors(left.side(), right.side(), same);
-
-    // A statically bounded side decides against the other side's floor where the floors alone cannot: `bound(l)` below `r`'s floor forces `l < r` for every value either takes, whatever stands above that floor, and `bound(l)` meeting it forces `l <= r`. This is what reduces `6 - x < 7`, whose left inner is a stuck difference the structural body has nothing to say about. See `nat_bound` for why each bound holds unconditionally.
-    //
-    // Read against the floor and not only against a bare literal, because the order this decides has to be transitive: `7 - x <= 7` and `7 <= y + 7` are each decided, so `7 - x <= y + 7` is.
-    let outcome = match outcome {
-        Comparison::Stuck => match bounded(&left, &right) {
-            Comparison::Stuck => bounded(&right, &left).mirrored(),
-            decided => decided,
-        },
-        decided => decided,
-    };
-
-    // A symbolic bound decides by the same criterion: a difference is at most its minuend, so `x - y <= x + z` is decided by comparing `x` in its place, whatever floor stands over the difference. The minuend is one strict subterm down, so the recursion ends.
-    let outcome = match outcome {
-        Comparison::Stuck => through_minuend(reducer, asked, &left, &right)?,
-        decided => decided,
-    };
-
-    // A difference standing as a whole side is read through the sum it is the residual of: `a - b <= c` exactly where `a <= b + c`, so the verdict of the minuend against the subtrahend's sum with the other side is the difference's, strict or apart only where the other side is positive. Asked one difference head down, with the sum reduced through the fold so cancellation meets its summands, so the recursion ends. See `Comparison::through_residual` for why each verdict carries.
-    let outcome = match outcome {
-        Comparison::Stuck => residuated(reducer, asked, &left, &right)?,
-        decided => decided,
-    };
-
-    // Divisibility decides what no ordering does: floors apart modulo the gcd of every coefficient make the sides unequal at every value, which is `x * 2 + 1 == y * 2` reducing to `false`, and `(2 * a + 2 * c + 1) * (2 * b + 2 * d + 1) == 2` with the product standing, its floor and its divisor read through it. Read last, and only where equality is still open, so a verdict the stages above reached costs nothing more.
-    let outcome = match outcome {
-        Comparison::Stuck | Comparison::Le | Comparison::Ge => {
-            match nat_modular(&left.whole).apart(&nat_modular(&right.whole)) {
-                true => outcome.unequal(),
-                false => outcome,
-            }
-        }
-        decided => decided,
-    };
-
-    Ok((outcome, left.whole, right.whole))
-}
-
-/// The verdict `bounded`'s literal bound forces against what `other` is at least, or `Stuck` where its inner has no bound or the bound passes it: `bounded` is at most its floor and its inner's bound, and `other` at least its own floor and what its inner is at least.
-fn bounded(bounded: &Operand, other: &Operand) -> Comparison {
-    match nat_bound(&bounded.inner) {
-        Some(bound) => Comparison::below(&(bound + &bounded.floor), &other.least),
-        None => Comparison::Stuck,
-    }
-}
-
-/// The verdict a minuend forces, tried on the left and then on the right mirrored, or `Stuck` where neither side's symbolic part is a difference or the minuend's verdict forces nothing: the minuend, under its side's own floor, against the other side, read through [`Comparison::through_minuend`].
-fn through_minuend(
-    reducer: &mut impl Reducer,
-    asked: &mut Asked,
-    left: &Operand,
-    right: &Operand,
-) -> Result<Comparison, ReduceError> {
-    for (side, other, mirrored) in [(left, right, false), (right, left, true)] {
-        let Some((minuend, _)) = Nat::residual(&side.inner) else {
-            continue;
-        };
-        let verdict = asked.verdict(
-            reducer,
-            Carrier::Natural,
-            Nat::rebuild(side.floor.clone(), minuend),
-            other.whole.clone(),
-        )?;
-        if let Some(verdict) = verdict.through_minuend() {
-            return Ok(match mirrored {
-                true => verdict.mirrored(),
-                false => verdict,
-            });
-        }
-    }
-    Ok(Comparison::Stuck)
-}
-
-/// The verdict a difference standing as one whole side forces through the sum it is the residual of, tried on the left and then on the right mirrored, or `Stuck` where neither side is a bare difference or the sum's verdict forces nothing. A side with a floor is no bare difference: `(a - b) + 1 <= c` is `a - b <= c - 1` only where `c` is positive, and the floors read that first.
-fn residuated(
-    reducer: &mut impl Reducer,
-    asked: &mut Asked,
-    left: &Operand,
-    right: &Operand,
-) -> Result<Comparison, ReduceError> {
-    for (side, other, mirrored) in [(left, right, false), (right, left, true)] {
-        if !side.floor.is_zero() {
-            continue;
-        }
-        let Some((minuend, subtrahend)) = Nat::residual(&side.inner) else {
-            continue;
-        };
-        let sum = reducer.reduce_forced(Term::intrinsic(Intrinsic::nat_add(
-            subtrahend,
-            other.whole.clone(),
-        )))?;
-        let verdict = asked.verdict(reducer, Carrier::Natural, minuend, sum)?;
-        let positive = other.least >= Natural::one();
-        if let Some(verdict) = verdict.through_residual(positive) {
-            return Ok(match mirrored {
-                true => verdict.mirrored(),
-                false => verdict,
-            });
-        }
-    }
-    Ok(Comparison::Stuck)
-}
-
-/// Reduce a `Nat` comparison through the shared structural body [`compare_nat`]. `read` projects the outcome to this op's boolean (or `None` when the operands do not decide it), in which case the neutral term is rebuilt from the peeled operands so undecided comparisons land in a normal form.
+/// A side whose product of two symbolic sums stands undistributed is read through it as a match on it is (`nat_case`), so taking off what is written may lay bare a successor that is not, and the sides are read again until they share none.
 pub fn reduce_nat_compare(
     reducer: &mut impl Reducer,
+    relation: Relation,
     left: &Term,
     right: &Term,
-    read: impl FnOnce(Comparison) -> Option<bool>,
-    rebuild: impl FnOnce(Term, Term) -> Intrinsic,
 ) -> Result<Subterm, ReduceError> {
-    let (outcome, left, right) = compare_nat(reducer, left.clone(), right.clone())?;
+    let mut left = reducer.reduce_forced(left.clone())?;
+    let mut right = reducer.reduce_forced(right.clone())?;
+    loop {
+        let (left_floor, left_inner) = nat_case(reducer, &left)?;
+        let (right_floor, right_inner) = nat_case(reducer, &right)?;
+        let shared = (&left_floor).min(&right_floor).clone();
+        let (left_floor, right_floor) = (left_floor - &shared, right_floor - &shared);
 
-    Ok(match read(outcome) {
-        Some(value) => Subterm::Intrinsic(Intrinsic::Bool(value)),
-        None => Subterm::Intrinsic(rebuild(left, right)),
-    })
+        let ended = relation.ended(
+            Reached::of(&left_floor, &left_inner),
+            Reached::of(&right_floor, &right_inner),
+        );
+        if let Some(holds) = ended {
+            return Ok(Subterm::Intrinsic(Intrinsic::Bool(holds)));
+        }
+        // A side nothing is taken off stands as it was reduced, a product it holds undistributed.
+        if shared.is_zero() {
+            return Ok(Subterm::Intrinsic(relation.of_naturals(left, right)));
+        }
+        left = Nat::rebuild(left_floor, left_inner);
+        right = Nat::rebuild(right_floor, right_inner);
+    }
 }

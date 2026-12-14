@@ -2,7 +2,7 @@
 
 use crate::test_support::*;
 
-// A law proved over bare atoms holds at an instance whose substitution reshapes them: `x + z <= y + z` at `x := a + b`, `y := b`, `z := a + 1` cancels a summand the bare statement never had, and both sides fall to `a <= 0`; `i - j + j` at `i := k · l`, `j := k + l` cancels a sum against itself. The instantiated type and the one written meet only through what the substitution created.
+// A law proved over bare atoms holds at an instance whose substitution reshapes them: `x + z - (y + z)` at `x := a + b`, `y := b`, `z := a + 1` cancels a summand the bare statement never had, and both sides fall to `a`; `i - j + j` at `i := k · l`, `j := k + l` cancels a sum against itself. The instantiated type and the one written meet only through what the substitution created.
 #[test]
 fn a_law_holds_at_an_instance_that_changes_its_atoms() {
     assert_eq!(
@@ -10,8 +10,8 @@ fn a_law_holds_at_an_instance_that_changes_its_atoms() {
         use /std/{Nat, Int, Eq}
         let comm(x: Nat, y: Nat) -> Eq()(x + y, y + x) => Eq/refl();
         let at_sums(a: Nat, b: Nat) -> Eq()(2 * b + a + 1, (a + 1) + b * 2) => comm(b * 2, a + 1);
-        let cancel(x: Nat, y: Nat, z: Nat) -> Eq()(x + z <= y + z, x <= y) => Eq/refl();
-        let at_shared(a: Nat, b: Nat) -> Eq()(a <= 0, a + b <= b) => cancel(a + b, b, a + 1);
+        let cancel(x: Nat, y: Nat, z: Nat) -> Eq()(x + z - (y + z), x - y) => Eq/refl();
+        let at_shared(a: Nat, b: Nat) -> Eq()(a, a + b - b) => cancel(a + b, b, a + 1);
         let shift(i: Int, j: Int) -> Eq()(i - j + j, i) => Eq/refl();
         let at_products(k: Int, l: Int) -> Eq()(k * l, k * l - (k + l) + (k + l)) => Eq/sym(shift(k * l, k + l));
         /std/print("ok")

@@ -105,8 +105,7 @@ fn boolean_candidates() -> Vec<Family> {
     }
     for over in CONNECTIVES {
         candidates.push(Family::Distribution(over));
-        candidates.push(Family::Dual(over, false));
-        candidates.push(Family::Dual(over, true));
+        candidates.push(Family::Negation(over));
     }
     candidates
 }

@@ -220,7 +220,7 @@ fn a_row_reached_at_two_leaves_holds_what_inference_solved_at_each() {
             match (x, y)
             | (none(), _) => True/qed()
             | (some(0), 0) => True/qed()
-            | (some(_ + 1), 0) => True/qed()
+            | (some(_ + 1), 0) => prove()
             | (some(_), _ + 1) => prove()
             end;
         let checked(x: Option(Nat), y: Nat) -> Nat =>

@@ -1,71 +1,15 @@
-//! `Nat` bounds, the steps a quotient and a remainder take, and the cancellation a symbolic operand admits.
+//! The steps a `Nat` quotient and remainder take, and the cancellation a symbolic operand admits.
 
 use {
-    crate::reduce::intrinsic::{Comparison, compare_nat, nat_bound, nat_least, test_support::*},
-    crate::{spine::test_support::peel_nat_terms, test_support::*, *},
+    crate::reduce::intrinsic::test_support::*,
+    crate::{spine::test_support::peel_nat_terms, *},
     curios_algebra::Deduction,
     curios_common::Qualifier,
-    curios_num::Natural,
 };
 
-/// `most - natural`: a natural at most `most` at every value, the shape whose bound is read off the term alone.
-fn capped(most: u32, natural: Term) -> Term {
-    Term::intrinsic(Intrinsic::nat_sub(lit(most), natural))
-}
-
-// Soundness gate: `nat_bound` must never under-report, because the comparison turns a bound into a definitional equation — an under-report there is a false equation, not merely a wrong value. Every closed instantiation of each bounded shape must land at or below the bound the oracle states for the shape itself.
+// A quotient and a remainder step by one case, whether the divisor fits the dividend, so each takes the steps that test decides and stands over what is left: a floor that holds a literal divisor three times is three steps, and a literal below the divisor's floor has no whole one and is what is left. The rest stand as they are, the test of each a fact of the order past the comparison's own equations: a symbol alone, which may be either side of the divisor, a dividend that holds a symbolic divisor whole, one whose floor is past a bounded divisor's bound, one that is its divisor less one, and a multiple of a symbol, whose quotient is Euclid's lemma and no step.
 #[test]
-fn bound_upper_bounds_every_closed_instantiation() {
-    // Each arm states a shape once and then substitute every sample *into that shape*, rather than rebuilding a parallel closed term by hand: a block whose closed spelling could drift from the shape the bound was read off is checking two things rather than one. Each is the block its arm owes — the gate enumerates nothing, so an arm without one leaves it passing while checking nothing.
-    let x = Free::local(0, Some("x"));
-    let y = Free::local(1, Some("y"));
-    let z = Free::local(2, Some("z"));
-    // A bounded operand for the arms that read one, a literal less what is taken off it.
-    let digit = capped(255, Term::free_var(&z));
-    let samples = [
-        (0u32, 0u32, 0u32),
-        (1, 1, 1),
-        (5, 3, 17),
-        (1000, 7, 255),
-        (100_000, 999, 256),
-        (7, 100_000, 100_000),
-    ];
-
-    let under = |shape: Term, name: &str| {
-        let bound = nat_bound(&shape).expect("the shape carries a bound");
-        for (left, right, sample) in samples {
-            let closed = at(shape.clone(), &x, lit(left));
-            let closed = at(closed, &y, lit(right));
-            let closed = fold(at(closed, &z, lit(sample)));
-            let value = closed
-                .as_nat()
-                .expect("closed")
-                .to_natural()
-                .expect("literal");
-            assert!(
-                value <= bound,
-                "{name} exceeded its bound at x = {left}, y = {right}, z = {sample}",
-            );
-        }
-    };
-
-    // Truncated subtraction reads the left bound alone, so it has to hold at every subtrahend — including the samples far larger than the minuend, where the difference truncates to zero.
-    under(
-        Term::intrinsic(Intrinsic::nat_sub(digit.clone(), Term::free_var(&x))),
-        "(255 - z) - x",
-    );
-
-    // A sum and a product read both operands' bounds.
-    under(plus(digit.clone(), digit.clone()), "(255 - z) + (255 - z)");
-    under(
-        Term::intrinsic(Intrinsic::nat_mul(digit.clone(), digit.clone())),
-        "(255 - z) * (255 - z)",
-    );
-}
-
-// A quotient and a remainder step by one case, whether the divisor fits the dividend, so each takes the steps that test decides and stands over what is left: a floor that holds the divisor three times is three steps, a divisor with a symbol over its floor is taken where the dividend holds it whole, as often as it does, a bounded one as often as its bound fits, and a dividend below its divisor has no whole one and is what is left. The controls stand as they are: a symbol alone, which may be either side of the divisor, and a multiple of a symbol, whose quotient is Euclid's lemma and no step.
-#[test]
-fn a_quotient_and_a_remainder_step_where_the_divisor_is_seen_to_fit() {
+fn a_quotient_and_a_remainder_step_where_the_test_of_the_divisor_is_decided() {
     let (x, y) = (symbol(0, "x"), symbol(1, "y"));
     let successor = plus(y.clone(), lit(1));
     let rows = [
@@ -79,29 +23,24 @@ fn a_quotient_and_a_remainder_step_where_the_divisor_is_seen_to_fit() {
             "2 * y + x + 2 by y + 1",
             plus(plus(scaled(2, y.clone()), x.clone()), lit(2)),
             successor.clone(),
-            Some((2, x.clone())),
+            None,
         ),
         (
             "11 * y + x by y",
             plus(scaled(11, y.clone()), x.clone()),
             y.clone(),
-            Some((11, x.clone())),
+            None,
         ),
         (
             "x + 23 by 4 - y",
             plus(x.clone(), lit(23)),
-            capped(4, y.clone()),
-            Some((
-                5,
-                Term::intrinsic(Intrinsic::nat_sub(
-                    plus(x.clone(), lit(23)),
-                    scaled(5, capped(4, y.clone())),
-                )),
-            )),
+            Term::intrinsic(Intrinsic::nat_sub(lit(4), y.clone())),
+            None,
         ),
         ("x by 2", x.clone(), lit(2), None),
         ("2 * x by 2", scaled(2, x.clone()), lit(2), None),
         ("x by y + 1", x.clone(), successor.clone(), None),
+        ("y by y + 1", y.clone(), successor.clone(), None),
     ];
     for (name, dividend, divisor, stepped) in rows {
         let quotient = |dividend: Term| {
@@ -140,7 +79,7 @@ fn a_quotient_and_a_remainder_step_where_the_divisor_is_seen_to_fit() {
     }
 
     let small = |half: fn(Term, Term) -> Intrinsic| {
-        fold(Term::intrinsic(half(y.clone(), plus(y.clone(), lit(1)))))
+        fold(Term::intrinsic(half(lit(3), plus(y.clone(), lit(4)))))
     };
     assert_eq!(
         small(|dividend, divisor| Intrinsic::NatDiv {
@@ -149,7 +88,7 @@ fn a_quotient_and_a_remainder_step_where_the_divisor_is_seen_to_fit() {
             non_zero: qed()
         }),
         lit(0),
-        "`y / (y + 1)`"
+        "`3 / (y + 4)`"
     );
     assert_eq!(
         small(|dividend, divisor| Intrinsic::NatRem {
@@ -157,8 +96,8 @@ fn a_quotient_and_a_remainder_step_where_the_divisor_is_seen_to_fit() {
             divisor,
             non_zero: qed()
         }),
-        y,
-        "`y % (y + 1)`"
+        lit(3),
+        "`3 % (y + 4)`"
     );
 }
 
@@ -235,109 +174,6 @@ fn a_factor_at_two_universe_instances_is_two_factors_to_the_reader() {
             "`g<0> · x + 1` and `g<{level}> · x + 1` are two numbers to the reader",
         );
     }
-}
-
-// A bounded operand decides a comparison the floors cannot: `255 - i` is a stuck difference the structural body has nothing to say about, yet it is below `256` for every `i`. The control is a remainder, whose bound is Euclid's lemma and no reading of the term.
-#[test]
-fn a_bounded_operand_decides_a_comparison_against_a_literal() {
-    let mut reducer = Folding;
-    let mut against = |side: &Term, limit: u32| {
-        compare_nat(&mut reducer, side.clone(), lit(limit))
-            .expect("reduces")
-            .0
-    };
-    let bounded = capped(255, symbol(0, "i"));
-    assert_eq!(against(&bounded, 256), Comparison::Lt);
-    assert_eq!(against(&bounded, 200), Comparison::Stuck);
-
-    let remainder = Term::intrinsic(Intrinsic::NatRem {
-        dividend: symbol(0, "x"),
-        divisor: lit(256),
-        non_zero: qed(),
-    });
-    assert_eq!(against(&remainder, 256), Comparison::Stuck);
-}
-
-// Soundness gate for the lower bound, the mirror of the gates above: `nat_least` must never over-report, because the comparison turns what a side is at least into a verdict. Each shape is taken as its fold leaves it, is at least what the gate states of it, and is held to that at every sample: a product of two floored sums is at least the product of the floors, a factor nothing is known of takes its product to zero, and a difference, a right shift and a power are at least nothing whatever they are taken from.
-#[test]
-fn least_lower_bounds_every_closed_instantiation() {
-    let x = Free::local(0, Some("x"));
-    let y = Free::local(1, Some("y"));
-    let (count, other) = (Term::free_var(&x), Term::free_var(&y));
-    let samples = [(0u32, 0u32), (1, 1), (5, 3), (3, 5), (0, 9), (9, 0)];
-    let shl = |value: Term, count: Term| Term::intrinsic(Intrinsic::NatShl(value, count));
-    let mul = |left: Term, right: Term| Term::intrinsic(Intrinsic::nat_mul(left, right));
-
-    let above = |shape: Term, name: &str, stated: u32| {
-        let reduced = fold(shape);
-        let least = nat_least(&reduced);
-        assert_eq!(least, Natural::from(stated), "what {name} is at least");
-        for (left, right) in samples {
-            let closed = at(reduced.clone(), &x, lit(left));
-            let value = fold(at(closed, &y, lit(right)))
-                .as_nat()
-                .expect("closed")
-                .to_natural()
-                .expect("literal");
-            assert!(
-                least <= value,
-                "{name} fell below its bound at x = {left}, y = {right}"
-            );
-        }
-    };
-
-    above(
-        mul(plus(count.clone(), lit(2)), plus(other.clone(), lit(3))),
-        "(x + 2) * (y + 3)",
-        6,
-    );
-    above(
-        plus(
-            mul(plus(count.clone(), lit(1)), plus(other.clone(), lit(1))),
-            lit(2),
-        ),
-        "(x + 1) * (y + 1) + 2",
-        3,
-    );
-    above(
-        mul(other.clone(), plus(count.clone(), lit(1))),
-        "y * (x + 1)",
-        0,
-    );
-    above(
-        Term::intrinsic(Intrinsic::NatShr(
-            plus(count.clone(), lit(4)),
-            other.clone(),
-        )),
-        "shr(x + 4, y)",
-        0,
-    );
-    above(
-        Term::intrinsic(Intrinsic::nat_sub(
-            plus(count.clone(), lit(4)),
-            other.clone(),
-        )),
-        "(x + 4) - y",
-        0,
-    );
-    // A power is at least nothing, whatever its base: what it is at least is a lemma by induction on its exponent.
-    let pow = |base: Term, exponent: Term| Term::intrinsic(Intrinsic::NatPow(base, exponent));
-    above(pow(lit(2), count.clone()), "pow(2, x)", 0);
-    above(pow(lit(0), count.clone()), "pow(0, x)", 0);
-    above(plus(shl(lit(1), count.clone()), lit(2)), "shl(1, x) + 2", 2);
-    above(plus(count, lit(4)), "x + 4", 4);
-}
-
-/// What a sum is at least and what bounds it are read once per node: sixty levels each adding the level below to itself, over `x + 1`, a tree no walk per path finishes, answer in the graph's own size — at least two to the sixtieth, and bounded by nothing.
-#[test]
-fn a_shared_sum_is_bounded_once_per_node() {
-    let mut term = add(sym(0, "x"), lit(1));
-    for _ in 0..60 {
-        term = add(term.clone(), term);
-    }
-
-    assert_eq!(nat_least(&term), Natural::from(1u64 << 60));
-    assert_eq!(nat_bound(&term), None);
 }
 
 // The rules of a window, a get and a set over a sequence read any reduced `Succ` as one generator or more, so a count of none left standing over its tail is a step taken that is not there, and a proof of `False`.

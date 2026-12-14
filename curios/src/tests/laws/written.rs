@@ -144,7 +144,7 @@ const ATOMS_HELD: &[&str] = &[
     // A product inside a sum, and an atom whose argument's own application holds the sum.
     "Eq()(f(a + b) * g(c + d) + 1, 1 + g(d + c) * f(b + a))",
     "Eq()(f(g(a + b)) + g(f(c + d)), g(f(d + c)) + f(g(b + a)))",
-    // A comparison's sides, paired by identity where the comparison is symmetric and read through the linear views where it is ordered.
+    // A comparison's sides, paired by identity where the comparison is symmetric and each in its place where it is ordered.
     "Eq()(f(a + b) == g(c + d), g(d + c) == f(b + a))",
     "Eq()(f(a + b) != g(c + d), g(d + c) != f(b + a))",
     "Eq()(f(a + b) * g(c + d) < n, g(d + c) * f(b + a) < n)",
@@ -175,13 +175,8 @@ const ATOMS_HELD: &[&str] = &[
     // Three spellings of one atom are one monomial, so their coefficients merge.
     "Eq()((match n | 0 => a + b + d | _ => c end) + (match n | 0 => b + a + d | _ => c end) + (match n | 0 => d + b + a | _ => c end), 3 * (match n | 0 => a + b + d | _ => c end))",
     // A fold over two atoms that convert is the fold over one: reduction asks its checker's conversion which atoms of a stuck fold are one, so conversion is a congruence under the fold, and a `match` on it reduces.
-    "Eq()(f(a + b) == f(b + a), true)",
-    "Eq()(f(a + b) <= f(b + a), true)",
     "Eq()(f(a + b) - f(b + a), 0)",
-    "Eq()(w(a, p1) == w(a, p2), true)",
     "Eq()(u((x) => x + a) - u((x) => a + x), 0)",
-    "Eq()(h(i + j) == h(j + i), true)",
-    "Eq()(match f(a + b) == f(b + a) | true => 0 | false => 1 end, 0)",
     // Two atoms one by conversion alone, each holding a quotient or a remainder written apart from the other's. A written `/` takes a universe level of its own, the level of the precondition its concept states, which the quotient's value does not read; a checker asked whether the two atoms are one joins no two levels, and holds the two quotients one by what each reduces to.
     "Eq()((match n | 0 => a + b | _ => c / 2 end) + (match m | 0 => c + d | _ => a % 2 end), (match m | 0 => d + c | _ => a % 2 end) + (match n | 0 => b + a | _ => c / 2 end))",
     "Eq()((match n | 0 => a + b | _ => c / 2 end) == (match m | 0 => c + d | _ => a % 2 end), (match m | 0 => d + c | _ => a % 2 end) == (match n | 0 => b + a | _ => c / 2 end))",
@@ -231,10 +226,6 @@ const ATOMS_HELD: &[&str] = &[
     "Eq()(Int/and(i + j, k) == Int/or(k + l, i), Int/or(i, l + k) == Int/and(k, j + i))",
     "Eq()(Int/and(i, j) * Int/and(k, l) + Int/and(i, k), Int/and(k, i) + Int/and(l, k) * Int/and(j, i))",
     "Eq()(Int/and(i, j) + Int/and(k, l) + Int/and(i, k), Int/and(k, i) + Int/and(j, i) + Int/and(l, k))",
-    // A comparison beside its dual, each over another spelling of one operation.
-    "Eq()((Int/and(i, j) < k) && Bool/not(k <= Int/and(j, i) + l), (Int/and(j, i) < k) && (Int/and(i, j) + l < k))",
-    // A stuck fold over two spellings of one operation, which a `match` on it reduces through.
-    "Eq()(match Int/and(i, j) == Int/and(j, i) | true => 0 | false => 1 end, 0)",
 ];
 
 /// The controls beside the layer rows: what a node held to another by its own reader must still tell apart. Each is false, or is an association no reader of its operation holds, or a law of `Bool`'s or of a float's model, which no reader holds, and each stands where a holding that asked too little would take it — operands of two operations crossed, an operand moved from one operation to the next, two operations of two kinds over one pair, a float's sum reassociated, a connective's operands commuted.
@@ -325,27 +316,27 @@ const CARRIERS: &[Carrier] = &[
     Carrier {
         // Each is one case, whether the divisor fits the dividend, so a row is held where that test reduces as often as the row takes it, and everything else of the two is a lemma over Euclid's two facts, `/std/Nat/DivMod`'s.
         name: "Nat under / and %",
-        binders: "x: Nat, y: Nat, d: Nat, p: Holds(0 < d), q: Holds(0 < d)",
+        binders: "x: Nat, y: Nat, d: Nat, p: Nat/NonZero(d), q: Nat/NonZero(d)",
         held: &[
-            // A dividend below its divisor: no whole one, and itself left.
+            // A nought over a divisor seen to be more: no whole one, and nothing left.
             "Eq()(0 / (x + 1), 0)",
             "Eq()(0 % (x + 1), 0)",
-            "Eq()(x / (x + y + 1), 0)",
-            "Eq()(x % (x + y + 1), x)",
-            // A divisor seen to fit: one whole one more, and what is left without it, once, as often as a floor holds it, and at a symbolic divisor until the test is open.
-            "Eq()((x + 1) / (x + 1), 1)",
-            "Eq()((x + 1) % (x + 1), 0)",
+            // A literal divisor a floor holds: one whole one more, and what is left without it, as often as the floor holds it.
             "Eq()((x + 5) / 3, (x + 2) / 3 + 1)",
             "Eq()((x + 5) % 3, (x + 2) % 3)",
             "Eq()((x + 8) / 3, (x + 2) / 3 + 2)",
-            "Eq()((2 * x + 3) / (x + 1), 1 / (x + 1) + 2)",
-            "Eq()((2 * x + 3) % (x + 1), 1 % (x + 1))",
             "Eq()(37 / 5 + 37 % 5, 9)",
             // A quotient and a remainder under two proofs of their divisor: one where their dividends and their divisors are, the proof each carries being of a proposition those two state.
             "Eq()(Nat/div(x, d, @p) + Nat/rem(x, d, @q), Nat/rem(x, d, @p) + Nat/div(x, d, @q))",
         ],
         refused: &[
-            // Lemmas, each over an open test: a multiple divided, a nought, a divisor and a unit where nothing says which side of the test they are on, a nest of two quotients, and each half's bound.
+            // Lemmas, each over an open test: a dividend below its divisor, a symbolic divisor a floor or a multiple holds, a multiple divided, a nought, a divisor and a unit where nothing says which side of the test they are on, a nest of two quotients, and each half's bound.
+            "Eq()(x / (x + y + 1), 0)",
+            "Eq()(x % (x + y + 1), x)",
+            "Eq()((x + 1) / (x + 1), 1)",
+            "Eq()((x + 1) % (x + 1), 0)",
+            "Eq()((2 * x + 3) / (x + 1), 1 / (x + 1) + 2)",
+            "Eq()((2 * x + 3) % (x + 1), 1 % (x + 1))",
             "Eq()((x * 2) / 2, x)",
             "Eq()((x * 2) % 2, 0)",
             "Eq()((x * 2 + 1) % 2, 1)",
@@ -367,138 +358,42 @@ const CARRIERS: &[Carrier] = &[
         ],
     },
     Carrier {
+        // `<=` and `==` compute on their two forms, zero and a successor, and `<` is `<=` of the successor: a literal both sides hold is taken off, and a side that is zero, or a literal beside a floor past it, decides. What the order says past that is a proof (`order`).
         name: "Nat comparisons",
         binders: "x: Nat, y: Nat",
         held: &[
-            "Eq()(x < x + 1, true)",
+            // Zero against any natural, and a successor against zero.
+            "Eq()(0 <= x, true)",
+            "Eq()(x < 0, false)",
             "Eq()(0 < x + 1, true)",
             "Eq()(x + 1 > 0, true)",
-            "Eq()(x <= x + y, true)",
-            "Eq()(x + y < x, false)",
-            // The zero-gap base of the fold: a value against itself cancels every atom to a constant of zero, so the non-strict verdict holds and the strict one is false. `x < x` reducing to `false` is what keeps `Holds(n < n)` from ever discharging.
-            "Eq()(x <= x, true)",
-            "Eq()(x < x, false)",
-            // The family is aligned probe-side: a negation reads as its dual, and `<=` as `<` of the successor.
+            "Eq()(0 < x + y + 1, true)",
+            "Eq()(x + 1 <= 0, false)",
+            "Eq()(x + 1 == 0, false)",
+            // A successor on each side.
+            "Eq()(x + 1 <= y + 1, x <= y)",
+            "Eq()(x + 3 == y + 1, x + 2 == y)",
+            // `<` as `<=` of its successor, whichever side a floor stands on.
+            "Eq()(x < y, x + 1 <= y)",
             "Eq()(x <= y, x < y + 1)",
             "Eq()(x >= y, y < x + 1)",
             "Eq()(x <= 3, x < 4)",
-            // The seam read alike at `Nat` and `Int`: `<=` meets `<` as `<` of its successor with the floor that reading shares cancelled, so a floored `<=` meets the `<` it spells whichever side it stands on, and whatever the fold already cancelled.
-            "Eq()(x < y, x + 1 <= y)",
-            "Eq()(x + y + 1 <= y + y, x < y)",
-            "Eq()(Bool/not(x < y) && Bool/not(y < x), y <= x && x <= y)",
-            // A bound met exactly is the non-strict verdict, on either side. A literal less a natural is the one whose bound is read off the term.
-            "Eq()((6 - x) <= 6, true)",
-            "Eq()((6 - x) > 6, false)",
-            "Eq()(6 >= (6 - x), true)",
-            // A difference against its minuend, which it never exceeds.
-            "Eq()(x - y <= x, true)",
-            "Eq()(x < x - y, false)",
-            "Eq()(x - y <= x + 3, true)",
-            // A difference standing as a whole side, through the sum it is the residual of: `a - b <= c` exactly where `a <= b + c`, so a bound on the minuend reaches the difference, on either side, strictly only past a positive other side.
-            "Eq()(((15 - x) - 10) < 6, true)",
-            "Eq()(((7 - x) - y) <= 7, true)",
-            "Eq()(((7 - x) - y) < 8, true)",
-            "Eq()(7 >= ((7 - x) - y), true)",
-            // A bound against a floor, under whatever stands above it, the two spellings across the `<`/`<=` seam alike.
-            "Eq()((7 - x) <= y + 7, true)",
             "Eq()((7 - x) <= y + 7, (7 - x) < y + 8)",
-            // Divisibility: every symbolic summand is a multiple of the gcd of the coefficients, so two floors apart modulo it meet at no value. Equality and its negation decide; the order stays open.
-            "Eq()(x * 2 + 1 == y * 2, false)",
-            "Eq()(x * 2 + 1 != y * 2, true)",
-            "Eq()(x * 4 + 6 == y * 2 + 1, false)",
-            // And across a product the fold leaves standing: two odd factors make an odd product.
-            "Eq()((2 * x + 2 * y + 1) * (2 * x + 2 * y + 1) == 12, false)",
         ],
         refused: &[
-            // Controls, and neither is a law: floors that agree modulo the gcd meet at `x = y + 1`, and a gcd of `1` divides every floor, so these meet at `x = y = 1`.
-            "Eq()(x * 2 == y * 2 + 2, false)",
-            "Eq()(x * 2 + 1 == y * 3, false)",
-            // Controls for the seam, and neither is a law: a floor of two is one step past the successor, and `x + 1 <= y` against `x <= y` differs at `x = y`.
+            // Controls for the successor, and neither is a law: a floor of two is one step past it, and `x + 1 <= y` against `x <= y` differs at `x = y`.
             "Eq()(x + 2 <= y, x < y)",
             "Eq()(x + 1 <= y, x <= y)",
-            // The control for a bound against a floor, and not a law: `7 - x` is `7` at `x = 0`, past `y + 6` at zero.
-            "Eq()((7 - x) <= y + 6, true)",
             // Laws no reading of a term gives, each a lemma over Euclid's facts: a natural's remainder below its divisor, literal and symbolic, and a quotient at most its dividend.
             "Eq()(x % 7 < 7, true)",
             "Eq()(x % (y + 1) <= y, true)",
             "Eq()(x / (y + 1) <= x, true)",
-            // Controls for the residual, and neither is a law: `(7 - x) - y` is `7` at `x = 0, y = 0`, and `x - y` is `0` at `x = y`.
-            "Eq()(((7 - x) - y) < 7, true)",
-            "Eq()(0 < x - y, true)",
-            // The control for divisibility across a product, and not a law: an odd factor beside one whose coefficients share nothing with it leaves the divisor `1`, and the product is `12` at `x = 1, y = 0`.
-            "Eq()((2 * x + 2 * y + 1) * (3 * x + 3 * y + 1) == 12, false)",
             // Laws of `Bool`'s over comparisons, `/std`'s to prove: a negation undone, and a comparison beside its dual or its negation, which computes the complementary truth value at every pair.
             "Eq()(Bool/not(Bool/not(x < y)), x < y)",
             "Eq()(x < y && y <= x, false)",
             "Eq()(x < y || y <= x, true)",
             "Eq()(x == y && x != y, false)",
             "Eq()(x == y || x != y, true)",
-        ],
-    },
-    Carrier {
-        // The contract `curios-core`'s `linear` module publishes, clause by clause, each with the complement that keeps it honest: a view that keeps an atom no clause bounds decides nothing.
-        name: "What conversion decides about a comparison",
-        binders: "x: Nat, y: Nat, i: Int, j: Int, m: Nat",
-        held: &[
-            // Every atom cancelled, and the constant's sign the answer — at `Nat`, at `Int`, and through the embedding.
-            "Eq()(x + y + 2 <= y + x + 3, true)",
-            "Eq()(2 * x + y == y + x + x, true)",
-            "Eq()(i + j - i < j + 1, true)",
-            "Eq()(Int/of_nat(m) + i <= i + Int/of_nat(m), true)",
-            // Every monomial of one sign over non-negative atoms, and a constant that does not oppose it: a sum of naturals is at least its constant.
-            "Eq()(0 < x + y + 1, true)",
-            "Eq()(x < 0, false)",
-            "Eq()(Int/of_nat(m) + 1 > +0, true)",
-            // A side bounded by a literal, and a difference through its minuend.
-            "Eq()((6 - x) < 7, true)",
-            "Eq()(x - y <= x, true)",
-            // A difference standing as a whole side, through the sum it is the residual of.
-            "Eq()(((7 - x) - y) <= 7, true)",
-            // An equality whose constant the coefficients' gcd does not divide.
-            "Eq()(2 * x + 1 == 2 * y, false)",
-            // A sum of naturals against zero is its order comparison: at least zero by its shape, so zero exactly where it is at most zero, and not zero exactly where it is at least one — at `Nat`, on either side, over a sum and a product, and through the embedding.
-            "Eq()(x != 0, 0 < x)",
-            "Eq()(x == 0, x <= 0)",
-            "Eq()(x == 0, x < 1)",
-            "Eq()(0 == x, x <= 0)",
-            "Eq()(x != 0, 1 <= x)",
-            "Eq()(x + y == 0, x + y <= 0)",
-            "Eq()(x * y != 0, 0 < x * y)",
-            "Eq()(Int/of_nat(m) != +0, +0 < Int/of_nat(m))",
-            // A bare truncated difference as one whole side is read across by the adjunction where that is exact: at most another side, below as the greater side, against the literal zero as the order of its operands, and at any relation across a side at least one — on either side, and through the embedding across a widened natural.
-            "Eq()(x - y <= m, x <= y + m)",
-            "Eq()(m < x - y, y + m < x)",
-            "Eq()(x - y == 0, x <= y)",
-            "Eq()(x - y != 0, y < x)",
-            "Eq()(0 == x - y, x <= y)",
-            "Eq()(x - y < m + 1, x < y + m + 1)",
-            "Eq()(m + 1 <= x - y, y + m + 1 <= x)",
-            "Eq()(x - y == m + 1, x == y + m + 1)",
-            "Eq()(x - y != m + 1, x != y + m + 1)",
-            "Eq()(x - y <= Nat/and(x, y) - m, x <= y + (Nat/and(x, y) - m))",
-            "Eq()(Int/of_nat(x - y) <= Int/of_nat(m), Int/of_nat(x) <= Int/of_nat(y) + Int/of_nat(m))",
-            "Eq()(Int/of_nat(x - y) <= +3, Int/of_nat(x) <= Int/of_nat(y) + +3)",
-        ],
-        refused: &[
-            // Controls, and none is a law: an atom of each sign is left (`x = 0, y = 0`, `i = 0, j = 0`); a natural atom with nothing above it may be zero; an `Int` atom may be negative; an operand an `x - y` falls short of only where `y` is positive; constants the gcd divides.
-            "Eq()(x + 1 <= y, true)",
-            "Eq()(i < j + 1, true)",
-            "Eq()(0 < x, true)",
-            "Eq()(i + 1 > +0, true)",
-            "Eq()(x - y < x, true)",
-            "Eq()(((7 - x) - y) < 7, true)",
-            "Eq()(2 * x == 2 * y + 2, false)",
-            // Controls for the reading against zero, and none is a law: an `Int` atom is not zero below zero as above it (`i = -1`); a literal that is not zero leaves a value under it (`x = 0`); and two open sides are apart on either side (`x = 0, y = 1`).
-            "Eq()(i != +0, +0 < i)",
-            "Eq()(x != 1, 1 < x)",
-            "Eq()(x == y, x <= y)",
-            "Eq()(x != y, x < y)",
-            // Controls for the move, and none is a law: a difference at least a side that may be zero, below one, or equal to one, is not the adjunction's (`m = 0, x = 0, y = 1`); a floored difference is no bare side (`x = 0, y = 1, m = 1`); and across an integer that may be negative the naturals' comparison is not the integers' (`i = -1, x = 0, y = 1`).
-            "Eq()(m <= x - y, y + m <= x)",
-            "Eq()(x - y < m, x < y + m)",
-            "Eq()(x - y == m, x == y + m)",
-            "Eq()((x - y) + 1 <= m, x + 1 <= y + m)",
-            "Eq()(Int/of_nat(x - y) <= i, Int/of_nat(x) <= Int/of_nat(y) + i)",
         ],
     },
     Carrier {
@@ -626,18 +521,8 @@ const CARRIERS: &[Carrier] = &[
             "Eq()(0 - i, -1 * i)",
             // Monomials: one factor order, and distribution past a single monomial in the fold, past two symbolic sums on demand.
             "Eq()((i + 1) * (j + 1), i * j + i + j + 1)",
-            // Comparisons read through the difference.
-            "Eq()(i < i + 1, true)",
-            "Eq()(i + 1 <= i, false)",
-            "Eq()(i == i + 1, false)",
-            "Eq()(i + j < i + k, j < k)",
-            // The family aligned, as on `Nat`.
-            "Eq()(i <= j, i < j + 1)",
-            // Two comparisons of one relation meet through their difference, whatever cancels: the one-sided spelling, the successor across the `<`/`<=` seam, reversal under negation, and equality.
-            "Eq()(i < j, +0 < j - i)",
-            "Eq()(i < j, j - i - 1 >= +0)",
-            "Eq()(+0 - i < +0 - j, j < i)",
-            "Eq()(i == j, i - j == +0)",
+            // `<` as `<=` of its successor, as on `Nat`.
+            "Eq()(i < j, i + 1 <= j)",
             // A left shift by a literal count is the coefficient `2ᵏ`, as on `Nat`, and below zero too.
             "Eq()(Int/shl(i, 1), i * 2)",
             "Eq()(Int/shl(i, 3), 8 * i)",
@@ -646,13 +531,8 @@ const CARRIERS: &[Carrier] = &[
             "Eq()(Int/shl(i, n + 1), 2 * Int/shl(i, n))",
             // A right shift by no bits is the value, whatever its sign.
             "Eq()(Int/shr(i, 0), i)",
-            // Divisibility, as on `Nat`: the argument needs integers and nothing more.
-            "Eq()(i * 2 + 1 == j * 2, false)",
-            "Eq()(i * 2 + 1 != j * 2, true)",
         ],
         refused: &[
-            // The control, and not a law: constants that agree modulo the gcd meet at `i = j + 1`.
-            "Eq()(i * 2 == j * 2 + 2, false)",
             // Laws of a quotient, a remainder and a right shift, each a lemma over the cases of a sign `i` does not show, and refused at `i := Int/of_nat(n)`, where `Nat` leaves it to its own lemma, as at `i`: Euclid's identity, a multiple beside what is below the divisor, a floor's whole divisors, a divisor of one, a nought shifted, and a count in two steps; and a mask as the remainder by the power past it.
             "Eq()((i / 3) * 3 + i % 3, i)",
             "Eq()(i % -3 + (i / -3) * -3, i)",
@@ -690,11 +570,10 @@ const CARRIERS: &[Carrier] = &[
             "Eq()(Int/to_nat(+2 * ((Int/of_nat(m) + +1) * (Int/of_nat(n) + +1)), @s), 2 * (m * n) + 2 * m + 2 * n + 2)",
             "Eq()(Int/of_nat(n) >= +0, true)",
             "Eq()(Int/of_nat(m) + Int/of_nat(n) + 1 > +0, true)",
-            "Eq()(Int/of_nat(m) <= Int/of_nat(m * n + m), true)",
             // And a stuck comparison of widened naturals is the `Nat` comparison of the same relation.
             "Eq()(Int/of_nat(m) < Int/of_nat(n), m < n)",
             "Eq()(Int/of_nat(m) == Int/of_nat(n), m == n)",
-            // And across the `<`/`<=` seam, since the two are read through one linear view: ℕ → ℤ preserves and reflects order, and `a + 1 <= b` is `a < b` over ℤ.
+            // And across the `<`/`<=` seam, a literal beside a widened natural being a widened natural: `a + 1 <= b` is `a < b` over ℤ.
             "Eq()(Int/of_nat(m) + 1 <= Int/of_nat(n), m < n)",
             "Eq()(Int/of_nat(m) < Int/of_nat(n) + 1, m <= n)",
             // A left shift is its value times `Nat`'s power of two widened, its one equation, at a count and at a sum of two alike, so the embedding goes through a shift and a widened value shifted is at least zero.
@@ -737,21 +616,23 @@ const CARRIERS: &[Carrier] = &[
         name: "Nat min and max",
         binders: "x: Nat, y: Nat, z: Nat",
         held: &[
-            // An operand the comparison holds at most the other: the operand itself, a floor apart, a shared sum, a bound against a literal, two literals, through a nested node whose inner comparison reduces, and where the comparison decides `<=` and not `<`.
+            // Two literals, and a nought beside any natural.
+            "Eq()(Nat/min(3, 5), 3)",
+            "Eq()(Nat/max(3, 5), 5)",
+            "Eq()(Nat/min(0, x), 0)",
+            "Eq()(Nat/max(0, x), x)",
+        ],
+        refused: &[
+            // Lemmas, each by a split on the comparison its match is stuck on, or by `of_le` where that comparison is a fact of the order: an operand at most the other, a literal added to both operands, what each is at most or at least, absorption, commutation and association.
             "Eq()(Nat/min(x, x + 1), x)",
             "Eq()(Nat/max(x, x + 1), x + 1)",
             "Eq()(Nat/max(x + 3, x + 1), x + 3)",
             "Eq()(Nat/min(x + y + 1, y + x), x + y)",
             "Eq()(Nat/min(8 - z, 8), 8 - z)",
-            "Eq()(Nat/min(3, 5), 3)",
-            "Eq()(Nat/max(3, 5), 5)",
             "Eq()(Nat/min(Nat/min(x, x + 1), y), Nat/min(x, y))",
             "Eq()(Nat/max(x, x + y), x + y)",
             "Eq()(Nat/min(x - y, x), x - y)",
             "Eq()(Nat/max(Nat/max(7 - z, 7), y + 7), Nat/max(7 - z, Nat/max(7, y + 7)))",
-        ],
-        refused: &[
-            // Lemmas, each by a split on the comparison its match is stuck on: a literal added to both operands, what each is at most or at least, absorption, commutation and association.
             "Eq()(Nat/min(x + 1, y + 1), Nat/min(x, y) + 1)",
             "Eq()(Nat/max(x + 2, y + 3), Nat/max(x, y + 1) + 2)",
             "Eq()(Nat/min(Nat/min(x, y) + 1, z), Nat/min(x + 1, Nat/min(y + 1, z)))",
@@ -781,14 +662,12 @@ const CARRIERS: &[Carrier] = &[
         // As `Nat`'s, at either sign.
         name: "Int min and max",
         binders: "i: Int, j: Int, k: Int, n: Nat",
-        held: &[
+        held: &["Eq()(Int/min(-3, +2), -3)"],
+        refused: &[
+            // Lemmas: an operand at most the other, a literal on both operands of either sign, what each is at most or at least, absorption, a case split, and a negation, which turns one operation into the other.
             "Eq()(Int/min(i, i + 1), i)",
             "Eq()(Int/max(i, i - 1), i)",
-            "Eq()(Int/min(-3, +2), -3)",
             "Eq()(Int/max(i, i + Int/of_nat(n)), i + Int/of_nat(n))",
-        ],
-        refused: &[
-            // Lemmas: a literal on both operands of either sign, what each is at most or at least, absorption, a case split, and a negation, which turns one operation into the other.
             "Eq()(Int/min(i + 1, j + 1), Int/min(i, j) + 1)",
             "Eq()(Int/max(i - 2, j + 3), Int/max(i, j + 5) - 2)",
             "Eq()(Int/min(i, -5), Int/min(i + 5, +0) - 5)",
@@ -1093,9 +972,8 @@ const CARRIERS: &[Carrier] = &[
             "Eq()(Bytes/length(0x[1, 2, ..bs]), Bytes/length(bs) + 2)",
             "Eq()(Bytes/slice(bs, 0, 0), 0x[])",
             "Eq()(Bytes/get(0x[k, ..bs], 0), k)",
-            // Equality is read from the two fronts: two runs that each open with a byte are equal exactly when the bytes and the rest are, which is what lets `Bytes`'s proof of `Eql/Lawful`'s law take an equality apart a byte at a time, and a byte two runs share is read past.
+            // Equality is read from the two fronts: two runs that each open with a byte are equal exactly when the bytes and the rest are, which is what lets `Bytes`'s proof of `Eql/Lawful`'s law take an equality apart a byte at a time, and a literal byte two runs share is read past.
             "Eq()(0x[1, ..bs] == 0x[1, ..cs], bs == cs)",
-            "Eq()(0x[k, ..bs] == 0x[k, ..cs], bs == cs)",
             "Eq()(0x[h, ..bs] == 0x[k, ..cs], h == k && bs == cs)",
             "Eq()(0x[2, 3, ..bs] == 0x[k, ..cs], 2 == Byte/to_nat(k) && 0x[3, ..bs] == cs)",
             // A fill of a successor count is its generator consed onto the shorter fill, which is how two fills meet without either being unrolled, and a positive fill is not the empty run.
@@ -1248,14 +1126,10 @@ const CARRIERS: &[Carrier] = &[
         name: "Char, over Nat",
         binders: "c: Char, d: Char",
         held: &[
-            // An order on characters is the order on their code points once unfolded, so it reduces as one: reflexive cases, the mirrored comparison, and the dual of a negation.
-            "Eq()(Char/lt(c, c), false)",
-            "Eq()(Char/le(c, c), true)",
+            // An order on characters is the order on their code points once unfolded, so it is read the other way about as one.
             "Eq()(Char/eql(c, d), Char/eql(d, c))",
             "Eq()(Char/lt(c, d), Char/gt(d, c))",
             "Eq()(Char/le(c, d), Char/ge(d, c))",
-            "Eq()(Bool/not(Char/lt(c, d)), Char/ge(c, d))",
-            "Eq()(Bool/not(Char/le(c, d)), Char/gt(c, d))",
         ],
         // A comparison beside its dual is a law of `Bool`'s, `/std`'s to prove.
         refused: &["Eq()(Char/lt(c, d) && Char/ge(c, d), false)"],
@@ -1390,13 +1264,12 @@ const INSTANCES_HELD: &[&str] = &[
     "Eq()(Flt/fma(heft(l), heft(r), heft(t)), Flt/fma(heft(l), heft(r), heft(t)))",
     // A fold over one call written twice, which answers a literal.
     "Eq()(Int/xor(Int/of_nat(size(l)), Int/of_nat(size(l))), +0)",
-    "Eq()(match size(l) == size(l) | true => 0 | false => 1 end, 0)",
+    "Eq()(match size(l) - size(l) | 0 => 0 | _ => 1 end, 0)",
     // A fold that answers one of the calls: idempotence, over two calls written apart.
     "Eq()(Int/and(Int/of_nat(size(l)), Int/of_nat(size(l))), Int/of_nat(size(l)))",
-    "Eq()(Nat/min(size(l), size(l)), size(l))",
 ];
 
-/// The controls beside them: calls at other arguments, other operations, and a float's operands swapped, which no reader pairs.
+/// The controls beside them: calls at other arguments, other operations, a float's operands swapped, which no reader pairs, and the least of one call written twice, whose comparison of a number with itself no fold decides.
 const INSTANCES_REFUSED: &[&str] = &[
     "Eq()(even(l) && even(r), even(l) && even(t))",
     "Eq()(even(l) && even(r), even(l) || even(r))",
@@ -1404,6 +1277,7 @@ const INSTANCES_REFUSED: &[&str] = &[
     "Eq()(Int/and(Int/of_nat(size(l)), Int/of_nat(size(r))), Int/and(Int/of_nat(size(l)), Int/of_nat(size(t))))",
     "Eq()(heft(l) + heft(r), heft(l) + heft(t))",
     "Eq()(heft(l) + heft(r), heft(r) + heft(l))",
+    "Eq()(Nat/min(size(l), size(l)), size(l))",
 ];
 
 /// What the rows over calls apart in an instance and in an argument are stated under: two functions into the family, so a call's argument is itself a call over a sum.
@@ -1418,7 +1292,7 @@ const ARGUMENTS_HELD: &[&str] = &[
     "Eq()(Int/and(Int/of_nat(size(f(x + y))), Int/of_nat(size(f(z + w)))), Int/and(Int/of_nat(size(f(w + z))), Int/of_nat(size(f(y + x)))))",
     "Eq()(heft(f(x + y)) + heft(f(z + w)), heft(f(y + x)) + heft(f(w + z)))",
     "Eq()(size(f(x + y)) - size(f(y + x)), 0)",
-    "Eq()(match size(f(x + y)) == size(f(y + x)) | true => 0 | false => 1 end, 0)",
+    "Eq()(match size(f(x + y)) - size(f(y + x)) | 0 => 0 | _ => 1 end, 0)",
 ];
 
 /// The controls beside them: an argument that does not convert, an argument under another function, and two names over one argument.

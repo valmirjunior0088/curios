@@ -35,9 +35,8 @@ use {
     },
     curios_common::recurse,
     curios_core::{
-        Atom, Build, ClosedHost, ClosedMemo, Cost, Demand, Free, Global, Hearing, Intrinsic,
-        ReduceError, Reducer, Subterm, Term, Universes, accelerable, dual_comparison,
-        reduce_closed, weak_head_value,
+        Atom, ClosedHost, ClosedMemo, Cost, Demand, Free, Global, Hearing, ReduceError, Reducer,
+        Subterm, Term, Universes, accelerable, reduce_closed, weak_head_value,
     },
     curios_tracing::{profile, sample},
     std::rc::Rc,
@@ -282,24 +281,11 @@ fn force_within(certifier: &mut ByValue, term: Term) -> Result<Term, ReduceError
     force(certifier, term)
 }
 
-/// A stuck comparison under a guard recorded on its dual: the false arm of `n <= m` records `n <= m` alone, and `m < n` is that fact read the other way, so the dual answers with the literal negated. A strict order is spelled `a + 1 <= b` whichever way it was written, so the dual is the one other spelling of an order fact. Lookup only — nothing is recorded under it, so a guard still refines exactly what it was written as.
-fn refined_spelling(certifier: &Certifier, term: &Term) -> Option<Term> {
-    let Subterm::Intrinsic(intrinsic) = &**term else {
-        return None;
-    };
-    let literal = certifier
-        .refinement_of(&Term::intrinsic(dual_comparison(intrinsic)?))?
-        .as_bool()?;
-    Some(Term::intrinsic(Intrinsic::Bool(!literal)))
-}
-
-/// What an equation in force says of `term` by a spelling it was recorded under, `term` as it stands or another spelling of it ([`refined_spelling`]): the lookup both probe points make, recorded for a settlement under way.
+/// What an equation in force says of `term` by a spelling it was recorded under, `term` as it stands: the lookup both probe points make, recorded for a settlement under way.
 fn refined_written(certifier: &mut ByValue, term: &Term) -> Option<Term> {
     certifier.record_written(term);
 
-    certifier
-        .refinement_of(term)
-        .or_else(|| refined_spelling(certifier, term))
+    certifier.refinement_of(term)
 }
 
 /// The span a refinement probe at a stuck reduct opens.
@@ -311,7 +297,7 @@ pub const WHNF_REFINED_REDUCT: &str = "whnf::refined_reduct";
 ///
 /// **The local-bearing gate is the guard, not an optimization.** `Scope::refine` records only local-bearing written spellings, but a *reduced* spelling is whatever reduction returned and may well be local-free. Refusing to probe on a local-free term is what keeps every refined term local-bearing, which is the half of the evaluation memos' first invariant this component owns: a local-free term's entry outlives the arm, so a local-free term whose reduct came from a case equation is precisely the entry that could outlive the arm that justified it — where a local-bearing term's entry is cleared with the arm's equations and may. It is also what makes the deferral pay — an arm body of literals reduces to local-free forms and settles nothing at all.
 ///
-/// **A settled spelling answers what the readers hold equal to it.** Where no settled spelling is the probe's, each is put to `curios_analysis::answers` with it: the rule the elaborator's reducer asks at the same point, so a guard respelled inside the theory — a sum commuted, a dual with its sides moved — is answered by both or by neither. A reduct's dual, and its sides respelled — a floor they share taken off — are the rule's to answer as well, so no spelling but the probe's own is compared with a reduct here; [`refined_spelling`] asks the dual of the written key, before anything is reduced, with no atom taken off.
+/// **A settled spelling answers what the readers hold equal to it.** Where no settled spelling is the probe's, each is put to `curios_analysis::answers` with it: the rule the elaborator's reducer asks at the same point, so a guard respelled inside the theory — a sum commuted under it, the sides of an `==` swapped — is answered by both or by neither, and no spelling but the probe's own is compared with a reduct here.
 ///
 /// **The reduced spellings meet in operand-canonical form.** A settled reduct is the key's weak-head form with each operand weak-head reduced, and the value probed against it is brought to the same form here, so that `x && true` under a `match x && g(7)` meets the key whose `g(7)` the settlement folded, and `x && h(7)` meets it too. A weak-head form alone would not do: a `&&` behind a stuck left leaves its right as written, and the two spellings would then differ by exactly the fold the escalation exists to see through. It is computed only on a miss under a live equation and only for a tagged intrinsic — a `head_key` — which is the gate the elaborator's `reduct_spelling` canonicalizes behind, and what keeps the two checkers reaching the same occurrences.
 fn refined_reduct(certifier: &mut ByValue, value: &Term) -> Result<Option<Term>, ReduceError> {
@@ -384,7 +370,7 @@ enum Pass {
 /// The span a scan's pass over the equations in force opens, once a probe.
 pub const WHNF_SCAN: &str = "whnf::scan";
 
-/// A scan's one pass over the equations in force, before a settlement is paid for: each settled spelling compared with `canonical`, then each settled one among `admitted` put to the rule both reducers share. A term the carriers' readers hold equal to a key, or to a key negated, is the key's term, and so is one the certifier's own conversion says is; one whose threshold the form does not meet is passed over unread, the rule being silent of it.
+/// A scan's one pass over the equations in force, before a settlement is paid for: each settled spelling compared with `canonical`, then each settled one among `admitted` put to the rule both reducers share. A term the carriers' readers hold equal to a key is the key's term, and so is one the certifier's own conversion says is; one whose threshold the form does not meet is passed over unread, the rule being silent of it.
 ///
 /// **Its span is opened once a probe**, so its calls beside [`WHNF_REFINED_REDUCT`]'s tell a scan that passes over the equations again.
 fn settled_pass(
@@ -484,7 +470,7 @@ pub fn kept_spelling(
     }))
 }
 
-/// Whether the equation at `added` answers one of `probes` in the view in force, as the reduction that recorded them would have met it there: by its written or its resolved spelling, a form asked about as it stands or a dual of one; or where the filter admits a stuck form for it, by its own reduced spelling being the form or by what [`answered`] says of the two, settling that spelling where no probe has.
+/// Whether the equation at `added` answers one of `probes` in the view in force, as the reduction that recorded them would have met it there: by its written or its resolved spelling, a form asked about as it stands; or where the filter admits a stuck form for it, by its own reduced spelling being the form or by what [`answered`] says of the two, settling that spelling where no probe has.
 fn answers_a_probe(
     certifier: &mut ByValue,
     added: usize,
@@ -495,16 +481,8 @@ fn answers_a_probe(
         (key.clone(), resolved.cloned(), value.clone())
     };
     let met = |term: &Term| *term == key || resolved.as_ref() == Some(term);
-    for written in probes.written() {
-        let dual = match &**written {
-            Subterm::Intrinsic(intrinsic) => {
-                dual_comparison(intrinsic).is_some_and(|dual| met(&Term::intrinsic(dual)))
-            }
-            _ => false,
-        };
-        if met(written) || dual {
-            return Ok(true);
-        }
+    if probes.written().iter().any(met) {
+        return Ok(true);
     }
 
     for stuck in probes.stuck() {

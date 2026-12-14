@@ -102,7 +102,7 @@ fn a_division_whose_divisor_an_arm_assumes_nought_takes_no_step() {
 
         let _halves(
             d: Nat,
-            @ok: Holds(0 < d),
+            @ok: Holds(d != 0),
         ) -> {quotient: Eq()(0 / d + 0, 0 / d), remainder: Eq()(0 % d + 0, 0 % d)} =>
             match d <= 0
             | true => (quotient = Eq/refl(), remainder = Eq/refl())
@@ -115,7 +115,7 @@ fn a_division_whose_divisor_an_arm_assumes_nought_takes_no_step() {
     assert_eq!(typecheck_within(25_000, program), Ok(()));
 }
 
-/// A quotient of a trillion is taken by strides and not a unit at a time, inside fifty thousand units in both checkers: by a divisor known only by its bound, and by one the dividend holds that many times over.
+/// A quotient of a trillion is taken by strides and not a unit at a time, inside fifty thousand units in both checkers, where its divisor is a literal and fits a dividend holding a literal beside what is none; and one whose divisor is known only by its bound stands.
 #[test]
 fn a_division_whose_quotient_is_large_is_taken_inside_a_small_budget() {
     let program = r#"
@@ -131,10 +131,8 @@ fn a_division_whose_quotient_is_large_is_taken_inside_a_small_budget() {
             Eq/refl();
 
         let _held(
-            d: Nat,
             x: Nat,
-            @ok: Holds(0 < d),
-        ) -> Eq()((1000000000000 * d + x) / d, x / d + 1000000000000) =>
+        ) -> Eq()((7000000000000 + x) / 7, x / 7 + 1000000000000) =>
             Eq/refl();
 
         Io/pure(())
@@ -163,7 +161,7 @@ const A_PROOF_WHOSE_GUARDS_EVERY_ARM_SETTLES_AGAIN: &str = r#"
         bounded: Bool/Holds(remainder < d),
     }
 
-    let of(n: Int, d: Nat, @ok: Bool/Holds(0 < d)) -> DivMod(n, d) =>
+    let of(n: Int, d: Nat, @ok: Bool/Holds(d != 0)) -> DivMod(n, d) =>
         match Int/view(n)
         | nonneg(m) =>
             let split = Nat/DivMod/of(m, d);
@@ -194,7 +192,7 @@ const A_PROOF_WHOSE_GUARDS_EVERY_ARM_SETTLES_AGAIN: &str = r#"
         d: Nat,
         q: Int,
         r: Nat,
-        @ok: Bool/Holds(0 < d),
+        @ok: Bool/Holds(d != 0),
         joined: Eq()(n, q * Int/of_nat(d) + Int/of_nat(r)),
         bounded: Bool/Holds(r < d),
     ) -> {quotient: Eq()(q, of(n, d).quotient), remainder: Eq()(r, of(n, d).remainder)} =>

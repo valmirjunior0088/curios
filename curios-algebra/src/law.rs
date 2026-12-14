@@ -44,8 +44,8 @@ pub enum Family {
     Associativity,
     /// `x ⋆ (y ⊕ z) = (x ⋆ y) ⊕ (x ⋆ z)` and its mirror, over the operation named.
     Distribution(Operation),
-    /// `¬(x ⋈ y)` is the comparison named, over the same operands or swapped: `¬(x < y) = y <= x`.
-    Dual(Operation, bool),
+    /// `¬(x ⋈ y)` is the comparison named: `¬(x == y)` is `x != y`.
+    Negation(Operation),
     /// `x + 1 ⋈ y` is the comparison named: `x + 1 <= y` is `x < y`.
     SuccessorSeam(Operation),
     /// `(x ⋆ y) ⊖ y = x` and `(x ⋆ y) ⊖ x = y`, the difference named taking off what the operation added.
@@ -173,36 +173,17 @@ pub const TABLE: &[Declared] = &[
     Declared {
         carrier: Carrier::Natural,
         operation: Operation::Equal,
-        families: &[
-            Family::SelfCancellation(Constant::True),
-            Family::Commutativity,
-            Family::Dual(Operation::Unequal, false),
-        ],
+        families: &[Family::Commutativity, Family::Negation(Operation::Unequal)],
     },
     Declared {
         carrier: Carrier::Natural,
         operation: Operation::Unequal,
-        families: &[
-            Family::SelfCancellation(Constant::False),
-            Family::Commutativity,
-        ],
-    },
-    Declared {
-        carrier: Carrier::Natural,
-        operation: Operation::Less,
-        families: &[
-            Family::SelfCancellation(Constant::False),
-            Family::Dual(Operation::AtMost, true),
-        ],
+        families: &[Family::Commutativity],
     },
     Declared {
         carrier: Carrier::Natural,
         operation: Operation::AtMost,
-        families: &[
-            Family::SelfCancellation(Constant::True),
-            Family::Dual(Operation::Less, true),
-            Family::SuccessorSeam(Operation::Less),
-        ],
+        families: &[Family::SuccessorSeam(Operation::Less)],
     },
     Declared {
         carrier: Carrier::Natural,
@@ -285,36 +266,17 @@ pub const TABLE: &[Declared] = &[
     Declared {
         carrier: Carrier::Integer,
         operation: Operation::Equal,
-        families: &[
-            Family::SelfCancellation(Constant::True),
-            Family::Commutativity,
-            Family::Dual(Operation::Unequal, false),
-        ],
+        families: &[Family::Commutativity, Family::Negation(Operation::Unequal)],
     },
     Declared {
         carrier: Carrier::Integer,
         operation: Operation::Unequal,
-        families: &[
-            Family::SelfCancellation(Constant::False),
-            Family::Commutativity,
-        ],
-    },
-    Declared {
-        carrier: Carrier::Integer,
-        operation: Operation::Less,
-        families: &[
-            Family::SelfCancellation(Constant::False),
-            Family::Dual(Operation::AtMost, true),
-        ],
+        families: &[Family::Commutativity],
     },
     Declared {
         carrier: Carrier::Integer,
         operation: Operation::AtMost,
-        families: &[
-            Family::SelfCancellation(Constant::True),
-            Family::Dual(Operation::Less, true),
-            Family::SuccessorSeam(Operation::Less),
-        ],
+        families: &[Family::SuccessorSeam(Operation::Less)],
     },
     Declared {
         carrier: Carrier::Integer,
@@ -479,16 +441,10 @@ impl Family {
                     ),
                 ),
             ],
-            Family::Dual(dual, swapped) => {
-                let operands = match swapped {
-                    true => vec![y.clone(), x.clone()],
-                    false => vec![x.clone(), y.clone()],
-                };
-                vec![law(
-                    negated(apply(operation, vec![x, y])),
-                    apply(dual, operands),
-                )]
-            }
+            Family::Negation(negation) => vec![law(
+                negated(apply(operation, vec![x.clone(), y.clone()])),
+                apply(negation, vec![x, y]),
+            )],
             Family::SuccessorSeam(strict) => {
                 let successor = Expr::Apply {
                     carrier: operand,

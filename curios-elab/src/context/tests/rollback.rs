@@ -165,6 +165,42 @@ fn an_oracle_elaborates_a_term_that_writes_once() {
     assert_eq!(inside, 1);
 }
 
+/// Inside an oracle bracket a term that names a local is elaborated once where its answer holds no metavariable, and once an occurrence where it does: a metavariable is born under the binders its run opened, and another occurrence may stand outside one of them. A local given another type empties the table, so what read it at the type it had is asked again.
+#[test]
+fn an_oracle_elaborates_a_term_over_a_local_once_where_its_answer_is_settled() {
+    let mut context = context();
+    let local = context.fresh(None);
+    context.assume(&local, &nat());
+    let term = Term::intrinsic(Intrinsic::nat_add(
+        Term::free_var(&local),
+        Term::free_var(&local),
+    ));
+    let elaborate = |context: &mut Context, type_: &Term, runs: &mut usize| {
+        context
+            .get_or_init_elaborated(&embed(&term), None, |context| {
+                *runs += 1;
+                context.mint_metavar();
+                Ok::<_, ()>((term.clone(), type_.clone()))
+            })
+            .expect("the run succeeds");
+    };
+
+    let (settled, open, retyped) = context.with_oracle(|context| {
+        let (mut settled, mut open, mut retyped) = (0, 0, 0);
+        let hole = context.mint_metavar();
+        context.birth_metavar(hole, Vec::new(), Term::type_ground());
+        elaborate(context, &Term::hole(hole), &mut open);
+        elaborate(context, &Term::hole(hole), &mut open);
+        elaborate(context, &nat(), &mut settled);
+        elaborate(context, &nat(), &mut settled);
+        context.assume_all(vec![(local, Term::intrinsic(Intrinsic::IntType))]);
+        elaborate(context, &nat(), &mut retyped);
+        (settled, open, retyped)
+    });
+
+    assert_eq!((settled, open, retyped), (1, 2, 1));
+}
+
 /// Nothing may park inside an oracle, nor inside one entered within it, and leaving the outer one is leaving both: outside every oracle a site may park.
 #[test]
 fn nothing_may_park_inside_an_oracle_or_one_inside_it() {

@@ -72,6 +72,9 @@ use suggest::*;
 mod written;
 use written::*;
 
+mod linear;
+use linear::*;
+
 mod entailment;
 use entailment::*;
 pub use entailment::{Answer, Conclusion, Origin, Refusal};

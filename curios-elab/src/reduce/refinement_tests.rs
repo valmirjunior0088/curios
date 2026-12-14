@@ -392,7 +392,7 @@ fn function(context: &mut Context, hint: &str) -> Free {
     name
 }
 
-/// What an equation's reduced spelling answers with is folded over its atoms as conversion classes them, as any stuck form is: the answer is put to no reduced spelling again, and a fold is none. `n + (30 + 34)` is assumed `h(a + b) == h(b + a)`, whose sides conversion holds one. The certifier's `whnf::equation_scope_tests` holds this proposition under this name.
+/// What an equation's reduced spelling answers with is folded over its atoms as conversion classes them, as any stuck form is: the answer is put to no reduced spelling again, and a fold is none. `n + (30 + 34)` is assumed `h(a + b) - h(b + a)`, whose sides conversion holds one. The certifier's `whnf::equation_scope_tests` holds this proposition under this name.
 #[test]
 fn what_a_reduced_spelling_answers_is_folded_over_classed_atoms() {
     let mut context = context();
@@ -400,7 +400,7 @@ fn what_a_reduced_spelling_answers_is_folded_over_classed_atoms() {
     let h = function(&mut context, "h");
     let sum = |left: Term, right: Term| Term::intrinsic(Intrinsic::nat_add(left, right));
     let written = sum(Term::free_var(&n), sum(nat(30), nat(34)));
-    let answer = Term::intrinsic(Intrinsic::nat_eql(
+    let answer = Term::intrinsic(Intrinsic::nat_sub(
         applied(&h, sum(Term::free_var(&a), Term::free_var(&b))),
         applied(&h, sum(Term::free_var(&b), Term::free_var(&a))),
     ));
@@ -414,10 +414,7 @@ fn what_a_reduced_spelling_answers_is_folded_over_classed_atoms() {
         let canonical = key_spelling(context, &written);
         context.refine_scrutinee_spellings(vec![(canonical, written.clone(), false)], &answer);
 
-        assert_eq!(
-            reduce(context, reduct.clone()),
-            Ok(Term::intrinsic(Intrinsic::Bool(true)))
-        );
+        assert_eq!(reduce(context, reduct.clone()), Ok(nat(0)));
     });
 }
 

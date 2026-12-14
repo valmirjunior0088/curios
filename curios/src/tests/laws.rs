@@ -34,6 +34,8 @@ mod guarded;
 
 mod nested;
 
+mod order;
+
 mod parted;
 use parted::*;
 

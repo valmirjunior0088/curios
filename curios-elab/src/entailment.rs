@@ -44,16 +44,15 @@ mod tests;
 
 use {
     crate::{
-        Context, Error, Expectation, Mode, Reported, Trivial, convert, elaborate, is_prop,
-        named_members, reduce_with, resolves, same_uncommitted, trivially_inhabited, unfolded_with,
-        zonk_solved_term_metas,
+        Context, Error, Expectation, LinearForm, LinearViews, Mode, Reported, Trivial, convert,
+        elaborate, is_prop, named_members, reduce_with, resolves, same_uncommitted,
+        trivially_inhabited, unfolded_with, zonk_solved_term_metas,
     },
-    curios_algebra::{LinearForm, Monomial},
+    curios_algebra::Monomial,
     curios_analysis::Classes,
     curios_common::{EqlSyntax, InfixOp, Plicity, Said, SyntaxName},
     curios_core::{
-        Apply, Build, Cases, Exhaustion, Field, Global, LinearViews, Match, Names, Probe, Proj,
-        Subterm, Term,
+        Apply, Build, Cases, Exhaustion, Field, Global, Match, Names, Probe, Proj, Subterm, Term,
     },
     curios_surface::{Lowered, embed},
     curios_tracing::{profile, sample},

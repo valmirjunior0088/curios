@@ -50,7 +50,7 @@ fn a_size_the_budget_cannot_read_refuses_the_classification() {
     );
 }
 
-/// The conversion chain's respellings are probes: a negated comparison whose operand has no value at the type level is read as its dual over the operand as written, rather than turning the comparison into the operand's own failure. The two sides are a comparison's negation and its dual.
+/// The conversion chain's respellings are probes: a comparison whose operand has no value at the type level is read over the operand as written, rather than turning the question into the operand's own failure. So an equality's sides stand in either order beneath a negation, and an order's negation is apart from the order of its sides exchanged, which is a lemma's to relate.
 #[test]
 fn a_negated_comparison_over_an_operand_with_no_value_is_read_as_written() {
     let mut certifier = certifier();
@@ -63,13 +63,26 @@ fn a_negated_comparison_over_an_operand_with_no_value_is_read_as_written() {
         divisor: nat(0),
         non_zero: Term::free_var(&x),
     });
-    let this = Term::intrinsic(Intrinsic::BoolXor(
-        Term::intrinsic(Intrinsic::NatLe(undefined.clone(), nat(0))),
-        Term::intrinsic(Intrinsic::Bool(true)),
-    ));
-    let that = Term::intrinsic(Intrinsic::nat_lt(nat(0), undefined));
+    let negated = |comparison: Intrinsic| {
+        Term::intrinsic(Intrinsic::BoolXor(
+            Term::intrinsic(comparison),
+            Term::intrinsic(Intrinsic::Bool(true)),
+        ))
+    };
 
-    assert_eq!(convert(&mut certifier, &boolean, &this, &that), Ok(true));
+    let equal = negated(Intrinsic::nat_eql(undefined.clone(), nat(0)));
+    let swapped = negated(Intrinsic::nat_eql(nat(0), undefined.clone()));
+    assert_eq!(
+        convert(&mut certifier, &boolean, &equal, &swapped),
+        Ok(true)
+    );
+
+    let at_most = negated(Intrinsic::NatLe(undefined.clone(), nat(0)));
+    let dual = Term::intrinsic(Intrinsic::nat_lt(nat(0), undefined));
+    assert_eq!(
+        convert(&mut certifier, &boolean, &at_most, &dual),
+        Ok(false)
+    );
 }
 
 /// Conversion's readers key atoms on spelling, so two sums of atoms that commute a sum inside their arguments would meet only where the positional congruence pairs them, and an `Int` sum keeps the order it was written in: `h(i + j) + e(k + l)` against `e(l + k) + h(j + i)` would pair `h` with `e` and be refused, whichever identities the heads hold. A pair the chain decides nothing about is read once more with every atom's arguments forced, and the cancellation then pairs them. The control keeps one argument genuinely different, and stays apart.
@@ -203,9 +216,9 @@ fn a_fused_multiply_add_is_compared_in_place() {
     );
 }
 
-/// One rule says which terms an arm's equation answers, and both reducers ask it: the key itself, a term the carriers' readers hold equal to the key, and — where the equation assumes a `Bool` — a term they hold equal to the key negated, the value negated on the way.
+/// One rule says which terms an arm's equation answers, and both reducers ask it: the key itself, and a term the carriers' readers hold equal to the key.
 ///
-/// The controls are what the rule must not answer: a comparison over another atom, and a term of another kind than the key's.
+/// The controls are what the rule must not answer: the key's dual, which follows from the equation by a law of the order and is a lemma's to prove, a comparison over another atom, and a term of another kind than the key's.
 #[test]
 fn an_equation_answers_a_term_the_readers_hold_equal_to_its_key() {
     let mut certifier = certifier();
@@ -237,16 +250,13 @@ fn an_equation_answers_a_term_the_readers_hold_equal_to_its_key() {
         Ok(Answered::Value(truth(true))),
         "a sum commuted is the key's comparison"
     );
-    assert_eq!(
-        certifier.reading(|certifier| answers(certifier, &dual, &key, &truth(true))),
-        Ok(Answered::Value(truth(false))),
-        "the dual of a guard that holds does not"
-    );
-    assert_eq!(
-        certifier.reading(|certifier| answers(certifier, &dual, &key, &truth(false))),
-        Ok(Answered::Value(truth(true))),
-        "and the dual of one that fails holds"
-    );
+    for assumed in [true, false] {
+        assert_eq!(
+            certifier.reading(|certifier| answers(certifier, &dual, &key, &truth(assumed))),
+            Ok(Answered::Silent),
+            "the dual of a guard is another comparison, whichever case the guard is in"
+        );
+    }
     assert_eq!(
         certifier.reading(|certifier| answers(certifier, &other, &key, &truth(true))),
         Ok(Answered::Silent),
@@ -265,7 +275,7 @@ fn an_equation_answers_a_term_the_readers_hold_equal_to_its_key() {
     );
 }
 
-/// A form the rule answers from an equation meets the equation's threshold, however the readers relate the two: swapped, at the dual, through the successor step between `<` and `<=`, negated, and through the order comparison an equality of a natural against zero is. A form at another constant meets it nowhere, and the rule is silent of it: the literals of one catch-all, and a bound beside them.
+/// A form the rule answers from an equation meets the equation's threshold, however the readers relate the two: an equality's sides swapped, and a sum commuted under either comparison. A form at another constant meets it nowhere, and the rule is silent of it: the literals of one catch-all, and a bound beside them.
 ///
 /// The controls are the spellings no threshold tells apart: a key over a call, which classing could take for another call, and a form whose atoms some two of which may be one.
 #[test]
@@ -279,29 +289,27 @@ fn a_form_the_rule_answers_from_an_equation_meets_its_threshold() {
     let nat = |value: usize| Term::intrinsic(Intrinsic::Nat(Nat::new(value)));
     let local = |binder: &Free| Term::free_var(binder);
     let truth = |value: bool| Term::intrinsic(Intrinsic::Bool(value));
-    let not = |term: Term| Term::intrinsic(Intrinsic::BoolXor(term, truth(true)));
     let compare = |intrinsic: Intrinsic| Term::intrinsic(intrinsic);
 
     let three = compare(Intrinsic::nat_eql(local(&a), nat(3)));
     let below = compare(Intrinsic::nat_lt(local(&a), nat(5)));
-    let zero = compare(Intrinsic::nat_eql(local(&a), nat(0)));
+    let sum =
+        |left: &Free, right: &Free| Term::intrinsic(Intrinsic::nat_add(local(left), local(right)));
     let answered = [
         (three.clone(), three.clone()),
         (
             three.clone(),
             compare(Intrinsic::nat_eql(nat(3), local(&a))),
         ),
-        (three.clone(), not(three.clone())),
-        (below.clone(), compare(Intrinsic::nat_le(nat(5), local(&a)))),
+        (below.clone(), compare(Intrinsic::nat_le(local(&a), nat(4)))),
         (
-            below.clone(),
-            compare(Intrinsic::nat_le(
-                Term::intrinsic(Intrinsic::nat_add(local(&a), nat(1))),
-                nat(5),
-            )),
+            compare(Intrinsic::nat_lt(sum(&a, &b), nat(5))),
+            compare(Intrinsic::nat_lt(sum(&b, &a), nat(5))),
         ),
-        (zero.clone(), compare(Intrinsic::nat_le(local(&a), nat(0)))),
-        (zero.clone(), compare(Intrinsic::nat_le(nat(1), local(&a)))),
+        (
+            compare(Intrinsic::nat_eql(sum(&a, &b), nat(3))),
+            compare(Intrinsic::nat_eql(nat(3), sum(&b, &a))),
+        ),
     ];
     for (key, form) in answered {
         let (answer, met) = certifier
@@ -541,8 +549,8 @@ fn an_equation_hands_back_what_its_checker_is_to_ask() {
             &truth(true),
             &mut one
         )),
-        Ok(Some(truth(false))),
-        "the dual over the classed atom is the key negated"
+        Ok(None),
+        "the dual over the classed atom is another comparison"
     );
     let Ok(mut apart) = Classes::of(&atoms, None, |_| {
         Ok::<_, std::convert::Infallible>(ClassFound::Apart)

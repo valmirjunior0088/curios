@@ -34,6 +34,19 @@ fn an_embedding_is_read_back_as_the_term_it_embeds() {
     assert_eq!(read.identity(), term.identity());
 }
 
+/// Two embeddings of one graph built twice are one, and are told so in the graph's size: at two hundred levels, each naming the one before it twice, a comparison along each path would not end.
+#[test]
+fn two_embeddings_of_a_graph_built_twice_are_compared_in_its_size() {
+    let x = Free::local(0, Some("x"));
+    let built = || {
+        (0..200).fold(Term::free_var(&x), |below, _| {
+            Term::apply(below.clone(), [below])
+        })
+    };
+
+    assert_eq!(embed(&built()), embed(&built()));
+}
+
 #[test]
 fn an_embedded_metavariable_holds_the_spine_its_term_holds() {
     let (x, y) = (Free::local(0, Some("x")), Free::local(1, Some("y")));

@@ -5,7 +5,7 @@ use {
     crate::{test_support::*, *},
 };
 
-/// The sides a difference can stand on, each with the spelling to name it by: bare, floored, nested, inside a sum, scaled, and against a side the bounds oracle reads.
+/// The sides a difference can stand on, each with the spelling to name it by: bare, floored, nested, inside a sum, scaled, and over a masked operand.
 fn sides() -> Vec<(&'static str, Term)> {
     let (x, y, z) = (sym(0, "x"), sym(1, "y"), sym(2, "z"));
     let sub =
@@ -142,7 +142,7 @@ fn the_facts_read_of_a_difference_hold_at_every_valuation() {
     }
 }
 
-// What the fold leaves of a comparison it does not decide is a normal form, so two spellings of one proposition the fold answers alike are one term: the grid's undecided comparisons are rebuilt from their peeled operands, and a rebuilt one folds to itself. A fold that rebuilt a side it had read across would state a proposition the source does not.
+// What the fold leaves of a comparison it does not compute is a normal form: the grid's undecided comparisons are rebuilt from their reduced operands, less the successors both sides hold, and a rebuilt one folds to itself.
 #[test]
 fn an_undecided_comparison_folds_to_a_fixed_point() {
     let sides = sides();

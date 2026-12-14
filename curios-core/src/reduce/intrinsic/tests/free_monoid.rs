@@ -335,7 +335,7 @@ fn cons(head: Term, tail: Term) -> Term {
     })
 }
 
-/// Equality is read past what two runs share, a literal byte or one symbolic byte alike, as `Nat`'s comparisons are read past their common floor: what is left holds exactly when the pair does.
+/// Equality is read past the literal bytes two runs share, as `Nat`'s comparisons are read past their common floor: what is left holds exactly when the pair does. A symbolic byte opening both is compared, as any two symbolic bytes are (`two_runs_opening_with_a_byte_are_equal_when_the_bytes_and_the_rest_are`): that a byte equals itself is a fact no fold decides.
 #[test]
 fn a_common_prefix_leaves_the_equality_of_what_follows_it() {
     let (a, b, h) = (sym(0, "a"), sym(1, "b"), sym(2, "h"));
@@ -358,12 +358,16 @@ fn a_common_prefix_leaves_the_equality_of_what_follows_it() {
 
     let folded = fold(Term::intrinsic(Intrinsic::bytes_eql(
         cons(h.clone(), a),
-        cons(h, b),
+        cons(h.clone(), b),
     )));
+    let byte = || Term::intrinsic(Intrinsic::ByteToNat(h.clone()));
     assert_eq!(
         folded,
-        Term::intrinsic(past),
-        "`0x[h, ..a] == 0x[h, ..b]` is `a == b`"
+        Term::intrinsic(Intrinsic::BoolAnd(
+            Term::intrinsic(Intrinsic::nat_eql(byte(), byte())),
+            Term::intrinsic(past),
+        )),
+        "`0x[h, ..a] == 0x[h, ..b]` is `h == h && a == b`"
     );
 }
 

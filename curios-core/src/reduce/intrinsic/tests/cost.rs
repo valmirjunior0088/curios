@@ -2,7 +2,7 @@
 
 use {
     crate::reduce::intrinsic::{
-        Footprint, Reducer, image_bound, operand_bound, product_bound, sum_bound, test_support::*,
+        Footprint, Reducer, operand_bound, product_bound, sum_bound, test_support::*,
     },
     crate::{test_support::*, *},
     curios_num::{Binary, Integer, Natural},
@@ -186,7 +186,7 @@ fn a_sum_is_charged_for_every_summand_it_writes_back() {
     }
 }
 
-/// A subtraction and a comparison write back two residuals where a summand cancels, and are charged for those: two sums that share one summand cost each fold [`sum_bound`] of what is left of both over what the same two sums cost it sharing nothing, which are handed back as they stand.
+/// A truncated difference writes back two residuals where a summand cancels, and is charged for those: two sums that share one summand cost it [`sum_bound`] of what is left of both over what the same two sums cost it sharing nothing, which are handed back as they stand.
 #[test]
 fn a_cancellation_is_charged_for_the_residuals_it_writes_back() {
     const SUMMANDS: u32 = 32;
@@ -199,37 +199,17 @@ fn a_cancellation_is_charged_for_the_residuals_it_writes_back() {
     };
     let int_add: Join = |left, right| Term::intrinsic(Intrinsic::IntAdd(left, right));
     let nat_sub: Join = |left, right| Term::intrinsic(Intrinsic::NatSub(left, right));
-    let nat_le: Join = |left, right| Term::intrinsic(Intrinsic::NatLe(left, right));
-    let int_le: Join = |left, right| Term::intrinsic(Intrinsic::IntLe(left, right));
     let int_sub: Join = |left, right| Term::intrinsic(Intrinsic::IntSub(left, right));
     let (shared, other) = (sym(1_000, "s"), sym(1_001, "t"));
-    // The `Int` comparison goes on to split what is left by sign and read each side's preimage: a summand fewer a side where the shared one cancelled.
-    let preimages = |each: u32| {
-        let side = Footprint {
-            summands: each as usize,
-            factors: each as usize,
-            bits: u64::from(each),
-        };
+    let left = sum_over(add, 0, shared.clone());
+    let cancelling = nat_sub(left.clone(), sum_over(add, SUMMANDS, shared.clone()));
+    let standing = nat_sub(left, sum_over(add, SUMMANDS, other.clone()));
 
-        sum_bound(2 * each as usize).get() + 2 * image_bound(&side).get()
-    };
-    let narrower = preimages(SUMMANDS + 1) - preimages(SUMMANDS);
-
-    for (fold, join, over, saved) in [
-        ("Nat/sub", add as Join, nat_sub, 0),
-        ("Nat/le", add as Join, nat_le, 0),
-        ("Int/le", int_add, int_le, narrower),
-    ] {
-        let left = sum_over(join, 0, shared.clone());
-        let cancelling = over(left.clone(), sum_over(join, SUMMANDS, shared.clone()));
-        let standing = over(left, sum_over(join, SUMMANDS, other.clone()));
-
-        assert_eq!(
-            charged(cancelling) + saved - charged(standing),
-            sum_bound(2 * SUMMANDS as usize).get(),
-            "{fold}: two residuals are charged for the summands of both"
-        );
-    }
+    assert_eq!(
+        charged(cancelling) - charged(standing),
+        sum_bound(2 * SUMMANDS as usize).get(),
+        "Nat/sub: two residuals are charged for the summands of both"
+    );
 
     // A difference of two `Int` sums is one sum over the negated subtrahend: charged for both, whatever cancels.
     let left = sum_over(int_add, 0, shared);

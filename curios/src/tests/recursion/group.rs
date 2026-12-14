@@ -27,8 +27,7 @@ fn a_local_recursive_definition_computes_in_a_type_where_it_is_declared() {
 #[test]
 fn a_recursive_call_applied_past_its_parameters_computes_in_a_type() {
     let source = r#"
-        use /std/{Nat, Eq}
-        use /std/Bool/{True}
+        use /std/{Nat, Eq, prove}
         let top(n : Nat) -> (Nat) -> Nat =>
             match n | 0 => (x) => x | p + 1 => (x) => top(p)(x) + 1 end;
         let nested(n : Nat) -> (Nat) -> Nat =>
@@ -38,7 +37,7 @@ fn a_recursive_call_applied_past_its_parameters_computes_in_a_type() {
             Nat/descend(
                 (x : Nat) => x,
                 (_ : Nat) => (k : Nat) -> Nat,
-                (x, ih) => (k) => match x | 0 => k | p + 1 => ih(p, True/qed())(k) + 1 end,
+                (x, ih) => (k) => match x | 0 => k | p + 1 => ih(p, prove())(k) + 1 end,
                 n)(k);
         let _top : Eq()(top(3)(1), 4) = Eq/refl();
         let _nested : Eq()(nested(3)(1), 4) = Eq/refl();

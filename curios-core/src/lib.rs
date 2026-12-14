@@ -59,18 +59,17 @@ pub use order::{
 };
 
 mod atoms;
-pub use atoms::same_atom;
-use atoms::*;
-
-mod linear;
-pub use linear::{Aligned, LinearView, LinearViews};
+pub use atoms::Atoms;
 
 mod nat;
 pub use nat::{ArchivedNat, Nat};
 
 mod int;
 use int::*;
-pub use int::{int_has_stuck_product, int_normalize, int_same, int_stuck_product};
+pub use int::{
+    int_from_linear, int_has_stuck_product, int_monomial, int_normalize, int_same,
+    int_stuck_product, int_terms,
+};
 
 mod universe;
 pub use universe::{
@@ -91,8 +90,8 @@ pub use intrinsic::{
 
 mod spine;
 pub use spine::{
-    SequenceContents, leading_element, peel_commutative, peel_comparison, peel_intrinsic,
-    peel_monomial, peel_spine, sequence_contents, sequence_parts,
+    SequenceContents, leading_element, peel_commutative, peel_intrinsic, peel_monomial, peel_spine,
+    sequence_contents, sequence_parts,
 };
 
 mod free_monoid;
@@ -108,8 +107,8 @@ pub use consumption::{BUDGET_CONSUMED, BUDGET_DEPTH, Consumption};
 mod reduce;
 use reduce::*;
 pub use reduce::{
-    Exhaustion, Probe, ReduceError, Reducer, align_comparisons, dual_comparison, eta_head,
-    project_literal, reduce_intrinsic, switch_arm,
+    Exhaustion, Probe, ReduceError, Reducer, eta_head, project_literal, reduce_intrinsic,
+    switch_arm,
 };
 
 mod machine;

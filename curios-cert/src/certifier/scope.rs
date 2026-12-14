@@ -110,7 +110,7 @@ pub struct Again {
 /// **A reduction differs between two views only where it asks the equations something.** It asks at two points, before a form is taken apart and where it stopped, so a form it asked about at neither is one no equation reaches; and where the equation a height adds answers none of the forms asked and every other equation answers each as before, the reduction is the same one, step for step, whatever else it read. The forms a conversion question or a dispatch's tests reduce pass the same points, inside the settlement.
 #[derive(Default)]
 pub struct Probes {
-    /// Each form asked about as it stands, by an equation's key or its resolved spelling and by their duals: before it was taken apart, and where it stopped.
+    /// Each form asked about as it stands, by an equation's key or its resolved spelling: before it was taken apart, and where it stopped.
     written: Vec<Term>,
     /// Each stuck form put to the reduced spellings.
     stuck: Vec<Stuck>,

@@ -1,8 +1,6 @@
 //! What an operation is, algebraically: the kinds of operation this crate gives a meaning to, and what that meaning says about each one's operands.
 //!
-//! A caller maps each of its concrete operations to an [`Operation`] over a [`Carrier`] — or to nothing, which is opaque — and reads what it needs from the mapping: which operands bound the result, which operands the result never exceeds, which conversion undoes which. The mapping is the caller's; what each kind means is this module's, stated once for every operation of that kind.
-
-use curios_num::Natural;
+//! A caller maps each of its concrete operations to an [`Operation`] over a [`Carrier`] — or to nothing, which is opaque — and reads what it needs from the mapping: whether they stand in either order, which comparison negates which, which conversion undoes which. The mapping is the caller's; what each kind means is this module's, stated once for every operation of that kind.
 
 /// The carrier an operation is over. Ordered as declared, as an operation is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -67,42 +65,6 @@ pub enum Operation {
 }
 
 impl Operation {
-    /// The operands whose bounds [`Operation::upper_bound`] reads, by position, so a caller observes nothing the bound does not use.
-    ///
-    /// **Only what [`Operation::upper_bound`] reads is named.** A sum and a product are bounded by both operands, and a difference by its first alone, since what is taken off only shrinks it. Every other operation has no upper bound, so nothing of it is observed.
-    pub fn bound_reads(self) -> &'static [usize] {
-        match self {
-            Operation::Sum | Operation::Product => &[0, 1],
-            Operation::Difference => &[0],
-            _ => &[],
-        }
-    }
-
-    /// An upper bound on every value this operation takes over ℕ, from the bounds its operands were observed to have, by position; `None` where it has none.
-    ///
-    /// Every arm is unconditional, which is what lets a caller turn a bound into a definitional equation: an over-report only withholds a rule, and an *under*-report is a false equation. A product is monotone in each factor and still needs both bounded, since either one left free makes it unbounded. **A quotient, a remainder, a shift and a bitwise operation have no arm**, at either carrier: what bounds one is a lemma of its subject in `/std`, cited where it is read.
-    pub fn upper_bound(self, operands: &[Option<Natural>]) -> Option<Natural> {
-        let bound = |at: usize| operands.get(at).cloned().flatten();
-        match self {
-            Operation::Difference => bound(0),
-            Operation::Sum => Some(bound(0)? + bound(1)?),
-            Operation::Product => Some(bound(0)? * bound(1)?),
-            _ => None,
-        }
-    }
-
-    /// A lower bound on every value this operation takes over ℕ, from a lower bound on each of its operands, by position; zero where it has none.
-    ///
-    /// Every arm is unconditional, as [`Operation::upper_bound`]'s are, and for the mirrored reason: an under-report only withholds a verdict, and an over-report is a false one. A sum is at least the sum of what its operands are at least, and a product their product. No other operation is read: a difference and a quotient reach zero whatever their first operand is at least, and a power's being at least one is a lemma by induction on its exponent, `/std/Nat/pow/positive`, which no step of its definition gives.
-    pub fn lower_bound(self, least: &[Natural]) -> Natural {
-        let at = |position: usize| least.get(position).cloned().unwrap_or_else(Natural::zero);
-        match self {
-            Operation::Sum => at(0) + &at(1),
-            Operation::Product => at(0) * &at(1),
-            _ => Natural::zero(),
-        }
-    }
-
     /// Whether this operation, declared at `carrier`, denotes one value with its operands in either order, as far as the reasoning that reads it goes: the equalities and inequalities, and at ℤ the bitwise `and`, `or` and `xor`. The exact sum and product commute too, and their cancellation already reads them as combinations, so they are not listed here. Nothing at `Bool` does, and no bitwise operation at ℕ: each is defined by a match on its first operand, so that it commutes is no step of either checker's.
     pub fn commutes(self, carrier: Carrier) -> bool {
         match self {
@@ -117,25 +79,6 @@ impl Operation {
         matches!(self, Operation::Absolute)
     }
 
-    /// The comparison true exactly when this one is false, and whether its operands are swapped — on a total order `a < b` is false exactly when `b <= a`, and `==` and `!=` negate each other in place. `None` for anything that is no comparison of these carriers, `Bool`'s among them, whose negation is a law it leaves to `/std`: a floating-point comparison is none, since against a NaN both directions of an ordered comparison are false and its negation is not the mirror.
-    pub fn negation(self, carrier: Carrier) -> Option<(Operation, bool)> {
-        match (carrier, self) {
-            (Carrier::Natural | Carrier::Integer, Operation::Less) => {
-                Some((Operation::AtMost, true))
-            }
-            (Carrier::Natural | Carrier::Integer, Operation::AtMost) => {
-                Some((Operation::Less, true))
-            }
-            (Carrier::Natural | Carrier::Integer, Operation::Equal) => {
-                Some((Operation::Unequal, false))
-            }
-            (Carrier::Natural | Carrier::Integer, Operation::Unequal) => {
-                Some((Operation::Equal, false))
-            }
-            _ => None,
-        }
-    }
-
     /// Whether this operation, declared at `carrier`, applied to the result of `inner`, declared at `inner_carrier`, is `inner`'s operand: a conversion undoing the conversion it is applied to. That holds where the two convert between one pair of carriers in opposite directions and the round trip through `inner` is the identity on its source — `round_trip`'s table.
     ///
     /// A carrier pair names one conversion in each direction, which is what lets a round trip be read off the carriers alone.
@@ -145,14 +88,6 @@ impl Operation {
                 from == inner_carrier && carrier == source && round_trip(source, inner_carrier)
             }
             _ => false,
-        }
-    }
-
-    /// The operation this one is the residual of: `a - b <= c` exactly where `a <= b + c`, over ℕ with its truncated difference as over ℤ with the group's, so a difference standing as a whole side of a comparison is decided through the sum's verdict ([`crate::Comparison::through_residual`]). An adjunction equates no two terms, so it is a comparison's to read and no fold's.
-    pub fn residual_of(self) -> Option<Operation> {
-        match self {
-            Operation::Difference => Some(Operation::Sum),
-            _ => None,
         }
     }
 }

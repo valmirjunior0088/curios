@@ -22,9 +22,9 @@ fn guarded<T>(
     })
 }
 
-/// A guard answers a term the carriers' readers hold equal to it: its sum commuted, and its dual with the sum commuted, neither a spelling the key is held under.
+/// A guard answers a term the carriers' readers hold equal to it: its sum commuted, no spelling the key is held under. The control is the order's other comparison over that sum, `10 <= b + a`, which the guard refutes by a lemma and by no equation.
 ///
-/// Conversion holds `a + b < 10` and `b + a < 10` equal wherever no arm stands, by the comparisons' linear views. Inside the guard's arm the written spelling is `true` by its equation, so while nothing answered the respelling, conversion refused inside the arm a pair it held outside it. `curios_analysis::answers` is the rule, the elaborator's reducer asks it at the same point, and `curios-elab`'s `reduce::question_tests` holds this proposition under this name.
+/// Conversion holds `a + b < 10` and `b + a < 10` equal wherever no arm stands, by their sums. Inside the guard's arm the written spelling is `true` by its equation, so while nothing answered the respelling, conversion refused inside the arm a pair it held outside it. `curios_analysis::answers` is the rule, the elaborator's reducer asks it at the same point, and `curios-elab`'s `reduce::question_tests` holds this proposition under this name.
 #[test]
 fn a_guard_answers_a_term_the_readers_hold_equal_to_it() {
     let mut certifier = certifier();
@@ -42,10 +42,7 @@ fn a_guard_answers_a_term_the_readers_hold_equal_to_it() {
                 .as_bool(),
             Some(true)
         );
-        assert_eq!(
-            certifier.reduce(dual).expect("reduces").as_bool(),
-            Some(false)
-        );
+        assert_eq!(certifier.reduce(dual).expect("reduces").as_bool(), None);
     });
 
     assert_eq!(
@@ -78,7 +75,7 @@ fn asked<const N: usize>(certifier: &mut Certifier, terms: &str) -> [Term; N] {
     )
 }
 
-/// A guard answers a term the certifier's own conversion holds equal to its scrutinee: a call respelled in its argument, the guard's dual over that call, and — where the scrutinee is no operation of the algebra — the call itself. The control is a call on another argument.
+/// A guard answers a term the certifier's own conversion holds equal to its scrutinee: a call respelled in its argument and, where the scrutinee is no operation of the algebra, the call itself. The controls are the order's other comparison over that call and a call on another argument.
 ///
 /// The shared rule hands the question back and the certifier asks its conversion; `curios-elab`'s `reduce::question_tests` holds this proposition under this name.
 #[test]
@@ -94,10 +91,7 @@ fn a_guard_answers_a_term_conversion_holds_equal_to_it() {
             certifier.reduce(respelled).expect("reduces").as_bool(),
             Some(true)
         );
-        assert_eq!(
-            certifier.reduce(dual).expect("reduces").as_bool(),
-            Some(false)
-        );
+        assert_eq!(certifier.reduce(dual).expect("reduces").as_bool(), None);
         assert_eq!(certifier.reduce(other).expect("reduces").as_bool(), None);
     });
 
@@ -385,47 +379,38 @@ fn a_reduced_spelling_is_settled_by_the_reduction_that_asks_for_it() {
     );
 }
 
-/// A stuck fold is taken again over the atoms the certifier's own conversion holds one: an equality, an ordering and a truncated difference over `f(a + b)` and `f(b + a)` are decided, where a fold that pairs atoms by identity left each stuck and conversion was no congruence under it. The control is a call on another argument, and a fold that decides no more is left as plain reduction spells it, with nothing respelled written back.
+/// A stuck fold is taken again over the atoms the certifier's own conversion holds one: a truncated difference of `f(a + b)` and `f(b + a)` is nought, where a fold that pairs atoms by identity left it stuck and conversion was no congruence under it. The controls are a call on another argument, and the two comparisons of the calls, which no fold decides of a term and itself; and a fold that decides no more is left as plain reduction spells it, with nothing respelled written back.
 ///
 /// Plain reduction takes no fold again, which the reading through `Driver::force` holds after the judgment's own reduct is remembered. `curios-elab`'s `reduce::question_tests` holds this proposition under this name.
 #[test]
 fn a_stuck_fold_is_taken_again_over_atoms_conversion_holds_one() {
     let mut certifier = certifier();
-    let [equal, at_most, difference, other, undecided] = under(
+    let [difference, other, equal, at_most, undecided] = under(
         &mut certifier,
         ASKED,
         &fill!(
-            "#NatEql(${left}, ${right}), #NatLe(${left}, ${right}), #NatSub(${left}, ${right}), #NatEql(${left}, f(#NatAdd(a, c))), #NatLe(#NatAdd(${left}, 1), #NatMul(${right}, c))",
+            "#NatSub(${left}, ${right}), #NatSub(${left}, f(#NatAdd(a, c))), #NatEql(${left}, ${right}), #NatLe(${left}, ${right}), #NatLe(#NatAdd(${left}, 1), #NatMul(${right}, c))",
             left = "f(#NatAdd(a, b))",
             right = "f(#NatAdd(b, a))"
         ),
     );
 
-    assert_eq!(
-        certifier.reduce(equal.clone()).expect("reduces").as_bool(),
-        Some(true)
-    );
-    assert_eq!(
-        certifier.reduce(at_most).expect("reduces").as_bool(),
-        Some(true)
-    );
-    assert_eq!(certifier.reduce(difference), Ok(term("0")));
-
-    assert_eq!(certifier.reduce(other).expect("reduces").as_bool(), None);
-
-    assert_eq!(
-        Driver::force(&mut certifier, &equal)
-            .expect("reduces")
-            .as_bool(),
-        None,
+    assert_eq!(certifier.reduce(difference.clone()), Ok(term("0")));
+    assert_ne!(certifier.reduce(other), Ok(term("0")));
+    assert_ne!(
+        Driver::force(&mut certifier, &difference),
+        Ok(term("0")),
         "plain reduction takes no fold again"
     );
 
-    let plain = Driver::force(&mut certifier, &undecided).expect("reduces");
-    assert_eq!(certifier.reduce(undecided), Ok(plain));
+    for undecided in [equal, at_most, undecided] {
+        let plain = Driver::force(&mut certifier, &undecided).expect("reduces");
+        assert_eq!(plain.as_bool(), None);
+        assert_eq!(certifier.reduce(undecided), Ok(plain));
+    }
 }
 
-/// A fold inside a question is not taken again, a question being answered by plain reduction (`a_question_is_answered_by_reduction_that_asks_nothing` holds the same of a guard's lookup): `h(f(a + b) == f(b + a)) == h(true)` stays stuck, its two calls being one only to a conversion that takes the fold in the first one's argument again.
+/// A fold inside a question is not taken again, a question being answered by plain reduction (`a_question_is_answered_by_reduction_that_asks_nothing` holds the same of a guard's lookup): `h(f(a + b) - f(b + a) == 0) - h(true)` stays stuck, its two calls being one only to a conversion that takes the fold in the first one's argument again.
 #[test]
 fn a_fold_inside_a_question_is_not_taken_again() {
     let mut certifier = certifier();
@@ -433,8 +418,8 @@ fn a_fold_inside_a_question_is_not_taken_again() {
         &mut certifier,
         ASKED,
         &fill!(
-            "${equal}, #NatEql(h(${equal}), h(true))",
-            equal = "#NatEql(f(#NatAdd(a, b)), f(#NatAdd(b, a)))"
+            "${equal}, #NatSub(h(${equal}), h(true))",
+            equal = "#NatEql(#NatSub(f(#NatAdd(a, b)), f(#NatAdd(b, a))), 0)"
         ),
     );
 
@@ -443,7 +428,7 @@ fn a_fold_inside_a_question_is_not_taken_again() {
         Some(true),
         "one question deep the fold is decided, or the refusal below proves nothing"
     );
-    assert_eq!(certifier.reduce(nested).expect("reduces").as_bool(), None);
+    assert_ne!(certifier.reduce(nested), Ok(term("0")));
 }
 
 /// A `Bool` match on `${scrutinee}` at `Nat`: `2` where it is false, `1` where it is true.

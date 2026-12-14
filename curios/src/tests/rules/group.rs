@@ -162,13 +162,12 @@ fn a_group_listing_itself_is_refused_for_not_descending() {
 #[test]
 fn two_members_reading_each_other_below_their_arguments_stand() {
     let source = r#"
-        use /std/{Nat, print}
-        use /std/Bool/{True, Holds}
+        use /std/{Nat, Eq, print}
 
         pub let outer(n: Nat) -> Nat =>
             let T(m: Nat) -> Type => match m | 0 => Nat | k + 1 => T(k) end
-            and f(m: Nat) -> {Nat, Nat} => (m, match m | 0 => 0 | k + 1 => let _: Holds(g(k).0 == k) = True/qed(); g(k).1 end)
-            and g(m: Nat) -> {Nat, Nat} => (m, match m | 0 => 0 | k + 1 => let _: Holds(f(k).0 == k) = True/qed(); f(k).1 end);
+            and f(m: Nat) -> {Nat, Nat} => (m, match m | 0 => 0 | k + 1 => let _: Eq()(g(k).0, k) = Eq/refl(); g(k).1 end)
+            and g(m: Nat) -> {Nat, Nat} => (m, match m | 0 => 0 | k + 1 => let _: Eq()(f(k).0, k) = Eq/refl(); f(k).1 end);
             f(n).1 + 42;
 
         print(Nat/to_str(outer(3)))

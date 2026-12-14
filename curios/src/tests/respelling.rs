@@ -225,7 +225,7 @@ enum Arm {
     Term,
     /// A `match` on the respelling in a type, in the guard's `true` arm.
     Type,
-    /// `Holds` of the respelling's dual, in the guard's `false` arm.
+    /// `Holds` of the respelling's dual, in the guard's `false` arm, by `prove()`: no equation answers it, and the proof of it reads the guard's failure across the respelling.
     Dual,
     /// A value of a family indexed by the respelling, taken apart by a match with no arm in the guard's `false` arm: inversion reads the index as the guard's case, which rules out the family's one case at `true`.
     Index,
@@ -258,13 +258,6 @@ const GUARDS: &[Guard] = &[
         guard: "a + b < c + 10",
         respelled: "b + a < 10 + c",
         dual: Some("10 + c <= b + a"),
-        refused: &[],
-    },
-    // A bare truncated difference as a whole side, read across by the adjunction: `a - b <= 3` is `a <= b + 3`, and its dual `3 < a - b` is `b + 3 < a`.
-    Guard {
-        guard: "a - b <= 3",
-        respelled: "a <= b + 3",
-        dual: Some("b + 3 < a"),
         refused: &[],
     },
     Guard {
@@ -457,7 +450,7 @@ const GUARDS: &[Guard] = &[
     },
 ];
 
-/// A guard and a form apart from it past every reduction, with the form's dual: no conversion holds the two equal, so no arm of the guard answers the form, however the filter in front of an equation reads it.
+/// A guard and a form apart from it past every reduction, with the form's dual: no conversion holds the two equal, so no arm of the guard answers the form, however the filter in front of an equation reads it, and the guard's failure proves nothing of its dual.
 struct Apart {
     guard: &'static str,
     apart: &'static str,
@@ -499,16 +492,14 @@ const APART: &[Apart] = &[
 ];
 
 impl Apart {
-    /// The form stated true in the guard's `true` arm, and its dual in the `false` arm: each refused.
+    /// The form stated true in the guard's `true` arm, and its dual put to the prover in the `false` arm: each refused.
     fn cells(&self) -> Vec<Cell> {
         let Apart { guard, apart, dual } = self;
         [
             format!(
                 "match {guard} | true => let _: Holds({apart}) = True/qed(); () | false => () end"
             ),
-            format!(
-                "match {guard} | true => () | false => let _: Holds({dual}) = True/qed(); () end"
-            ),
+            format!("match {guard} | true => () | false => let _: Holds({dual}) = prove(); () end"),
         ]
         .into_iter()
         .map(|body| Cell {
@@ -550,7 +541,7 @@ impl Guard {
                         (
                             "{}".to_owned(),
                             format!(
-                                "match {guard} | true => () | false => let _: Holds({dual}) = True/qed(); () end"
+                                "match {guard} | true => () | false => let _: Holds({dual}) = prove(); () end"
                             ),
                         )
                     }
@@ -592,13 +583,15 @@ struct Atoms {
 enum Fold {
     /// The control: the two atoms convert at the top of an item.
     Top,
-    /// Their `==` against `true`.
+    /// Their `==`, by `prove()`: that a term is equal to itself is a law of the carrier's, and no step of a comparison.
     Equal,
-    /// Their `<=` against `true`.
+    /// Their `<=`, by `prove()`.
     AtMost,
     /// Their difference against zero.
     Difference,
-    /// A `match` on their `==` against its `true` arm.
+    /// Each compared with zero, the two comparisons against each other.
+    Compared,
+    /// A `match` on each one's `==` with zero, the two matches against each other.
     Match,
     /// The `0` arm of a `match` on one, holding the other equal to `0`.
     Switch,
@@ -609,6 +602,7 @@ const FOLDS: &[Fold] = &[
     Fold::Equal,
     Fold::AtMost,
     Fold::Difference,
+    Fold::Compared,
     Fold::Match,
     Fold::Switch,
 ];
@@ -706,13 +700,15 @@ impl Atoms {
             .iter()
             .filter_map(|fold| {
                 let claim = |claim: String| (claim, "Eq/refl()".to_owned());
+                let proved = |claim: String| (claim, "prove()".to_owned());
                 let (result, body) = match fold {
                     Fold::Top => claim(format!("Eq()({left}, {right})")),
-                    Fold::Equal => claim(format!("Eq()({left} == {right}, true)")),
-                    Fold::AtMost => claim(format!("Eq()({left} <= {right}, true)")),
+                    Fold::Equal => proved(format!("Holds({left} == {right})")),
+                    Fold::AtMost => proved(format!("Holds({left} <= {right})")),
                     Fold::Difference => claim(format!("Eq()({left} - {right}, {zero})")),
+                    Fold::Compared => claim(format!("Eq()({left} <= {zero}, {right} <= {zero})")),
                     Fold::Match => claim(format!(
-                        "Eq()(match {left} == {right} | true => 0 | false => 1 end, 0)"
+                        "Eq()(match {left} == {zero} | true => 0 | false => 1 end, match {right} == {zero} | true => 0 | false => 1 end)"
                     )),
                     Fold::Switch => {
                         if !self.nat {
@@ -1089,48 +1085,59 @@ fn every_guard_under_matches_nested_in_its_arm_is_on_the_side_stated() {
     assert!(misplaced.is_empty(), "{}", misplaced.join("\n"));
 }
 
-/// A comparison guard's case equation answers the order-dual of its scrutinee only where the carrier is totally ordered. In the `false` arm of `match a + b < c`, the equation `(a + b < c) = false` answers `c <= b + a` as `true` — the reader that takes a guard's dual (`curios_analysis::answers`, through the negation `!(x < y)`) reading it off the carrier. At `Nat` that dual holds, so the arm proves `Holds(c <= b + a)`; at `Flt` it must not, since `+nan.0 < 10.0` and `10.0 <= +nan.0` are both `false`, so reading the dual there would admit `Holds(10.0 <= e + d)` from a guard that says nothing of it, and `True/qed()` at `Holds(false)` is a step from `False`.
+/// A comparison guard's case equation answers no dual of its scrutinee, and the dual is proved only where the carrier is totally ordered. In the `false` arm of `match a + b < c`, the equation is of `a + b < c` alone, so `True/qed()` is refused at `c <= b + a`; at `Nat` the prover cites the order's law and fills it, and at `Flt` there is no law to cite, since `+nan < +10.0` and `+10.0 <= +nan` are both `false`: the dual there would be `Holds(10.0 <= e + d)` from a guard that says nothing of it, a step from `False`.
 #[test]
-fn a_comparison_guards_dual_is_answered_only_at_a_total_order() {
-    let guarded = |imports: &str, binders: &str, dual: &str, less: &str| {
+fn a_comparison_guards_dual_is_proved_only_at_a_total_order() {
+    let guarded = |imports: &str, binders: &str, dual: &str, less: &str, proof: &str| {
         fill!(
             r#"
-            use /std/{${imports}, Io}
+            use /std/{${imports}, Io, prove}
             use /std/Bool/{True, Holds}
             let cell(${binders}) -> {} =>
-                match ${less} | true => () | false => let _: Holds(${dual}) = True/qed(); () end;
+                match ${less} | true => () | false => let _: Holds(${dual}) = ${proof}; () end;
             Io/pure(())
             "#,
             imports,
             binders,
             less,
             dual,
+            proof,
+        )
+    };
+    let nat = |proof: &str| {
+        guarded(
+            "Nat",
+            "a: Nat, b: Nat, c: Nat",
+            "c <= b + a",
+            "a + b < c",
+            proof,
+        )
+    };
+    let flt = |proof: &str| {
+        guarded(
+            "Flt",
+            "d: Flt, e: Flt",
+            "Flt/le(10.0, e + d)",
+            "Flt/lt(d + e, 10.0)",
+            proof,
         )
     };
 
-    // Nat is totally ordered: the dual of `<` is `<=` reversed, so the equation answers it and the arm holds.
-    let nat = guarded("Nat", "a: Nat, b: Nat, c: Nat", "c <= b + a", "a + b < c");
-    assert!(
-        typecheck(&nat).is_ok(),
-        "the dual of a `Nat` comparison guard is answered in its false arm",
-    );
-
-    // Flt is not: `!(x < y)` is not `y <= x` at a NaN, so the equation answers nothing of the dual and the arm is refused.
-    let flt = guarded(
-        "Flt",
-        "d: Flt, e: Flt",
-        "Flt/le(10.0, e + d)",
-        "Flt/lt(d + e, 10.0)",
-    );
-    let refusal =
-        typecheck(&flt).expect_err("the dual of a `Flt` comparison guard is not answered");
-    assert!(
-        refusal.contains("type mismatch") && !refusal.contains("certifier refusal"),
-        "the elaborator refuses the Flt dual as a type mismatch, not the certifier: {refusal}",
-    );
+    assert_eq!(typecheck(&nat("prove()")), Ok(()));
+    for (program, refused) in [
+        (nat("True/qed()"), "type mismatch"),
+        (flt("True/qed()"), "type mismatch"),
+        (flt("prove()"), "undischarged bound"),
+    ] {
+        let refusal = typecheck(&program).expect_err("a guard's dual that no law gives");
+        assert!(
+            refusal.contains(refused) && !refusal.contains("certifier refusal"),
+            "the elaborator refuses the dual where it is written: {refusal}",
+        );
+    }
 }
 
-/// A guard that reads an expression only through the types of the binders it names is settled again under an arm on that expression: under `match e(c)` the binders `p` and `q` of `F(e(c))` are units, so the guard `h(p) == h(q)` is `true` and the guard's scrutinee `k(0)`, which the guard's spelling, settled outside the arm with `p` and `q` apart, is not. The control is an arm on an expression the guard does not read, `e(d)`, under which `k(0)` is no case the guard's equation reaches and the fact is refused where it is written.
+/// A guard that reads an expression only through the types of the binders it names is settled again under an arm on that expression: under `match e(c)` the binders `p` and `q` of `F(e(c))` are units, so the guard `h(p) - h(q)` is nought and the guard's scrutinee `k(0)`, which the guard's spelling, settled outside the arm with `p` and `q` apart, is not. The control is an arm on an expression the guard does not read, `e(d)`, under which `k(0)` is no case the guard's equation reaches and the fact is refused where it is written.
 #[test]
 fn a_guard_reading_an_expression_through_its_binders_types_is_settled_again_under_an_arm_on_it() {
     let program = |inner: &str| {
@@ -1139,7 +1146,7 @@ fn a_guard_reading_an_expression_through_its_binders_types_is_settled_again_unde
 use /std/Bool/{Holds, True}
 let F(b: Bool) -> Type => match b | true => {} | false => Nat end;
 let cell(c: Nat, d: Nat, e: (Nat) -> Bool, k: (Nat) -> Bool, h: (F(e(c))) -> Nat, p: F(e(c)), q: F(e(c))) -> {} =>
-    match (match h(p) == h(q) | true => k(0) | false => k(1) end)
+    match (match h(p) - h(q) | 0 => k(0) | _ => k(1) end)
     | true => match ${inner} | true => let _: Holds(k(0)) = True/qed(); () | false => () end
     | false => ()
     end;

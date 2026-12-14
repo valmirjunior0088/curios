@@ -5,12 +5,12 @@
 use {
     super::{
         Atoms, Build, Declaration, Fronts, Intrinsic, Layer, Nat, Operands, Sequence, Subterm,
-        Term, fronts, int_cancellation, int_monomial, int_rebuild_cancelled, same_atom,
+        Term, fronts, int_cancellation, int_monomial, int_rebuild_cancelled,
     },
-    curios_algebra::{Carrier, Conclusion, Deduction, Operation, pair_factors},
+    curios_algebra::{Conclusion, Deduction, pair_factors},
 };
 
-/// What a peel concludes, over the pair of residuals it hands back. Every peel here is at [`Deduction`]'s strength — a residual it hands back holds exactly when the pair does, a common prefix or summand peeled off or a side regrouped — except [`peel_monomial`]'s and [`peel_comparison`]'s, which are merely sufficient and are therefore [`Conclusion`]s only conversion reads. `Undecided` is a pair the peel reads and makes no progress on, which every reader treats as the refusing direction, so declining can only cost reductions; `None` beside it is a pair the peel does not read at all.
+/// What a peel concludes, over the pair of residuals it hands back. Every peel here is at [`Deduction`]'s strength — a residual it hands back holds exactly when the pair does, a common prefix or summand peeled off or a side regrouped — except [`peel_monomial`]'s, which is merely sufficient and are therefore [`Conclusion`]s only conversion reads. `Undecided` is a pair the peel reads and makes no progress on, which every reader treats as the refusing direction, so declining can only cost reductions; `None` beside it is a pair the peel does not read at all.
 pub type Verdict = Deduction<(Term, Term)>;
 
 /// Classify a reduced intrinsic pair: the entry inversion reads, and so only ever a `Verdict`. `None` means the pair is not a matched spine-intrinsic, so the caller keeps its own handling.
@@ -93,14 +93,11 @@ pub fn peel_symmetric(left: &Intrinsic, right: &Intrinsic) -> Option<Verdict> {
     };
     match (commuting(left), commuting(right)) {
         (Some((this, a, b)), Some((that, c, d))) if this == that => {
-            // In either order: two operands that are one atom and no one term stand in place too, where two terms spelled alike never reach a peel.
-            let same = |one: &Term, other: &Term| same_atom(this.0, one, other);
-            Some(
-                match (same(&a, &d) && same(&b, &c)) || (same(&a, &c) && same(&b, &d)) {
-                    true => Deduction::Equal,
-                    false => Deduction::Undecided,
-                },
-            )
+            // Swapped alone: two terms spelled alike never reach a peel.
+            Some(match a == d && b == c {
+                true => Deduction::Equal,
+                false => Deduction::Undecided,
+            })
         }
         _ => None,
     }
@@ -117,14 +114,13 @@ pub fn peel_commutative(left: &Intrinsic, right: &Intrinsic) -> Option<Conclusio
     if this != that {
         return None;
     }
-    let same = |one: &Term, other: &Term| same_atom(this.0, one, other);
-    let (left, right) = if same(a, c) {
+    let (left, right) = if a == c {
         (b, d)
-    } else if same(a, d) {
+    } else if a == d {
         (b, c)
-    } else if same(b, c) {
+    } else if b == c {
         (a, d)
-    } else if same(b, d) {
+    } else if b == d {
         (a, c)
     } else {
         return None;
@@ -159,25 +155,6 @@ pub fn peel_monomial(left: &Intrinsic, right: &Intrinsic) -> Option<Conclusion<(
     }
 }
 
-/// Two `Nat` or `Int` equalities with their sides paired by identity rather than by position: one pair of sides is `Equal`, and one side left on each is `Conclusion::Sufficient` over those two. `None` for anything else, so the caller's shape congruence decides.
-///
-/// **A comparison's side order is a rank**, as a monomial's factor order is ([`peel_monomial`]). The linear views respell two comparisons alike before any peel reads them, each side of the difference where its atoms' ranks put it, and an unsolved metavariable takes its rank from itself and not from the term it will be solved to. The shape congruence then compared sides in that order, so `?w != y` against `x != y` paired `?w` with `x` or with `y` according to where `?w` sorted, which is no property of what `?w` stands for. Pairing by identity leaves `?w` against `x` wherever the two were put.
-///
-/// **Conversion's alone**, as the monomial pairing is: `a == b` against `c == b` does not give `a = c`, since the two are one value wherever both `a` and `c` differ from `b`. It is not in [`peel_intrinsic`], whose [`Deduction`] has no sufficient variant to carry it.
-pub fn peel_comparison(left: &Intrinsic, right: &Intrinsic) -> Option<Conclusion<(Term, Term)>> {
-    let sides = |intrinsic: &Intrinsic| match intrinsic.algebra() {
-        Declaration::Operation {
-            carrier: carrier @ (Carrier::Natural | Carrier::Integer),
-            operation: operation @ Operation::Equal,
-            operands: Operands::Two([a, b]),
-        } => Some(((carrier, operation), [a.clone(), b.clone()])),
-        _ => None,
-    };
-    let (this, left_sides) = sides(left)?;
-    let (that, right_sides) = sides(right)?;
-    paired((&this, &left_sides), (&that, &right_sides))
-}
-
 /// Two monomials' factors paired by `curios-algebra`'s `pair_factors` over their atoms, each leftover read back as the factor it was on its own side.
 fn paired<C: PartialEq>(
     left: (&C, &[Term]),
@@ -210,7 +187,7 @@ fn decide(equal: bool) -> Verdict {
 ///
 /// `Nat` is the free commutative monoid on its symbolic summands: `k + a ~ k' + t` cancels everything the two sides carry in common and the leftover rides on whichever side kept it — `2 ~ ?n + 1` becomes `1 ~ ?n`, and `x + a ~ x + b` becomes `a ~ b`.
 ///
-/// The cancellation itself is `curios-algebra`'s, the one `Nat::cancellation` runs for the reduction-side comparison and subtraction folds — one law, three readers — and so is what it concludes: both residuals gone is equality, a surviving positive floor against nothing is impossible, and anything else is a smaller pair for the caller to keep comparing. `Nat::cancellation_deduced` rebuilds that pair as terms, and this function only gates it. A non-canonical `Succ(0, _)` needs no guard of its own: `Nat::rebuild` collapses a zero floor, so no arm states it.
+/// The cancellation itself is `curios-algebra`'s, the one `Nat::cancellation` runs for the fold of a subtraction — one law, two readers — and so is what it concludes: both residuals gone is equality, a surviving positive floor against nothing is impossible, and anything else is a smaller pair for the caller to keep comparing. `Nat::cancellation_deduced` rebuilds that pair as terms, and this function only gates it. A non-canonical `Succ(0, _)` needs no guard of its own: `Nat::rebuild` collapses a zero floor, so no arm states it.
 ///
 /// Cancelling *summands* rather than only the successor spine is what lets a commuted sum decide equal here instead of being handed to a structural comparison that would refuse it.
 ///

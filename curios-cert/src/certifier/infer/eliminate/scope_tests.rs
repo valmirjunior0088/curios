@@ -81,10 +81,10 @@ fn after(split: &str) -> String {
     )
 }
 
-/// `match left == right | false => k(1) | true => k(0) end`: the guard, `k(0)` exactly where its comparison folds to `true`.
+/// `match left - right == 0 | false => k(1) | true => k(0) end`: the guard, `k(0)` exactly where its operands are one term and their difference folds to nought.
 fn read(left: &str, right: &str) -> String {
     fill!(
-        "#{goal = #BoolType} match #NatEql(${left}, ${right}) | false => k(1) | true => k(0) end",
+        "#{goal = #BoolType} match #NatEql(#NatSub(${left}, ${right}), 0) | false => k(1) | true => k(0) end",
         left,
         right
     )
@@ -100,7 +100,7 @@ fn under_the_guard(unit: bool, read: &str, arm: &str) -> Term {
     ))
 }
 
-/// The board's unit guard, `h(p) == h(q)`, over `arm`.
+/// The board's unit guard, `h(p) - h(q) == 0`, over `arm`.
 fn guarding(unit: bool, arm: &str) -> Term {
     under_the_guard(unit, &read("h(p)", "h(q)"), arm)
 }

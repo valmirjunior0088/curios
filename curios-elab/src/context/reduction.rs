@@ -321,9 +321,15 @@ impl<'s> Context<'s> {
                 if let ElabProbe::Miss(stamp) = probe {
                     self.record_elaborated(term, expected, stamp, &result);
                 }
-                self.typing
-                    .caches
-                    .oracle_insert(term, expected, privacy_checked, plain, &result);
+                if Self::oracle_shareable(term, expected, &result) {
+                    self.typing.caches.oracle_insert(
+                        term,
+                        expected,
+                        privacy_checked,
+                        plain,
+                        &result,
+                    );
+                }
                 Ok(result)
             }
             ElabProbe::Uncacheable => compute(self),
@@ -335,17 +341,23 @@ impl<'s> Context<'s> {
         }
     }
 
-    /// Whether an elaboration the cache refuses may be remembered for the live oracle bracket: the term, and the expected type when checking, name no metavariable and no local — only the universe metavariables and the impurity the cache's gate refuses are admitted.
+    /// Whether an elaboration the cache refuses may be remembered for the live oracle bracket: the term, and the expected type when checking, name no metavariable — the locals, the universe metavariables and the impurity the cache's gate refuses are admitted.
     ///
-    /// **An oracle's answer is its verdict.** Its three callers — `convert`'s re-validation of a candidate, `suggest`'s check of one, a test — read `Ok` or `Err` and discard the elaborated term, so what a hit must preserve is the verdict alone. Within one bracket the context only accumulates — every rollback clears the table ([`Caches::invalidate_for_rollback`](super::Caches::invalidate_for_rollback)), and a nested bracket keeps a table of its own — and a local-free, metavariable-free term reads nothing a later point in the bracket could have changed; so elaborating it again against the same expectation would repeat the first run's writes — mint its own fresh metavariables, solve them alike, add level constraints already present — and reach the same verdict, which is what skipping it hands back. The cache's purity gate exists because its entries outlive the run that made them; these do not outlive the bracket.
+    /// **An entry answers for as long as what it read stands.** Within one bracket the context only accumulates, and what is not accumulation empties the table: a rollback ([`Caches::invalidate_for_rollback`](super::Caches::invalidate_for_rollback)), an arm's equation as it is recorded and as its frame is left, and a local given another type ([`Context::assume_all`], [`Context::reassume`]). A nested bracket keeps a table of its own. So elaborating a metavariable-free term again against the same expectation would repeat the first run's writes — mint its own fresh metavariables, solve them alike, add level constraints already present — and reach the same answer, which is what a hit hands back. The cache's purity gate exists because its entries outlive the run that made them; these do not outlive the bracket.
     ///
-    /// **What it is for.** A candidate is a reduct, and a reduct is a graph whose tree can be exponential in its depth — a text position built a character at a time mentions the one before it four times. Elaborating one writes — the level constraints its instances raise, the metavariables its implicit arguments mint — so the cache keeps almost none of it, and without this table re-validation checks the tree: re-validating a three-character `Str/trim` claim stated in a type asks for some hundred thousand elaborations, most of them misses the cache declines to record, and runs out of steps.
+    /// **What it is for.** A candidate is a reduct, and a reduct is a graph whose tree can be exponential in its depth — a text position built a character at a time mentions the one before it four times, and a line of a program's arithmetic the one before it as often. Elaborating one writes — the level constraints its instances raise, the metavariables its implicit arguments mint — and it names the locals the program stands under, so the cache keeps almost none of it, and without this table re-validation, and the check of a proof the entailment writes, read the tree: re-validating a three-character `Str/trim` claim stated in a type asks for some hundred thousand elaborations, most of them misses the cache declines to record, and runs out of steps.
     fn oracle_memoizable(&self, term: &Lowered, expected: Option<&Term>) -> bool {
-        let closed = |t: &Term| !t.has_metavar() && !t.has_local_free();
         self.typing.caches.in_oracle()
             && !term.has_metavar()
-            && !term.has_local_free()
-            && expected.is_none_or(closed)
+            && expected.is_none_or(|expected| !expected.has_metavar())
+    }
+
+    /// Whether what an oracle's elaboration answered may be handed to another occurrence of its term: any answer of a term that names no local, and of one that does, an answer that holds no metavariable. A metavariable is born under the binders its run opened, and an occurrence outside one of them would hold a spine naming what it cannot see.
+    fn oracle_shareable(term: &Lowered, expected: Option<&Term>, result: &(Term, Term)) -> bool {
+        let names_local =
+            term.has_local_free() || expected.is_some_and(|expected| expected.has_local_free());
+        let (rebuilt, type_) = result;
+        !names_local || !rebuilt.has_metavar() && !type_.has_metavar()
     }
 
     /// Read half of the elaboration cache (see [`Context::get_or_init_elaborated`] for the full contract). Applies the O(1) groundness gate, then either answers from the cache (`Hit`), reports the term ineligible (`Uncacheable`), or snapshots `mutation_stamp` for the caller to thread back into [`record_elaborated`](Self::record_elaborated) (`Miss`). Pure: it never mutates the context, so a driver may probe speculatively at a frame push.

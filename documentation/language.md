@@ -1553,7 +1553,7 @@ Against `(n: Nat) => n + 1`, the same `Eq/refl()` is refused, the two reducing t
 
 ### Bounds from the facts in scope
 
-A bound is stated and proved in `/std/Bool`'s vocabulary, which a program imports by name: `use /std/Bool/{True, False, Holds}`. `Holds(b)` is the proposition that the decision `b` holds: it reduces to `True`, proved by `True/qed()`, where `b` is `true`, and to the empty `False` where it is not.
+A bound is stated and proved in `/std/Bool`'s vocabulary, which a program imports by name: `use /std/Bool/{True, False, Holds}`. `Holds(b)` is the proposition that the decision `b` holds: it reduces to `True`, proved by `True/qed()`, where `b` is `true`, and to the empty `False` where it is not. Reduction computes a comparison of `Nat` or `Int` from its operands and decides nothing else of it: `Holds(0 <= n)` is `True`, and `Holds(n <= n)` is a bound to prove, by `prove()` below or by a lemma of `/std`.
 
 Where a bound that reduction does not decide follows by linear arithmetic from the facts in scope — the hypotheses, their proof fields and the guards of the arms around it — you write no proof of it: the compiler finds one. Why: [A bound that follows from the facts in scope is proved by the elaborator](design/arithmetic/a-bound-that-follows-from-the-facts-in-scope-is-proved-by-the-elaborator.md).
 

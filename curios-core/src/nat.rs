@@ -1,12 +1,9 @@
 use {
     super::{
-        Atoms, Build, Declaration, Footprint, Intrinsic, ReduceError, Reducer, Subterm, Term,
-        product_bound, sum_bound,
+        Atoms, Build, Footprint, Intrinsic, ReduceError, Reducer, Subterm, Term, product_bound,
+        sum_bound,
     },
-    curios_algebra::{
-        Cancelled, Carrier, Combination, Deduction, Monomial, Operation, Progress, Summand,
-        distribute,
-    },
+    curios_algebra::{Cancelled, Combination, Deduction, Monomial, Progress, Summand, distribute},
     curios_common::recurse,
     curios_num::Natural,
     curios_tracing::{profile, sample},
@@ -127,28 +124,6 @@ impl Nat {
         }
     }
 
-    /// A reduced term that is a difference, as its minuend and subtrahend — the operation `curios-algebra`'s `Operation::residual_of` declares the residual of the sum — or `None` for any other term. What is decided through it is the adjunction `a - b <= c` iff `a <= b + c`, which holds at every pair of naturals: the comparison asks the sum's verdict through it (`Comparison::through_residual`, held to values in `curios-algebra`), and the linear view moves a bare difference across its comparison by it ([`crate::LinearViews`]).
-    pub(crate) fn residual(term: &Term) -> Option<(Term, Term)> {
-        let Subterm::Intrinsic(intrinsic) = &**term else {
-            return None;
-        };
-        let Declaration::Operation {
-            carrier: Carrier::Natural,
-            operation,
-            operands,
-        } = intrinsic.algebra()
-        else {
-            return None;
-        };
-        if operation.residual_of() != Some(Operation::Sum) {
-            return None;
-        }
-        let [minuend, subtrahend] = operands.as_slice() else {
-            return None;
-        };
-        Some(((*minuend).clone(), (*subtrahend).clone()))
-    }
-
     /// The inverse of [`Nat::decompose`]: `inner + floor`, collapsing a zero floor back to the bare `inner` so the rebuilt term lands in the same normal form `decompose` expects.
     pub(crate) fn rebuild(floor: Natural, inner: Term) -> Term {
         match floor.is_zero() {
@@ -185,8 +160,8 @@ impl Nat {
             })
     }
 
-    /// The summands of a reduced `Nat`'s symbolic inner, flattening the neutral `add` spine, in the order they are written. `NatAdd` hoists every literal floor outward, so no summand reached here is successor-headed. The order matters: [`Nat::sum_over_floor`] folds the list back left-to-right, so reading it left-to-right is what makes read-then-rebuild the identity on a sum already in normal form — a rebuild that reordered would hand the reducer a new term every pass, and that oscillation once overflowed the stack building the prelude.
-    pub(crate) fn summands(inner: &Term) -> Vec<Term> {
+    /// The summands of a reduced `Nat`'s symbolic inner, flattening the neutral `add` spine, in the order they are written. `NatAdd` hoists every literal floor outward, so no summand reached here is successor-headed. The order matters: `Nat::sum_over_floor` folds the list back left-to-right, so reading it left-to-right is what makes read-then-rebuild the identity on a sum already in normal form — a rebuild that reordered would hand the reducer a new term every pass, and that oscillation once overflowed the stack building the prelude.
+    pub fn summands(inner: &Term) -> Vec<Term> {
         profile!("nat::summands");
         let mut summands = Vec::new();
         let mut pending = vec![inner.clone()];
@@ -219,7 +194,7 @@ impl Nat {
     }
 
     /// A reduced summand read as a monomial: its literal coefficient and its symbolic factors, the product spine flattened whatever its nesting, with every literal multiplied into the coefficient.
-    pub(crate) fn monomial(summand: &Term) -> (Natural, Vec<Term>) {
+    pub fn monomial(summand: &Term) -> (Natural, Vec<Term>) {
         let mut coefficient = Natural::one();
         let mut factors = Vec::new();
         let mut pending = vec![summand.clone()];
@@ -246,8 +221,8 @@ impl Nat {
             .reduce(|left, right| Term::intrinsic(Intrinsic::nat_mul(left, right)))
     }
 
-    /// The product of two reduced `Nat` terms, in the sum normal form: every summand of one — its floor counted as a constant summand — times every summand of the other, each product a monomial in canonical factor order, and the results summed through [`Nat::sum_over_floor`] so like monomials merge. This is distribution in full — `x · (y + z) = x · y + x · z` for a symbolic `x` — of which the literal-factor floor law, the unit and annihilation laws and the nested-factor fold are the special cases, each of which the value grid still states on its own.
-    pub(crate) fn multiply(left: &Term, right: &Term) -> Term {
+    /// The product of two reduced `Nat` terms, in the sum normal form: every summand of one — its floor counted as a constant summand — times every summand of the other, each product a monomial in canonical factor order, and the results summed through `Nat::sum_over_floor` so like monomials merge. This is distribution in full — `x · (y + z) = x · y + x · z` for a symbolic `x` — of which the literal-factor floor law, the unit and annihilation laws and the nested-factor fold are the special cases, each of which the value grid still states on its own.
+    pub fn multiply(left: &Term, right: &Term) -> Term {
         profile!("nat::multiply");
         let mut atoms = Atoms::default();
         let left_terms = Self::distributable(&mut atoms, left);
@@ -485,8 +460,8 @@ impl Nat {
         Self::rebuild(floor, Self::chained(None, &written))
     }
 
-    /// [`Nat::sum_over_floor`] from a combination already merged.
-    pub(crate) fn from_linear(combination: Vec<(Natural, Term)>, floor: Natural) -> Term {
+    /// `Nat::sum_over_floor` from a combination already merged.
+    pub fn from_linear(combination: Vec<(Natural, Term)>, floor: Natural) -> Term {
         profile!("nat::from_linear");
         let summands = combination
             .into_iter()
@@ -496,7 +471,7 @@ impl Nat {
         Self::rebuild(floor, Self::chained(None, &summands))
     }
 
-    /// A weak-head `Nat` with every product of two symbolic sums distributed, and the result re-merged — the one normalization the fold does not perform on its own, asked for by name where a reader needs the value: `compare_nat`, the case a division or a power turns on (`nat_case`), the rule both converters run for two symbolic `Nat`s, a classing's nodes, a case equation's key, and a structural elimination's stuck scrutinee (`curios-analysis`'s `read_scrutinee`). See `documentation/design/arithmetic/a-law-is-decided-where-it-neither-respells-nor-invents.md`.
+    /// A weak-head `Nat` with every product of two symbolic sums distributed, and the result re-merged — the one normalization the fold does not perform on its own, asked for by name where a reader needs the value: the case a comparison, a division or a power turns on (`nat_case`), the rule both converters run for two symbolic `Nat`s, a classing's nodes, a case equation's key, and a structural elimination's stuck scrutinee (`curios-analysis`'s `read_scrutinee`). See `documentation/design/arithmetic/a-law-is-decided-where-it-neither-respells-nor-invents.md`.
     ///
     /// The fold keeps every sum merged and every difference cancelled, so this walks only into products and the sums that hold them; a term with no stuck product comes back untouched. A memo keyed on node identity keeps a shared operand distributed once and holds each input alive beside its answer, since an identity is an address; the descent re-enters [`recurse`] per level. A product it distributes is charged as the fold charges one, by what distribution writes (`product_bound`), and a monomial the fold already wrote is handed back as it stands.
     ///
@@ -593,6 +568,34 @@ impl Nat {
         false
     }
 
+    /// Whether a weak-head `Nat` is a successor once its products are distributed: a floor is one, a sum is where a summand is, and a product where both its operands are, a natural's terms never cancelling. What a match asks before it has a product distributed, which costs what the distribution holds where this reads each node of the graph once.
+    pub fn distributes_to_successor(term: &Term) -> bool {
+        Self::distributes_to_successor_within(term, &mut HashMap::new())
+    }
+
+    /// [`Nat::distributes_to_successor`], with each node's answer remembered in `known`.
+    fn distributes_to_successor_within(term: &Term, known: &mut HashMap<usize, bool>) -> bool {
+        if let Some(answer) = known.get(&term.identity()) {
+            return *answer;
+        }
+        let answer = match &**term {
+            Subterm::Intrinsic(Intrinsic::Nat(Nat::Succ(floor, inner))) => {
+                !floor.is_zero() || recurse(|| Self::distributes_to_successor_within(inner, known))
+            }
+            Subterm::Intrinsic(Intrinsic::NatAdd(left, right)) => {
+                recurse(|| Self::distributes_to_successor_within(left, known))
+                    || recurse(|| Self::distributes_to_successor_within(right, known))
+            }
+            Subterm::Intrinsic(Intrinsic::NatMul(left, right)) => {
+                recurse(|| Self::distributes_to_successor_within(left, known))
+                    && recurse(|| Self::distributes_to_successor_within(right, known))
+            }
+            _ => false,
+        };
+        known.insert(term.identity(), answer);
+        answer
+    }
+
     /// The sum of two already-reduced `Nat` terms, landing in the normal form [`Nat::decompose`] and [`Nat::summands`] read back: the literal floors added and hoisted outward, the symbolic summands juxtaposed.
     ///
     /// What `NatAdd`'s fold answers of two operands it has reduced, stated here because the form is this module's invariant.
@@ -638,9 +641,9 @@ impl Nat {
 
     /// `left` against `right` read over one table of atoms, with what they share taken off both, so residuals decide where the originals could not: `x + a` against `x + b` becomes `a` against `b`.
     ///
-    /// **Why it is sound for every consumer.** `Nat` under `+` is a cancellative commutative monoid. Every order relation reads through it — `x + a ⋈ x + b` iff `a ⋈ b` — and so does truncated subtraction: either `a ≥ b`, where both differences are `a - b` because the `x` cancels in the borrow, or `a < b`, where `x + a < x + b` makes both sides zero. So removing a common addend preserves the answer rather than approximating it.
+    /// **Why it is sound for every consumer.** `Nat` under `+` is a cancellative commutative monoid. Equality reads through it — `x + a = x + b` iff `a = b` — and so does truncated subtraction: either `a ≥ b`, where both differences are `a - b` because the `x` cancels in the borrow, or `a < b`, where `x + a < x + b` makes both sides zero. So removing a common addend preserves the answer rather than approximating it.
     ///
-    /// **A multiset, never a set.** `a + a + b` against `a + c` cancels *one* `a` and leaves `a + b` against `c`. Cancelling both would read `a + b ⋈ c` off `a + a + b ⋈ a + c`, which is false, and a false definitional equation reaches `False` by congruence.
+    /// **A multiset, never a set.** `a + a + b` against `a + c` cancels *one* `a` and leaves `a + b` against `c`. Cancelling both would read `a + b = c` off `a + a + b = a + c`, which is false, and a false definitional equation reaches `False` by congruence.
     ///
     /// **Summands pair by equality as written.** A definitionally equal pair spelled two ways still does not cancel — the match does not reduce candidates against each other, so incompleteness in that direction costs reductions and never correctness. Two occurrences of a polymorphic name at two instances are two summands too: whether they are one number is conversion's to say, and a checker that holds them one hands the reader operands it has classed, one spelling to a class (`curios_analysis::Classes`).
     ///
@@ -657,7 +660,7 @@ impl Nat {
 
     /// The terms a cancellation of `left` against `right` leaves.
     ///
-    /// **A pass that cancels no summand hands its inners back untouched.** Rebuilding through [`Nat::from_linear`] re-associates a sum — `a + (b + c)` comes back as `(a + b) + c` — so a stuck comparison rebuilt from it would be a *different* term, which nothing recorded under the one it was handed would be found by. Taking the floors off the original inners is stable because it rewrites nothing below the floor.
+    /// **A pass that cancels no summand hands its inners back untouched.** Rebuilding through [`Nat::from_linear`] re-associates a sum — `a + (b + c)` comes back as `(a + b) + c` — so a stuck difference rebuilt from it would be a *different* term, which nothing recorded under the one it was handed would be found by. Taking the floors off the original inners is stable because it rewrites nothing below the floor.
     pub(crate) fn rebuild_cancelled(
         cancelled: Cancelled<Natural, NatOrigin>,
         left: &Term,

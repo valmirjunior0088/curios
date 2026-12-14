@@ -1,6 +1,6 @@
 //! What each intrinsic is algebraically: the operation `curios-algebra` gives it a meaning as, over the operands that meaning reads — or opaque.
 //!
-//! **The match is exhaustive and states opacity outright**, as [`Intrinsic::signature`]'s does: a new intrinsic has to say what it is to the algebra, possibly nothing, before it compiles, so an operation can neither gain a law by being forgotten nor lose one by being added. What each [`Operation`] means — which operands bound it, which it never exceeds, which conversion undoes which — is `curios-algebra`'s; this is only which intrinsic is which, and where its operands are. Only the implemented reasoning is declared: an intrinsic is declared where some rule reads it at its carrier, and declaring one never enables an identity nothing implements — which is why every operation of a float is opaque but its two conversions with its eight bytes, each undoing the other: what conversion holds of any other is what it computes. An operation a rule reads through is declared though no law is its own — a `Nat`'s successor floor, `Int/abs` — since the layers of a term the classification walks are the operations this table declares, and a second list of what is read through would be a second statement of it.
+//! **The match is exhaustive and states opacity outright**, as [`Intrinsic::signature`]'s does: a new intrinsic has to say what it is to the algebra, possibly nothing, before it compiles, so an operation can neither gain a law by being forgotten nor lose one by being added. What each [`Operation`] means — which stands with its operands in either order, which identities one satisfies, which conversion undoes which — is `curios-algebra`'s; this is only which intrinsic is which, and where its operands are. Only the implemented reasoning is declared: an intrinsic is declared where some rule reads it at its carrier, and declaring one never enables an identity nothing implements — which is why every operation of a float is opaque but its two conversions with its eight bytes, each undoing the other: what conversion holds of any other is what it computes. An operation a rule reads through is declared though no law is its own — a `Nat`'s successor floor, `Int/abs` — since the layers of a term the classification walks are the operations this table declares, and a second list of what is read through would be a second statement of it.
 
 use {
     super::Intrinsic,
@@ -377,62 +377,11 @@ impl Intrinsic {
         }
     }
 
-    /// The `Nat` or `Int` comparison this node states, as its carrier, its relation and its two sides: `<=` and `==` by their own nodes, `<` among them as the `a + 1 <= b` it is spelled as ([`Intrinsic::nat_lt`]), and `!=` by the negated equality it is spelled as, `xor(a == b, true)` with its operands either way round, which is what `!=` and `Bool/not` of `==` elaborate to. What reads a comparison by its relation reads it here, so the one spelling of a disequality is read as the algebra's `Unequal`. `None` for anything else.
-    pub fn compared(&self) -> Option<(Carrier, Operation, [&Term; 2])> {
-        let Intrinsic::BoolXor(left, right) = self else {
-            return self.ordered();
-        };
-        let negated = match (left.as_bool(), right.as_bool()) {
-            (_, Some(true)) => left,
-            (Some(true), _) => right,
-            _ => return None,
-        };
-        let Subterm::Intrinsic(negated) = &**negated else {
-            return None;
-        };
-        match negated.ordered()? {
-            (carrier, Operation::Equal, operands) => Some((carrier, Operation::Unequal, operands)),
-            _ => None,
-        }
-    }
-
     /// This comparison negated, as `Bool/not` unfolds: `xor(self, true)`, which is how `a != b` is spelled.
     pub fn negated(self) -> Intrinsic {
         Intrinsic::BoolXor(
             Term::intrinsic(self),
             Term::intrinsic(Intrinsic::Bool(true)),
         )
-    }
-
-    /// A `Nat` or `Int` comparison by its own node: `<=` or `==`.
-    fn ordered(&self) -> Option<(Carrier, Operation, [&Term; 2])> {
-        match self.algebra() {
-            Declaration::Operation {
-                carrier: carrier @ (Carrier::Natural | Carrier::Integer),
-                operation: operation @ (Operation::AtMost | Operation::Equal),
-                operands: Operands::Two(operands),
-            } => Some((carrier, operation, operands)),
-            _ => None,
-        }
-    }
-
-    /// The comparison of `carrier` that `operation` names, over `left` and `right` — the way back from a declaration to the intrinsic it declares, for the comparisons the algebra hands back by operation: `<=` and `==` over `Nat` and `Int`, `<` as the `a + 1 <= b` it is spelled as ([`Intrinsic::nat_lt`], [`Intrinsic::int_lt`]), and `==` and `xor` over `Bool`. `None` for any other pair, a disequality of `Nat` or `Int` among them, whose spelling is a negation and no comparison ([`Intrinsic::compared`]).
-    pub fn comparison(
-        carrier: Carrier,
-        operation: Operation,
-        left: Term,
-        right: Term,
-    ) -> Option<Intrinsic> {
-        Some(match (carrier, operation) {
-            (Carrier::Natural, Operation::Less) => Intrinsic::nat_lt(left, right),
-            (Carrier::Natural, Operation::AtMost) => Intrinsic::NatLe(left, right),
-            (Carrier::Natural, Operation::Equal) => Intrinsic::NatEql(left, right),
-            (Carrier::Integer, Operation::Less) => Intrinsic::int_lt(left, right),
-            (Carrier::Integer, Operation::AtMost) => Intrinsic::IntLe(left, right),
-            (Carrier::Integer, Operation::Equal) => Intrinsic::IntEql(left, right),
-            (Carrier::Boolean, Operation::Equal) => Intrinsic::BoolEql(left, right),
-            (Carrier::Boolean, Operation::Xor) => Intrinsic::BoolXor(left, right),
-            _ => return None,
-        })
     }
 }

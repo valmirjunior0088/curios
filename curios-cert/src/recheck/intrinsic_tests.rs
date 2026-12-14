@@ -44,7 +44,7 @@ const PAST_THEIR_DOMAINS: &str = r#"
 let /absurd : (h: /std/Bool/Holds(#NatLe(301, 256))) -> #{node = InductType} /std/Bool/False() =
     (h: /std/Bool/Holds(#NatLe(301, 256))) => #ByteBelow(#NatToByte(300, h));
 #{proof = true}
-let /divided : (h: /std/Bool/Holds(#BoolXor(#NatEql(0, 0), true))) -> /std/Bool/Holds(#NatEql(#NatDiv(7, 0, h), #NatDiv(7, 0, h))) =
+let /divided : (h: /std/Bool/Holds(#BoolXor(#NatEql(0, 0), true))) -> /std/Bool/Holds(#NatEql(#NatSub(#NatDiv(7, 0, h), #NatDiv(7, 0, h)), 0)) =
     (h: /std/Bool/Holds(#BoolXor(#NatEql(0, 0), true))) => /std/Bool/True/qed();
 "#;
 

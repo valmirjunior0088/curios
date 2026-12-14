@@ -43,7 +43,7 @@ use {
         Metavar, Obtains, Operand, Polarity, Probe, Produced, Proj, Quality, RecGroup, ReduceError,
         Reducer, Sort, Struct, StructDecl, StructType, Subterm, Telescope, Term, Tuple, TupleType,
         UniverseConstraintOrigin, UniverseParam, Universes, Variance, Variant, accelerable,
-        dual_comparison, reduce_closed, universe_params, weak_head_value,
+        reduce_closed, universe_params, weak_head_value,
     },
     curios_surface::{IntrinsicForm, Spellable, Spelling, intrinsic_form, intrinsic_global},
     curios_tracing::{profile, sample},
@@ -739,21 +739,7 @@ fn unread_payload(
     Ok(Some(fires.then_some(payload)))
 }
 
-/// A stuck comparison under a guard recorded on its dual, asked at the dual's shallow key: the false arm of `n <= m` refines `n <= m` and nothing else, and `m < n` is that fact read the other way, so the dual answers with the literal negated. A strict order is spelled `a + 1 <= b` whichever way it was written, so the dual is the one other spelling of an order fact. Lookup only — the store keeps every key as written, which is what the comparison record protects and what keeps this the certifier's rule too.
-fn refined_spelling(context: &mut Context, term: &Term) -> Option<Term> {
-    let Subterm::Intrinsic(intrinsic) = &**term else {
-        return None;
-    };
-    let dual = Term::intrinsic(dual_comparison(intrinsic)?);
-    if !context.scrutinee_head_refined(KeyHead::of(&dual)?) {
-        return None;
-    }
-    let key = key_spelling(context, &dual);
-    let literal = context.scrutinee_reduct(&key)?.as_bool()?;
-    Some(Term::intrinsic(Intrinsic::Bool(!literal)))
-}
-
-/// What an equation in force says of `term` by a spelling it was recorded under, `term` as it stands or another spelling of it ([`refined_spelling`]): the lookup both probe points make, recorded for a settlement under way. The certifier's `refined_written`, asked at the certifier's two points: before a term is taken apart, and at each form reduction stops at.
+/// What an equation in force says of `term` by a spelling it was recorded under, `term` as it stands: the lookup both probe points make, recorded for a settlement under way. The certifier's `refined_written`, asked at the certifier's two points: before a term is taken apart, and at each form reduction stops at.
 ///
 /// **A form is asked about again where reduction stops at it**, since a step can end on a key it did not begin on, and a step that stops is not taken round the loop to the first point. `Le(s + l, len b)` instantiated at a call is `NatLe(0 + n, len b)`, whose sum folds to `n` only inside `reduce_intrinsic`, and every window bound in the language has that shape.
 ///
@@ -782,10 +768,7 @@ fn refined_written(context: &mut Context, term: &Term) -> RefinedWritten {
         }
     }
 
-    match refined_spelling(context, term) {
-        Some(value) => RefinedWritten::Answer(value),
-        None => RefinedWritten::Silent,
-    }
+    RefinedWritten::Silent
 }
 
 /// The span a refinement probe at a stuck reduct opens.
@@ -795,7 +778,7 @@ pub const REDUCE_REFINED_REDUCT: &str = "reduce::refined_reduct";
 ///
 /// **The certifier's `refined_reduct`, so that the two checkers look in the same places.** Every other lookup here asks a key as it was written, so without this a stuck form reduction reached *through* the guard's definition would never meet it: under `match small(k) | true => …`, with `small(n) = n < 10`, the arm's hypothesis `Holds(k < 10)` is the guard itself one definition down, the certifier answers it `true`, and the elaborator would refuse it. A field checked before its struct's parameter is inferred meets the same miss later, parked already unfolded to `?k < 10` and retried as `k < 10`.
 ///
-/// So each entry is compared at the form reduction itself gives it — weak-head, operands canonical where it is a tagged comparison, solved metavariables materialized — exactly as the certifier settles and compares, a spelling found by its hash up to its universes and held at the probe's instance where it is the form ([`hold_at_one_instance`]). A reduct's dual, and its sides respelled — a floor they share taken off — are the shared rule's to answer ([`answered`]), so no spelling but the probe's own is compared with a reduct here. The settled spellings are asked first, newest first, and only when none answers is the newest entry not yet asked settled, one at a time, until one answers or none is left: a settlement is the one cost here, and a probe an already-settled spelling answers pays none.
+/// So each entry is compared at the form reduction itself gives it — weak-head, operands canonical where it is a tagged comparison, solved metavariables materialized — exactly as the certifier settles and compares, a spelling found by its hash up to its universes and held at the probe's instance where it is the form ([`hold_at_one_instance`]). What else the readers hold equal to a reduct is the shared rule's to answer ([`answered`]), so no spelling but the probe's own is compared with a reduct here. The settled spellings are asked first, newest first, and only when none answers is the newest entry not yet asked settled, one at a time, until one answers or none is left: a settlement is the one cost here, and a probe an already-settled spelling answers pays none.
 ///
 /// **What decides whether to settle at all is the certifier's filter**: an entry is a candidate only if the probe reads no local its key does not, as conversion reads it (`curios_analysis::could_answer`). Without it, every stuck form under a binder some other judgment opened would settle some key in any arm. And the probe must bear a local itself, as the certifier's must: a local-free term has nothing an arm's equation could be about that reduction would not already have decided.
 ///
@@ -971,7 +954,7 @@ fn refolded(context: &mut Context, folded: &Term) -> Result<Option<Term>, Reduce
     Ok(taken)
 }
 
-/// What the shared rule says of a stuck reduct against `entry`, an admitted entry settled as `settled`: a term the carriers' readers hold equal to an entry's reduced spelling, or to that spelling negated, is the entry's term (`curios_analysis::answers`). The certifier asks the same function at the same point, of the same entries: one whose threshold the probe's `thresholds` do not meet is passed over unread, the rule being silent of it.
+/// What the shared rule says of a stuck reduct against `entry`, an admitted entry settled as `settled`: a term the carriers' readers hold equal to an entry's reduced spelling is the entry's term (`curios_analysis::answers`). The certifier asks the same function at the same point, of the same entries: one whose threshold the probe's `thresholds` do not meet is passed over unread, the rule being silent of it.
 ///
 /// Read at the spellings as reduction left them, which the readers compare as written, and declined where the two disagree on an instance both sides have decided and conversion compares ([`levels_clash_to_conversion`]): past a key the certifier answers by asking its conversion, to which a level a nominal family is irrelevant in is no difference.
 fn answered(
@@ -1015,22 +998,20 @@ fn answered(
     )
 }
 
-/// What an arm that assumes `key` holds says of `term`: `Some(true)` where `term` is `key` to the rule a stuck form is answered by (`curios_analysis::answers`, the pair's atoms classed where the rule hands them back), `Some(false)` where it is `key` negated, and `None` where the arm's equation says nothing of it. Both are read as reduction leaves a stuck form. What the procedure that proves a bound asks before it opens a case split, since a split inside an arm that decides its guard has a case no value reaches.
-pub fn answered_guard(
-    context: &mut Context,
-    term: &Term,
-    key: &Term,
-) -> Result<Option<bool>, ReduceError> {
+/// Whether an arm on `key` answers `term`: whether `term` is `key` to the rule a stuck form is answered by (`curios_analysis::answers`, the pair's atoms classed where the rule hands them back). Both are read as reduction leaves a stuck form. What the procedure that proves a bound asks before it opens a case split, since a split inside an arm on its own guard has a case no value reaches.
+pub fn answers_guard(context: &mut Context, term: &Term, key: &Term) -> Result<bool, ReduceError> {
     let holds = Term::intrinsic(Intrinsic::Bool(true));
-    let answer = match answers(&mut Reading(&mut *context), term, key, &holds)? {
-        Answered::Value(answer) => Some(answer),
-        Answered::Silent | Answered::Whole => None,
-        Answered::Atoms(atoms) => {
-            let mut classes = asked_classes(context, &atoms)?;
-            answers_classed(&mut Reading(&mut *context), term, key, &holds, &mut classes)?
-        }
-    };
-    Ok(answer.and_then(|answer| answer.as_bool()))
+    Ok(
+        match answers(&mut Reading(&mut *context), term, key, &holds)? {
+            Answered::Value(_) => true,
+            Answered::Silent | Answered::Whole => false,
+            Answered::Atoms(atoms) => {
+                let mut classes = asked_classes(context, &atoms)?;
+                answers_classed(&mut Reading(&mut *context), term, key, &holds, &mut classes)?
+                    .is_some()
+            }
+        },
+    )
 }
 
 /// The entries in view `probe` could be the term of (`curios_analysis::could_answer`), by their places in `in_view`, each asked once a probe by plain reduction: the scrutinee recorded as an entry's original and the probe both read as the certifier spells them ([`Context::certifier_spelling`]), as the certifier's own filter reads its own. A solved metavariable stands over a spine of every local in scope where it was born — a guard written through a concept holds its witness as one — so left standing it reads as naming them all, and the filter would pass what the certifier's does not. A local definition left named reads the other way, on either side: under `let n = m + 0`, a guard over `n` names no `m`, and a form over `m` would be put to no equation, and a form over `n` names no `m` where the guard is read over it, where the certifier, which holds both by value, answers each.
@@ -1359,7 +1340,7 @@ fn kept_spelling(
     Ok(Some(spelled.kept(footing)))
 }
 
-/// Whether the entries `added`, each by its name beside what it holds, may answer one of `probes` in the view in force, as the reduction that recorded them would have met them there: by a key, a form asked about as it stands or a dual of one, found by its hash up to its universes; or where the filter admits a stuck form for one, by its own reduced spelling being the form up to its universes, or by what the shared rule says of the two (`curios_analysis::answers`), a question it hands back being one the entry may answer, settling that spelling where no probe has.
+/// Whether the entries `added`, each by its name beside what it holds, may answer one of `probes` in the view in force, as the reduction that recorded them would have met them there: by a key, a form asked about as it stands, found by its hash up to its universes; or where the filter admits a stuck form for one, by its own reduced spelling being the form up to its universes, or by what the shared rule says of the two (`curios_analysis::answers`), a question it hands back being one the entry may answer, settling that spelling where no probe has.
 ///
 /// **A may, and never a hit.** A yes settles the spelling again, which a no would have kept, so it asks the first of the three questions a reader asks of two spellings, whether they could be one, by their hashes, and a collision costs one settlement.
 fn answers_a_probe(
@@ -1368,17 +1349,10 @@ fn answers_a_probe(
     probes: &Probes,
 ) -> Result<bool, ReduceError> {
     for asked in probes.asked() {
-        let mut spellings = vec![key_spelling(context, asked).hash_up_to_universes()];
-        if let Subterm::Intrinsic(intrinsic) = &**asked {
-            spellings.extend(
-                dual_comparison(intrinsic).map(|dual| {
-                    key_spelling(context, &Term::intrinsic(dual)).hash_up_to_universes()
-                }),
-            );
-        }
+        let spelling = key_spelling(context, asked).hash_up_to_universes();
         if added
             .iter()
-            .any(|(_, entry)| spellings.contains(&entry.key.hash_up_to_universes()))
+            .any(|(_, entry)| entry.key.hash_up_to_universes() == spelling)
         {
             return Ok(true);
         }

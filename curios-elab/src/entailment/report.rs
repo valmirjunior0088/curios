@@ -4,10 +4,10 @@
 
 use {
     super::{Facts, Origin, Rational, Respelling},
-    crate::{Context, Reported, reduce_with},
+    crate::{Context, LinearViews, Reported, reduce_with},
     curios_algebra::Monomial,
     curios_common::Said,
-    curios_core::{Build, Free, Intrinsic, LinearViews, Nat, Subterm, Term},
+    curios_core::{Build, Free, Intrinsic, Nat, Subterm, Term},
     curios_num::{Integer, Natural},
 };
 

@@ -55,13 +55,6 @@ pub fn add(left: Term, right: Term) -> Term {
     Term::intrinsic(Intrinsic::nat_add(left, right))
 }
 
-pub fn occurrences(term: &Term, wanted: &Term) -> usize {
-    Nat::summands(term)
-        .iter()
-        .filter(|summand| *summand == wanted)
-        .count()
-}
-
 /// [`Folding`] under a budget, for the gates whose subject is a *charge* rather than a value.
 pub struct Budgeted {
     pub remaining: u64,

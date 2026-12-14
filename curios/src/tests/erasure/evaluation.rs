@@ -20,14 +20,13 @@ fn proof_bound_as_a_statement_does_not_run_its_certificate() {
 #[test]
 fn a_let_bound_proof_leaves_no_computation_behind() {
     let source = r#"
-        use /std/{Nat, List, Io, Proc, Byte}
-        use /std/Bool/{True}
+        use /std/{Nat, List, Io, Proc, Byte, prove}
         use /std/Nat/{le}
         use /std/Bool/{Holds}
         let use_it(a: Nat, b: Nat, _p: Holds(a <= b)) -> Nat => a + b;
         Io/bind(Proc/args(), (args) =>
             let n = List/length(args);
-            let p = le/trans(@n, @n, @n + 1, le/refl(n), True/qed());
+            let p = le/trans(@n, @n, @n + 1, le/refl(n), prove());
             Proc/exit(Byte/low(use_it(n, n + 1, p))))
         "#;
     let optimized = cps_optm(source);
@@ -152,13 +151,12 @@ fn an_unused_parser_built_through_a_witness_method_is_pruned() {
 #[test]
 fn a_recursion_on_a_bound_is_fused_with_its_step() {
     let source = r#"
-        use /std/{Nat, List, Io, Proc, Byte}
-        use /std/Bool/{True}
+        use /std/{Nat, List, Io, Proc, Byte, prove}
         let sum_to(n: Nat) -> Nat =>
             Nat/descend(
                 (k: Nat) => k,
                 (_) => Nat,
-                (k, ih) => match k | 0 => 0 | kp + 1 => k + ih(kp, True/qed()) end,
+                (k, ih) => match k | 0 => 0 | kp + 1 => k + ih(kp, prove()) end,
                 n);
         Io/bind(Proc/args(), (args) => Proc/exit(Byte/low(sum_to(List/length(args)))))
         "#;

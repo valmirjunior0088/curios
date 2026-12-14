@@ -9,7 +9,8 @@
 //! **Deterministic, and capped in its own units.** The monomial eliminated next is the one whose elimination derives the fewest rows beyond those it removes, ties broken by the view's canonical order, and rows keep the order they were derived in — so one program gets one certificate on every machine. The cap counts derived rows across every case ([`DERIVED_ROWS`]); exhausting it refuses, as the reduction budget does, and never selects anything. Which monomial goes first changes what a search costs, not what it can find: elimination is complete over the rationals in any order.
 
 use {
-    curios_algebra::{LinearForm, Monomial},
+    crate::LinearForm,
+    curios_algebra::Monomial,
     curios_num::{Integer, Natural},
     curios_tracing::profile,
     std::{cmp::Ordering, fmt},

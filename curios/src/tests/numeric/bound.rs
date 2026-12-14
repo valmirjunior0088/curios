@@ -287,10 +287,10 @@ fn a_closed_flt_bound_discharges_and_the_model_decides_the_laws() {
 fn recursion_on_a_bound_serves_a_proposition_and_a_computation() {
     assert_eq!(
         run(r#"
-        use /std/{Nat, Str, Char, List}
-        use /std/Bool/{True, Holds}
+        use /std/{Nat, Str, Char, List, prove}
+        use /std/Bool/{Holds}
         let below(n: Nat) -> Holds(n < n + 3) =>
-            Nat/descend((k: Nat) => k, (k) => Holds(k < k + 3), (k, ih) => True/qed(), n);
+            Nat/descend((k: Nat) => k, (k) => Holds(k < k + 3), (k, _) => prove(), n);
         let fib(n: Nat) -> Nat =>
             Nat/descend(
                 (k: Nat) => k,
@@ -301,7 +301,7 @@ fn recursion_on_a_bound_serves_a_proposition_and_a_computation() {
                     | kp + 1 =>
                         match kp
                         | 0 => 1
-                        | kpp + 1 => ih(kp, True/qed()) + ih(kpp, True/qed())
+                        | kpp + 1 => ih(kp, prove()) + ih(kpp, prove())
                         end
                     end,
                 n);
@@ -352,16 +352,16 @@ fn a_fact_of_an_updates_base_is_spelled_through_the_base() {
     assert!(!error.contains("x.ok"), "{error}");
 }
 
-// A bound over a length reached by two routes discharges by evaluation. `Str/of_char(c).bytes` unfolds to `Char/to_utf8(c)`, whose body binds its code point with a `let`. The reducer substitutes a `let` as the certifier does, so both unfoldings spell one term; bound as a fresh definition per unfolding, the two lengths would come back spelled with differently named `code`s, the sum's cancellation would meet them as unequal, and `k + w <= k + w + 1` would be refused although conversion identifies the two.
+// A bound over a length reached by two routes is proved. `Str/of_char(c).bytes` unfolds to `Char/to_utf8(c)`, whose body binds its code point with a `let`. The reducer substitutes a `let` as the certifier does, so both unfoldings spell one term; bound as a fresh definition per unfolding, the two lengths would come back spelled with differently named `code`s, the prover would read them as two atoms, and `k + w <= k + w + 1` would be refused although conversion identifies the two.
 #[test]
 fn a_bound_over_one_length_reached_by_two_routes_discharges() {
     assert_eq!(
         run(r#"
-        use /std/{Nat, Bytes, Char, Str}
-        use /std/Bool/{True, Holds}
+        use /std/{Nat, Bytes, Char, Str, prove}
+        use /std/Bool/{Holds}
         let _within(c: Char, k: Nat)
             -> Holds(k + Bytes/length(Char/to_utf8(c)) <= k + Bytes/length(Str/of_char(c).bytes) + 1) =>
-            True/qed();
+            prove();
         /std/print("ok")
         "#),
         b"ok"

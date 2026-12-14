@@ -201,3 +201,44 @@ fn a_product_is_stuck_only_between_two_symbolic_sums() {
         "and under a floored sum"
     );
 }
+
+/// What a match asks before it has a product distributed is what the distribution would show: a product holds a successor where each of its operands does, and a sum where one of its summands does.
+#[test]
+fn a_product_holds_a_successor_where_each_of_its_operands_does() {
+    let (a, b) = (sym(0, "a"), sym(1, "b"));
+    let one = Natural::from(1usize);
+    let sum = add(a.clone(), b.clone());
+    let floored = Nat::rebuild(one.clone(), sum.clone());
+    let product = |left: &Term, right: &Term| {
+        Term::intrinsic(Intrinsic::nat_mul(left.clone(), right.clone()))
+    };
+
+    for (term, holds) in [
+        (product(&sum, &sum), false),
+        (product(&floored, &sum), false),
+        (product(&floored, &floored), true),
+        (add(product(&floored, &floored), a.clone()), true),
+        (add(product(&floored, &sum), a), false),
+        (product(&product(&floored, &floored), &floored), true),
+    ] {
+        assert_eq!(Nat::distributes_to_successor(&term), holds, "{term:?}");
+        let distributed = Nat::normalize(&mut Folding, term.clone()).expect("distributes");
+        assert_eq!(
+            !Nat::decompose(&distributed).0.is_zero(),
+            holds,
+            "{term:?} distributed"
+        );
+    }
+}
+
+/// A product of products is asked each node once: sixty-four squarings of one sum, whose distribution no machine holds, are answered at once.
+#[test]
+fn a_tower_of_products_is_asked_each_node_once() {
+    let one = Natural::from(1usize);
+    let mut square = Nat::rebuild(one, add(sym(0, "a"), sym(1, "b")));
+    for _ in 0..64 {
+        square = Term::intrinsic(Intrinsic::nat_mul(square.clone(), square));
+    }
+
+    assert!(Nat::distributes_to_successor(&square));
+}

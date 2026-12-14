@@ -160,7 +160,7 @@ fn an_intrinsic_whose_proof_was_never_found_is_written_as_its_operator() {
 fn every_intrinsic_holding_a_proof_reads_back_with_it() {
     const IMPORTS: &str = "use /std/{Nat, Int, Flt, Byte, Bytes, List, Bool, Eq, Io}";
     const DIVISOR: &str =
-        "g: (Nat) -> Nat, h: (m: Nat) -> Bool/Holds(0 < g(m)), n: Nat, m: Nat, z: Nat";
+        "g: (Nat) -> Nat, h: (m: Nat) -> Bool/Holds(g(m) != 0), n: Nat, m: Nat, z: Nat";
     const FINITE: &str = "g: (Nat) -> Flt, h: (m: Nat) -> Bool/Holds(Flt/lt(-inf.0, g(m)) && Flt/lt(g(m), +inf.0)), m: Nat";
     const SAME: &str = "g: (Nat) -> Bytes, k: (Nat) -> Bytes, h: (m: Nat) -> Bool/Holds(Bytes/length(g(m)) == Bytes/length(k(m))), m: Nat, z: Bytes";
     // A statement's parameters, and the operation as a program writes it over them.

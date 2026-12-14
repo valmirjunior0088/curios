@@ -3,7 +3,7 @@
 use {
     super::*,
     crate::Callee,
-    curios_algebra::{Atom, LinearForm, Monomial},
+    curios_algebra::{Atom, Monomial},
     curios_common::test_support::*,
     curios_core::Intrinsic,
     curios_num::{Integer, Natural},

@@ -424,18 +424,20 @@ fn taken_again(operation: Intrinsic) -> Option<Term> {
     folded
 }
 
-/// An equality, an ordering and a truncated difference over two calls a judge holds one are each stuck to a fold that pairs atoms by identity, and each is decided once the fold is taken again over one spelling to the class. A difference's fold cancels what its two operands share, which no reader of a pair reads, so it is here by name.
+/// A truncated difference over two calls a judge holds one is stuck to a fold that pairs atoms by identity, and is decided once the fold is taken again over one spelling to the class: its fold cancels what its two operands share, which no reader of a pair reads, so it is here by name. A comparison stands as it was: a term equal to itself and one at most itself are facts of the order, which no fold decides however its atoms are classed.
 #[test]
 fn a_fold_over_atoms_classed_as_one_is_taken_again() {
     let (a, b) = (sym(1, "a"), sym(2, "b"));
     let this = applied(10, "f", add(a.clone(), b.clone()));
     let that = applied(10, "f", add(b, a));
 
-    let equal = taken_again(Intrinsic::nat_eql(this.clone(), that.clone()));
-    assert_eq!(equal.and_then(|term| term.as_bool()), Some(true));
-    let at_most = taken_again(Intrinsic::nat_le(this.clone(), that.clone()));
-    assert_eq!(at_most.and_then(|term| term.as_bool()), Some(true));
-    assert_eq!(taken_again(Intrinsic::nat_sub(this, that)), Some(lit(0)));
+    assert_eq!(
+        taken_again(Intrinsic::nat_sub(this.clone(), that.clone())),
+        Some(lit(0))
+    );
+    for comparison in [Intrinsic::nat_eql, Intrinsic::nat_le] {
+        assert_eq!(taken_again(comparison(this.clone(), that.clone())), None);
+    }
 }
 
 /// A fold that decides no more keeps the spelling it had: `f(a + b) < f(b + a) * c` classed is still a comparison, and the representative it would be spelled with was picked by the order a walk met the atoms in, which is no property of the term. So nothing is handed back, and the operation stands as it was written.
