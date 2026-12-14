@@ -237,16 +237,12 @@ pub fn reduce_intrinsic(
         Intrinsic::NatType => Ok(Subterm::Intrinsic(Intrinsic::NatType)),
         Intrinsic::Nat(Nat::Zero) => Ok(Subterm::Intrinsic(Intrinsic::Nat(Nat::Zero))),
         Intrinsic::Nat(Nat::Succ(spine, inner)) => {
-            let inner = reducer.reduce_forced(inner.clone())?;
+            let (floor, tail) = Nat::decompose(&reducer.reduce_forced(inner.clone())?);
 
-            Ok(match Term::unwrap_or_clone(inner) {
-                Subterm::Intrinsic(Intrinsic::Nat(Nat::Succ(j, tail))) => {
-                    Subterm::Intrinsic(Intrinsic::Nat(Nat::Succ(spine.clone() + j, tail)))
-                }
-                inner => {
-                    Subterm::Intrinsic(Intrinsic::Nat(Nat::Succ(spine.clone(), Term::from(inner))))
-                }
-            })
+            Ok(Term::unwrap_or_clone(Nat::rebuild(
+                spine.clone() + floor,
+                tail,
+            )))
         }
         Intrinsic::ByteType => Ok(Subterm::Intrinsic(Intrinsic::ByteType)),
         Intrinsic::Byte(value) => Ok(Subterm::Intrinsic(Intrinsic::Byte(*value))),

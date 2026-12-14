@@ -1,5 +1,5 @@
 title = "A natural of no successors over a term reduces to itself, and a window that many bytes wide takes one"
-status = "open"
+status = "fixed"
 
 [[witness]]
 what = "`False` from the first no bytes of a text that holds one, whose length is 0 where the count is written `0` and more where it is written as no successors over `0`"

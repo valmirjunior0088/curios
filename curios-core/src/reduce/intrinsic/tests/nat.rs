@@ -376,3 +376,17 @@ fn a_shared_sum_is_bounded_once_per_node() {
     assert_eq!(nat_least(&term), Natural::from(1u64 << 60));
     assert_eq!(nat_bound(&term), None);
 }
+
+// The rules of a window, a get and a set over a sequence read any reduced `Succ` as one generator or more, so a count of none left standing over its tail is a step taken that is not there, and a proof of `False`.
+#[test]
+fn no_successors_over_a_term_reduce_to_the_term() {
+    let over =
+        |floor: u32, inner: Term| Term::intrinsic(Intrinsic::Nat(Nat::Succ(floor.into(), inner)));
+    let x = symbol(0, "x");
+
+    assert_eq!(fold(over(0, lit(0))), lit(0));
+    assert_eq!(fold(over(0, x.clone())), x);
+    assert_eq!(fold(over(0, over(0, lit(0)))), lit(0));
+    assert_eq!(fold(over(0, over(2, x.clone()))), over(2, x.clone()));
+    assert_eq!(fold(over(1, over(0, x.clone()))), over(1, x));
+}
