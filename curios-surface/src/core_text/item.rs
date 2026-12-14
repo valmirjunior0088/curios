@@ -20,7 +20,7 @@ use {
         Build, ConceptDecl, Definition, DefinitionKind, Definitions, Entrypoint, Global, Item,
         Nominal, Nominals, RecItem, Term, UniverseContext,
     },
-    std::{rc::Rc, sync::Arc},
+    std::{collections::BTreeSet, rc::Rc, sync::Arc},
 };
 
 /// The module `file` writes, and the entry it closes with where it is a program's: read over `scope`, which a test's and a foreign row's forms are made against and a call across the wire is made through.
@@ -29,10 +29,18 @@ pub fn to_core(
     scope: &FormScope,
 ) -> Result<(Definitions, Option<Entrypoint>), ReadError> {
     let mut reader = Reader::new(scope);
-    // A row is named by every call across the wire in the text, wherever its form stands.
+    // A row is named by every call across the wire in the text, wherever its form stands, and a host answers a name once.
+    let mut taken = BTreeSet::new();
     for item in &file.items {
         if let CoreItem::Foreign(row) = item {
-            reader.declare_row(row.core.name, Arc::new(row_read(row)?));
+            let read = row_read(row)?;
+            if !taken.insert(read.name.clone()) {
+                return Err(ReadError::at(
+                    Refusal::RepeatedRow(read.name),
+                    row.label.span(),
+                ));
+            }
+            reader.declare_row(row.core.name, Arc::new(read));
         }
     }
     let mut written = Vec::new();
@@ -107,7 +115,7 @@ pub fn to_core_at(
     Ok((definitions, entry))
 }
 
-/// The row a foreign form states: its name, the path it is declared at unless `#{name = "…"}` states another, and its signature.
+/// The row a foreign form states: its name, the path it is declared at unless `#{name = "…"}` states another, and its signature. A witness's name spells no path, so a row under one states its own.
 fn row_read(row: &TopForeign<CoreText>) -> Result<ForeignFunction, ReadError> {
     let name = match row
         .core
@@ -121,7 +129,7 @@ fn row_read(row: &TopForeign<CoreText>) -> Result<ForeignFunction, ReadError> {
             .name
             .qualifier()
             .map(Qualifier::join)
-            .unwrap_or_default(),
+            .ok_or_else(|| ReadError::at(Refusal::UnnamedRow, row.label.span()))?,
     };
 
     Ok(ForeignFunction {

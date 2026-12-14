@@ -5,11 +5,10 @@ use {
     crate::{test_support::*, *},
 };
 
-/// The rows `/probe` and `/other`, two declarations of one host function, the definitions their forms imply beside them, and three calls of them over a word `x`: `probe(x)`, `probe` of a redex reducing to `x`, and `other(x)`.
+/// The rows `/probe` and `/other`, two declarations of one signature, the definitions their forms imply beside them, and three calls of them over a word `x`: `probe(x)`, `probe` of a redex reducing to `x`, and `other(x)`.
 const CALLS: &str = r#"
 foreign /probe(Nat) -> Nat;
 let /probe: (n: #NatType) -> #IoType(#NatType) = (n: #NatType) => #{node = Foreign} /probe(n);
-#{name = "/probe"}
 foreign /other(Nat) -> Nat;
 let /other: (n: #NatType) -> #IoType(#NatType) = (n: #NatType) => #{node = Foreign} /other(n);
 (

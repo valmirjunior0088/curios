@@ -322,3 +322,40 @@ fn a_dispatch_key_out_of_order_is_refused_where_its_arm_stands() {
         );
     }
 }
+
+/// A host answers a name once, so a second row under a name is refused where it stands, whichever way the two came to it, and so is a row whose own name, a witness's, spells no path for the host to answer.
+#[test]
+fn a_row_under_a_name_taken_or_none_is_refused_where_it_stands() {
+    let read = |text: &str| {
+        let file = text
+            .parse::<CoreFile>()
+            .unwrap_or_else(|error| panic!("{text}\n{}", error.format()));
+        to_core(&file, &FormScope::over(SYNTAX, []))
+            .map(|(definitions, _)| definitions.items.len())
+            .map_err(|error| (error.refusal, error.span.map(|span| span.start)))
+    };
+    let taken = |name: &str| Refusal::RepeatedRow(name.to_string());
+
+    assert_eq!(
+        read("foreign /a/h(Nat) -> Nat;\nforeign /a/k(Nat) -> Nat;\n"),
+        Ok(2)
+    );
+    assert_eq!(
+        read(
+            "#{name = \"x\"}\nforeign /a/h(Nat) -> Nat;\n#{name = \"x\"}\nforeign /a/k(Nat) -> Nat;\n"
+        ),
+        Err((taken("x"), Some(62)))
+    );
+    assert_eq!(
+        read("foreign /a/h(Nat) -> Nat;\n#{name = \"/a/h\"}\nforeign /k(Nat) -> Nat;\n"),
+        Err((taken("/a/h"), Some(51)))
+    );
+    assert_eq!(
+        read("foreign /witness~3(Nat) -> Nat;\n"),
+        Err((Refusal::UnnamedRow, Some(8)))
+    );
+    assert_eq!(
+        read("#{name = \"x\"}\nforeign /witness~3(Nat) -> Nat;\n"),
+        Ok(1)
+    );
+}

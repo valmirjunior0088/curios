@@ -47,6 +47,10 @@ pub enum Refusal {
     RepeatedCase(String),
     /// A dispatch's key at or below a key before it: a dispatch's keys are written ascending, each once ([`curios_core::Keyed`]).
     DisorderedKey(String),
+    /// A foreign row under the host name of a row before it: a host answers a name once ([`curios_abi::ForeignStore`]).
+    RepeatedRow(String),
+    /// A foreign row whose own name spells no path, and which states no host name beside it.
+    UnnamedRow,
     /// A `node` no form of this shape fills.
     UnknownNode(String),
     /// A value of a shape its field does not take.
@@ -82,6 +86,16 @@ impl fmt::Display for ReadError {
             Refusal::DisorderedKey(key) => write!(
                 formatter,
                 "the dispatch's key `{key}` follows one at or past it, and a dispatch writes its keys ascending"
+            ),
+            Refusal::RepeatedRow(name) => {
+                write!(
+                    formatter,
+                    "a row before this one has the host name `{name}`"
+                )
+            }
+            Refusal::UnnamedRow => write!(
+                formatter,
+                "a row under a witness's name states the name its host answers, `#{{name = \"…\"}}`"
             ),
             Refusal::UnknownNode(node) => {
                 write!(formatter, "`node = {node}` names no node this form fills")
