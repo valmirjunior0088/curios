@@ -145,7 +145,7 @@ impl<'a> ParserState<'a> {
         self.string.is_empty()
     }
 
-    /// Rebuilds the state at an absolute byte `offset` into the same source, the written text ending where it did or at `offset`, whichever is earlier. Used by [`memoize`](crate::memoize) to resume from a cached parse without re-walking the input, and by [`fail_after`](crate::fail_after) to stand a failure where the written text ended; all parser offsets are byte offsets, so slicing the source's text is exact.
+    /// Rebuilds the state at an absolute byte `offset` into the same source, the written text ending where it did or at `offset`, whichever is earlier. Used by [`memoize`](crate::memoize) to resume from a cached parse without re-walking the input, and by [`fail_after`](crate::fail_after) and [`fail_at`](crate::fail_at) to stand a failure where the written text, or the text it is about, ended; all parser offsets are byte offsets, so slicing the source's text is exact.
     pub(crate) fn jump_to(self, offset: usize) -> Self {
         Self {
             offset,

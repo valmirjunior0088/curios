@@ -4,7 +4,7 @@
 
 use {
     super::{
-        Grammar, one_of, parse_and_head, parse_atomic_term, parse_block_str, parse_concept_member,
+        Grammar, parse_and_head, parse_atomic_term, parse_block_str, parse_concept_member,
         parse_file_head, parse_foreign_member, parse_identifier_raw, parse_keyword, parse_label,
         parse_let_member, parse_line_str, parse_literal, parse_name, parse_sort,
         parse_struct_member, parse_term, parse_terminator, parse_test_member,
@@ -18,7 +18,7 @@ use {
     curios_common::{Keyword, Qualifier, Source, Span, is_identifier_char},
     curios_core::{Global, HeadKey, LevelHead, UniverseMetaId, UniverseParam, WitnessId},
     curios_parse::{
-        Parsed, Parser, ParserError, ParserState, Ran, commit, fail, look_ahead, many0, mark,
+        Parsed, Parser, ParserError, ParserState, Ran, commit, fail, fail_at, look_ahead, many0,
         not_ahead, placed, pure, run_parser, sep_by0_trailing, sep_by1_trailing, spanned, tagging,
         take_eof, take_exact, take_while,
     },
@@ -333,11 +333,13 @@ pub fn witness_named(written: &str) -> Option<WitnessId> {
 
 /// The module a witness's name begins with, through its `witness~`.
 fn parse_witness_module<'a>(state: ParserState<'a>) -> Parsed<'a, Qualifier> {
-    take_while(|character| is_identifier_char(character) || character == '/')
+    take_exact("/")
+        .and_keep(take_while(|character| {
+            is_identifier_char(character) || character == '/'
+        }))
         .flat_map(|path: &str| {
             let module = path
-                .strip_prefix('/')
-                .and_then(|path| path.strip_suffix("witness"))
+                .strip_suffix("witness")
                 .filter(|module| module.is_empty() || module.ends_with('/'));
             match module {
                 Some(module) => {
@@ -444,12 +446,13 @@ fn parse_declared_name<'a>(state: ParserState<'a>) -> Parsed<'a, (Global, Label)
         .parse(state)
 }
 
-/// `/a/b/c` where a declaration's name stands: the name it declares and the label `c`, committed once a `/` begins it.
+/// `/a/b/c` where a declaration's name stands: the name it declares and the label `c`, committed once a `/` begins it, and a word no `/` begins refused where it stands.
 fn parse_declaring_path<'a>(state: ParserState<'a>) -> Parsed<'a, (Global, Label)> {
     const ABSOLUTE: &str =
         "a declaration of Curios/Core is named by its absolute path: `let /std/Nat/add …`";
     look_ahead(take_exact("/"))
         .map_err(ABSOLUTE)
+        .or(placed(parse_identifier_raw).flat_map(|(word, _)| fail_at(&word, ABSOLUTE)))
         .and_keep(commit(parse_name.flat_map(|name| match name.leaf_span() {
             Some(span) if name.is_abs() => {
                 let label = Label::spanned(name.last(), span.clone());
@@ -461,21 +464,17 @@ fn parse_declaring_path<'a>(state: ParserState<'a>) -> Parsed<'a, (Global, Label
         .parse(state)
 }
 
-/// The words that head an item of Curios/Core, in the order a refusal lists them.
-const CORE_ITEM_HEADS: [Keyword; 6] = [
-    Keyword::Let,
-    Keyword::Induct,
-    Keyword::Struct,
-    Keyword::Concept,
-    Keyword::Test,
-    Keyword::Foreign,
+/// What refuses an `and` where an item of a file begins.
+const AND_JOINS_NO_GROUP: &[&str] = &[
+    "`and` joins a declaration to the group before it, and no group is open here",
+    "a group of definitions ends at its `;`, and any other holds declarations of one kind alone",
 ];
 
-/// One item of a file, past the decorator before it.
+/// One item of a file, past the decorator before it. An `and` begins none, and no term either, the entry a file closes with naming nothing but what the file or a binder of its own declares, so it is refused here; any other word may begin that entry.
 fn parse_core_item<'a>(state: ParserState<'a>) -> Parsed<'a, CoreItem> {
     CoreText::parse_fields
-        .and(mark().and(parse_identifier_raw).and_drop(parse_whitespace))
-        .flat_map(|(fields, (start, word))| match Keyword::read(word) {
+        .and(placed(parse_identifier_raw).and_drop(parse_whitespace))
+        .flat_map(|(fields, (span, word))| match Keyword::read(word) {
             Some(Keyword::Test) => commit(parse_test_member(fields))
                 .map(CoreItem::Test)
                 .boxed(),
@@ -494,14 +493,8 @@ fn parse_core_item<'a>(state: ParserState<'a>) -> Parsed<'a, CoreItem> {
                     .map(|forms| CoreItem::Nominals(CoreNominals::Concept(forms)))
                     .boxed()
             }
-            _ => {
-                let heads = CORE_ITEM_HEADS.map(|head| format!("'{}'", head.spelling()));
-                curios_parse::fail_from(
-                    &start,
-                    format!("Expected an item of Curios/Core: {}", one_of(heads)),
-                )
-                .boxed()
-            }
+            Some(Keyword::And) => commit(fail_at(&span, AND_JOINS_NO_GROUP)).boxed(),
+            _ => fail("expected: an item of Curios/Core").boxed(),
         })
         .parse(state)
 }

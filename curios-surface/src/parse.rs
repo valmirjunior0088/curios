@@ -36,9 +36,9 @@ use {
         is_reserved, series,
     },
     curios_parse::{
-        Parsed, Parser, ParserError, ParserState, ahead, commit, fail, fail_after, fail_from,
-        is_blank, kept, look_ahead, many0, mark, not_ahead, pure, run_parser, spanned, tagging,
-        take_eof, take_exact, take_keyword, take_n, take_while, trivia,
+        Parsed, Parser, ParserError, ParserState, ahead, commit, fail, fail_after, fail_at,
+        fail_from, is_blank, kept, look_ahead, many0, mark, not_ahead, pure, run_parser, spanned,
+        tagging, take_eof, take_exact, take_keyword, take_n, take_while, trivia,
     },
     curios_tracing::profile,
     std::{fmt, iter, sync::Arc},
@@ -502,24 +502,36 @@ fn unbindable(word: &str) -> Option<String> {
 }
 
 // A path of two segments or more is read past the prefix that discriminates it, since `a/b` is only ever a path (`parse_name`), so its refusal is committed: uncommitted, a list it stands in took the refused item for the list's end and reported the bracket, `f(Bool/true)` as "expected `)`". A single word's stays uncommitted, since `true` and `match` are read by the forms they begin.
-fn name_from_segments<'a>(is_abs: bool, segments: Vec<String>) -> impl Parser<'a, Name> {
+//
+// The refusal stands at the segment it is about, wherever in the path that is.
+fn name_from_segments<'a>(is_abs: bool, segments: Vec<(Span, &'a str)>) -> impl Parser<'a, Name> {
     move |state: ParserState<'a>| {
-        let keyword = segments.iter().any(|segment| is_reserved(segment));
-        let numbered = segments.iter().find(|segment| !begins_a_name(segment));
+        let written = segments
+            .iter()
+            .map(|(_, segment)| segment.to_string())
+            .collect::<Vec<_>>();
+        let keyword = segments.iter().find(|(_, segment)| is_reserved(segment));
+        let numbered = segments.iter().find(|(_, segment)| !begins_a_name(segment));
         let word = segments.len() == 1;
-        let name = match (keyword, numbered, segments.len()) {
-            (true, _, _) => fail(format!(
-                "the path `{}` contains a reserved keyword",
-                segments.join("/")
-            ))
+        let name = match (keyword, numbered) {
+            (Some((span, _)), _) => fail_at(
+                span,
+                format!(
+                    "the path `{}` contains a reserved keyword",
+                    written.join("/")
+                ),
+            )
             .boxed(),
-            (false, Some(segment), 1) => fail(digit_led(segment)).boxed(),
-            (false, Some(_), _) => fail(format!(
-                "the path `{}` contains a segment that begins with a digit",
-                segments.join("/")
-            ))
+            (None, Some((span, segment))) if word => fail_at(span, digit_led(segment)).boxed(),
+            (None, Some((span, _))) => fail_at(
+                span,
+                format!(
+                    "the path `{}` contains a segment that begins with a digit",
+                    written.join("/")
+                ),
+            )
             .boxed(),
-            (false, None, _) => pure(Name::new(is_abs, Qualifier::from(segments))).boxed(),
+            (None, None) => pure(Name::new(is_abs, Qualifier::from(written))).boxed(),
         };
 
         match word {
@@ -529,21 +541,22 @@ fn name_from_segments<'a>(is_abs: bool, segments: Vec<String>) -> impl Parser<'a
     }
 }
 
+// The segments of a path past the `/` that makes it absolute, each where it is written.
+fn parse_segments<'a>(state: ParserState<'a>) -> Parsed<'a, Vec<(Span, &'a str)>> {
+    spanned(parse_word_raw)
+        .and(many0(|| take_exact("/").and_keep(spanned(parse_word_raw))))
+        .map(|(first, rest)| iter::once(first).chain(rest).collect())
+        .parse(state)
+}
+
 fn parse_name<'a>(state: ParserState<'a>) -> Parsed<'a, Name> {
     // A path is whitespace-free: every separator touches both of its neighbors. That tightness is the whole disambiguation against division — the operator grammar requires whitespace on both sides of `/` (`parse_infix_op`), so `a/b` is only ever a path and `a / b` only ever a division, and the asymmetric spellings satisfy neither grammar. Trailing whitespace is consumed once, after the whole name, keeping the span tight.
     spanned(
         take_exact("/")
             .map(|()| true)
             .or(pure(false))
-            .and(parse_word_raw.and(many0(|| take_exact("/").and_keep(parse_word_raw))))
-            .flat_map(|(is_abs, (first, rest))| {
-                let segments = iter::once(first)
-                    .chain(rest)
-                    .map(str::to_string)
-                    .collect::<Vec<_>>();
-
-                name_from_segments(is_abs, segments)
-            }),
+            .and(parse_segments)
+            .flat_map(|(is_abs, segments)| name_from_segments(is_abs, segments)),
     )
     .map(|(span, name)| name.with_span(span))
     .and_drop(parse_whitespace)

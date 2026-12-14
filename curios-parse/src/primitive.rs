@@ -45,6 +45,17 @@ where
     }
 }
 
+/// Always fails with `message` about `read`, text the parse has read past: a word, a path or a label refused for what was learned after it. The report covers that text and nothing after it, the blanks the parse read on over included, and the failure sits where the text ends, which is where [`Parser::or`] ranks it.
+pub fn fail_at<'a, A, S>(read: &Span, message: S) -> impl Parser<'a, A> + use<'a, A, S>
+where
+    S: Into<Stated>,
+{
+    let (start, end) = (read.start, read.end);
+    move |state: ParserState<'a>| -> Parsed<'a, A> {
+        Err(ParserError::new(state.jump_to(end), message).from(start))
+    }
+}
+
 /// The failure [`fail_from`] would report here, as a value and without failing: for a grammar that reads a form it will refuse before it has read the token that makes the refusal its own, and [`raise`]s it once it has. The report covers the text from `start` to the current offset, as `fail_from`'s does.
 pub fn refusal<'a, S>(start: &Mark, message: S) -> impl Parser<'a, ParserError> + use<'a, S>
 where

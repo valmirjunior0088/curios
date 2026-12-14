@@ -208,3 +208,91 @@ fn a_text_of_declarations_alone_is_refused_for_the_term_a_program_closes_with() 
         .format();
     assert!(!broken.contains("this text ends before one"), "{broken}");
 }
+
+/// The text `error` underlines.
+fn underlined(error: &curios_parse::ParserError) -> String {
+    let report = error.report();
+    let span = report.span().expect("a refusal is located");
+
+    span.source.text()[span.start..span.end].to_string()
+}
+
+/// A refusal of a word the grammar has read past stands at that word alone, whatever was read after it: a case by its own label wherever in the family it stands, a path's segment wherever in the path, a qualified pattern whole, and a keyword for a field without the blank after it.
+#[test]
+fn a_refusal_stands_at_the_word_it_is_about() {
+    for (source, at, words) in [
+        (
+            "induct V: (n: Nat) -> Type\n| a(): (0)\n| b()\n| c(): (1)\nend\n0",
+            "b",
+            "case `b` of indexed inductive `V` must state its index target",
+        ),
+        (
+            "induct V: Type\n| a()\n| b(): (0)\n| c()\nend\n0",
+            "b",
+            "case `b` states an index target, but inductive `V` declares no indices",
+        ),
+        (
+            "induct V: (n: Nat) -> Type\n| a(): (0, 1)\nend\n0",
+            "a",
+            "states 2 index expression(s), but the head declares 1",
+        ),
+        (
+            "use /a/match/b/{c}\n0",
+            "match",
+            "the path `a/match/b` contains a reserved keyword",
+        ),
+        (
+            "f(a/2d/b)",
+            "2d",
+            "the path `a/2d/b` contains a segment that begins with a digit",
+        ),
+        (
+            "match o | Option/some(n) => n | none() => 0 end",
+            "Option/some",
+            "names its constructor bare: write `some`",
+        ),
+        (
+            "struct P: Type { end : Nat }\n0",
+            "end",
+            "`end` is a reserved keyword, so it cannot be a name",
+        ),
+    ] {
+        let error = source.parse::<Entrypoint>().unwrap_err();
+        assert_eq!(underlined(&error), at, "{source}\n{}", error.format());
+        assert!(error.format().contains(words), "{}", error.format());
+    }
+
+    for (source, at, words) in [
+        (
+            "let f: #NatType = 1;\n",
+            "f",
+            "a declaration of Curios/Core is named by its absolute path",
+        ),
+        (
+            "let /f: #NatType = 1;\nand /g: #NatType = 2;\n",
+            "and",
+            "`and` joins a declaration to the group before it",
+        ),
+    ] {
+        let error = source.parse::<CoreFile>().unwrap_err();
+        assert_eq!(underlined(&error), at, "{source}\n{}", error.format());
+        assert!(error.format().contains(words), "{}", error.format());
+    }
+}
+
+/// A family refused at a case's target has declared its name, so the item is kept under it, and what names the family is not refused for that.
+#[test]
+fn a_family_refused_at_a_case_is_kept_under_its_name() {
+    let module = Module::parse(&Source::inline(
+        "induct V: (n: Nat) -> Type\n| a()\nend\nlet x: V(0) = V/a();\n",
+    ))
+    .expect("a module recovers past an item");
+
+    let [TopItem::Broken(broken), TopItem::Let(_)] = module.items.as_slice() else {
+        panic!("a refused family and a definition, got {:?}", module.items);
+    };
+    assert_eq!(
+        broken.declares.as_ref().map(Label::to_string).as_deref(),
+        Some("V")
+    );
+}

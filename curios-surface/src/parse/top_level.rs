@@ -5,23 +5,23 @@ use {
         parse_apply_argument, parse_declared_member, parse_field_equals, parse_field_member,
         parse_func_pattern_param, parse_func_sugar_param, parse_func_type_param, parse_identifier,
         parse_keyword, parse_keyword_at, parse_let_signature, parse_literal, parse_mark,
-        parse_name, parse_named_member, parse_named_premise, parse_prop, parse_terminator,
-        parse_type, parse_word_raw, parse_written_word, raised, sugar,
+        parse_name, parse_named_member, parse_named_premise, parse_prop, parse_segments,
+        parse_terminator, parse_type, parse_written_word, raised, sugar,
     },
     crate::{
-        Binder, CasePayloadParam, ConceptField, DOC_BEFORE_NOTHING, Doc, FuncTypeParam, GroupItem,
-        InductIndex, Label, Module, Name, Program, Slot, StructField, Term, TopCase, TopConcept,
-        TopForeign, TopInduct, TopItem, TopLet, TopMod, TopStruct, TopTest, TopUse, TopWitness,
-        UseGroup, WitnessField, WordAt, one_of, parse_body, parse_declared_label, parse_doc,
-        parse_identifier_raw, parse_term, parse_whitespace, reserved_keyword, text_after,
-        word_after,
+        Binder, CasePayloadParam, ConceptField, DOC_BEFORE_NOTHING, Dialect, Doc, FuncTypeParam,
+        GroupItem, InductIndex, Label, Module, Name, Program, Slot, StructField, Term, TopCase,
+        TopConcept, TopForeign, TopInduct, TopItem, TopLet, TopMod, TopStruct, TopTest, TopUse,
+        TopWitness, UseGroup, WitnessField, WordAt, one_of, parse_body, parse_declared_label,
+        parse_doc, parse_identifier_raw, parse_term, parse_whitespace, reserved_keyword,
+        text_after, word_after,
     },
     curios_abi::{NEVER, WireLeaf, WireResults, WireReturn, WireSignature, WireType},
     curios_common::{Keyword, Plicity, Span, is_reserved},
     curios_parse::{
         Boxed, Mark, Parsed, Parser, ParserError, ParserState, Stated, commit, ended, fail,
-        fail_from, look_ahead, many0, mark, not_ahead, pure, raise, refusal, sep_by0_trailing,
-        sep_by1_trailing, spanned, tagging, take_exact,
+        fail_at, fail_from, look_ahead, many0, mark, not_ahead, pure, raise, refusal,
+        sep_by0_trailing, sep_by1_trailing, spanned, tagging, take_exact,
     },
     std::iter,
 };
@@ -480,22 +480,11 @@ pub fn parse_top_mod<'a>(doc: Option<Doc>, vis_pub: bool, start: Mark) -> impl P
 
 // Like `parse_name`, but additionally accepts an empty absolute path. The leading `/` is only consumed when followed by an identifier — so for `use /{X}` the path is empty-abs (consumes nothing) and `/` is left for `parse_use_group` to consume as its separator. Raw segments, and no trailing-whitespace consumption at all: the group separator follows the path tightly, so `use /std /{X}` is refused like any other whitespace inside a path.
 pub fn parse_use_path<'a>(state: ParserState<'a>) -> Parsed<'a, Name> {
-    let segments = || {
-        parse_word_raw
-            .and(many0(|| take_exact("/").and_keep(parse_word_raw)))
-            .map(|(first, rest)| {
-                iter::once(first)
-                    .chain(rest)
-                    .map(str::to_string)
-                    .collect::<Vec<_>>()
-            })
-    };
-
     spanned(
         take_exact("/")
-            .and_keep(segments())
+            .and_keep(parse_segments)
             .map(|segments| (true, segments))
-            .or(segments().map(|segments| (false, segments)))
+            .or(parse_segments.map(|segments| (false, segments)))
             .or(pure((true, Vec::new())))
             .flat_map(|(is_abs, segments)| name_from_segments(is_abs, segments)),
     )
@@ -701,6 +690,26 @@ pub fn parse_induct_arity<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, 
         .parse(state)
 }
 
+/// Why `case` of the family `label`, whose head declares `indices` indices, states the wrong index target, where it does.
+fn target_refused<D: Dialect>(case: &TopCase<D>, label: &Label, indices: usize) -> Option<String> {
+    let tag = &case.label;
+
+    match (&case.target, indices) {
+        (None, 0) => None,
+        (None, _) => Some(format!(
+            "case `{tag}` of indexed inductive `{label}` must state its index target: `{tag}(...) : (...)`"
+        )),
+        (Some(_), 0) => Some(format!(
+            "case `{tag}` states an index target, but inductive `{label}` declares no indices"
+        )),
+        (Some(target), _) if target.len() != indices => Some(format!(
+            "case `{tag}` of inductive `{label}` states {} index expression(s), but the head declares {indices}",
+            target.len(),
+        )),
+        (Some(_), _) => None,
+    }
+}
+
 pub fn parse_top_induct_body<'a, D: Grammar>(
     doc: Option<Doc>,
     fields: D::Fields,
@@ -716,37 +725,16 @@ pub fn parse_top_induct_body<'a, D: Grammar>(
         )
         .flat_map(
             move |((core, label), ((params, (indices, rep_pub, result_sort)), cases))| {
-                // Targets are required on every case iff the head declares indices, with arity equal to the index telescope's.
-                for case in &cases {
-                    match (&case.target, indices.len()) {
-                        (None, 0) => {}
-                        (None, _) => {
-                            return fail(format!(
-                                "case '{}' of indexed inductive '{label}' must state its \
-                             index target: `{}(...) : (...)`",
-                                case.label, case.label,
-                            ))
-                            .boxed();
-                        }
-                        (Some(_), 0) => {
-                            return fail(format!(
-                                "case '{}' states an index target, but inductive '{label}' \
-                             declares no indices",
-                                case.label,
-                            ))
-                            .boxed();
-                        }
-                        (Some(target), arity) if target.len() != arity => {
-                            return fail(format!(
-                                "case '{}' of inductive '{label}' states {} index \
-                             expression(s), but the head declares {arity}",
-                                case.label,
-                                target.len(),
-                            ))
-                            .boxed();
-                        }
-                        _ => {}
-                    }
+                // Targets are required on every case iff the head declares indices, with arity equal to the index telescope's. A case that states another is refused at its own label, under the family's name, which its head has declared.
+                let refused = cases
+                    .iter()
+                    .find_map(|case| Some((case, target_refused(case, &label, indices.len())?)));
+                if let Some((case, refusal)) = refused {
+                    let at = case
+                        .label
+                        .span()
+                        .expect("a case's label is read from its text");
+                    return tagging(Some(label.to_string()), commit(fail_at(at, refusal))).boxed();
                 }
 
                 pure(TopInduct {

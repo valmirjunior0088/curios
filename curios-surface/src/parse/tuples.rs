@@ -14,8 +14,8 @@ use {
     },
     curios_common::{Plicity, is_reserved},
     curios_parse::{
-        Parsed, Parser, ParserState, commit, fail, fail_from, look_ahead, mark, not_ahead, pure,
-        raise, refusal, sep_by0_trailing, take_exact,
+        Parsed, Parser, ParserState, commit, fail, fail_at, fail_from, look_ahead, mark, not_ahead,
+        placed, pure, raise, refusal, sep_by0_trailing, take_exact,
     },
     std::iter,
 };
@@ -145,12 +145,11 @@ fn refuse_field_mark<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Tuple
 fn refuse_keyword_field_label<'a, D: Grammar>(
     state: ParserState<'a>,
 ) -> Parsed<'a, TupleTypeParam<D>> {
-    mark()
-        .and(parse_identifier_raw)
+    placed(parse_identifier_raw)
         .and_drop(parse_whitespace)
         .and_drop(look_ahead(parse_literal(":").or(parse_literal("("))))
-        .flat_map(|(start, word)| match is_reserved(word) {
-            true => commit(fail_from(&start, reserved_keyword(word))).boxed(),
+        .flat_map(|(span, word)| match is_reserved(word) {
+            true => commit(fail_at(&span, reserved_keyword(word))).boxed(),
             false => fail("not a keyword written as a field label").boxed(),
         })
         .parse(state)

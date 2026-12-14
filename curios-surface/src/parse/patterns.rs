@@ -15,9 +15,9 @@ use {
     },
     curios_common::{Keyword, Plicity, Standing, recurse},
     curios_parse::{
-        Mark, Parsed, Parser, ParserState, commit, fail, fail_from, is_blank, look_ahead, many0,
-        mark, memoize, not_ahead, placed, preceded_by_space, pure, refusal, sep_by0_trailing,
-        take_exact, take_n, take_while, uncommit,
+        Mark, Parsed, Parser, ParserState, commit, fail, fail_at, fail_from, is_blank, look_ahead,
+        many0, mark, memoize, not_ahead, placed, preceded_by_space, pure, refusal,
+        sep_by0_trailing, take_exact, take_n, take_while, uncommit,
     },
     std::iter,
 };
@@ -375,8 +375,8 @@ fn refuse_sort_binder<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Matc
 pub fn parse_qualified_match_pattern<'a, D: Grammar>(
     state: ParserState<'a>,
 ) -> Parsed<'a, MatchPattern<D>> {
-    parse_qualified_name.and_drop(not_ahead("{")).flat_map(|name| {
-        commit(fail(format!(
+    placed(parse_qualified_name).and_drop(not_ahead("{")).flat_map(|(span, name)| {
+        commit(fail_at(&span, format!(
             "a constructor pattern names its constructor bare: write `{}` rather than `{}`, since the scrutinee's type supplies the namespace",
             name.last(),
             name.join(),
