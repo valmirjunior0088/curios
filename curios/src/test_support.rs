@@ -74,7 +74,7 @@ pub fn to_compiled(
 ) -> Result<Compiled, String> {
     // A suite runs no `main`, so it starts the engine as every test does, with no map for a sampler, before the optimizer validates against it.
     start_engine(GuestMap::Unwritten)?;
-    let bytes = optimize(module);
+    let bytes = optimize(module).map_err(|report| report.message())?;
 
     let code = curios_cranelift::compile(&bytes)
         .map_err(|error| format!("failed to compile module: {error}"))?;

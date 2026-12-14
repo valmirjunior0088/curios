@@ -38,13 +38,11 @@ pub fn compile(source: &str) -> Result<Object, JsValue> {
         |_| {},
     )
     .map_err(|error| refused(&error.rendered(&painted)))?;
+    let program = to_bytes(&module, &Names::default())
+        .map_err(|exceeded| refused(&exceeded.report().rendered(Kind::Error, &painted)))?;
 
     let compiled = Object::new();
-    set(
-        &compiled,
-        "program",
-        &Uint8Array::from(to_bytes(&module, &Names::default()).as_slice()),
-    );
+    set(&compiled, "program", &Uint8Array::from(program.as_slice()));
     set(
         &compiled,
         "foreigns",

@@ -1,6 +1,6 @@
 use {
     super::{
-        BigHelper, Bitwise, Chunk, Context, EmissionArg, EmissionCode, EmissionValueName, Envelope,
+        BigHelper, Bitwise, Chunk, Context, EmissionArg, EmissionCode, EmissionValueName,
         FltHelper, ImmediateLayout, LoadAs, RopeData, Table, block, box_instrs, br, br_if, call,
         concrete_val, either, get, i32_const, i32_type, null, rounding_code, set, slot_zero_instrs,
         tee, when,
@@ -2050,7 +2050,7 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
                 .load_value_instrs(name, emitter.context.table().slot_load_as(carriers[slot])),
             EmissionArg::Filler => slot_zero_instrs(carriers[slot]),
         };
-        if carriers.len() >= Envelope::ENGINE.fields {
+        if carriers.len() >= curios_wasm::Envelope::ENGINES.fields {
             for slot in 0..carriers.len() {
                 let instrs = match slots.iter().position(|written| *written == slot) {
                     Some(index) => stored(self, slot, &values[index]),

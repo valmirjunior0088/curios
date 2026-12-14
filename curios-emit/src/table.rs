@@ -2,8 +2,8 @@ use {
     super::{
         BigHelper, EmissionBlockName, EmissionBody, EmissionClosure, EmissionClosureName,
         EmissionData, EmissionFunction, EmissionFunctionName, EmissionModule, EmissionValue,
-        EmissionValueName, Envelope, FltHelper, LoadAs, call, concrete_val, emitted_name, get,
-        i64_const, refuse_func_name, tee, when,
+        EmissionValueName, FltHelper, LoadAs, call, concrete_val, emitted_name, get, i64_const,
+        refuse_func_name, tee, when,
     },
     curios_abi::{Carrier, ForeignFunction, Namespace, WireLeaf, WireType},
     curios_num::{Integer, Natural},
@@ -1500,7 +1500,7 @@ impl<'a> Table<'a> {
         self.rebuilt
             .get(&row)
             .is_some_and(|slots| slots.contains(&index))
-            && self.row_slots(row).len() < Envelope::ENGINE.fields
+            && self.row_slots(row).len() < curios_wasm::Envelope::ENGINES.fields
     }
 
     /// The carriers of `row`'s slots.

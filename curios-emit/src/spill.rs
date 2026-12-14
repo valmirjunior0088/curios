@@ -11,28 +11,11 @@ mod tests;
 
 use {curios_common::recurse, curios_tracing::profile, std::collections::HashMap};
 
-/// The engine's limits a module stays inside: the most fields a struct type declares, and the most parameters and results a function type does.
-#[derive(Debug, Clone, Copy)]
-pub struct Envelope {
-    pub fields: usize,
-    pub params: usize,
-    pub results: usize,
-}
-
-impl Envelope {
-    /// Wasmtime's, as its validator states them: `wasmparser`'s `MAX_WASM_STRUCT_FIELDS`, `MAX_WASM_FUNCTION_PARAMS` and `MAX_WASM_FUNCTION_RETURNS`.
-    pub const ENGINE: Self = Self {
-        fields: 10_000,
-        params: 1_000,
-        results: 1_000,
-    };
-}
-
 /// The field a spilled struct holds its tail in.
 const SPILL: &str = "spill";
 
 /// Spill every shape of `module` past `envelope`. See the module documentation.
-pub fn spill_wide_shapes(module: &mut curios_wasm::Module, envelope: Envelope) {
+pub fn spill_wide_shapes(module: &mut curios_wasm::Module, envelope: curios_wasm::Envelope) {
     profile!("spill_wide_shapes");
     let signatures = spill_signatures(module.types_mut(), envelope);
     let wides = spill_structs(module.types_mut(), envelope);
@@ -108,7 +91,7 @@ struct Wide {
 /// Spill each function type of `types` past `envelope`, declaring each tail in a recursion group of its own just before the type's.
 fn spill_signatures(
     types: &mut Vec<curios_wasm::RecType>,
-    envelope: Envelope,
+    envelope: curios_wasm::Envelope,
 ) -> HashMap<curios_wasm::TypeName, Signature> {
     let mut signatures = HashMap::new();
     let mut index = 0;
@@ -175,7 +158,7 @@ fn spill_list(
 /// Spill each struct type of `types` past `envelope`, its tails declared in its own recursion group.
 fn spill_structs(
     types: &mut [curios_wasm::RecType],
-    envelope: Envelope,
+    envelope: curios_wasm::Envelope,
 ) -> HashMap<curios_wasm::TypeName, Wide> {
     let mut wides = HashMap::new();
     for group in types {

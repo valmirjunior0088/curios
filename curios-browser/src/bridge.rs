@@ -408,5 +408,5 @@ pub fn bridge_module() -> Module {
 
 /// The encoded bridge, ready for `WebAssembly.instantiate`.
 pub fn bridge_bytes() -> Vec<u8> {
-    to_bytes(&bridge_module(), &Names::default())
+    to_bytes(&bridge_module(), &Names::default()).expect("the module keeps to its engines' limits")
 }

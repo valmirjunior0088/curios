@@ -148,7 +148,9 @@ pub fn copy_growth_measurements() {
         ("split-return", SPLIT_RETURN),
     ] {
         let module = compile_raw(source);
-        let bytes = to_bytes(&module, &Names::EVERY).len();
+        let bytes = to_bytes(&module, &Names::EVERY)
+            .expect("the module keeps to its engines' limits")
+            .len();
         read(
             &format!("{label}/emitted bytes"),
             Measure::Count,

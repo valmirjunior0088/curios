@@ -28,24 +28,25 @@ pub fn engine() -> &'static str {
 ///
 /// Binaryen answers a module it cannot parse with a C++ `assert`, which aborts the *process*. Under `cargo test` that takes down the whole run: no failing test is named and every other test's result is lost with it. The validator is a linear pass over bytes that are about to be optimized and compiled anyway, and it names the offending function and byte offset.
 ///
-/// A panic rather than an error: emitting a module that does not validate is the compiler's own broken contract rather than any program's fault, and no caller has a use for it. The check is wasmtime's rather than a second WasmGC validator on [`curios_wasm::Module`] — writing one would mean writing WasmGC subtyping, precisely the part a hand-rolled validator gets permissively wrong, and a validator that certifies wrongly is worse than none. The gap that leaves is `curios-js`, whose browser build links neither Binaryen nor wasmtime (its dependency on the latter is a dev-dependency, for the bridge tests) and so carries a malformed module all the way to `WebAssembly.compile`.
+/// A panic rather than an error: emitting a module that does not validate is the compiler's own broken contract rather than any program's fault, and no caller has a use for it. The check is wasmtime's rather than a second WasmGC validator on [`curios_wasm::Module`] — writing one would mean writing WasmGC subtyping, precisely the part a hand-rolled validator gets permissively wrong, and a validator that certifies wrongly is worse than none. What it is asked is the typing alone: the sizes every engine limits were held where the module was encoded ([`curios_wasm::Envelope`]). The gap that leaves is `curios-js`, whose browser build links neither Binaryen nor wasmtime (its dependency on the latter is a dev-dependency, for the bridge tests) and so carries an ill-typed module all the way to `WebAssembly.compile`.
 fn validate(bytes: &[u8]) {
     if let Err(error) = curios_native::validate(bytes) {
         panic!("`into_wasm` emitted a module that does not validate: {error}");
     }
 }
 
-/// Optimize `module` with Binaryen and return its bytes, carrying the names every product carries ([`curios_wasm::Names`]'s default, the module's and its functions'): what a sampler, a browser's stacks and a debugger read the emitted code by.
-pub fn optimize(module: &curios_wasm::Module) -> Vec<u8> {
-    let raw = curios_wasm::to_bytes(module, &curios_wasm::Names::default());
+/// Optimize `module` with Binaryen and return its bytes, carrying the names every product carries ([`curios_wasm::Names`]'s default, the module's and its functions'): what a sampler, a browser's stacks and a debugger read the emitted code by. A module past a limit of the engines it may run on is refused before it.
+pub fn optimize(module: &curios_wasm::Module) -> Result<Vec<u8>, Box<Report>> {
+    let raw = curios_wasm::to_bytes(module, &curios_wasm::Names::default())
+        .map_err(|exceeded| exceeded.report())?;
     validate(&raw);
 
-    curios_binaryen::optimize(raw)
+    Ok(curios_binaryen::optimize(raw))
 }
 
 /// Optimize (Binaryen) and AOT-compile (Cranelift) a module to the `.cwasm` payload a bundled executable carries and a cabinet files, which leaves this process and is read back by [`Compiled::deserialize`](curios_native::Compiled::deserialize). Uses `curios-native`'s shared engine so the precompiled artifact matches the configuration it is deserialized against.
 pub fn to_cwasm(module: &curios_wasm::Module) -> Result<Vec<u8>, Box<Report>> {
-    let bytes = optimize(module);
+    let bytes = optimize(module)?;
 
     curios_cranelift::precompile(&bytes).map_err(|error| {
         fault(

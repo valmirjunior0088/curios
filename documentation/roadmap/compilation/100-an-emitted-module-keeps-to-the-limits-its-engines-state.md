@@ -1,12 +1,12 @@
 # An emitted module keeps to the limits its engines state
 
-A program every stage accepts may be emitted as a module an engine refuses. One with closures of 100 arities crashes the compiler. One with a list or `Bytes` literal of 10,001 elements, or a `match` of 65,521 arms, makes a module browsers refuse, and the compiler does not say so. These modules are valid WebAssembly: what they pass is a size limit, which each engine states for itself. This specification states every limit once, emits within them, and holds each module to them.
+A program every stage accepts may be emitted as a module an engine refuses. One with closures of 100 arities crashes the compiler. One with a list or `Bytes` literal of 10,001 elements, or a `match` of 65,521 arms, makes a module browsers refuse, and the compiler does not say so. These modules are valid WebAssembly: what they pass is a size limit, which each engine states for itself. Every limit is stated once and each module is held to it; this specification emits within them.
 
-**Its next step is a delivery, stage 2.**
+**Its next step is a delivery, stage 3.**
 
 ## The rule
 
-- **One envelope.** Each limit is the smallest figure any engine states. Every target gets the same module, and nothing asks which engine will run it. Where the engines cannot all be met within reason, Wasmtime is.
+- **One envelope.** Each limit is the smallest figure any engine states (`Envelope`, `curios-wasm/src/envelope.rs`). Every target gets the same module, and nothing asks which engine will run it. Where the engines cannot all be met within reason, Wasmtime is.
 - **A program is accepted whatever its size.** What grows with the program is emitted in a form that stays inside the envelope. [A shape past the engine's limits spills into a trailing struct](../../../curios-emit/README.md#a-shape-past-the-engines-limits-spills-into-a-trailing-struct) already decides it for structs and signatures, and rejects refusing a program for its width.
 - **The encoder holds it.** A module past a limit is the compiler's fault, never the program's, reported with the limit, the count and the function.
 
@@ -27,44 +27,19 @@ Shown at `8c692bedc`, each beside the size just under it, which runs.
 - **Arms.** The constants every arm passes on are bound in the block before the branch, a local each (`terminator`, `curios-emit/src/machine/structurize.rs`), so all of them are held at once across it.
 - **Jump tables.** A `br_table` has an entry for each arm (`match_instrs`, `curios-emit/src/context.rs`) or for each member of an irreducible loop (`emit_dispatch`, `curios-emit/src/expr_emitter.rs`).
 - **Data segments.** There is one for each distinct text, `Bytes` and wide number.
-- **The check.** Wasmtime's validator is the only one (`validate`, `curios/src/compile.rs`). It states no limit for `array.new_fixed` and none of use for `br_table`, and the compiler that runs in a page, `curios-js`, runs no check at all.
+- **The check.** The encoder holds every module to the limits ([The encoder holds a module to every engine's limits](../../../curios-wasm/README.md#the-encoder-holds-a-module-to-every-engines-limits)), so each of these programs is refused as a compiler fault until its stage lands, the lists and the `Bytes` that ran natively among them.
 
 The shapes that pass a limit are slow well below it, since Binaryen's passes pay for what is held at once. Its span took 26.8 s over a literal of 1,000 computed elements, and 20.2 s over a `match` of 2,000 constant arms.
 
-## The envelope
-
-Four sources state limits: the [WebAssembly JavaScript interface](https://webassembly.github.io/spec/js-api/index.html#limits), V8 (`src/wasm/wasm-limits.h`), SpiderMonkey (`js/src/wasm/WasmConstants.h`) and JavaScriptCore (`wasm/WasmLimits.h`). Wasmtime's are its validator's, `wasmparser` 0.261.0's `src/limits.rs`.
-
-| What is counted | Limit | Stated by |
-| --- | --- | --- |
-| A struct's fields | 10,000 | all |
-| `array.new_fixed`'s operands | 10,000 | all but Wasmtime |
-| A function's parameters, and its results | 1,000 | all |
-| A function's locals, its parameters among them | 50,000 | all |
-| A function's body | 7,654,321 bytes | all |
-| `br_table`'s entries | 65,520 | V8 and SpiderMonkey |
-| Tables | 100 | Wasmtime |
-| Memories | 100 | Wasmtime, SpiderMonkey and JavaScriptCore |
-| Data segments | 100,000 | all |
-| Element segments | 100,000 | Wasmtime |
-| An import's or an export's name | 100,000 bytes | Wasmtime |
-| A table's slots, and a segment's entries | 10,000,000 | all |
-| Types, functions, globals, imports and exports, each | 1,000,000 | all |
-| The depth of a type's supertypes | 63 | all |
-| The module | 1 GiB | all |
-
-SpiderMonkey also refuses a function whose frame passes 512 KiB. A frame is that engine's own layout, so no count of the compiler's answers for it, and it is not held.
-
 ## Stages
 
-2. **One envelope, held by the encoder.** `Envelope` (`curios-emit/src/spill.rs`), which holds three limits, moves to `curios-wasm` and holds each row of the table. `to_bytes` answers the bytes or the first limit passed, and the native build, the page and the playground each report it as a compiler fault. Wasmtime's validation stays, for typing. *Check:* for each row, under an envelope of small figures, a module at the limit encodes and one past it is refused by name.
 3. **An arm's constants are bound in its arm.** A branch's edge that passes constants gets a block of its own, which binds them. *Check:* a `match` holds as many locals at 400 arms as at 10, and answers alike.
 4. **A long jump table is split.** A pass over the finished module turns a `br_table` past the limit into a comparison and two tables. *Check:* under a small envelope, every case and the default are reached; 65,521 arms compile in Node.
 5. **A literal is stored an element at a time.** The array is made by `array.new_default` and each element stored, at every length, so one form is emitted and every program tests it. *Check:* `curios-browser`'s suite compiles literals of 10,000 and 10,001 elements in Node: constants, computed values and `Bytes`.
 6. **One data segment for all constants.** Each text, `Bytes` and wide number is read at its offset into one segment. *Check:* a program of several constants emits one segment for them, and each reads back whole.
 7. **Tables past the limit are shared.** The pass of stage 4 lays the tables of the widest signatures end to end in one table of `funcref`, where the engine checks each call's signature, and adds each one's base to the calls through it. Every other arity keeps its own. *Check:* programs of 99, 100 and 101 arities run, called directly and from a recursion that has moved to the heap.
 
-A function's body, its locals held at once and its globals are left to stage 2's report. A literal of 500,000 constants is inside all three.
+A function's body, its locals held at once and its globals are left to the encoder's report. A literal of 500,000 constants is inside all three.
 
 ## Peers
 

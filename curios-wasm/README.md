@@ -20,6 +20,14 @@ The Curios WebAssembly-GC back end: the symbolic module model, the WAT parser an
 
 **Rejected.** Either as a convenience over the general model, which makes the encoder hold a whole-module policy the builder cannot inspect.
 
+### The encoder holds a module to every engine's limits
+
+**Decision.** `Envelope` states each size an engine limits, once, at the smallest figure any engine that may run a module states: the JavaScript interface, V8, SpiderMonkey, JavaScriptCore and Wasmtime's validator. `to_bytes` counts a module against it and answers the bytes or the first limit passed, by what holds too many of what, how many, and the most an engine takes. A module is held to the same envelope whatever it is bound for, and a limit passed is reported as a compiler fault.
+
+**Rationale.** A size limit is no part of WebAssembly's validity, and engines differ on theirs in both directions, so a validator, which is one engine's, passes what another engine refuses: Wasmtime takes an `array.new_fixed` of any length and browsers stop at ten thousand, where browsers take a hundred thousand tables and Wasmtime a hundred. A module refused only where it is loaded is refused after the compiler said it was written. Every module an engine is handed passes the encoder, the native build's, a page's and the playground's alike, and the encoder is what knows how many bytes a function takes.
+
+**Rejected.** An envelope for each target, two compilers of which each program tests one; leaving a limit to the engine that states it, which the program's reader then meets in a browser's words; a limit only where a program has been seen to pass it, each learned from a failure.
+
 ### The text form is WebAssembly's
 
 **Decision.** `Module`'s `Display` writes, and its `FromStr` reads, the WebAssembly text format: a name an identifier cannot hold — a hint with a brace, a parenthesis or a space — is written in the format's quoted form, `$"…"`, a quote, a backslash and a control character in it escaped as the bytes they are; an indirect call names its signature as a type use, `call_indirect $table (type $t)`; a passive segment names no mode; and a NaN float constant is written by its sign and its payload, `nan` for the canonical one and `nan:0x…` for any other, so the text holds the bits the module does.

@@ -114,7 +114,7 @@ fn into_wasm_within(
     let mut wasm_module = curios_wasm::Module::new("module");
     let table = Table::new(&structured, &raw, &closures);
     ModuleEmitter::new(&table, &mut wasm_module).emit_module(&structured);
-    spill_wide_shapes(&mut wasm_module, Envelope::ENGINE);
+    spill_wide_shapes(&mut wasm_module, curios_wasm::Envelope::ENGINES);
     allocate_locals(&mut wasm_module);
 
     let mut imported = ForeignStore::new();

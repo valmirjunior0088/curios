@@ -13,7 +13,9 @@ fn validates(source: &str) {
     let module = source.parse::<Module>().expect("expected a module");
 
     start_test_engine();
-    if let Err(error) = validate(&to_bytes(&module, &Names::default())) {
+    if let Err(error) = validate(
+        &to_bytes(&module, &Names::default()).expect("the module keeps to its engines' limits"),
+    ) {
         panic!("expected a valid module: {error}");
     }
 }

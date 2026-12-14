@@ -169,8 +169,10 @@ fn compiled(source: &str) -> Phase<()> {
         )
         .expect("a growth compiles");
         start_test_engine();
-        curios_cranelift::compile(&optimize(&module))
-            .expect("an optimized growth compiles to machine code");
+        curios_cranelift::compile(
+            &optimize(&module).expect("the module keeps to its engines' limits"),
+        )
+        .expect("an optimized growth compiles to machine code");
     })
 }
 

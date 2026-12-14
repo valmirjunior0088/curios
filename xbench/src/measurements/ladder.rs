@@ -158,8 +158,11 @@ pub fn walk_mirror_attribution_measurements() {
         let counts = mirror_counts(&module.to_string());
         start_test_engine();
         let raw = Compiled::of(
-            curios_cranelift::compile(&to_bytes(&module, &Names::default()))
-                .expect("raw module compiles"),
+            curios_cranelift::compile(
+                &to_bytes(&module, &Names::default())
+                    .expect("the module keeps to its engines' limits"),
+            )
+            .expect("raw module compiles"),
             foreigns.clone(),
         );
         let optimized = to_compiled(&module, foreigns).expect("binaryen path compiles");

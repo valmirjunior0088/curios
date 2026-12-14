@@ -355,7 +355,7 @@ impl TargetPayload for BrowserModule {
     const TARGET: Target = Target::Browser;
 
     fn built(module: &curios_wasm::Module) -> Result<Self, Box<Report>> {
-        Ok(Self(optimize(module)))
+        optimize(module).map(Self)
     }
 
     fn bytes(&self) -> &[u8] {

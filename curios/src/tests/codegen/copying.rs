@@ -32,7 +32,8 @@ fn small_suspension_programs_do_not_expand_into_callback_families() {
         ),
     ] {
         let (module, foreigns) = compile_raw_program(source);
-        let raw = to_bytes(&module, &Names::default());
+        let raw =
+            to_bytes(&module, &Names::default()).expect("the module keeps to its engines' limits");
         // Names are retained, as on the browser path. These coarse ceilings leave room for ordinary emission changes while rejecting replicated suspension callback families.
         assert!(
             raw.len() < ceiling,

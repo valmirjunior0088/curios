@@ -1,10 +1,11 @@
 use super::*;
 
 /// An envelope small enough to cross with a handful of fields, parameters and results.
-const SMALL: Envelope = Envelope {
+const SMALL: curios_wasm::Envelope = curios_wasm::Envelope {
     fields: 3,
     params: 2,
     results: 2,
+    ..curios_wasm::Envelope::ENGINES
 };
 
 fn i32() -> curios_wasm::ValType {

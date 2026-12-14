@@ -179,7 +179,7 @@ fn plugin() -> Vec<u8> {
         vec![local(0), local(1)],
     );
 
-    to_bytes(&module, &Names::default())
+    to_bytes(&module, &Names::default()).expect("the module keeps to its engines' limits")
 }
 
 /// A plugin answering `double`, a row of scalars, and `echo`, a row crossing byte strings, that exports a `memory` and an `alloc` only where asked: a row's crossings are what demand either of its module.
@@ -221,7 +221,7 @@ fn lean_plugin(memory: bool, alloc: bool) -> Vec<u8> {
         vec![local(0), local(1)],
     );
 
-    to_bytes(&module, &Names::default())
+    to_bytes(&module, &Names::default()).expect("the module keeps to its engines' limits")
 }
 
 /// A plugin following the canonical ABI whose `pair`, a row of two results, answers the area they lie in four bytes below the last address 32 bits count.
@@ -251,7 +251,7 @@ fn high_plugin() -> Vec<u8> {
         vec![Instr::I32Const { value: -4 }],
     );
 
-    to_bytes(&module, &Names::default())
+    to_bytes(&module, &Names::default()).expect("the module keeps to its engines' limits")
 }
 
 /// One module answering the declarations `exports` names, each an export beside the declaration it answers.

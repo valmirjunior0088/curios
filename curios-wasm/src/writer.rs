@@ -16,11 +16,11 @@ use indices::*;
 use {
     super::{
         AbsHeapType, AddressType, ArrayType, BlockType, CompType, DataMode, DataName, DataSegment,
-        ElemList, ElemMode, ElemName, ElemSegment, Export, Expr, FieldName, FieldType, Func,
-        FuncName, FuncType, Global, GlobalName, GlobalType, HeapType, Import, Instr, LabelName,
-        Limits, LocalName, MemArg, MemName, MemType, Module, Mutability, NumType, PackedType,
-        RecType, RefType, ResultType, StorageType, StructType, SubType, Table, TableName,
-        TableType, TypeName, ValType,
+        ElemList, ElemMode, ElemName, ElemSegment, Envelope, Exceeded, Export, Expr, FieldName,
+        FieldType, Func, FuncName, FuncType, Global, GlobalName, GlobalType, HeapType, Import,
+        Instr, LabelName, Limits, LocalName, MemArg, MemName, MemType, Module, Mutability, NumType,
+        PackedType, RecType, RefType, ResultType, StorageType, StructType, SubType, Table,
+        TableName, TableType, TypeName, ValType, the_module, within,
     },
     curios_common::{grown, recurse},
     std::{
@@ -1140,13 +1140,6 @@ where
         Ok(())
     }
 
-    fn write_code(&mut self, func_name: &FuncName, func: &Func) -> Result<()> {
-        let bytes = self.code(func_name, func)?;
-        self.buffer.push_vec_bytes(&bytes)?;
-
-        Ok(())
-    }
-
     /// A function's entry of the code section without the size it is written after: its locals, then its expression.
     fn code(&self, func_name: &FuncName, func: &Func) -> Result<Vec<u8>> {
         let mut bytes = Vec::new();
@@ -1359,15 +1352,14 @@ where
         })
     }
 
-    fn write_code_section(&mut self, funcs: &[(FuncName, Func)]) -> Result<()> {
-        if funcs.is_empty() {
+    /// The code section, of each function's entry as [`codes`] encodes it.
+    fn write_code_section(&mut self, codes: &[Vec<u8>]) -> Result<()> {
+        if codes.is_empty() {
             return Ok(());
         }
 
         self.write_section_with(10, |writer| {
-            writer.write_vec(funcs, |writer, (func_name, func)| {
-                writer.write_code(func_name, func)
-            })
+            writer.write_vec(codes, |writer, code| writer.buffer.push_vec_bytes(code))
         })
     }
 
@@ -1663,7 +1655,7 @@ where
         Ok(())
     }
 
-    fn write_module(&mut self, module: &Module, names: &Names) -> Result<()> {
+    fn write_module(&mut self, module: &Module, codes: &[Vec<u8>], names: &Names) -> Result<()> {
         self.write_magic()?;
         self.write_version()?;
         self.write_type_section(module.types())?;
@@ -1678,7 +1670,7 @@ where
         }
         self.write_element_section(module.elems())?;
         self.write_data_count_section(module.datas())?;
-        self.write_code_section(module.funcs())?;
+        self.write_code_section(codes)?;
         self.write_data_section(module.datas())?;
         self.write_name_section(module, names)?;
 
@@ -1686,24 +1678,33 @@ where
     }
 }
 
+/// Each function's entry of the code section, in the order `module` declares them, without the size it is written after. An import has no body, so it has none.
+fn codes(module: &Module, indices: &Indices) -> Vec<Vec<u8>> {
+    let mut unused = Vec::new();
+    let writer = Writer::new(indices, &mut unused);
+
+    module
+        .funcs()
+        .iter()
+        .map(|(name, func)| {
+            writer
+                .code(name, func)
+                .expect("encoding into memory does not fail")
+        })
+        .collect()
+}
+
 /// How many bytes each function of `module` takes in the code section [`to_bytes`] writes, by its name: its locals and its expression, encoded as `to_bytes` encodes them, without the size each is written after. An import has no body, so it has no entry.
 pub fn code_sizes(module: &Module) -> HashMap<FuncName, usize> {
-    let indices = Indices::new(module);
-    let mut unused = Vec::new();
-    let writer = Writer::new(&indices, &mut unused);
+    // On a segment of its own, as every other stage enters: each block the encoder is inside is a level of its recursion.
+    let codes = grown(|| codes(module, &Indices::new(module)));
 
-    grown(|| {
-        module
-            .funcs()
-            .iter()
-            .map(|(name, func)| {
-                let code = writer
-                    .code(name, func)
-                    .expect("encoding into memory does not fail");
-                (name.clone(), code.len())
-            })
-            .collect()
-    })
+    module
+        .funcs()
+        .iter()
+        .zip(codes)
+        .map(|((name, _), code)| (name.clone(), code.len()))
+        .collect()
 }
 
 /// Which names a module's custom name section carries, one flag for each of its subsections: what its consumer asks the artifact to hold. The default is the module's name and its functions', which a sampler, a browser's stack and a debugger read; every other kind is read only by a reader of the binary itself.
@@ -1761,12 +1762,35 @@ impl Default for Names {
     }
 }
 
-/// Encodes a [`Module`] to the wasm binary format. This is where the crate's symbolic names become numbers: every index space is derived once from the module's declaration order (imports leading), every name in the tree is resolved through it — a dangling reference panics with the missing name — and a trailing custom name section records the names `names` asks for, so disassemblers and profilers show the same identifiers the compiler emitted where the artifact carries them.
-pub fn to_bytes(module: &Module, names: &Names) -> Vec<u8> {
-    let mut bytes = Vec::new();
+/// Encodes a [`Module`] to the wasm binary format, or answers the first limit of its engines it passes ([`Envelope::ENGINES`]). This is where the crate's symbolic names become numbers: every index space is derived once from the module's declaration order (imports leading), every name in the tree is resolved through it — a dangling reference panics with the missing name — and a trailing custom name section records the names `names` asks for, so disassemblers and profilers show the same identifiers the compiler emitted where the artifact carries them.
+pub fn to_bytes(module: &Module, names: &Names) -> std::result::Result<Vec<u8>, Exceeded> {
+    to_bytes_within(module, names, Envelope::ENGINES)
+}
+
+/// [`to_bytes`], held to `envelope`.
+pub fn to_bytes_within(
+    module: &Module,
+    names: &Names,
+    envelope: Envelope,
+) -> std::result::Result<Vec<u8>, Exceeded> {
+    envelope.hold(module)?;
 
     // On a segment of its own, as every other stage enters: each block the encoder is inside is a level of its recursion.
-    grown(|| Writer::new(&Indices::new(module), &mut bytes).write_module(module, names)).unwrap();
+    grown(|| {
+        let indices = Indices::new(module);
+        let codes = codes(module, &indices);
+        for ((name, _), code) in module.funcs().iter().zip(&codes) {
+            within(code.len(), envelope.code, || {
+                (format!("the function `{name}`"), "bytes of code")
+            })?;
+        }
 
-    bytes
+        let mut bytes = Vec::new();
+        Writer::new(&indices, &mut bytes)
+            .write_module(module, &codes, names)
+            .expect("encoding into memory does not fail");
+        within(bytes.len(), envelope.module, || (the_module(), "bytes"))?;
+
+        Ok(bytes)
+    })
 }

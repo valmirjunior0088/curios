@@ -18,7 +18,7 @@ fn a_param_list_of_another_length_than_its_type_is_refused() {
     .parse::<Module>()
     .expect("expected a module");
 
-    to_bytes(&module, &Names::default());
+    to_bytes(&module, &Names::default()).expect("the module keeps to its engines' limits");
 }
 
 /// A body's size is its entry of the code section without the size before it: the locals, run-length encoded, then the expression and its `end`, the very bytes the module holds after that size.
@@ -43,7 +43,8 @@ fn a_functions_code_size_is_its_entry_after_the_size() {
     assert_eq!(sizes[&FuncName::from("seven")], seven.len());
     assert_eq!(sizes[&FuncName::from("local")], local.len());
 
-    let bytes = to_bytes(&module, &Names::default());
+    let bytes =
+        to_bytes(&module, &Names::default()).expect("the module keeps to its engines' limits");
     for body in [&seven[..], &local[..]] {
         let entry = [&[body.len() as u8][..], body].concat();
         assert!(
@@ -89,7 +90,12 @@ fn blocks_nested_eighty_thousand_deep_are_encoded_on_a_test_thread() {
 
     // No locals, then each block's opcode, its empty type and its `end`, then the body's own `end`.
     assert_eq!(code_sizes(&module)[&FuncName::from("f")], 1 + 3 * DEPTH + 1);
-    assert!(to_bytes(&module, &Names::NONE).len() > 3 * DEPTH);
+    assert!(
+        to_bytes(&module, &Names::NONE)
+            .expect("the module keeps to its engines' limits")
+            .len()
+            > 3 * DEPTH
+    );
 }
 
 /// Each section `bytes` holds, in order, by its id, and each subsection of its name section, by its id after the section's.
@@ -140,7 +146,9 @@ fn a_section_that_would_hold_nothing_is_left_out() {
     .expect("expected a module");
 
     assert_eq!(
-        sections(&to_bytes(&module, &Names::EVERY)),
+        sections(
+            &to_bytes(&module, &Names::EVERY).expect("the module keeps to its engines' limits")
+        ),
         ["1", "3", "10", "0", "0/0", "0/1", "0/4"]
     );
 }
@@ -159,7 +167,7 @@ fn a_function_naming_no_local_is_no_entry_of_the_local_names() {
 "#
     .parse::<Module>()
     .expect("expected a module");
-    let bytes = to_bytes(&module, &Names::EVERY);
+    let bytes = to_bytes(&module, &Names::EVERY).expect("the module keeps to its engines' limits");
 
     // The local names: one entry, `$local`'s, at function index 1, naming one local, `l`.
     let entry = [0x02, 0x06, 0x01, 0x01, 0x01, 0x00, 0x01, b'l'];
@@ -183,18 +191,28 @@ fn the_name_section_carries_what_its_writer_asks_for() {
     .expect("expected a module");
 
     assert_eq!(
-        sections(&to_bytes(&module, &Names::default())),
+        sections(
+            &to_bytes(&module, &Names::default()).expect("the module keeps to its engines' limits")
+        ),
         ["1", "3", "10", "0", "0/0", "0/1"]
     );
     assert_eq!(
-        sections(&to_bytes(
-            &module,
-            &Names {
-                locals: true,
-                ..Names::NONE
-            }
-        )),
+        sections(
+            &to_bytes(
+                &module,
+                &Names {
+                    locals: true,
+                    ..Names::NONE
+                }
+            )
+            .expect("the module keeps to its engines' limits")
+        ),
         ["1", "3", "10", "0", "0/2"]
     );
-    assert_eq!(sections(&to_bytes(&module, &Names::NONE)), ["1", "3", "10"]);
+    assert_eq!(
+        sections(
+            &to_bytes(&module, &Names::NONE).expect("the module keeps to its engines' limits")
+        ),
+        ["1", "3", "10"]
+    );
 }

@@ -76,7 +76,9 @@ pub fn corpus_measurements() {
             &format!("{name}/emitted bytes"),
             Measure::Count,
             None,
-            to_bytes(&module, &Names::default()).len() as u64,
+            to_bytes(&module, &Names::default())
+                .expect("the module keeps to its engines' limits")
+                .len() as u64,
         );
     }
 
@@ -92,8 +94,11 @@ pub fn corpus_measurements() {
         };
         let (module, foreigns) = emitted(&fs::read_to_string(source).expect("a corpus program"));
         let compiled = Compiled::of(
-            curios_cranelift::compile(&to_bytes(&module, &Names::default()))
-                .expect("an emitted module compiles to machine code"),
+            curios_cranelift::compile(
+                &to_bytes(&module, &Names::default())
+                    .expect("the module keeps to its engines' limits"),
+            )
+            .expect("an emitted module compiles to machine code"),
             foreigns,
         );
 

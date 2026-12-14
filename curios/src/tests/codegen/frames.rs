@@ -64,8 +64,10 @@ fn refused(module: &Module) -> Module {
 fn run(module: &Module, n: &str) -> (u8, Vec<u8>) {
     let (wasm, foreigns) = curios_emit::into_wasm(module, module.entry_suspension());
     start_test_engine();
-    let code = curios_cranelift::compile(&to_bytes(&wasm, &Names::default()))
-        .expect("the module validates");
+    let code = curios_cranelift::compile(
+        &to_bytes(&wasm, &Names::default()).expect("the module keeps to its engines' limits"),
+    )
+    .expect("the module validates");
     let (host, io) = MockHost::builder().args(["program", n]).build();
     let status = Compiled::of(code, foreigns)
         .run(host, ForeignBindings::empty())

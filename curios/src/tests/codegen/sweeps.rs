@@ -11,7 +11,8 @@ use {
 
 fn answers(source: &str, expected: [&str; 4]) {
     let (module, foreigns) = compile_raw_program(source);
-    let raw = to_bytes(&module, &Names::default());
+    let raw =
+        to_bytes(&module, &Names::default()).expect("the module keeps to its engines' limits");
     start_test_engine();
     for bytes in [raw.clone(), curios_binaryen::optimize(raw)] {
         let code = curios_cranelift::compile(&bytes).expect("the module validates and compiles");

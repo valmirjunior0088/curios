@@ -112,7 +112,8 @@ fn invoke_over(
         .expect("the package compiles");
 
     // The module's own bytes stand in for machine code: the cabinet digests a payload and never reads it, and nothing here runs one.
-    let payload = to_bytes(&module, &Names::default());
+    let payload =
+        to_bytes(&module, &Names::default()).expect("the module keeps to its engines' limits");
     verdicts.payload_put(
         &program,
         &sources,
