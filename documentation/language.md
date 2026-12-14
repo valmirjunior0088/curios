@@ -1534,6 +1534,23 @@ pub let sym(@A: Type, @x: A, @y: A, proof: Eq()(x, y)) -> Eq()(y, x) =>
     match proof | refl() => Eq/refl() end;
 ```
 
+A match on an equation reads its right side as its left. Where a side is a variable the other does not hold, the arm solves it, as `sym` does above. Where neither is, the type expected in the arm, or after a `let refl() = e;`, names the left side wherever it named the right:
+
+```crs
+use /std/{Eq, Nat}
+
+pub let doubled(
+    f: (Nat) -> Nat,
+    g: (Nat) -> Nat,
+    n: Nat,
+    same: Eq()(f(n), g(n)),
+) -> Eq()(f(n) + f(n), g(n) + g(n)) =>
+    let refl() = same;
+    Eq/refl();
+```
+
+Only the expected type moves: a hypothesis about `g(n)` is still about `g(n)` in the arm, and `Eq/subst` carries one across. `match Eq/sym(e)` reads the left side as the right. Why: [An arm is checked in a context specialized by index inversion](design/theory/an-arm-is-checked-in-a-context-specialized-by-index-inversion.md).
+
 `a == b` and `Eq()(a, b)` look like one thing and are two. `a == b` is a `Bool` the program computes as it runs, so it is written only at a type with an `Eql` witness, which says how two of its values are compared. `Eq()(a, b)` is a proposition the compiler checks and erases before the program runs, so nothing is compared at run time and it is stated at any type, functions and types among them. `twice == ((n: Nat) => n + n)` is refused, for want of an `Eql((n: Nat) -> Nat)` witness, yet `Eq/refl()` proves the same two equal, both reducing to one term, and a function may take an equation between two functions as an argument its caller proves:
 
 ```crs
