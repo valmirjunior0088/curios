@@ -224,8 +224,7 @@ fn summaries<D: Driver>(
                                 for applied in uses[part].at(position, path) {
                                     matrices.insert(applied.over(arities[part]));
                                 }
-                                let handed =
-                                    uses[part].handed.get(position).copied().unwrap_or(false);
+                                let handed = uses[part].handed[position];
                                 for call in closed
                                     .calls()
                                     .iter()
