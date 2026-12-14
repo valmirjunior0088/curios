@@ -19,7 +19,9 @@ use {
         reduce_with, refine_head, solve_case_indices,
     },
     curios_analysis::Invert,
-    curios_core::{Bound, Build, Entry, Free, Global, InductType, Probe, Subterm, Term},
+    curios_core::{
+        Bound, Build, Cases, Entry, Free, Func, Global, InductType, Match, Probe, Subterm, Term,
+    },
     curios_surface::embed,
     std::{collections::HashSet, iter},
 };
@@ -188,6 +190,44 @@ impl Convoy {
                 .map(|parameter| parameter.argument.clone()),
         )
     }
+}
+
+/// The side the arm reads for the other in a function [`Convoy::applied`] writes, which a report writes as the match its author wrote: `None` for any other function. Its parameters are a side, the equation to that side and the proofs bound again, and its body is the match on that equation, whose arm names neither of the first two.
+pub fn kept_side(context: &mut Context, function: &Func) -> Option<Term> {
+    let equality = Global::Authored(context.syntax().equality.family.qualifier());
+    let mut telescope = function.telescope.cursor();
+    let side = context.fresh(None);
+    telescope.entry()?;
+    telescope.advance(Term::free_var(&side));
+    let instance = telescope.entry()?.domain;
+    let Subterm::InductType(InductType { name, indices, .. }) = &*instance else {
+        return None;
+    };
+    let [left, right] = indices.as_slice() else {
+        return None;
+    };
+    if *name != equality || *right != Term::free_var(&side) || left.mentions_free(&side) {
+        return None;
+    }
+    let equation = context.fresh(None);
+    telescope.advance(Term::free_var(&equation));
+    while telescope.entry().is_some() {
+        telescope.advance(Term::free_var(&context.fresh(None)));
+    }
+
+    let body = telescope.body()?;
+    let Subterm::Match(Match { head, cases, .. }) = &*body else {
+        return None;
+    };
+    let arm = match cases {
+        Cases::Induct { family, .. } if *family == equality => cases.sole_arm()?.1.body().body(),
+        _ => return None,
+    };
+    let written = *head == Term::free_var(&equation)
+        && !arm.mentions_free(&side)
+        && !arm.mentions_free(&equation);
+
+    written.then(|| left.clone())
 }
 
 /// The side a goal is read for an occurrence of.

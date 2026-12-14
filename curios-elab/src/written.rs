@@ -1,4 +1,4 @@
-//! A term a report shows, as a program writes it where the report's reader stands: each witness resolution puts back there left as an open slot, each proof elaboration fills again there left as a held place, and each method projected off one called as a program calls it.
+//! A term a report shows, as a program writes it where the report's reader stands: each witness resolution puts back there left as an open slot, each proof elaboration fills again there left as a held place, each method projected off one called as a program calls it, and each match on an equation written as a function's body written as the match.
 //!
 //! **What a report leaves out for elaboration to fill is settled by the procedure that fills it, where the reader stands.** A witness has no spelling, so a report leaves one out exactly where resolution, run where the reader stands, answers with a dictionary that converts with it, and declines the term elsewhere. The answer is resolution's own ([`resolve_witness`]), under the binders the term opens, the equations of the arms it enters, and the definitions as they elaborated: a model of it beside the printer would be a second statement held to the first by nothing. A proof has a spelling, but not always one that reads back: the procedure that proves a bound writes its proof over the bound's reduct, the definitions it opened included. So a hidden member whose type is a proposition is left out exactly where what fills an omitted one, run where the reader stands, proves it ([`Writing::filled_again`]); the proof it gives converts with the term's, a proposition being proof-irrelevant. Why is `documentation/design/tooling/a-diagnostic-spells-what-its-reader-can-write.md`.
 //!
@@ -9,9 +9,9 @@
 use {
     crate::{
         Binders, Context, Entailed, InductCase, Occurrence, Opened, Outcome, Resolution, Trivial,
-        convert_outcome, entail, enter_induct_case, is_prop, method_type, reduce_with, reference,
-        refine_head, resolve_witness, sort_of, subsume_outcome, synth_neutral, trivially_inhabited,
-        zonk_solved_term_metas,
+        convert_outcome, entail, enter_induct_case, is_prop, kept_side, method_type, reduce_with,
+        reference, refine_head, resolve_witness, sort_of, subsume_outcome, synth_neutral,
+        trivially_inhabited, zonk_solved_term_metas,
     },
     curios_analysis::local_root,
     curios_common::{InfixOp, Plicity, recurse},
@@ -137,6 +137,11 @@ impl Writing {
                         self.method(context, dictionary, *concept, *index, Some(arguments))
                 {
                     return called;
+                }
+                if let Subterm::Func(function) = &**head
+                    && let Some(matched) = self.on_an_equation(context, term, function, arguments)
+                {
+                    return matched;
                 }
                 let callee = callee_of(head);
                 let members = arguments
@@ -724,14 +729,70 @@ impl Writing {
         rebuilt(term, Subterm::Rec(Rec::new(group, tail)))
     }
 
-    /// A match: its scrutinee and goal walked, and each arm walked in a frame of its own under the equations elaboration typed it under.
-    fn match_(
+    /// A match on an equation that elaboration wrote as the body of `function`, applied to `arguments` where it stands, as the match its author wrote, which elaboration writes as that function again ([`kept_side`]). A proof the function binds again is in scope of the arm as a fact, at its type there, and what is written holds a place wherever the arm names it: no author does, so it stands where elaboration put it. `None` for any other function.
+    fn on_an_equation(
         &mut self,
         context: &mut Context,
         term: &Term,
+        function: &Func,
+        arguments: &[Argument],
+    ) -> Option<Lowered> {
+        let left = kept_side(context, function)?;
+        let [side, equation, ..] = arguments else {
+            return None;
+        };
+        let head = self.term(context, &equation.term);
+
+        let written = context.with_frame(|context| {
+            let mut read = function.telescope.cursor();
+            read.advance(left);
+            read.advance(equation.term.clone());
+            let mut proofs = Vec::new();
+            while let Some(Entry { domain, .. }) = read.entry() {
+                let type_ = self.instantiated(&domain);
+                let proof = context.fresh(None);
+                context.assume(&proof, &type_);
+                read.advance(Term::free_var(&proof));
+                proofs.push(proof);
+            }
+            let bound = proofs.iter().map(Term::free_var).collect::<Vec<_>>();
+            let opened = [&side.term, &equation.term]
+                .into_iter()
+                .chain(&bound)
+                .collect::<Vec<_>>();
+            let body = function.telescope.open(&opened);
+            let Subterm::Match(matched) = &*body else {
+                unreachable!("the body of a function of an equation is the match on it");
+            };
+
+            self.layers.push(HashMap::new());
+            let written = self.matched(context, term, head, matched);
+            self.layers.pop();
+
+            let places = proofs.iter().map(|_| held(context)).collect::<Vec<_>>();
+            written
+                .capture(&proofs.iter().collect::<Vec<_>>())
+                .instantiate(&places.iter().collect::<Vec<_>>())
+        });
+
+        Some(written)
+    }
+
+    /// A match: its scrutinee and goal walked, and each arm walked in a frame of its own under the equations elaboration typed it under.
+    fn match_(&mut self, context: &mut Context, term: &Term, elimination: &Match) -> Lowered {
+        let head = self.term(context, &elimination.head);
+
+        self.matched(context, term, head, elimination)
+    }
+
+    /// [`Writing::match_`], its scrutinee written as `walked_head`.
+    fn matched(
+        &mut self,
+        context: &mut Context,
+        term: &Term,
+        walked_head: Lowered,
         Match { head, goal, cases }: &Match,
     ) -> Lowered {
-        let walked_head = self.term(context, head);
         let goal = self.term(context, goal);
         let opened = self.instantiated(head);
 

@@ -269,6 +269,37 @@ fn a_match_on_a_constructor_is_written_as_its_patterns() {
     );
 }
 
+// The elaborator writes the match as a function of the equation's right side applied where it stands, so that the arm is typed at the goal with the left side for it. The function states no answer a reader could write, and is none of what the author wrote.
+#[test]
+fn a_match_on_an_equation_between_two_terms_is_written_as_the_match() {
+    let source = r#"
+        use /std/{Nat, Eq}
+        pub let subject(f: (Nat) -> Nat, g: (Nat) -> Nat, n: Nat, same: Eq()(f(n), g(n))) -> Eq()(f(n) + 1, g(n) + 1) =>
+            match same | refl() => Eq/refl() end;
+    "#;
+
+    assert_eq!(
+        body(source, "subject"),
+        "(f, g, n, same) => match same | refl(@_) => Eq/refl(@Nat, @f(n) + 1) end"
+    );
+}
+
+// The goal holds `inside`, which the function binds again at the moved side: no word of the arm names it, so nothing of it is written.
+#[test]
+fn a_proof_bound_again_beside_an_equation_is_left_to_elaboration() {
+    let source = r#"
+        use /std/{Nat, Bytes, Eq}
+        use /std/Bool/{Holds}
+        pub let subject(a: () -> Bytes, b: () -> Bytes, n: Nat, same: Eq()(a(), b()), @inside: Holds(n <= Bytes/length(b()))) -> Eq()(Bytes/slice(b(), 0, n, @inside), Bytes/slice(b(), 0, n, @inside)) =>
+            match same | refl() => Eq/refl() end;
+    "#;
+
+    assert_eq!(
+        body(source, "subject"),
+        "(a, b, n, same, @inside) => match same | refl(@_) => Eq/refl(@Bytes, @Bytes/slice(a(), 0, n)) end"
+    );
+}
+
 #[test]
 fn a_match_on_a_truth_value_is_written_as_its_two_arms() {
     let source = r#"

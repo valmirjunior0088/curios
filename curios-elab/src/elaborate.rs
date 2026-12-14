@@ -24,8 +24,8 @@ mod intrinsic;
 use intrinsic::*;
 
 mod match_;
-pub use match_::open_payload;
 use match_::*;
+pub use match_::{kept_side, open_payload};
 
 mod matrix;
 use matrix::*;
