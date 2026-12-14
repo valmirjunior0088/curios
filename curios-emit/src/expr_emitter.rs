@@ -100,14 +100,10 @@ impl<'a, 'b> ExprEmitter<'a, 'b> {
                     value: elems.len() as i32,
                 });
 
-                for elem in elems {
-                    self.emit_instrs(self.context.load_value_instrs(elem, LoadAs::Null));
-                }
-
-                self.emit_instr(curios_wasm::Instr::ArrayNewFixed {
-                    type_name: rope.payload,
-                    length: elems.len() as u32,
-                });
+                let payload = self
+                    .context
+                    .payload_instrs(&rope.payload, elems, LoadAs::Null);
+                self.emit_instrs(payload);
                 self.emit_instr(curios_wasm::Instr::StructNew {
                     type_name: rope.leaf,
                 });

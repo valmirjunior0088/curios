@@ -1,8 +1,8 @@
 # An emitted module keeps to the limits its engines state
 
-A program every stage accepts may be emitted as a module an engine refuses. One with closures of 100 arities crashes the compiler. One with a list or `Bytes` literal of 10,001 elements makes a module browsers refuse, and the compiler does not say so. These modules are valid WebAssembly: what they pass is a size limit, which each engine states for itself. Every limit is stated once and each module is held to it; this specification emits within them.
+A program every stage accepts may be emitted as a module an engine refuses. One with closures of 100 arities does, and one of 100,000 distinct texts would. These modules are valid WebAssembly: what they pass is a size limit, which each engine states for itself. Every limit is stated once and each module is held to it; this specification emits within them.
 
-**Its next step is a delivery, stage 5.**
+**Its next step is a delivery, stage 6.**
 
 ## The rule
 
@@ -12,24 +12,13 @@ A program every stage accepts may be emitted as a module an engine refuses. One 
 
 ## What is wrong today
 
-Shown at `8c692bedc`, each beside the size just under it, which runs.
+- **Tables.** With closures of 99 arities, each called through a value the command line decides, a program runs. With 100, it is a compiler fault: "the module has 101 tables, where an engine takes at most 100". The emitter declares a table for each closure arity (`emit_clsr_tables`, `curios-emit/src/module_emitter.rs`) and another for each arity a heap calls at (`emit_heap_tables`).
+- **Data segments.** There is one for each distinct text, `Bytes` and wide number: a list of 10,000 texts is emitted with 10,024, of the 100,000 an engine takes.
 
-| Program | Outcome |
-| --- | --- |
-| Closures of 100 arities, each called through a value the command line decides | `curios run` panics at `curios/src/compile.rs:34`: "`into_wasm` emitted a module that does not validate: tables count exceeds limit of 100" |
-| A list of 10,001 constants | it runs natively; `curios compile --target browser` writes its page, and `WebAssembly.compile` refuses the module in Node 26: "Requested length 10001 for array.new_fixed too large, maximum is 10000" |
-| A `Bytes` literal of 10,001 computed bytes | the same |
-
-- **Tables.** The emitter declares a table for each closure arity (`emit_clsr_tables`, `curios-emit/src/module_emitter.rs`) and another for each arity a heap calls at (`emit_heap_tables`).
-- **Literals.** A list is one `array.new_fixed` over all its elements (`curios-emit/src/expr_emitter.rs`), and so is a `Bytes` literal with a computed element (`BytesChunk`, `curios-emit/src/code_emitter.rs`).
-- **Data segments.** There is one for each distinct text, `Bytes` and wide number.
-- **The check.** The encoder holds every module to the limits ([The encoder holds a module to every engine's limits](../../../curios-wasm/README.md#the-encoder-holds-a-module-to-every-engines-limits)), so each of these programs is refused as a compiler fault until its stage lands, the lists and the `Bytes` that ran natively among them.
-
-The shapes that pass a limit are slow well below it, since Binaryen's passes pay for what is held at once. Its span took 26.8 s over a literal of 1,000 computed elements.
+The encoder holds every module to the limits ([The encoder holds a module to every engine's limits](../../../curios-wasm/README.md#the-encoder-holds-a-module-to-every-engines-limits)), so a program past one is refused as a compiler fault until its stage lands.
 
 ## Stages
 
-5. **A literal is stored an element at a time.** The array is made by `array.new_default` and each element stored, at every length, so one form is emitted and every program tests it. *Check:* `curios-browser`'s suite compiles literals of 10,000 and 10,001 elements in Node: constants, computed values and `Bytes`.
 6. **One data segment for all constants.** Each text, `Bytes` and wide number is read at its offset into one segment. *Check:* a program of several constants emits one segment for them, and each reads back whole.
 7. **Tables past the limit are shared.** A pass over the finished module (`curios-emit/src/fit.rs`, which splits a long jump table already) lays the tables of the widest signatures end to end in one table of `funcref`, where the engine checks each call's signature, and adds each one's base to the calls through it. Every other arity keeps its own. *Check:* programs of 99, 100 and 101 arities run, called directly and from a recursion that has moved to the heap.
 

@@ -222,6 +222,27 @@ test("entry exports select the direct or turn protocol for the program they run,
   }
 });
 
+test("a literal past ten thousand elements, which an engine takes in no one instruction, is compiled and read back", async () => {
+  const elements = Array.from({ length: 10_001 }, (_, i) => i).join(", ");
+  // The place read is the host's to say, so no compiler reads the literal in its stead.
+  const source = `
+use /std/{List, Nat, Option, print}
+foreign place() -> Nat;
+let literal: List(Nat) = [${elements}];
+let main() -> /std/Io({}) =>
+    let at = place()!;
+    print(Nat/to_str(Option/unwrap_or(List/try_get(literal, at), 7)));
+main()
+`;
+
+  const { trap, stdout } = await execute(source, {
+    foreign: { "/place": () => 10_000n },
+  });
+
+  assert.equal(trap, null);
+  assert.equal(stdout, "10000");
+});
+
 test("compile hands back the program beside the foreign rows it reaches as plain data", () => {
   const { program, foreigns } = compile(PAIR);
 

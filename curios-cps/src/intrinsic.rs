@@ -441,7 +441,7 @@ impl Intrinsic {
             Self::ListFlat(arity) => Self::weight_of(12 + 50 * arity),
             // A chunk of three bytes or fewer packs them into the immediate, a wider one writes each into a leaf.
             Self::BytesChunk(arity) if *arity <= 3 => Self::weight_of(1 + 12 * arity),
-            Self::BytesChunk(arity) => Self::weight_of(5 + 7 * arity),
+            Self::BytesChunk(arity) => Self::weight_of(8 + 10 * arity),
             Self::BytesAppend => 7,
             Self::FltOfLeBytes => 5,
             Self::NatShl | Self::IntShl | Self::BytesGet => 4,

@@ -10,13 +10,15 @@ use {
     },
     curios_abi::{ENTRY, Namespace, PANIC, WireType},
     curios_num::Binary,
-    std::iter,
+    std::{iter, mem},
 };
 
 #[derive(Debug)]
 pub struct ModuleEmitter<'a, 'b> {
     table: &'a Table<'a>,
+    /// The start function, as the constants emitted so far are built by it: its instructions, and the locals they name.
     start_expr: curios_wasm::Expr,
+    start_locals: Vec<(curios_wasm::LocalName, curios_wasm::ValType)>,
     module: &'b mut curios_wasm::Module,
 }
 
@@ -25,6 +27,7 @@ impl<'a, 'b> ModuleEmitter<'a, 'b> {
         Self {
             table,
             start_expr: Default::default(),
+            start_locals: Default::default(),
             module,
         }
     }
@@ -483,8 +486,12 @@ impl<'a, 'b> ModuleEmitter<'a, 'b> {
             }
             EmissionData::Nat(_) | EmissionData::Int(_) | EmissionData::Flt(_) if constant => {
                 let mut expr = Default::default();
-                ExprEmitter::new(Context::new_const(self.table), self.module, &mut expr)
-                    .emit_data(name, value);
+                ExprEmitter::new(
+                    Context::new_const(self.table, &mut self.start_locals),
+                    self.module,
+                    &mut expr,
+                )
+                .emit_data(name, value);
                 self.module.add_global(
                     self.table.find_const(name),
                     curios_wasm::Global {
@@ -532,7 +539,7 @@ impl<'a, 'b> ModuleEmitter<'a, 'b> {
                 );
 
                 ExprEmitter::new(
-                    Context::new_const(self.table),
+                    Context::new_const(self.table, &mut self.start_locals),
                     self.module,
                     &mut self.start_expr,
                 )
@@ -1134,8 +1141,8 @@ impl<'a, 'b> ModuleEmitter<'a, 'b> {
             curios_wasm::Func {
                 type_name: start_type_name,
                 params: vec![],
-                locals: vec![],
-                expr: self.start_expr.clone(),
+                locals: mem::take(&mut self.start_locals),
+                expr: mem::take(&mut self.start_expr),
             },
         );
 

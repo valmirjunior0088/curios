@@ -5,7 +5,7 @@ use {
         BigHelper, BlockData, ClsrData, EmissionArg, EmissionBlockName, EmissionCallTarget,
         EmissionFunctionName, EmissionHostTarget, EmissionJumpTarget, EmissionMatchTarget,
         EmissionTail, EmissionValueName, FieldData, Frame, FuncData, LocalData, Position, Table,
-        concrete_val, get, set,
+        concrete_val, get, i32_const, set,
     },
     curios_abi::{ForeignFunction, WireLeaf, WireReference, WireShape, WireType},
     curios_common::Entropy,
@@ -33,8 +33,10 @@ fn is_sequential_from_zero(cases: &BTreeMap<u32, EmissionJumpTarget>) -> bool {
 
 #[derive(Debug)]
 pub enum Context<'a, 'b> {
+    /// A constant, which the start function builds: its locals are that function's, every constant's alike.
     Const {
         table: &'a Table<'a>,
+        locals: &'b mut Vec<(curios_wasm::LocalName, curios_wasm::ValType)>,
     },
     Closure {
         table: &'a Table<'a>,
@@ -53,8 +55,11 @@ pub enum Context<'a, 'b> {
 }
 
 impl<'a, 'b> Context<'a, 'b> {
-    pub fn new_const(table: &'a Table<'a>) -> Self {
-        Self::Const { table }
+    pub fn new_const(
+        table: &'a Table<'a>,
+        locals: &'b mut Vec<(curios_wasm::LocalName, curios_wasm::ValType)>,
+    ) -> Self {
+        Self::Const { table, locals }
     }
 
     pub fn new_clsr(
@@ -87,9 +92,9 @@ impl<'a, 'b> Context<'a, 'b> {
 
     pub fn table(&self) -> &'a Table<'a> {
         match self {
-            Self::Const { table } | Self::Closure { table, .. } | Self::Function { table, .. } => {
-                table
-            }
+            Self::Const { table, .. }
+            | Self::Closure { table, .. }
+            | Self::Function { table, .. } => table,
         }
     }
 
@@ -140,7 +145,12 @@ impl<'a, 'b> Context<'a, 'b> {
         val_type: curios_wasm::ValType,
     ) -> curios_wasm::LocalName {
         match self {
-            Self::Const { .. } => panic!("`Context` lacks locals"),
+            Self::Const { locals, .. } => {
+                let local_name = curios_wasm::LocalName::from(format!("{}${string}", locals.len()));
+                locals.push((local_name.clone(), val_type));
+
+                local_name
+            }
             Self::Closure {
                 entropy, locals, ..
             }
@@ -159,6 +169,35 @@ impl<'a, 'b> Context<'a, 'b> {
                 local_name
             }
         }
+    }
+
+    /// A literal's flat payload, an array of `elems` in order, each loaded as `load`: made at its length, then stored an element at a time. A literal is as long as its author wrote it, and an instruction taking all of it at once holds every element on the stack, which each engine bounds and which Binaryen's passes pay for.
+    pub fn payload_instrs(
+        &mut self,
+        payload: &curios_wasm::TypeName,
+        elems: &'a [EmissionValueName],
+        load: LoadAs,
+    ) -> Vec<curios_wasm::Instr> {
+        let array = self.push_local("payload", concrete_val(payload.clone(), false));
+        let length = i32::try_from(elems.len()).expect("a literal's length is a word");
+
+        let mut instrs = vec![
+            i32_const(length),
+            curios_wasm::Instr::ArrayNewDefault {
+                type_name: payload.clone(),
+            },
+            set(&array),
+        ];
+        for (index, elem) in (0..length).zip(elems) {
+            instrs.extend([get(&array), i32_const(index)]);
+            instrs.extend(self.load_value_instrs(elem, load.clone()));
+            instrs.push(curios_wasm::Instr::ArraySet {
+                type_name: payload.clone(),
+            });
+        }
+        instrs.push(get(&array));
+
+        instrs
     }
 
     pub fn enter_frame(&mut self, frame: Frame<'a>) {

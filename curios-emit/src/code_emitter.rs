@@ -2689,15 +2689,10 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
                 self.emit_instr(curios_wasm::Instr::I32Const {
                     value: arity as i32,
                 });
-                {
-                    for arg in args {
-                        self.emit_instrs(self.context.load_value_instrs(arg, LoadAs::Nat));
-                    }
-                    self.emit_instr(curios_wasm::Instr::ArrayNewFixed {
-                        type_name: rope.payload.clone(),
-                        length: arity as u32,
-                    });
-                }
+                let payload = self
+                    .context
+                    .payload_instrs(&rope.payload, args, LoadAs::Nat);
+                self.emit_instrs(payload);
                 self.emit_instr(curios_wasm::Instr::StructNew {
                     type_name: rope.leaf.clone(),
                 });

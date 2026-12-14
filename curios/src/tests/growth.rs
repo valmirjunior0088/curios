@@ -289,6 +289,26 @@ fn a_match_holds_an_arm_s_constant_in_that_arm_alone() {
     assert_eq!(run(&choosing(400)), b"66\n");
 }
 
+/// A literal of ten thousand and one elements is emitted as a module every engine takes: a list of constants and a list of computed values, each an array made at its length and stored an element at a time, where one instruction makes an array of ten thousand at the most.
+#[test]
+fn a_literal_past_ten_thousand_elements_is_emitted_inside_the_engines_limits() {
+    const LENGTH: usize = 10_001;
+
+    let constants = joined((0..LENGTH).map(|at| at.to_string()), ", ");
+    let computed = joined((0..LENGTH).map(|at| format!("n + {at}")), ", ");
+
+    for elements in [constants, computed] {
+        let source = program(
+            &fill!(
+                "let f(n: Nat) -> Nat =>\n    let literal: /std/List(Nat) = [${elements}];\n    /std/Option/unwrap_or(/std/List/try_get(literal, n), 7);\n",
+                elements,
+            ),
+            "f(a)",
+        );
+        assert_eq!(emits(&source), Ok(()));
+    }
+}
+
 /// A function's locals grow with what it binds: a chain of calls whose answers are all kept to the end is emitted with locals in its length, each value in the one local the function holds it in, where a block binding again every value live into it bound the chain's whole live set at each call.
 #[test]
 fn a_chain_of_calls_whose_answers_are_all_kept_is_emitted_with_locals_in_its_length() {

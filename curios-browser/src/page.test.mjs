@@ -217,6 +217,36 @@ main()
   assert.deepEqual(outcome.out, ["app|one|a+b c|é|"]);
 });
 
+test("a page's program builds a `Bytes` literal past ten thousand elements, which an engine takes in no one instruction", async (t) => {
+  const elements = Array.from({ length: 10_001 }, (_, i) =>
+    i % 2 === 0 ? "one" : "other",
+  ).join(", ");
+  // What the literal holds and what its sum starts from are the argument's to say, so no compiler builds or reads it in the program's stead.
+  const root = tree(t, {
+    "app/curios.toml": `compiler = "${version}"\nname = "app"\n`,
+    "app/exe.crs": `use /std/{Byte, Bytes, Io, List, Nat, Option, Proc, Result, Str, Try}
+let sum(n: Nat) -> Nat =>
+    let one = Byte/low(n);
+    let other = Byte/low(n * 3);
+    Bytes/fold(0x[${elements}], n, (element, total) => total + Byte/to_nat(element));
+let main() -> Try(Io, Str, {}) =>
+    let argument = Option/to_result(List/first(Proc/args()!), "no argument")!;
+    let text = Result/map_failure(Str/try_of_bytes(argument), (_) => "no text")!;
+    let n = Option/to_result(Nat/try_of_str(text), "no number")!;
+    let () = /std/print(Nat/to_str(sum(n)))!;
+    Try/pure(());
+main()
+`,
+  });
+
+  const outcome = await started(t, join(root, "app"), join(root, "page"), {
+    query: "?arg=3",
+  });
+
+  assert.equal(outcome.trap, null);
+  assert.deepEqual(outcome.out, [`${3 + 5001 * 3 + 5000 * 9}`]);
+});
+
 test("a dependency's files stand under its name, and a static entry's at its page path, dotted names skipped", async (t) => {
   const own = "export const twice = (n) => n * 2n;\n";
   const theirs = "export const halve = (n) => n / 2n;\n";

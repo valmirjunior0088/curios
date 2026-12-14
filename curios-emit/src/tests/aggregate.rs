@@ -57,7 +57,10 @@ fn a_tuple_type_is_declared_for_each_arity_the_module_builds() {
 fn list_literal_builds_a_rope_leaf() {
     let wat = wat(&list_len());
     assert_contains(&wat, "struct.new $rope/list/leaf");
-    assert_contains(&wat, "array.new_fixed $elems");
+    // Its payload is made at its length and stored an element at a time, whatever its length.
+    assert_contains(&wat, "array.new_default $elems");
+    assert_contains(&wat, "array.set $elems");
+    assert_absent(&wat, "array.new_fixed $elems");
 }
 
 #[test]
