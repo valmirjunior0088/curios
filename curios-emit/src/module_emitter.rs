@@ -3,10 +3,10 @@ use {
         BigEmitter, BigHelper, ClsrData, Context, EmissionClosure, EmissionData, EmissionFunction,
         EmissionFunctionName, EmissionModule, EmissionValueName, ExprEmitter, FltEmitter,
         FltHelper, ImmediateLayout, RopeData, RopeEmitter, Table, TurnEmitter, big_sub_type,
-        bytes_sub_type, concrete_val, elems_sub_type, flt_sub_type, holder_sub_type,
-        longs_sub_type, null, refusal_data_name, refusal_message, rope_base_sub_type,
-        rope_enter_sub_type, rope_leaf_sub_type, rope_node_sub_type, rope_room_sub_type,
-        rope_view_sub_type, words_sub_type,
+        bytes_sub_type, concrete_val, constants_data_name, elems_sub_type, flt_sub_type,
+        holder_sub_type, i32_const, longs_sub_type, null, refusal_data_name, refusal_message,
+        rope_base_sub_type, rope_enter_sub_type, rope_leaf_sub_type, rope_node_sub_type,
+        rope_room_sub_type, rope_view_sub_type, words_sub_type,
     },
     curios_abi::{ENTRY, Namespace, PANIC, WireType},
     curios_num::Binary,
@@ -19,6 +19,8 @@ pub struct ModuleEmitter<'a, 'b> {
     /// The start function, as the constants emitted so far are built by it: its instructions, and the locals they name.
     start_expr: curios_wasm::Expr,
     start_locals: Vec<(curios_wasm::LocalName, curios_wasm::ValType)>,
+    /// What the one data segment the constants share holds: each one's bytes, read at their offset.
+    constants: Vec<u8>,
     module: &'b mut curios_wasm::Module,
 }
 
@@ -28,6 +30,7 @@ impl<'a, 'b> ModuleEmitter<'a, 'b> {
             table,
             start_expr: Default::default(),
             start_locals: Default::default(),
+            constants: Default::default(),
             module,
         }
     }
@@ -382,7 +385,7 @@ impl<'a, 'b> ModuleEmitter<'a, 'b> {
     }
 
     fn emit_let_bytes_data(&mut self, name: &'a EmissionValueName, value: &Binary) {
-        // A small packed constant is its canonical immediate — a self-contained constant initializer, no data segment, no start-function code — exactly as the inline literal path emits it. Leaving this path on the leaf would mint the one non-canonical small value in the program, and the immediate equality would answer false against it, which is why both paths pack through one layout.
+        // A small packed constant is its canonical immediate — a self-contained constant initializer, no data segment, no start-function code — packed by the layout every computed one is. Built as a leaf it would be the one non-canonical small value in the program, and the immediate equality would answer false against it.
         let layout = ImmediateLayout::new();
         if layout.holds(value.len()) {
             let packed = layout.pack(value.len(), value.as_bytes());
@@ -403,23 +406,10 @@ impl<'a, 'b> ModuleEmitter<'a, 'b> {
         }
 
         let bytes = value.to_bytes();
-        let payload_length = bytes.len() as i32;
+        let payload_length = i32::try_from(bytes.len()).expect("a literal's length is a word");
         let length = value.len() as i32;
         let rope = self.table.bytes_rope();
         let global_name = self.table.find_const(name);
-        let data_name = curios_wasm::DataName::from(format!(
-            "{}${}",
-            name.as_string(),
-            self.module.datas().len()
-        ));
-
-        self.module.add_data(
-            data_name.clone(),
-            curios_wasm::DataSegment {
-                mode: curios_wasm::DataMode::Passive,
-                bytes,
-            },
-        );
 
         // The placeholder init is an empty leaf — a wasm constant expression cannot read a data segment (or call), so the real payload is built in the start function below.
         let mut init_expr: curios_wasm::Expr = Default::default();
@@ -447,19 +437,11 @@ impl<'a, 'b> ModuleEmitter<'a, 'b> {
             },
         );
 
-        self.start_expr
-            .push(curios_wasm::Instr::I32Const { value: 0 });
-        self.start_expr
-            .push(curios_wasm::Instr::I32Const { value: length });
-        self.start_expr
-            .push(curios_wasm::Instr::I32Const { value: 0 });
-        self.start_expr.push(curios_wasm::Instr::I32Const {
-            value: payload_length,
-        });
-        self.start_expr.push(curios_wasm::Instr::ArrayNewData {
-            type_name: rope.payload,
-            data_name,
-        });
+        // A literal is a leaf: tag 0, the static length, the payload.
+        self.start_expr.extend([i32_const(0), i32_const(length)]);
+        let payload = Context::new_const(self.table, &mut self.start_locals, &mut self.constants)
+            .constant_instrs(rope.payload, &bytes, payload_length);
+        self.start_expr.extend(payload);
         self.start_expr.push(curios_wasm::Instr::StructNew {
             type_name: rope.leaf,
         });
@@ -487,11 +469,10 @@ impl<'a, 'b> ModuleEmitter<'a, 'b> {
             EmissionData::Nat(_) | EmissionData::Int(_) | EmissionData::Flt(_) if constant => {
                 let mut expr = Default::default();
                 ExprEmitter::new(
-                    Context::new_const(self.table, &mut self.start_locals),
-                    self.module,
+                    Context::new_const(self.table, &mut self.start_locals, &mut self.constants),
                     &mut expr,
                 )
-                .emit_data(name, value);
+                .emit_data(value);
                 self.module.add_global(
                     self.table.find_const(name),
                     curios_wasm::Global {
@@ -539,11 +520,10 @@ impl<'a, 'b> ModuleEmitter<'a, 'b> {
                 );
 
                 ExprEmitter::new(
-                    Context::new_const(self.table, &mut self.start_locals),
-                    self.module,
+                    Context::new_const(self.table, &mut self.start_locals, &mut self.constants),
                     &mut self.start_expr,
                 )
-                .emit_data(name, value);
+                .emit_data(value);
                 self.start_expr
                     .push(curios_wasm::Instr::GlobalSet { global_name });
             }
@@ -555,12 +535,8 @@ impl<'a, 'b> ModuleEmitter<'a, 'b> {
         let mut locals = Default::default();
         let mut expr = Default::default();
 
-        ExprEmitter::new(
-            Context::new_clsr(self.table, data, &mut locals),
-            self.module,
-            &mut expr,
-        )
-        .emit_root_region(&clsr.region);
+        ExprEmitter::new(Context::new_clsr(self.table, data, &mut locals), &mut expr)
+            .emit_root_region(&clsr.region);
 
         self.module.add_func(
             data.func_name(),
@@ -739,7 +715,6 @@ impl<'a, 'b> ModuleEmitter<'a, 'b> {
 
         ExprEmitter::new(
             Context::new_func(self.table, self.table.find_func(name), &mut locals),
-            self.module,
             &mut expr,
         )
         .emit_root_region(&func.region);
@@ -1119,6 +1094,16 @@ impl<'a, 'b> ModuleEmitter<'a, 'b> {
         // After the rope and big-number helpers, whose bodies refuse too: only now is the set of reached classes complete.
         self.emit_refuse_funcs();
         self.emit_sys_imports();
+
+        if !self.constants.is_empty() {
+            self.module.add_data(
+                constants_data_name(),
+                curios_wasm::DataSegment {
+                    mode: curios_wasm::DataMode::Passive,
+                    bytes: mem::take(&mut self.constants),
+                },
+            );
+        }
 
         let start_type_name = curios_wasm::TypeName::from("start");
 

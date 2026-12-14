@@ -1,8 +1,8 @@
 use {
     super::{
         BlockData, CodeEmitter, Context, EmissionArg, EmissionBlockName, EmissionBody,
-        EmissionData, EmissionValue, EmissionValueName, Frame, ImmediateLayout, LayoutItem, LoadAs,
-        LocalData, region_layout, slot_zero_instrs,
+        EmissionData, EmissionValue, EmissionValueName, Frame, LayoutItem, LoadAs, LocalData,
+        i32_const, region_layout, slot_zero_instrs,
     },
     curios_common::recurse,
     curios_num::Natural,
@@ -15,21 +15,12 @@ use {
 #[derive(Debug)]
 pub struct ExprEmitter<'a, 'b> {
     context: Context<'a, 'b>,
-    module: &'b mut curios_wasm::Module,
     expr: &'b mut curios_wasm::Expr,
 }
 
 impl<'a, 'b> ExprEmitter<'a, 'b> {
-    pub fn new(
-        context: Context<'a, 'b>,
-        module: &'b mut curios_wasm::Module,
-        expr: &'b mut curios_wasm::Expr,
-    ) -> Self {
-        Self {
-            context,
-            module,
-            expr,
-        }
+    pub fn new(context: Context<'a, 'b>, expr: &'b mut curios_wasm::Expr) -> Self {
+        Self { context, expr }
     }
 
     fn emit_instr(&mut self, instr: curios_wasm::Instr) {
@@ -61,7 +52,7 @@ impl<'a, 'b> ExprEmitter<'a, 'b> {
         self.expr.extend(instrs);
     }
 
-    pub fn emit_data(&mut self, value_name: &'a EmissionValueName, value: &'a EmissionData) {
+    pub fn emit_data(&mut self, value: &'a EmissionData) {
         match value {
             EmissionData::Nat(value) => match curios_cps::nat_is_small(value) {
                 true => self.emit_instrs([
@@ -70,7 +61,7 @@ impl<'a, 'b> ExprEmitter<'a, 'b> {
                     },
                     curios_wasm::Instr::RefI31,
                 ]),
-                false => self.emit_big(value_name, false, value),
+                false => self.emit_big(false, value),
             },
             EmissionData::Int(value) => match curios_cps::int_is_small(value) {
                 true => self.emit_instrs([
@@ -79,11 +70,7 @@ impl<'a, 'b> ExprEmitter<'a, 'b> {
                     },
                     curios_wasm::Instr::RefI31,
                 ]),
-                false => self.emit_big(
-                    value_name,
-                    Natural::try_from(value).is_err(),
-                    &value.magnitude(),
-                ),
+                false => self.emit_big(Natural::try_from(value).is_err(), &value.magnitude()),
             },
             &EmissionData::Flt(value) => self.emit_instrs([
                 curios_wasm::Instr::F64Const { value },
@@ -137,49 +124,8 @@ impl<'a, 'b> ExprEmitter<'a, 'b> {
                     type_name: family_type,
                 });
             }
-            EmissionData::Bytes(value) => {
-                // A small packed literal is its canonical immediate, computed here at compile time rather than through the `norm` helper the emitted code would call.
-                let layout = ImmediateLayout::new();
-                if layout.holds(value.len()) {
-                    let packed = layout.pack(value.len(), value.as_bytes());
-                    self.emit_instrs([
-                        curios_wasm::Instr::I32Const { value: packed },
-                        curios_wasm::Instr::RefI31,
-                    ]);
-                    return;
-                }
-
-                let rope = self.context.table().bytes_rope();
-                let bytes = value.to_bytes();
-                let payload_length = bytes.len() as i32;
-                let length = value.len() as i32;
-                let data_name = curios_wasm::DataName::from(format!(
-                    "{}${}",
-                    value_name.as_string(),
-                    self.module.datas().len()
-                ));
-                self.module.add_data(
-                    data_name.clone(),
-                    curios_wasm::DataSegment {
-                        mode: curios_wasm::DataMode::Passive,
-                        bytes,
-                    },
-                );
-                // A literal is a leaf: tag 0, the static length, the payload.
-                self.emit_instr(curios_wasm::Instr::I32Const { value: 0 });
-                self.emit_instr(curios_wasm::Instr::I32Const { value: length });
-                self.emit_instr(curios_wasm::Instr::I32Const { value: 0 });
-                self.emit_instr(curios_wasm::Instr::I32Const {
-                    value: payload_length,
-                });
-                self.emit_instr(curios_wasm::Instr::ArrayNewData {
-                    type_name: rope.payload,
-                    data_name,
-                });
-                self.emit_instr(curios_wasm::Instr::StructNew {
-                    type_name: rope.leaf,
-                });
-            }
+            // The hoister interns every `Bytes` literal (`hoist_consts`), and the module emitter builds a constant one itself.
+            EmissionData::Bytes(_) => unreachable!("a `Bytes` literal is a constant of the module"),
             EmissionData::Closure(target, fields) => {
                 let clsr_data = self.context.table().find_clsr(target);
                 let envr_type = clsr_data.envr_type();
@@ -205,36 +151,16 @@ impl<'a, 'b> ExprEmitter<'a, 'b> {
         }
     }
 
-    /// A `Nat` or `Int` past the i31: a `$big` of this sign over the magnitude's limbs, which a passive data segment holds little-endian — a literal of any width is one `array.new_data`, where a fixed array would meet the format's cap on its operands.
-    fn emit_big(&mut self, value_name: &EmissionValueName, negative: bool, magnitude: &Natural) {
+    /// A `Nat` or `Int` past the i31: a `$big` of this sign over the magnitude's limbs, which the constants' data segment holds little-endian, so a literal of any width is one `array.new_data`.
+    fn emit_big(&mut self, negative: bool, magnitude: &Natural) {
         let big = self.context.table().big();
         let mut bytes = magnitude.to_bytes_le();
         bytes.resize(bytes.len().next_multiple_of(4), 0);
         let limbs = (bytes.len() / 4) as i32;
-        let data_name = curios_wasm::DataName::from(format!(
-            "{}${}",
-            value_name.as_string(),
-            self.module.datas().len()
-        ));
-        self.module.add_data(
-            data_name.clone(),
-            curios_wasm::DataSegment {
-                mode: curios_wasm::DataMode::Passive,
-                bytes,
-            },
-        );
-        self.emit_instrs([
-            curios_wasm::Instr::I32Const {
-                value: i32::from(negative),
-            },
-            curios_wasm::Instr::I32Const { value: 0 },
-            curios_wasm::Instr::I32Const { value: limbs },
-            curios_wasm::Instr::ArrayNewData {
-                type_name: big.words,
-                data_name,
-            },
-            curios_wasm::Instr::StructNew { type_name: big.big },
-        ]);
+        let magnitude = self.context.constant_instrs(big.words, &bytes, limbs);
+        self.emit_instr(i32_const(i32::from(negative)));
+        self.emit_instrs(magnitude);
+        self.emit_instr(curios_wasm::Instr::StructNew { type_name: big.big });
     }
 
     /// Bind a constructed value to its local, materialising it in a register where that local is one. A `Nat` literal is offered a register only while it is small, so its word is its value.
@@ -253,7 +179,7 @@ impl<'a, 'b> ExprEmitter<'a, 'b> {
             (Some(carrier), _) => panic!(
                 "`{value_name}` is a construction held in a register at {carrier:?}, which only a small `Nat` or an `Flt` literal is offered"
             ),
-            (None, value) => self.emit_data(value_name, value),
+            (None, value) => self.emit_data(value),
         }
 
         self.emit_instr(curios_wasm::Instr::LocalSet {

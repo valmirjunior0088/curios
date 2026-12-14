@@ -27,16 +27,22 @@ fn nullable(val_type: curios_wasm::ValType) -> curios_wasm::ValType {
     }
 }
 
+/// The passive data segment every constant's bytes are laid in, the module's refusals having each its own.
+pub fn constants_data_name() -> curios_wasm::DataName {
+    curios_wasm::DataName::from("constants")
+}
+
 fn is_sequential_from_zero(cases: &BTreeMap<u32, EmissionJumpTarget>) -> bool {
     cases.keys().enumerate().all(|(i, &k)| k == i as u32)
 }
 
 #[derive(Debug)]
 pub enum Context<'a, 'b> {
-    /// A constant, which the start function builds: its locals are that function's, every constant's alike.
+    /// A constant, which the start function builds: its locals are that function's, every constant's alike, and `bytes` the ones every constant reads its own from.
     Const {
         table: &'a Table<'a>,
         locals: &'b mut Vec<(curios_wasm::LocalName, curios_wasm::ValType)>,
+        bytes: &'b mut Vec<u8>,
     },
     Closure {
         table: &'a Table<'a>,
@@ -58,8 +64,13 @@ impl<'a, 'b> Context<'a, 'b> {
     pub fn new_const(
         table: &'a Table<'a>,
         locals: &'b mut Vec<(curios_wasm::LocalName, curios_wasm::ValType)>,
+        bytes: &'b mut Vec<u8>,
     ) -> Self {
-        Self::Const { table, locals }
+        Self::Const {
+            table,
+            locals,
+            bytes,
+        }
     }
 
     pub fn new_clsr(
@@ -169,6 +180,30 @@ impl<'a, 'b> Context<'a, 'b> {
                 local_name
             }
         }
+    }
+
+    /// An array of `length` elements read from `constant`, a constant's bytes, which are laid after every other's in the one segment they share: a program writes as many constants as it likes, and engines bound how many segments a module has.
+    pub fn constant_instrs(
+        &mut self,
+        array: curios_wasm::TypeName,
+        constant: &[u8],
+        length: i32,
+    ) -> [curios_wasm::Instr; 3] {
+        let Self::Const { bytes, .. } = self else {
+            panic!("a constant's bytes are read by the start function alone");
+        };
+        let offset =
+            i32::try_from(bytes.len()).expect("the constants' bytes are counted in a word");
+        bytes.extend_from_slice(constant);
+
+        [
+            i32_const(offset),
+            i32_const(length),
+            curios_wasm::Instr::ArrayNewData {
+                type_name: array,
+                data_name: constants_data_name(),
+            },
+        ]
     }
 
     /// A literal's flat payload, an array of `elems` in order, each loaded as `load`: made at its length, then stored an element at a time. A literal is as long as its author wrote it, and an instruction taking all of it at once holds every element on the stack, which each engine bounds and which Binaryen's passes pay for.

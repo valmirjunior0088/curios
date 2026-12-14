@@ -69,6 +69,20 @@ fn kept_calls(size: usize) -> String {
     program(&body, "f(a)")
 }
 
+/// The module `source` is emitted as, in its text form.
+fn emitted_text(source: &str) -> String {
+    let entrypoint = source.parse::<Entrypoint>().expect("the fixture parses");
+    let (module, _) = compile_with_prelude(
+        &Judging::default(),
+        &entrypoint,
+        &RootSource::none(),
+        |_| {},
+    )
+    .expect("the fixture compiles");
+
+    module.to_string()
+}
+
 /// The most locals any function of the module `source` is emitted as holds.
 fn most_locals(source: &str) -> usize {
     let entrypoint = source.parse::<Entrypoint>().expect("the fixture parses");
@@ -307,6 +321,40 @@ fn a_literal_past_ten_thousand_elements_is_emitted_inside_the_engines_limits() {
         );
         assert_eq!(emits(&source), Ok(()));
     }
+}
+
+/// A module's constants share one data segment, however many a program writes, where an engine takes a hundred thousand: texts, `Bytes` and wide numbers of either sign are each read back whole from where they lie in it.
+#[test]
+fn constants_share_one_data_segment_and_read_back_whole() {
+    let source = r#"
+use /std/{Nat, Str}
+
+let natural(n: Nat) -> Nat => match n | 0 => 123456789012345678901234567890 | 1 => 99999999999999999999 | _ => 7 end;
+let integer(n: Nat) -> /std/Int => match n | 0 => -123456789012345678901234567890 | _ => -99999999999999999999 end;
+let bytes(n: Nat) -> /std/Bytes => match n | 0 => 0x[1, 2, 3, 4, 5, 6, 7] | 1 => 0x[9, 8, 7, 6, 5, 4] | _ => 0x[] end;
+let digits(b: /std/Bytes) -> Nat => /std/Bytes/fold(b, 0, (x, s) => s * 10 + /std/Byte/to_nat(x));
+let text(n: Nat) -> Str => match n | 0 => "the first text" | _ => "and then the second" end;
+let line(n: Nat) -> Str => Str/join([Nat/to_str(natural(n)), /std/Int/to_str(integer(n)), Nat/to_str(digits(bytes(n))), text(n)], ", ");
+
+let entry() -> /std/Io({}) =>
+    let a = /std/List/length(/std/Proc/args()!);
+    /std/print(Str/concat(Str/join([line(a), line(a + 1)], "; "), "\n"));
+
+entry()
+"#;
+
+    assert_eq!(
+        String::from_utf8_lossy(&run(source)),
+        "123456789012345678901234567890, -123456789012345678901234567890, 1234567, the first text; 99999999999999999999, -99999999999999999999, 987654, and then the second\n"
+    );
+
+    let text = emitted_text(source);
+    assert_eq!(text.matches("(data $constants ").count(), 1);
+    assert_eq!(
+        text.matches("(data ").count(),
+        1 + text.matches("(data $refusal/").count(),
+        "only the constants and the refusals hold data"
+    );
 }
 
 /// A function's locals grow with what it binds: a chain of calls whose answers are all kept to the end is emitted with locals in its length, each value in the one local the function holds it in, where a block binding again every value live into it bound the chain's whole live set at each call.

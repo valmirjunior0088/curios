@@ -94,8 +94,8 @@ fn small_packed_literal_rides_the_immediate() {
     // Inside the envelope nothing is allocated and no data segment exists for the program's own constant: the value is one i31 constant. A refusal the code reaches brings a data segment of its own, named `refusal/…`, which is not what this counts.
     let wat = wat(&module);
     assert_contains(&wat, "ref.i31");
-    assert_eq!(count(&wat, "array.new_data $bytes $const/"), 0);
-    assert_eq!(count(&wat, "(data $const/"), 0);
+    assert_eq!(count(&wat, "array.new_data $bytes $constants"), 0);
+    assert_eq!(count(&wat, "(data $constants"), 0);
 }
 
 #[test]
