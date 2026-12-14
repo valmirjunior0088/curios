@@ -151,12 +151,12 @@ pub let temp_dir(
     | failure(failed) => Try/raise(failed)
     end;
 
---- Remove the directory at this path: `ok`, or the status of the failure.
-foreign dir_remove(Bytes) -> Nat;
+--- Remove the directory at this path, with everything it holds where the flag is set and only an empty one where it is not: `ok`, or the status of the failure.
+foreign dir_remove(Bytes, Bool) -> Nat;
 
 --- Remove the empty directory at `path`.
 pub let remove_dir(path: Path) -> Try(Io, Io/Error, {}) =>
-    let status = dir_remove(Path/to_bytes(path))!;
+    let status = dir_remove(Path/to_bytes(path), false)!;
     Status/succeeded(status);
 
 --- Remove the file at this path: `ok`, or the status of the failure.
@@ -217,20 +217,12 @@ and walked(directory: Path, entries: List(Path)) -> Try(Io, Io/Error, List(Path)
         Try/pure([joined, ..inner, ..after])
     end;
 
---- Remove what is at `path`, a directory's entries first. A symbolic link is removed as itself and never followed, so nothing outside the tree at `path` is removed through one, as `rm -r` removes a tree.
+--- Remove what is at `path`, a directory with everything it holds. A symbolic link is removed as itself and never followed, so nothing outside the tree at `path` is removed through one, as `rm -r` removes a tree: the host removes a directory's entries from the directory it opened, so a name another process exchanges for a link meanwhile leads nowhere.
 pub let remove_all(path: Path) -> Try(Io, Io/Error, {}) =>
     let m = lstat(path)!;
     match m.kind
     | directory() =>
-        let entries = list(path)!;
-        let () = remove_each(path, entries)!;
-        remove_dir(path)
+        let status = dir_remove(Path/to_bytes(path), true)!;
+        Status/succeeded(status)
     | _ => remove_file(path)
-    end
-and remove_each(dir: Path, entries: List(Path)) -> Try(Io, Io/Error, {}) =>
-    match entries
-    | [] => Try/pure(())
-    | [entry, ..rest] =>
-        let () = remove_all(Path/join(dir, entry))!;
-        remove_each(dir, rest)
     end;

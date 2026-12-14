@@ -149,6 +149,23 @@ fn a_filesystem_row_s_failure_is_the_error_it_names() {
     ]);
 }
 
+/// A tree is removed by the host, from the directories it opens: the program lists nothing of it, so the removal goes through where every listing is refused, and a name exchanged for a link between a listing and a removal is no way out of the tree.
+#[test]
+fn a_tree_is_removed_with_none_of_it_listed() {
+    let seeded = MockHost::builder()
+        .files([("data/a.txt", "aaa"), ("data/sub/b.txt", "b")])
+        .build()
+        .0;
+
+    assert_eq!(
+        exit_code(
+            r#"fs/remove_all(Path/of_str("data"))"#,
+            denying(seeded, HostOp::DirList),
+        ),
+        0
+    );
+}
+
 #[test]
 fn a_device_row_s_failure_is_the_error_it_names() {
     let open = r#"Serial/open(s, Path/of_str("/dev/x"), Serial/config(9600))"#;

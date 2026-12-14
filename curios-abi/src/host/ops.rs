@@ -140,8 +140,8 @@ macro_rules! for_each_host_op {
             /// Create the directory at `path`, its owner's alone where `private`, as a temporary directory is, and with every permission the umask leaves otherwise; its parent must exist. `AlreadyExists` when anything is there.
             DirCreate: fn dir_create(path: Box<[u8]>, private: bool) -> Result<(), Failure> { module: fs }
 
-            /// Remove the empty directory at `path`. `NotEmpty` when it has entries, `NotDirectory` on a file.
-            DirRemove: fn dir_remove(path: Box<[u8]>) -> Result<(), Failure> { module: fs }
+            /// Remove the directory at `path`: an empty one, or where `whole` one with everything it holds, each entry removed from the directory it was found in and a symbolic link as itself, so nothing a link names is removed and no name is asked twice. `NotEmpty` when it has entries and is not removed whole, `NotDirectory` on a file.
+            DirRemove: fn dir_remove(path: Box<[u8]>, whole: bool) -> Result<(), Failure> { module: fs }
 
             /// The process's working directory, as bytes. A browser has no such directory, so its host denies it.
             ProcCwd: fn proc_cwd() -> Result<Box<[u8]>, Failure> { module: Proc, yields: path }

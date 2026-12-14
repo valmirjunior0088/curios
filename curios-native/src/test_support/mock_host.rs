@@ -288,6 +288,25 @@ impl MockFileSystem {
             }
         }
     }
+
+    /// A directory removed with everything beneath it, refused where `remove_dir` refuses one that is empty: a file, nothing, the root.
+    fn remove_tree(&self, path: &[u8]) -> Result<(), Failure> {
+        let mut disk = self.inner.lock().unwrap();
+        let beneath =
+            |entry: &[u8]| entry.starts_with(path) && entry.get(path.len()) == Some(&b'/');
+
+        match () {
+            () if disk.files.contains_key(path) => Err(Failure::NotDirectory),
+            () if !disk.is_dir(path) => Err(Failure::NotFound),
+            () if path == ROOT => Err(Failure::Other(EBUSY)),
+            () => {
+                disk.dirs.retain(|dir| dir != path && !beneath(dir));
+                disk.files.retain(|file, _| !beneath(file));
+
+                Ok(())
+            }
+        }
+    }
 }
 
 struct MockFile {
@@ -1607,8 +1626,11 @@ impl HostOps for MockHost {
         self.files.create_dir(&path)
     }
 
-    fn dir_remove(&self, path: Box<[u8]>) -> Result<(), Failure> {
-        self.files.remove_dir(&path)
+    fn dir_remove(&self, path: Box<[u8]>, whole: bool) -> Result<(), Failure> {
+        match whole {
+            true => self.files.remove_tree(&path),
+            false => self.files.remove_dir(&path),
+        }
     }
 
     fn proc_cwd(&self) -> Result<Box<[u8]>, Failure> {

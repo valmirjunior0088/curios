@@ -48,7 +48,7 @@ impl HostFront for Failing {
         FileRename: fn file_rename(from: Box<[u8]>, to: Box<[u8]>) -> ();
         DirList: fn dir_list(path: Box<[u8]>) -> Vec<Box<[u8]>>;
         DirCreate: fn dir_create(path: Box<[u8]>, private: bool) -> ();
-        DirRemove: fn dir_remove(path: Box<[u8]>) -> ();
+        DirRemove: fn dir_remove(path: Box<[u8]>, whole: bool) -> ();
         ProcCwd: fn proc_cwd() -> Box<[u8]>;
         TtyTake: fn tty_take(h: Handle, leave: Box<[u8]>) -> ();
         TtySize: fn tty_size(h: Handle) -> TtySize;

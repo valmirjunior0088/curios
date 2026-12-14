@@ -1868,8 +1868,14 @@ impl HostOps for OsHost {
             .map_err(failure_from_error)
     }
 
-    fn dir_remove(&self, path: Box<[u8]>) -> Result<(), Failure> {
-        std::fs::remove_dir(std::ffi::OsStr::from_bytes(&path)).map_err(failure_from_error)
+    fn dir_remove(&self, path: Box<[u8]>, whole: bool) -> Result<(), Failure> {
+        let path = std::ffi::OsStr::from_bytes(&path);
+        // A tree is removed by the standard library's walk, which opens each directory without following a link and removes its entries relative to what it opened: a walk by names would ask a name twice, and another process can exchange it for a link in between.
+        match whole {
+            true => std::fs::remove_dir_all(path),
+            false => std::fs::remove_dir(path),
+        }
+        .map_err(failure_from_error)
     }
 
     fn proc_cwd(&self) -> Result<Box<[u8]>, Failure> {

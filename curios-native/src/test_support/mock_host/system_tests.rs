@@ -110,14 +110,38 @@ fn the_root_directory_exists_holds_absolute_paths_and_cannot_be_removed() {
         host.file_remove(Box::from(*b"/")),
         Err(Failure::IsDirectory)
     );
-    assert_eq!(host.dir_remove(Box::from(*b"/")), Err(Failure::NotEmpty));
+    assert_eq!(
+        host.dir_remove(Box::from(*b"/"), false),
+        Err(Failure::NotEmpty)
+    );
 
     assert_eq!(host.file_remove(Box::from(*b"/x/f")), Ok(()));
-    assert_eq!(host.dir_remove(Box::from(*b"/x")), Ok(()));
+    assert_eq!(host.dir_remove(Box::from(*b"/x"), false), Ok(()));
     assert_eq!(
-        host.dir_remove(Box::from(*b"/")),
+        host.dir_remove(Box::from(*b"/"), false),
         Err(Failure::Other(EBUSY))
     );
+}
+
+/// A directory removed whole goes with everything beneath it and nothing beside it, and what is no directory is refused as an empty removal refuses it.
+#[test]
+fn a_directory_removed_whole_takes_what_is_beneath_it_and_nothing_beside() {
+    let (host, _io) = MockHost::builder()
+        .files([("x/f", "f"), ("x/y/g", "g"), ("xx/h", "h")])
+        .build();
+
+    assert_eq!(
+        host.dir_remove(Box::from(*b"x/f"), true),
+        Err(Failure::NotDirectory)
+    );
+    assert_eq!(
+        host.dir_remove(Box::from(*b"z"), true),
+        Err(Failure::NotFound)
+    );
+    assert_eq!(host.dir_remove(Box::from(*b"x"), true), Ok(()));
+    assert_eq!(host.file_stat(Box::from(*b"x")), Err(Failure::NotFound));
+    assert_eq!(host.file_stat(Box::from(*b"x/y/g")), Err(Failure::NotFound));
+    assert_eq!(host.dir_list(Box::from(*b"xx")), Ok(vec![Box::from(*b"h")]));
 }
 
 // A reply the script gives later is pending for one look and there on the next, so a call answered later suspends once, as a native one that takes its time does; the token is read back once and names nothing after.
