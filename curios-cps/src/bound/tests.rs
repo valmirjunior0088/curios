@@ -54,6 +54,7 @@ fn a_growing_bound_settles_unbounded_within_the_lattices_height() {
 #[test]
 fn arithmetic_on_bounds_tracks_the_powers_of_two() {
     assert_eq!(of(255).raised(2), of(1023));
+    assert_eq!(of(255).raised(u64::MAX), Bound::UNBOUNDED);
     assert_eq!(of(1023).lowered(2), of(255));
     assert_eq!(of(3).lowered(5), Bound::bottom());
     assert_eq!(of(255).times(of(255)), of(65535));

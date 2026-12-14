@@ -292,9 +292,8 @@ impl Intrinsic {
             Atom::Literal(Literal::Nat(value)) => Some(value),
             _ => None,
         };
-        // A shift count past `u64` lowers anything to zero and raises anything past every bound.
-        let count =
-            |index: usize| literal(index).map(|value| u64::try_from(value).unwrap_or(u64::MAX));
+        // A shift by a count no `u64` holds says nothing here: a left one is bounded by nothing, and a right one by what it shifts.
+        let count = |index: usize| literal(index).and_then(|value| u64::try_from(value).ok());
 
         match self {
             Self::NatAdd => operand(0).wider(operand(1)).raised(1),

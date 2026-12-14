@@ -67,10 +67,11 @@ impl Bound {
         wider
     }
 
-    /// `bits` more: what a value below this, scaled by `2^bits`, lies below.
+    /// `bits` more: what a value below this, scaled by `2^bits`, lies below. Nothing, where the two counted together are past every count: no bound is that wide.
     pub fn raised(self, bits: u64) -> Self {
         self.0
-            .map_or(Self::UNBOUNDED, |own| Self::below(u64::from(own) + bits))
+            .and_then(|own| u64::from(own).checked_add(bits))
+            .map_or(Self::UNBOUNDED, Self::below)
     }
 
     /// `bits` fewer: what a value below this, divided by `2^bits`, lies below.
