@@ -6,7 +6,7 @@
 
 ## What is wrong today
 
-- **A proof's cost outgrows its facts**, by 3.9 times from eight to sixteen. The looks of the elaborator and of the certifier, per proof, over 20 copies of a chain less the program without them, at `e0ed6dded`:
+- **A proof's cost outgrows its facts**, by 3.9 times from eight to sixteen. The looks of the elaborator and of the certifier, per proof, over 20 copies of a chain less the program without them, at `4c727506a`:
 
   | Facts | Elaborator | Certifier |
   | --- | --- | --- |
@@ -17,7 +17,7 @@
 
 - **The closing equation is the cause.** The facts are summed by `le_scale` and `le_add`, and the sum is carried to the goal by an equation between two differences at `Int` (`closed`, `curios-elab/src/entailment/proof.rs`). `identity.rs` proves it by spelling each atom `+1 * x + +0`, three laws an atom, and inserting each into a sorted sum, each step stated under the rest of the sum.
 
-- **The library's build is mostly such proofs to the certifier.** The elaborator checks a proof the prover wrote 1,303 times over `/std` and its tests, 723 of them past 10 ms, and the 410 declarations that hold one take 91 s of the certifier's 122 s, what else they hold counted. Elaborating the library takes 1,012,504,608 looks and certifying it 478,020,090, counts that repeat (`cargo xbench sit prelude_build_measurements`, at `e0ed6dded`).
+- **The library's build is mostly such proofs to the certifier.** The elaborator checks a proof the prover wrote 1,303 times over `/std` and its tests, 723 of them past 10 ms, and the 410 declarations that hold one take 91 s of the certifier's 122 s, what else they hold counted. Elaborating the library takes 1,012,504,608 looks and certifying it 478,020,090, counts that repeat (`cargo xbench sit prelude_build_measurements`, at `4c727506a`).
 
 - **A proof from one fact is dear where a statement holds it.** `m / d` asks that `d != 0`, and where what is in scope is `0 < d` the prover writes the proof at each division, so every statement over one holds it again. At the commit that takes the order out of conversion, the elaborated text of one definition that proves `Int/of_nat(m) == Int/of_nat(m / d) * Int/of_nat(d) + Int/of_nat(m % d)` from `Nat/DivMod/of(m, d)` is 84,000 lines handed `0 < d` and 13,000 handed `d != 0` (`curios wonder --stage core-elab`).
 
