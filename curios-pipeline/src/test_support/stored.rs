@@ -155,6 +155,41 @@ pub fn stored_apart(whole: &Unit, incremental: &Unit) -> Option<StoredApart> {
                 .expect("what erasing a unit read restores"),
         )
     };
+    let reads = |unit: &Unit| {
+        let recorded = unit.certification().recorded();
+        curios_archive::to_bytes(recorded.get().expect("what judging a unit read restores"))
+            .expect("what judging a unit read serializes")
+            .to_vec()
+    };
+    let items = |unit: &Unit| {
+        unit.text()
+            .expect("a program's unit holds its lowering")
+            .items_blobs()
+            .expect("the lowered items serialize")
+            .iter()
+            .map(|blob| blob.digest)
+            .collect::<Vec<_>>()
+    };
+    let anchors = |unit: &Unit| {
+        curios_archive::to_bytes(unit.anchors())
+            .expect("the anchors serialize")
+            .to_vec()
+    };
+    let imports = |unit: &Unit| {
+        curios_archive::to_bytes(
+            unit.text()
+                .expect("a program's unit holds its lowering")
+                .imports(),
+        )
+        .expect("the imports serialize")
+        .to_vec()
+    };
+    let lints = |unit: &Unit| {
+        unit.lints()
+            .iter()
+            .map(|lint| format!("{lint:?}"))
+            .collect::<Vec<_>>()
+    };
     let parts = [
         (
             "the text's baseline half",
@@ -182,6 +217,14 @@ pub fn stored_apart(whole: &Unit, incremental: &Unit) -> Option<StoredApart> {
             "the names of the certifier's records",
             judgments(whole) == judgments(incremental),
         ),
+        (
+            "what its judgments read",
+            reads(whole) == reads(incremental),
+        ),
+        ("its lowered items", items(whole) == items(incremental)),
+        ("its anchors", anchors(whole) == anchors(incremental)),
+        ("its imports", imports(whole) == imports(incremental)),
+        ("its lints", lints(whole) == lints(incremental)),
     ];
     let named = |unit: &Unit| {
         unit.traces()

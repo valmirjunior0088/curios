@@ -3,7 +3,7 @@
 use {
     super::test_support::*,
     crate::{test_support::*, *},
-    curios_common::{Candidates, Digest, Facet, Qualifier},
+    curios_common::{Candidates, Digest, Facet, Qualifier, fill},
     curios_core::{Global, ItemRun},
     curios_elab::{declaration_input, lowered_digest},
     curios_module::{SYNTAX, UnitSource},
@@ -94,6 +94,46 @@ fn input(unit: &Unit, name: &str) -> Digest {
 const FIRST: &str = "use /std/{Nat}\n\npub let base: Nat = 1;\n\npub let next: Nat = base;\n";
 
 const EDITED: &str = "use /std/{Nat}\n\npub let base: Nat = 2;\n\npub let next: Nat = base;\n";
+
+/// A type put back as it was beside another edit is taken from the cabinet with its entry registered, an inductive's, a structure's and a concept's alike: the declaration differs from the baseline's, so it is not kept, and nothing elaborates it.
+#[test]
+fn a_type_put_back_beside_another_edit_is_taken_from_the_cabinet() {
+    for (declared, changed) in [
+        (
+            "pub induct T: pub Type | a(n: Nat) | b(n: Nat) end",
+            "pub induct T: pub Type | a(n: Nat) | c(n: Nat) end",
+        ),
+        (
+            "pub struct T: pub Type { a: Nat, b: Nat }",
+            "pub struct T: pub Type { a: Nat, c: Nat }",
+        ),
+        (
+            "pub concept T(A: Type): pub Type { a: Nat, b: Nat }",
+            "pub concept T(A: Type): pub Type { a: Nat, c: Nat }",
+        ),
+    ] {
+        let source = |declaration: &str, value: &str| {
+            fill!(
+                "use /std/{Nat}\n\n${declaration}\n\npub let base: Nat = ${value};\n",
+                declaration,
+                value
+            )
+        };
+        let first = unit_of(&source(declared, "1"));
+        let mut cabinet = Filings::default();
+        cabinet.file(&first);
+        let edited = recompile_over(&source(changed, "1"), &first).expect("the edit compiles");
+        cabinet.file(&edited);
+
+        let back = recompile_from(&source(declared, "2"), &edited, &cabinet);
+
+        assert_stored_alike(&unit_of(&source(declared, "2")), &back);
+        assert!(
+            cabinet.read().contains(&identity(&first, "T")),
+            "{declared}"
+        );
+    }
+}
 
 /// An edit undone elaborates, erases and judges nothing: the declaration it made again is lowered as it was first and every part and binding read stands, so its item is read out of the cabinet, then its erased form and the one of the declaration that read its value, and its verdict is a record the cabinet holds, complete before the unit is filed; the unit comes out as a whole compile of the first text.
 #[test]

@@ -619,7 +619,18 @@ impl<'s> Context<'s> {
             struct_decls: Vec::new(),
             concepts: Vec::new(),
         };
+        // An elaboration registers each entry as it starts the declaration, which publishing replaces: nothing elaborated this one, so each is registered here for the first time. A concept's is not among them, being registered as its unit starts or where a kept declaration is published.
+        const UNREGISTERED: &str =
+            "a declaration nothing elaborated has its entries registered where it is published";
         for (name, nominal) in item.nominals() {
+            if let Some(declaration) = nominal.inductive() {
+                self.register_induct(name, declaration.clone())
+                    .expect(UNREGISTERED);
+            }
+            if let Some(record) = nominal.record() {
+                self.register_struct(name, record.clone())
+                    .expect(UNREGISTERED);
+            }
             published.induct_decls.extend(
                 nominal
                     .inductive()
@@ -666,21 +677,11 @@ impl<'s> Context<'s> {
 
     /// Publish `item`, of a declaration a unit compiled over a baseline keeps, as the baseline holds it, with what its record concluded of each of its definitions, as `classified` holds it by name: its registry entries registered, as the walk registers a held declaration's, a witness it declares entered at its key, and the item published as one taken from a record is ([`Context::publish_adopted`]), consed with every declaration the unit's declarations read.
     pub(crate) fn publish_kept(&mut self, item: &Item, classified: &[(Global, Classified)]) {
-        // The unit registered no entry of a kept declaration's, and the baseline answers none, so each is registered here for the first time.
-        const UNREGISTERED: &str =
-            "a kept declaration's entries are registered where it is published";
+        // The unit registered no concept of a kept declaration's as it started, and the baseline answers none, so each is registered here for the first time.
         for (name, nominal) in item.nominals() {
-            if let Some(declaration) = nominal.inductive() {
-                self.register_induct(name, declaration.clone())
-                    .expect(UNREGISTERED);
-            }
-            if let Some(record) = nominal.record() {
-                self.register_struct(name, record.clone())
-                    .expect(UNREGISTERED);
-            }
             if let Some(concept) = nominal.concept() {
                 self.register_concept(name, concept.clone())
-                    .expect(UNREGISTERED);
+                    .expect("a kept concept is registered where it is published");
             }
         }
         // A witness enters the table at its key as its signature elaborates; a kept one enters it here, at the signature its baseline elaborated, which publishing replaces with the one consed.
