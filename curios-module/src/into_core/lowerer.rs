@@ -653,7 +653,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
     }
 
     pub fn term(&self, term: &Term) -> Result<Lowered, Error> {
-        // With room to recurse: every child a term holds is lowered through here, so a nesting is a nesting of these.
+        // With room to recurse, as [`Self::region`] and [`Self::collect`] take it: every child a term holds is lowered through one of the three, so a nesting is a nesting of these.
         recurse(|| self.term_within(term))
     }
 
@@ -976,9 +976,8 @@ impl<'a, 'b> Lowerer<'a, 'b> {
     ///
     /// Span stamping happens here for the reason [`Self::collect`] states, and for the arms that are not spines: `Let`, `Match`, `HeadlessMatch` and `Func` each *rebuild* their node below, so unstamped, a value body rooted at a whole-term form would reach elaboration with no span — its errors unlocated, and the `test` declaration's recorded body empty, since the runner slices that body from this very span. [`Context::placed`] is innermost-wins, so the spine arm keeps the one [`Self::collect`] already stamped.
     pub fn region(&self, term: &Term) -> Result<Lowered, Error> {
-        let lowered = self
-            .region_root(term)
-            .map_err(|error| Self::located(error, term))?;
+        let lowered =
+            recurse(|| self.region_root(term)).map_err(|error| Self::located(error, term))?;
 
         Ok(match term.span() {
             Some(span) => self.context.placed(span, lowered),
@@ -1183,8 +1182,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
     ///
     /// Span stamping happens here rather than inside the walk for the same reason [`Self::term`] stamps at its own boundary: every spine arm *rebuilds* its node (`apply_marked`, `proj`, `infix`, …) instead of routing through `term`, so a node lowered in a value body would otherwise reach elaboration with no span and report its errors unlocated. [`Context::placed`] is innermost-wins, so the arms that do delegate — leaves through `term`, lambdas through `region` — keep the span they already carry.
     pub fn collect(&self, term: &Term, binds: &mut Vec<RegionFrame>) -> Result<Lowered, Error> {
-        let lowered = self
-            .collect_spine(term, binds)
+        let lowered = recurse(|| self.collect_spine(term, binds))
             .map_err(|error| Self::located(error, term))?;
         Ok(match term.span() {
             Some(span) => self.context.placed(span, lowered),

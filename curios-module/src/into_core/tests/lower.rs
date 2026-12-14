@@ -222,3 +222,20 @@ fn a_match_with_no_head_lowers_to_a_matrix_over_the_unit_value() {
         [1, 1, 0],
     );
 }
+
+/// A nesting is lowered however deep it goes, whichever way each level is entered: an arm and a function's body as regions of their own, an argument, an element, a slot and an action on the spine of the region they stand in. Deep enough that a level which takes no stack of its own overflows the segment a lowering begins on.
+#[test]
+fn a_deep_nesting_is_lowered_without_overflowing() {
+    const DEEP: usize = 20_000;
+
+    for (open, close) in [
+        ("match x | 0 => 0 | _ => ", " end"),
+        ("(y) => ", ""),
+        ("f(", ")"),
+        ("[", "]"),
+        ("(0, ", ")"),
+        ("f(", ")!"),
+    ] {
+        run(&format!("{}0{}", open.repeat(DEEP), close.repeat(DEEP)));
+    }
+}
