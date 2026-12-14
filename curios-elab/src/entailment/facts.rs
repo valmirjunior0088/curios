@@ -66,6 +66,8 @@ pub enum Origin {
     Product(Box<Origin>, Box<Origin>),
     /// The goal, negated.
     Negated,
+    /// A case of a bound rounded to whole numbers.
+    Rounding,
     /// A side of the disjunction the goal is, other than the side the search proves, taken as failing: true in the arm of the proof's split on that side where it fails, which is where the rest of the proof stands.
     Disjunct,
 }
@@ -81,6 +83,7 @@ impl Origin {
             | Origin::Definition
             | Origin::Product(..)
             | Origin::Negated
+            | Origin::Rounding
             | Origin::Disjunct => None,
         }
     }
@@ -105,16 +108,21 @@ impl Origin {
             | Origin::Definition
             | Origin::Product(..)
             | Origin::Negated
+            | Origin::Rounding
             | Origin::Disjunct => (None, None),
         };
         named.into_iter().chain(reduct)
     }
 
-    /// Whether a report names the fact: one a reader can act on, which a natural's sign, an operation's definition, a product of two facts and the failure of a side of the goal are not.
+    /// Whether a report names the fact: one a reader can act on, which a natural's sign, an operation's definition, a product of two facts, a rounding's case and the failure of a side of the goal are not.
     pub(super) fn is_reported(&self) -> bool {
         !matches!(
             self,
-            Origin::Natural | Origin::Definition | Origin::Product(..) | Origin::Disjunct
+            Origin::Natural
+                | Origin::Definition
+                | Origin::Product(..)
+                | Origin::Rounding
+                | Origin::Disjunct
         )
     }
 
@@ -1803,6 +1811,49 @@ pub fn disequalities(
     facts.facts.extend(read.facts);
     facts.common.extend(read.common);
     facts.unread.extend(read.unread);
+    facts.spelled.extend(read.spelled);
+    Ok(true)
+}
+
+/// The split on `rounded <= 0`, a bound a search's rows give over whole numbers and its values break ([`Assignment::rounded`](super::Assignment)), added after every other split of `facts`: whether it was.
+///
+/// **The two cases are the whole of the proof.** Where the bound holds the search has it for a fact, and where it fails the rows it was rounded from refute the case: `2 * a <= 3` beside `2 <= a` is `4 <= 3`. So no law says a bound rounds, and the split is written between the bound's own sides as any other is, at `Nat` where every atom is a natural and at `Int` otherwise.
+///
+/// Not added where a case would state nothing, the law a failed bound is read by being out of scope: the search would find the same values again.
+pub fn rounding(
+    context: &mut Context,
+    views: &mut LinearViews,
+    classes: &mut Classes,
+    facts: &mut Facts,
+    rounded: &LinearForm,
+) -> Result<bool, Error> {
+    let carrier = match rounded.is_natural() {
+        true => Carrier::Natural,
+        false => Carrier::Integer,
+    };
+    let [low, high] = rounded.sides().map(|side| {
+        views
+            .spell(carrier, &side, &rounded.nonnegative)
+            .expect("a side has no coefficient or constant below zero")
+    });
+    let guard = comparison_of(carrier, Operation::AtMost, &low, &high);
+    let case = context.fresh(None);
+    let proof = Lowered::free_var(&case);
+    let mut reader = Reader::new(views, classes);
+    let holds = reader.apart(context, |reader, context| {
+        reader.admit(context, guard.clone(), proof.clone(), Origin::Rounding)
+    })?;
+    let fails = reader.apart(context, |reader, context| {
+        reader.failed(context, carrier, &low, &high, proof, Origin::Rounding)
+    })?;
+    if holds.is_empty() || fails.is_empty() {
+        return Ok(false);
+    }
+    // The splits already read, so a rounding that is one's comparison joins it.
+    reader.read.splits = std::mem::take(&mut facts.splits);
+    reader.open(context, Term::intrinsic(guard), case, holds, fails)?;
+    let read = reader.read;
+    facts.splits = read.splits;
     facts.spelled.extend(read.spelled);
     Ok(true)
 }

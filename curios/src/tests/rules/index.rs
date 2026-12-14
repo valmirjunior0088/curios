@@ -447,22 +447,22 @@ fn two_applications_of_one_opaque_function_do_not_clash() {
     });
 }
 
-// `x * 2 + 1` is never `y * 2`, and the fold says so: a comparison of the two reduces to `false` by the gcd of their coefficients. That verdict is deliberately not the peel's `Clash`, so inversion does not read it as impossibility — `documentation/design/arithmetic/a-law-is-decided-where-it-neither-respells-nor-invents.md` defers it as a row of its own — and this rule must not be the way it arrives. The control's successor clashes with zero.
+// `x * 2 + 1` is never `y * 2`, and no index clashes to say so: a comparison of the two is stuck, and inversion reads no divisor their coefficients share. The match leaves its case to no arm because the facts in scope refute it, the equation among them, and what closes it is the proof the elaborator writes: `curios-cert`'s `an_absent_arm_apart_by_a_divisor_is_refused` holds an absent arm with no such proof to the certifier alone. The refusal's equation has a solution, `x = 1` and `y = 1`.
 #[test]
-fn a_parity_disagreement_is_not_a_clash() {
+fn a_parity_disagreement_is_refuted_by_the_facts_and_no_clash() {
     control(
         r#"
         use /std/{Eq, Nat}
         use /std/Bool/{False}
 
-        let absurd(x : Nat, y : Nat, h : Eq()(x * 2 + 1, 0)) -> False =>
+        let absurd(x : Nat, y : Nat, h : Eq()(x * 2 + 1, y * 2)) -> False =>
             match h end;
 
         /std/print("ok")
         "#,
         b"ok",
     )
-    .refused(&[("Eq()(x * 2 + 1, 0)", "Eq()(x * 2 + 1, y * 2)")])
+    .refused(&[("Eq()(x * 2 + 1, y * 2)", "Eq()(x * 2 + 1, y * 3)")])
     .by_elaborator_in("/absurd", |error| {
         matches!(error, Error::MatrixUncovered { indexed: true, .. })
     });

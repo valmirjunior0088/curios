@@ -332,34 +332,41 @@ const WAYS: &[Way] = &[
             },
         ],
     },
-];
-
-/// Two sides apart by what divides every coefficient, each beside the comparison of its unknowns in whose two cases the prover finds them apart: the one way of deciding an order the prover has no search of.
-const APART: &[(Fact, &str)] = &[
-    (
-        Fact {
-            binders: "x: Nat, y: Nat",
-            given: "true",
-            follows: "x * 2 + 1 != y * 2",
-        },
-        "x < y",
-    ),
-    (
-        Fact {
-            binders: "x: Nat, y: Nat",
-            given: "true",
-            follows: "x * 4 + 6 != y * 2 + 1",
-        },
-        "2 * x + 3 <= y",
-    ),
-    (
-        Fact {
-            binders: "i: Int, j: Int",
-            given: "true",
-            follows: "i * 2 + 1 != j * 2",
-        },
-        "i < j",
-    ),
+    Way {
+        name: "Two sides apart by what divides every coefficient",
+        facts: &[
+            Fact {
+                binders: "x: Nat, y: Nat",
+                given: "true",
+                follows: "x * 2 + 1 != y * 2",
+            },
+            Fact {
+                binders: "x: Nat, y: Nat",
+                given: "true",
+                follows: "x * 4 + 6 != y * 2 + 1",
+            },
+            Fact {
+                binders: "i: Int, j: Int",
+                given: "true",
+                follows: "i * 2 + 1 != j * 2",
+            },
+            Fact {
+                binders: "i: Int, j: Int",
+                given: "true",
+                follows: "i != -3 - i",
+            },
+            Fact {
+                binders: "x: Nat, y: Nat",
+                given: "true",
+                follows: "Nat/shl(x, 2) != 3",
+            },
+            Fact {
+                binders: "x: Nat, y: Nat",
+                given: "2 * x <= 2 * y + 1",
+                follows: "x <= y",
+            },
+        ],
+    },
 ];
 
 /// What `rows` are refused for: a row of `name` either checker takes as a step.
@@ -376,8 +383,6 @@ fn a_fact_of_the_order_is_a_step_neither_checker_takes() {
     for Way { name, facts } in WAYS {
         found.extend(taken(name, &facts.iter().collect::<Vec<_>>()));
     }
-    let apart = APART.iter().map(|(fact, _)| fact).collect::<Vec<_>>();
-    found.extend(taken("Two sides apart by a divisor", &apart));
     assert!(found.is_empty(), "{}", found.join("\n"));
 }
 
@@ -409,22 +414,6 @@ fn a_fact_of_the_order_is_proved_from_what_is_handed() {
         .iter()
         .flat_map(|way| way.facts)
         .flat_map(|fact| fact.proofs("prove()"))
-        .collect::<Vec<_>>();
-    if let Err(error) = proves(&proofs) {
-        panic!("{error}");
-    }
-}
-
-#[test]
-fn two_sides_apart_by_a_divisor_are_proved_so_in_each_order_of_their_unknowns() {
-    let proofs = APART
-        .iter()
-        .flat_map(|(fact, order)| {
-            fact.proofs(&fill!(
-                "match ${order} | true => prove() | false => prove() end",
-                order
-            ))
-        })
         .collect::<Vec<_>>();
     if let Err(error) = proves(&proofs) {
         panic!("{error}");

@@ -63,6 +63,35 @@ fn an_undecided_absent_arm_is_refused() {
     ));
 }
 
+/// An absent arm at two sides apart by what divides their coefficients alone is undecided, and refused: `t(p)` aims at `p * 2`, the scrutinee sits at `b * 2 + 1`, and no clash says no value of the case carries it. A program that leaves such a case to no arm is certified by the proof its elaborator closes the case with.
+#[test]
+fn an_absent_arm_apart_by_a_divisor_is_refused() {
+    let mut certifier = certifier();
+    declare(
+        &mut certifier,
+        "Twice",
+        "i: #NatType",
+        "Type",
+        &["t(p: #NatType): (#NatMul(p, 2))"],
+    );
+    let [matched] = under(
+        &mut certifier,
+        &fill!(
+            "b: #NatType, subject: ${twice}",
+            twice = family_at("Twice", "#Nat(Succ(1, #NatMul(b, 2)))")
+        ),
+        &fill!(
+            "${matched},",
+            matched = eliminating("Twice", "#NatType", &[])
+        ),
+    );
+
+    assert!(matches!(
+        infer(&mut certifier, &matched),
+        Err(Error::MissingArm { .. }),
+    ));
+}
+
 /// A catch-all stands for every constructor not enumerated, so nothing further is owed for the absent arms.
 #[test]
 fn a_catch_all_covers_absent_arms() {

@@ -1,4 +1,4 @@
-//! The search, over forms built directly: what it refutes and with which multipliers, what it satisfies and with which assignment, what it refuses to cut, what exhausts it, and that it answers alike every time; where it opens a case split and what that costs; and the rationals its assignments are written in. Then what a bound's report says of a proof the procedure wrote that its check refused, handed to the check directly.
+//! The search, over forms built directly: what it refutes and with which multipliers, what it satisfies and with which assignment, the bound that assignment breaks over the integers, what exhausts it, and that it answers alike every time; where it opens a case split and what that costs; and the rationals its assignments are written in. Then what a bound's report says of a proof the procedure wrote that its check refused, handed to the check directly.
 
 use {
     super::*,
@@ -34,22 +34,6 @@ fn search(forms: &[LinearForm]) -> Search {
 
 fn multipliers(values: &[u32]) -> Vec<Natural> {
     values.iter().map(|&value| Natural::from(value)).collect()
-}
-
-/// Whether `form <= 0` holds at `assignment`.
-fn holds(form: &LinearForm, assignment: &[(Monomial, Rational)]) -> bool {
-    let value = form.terms.iter().fold(
-        Rational::from(form.constant.clone()),
-        |sum, (coefficient, monomial)| {
-            let value = assignment
-                .iter()
-                .find(|(unknown, _)| unknown == monomial)
-                .map(|(_, value)| value.clone())
-                .unwrap_or_default();
-            sum.plus(&value.times(coefficient))
-        },
-    );
-    value <= Rational::default()
 }
 
 /// Whether the combination of `forms` by `multipliers` has no monomial left and a positive constant.
@@ -129,20 +113,72 @@ fn a_consistent_system_is_satisfied_by_an_assignment_that_holds_every_row() {
     };
     for form in &forms {
         assert!(
-            holds(form, &assignment),
+            keeps(&assignment.values, form),
             "the assignment satisfies every row"
         );
     }
 }
 
+/// An unknown no row is left to bound is named among the values, at the zero the others were found at.
 #[test]
-fn a_contradiction_only_the_integers_see_is_not_refuted() {
-    // 2x <= 3 and 3 <= 2x: x = 3/2 over the rationals, and no integer. Refuting it needs a cut, which the procedure does not make.
-    let forms = [form(&[(2, 0)], -3), form(&[(-2, 0)], 3)];
+fn an_unknown_nothing_bounds_is_given_its_value_among_the_others() {
+    // 4 <= x + y, whose elimination of either leaves no row to bound the other.
+    let forms = [form(&[(-1, 0), (-1, 1)], 4)];
     let Search::Satisfied(assignment) = search(&forms) else {
+        panic!("the system has solutions");
+    };
+    assert_eq!(assignment.values.len(), 2, "{:?}", assignment.values);
+    assert!(keeps(&assignment.values, &forms[0]));
+}
+
+/// The bound over the integers a search of `forms` hands back beside the values that break it.
+fn rounded(forms: &[LinearForm]) -> Option<LinearForm> {
+    let Search::Satisfied(assignment) = search(forms) else {
         panic!("the rationals satisfy it");
     };
-    assert_eq!(assignment[0].1, Rational::of(3, 2));
+    assignment.rounded
+}
+
+#[test]
+fn a_search_hands_back_the_bound_its_values_break_over_the_integers() {
+    // 2x <= 3 and 3 <= 2x: x = 3/2 over the rationals, which `x <= 1` refuses.
+    let forms = [form(&[(2, 0)], -3), form(&[(-2, 0)], 3)];
+    assert_eq!(rounded(&forms), Some(form(&[(1, 0)], -1)));
+    // x + y <= 3, 3 <= x + y and x = y: no row as stated shares a factor, and the sums that eliminate an unknown do.
+    let summed = [
+        form(&[(1, 0), (1, 1)], -3),
+        form(&[(-1, 0), (-1, 1)], 3),
+        form(&[(1, 0), (-1, 1)], 0),
+        form(&[(-1, 0), (1, 1)], 0),
+    ];
+    let bound = rounded(&summed).expect("the values are halves");
+    assert_eq!(bound.terms.len(), 1);
+    assert_eq!(bound.constant.magnitude(), Natural::from(1u32));
+    // 5 <= 2x: x = 3 is past the half already, so nothing is broken and nothing is handed back.
+    assert_eq!(rounded(&[form(&[(-2, 0)], 5)]), None);
+}
+
+#[test]
+fn a_split_on_a_bound_handed_back_refutes_what_only_the_integers_do() {
+    let forms = [form(&[(2, 0)], -3), form(&[(-2, 0)], 3)];
+    let bound = rounded(&forms).expect("the values are halves");
+    // The bound, and its failure: `x <= 1`, and `2 <= x`.
+    let arms = Arms {
+        holds: vec![bound],
+        fails: vec![form(&[(-1, 0)], 2)],
+    };
+    let mut budget = DERIVED_ROWS;
+    let Plan::Certified(certificate) = plan(&forms, &[], &[], &[arms], &mut budget) else {
+        panic!("each case is refuted");
+    };
+    let leaf = |values: &[u32]| Box::new(Certificate::Leaf(multipliers(values)));
+    assert_eq!(
+        certificate,
+        Certificate::Split {
+            holds: leaf(&[0, 1, 2]),
+            fails: leaf(&[1, 0, 2]),
+        }
+    );
 }
 
 #[test]

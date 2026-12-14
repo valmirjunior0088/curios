@@ -62,6 +62,33 @@ impl LinearForm {
         self.terms.is_empty() && self.constant > Integer::from(0)
     }
 
+    /// The two sides `form <= 0` is a bound between, `[low, high]` of `low <= high`: what the form adds and what it takes away, so every coefficient is positive and neither constant is below zero.
+    pub fn sides(&self) -> [Part; 2] {
+        let zero = Integer::from(0);
+        let part = |kept: &dyn Fn(&Integer) -> Option<Integer>| Part {
+            constant: kept(&self.constant).unwrap_or_else(|| zero.clone()),
+            terms: self
+                .terms
+                .iter()
+                .filter_map(|(coefficient, monomial)| Some((kept(coefficient)?, monomial.clone())))
+                .collect(),
+        };
+        [
+            part(&|value| (*value > zero).then(|| value.clone())),
+            part(&|value| (*value < zero).then(|| -value.clone())),
+        ]
+    }
+
+    /// Whether every atom the form stands on is a natural's, so that its sides are terms of `Nat`.
+    pub fn is_natural(&self) -> bool {
+        self.terms.iter().all(|(_, monomial)| {
+            monomial
+                .atoms()
+                .iter()
+                .all(|atom| self.nonnegative.contains(atom))
+        })
+    }
+
     /// This form under `relation`, read so that two comparisons of one proposition have one reading: a `<` is the `<=` of the difference plus one, which is exact over ℤ; an equality or an inequality is oriented so its first monomial's coefficient is positive — or, where none is left, its constant — since `a = b` is `-a = -b`; and a `<=` is as it stands.
     ///
     /// **A sum of naturals against zero is its order comparison.** Where an oriented equality has no constant and every monomial is a positive multiple of non-negative atoms, the sum is at least zero, so it is zero exactly where it is at most zero and is not zero exactly where it is at least one: the equality is read as that `<=`, and the inequality as the `<=` of one against the sum. So `n == 0` and `n <= 0` have one reading, as `n != 0` and `0 < n` do.

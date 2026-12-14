@@ -392,6 +392,7 @@ fn fact_said(from: &Origin, statement: &Reported, spelling: &Rc<Spelling>) -> St
         | Origin::Definition
         | Origin::Product(..)
         | Origin::Negated
+        | Origin::Rounding
         | Origin::Disjunct => String::new(),
     };
     match from {

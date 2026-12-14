@@ -7,10 +7,11 @@
 //! **What it proves.**
 //!
 //! - A proposition a fact in scope states outright — a hypothesis, a proof field one level down, or a conjunct of a conjunction either of them or a live guard's true arm states, its heads opened, whose statement converts with the bound with nothing solved: [`stated_by_a_fact`]. The fact is the proof, whatever the proposition is: a decision the linear view reads nothing in, or an inductive proposition the procedure never opens, such as an equation.
-//! - A `Nat` or `Int` comparison that follows from the facts in scope ([`Reader`]) by linear arithmetic over the rationals, a strict integer fact strengthened to its successor, within the search's cap ([`refute`]): a `<` or a `<=` as it stands, a disequality through the equation its negation is, and an equality through the two cases its negation makes ([`negated`]), `Bool/not` of each read as the comparison true exactly where it fails, in a fact, a guard or the goal alike. A consequence that holds only over the integers and needs a cut is refused, as `linarith` and `omega` without its dark and grey shadows refuse it.
+//! - A `Nat` or `Int` comparison that follows from the facts in scope ([`Reader`]) by linear arithmetic over the rationals, a strict integer fact strengthened to its successor, within the search's cap ([`refute`]): a `<` or a `<=` as it stands, a disequality through the equation its negation is, and an equality through the two cases its negation makes ([`negated`]), `Bool/not` of each read as the comparison true exactly where it fails, in a fact, a guard or the goal alike.
 //! - Through the operations whose definitions are linear facts: a truncated subtraction through the case split `omega` makes and an `Int`'s `abs` through the split on its operand's sign, each opened only where the search needs it ([`plan`]) — a subtraction being asked first through what both of its cases state, so a sum of them that turns on no case opens none. A quotient, a remainder, a shift and a power are read as the atoms they are, at either carrier: Euclid's two facts of a division, a shift's bounds and that a power is positive are facts an author brings, `/std/Nat/DivMod/of`'s and `/std/Int/DivMod/of`'s, `/std/Nat/shr/bounds`'s and `/std/Int/shr/bounds`'s and `/std/Nat/pow/positive`'s.
 //! - Where linear arithmetic finds an assignment, through the products of pairs of facts and the negated goal, as `nlinarith` does ([`products`]): what a multiplier that is no literal needs, `Nat/div_mod`'s among them. A case a split opens multiplies its own facts by them and by one another ([`case_products`]), so the fact a case adds — each order the disequality an equality goal is refuted through makes — enters a product as an order's negated goal does.
-//! - Where the products leave one too, through the disequalities the scope states, each as the strict bound its sides' order makes of it ([`disequalities`]): `total / (n + m)` under `Holds(n != 0)`. Asked last, so a bound the facts prove is proved as it was before a disequality was read at all.
+//! - Where the products leave one too, through the disequalities the scope states, each as the strict bound its sides' order makes of it ([`disequalities`]): `total / (n + m)` under `Holds(n != 0)`. Asked after the facts and their products, so a bound they prove is proved as it was before a disequality was read at all.
+//! - Where all of those leave one, through the bounds the facts give over the integers alone: a row whose coefficients share a factor its constant does not, rounded where the values found break it, and split on ([`roundings`]): `2 * a != 3`, which no fact is needed for. A consequence no such bound gives is refused, as `omega` without its dark and grey shadows refuses it.
 //! - An empty proposition the facts refute: a bound at `False`, which is what `prove(@False)` asks for and what closes a leaf of a match no arm reaches.
 //! - A conjunction of any of these, conjunct by conjunct, the proofs joined by `and/both` ([`conjoined`]).
 //! - An equation at a type that decides its equality, through the decision: `Eq()(a, b)` where `a == b` has a witness and the laws of that equality resolve is asked as `Holds(a == b)`, a bound of its own proved as any of these is, and answered by `Eql/Lawful`'s law over that proof ([`equated`]). Where none resolve, the refusal names them. A type with no witness, as `Flt`, states no decision, and its equation is read as any proposition the procedure reads nothing in.
@@ -543,14 +544,17 @@ fn linear(
     };
     let absurd = target.is_none();
 
-    // Each stage searches under a cap of its own: the facts and their splits, their products, the disequalities. A stage asked where the one before it left an assignment says nothing of the bound by running out, so one that does is passed over, and the next reads what the stage before it read.
+    // Each stage searches under a cap of its own: the facts and their splits, their products, the disequalities, the roundings. A stage asked where the one before it left an assignment says nothing of the bound by running out, so one that does is passed over, and the next reads what the stage before it read.
     let mut derived = 0;
     let searched = match staged(&facts, &negated, &mut derived) {
         Plan::Certified(certificate) => Ok(certificate),
         Plan::Exhausted => Err(SearchOutcome::Exhausted(DERIVED_ROWS)),
         // Where linear arithmetic finds an assignment, the facts' products are asked. The linear assignment is the one reported: a product search reads a product as an unknown, so its own assignment may be no values of the atoms at all.
         Plan::Satisfied(assignment) => {
-            let linear = SearchOutcome::Counterexample(assignment);
+            let Assignment {
+                values: mut left,
+                mut rounded,
+            } = assignment;
             // The facts as the linear search read them, which the disequalities are read over where the products run out.
             let unmultiplied = facts.clone();
             let products = products(context, &mut views, &mut classes, &facts, &negated)?;
@@ -572,24 +576,54 @@ fn linear(
             };
             match with_products {
                 Some(Plan::Certified(certificate)) => Ok(certificate),
-                // Last, what the scope's disequalities add: read only where nothing above settles the search, so a bound the facts prove is proved as it was before a disequality was read at all.
-                Some(Plan::Satisfied(_) | Plan::Exhausted) | None => {
+                products @ (Some(Plan::Satisfied(_) | Plan::Exhausted) | None) => {
+                    if let Some(Plan::Satisfied(assignment)) = products {
+                        rounded = assignment.rounded;
+                    }
+                    // A product is an unknown of its own to the search, so the atoms' values are those of a search over no product — and not the linear search's, which read none of what the later stages add and may give one the lie.
+                    let values = |facts: &Facts, found, derived: &mut usize| match multiplied {
+                        true => valued(facts, &negated, derived),
+                        false => found,
+                    };
+                    // What the scope's disequalities add: read only where nothing above settles the search, so a bound the facts prove is proved as it was before a disequality was read at all.
                     let target = target.as_ref();
-                    match disequalities(context, &mut views, &mut classes, &mut facts, target)? {
-                        true => match staged(&facts, &negated, &mut derived) {
-                            Plan::Certified(certificate) => Ok(certificate),
-                            Plan::Exhausted => Err(SearchOutcome::Exhausted(DERIVED_ROWS)),
-                            Plan::Satisfied(assignment) if !multiplied => {
-                                Err(SearchOutcome::Counterexample(assignment))
+                    let settled =
+                        match disequalities(context, &mut views, &mut classes, &mut facts, target)?
+                        {
+                            true => match staged(&facts, &negated, &mut derived) {
+                                Plan::Certified(certificate) => Some(Ok(certificate)),
+                                Plan::Exhausted => {
+                                    Some(Err(SearchOutcome::Exhausted(DERIVED_ROWS)))
+                                }
+                                Plan::Satisfied(assignment) => {
+                                    left = values(&facts, assignment.values, &mut derived);
+                                    rounded = assignment.rounded;
+                                    None
+                                }
+                            },
+                            false => None,
+                        };
+                    // Last, what only whole numbers refute, where the values found break a bound the facts give over them.
+                    match settled {
+                        Some(settled) => settled,
+                        None => match roundings(
+                            context,
+                            &mut views,
+                            &mut classes,
+                            &mut facts,
+                            &negated,
+                            rounded,
+                            &mut derived,
+                        )? {
+                            Some(Plan::Certified(certificate)) => Ok(certificate),
+                            Some(Plan::Satisfied(assignment)) => {
+                                let found = values(&facts, assignment.values, &mut derived);
+                                Err(SearchOutcome::Counterexample(found))
                             }
-                            // A product is an unknown of its own to the search, so the atoms' values are those of a search over no product — and not the linear search's, which read no disequality and may give one the lie.
-                            Plan::Satisfied(_) => Err(SearchOutcome::Counterexample(valued(
-                                &facts,
-                                &negated,
-                                &mut derived,
-                            ))),
+                            Some(Plan::Exhausted) | None => {
+                                Err(SearchOutcome::Counterexample(left))
+                            }
                         },
-                        false => Err(linear),
                     }
                 }
             }
@@ -599,6 +633,7 @@ fn linear(
     sample!("entailment::derived", derived);
     // A counterexample's atoms named in one pass through every spelling the report has, so an outer reduct is replaced before one inside it whichever reading found either: the operands as stated, and the operands written beneath them, which are asked only now the search is over. A bound that is a metavariable elaboration has solved, as the statement `prove()` leaves implicit is, opens to no `Holds`: the search read its reduct, and what the solution states is read here, for the report alone, since the proof is written over what the search read and one written over the solution does not check. A reading that runs out leaves its spellings out.
     let refused = |context: &mut Context, views: &LinearViews, outcome: SearchOutcome| {
+        let outcome = outcome.factored();
         let confirmed = confirmed(context, views, &outcome);
         // The decision a guard would write, as the bound states it: a statement elaboration solved, as `prove()` leaves one implicit, by what its solution states, so a guard is written as the claim is and never as its reduct, which unfolds what the claim names.
         let decided = match goal {
@@ -692,6 +727,40 @@ fn staged(facts: &Facts, negated: &[Fact], derived: &mut usize) -> Plan {
     plan
 }
 
+/// The search over `facts` with a split on each bound they give over whole numbers that the values the search before it left break, `rounded` the first: one at a time, since the next values say which is worth opening, and under one cap, the rows it derived added to `derived`. `None` where there is no such bound to open.
+///
+/// **Each bound costs the cap a row**, beside the rows its search derives, so the stage ends whatever the bounds are. None is asked twice: the row it was rounded from refutes the case where it fails, and in the other the values keep it.
+fn roundings(
+    context: &mut Context,
+    views: &mut LinearViews,
+    classes: &mut Classes,
+    facts: &mut Facts,
+    negated: &[Fact],
+    mut rounded: Option<LinearForm>,
+    derived: &mut usize,
+) -> Result<Option<Plan>, Error> {
+    let mut budget = DERIVED_ROWS;
+    let mut last = None;
+    while let Some(form) = rounded {
+        if budget == 0 {
+            last = Some(Plan::Exhausted);
+            break;
+        }
+        budget -= 1;
+        if !rounding(context, views, classes, facts, &form)? {
+            break;
+        }
+        let plan = search(facts, negated, &mut budget);
+        rounded = match &plan {
+            Plan::Satisfied(assignment) => assignment.rounded.clone(),
+            Plan::Certified(_) | Plan::Exhausted => None,
+        };
+        last = Some(plan);
+    }
+    *derived += DERIVED_ROWS - budget;
+    Ok(last)
+}
+
 /// Search `facts`, their splits and the negated goal's, spending from `budget`.
 fn search(facts: &Facts, negated: &[Fact], budget: &mut usize) -> Plan {
     plan(
@@ -722,7 +791,7 @@ fn valued(facts: &Facts, negated: &[Fact], derived: &mut usize) -> Vec<(Monomial
     );
     *derived += DERIVED_ROWS - budget;
     match searched {
-        Plan::Satisfied(assignment) => assignment,
+        Plan::Satisfied(assignment) => assignment.values,
         Plan::Certified(_) | Plan::Exhausted => Vec::new(),
     }
 }

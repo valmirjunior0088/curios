@@ -785,6 +785,35 @@ const ROWS: &[Row] = &[
         "Nat",
         "match i == 1 | true => 0 | false => match i == 0 | true => 0 | false => let _: Holds(i == 2) = prove(); 0 end end",
     ),
+    // What only whole numbers refute, by a bound rounded to them: what the coefficients of one comparison share, at each carrier, under a power of two's shift and over a product read as one unknown; what those of a sum of two facts share; a bound rounded on the way to another; and a case no arm reaches.
+    claim("a: Nat", "Holds(2 * a != 3)"),
+    claim("a: Nat, b: Nat", "Holds(4 * a + 2 != 4 * b)"),
+    claim(
+        "a: Nat, b: Nat, c: Nat",
+        "Holds(6 * a + 9 * b != 3 * c + 1)",
+    ),
+    claim("z: Int", "Holds(z != -3 - z)"),
+    claim("a: Nat", "Holds(Nat/shl(a, 2) != 3)"),
+    claim("x: Nat, y: Nat", "Holds(2 * (x * y) != 1)"),
+    claim(
+        "a: Nat, b: Nat, p: Holds(2 * a < 2 * b + 1)",
+        "Holds(a <= b)",
+    ),
+    body(
+        "x: Nat, y: Nat, p: Holds(x + y == 3), q: Holds(x == y)",
+        "Nat",
+        "match prove(@False) end",
+    ),
+    body(
+        "x: Int, y: Int, p: Holds(x + y <= +3), q: Holds(+3 <= x + y), r: Holds(x == y)",
+        "Nat",
+        "match prove(@False) end",
+    ),
+    body(
+        "a: Nat, b: Nat, i: Nat, p: Holds(i < 4 * (a - b)), q: Holds(4 * a <= 4 * b + 3)",
+        "Nat",
+        "match prove(@False) end",
+    ),
 ];
 
 /// What the procedure must refuse.
@@ -867,9 +896,9 @@ const CONTROLS: &[Row] = &[
     claim("x: Int", "Holds(x % +3 < +3)"),
     claim("i: Int", "Holds(2 * (i / 2) <= i)"),
     claim("i: Int", "Holds(i < 4 * Int/shr(i, 2) + 4)"),
-    // A contradiction only over the integers: `2 * x = 3` has a rational solution, and finding the integer refutation needs a cut.
+    // A contradiction only over the integers that no bound rounded refutes: a strip of the plane that passes between its whole points, whose shadow on either axis holds whole numbers.
     body(
-        "x: Nat, p: Holds(x * 2 <= 3), q: Holds(3 <= x * 2)",
+        "x: Int, y: Int, p: Holds(+27 <= 11 * x + 13 * y), q: Holds(11 * x + 13 * y <= +45), r: Holds(-10 <= 7 * x - 9 * y), s: Holds(7 * x - 9 * y <= +4)",
         "Nat",
         "match prove(@False) end",
     ),
@@ -1309,6 +1338,10 @@ fn a_refused_bound_names_the_facts_it_considered_and_a_counterexample() {
     );
     assert!(weak.contains("it fails at"), "{weak}");
 
+    // An atom no fact bounds: named at the value the others were found at, without which they falsify nothing.
+    let free = refusal("x: Int, y: Int", "Holds(x + y <= +3)");
+    assert!(free.contains("it fails at `x = 4`, `y = 0`\n"), "{free}");
+
     // A conjunction: the conjunct not proved, named at any depth, and what its own search found.
     let conjunct = refusal(
         "x: Nat, p: Holds(x < 10)",
@@ -1330,30 +1363,27 @@ fn a_refused_bound_names_the_facts_it_considered_and_a_counterexample() {
         "{sides}"
     );
 
-    // A contradiction only the integers see: the counterexample is a fraction, which no natural is, so the report says what the search found and nothing of the facts.
-    let rational = refusal(
-        "x: Nat, p: Holds(x * 2 <= 3), q: Holds(3 <= x * 2)",
-        "Holds(x <= 0)",
-    );
+    // A contradiction only the integers see, and no bound rounded to them: the counterexample holds a fraction, which no integer is, so the report says what the search found and nothing of the facts.
+    let strip = "x: Int, y: Int, p: Holds(+27 <= 11 * x + 13 * y), q: Holds(11 * x + 13 * y <= +45), r: Holds(-10 <= 7 * x - 9 * y), s: Holds(7 * x - 9 * y <= +4)";
+    let rational = refusal(strip, "Holds(x <= +0)");
     assert!(
         rational.contains("the search finds no proof from the facts in scope:")
             && rational.contains(
-                "the search finds it failing at `x = 3/2`\n│  each atom is read as a number of its own"
+                "the search finds it failing at `x = 1`, `y = 16/13`\n│  each atom is read as a number of its own"
             ),
         "{rational}"
     );
 
     // A contradiction goal the search does not refute, at a fraction: the search's assignment, as the search's.
     let absurd = {
-        let program = format!(
-            "{HEADER}\nlet row(x: Nat, p: Holds(x * 2 <= 3), q: Holds(3 <= x * 2)) -> Nat => match prove(@False) end;\nIo/pure(())"
-        );
+        let program =
+            format!("{HEADER}\nlet row({strip}) -> Nat => match prove(@False) end;\nIo/pure(())");
         typecheck(&program).expect_err("the control is refused")
     };
     assert!(
         absurd.contains("the search finds no contradiction among the facts in scope:")
             && absurd.contains(
-                "the search finds them all holding at `x = 3/2`\n│  each atom is read as a number of its own"
+                "the search finds them all holding at `x = 14/11`, `y = 1`\n│  each atom is read as a number of its own"
             ),
         "{absurd}"
     );
@@ -1902,15 +1932,24 @@ fn a_vector_literal_of_another_length_is_refused_by_its_count() {
     );
 }
 
-/// A bound over a product of unknowns is one the search reads the product of as an unknown of its own, so the report says why it found neither a proof nor values that break the bound.
+/// A bound over a product of unknowns is one the search reads the product of as an unknown of its own, so the report says why it found neither a proof nor values that break the bound. At nought it is a product its factors make, each at nought, and the report names them.
 #[test]
 fn a_bound_over_a_product_of_unknowns_says_the_search_read_it_as_one() {
-    let report =
-        error("use /std/{Nat}\nlet f(a: Nat, b: Nat) -> Nat => 10 / (a * b);\n/std/print(\"ok\")");
+    let refusal = |bound: &str| {
+        error(&format!(
+            "use /std/{{Nat, prove}}\nuse /std/Bool/{{Holds}}\nlet f(a: Nat, b: Nat) -> Holds({bound}) => prove();\n/std/print(\"ok\")"
+        ))
+    };
+    let report = refusal("a * b <= 5");
     assert!(
         report.contains("the search finds no proof, and no values under which it fails")
             && report.contains("it reads a product of unknowns as an unknown of its own"),
         "{report}"
+    );
+    let nought = refusal("a * b != 0");
+    assert!(
+        nought.contains("it fails at `a = 0`, `b = 0`\n"),
+        "{nought}"
     );
 }
 

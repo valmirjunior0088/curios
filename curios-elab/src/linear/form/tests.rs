@@ -80,6 +80,35 @@ fn a_reading_states_the_comparison_at_every_value() {
     }
 }
 
+// A form read `<= 0` is the bound between its two sides, at every value of its atoms, with nothing below zero on either.
+#[test]
+fn a_forms_sides_state_the_bound_it_is() {
+    let zero = Integer::from(0);
+    for (a, b, c) in
+        (-2..=2).flat_map(|a| (-2..=2).flat_map(move |b| (-3..=3).map(move |c| (a, b, c))))
+    {
+        let stated = form(a, b, c, false);
+        let [low, high] = stated.sides();
+        for side in [&low, &high] {
+            assert!(side.constant >= zero, "{side:?}");
+            assert!(
+                side.terms.iter().all(|(value, _)| *value > zero),
+                "{side:?}"
+            );
+        }
+        let summed = high
+            .terms
+            .iter()
+            .map(|(coefficient, monomial)| (-coefficient.clone(), monomial.clone()))
+            .chain(low.terms)
+            .collect::<Vec<_>>();
+        let difference = low.constant - high.constant;
+        assert_eq!(difference, stated.constant);
+        assert_eq!(summed.len(), stated.terms.len());
+        assert!(summed.iter().all(|term| stated.terms.contains(term)));
+    }
+}
+
 // One proposition however it is spelled: `x < y` and `x + 1 <= y` read alike, and `x == y` and `y == x`; and over naturals `x + y == 0` and `x + y <= 0` do.
 #[test]
 fn a_proposition_has_one_reading_however_it_is_spelled() {

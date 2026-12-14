@@ -40,7 +40,7 @@ pub enum Conclusion {
     Unsearched,
     /// Every atom a value that satisfies the facts and falsifies the goal, written as an integer or a fraction: empty where the search read no atom, as a case no fact speaks of.
     Counterexample(Vec<(Reported, String)>),
-    /// Values that satisfy the facts and falsify the goal, over an unknown that is a product: the search reads a product as an unknown of its own, and a value it gives one may be no product of its factors', so it decided nothing and names no value.
+    /// Values that satisfy the facts and falsify the goal, over a product they do not make of its factors': the search reads a product as an unknown of its own, and a value it gives one may be no product of its factors', so it decided nothing and names no value.
     Undecided,
     /// The search ran out of its cap, a count of derived rows.
     Exhausted(usize),
@@ -293,6 +293,41 @@ impl Answer {
             .iter_mut()
             .flat_map(|(from, statement)| from.terms_mut().chain([statement]))
             .chain(refusal.into_iter().flat_map(Refusal::terms_mut))
+    }
+}
+
+impl SearchOutcome {
+    /// A counterexample with each product left out that is nought by its factors, so that what is left to name is their values: a factor no row names is free, and takes nought beside such a product, which a value of its own then follows from. A product at any other value stays, since its factors' need not make it.
+    pub fn factored(self) -> Self {
+        let SearchOutcome::Counterexample(mut assignment) = self else {
+            return self;
+        };
+        let zero = Rational::default();
+        let factors = assignment
+            .iter()
+            .filter(|(monomial, value)| monomial.atoms().len() != 1 && *value == zero)
+            .flat_map(|(monomial, _)| monomial.atoms())
+            .map(|atom| Monomial::new(vec![atom.clone()]))
+            .collect::<Vec<_>>();
+        for factor in factors {
+            if !assignment.iter().any(|(known, _)| *known == factor) {
+                assignment.push((factor, zero.clone()));
+            }
+        }
+        let noughts = assignment
+            .iter()
+            .filter(|(_, value)| *value == zero)
+            .flat_map(|(monomial, _)| match monomial.atoms() {
+                [atom] => Some(atom.clone()),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        assignment.retain(|(monomial, value)| {
+            monomial.atoms().len() == 1
+                || *value != zero
+                || !monomial.atoms().iter().any(|atom| noughts.contains(atom))
+        });
+        SearchOutcome::Counterexample(assignment)
     }
 }
 

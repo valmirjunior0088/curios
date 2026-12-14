@@ -1,6 +1,8 @@
 //! Fourier–Motzkin elimination over the integers: non-negative multipliers for the facts whose combination is a false constant, or an assignment satisfying every one of them.
 //!
-//! **Rows stay exact.** A row `Σ cᵢ·mᵢ + c₀ <= 0` over monomials is combined with another only by positive integer multiples, and divided only by the gcd of every coefficient, its constant and its multipliers together — never by its coefficients' gcd alone, whose rounding of the constant is the cut only an integer procedure may make. So a certificate is a consequence over the rationals, which is what the procedure claims, and every multiplier is an integer the proof scales a fact by.
+//! **Rows stay exact.** A row `Σ cᵢ·mᵢ + c₀ <= 0` over monomials is combined with another only by positive integer multiples, and divided only by the gcd of every coefficient, its constant and its multipliers together. So one combination is a consequence over the rationals, and every multiplier is an integer the proof scales a fact by.
+//!
+//! **What a row gives over the integers is handed back, not taken.** Where the coefficients share a factor the constant does not, dividing by it rounds the constant: `2x <= 3` is `x <= 1`. That is no combination of the rows, so a search that ends in an assignment names the first such bound its values break ([`Assignment::rounded`]), and its caller opens a case split on it as on any other.
 //!
 //! **A monomial is an unknown.** A product of atoms is eliminated as one variable, which is what linear arithmetic over products reads and all it reads.
 //!
@@ -10,7 +12,7 @@
 
 use {
     crate::LinearForm,
-    curios_algebra::Monomial,
+    curios_algebra::{Atom, Monomial},
     curios_num::{Integer, Natural},
     curios_tracing::profile,
     std::{cmp::Ordering, fmt},
@@ -23,10 +25,19 @@ pub const DERIVED_ROWS: usize = 4096;
 pub enum Search {
     /// Multipliers, one per row, whose combination is a positive constant `<= 0`.
     Refuted(Vec<Natural>),
-    /// A value for every unknown satisfying every row: an integer wherever one lies in the unknown's interval, a rational otherwise.
-    Satisfied(Vec<(Monomial, Rational)>),
+    /// Values that satisfy every row.
+    Satisfied(Assignment),
     /// The cap ran out first.
     Exhausted,
+}
+
+/// Values every row of a search is satisfied by, and what of the rows they do not keep over the integers.
+#[derive(Debug)]
+pub struct Assignment {
+    /// A value for every unknown a row names: an integer wherever one lies in the unknown's interval, zero where no row is left to bound it, a rational otherwise.
+    pub values: Vec<(Monomial, Rational)>,
+    /// The first row derived whose rounding the values break, rounded ([`Row::rounded`]); `None` where they keep every one.
+    pub rounded: Option<LinearForm>,
 }
 
 /// The two arms of a case split the search may open: the forms each adds to the ones it holds.
@@ -55,7 +66,7 @@ pub enum Certificate {
 pub enum Plan {
     Certified(Certificate),
     /// An assignment satisfying every form of a case no split refutes.
-    Satisfied(Vec<(Monomial, Rational)>),
+    Satisfied(Assignment),
     Exhausted,
 }
 
@@ -185,6 +196,44 @@ impl Row {
         }
     }
 
+    /// What the row says over the integers where that is more than it says over the rationals: `g·Σ + c <= 0`, `g` the gcd of its coefficients, is `Σ <= -c/g`, and an integer at most that is at most the integer below it. `None` where `g` divides the constant. `nonnegative` are the atoms known to be naturals.
+    fn rounded(&self, nonnegative: &[Atom]) -> Option<LinearForm> {
+        let gcd = self
+            .terms
+            .iter()
+            .map(|(_, coefficient)| coefficient.magnitude())
+            .fold(Natural::from(0u32), |gcd, value| gcd.gcd(&value));
+        let by = Integer::from(gcd);
+        let constant = Rational::of(self.constant.clone(), by.clone());
+        if constant.integer().is_some() {
+            return None;
+        }
+        let terms = self
+            .terms
+            .iter()
+            .map(|(monomial, coefficient)| {
+                let divided = coefficient
+                    .div(&by)
+                    .expect("a gcd no coefficient is without");
+                (divided, monomial.clone())
+            })
+            .collect::<Vec<_>>();
+        let nonnegative = nonnegative
+            .iter()
+            .filter(|atom| {
+                terms
+                    .iter()
+                    .any(|(_, monomial)| monomial.atoms().contains(atom))
+            })
+            .cloned()
+            .collect();
+        Some(LinearForm {
+            constant: constant.ceil(),
+            terms,
+            nonnegative,
+        })
+    }
+
     fn coefficient(&self, unknown: &Monomial) -> Option<Integer> {
         self.terms
             .iter()
@@ -256,7 +305,39 @@ pub fn refute(forms: &[LinearForm], budget: &mut usize) -> Search {
         rows = derived;
     }
 
-    Search::Satisfied(assign(&levels))
+    let values = assign(&levels);
+    let mut nonnegative: Vec<Atom> = Vec::new();
+    for atom in forms.iter().flat_map(|form| &form.nonnegative) {
+        if !nonnegative.contains(atom) {
+            nonnegative.push(atom.clone());
+        }
+    }
+    let rounded = levels
+        .iter()
+        .flat_map(|level| &level.rows)
+        .filter_map(|row| row.rounded(&nonnegative))
+        .find(|form| !keeps(&values, form));
+    Search::Satisfied(Assignment { values, rounded })
+}
+
+/// Whether `form <= 0` holds at `values`, which name every unknown it reads.
+pub fn keeps(values: &[(Monomial, Rational)], form: &LinearForm) -> bool {
+    let sum = form.terms.iter().fold(
+        Rational::from(form.constant.clone()),
+        |sum, (coefficient, monomial)| {
+            let value = value_of(values, monomial).expect("a value for every unknown of a row");
+            sum.plus(&value.times(coefficient))
+        },
+    );
+    sum <= Rational::default()
+}
+
+/// The value `values` give `unknown`.
+fn value_of<'a>(values: &'a [(Monomial, Rational)], unknown: &Monomial) -> Option<&'a Rational> {
+    values
+        .iter()
+        .find(|(known, _)| known == unknown)
+        .map(|(_, value)| value)
 }
 
 /// Divide every row exactly, drop the ones that say nothing, keep the stronger of two with one left side, and answer the multipliers of a row that is a false constant.
@@ -323,10 +404,15 @@ fn canonical(left: &Monomial, right: &Monomial) -> Ordering {
         .cmp(right.atoms().iter().map(|atom| (atom.rank(), atom.index())))
 }
 
-/// A value for every unknown, the last eliminated first: each is bounded only by unknowns eliminated after it, which are assigned by then.
+/// A value for every unknown the rows name, the last eliminated first: each is bounded only by unknowns eliminated after it, which are assigned by then, and by those no elimination reached, since every row that named one went with another unknown. Nothing is left to bound such a one, so it is zero, and is said to be: the values of the others were found at it.
 fn assign(levels: &[Level]) -> Vec<(Monomial, Rational)> {
     let mut values: Vec<(Monomial, Rational)> = Vec::new();
     for level in levels.iter().rev() {
+        for (monomial, _) in level.rows.iter().flat_map(|row| &row.terms) {
+            if *monomial != level.unknown && value_of(&values, monomial).is_none() {
+                values.push((monomial.clone(), Rational::default()));
+            }
+        }
         let mut lower: Option<Rational> = None;
         let mut upper: Option<Rational> = None;
         for row in &level.rows {
@@ -337,11 +423,8 @@ fn assign(levels: &[Level]) -> Vec<(Monomial, Rational)> {
                 match *monomial == level.unknown {
                     true => own = coefficient.clone(),
                     false => {
-                        let value = values
-                            .iter()
-                            .find(|(known, _)| known == monomial)
-                            .map(|(_, value)| value.clone())
-                            .unwrap_or_default();
+                        let value =
+                            value_of(&values, monomial).expect("a value for every other unknown");
                         rest = rest.plus(&value.times(coefficient));
                     }
                 }
