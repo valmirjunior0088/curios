@@ -32,7 +32,7 @@ use {
 
 /// How one value is held between its definition and its uses.
 ///
-/// Ordered `Boxed < Raw(_) < Conflict`, with `Conflict` meaning "no single raw carrier serves every use", which the backend reads as boxed; among the raw carriers `Raw(Length) < Raw(Nat)`, since a word serves where a length is asked, every word lying below `2³⁰`. Only an `Offer::Open` value can reach the top: everything else admits exactly one carrier, so a second demand is either that same carrier or filtered out. Answering a disagreement by dropping back to `Boxed` would move a fact *down* the order, and `Solver::solve` terminates on nothing having changed — so the conservative answer has to be a third point above both, not a return to the bottom.
+/// Ordered `Boxed < Raw(_) < Conflict`, with `Conflict` meaning "no single raw carrier serves every use", which the backend reads as boxed; among the raw carriers `Raw(Length) < Raw(Nat)`, since a word serves where a length is asked, every word lying below `2³⁰`. Only an `Offer::Open` value can reach the top: everything else admits one carrier, or a word and the length a word is too, so a second demand is that carrier, joins to the word, or is filtered out. Answering a disagreement by dropping back to `Boxed` would move a fact *down* the order, and `Solver::solve` terminates on nothing having changed — so the conservative answer has to be a third point above both, not a return to the bottom.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Storage {
     /// Behind a reference — an `i31`, a `Flt` struct, or a heap shape.

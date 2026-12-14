@@ -56,7 +56,7 @@ impl Lattice for Demand {
 
 /// The demand on `value`, reading absence as `Opaque`.
 ///
-/// The conservative direction here is the opposite of the representation client's, which forces the *top* for an unseeded value because it cannot be held in a register. Here the top is what keeps a value alive: answering `Unused` for one the walk never reached would delete a live parameter.
+/// The conservative direction here is the opposite of the representation client's, where a value nothing was read of stays at the *bottom*, `Boxed`, a reference. Here the top is what keeps a value alive: answering `Unused` for one the walk never reached would delete a live parameter.
 pub fn demand_of(demands: &BTreeMap<ValueId, Demand>, value: ValueId) -> Demand {
     demands.get(&value).cloned().unwrap_or(Demand::Opaque)
 }

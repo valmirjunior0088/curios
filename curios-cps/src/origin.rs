@@ -17,14 +17,14 @@ use {
     std::collections::{BTreeMap, BTreeSet},
 };
 
-/// What flows into a value, ordered `Unreached < Constructed(_)/Variant(..) < Opaque`.
+/// What flows into a value, ordered `Unreached < Constructed(_)/Row(..) < Opaque`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Origin {
     /// No flow reached it — an unentered parameter or an unreachable binding.
     Unreached,
     /// Every flow reaching it is a tuple construction, or an alias of one, and these are the widths they carry. One width is an exact product; several are a merged flow, which travels as its widest construction with each narrower edge filled.
     Constructed(BTreeSet<usize>),
-    /// Every flow reaching it is a [`ValueExpr::Row`] of this row, or an alias of one — all at the row's width, carried here so the rewrite needs no module access. Always settled, because the door pads every construction; a merge with a different row or with a structural tuple is `Opaque`, which upstream typing makes unreachable and this lattice makes safe anyway.
+    /// Every flow reaching it is a [`ValueExpr::Row`] of this row, or an alias of one — all at the row's width, carried here so the rewrite needs no module access. Always settled, because the door pads every construction; a merge with a different row or with a structural tuple, which a parameter whose type a value decides takes, is `Opaque`.
     Row(RowId, usize),
     /// Some flow is not a visible construction — a call result, a literal, a closure, a projection.
     Opaque,
@@ -89,7 +89,7 @@ impl Lattice for Origin {
             (Origin::Row(left, width), Origin::Row(right, _)) if left == right => {
                 Origin::Row(left, width)
             }
-            // A row meeting a different row or a structural tuple is ill-typed upstream; the lattice answers the safe point rather than assuming it cannot happen.
+            // A parameter whose type a value decides takes a row on one flow and another row, or a tuple, on the next: no construction either flow shares.
             (Origin::Row(..), _) | (_, Origin::Row(..)) => Origin::Opaque,
         }
     }
