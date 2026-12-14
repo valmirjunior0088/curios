@@ -191,7 +191,7 @@ fn verifier_rejects_a_read_in_the_other_vocabulary() {
     }
 }
 
-/// The vocabulary clause's one legal violation, and why the round boundary must not check it: constant folding pushes a decided reply's payload into both arms of its dispatch, so the dead arm reads the payload in the other vocabulary with only the decided tag keeping it honest, until a later round threads the switch and prunes the arm. The full verify keeps refusing the state — the entry and exit gates check it where its premise holds — while `verify_structure`, the round boundary's set, leaves the vocabulary clause to convergence.
+/// The vocabulary clause's one legal violation, and why the round boundary must not check it: constant folding pushes a decided reply's payload into both arms of its dispatch, so the dead arm reads the payload in the other vocabulary with only the decided tag keeping it honest, until a later round ends the arm at the read or threads the switch. The full verify keeps refusing the state — the entry and exit gates check it where its premise holds — while `verify_structure`, the round boundary's set, leaves the vocabulary clause to convergence.
 #[test]
 fn the_round_boundary_accepts_the_dead_arm_only_convergence_removes() {
     let mut module = minimal_module();

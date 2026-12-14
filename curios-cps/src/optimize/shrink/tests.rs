@@ -785,3 +785,65 @@ fn a_claim_follows_the_substitution_of_what_it_names() {
         module.verify().unwrap();
     }
 }
+
+/// `main(a, t)`: `built = row(a)`, then `switch t { 0 => return built.row/0, 1 => return built.other/0 }`. The second arm reads the value in a row it was not built in, which the program's types let no run do: it ends at the read, and what follows goes with it. The first reads the field.
+#[test]
+fn an_arm_that_reads_a_construction_in_another_row_ends_at_the_read() {
+    let mut module = Module::new();
+    let main = module.reserve_function();
+    let main_return = module.reserve_continuation();
+    let a = module.add_value(Some("a".into()));
+    let t = module.add_value(Some("t".into()));
+    let built = module.add_value(Some("built".into()));
+    let mut row = |name: &str| {
+        module.add_row(Row {
+            debug_name: Some(name.into()),
+            slots: vec![Slot::Opaque],
+        })
+    };
+    let (own, other) = (row("Own"), row("Other"));
+    let mut arm = |row: RowId| {
+        let field = module.add_value(Some("field".into()));
+        let deliver = jump(&mut module, main_return, vec![Atom::Value(field)]);
+        let read = module.add_node(Node::LetIntrinsic {
+            result: field,
+            op: Intrinsic::RowGet(row, 0),
+            args: vec![Atom::Value(built)],
+            next: deliver,
+        });
+        (continuation(&mut module, vec![], read), read, deliver)
+    };
+    let (read, _, delivered) = arm(own);
+    let (misread, ended, dropped) = arm(other);
+    let edge = |target| Edge {
+        target,
+        args: vec![],
+    };
+    let switch = module.add_node(Node::Switch {
+        scrutinee: Atom::Value(t),
+        cases: BTreeMap::from([(0, edge(read)), (1, edge(misread))]),
+        default: None,
+    });
+    let held = holding(&mut module, vec![read, misread], switch);
+    let build = module.add_node(Node::LetValue {
+        result: built,
+        value: ValueExpr::Row(own, vec![Atom::Value(a)]),
+        next: held,
+    });
+    entry(&mut module, main, vec![a, t], main_return, build);
+    assert!(module.verify().is_err(), "the read is in another row");
+
+    assert!(shrink(&mut module));
+    module.verify().unwrap();
+    assert!(
+        matches!(module.node(ended), Some(Node::Unreachable)) && module.node(dropped).is_none(),
+        "the arm ends at the read:\n{module}"
+    );
+    assert!(
+        matches!(
+            module.node(delivered),
+            Some(Node::ApplyCont(Edge { args, .. })) if args == &[Atom::Value(a)]
+        ),
+        "the other arm returns the field:\n{module}"
+    );
+}

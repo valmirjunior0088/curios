@@ -627,3 +627,51 @@ fn a_monomorphic_slot_carries_its_own_type() {
         );
     }
 }
+
+/// A type a `Bool` decides between `${left}` and `${right}`, read by a function that matches the `Bool` its callers have already matched, and taken through a loop that reads it in one arm alone. Inlined under an arm that decides the `Bool`, the reader keeps its other arm, which reads the value as the type it is not: no run takes it, and each program answers.
+fn decided_twice(left: &str, right: &str, made: &str, read: &str) -> String {
+    fill!(
+        r#"
+        use /std/{Bool, List, Nat, Proc}
+
+        struct P: Type { a: Nat, b: Nat, e: Nat }
+        struct Q: Type { c: Nat, d: Nat }
+
+        let Held(b: Bool) -> Type => match b | true => ${left} | false => ${right} end;
+
+        let read(b: Bool, x: Held(b)) -> Nat =>
+            match b | true => x.a + x.e | false => ${read} end;
+
+        let walk(b: Bool, k: Nat, x: Held(b), total: Nat) -> Nat =>
+            match k
+            | 0 => total
+            | j + 1 => match b | true => walk(b, j, x, total + x.b) | false => walk(b, j, x, total + 1) end
+            end;
+
+        let entry() -> /std/Io({}) =>
+            let n = List/length(Proc/args()!);
+            let total = match n == 0
+                | true => read(false, ${made}) + walk(false, n + 3, ${made}, 0)
+                | false => read(true, P{ a = n, b = 2, e = 3 }) + walk(true, n + 3, P{ a = n, b = 2, e = 3 }, 0)
+                end;
+            /std/print(Nat/to_str(total));
+        entry()
+        "#,
+        left,
+        right,
+        made,
+        read
+    )
+}
+
+#[test]
+fn a_reader_matching_again_on_what_its_caller_matched_answers() {
+    for (right, made, read) in [
+        ("Q", "Q{ c = n, d = 4 }", "x.d"),
+        ("{Nat, Nat}", "(n, 4)", "x.1"),
+        ("{Nat, Nat, Nat}", "(n, 4, 5)", "x.1"),
+        ("Nat", "n + 4", "x"),
+    ] {
+        assert_eq!(run(&decided_twice("P", right, made, read)), b"7", "{right}");
+    }
+}

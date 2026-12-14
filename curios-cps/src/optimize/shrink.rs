@@ -14,7 +14,7 @@ mod tests;
 use {
     crate::{
         Atom, Callee, ContinuationId, Droppable, Edge, FunctionId, Intrinsic, Literal, Module,
-        Node, NodeId, ValueExpr, ValueId, atoms, collect_control_targets, evaluate,
+        Node, NodeId, RowId, ValueExpr, ValueId, atoms, collect_control_targets, evaluate,
         visit_atoms_mut,
     },
     curios_num::{Integer, Natural},
@@ -249,6 +249,8 @@ enum Rewrite {
     Splice,
     /// Take a switch's edge.
     Take(Edge),
+    /// End the block where no run arrives, dropping the binding and everything after it.
+    Impossible(ValueId, NodeId),
 }
 
 /// What names a value in its place, as [`Shrink::substitutable`] admits it at every site naming that value.
@@ -690,7 +692,11 @@ impl<'m> Shrink<'m> {
                     }
                     None => {}
                 }
-                (op.drops_unread() && unread(result)).then_some(Rewrite::Unbind(*result))
+                if op.drops_unread() && unread(result) {
+                    return Some(Rewrite::Unbind(*result));
+                }
+                self.misread(*op, args)
+                    .then_some(Rewrite::Impossible(*result, *next))
             }
             Node::LetFun { functions, .. } if functions.is_empty() => Some(Rewrite::Splice),
             Node::LetCont { continuations, .. } if continuations.is_empty() => {
@@ -737,6 +743,12 @@ impl<'m> Shrink<'m> {
                 self.set(id, Node::ApplyCont(edge));
                 self.changed = true;
             }
+            Rewrite::Impossible(result, next) => {
+                self.set(id, Node::Unreachable);
+                self.module.remove_value(result);
+                self.clean(next);
+                self.changed = true;
+            }
         }
     }
 
@@ -753,10 +765,8 @@ impl<'m> Shrink<'m> {
         self.changed = true;
     }
 
-    /// The field a projection of a visible construction reads, or the answer a row test of one gives.
-    ///
-    /// A read forwards only through a construction of the vocabulary it reads in — a `RowGet` never through a structural tuple, nor a `TupleGet` through a row — and a construction is a value of exactly the vocabulary it was built in, so a row test answers whether that is the row it asks for.
-    fn forwarded(&self, op: Intrinsic, args: &[Atom]) -> Option<Fold> {
+    /// The construction the value `args` names was built by, where it is in view: the row it was built as, `None` for a structural tuple, and its fields.
+    fn built(&self, args: &[Atom]) -> Option<(Option<RowId>, &[Atom])> {
         let [Atom::Value(aggregate)] = args else {
             return None;
         };
@@ -764,22 +774,41 @@ impl<'m> Shrink<'m> {
         let Some(Node::LetValue { value, .. }) = self.module.node(*definer) else {
             return None;
         };
-        let built = match value {
-            ValueExpr::Tuple(fields) => (None, fields),
-            ValueExpr::Row(row, fields) => (Some(*row), fields),
-            ValueExpr::Literal(_) | ValueExpr::List(_) | ValueExpr::Rebuilt { .. } => return None,
-        };
+        match value {
+            ValueExpr::Tuple(fields) => Some((None, fields)),
+            ValueExpr::Row(row, fields) => Some((Some(*row), fields)),
+            ValueExpr::Literal(_) | ValueExpr::List(_) | ValueExpr::Rebuilt { .. } => None,
+        }
+    }
+
+    /// The field a projection of a visible construction reads, or the answer a row test of one gives.
+    fn forwarded(&self, op: Intrinsic, args: &[Atom]) -> Option<Fold> {
+        let (built, fields) = self.built(args)?;
         match op {
-            Intrinsic::TupleGet(field) if built.0.is_none() => {
-                built.1.get(field).cloned().map(Fold::Operand)
+            Intrinsic::TupleGet(field) if built.is_none() => {
+                fields.get(field).cloned().map(Fold::Operand)
             }
-            Intrinsic::RowGet(row, field) if built.0 == Some(row) => {
-                built.1.get(field).cloned().map(Fold::Operand)
+            Intrinsic::RowGet(row, field) if built == Some(row) => {
+                fields.get(field).cloned().map(Fold::Operand)
             }
             Intrinsic::IsRow(asked) => Some(Fold::Literal(Literal::Nat(Natural::from(u32::from(
-                built.0 == Some(asked),
+                built == Some(asked),
             ))))),
             _ => None,
+        }
+    }
+
+    /// Whether `op` reads a visible construction in a vocabulary it was not built in: a `RowGet` of a structural tuple or of another row, a `TupleGet` of a row.
+    ///
+    /// No run arrives at one. The program is well typed, so a value is read as what it was built as; but a type may be decided by a value, and a body inlined under an arm that decides that value keeps its arm for the other, which then holds the read of a type its argument never has. The arm is dead, and the block ends at the read, which would trap where it ran, before anything folds the switch above it.
+    fn misread(&self, op: Intrinsic, args: &[Atom]) -> bool {
+        let Some((built, _)) = self.built(args) else {
+            return false;
+        };
+        match op {
+            Intrinsic::TupleGet(_) => built.is_some(),
+            Intrinsic::RowGet(row, _) => built != Some(row),
+            _ => false,
         }
     }
 
