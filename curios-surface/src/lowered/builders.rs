@@ -119,7 +119,7 @@ impl Lowered {
         Self::from(Transient::Matrix(matrix))
     }
 
-    /// A polymorphic numeric literal ([`LoweredNumLit`]), resolved to a concrete `Nat`/`Int`/`Flt` intrinsic by `elaborate_num_lit`.
+    /// A polymorphic numeral ([`LoweredNumLit::Number`]), resolved to its carrier by `elaborate_num_lit`.
     pub fn num_lit(numeral: Numeral) -> Self {
         Self::from(Transient::NumLit(LoweredNumLit::Number(numeral)))
     }

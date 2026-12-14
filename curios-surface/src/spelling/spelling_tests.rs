@@ -92,7 +92,7 @@ fn a_suffix_is_counted_across_the_units_of_a_scope() {
 
 /// A *nested* own declaration gets no such claim. Reaching `/Vec/nil` needs `Vec/nil` or an import, exactly as reaching `/std/Vec/nil` does, so its bare label is no more writable than the environment's and it stays in the shared contest — where a genuine tie leaves both spelled in full.
 ///
-/// Handing it the label instead spelled a goal candidate the reader could not paste: `? \u{2248} nil()` for a constructor only `Vec/nil()` reaches.
+/// Handing it the label instead spelled a goal candidate the reader could not paste: `? ≈ nil()` for a constructor only `Vec/nil()` reaches.
 #[test]
 fn a_nested_own_declaration_does_not_claim_its_bare_label() {
     let own_type = Global::Authored(Qualifier::from(["Vec"]));

@@ -1,6 +1,4 @@
 //! What the formatter's suites share: a source formatted to its canonical text, and the sources of the tree.
-//!
-//! `pub(super)` rather than private: consumed by the sibling suites across this module, and nothing outside it.
 
 use {
     super::*,

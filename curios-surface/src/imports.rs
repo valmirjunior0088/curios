@@ -158,7 +158,7 @@ impl Imports {
         &body[..body.len().min(in_scope.count as usize)]
     }
 
-    /// The bindings in scope at `owner`'s definition, or at the entrypoint tail for a goal no definition owns, each under every spelling a `use` gave it there and in the order the `use`s were written: a module's members where the module was imported, by label. One binding may be listed under several spellings, all of which resolve; a reader is shown the shortest, which the text stage picks (`curios-module`'s `spell`).
+    /// The bindings in scope at `owner`'s definition, or at the entrypoint tail for a goal no definition owns, each under every spelling a `use` gave it there and in the order the `use`s were written: a module's members where the module was imported, by label. One binding may be listed under several spellings, all of which resolve; a reader is shown the shortest, which [`spell`](crate::spell()) picks.
     pub fn in_scope_at(&self, owner: Option<&Global>) -> impl Iterator<Item = Imported<'_>> {
         self.at(owner)
             .iter()
@@ -367,7 +367,7 @@ impl Imports {
     }
 }
 
-/// How a unit's names can be written, and where: what each definition's `use` lines brought into scope, and every absolute path a unit of its scope gives each global — its declaration path and each re-export, with the subtrees whose modules may name it. The text stage makes one where a report asks, because only the text stage sees re-exports and visibility, and no unit stores one; a report reads it to spell a global the way resolution would find it from where the reader stands, by the text stage's `spell`: the reverse of resolution is written beside it.
+/// How a unit's names can be written, and where: what each definition's `use` lines brought into scope, and every absolute path a unit of its scope gives each global — its declaration path and each re-export, with the subtrees whose modules may name it. The text stage makes one where a report asks, because only the text stage sees re-exports and visibility, and no unit stores one; a report reads it to spell a global the way resolution would find it from where the reader stands, by [`spell`](crate::spell()), the reverse of resolution.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Spellings {
     pub imports: Imports,

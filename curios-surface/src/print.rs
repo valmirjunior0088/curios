@@ -773,7 +773,6 @@ trait Layout: Dialect {
     /// Whether a call chain may follow `form` as it stands, where the parentheses that close it bind no tighter than the chain.
     fn takes_suffix(form: &Self::Form) -> bool;
 
-    /// A case, its label, payload and targets after its bar, under the decorator before it.
     /// A binder's word under the decorator before it, which states the rest of the label Core keeps for the binder: beside the word, which it is read with.
     fn bound(printer: TreePrinter<Self>, fields: Self::Fields, word: Printer) -> Printer;
 
@@ -1246,7 +1245,7 @@ impl<D: Layout> TreePrinter<D> {
             // Both spell `?`: the written/desugared distinction matters to zonk's reporting, not to how the term reads.
             Subterm::Hole(_) | Subterm::Goal(_) => pure("?"),
             Subterm::Held(_) => pure("_"),
-            // Never parsed: the witness lowering mints it, and a `satisfy` prints its `;` from the declaration, not from here.
+            // Never parsed: the witness lowering mints it, and a `satisfy` prints its `{ .. }` from the declaration, not from here.
             Subterm::Derive(_) => pure("derive"),
             Subterm::ProofLiteral(literal) => match D::into_sugared(literal) {
                 ProofLiteral::Char(character) => print_char_literal(character),
@@ -1342,7 +1341,7 @@ impl<D: Layout> TreePrinter<D> {
                     "}",
                 ),
             ]),
-            // An arm ladder is width-adaptive: `match carry | true => 0x[\\1] | false => 0x[] end` is how the corpus writes a two-arm decision and how it reads best, and forcing every one of them onto five lines would make a proof-heavy module half again as tall as it was written.
+            // An arm ladder is width-adaptive: `match carry | true => 0x[1] | false => 0x[] end` is how the corpus writes a two-arm decision and how it reads best, and forcing every one of them onto five lines would make a proof-heavy module half again as tall as it was written.
             //
             // Two ladders are broken regardless of width, by [`is_ladder`]. Laid out at a width, a ladder stays on one line only within its printer's [`FlatMatch`], its span and its arms, and one with guards after an arm's patterns never does: they stand between a pattern and its body, crowding a line however short the line is. Arms sit at the ladder's own column when broken, never indented, so `| pattern =>` and the `end` that closes it line up.
             Subterm::Match(Match { head, arms }) => {
@@ -2119,7 +2118,6 @@ impl<D: CoreWritten> TreePrinter<D> {
         }
     }
 
-    /// `node` under a decorator setting each of `fields`, or `node` alone where it sets none: where the render writes decorators above, the two on the line they are reached on where they fit it whole and otherwise the decorator on a line of its own and `node` on the line beneath it, and beside it otherwise.
     /// `node` under a decorator written beside it whatever its line holds: a binder's, whose word the decorator is read with.
     fn beside(self, fields: Vec<DecoratorField<D>>, node: Printer) -> Printer {
         match fields.is_empty() {
@@ -2128,6 +2126,7 @@ impl<D: CoreWritten> TreePrinter<D> {
         }
     }
 
+    /// `node` under a decorator setting each of `fields`, or `node` alone where it sets none: where the render writes decorators above, the two on the line they are reached on where they fit it whole and otherwise the decorator on a line of its own and `node` on the line beneath it, and beside it otherwise.
     fn decorated(self, fields: Vec<DecoratorField<D>>, node: Printer) -> Printer {
         if fields.is_empty() {
             return node;

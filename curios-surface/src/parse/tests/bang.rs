@@ -61,7 +61,7 @@ fn bang_in_let_binding() {
 
 #[test]
 fn bang_in_match_scrutinee_and_arm() {
-    // A `!` in the scrutinee and a `!` inside an arm are distinct `Bang` nodes; the elaborator hoists them into different regions.
+    // A `!` in the scrutinee and a `!` inside an arm are distinct `Bang` nodes; lowering hoists them into different regions.
     let term = "match x! | foo(z) => y! end".parse::<Term>().unwrap();
     match term.into_subterm() {
         Subterm::Match(m) => {

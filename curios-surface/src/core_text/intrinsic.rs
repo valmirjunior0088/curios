@@ -1253,7 +1253,6 @@ pub fn intrinsic_read(
     Ok(Term::intrinsic(read))
 }
 
-/// The operands of `intrinsic`, as many as its variant takes: none written where it takes none, and a list of them otherwise.
 /// The byte `#Byte(…)` writes, as a value and as a dispatch's key.
 pub fn byte_read(intrinsic: &CoreIntrinsic, span: Option<&Span>) -> Result<u8, ReadError> {
     let [byte] = operands(intrinsic, span)?;
@@ -1263,6 +1262,7 @@ pub fn byte_read(intrinsic: &CoreIntrinsic, span: Option<&Span>) -> Result<u8, R
         .ok_or_else(|| malformed("a byte's value", byte))
 }
 
+/// The operands of `intrinsic`, as many as its variant takes: none written where it takes none, and a list of them otherwise.
 fn operands<'i, const N: usize>(
     intrinsic: &'i CoreIntrinsic,
     span: Option<&Span>,

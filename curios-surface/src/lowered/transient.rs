@@ -24,7 +24,7 @@ pub struct LoweredInfix<T = Lowered> {
     pub right: T,
 }
 
-/// A polymorphic literal, resolved to a concrete carrier by `elaborate_num_lit` once the expected type is known (or defaulted by shape). Decimal literals are *not* `LoweredNumLit` — they parse straight to `Intrinsic::Flt`.
+/// A polymorphic literal, resolved to a concrete carrier by `elaborate_num_lit` once the expected type is known (or defaulted by shape). Decimal literals are *not* `LoweredNumLit` — they parse straight to `Literal::Flt`.
 ///
 /// The two spellings are one transient because they share the realization machinery, and an enum because they share nothing else: a numeral has a sign and no scalar constraint, a character has a scalar (Rust's `char` guarantees it) and no sign, and neither combination's absence is a convention — it is unrepresentable.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -154,7 +154,7 @@ pub enum Transient<T: Shaped = Lowered> {
     Tuple(WrittenTuple<T>),
     /// A structure's literal as it is written; consumed by `elaborate_struct`, which meets its entries with the declared fields and rebuilds the [`Struct`](curios_core::Struct) in full.
     Struct(WrittenStruct<T>),
-    /// A hole `_`, or one lowering writes for what a program leaves out: an annotation, a lambda's domain, a match's goal. Consumed where its declaration's attempt opens, which mints its metavariable, one for each key.
+    /// A hole lowering writes for what a program leaves out: an annotation, a lambda's domain, a match's goal. Consumed where its declaration's attempt opens, which mints its metavariable, one for each key.
     Hole(HoleKey),
     /// A goal `?`; consumed as [`Transient::Hole`] is, its metavariable one whose report says what elaboration found for it.
     Goal(HoleKey),

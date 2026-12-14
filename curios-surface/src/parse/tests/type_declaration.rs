@@ -295,7 +295,7 @@ fn an_old_form_field_over_parameters_is_refused_at_its_equals_for_the_arrow() {
 
 #[test]
 fn positional_fields_that_start_like_the_sugar_backtrack() {
-    // A positional application field is not the sugar: without `->` / `=` the sugared alternative backtracks and the field re-parses as a term.
+    // A positional application field is not the sugar: without `->` / `=>` the sugared alternative backtracks and the field re-parses as a term.
     let term = "{ List(Nat), Nat }".parse::<Term>().unwrap();
     let Subterm::TupleType(TupleType { fields }) = term.as_subterm() else {
         panic!("expected a tuple type");

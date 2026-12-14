@@ -12,7 +12,7 @@ use {
     std::{borrow::Cow, iter, mem, ops::Deref, rc::Rc, str::FromStr, sync::Arc},
 };
 
-/// The unit of the surface syntax tree: a [`Subterm`] plus an optional source span. The span is deliberately excluded from `PartialEq` — tests build spanless expected trees and compare structure — and is readable only crate-internally; `Deref<Target = Subterm>` lets consumers match on the structure directly.
+/// The unit of the surface syntax tree: a [`Subterm`] plus an optional source span. The span is deliberately excluded from `PartialEq` — tests build spanless expected trees and compare structure — and is read through `Term::span`; `Deref<Target = Subterm>` lets consumers match on the structure directly.
 ///
 /// `Rc`-backed like `curios-core`'s `Term`, and for the same reason: a clone must be a pointer bump, never a tree copy. The packrat cache stores a clone of every memoized success, so a `Box`-backed tree would be cloned once per cached offset — O(N²) over nested programs — and the root entry's clone of the whole program would recurse once per level, overflowing on deep operator chains however iterative the parser.
 #[derive(Debug, Clone)]
@@ -194,7 +194,7 @@ pub struct FuncType<D: Dialect = Program> {
 pub struct FuncParam<D: Dialect = Program> {
     pub plicity: Plicity,
     pub pattern: Pattern<D>,
-    /// Left out, the surface `(x) => …` form, sugar for `(x : _) => …`; it lowers to a hole, solved by `curios_elab::elaborate` against the expected function type when the lambda is checked, or synthesized from the annotation when inferred. Curios/Core states every domain.
+    /// Left out in the surface form `(x) => …`, it lowers to a hole, solved by `curios_elab::elaborate` against the expected function type when the lambda is checked, or synthesized from the annotation when inferred. Curios/Core states every domain.
     pub annotation: D::Stated<Term<D>>,
 }
 
@@ -293,7 +293,7 @@ impl<D: Dialect> PartialEq for TuplePattern<D> {
     }
 }
 
-/// A binder's word as written, under what the decorator before it states of the label Core keeps for it — where the binder sits among its declaration's written binders and whether it binds a proof, `#{written = 2, proof = true} h`: Curios/Core's, and nothing in a program, whose binder is its word alone. The word is the label's hint; the decorator states the rest of it, each field by the name Core's label gives it.
+/// A binder's word as written, under what the decorator before it states of the label Core keeps for it, that it binds a proof, `#{proof = true} h`: Curios/Core's, and nothing in a program, whose binder is its word alone. The word is the label's hint; the decorator states the rest of it, each field by the name Core's label gives it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Binder<D: Dialect = Program> {
     pub core: D::Fields,
@@ -587,7 +587,7 @@ pub enum MatchPattern<D: Dialect = Program> {
 }
 
 impl<D: Dialect> MatchPattern<D> {
-    /// Whether this leaf is a genuine single-dispatch shape (`Variant`/`Bool`/`Char`/`Numeral`/`Successor`/`List`/`Bytes`), as opposed to `Binder`/`Wildcard`/`Tuple`/`Struct`, which never produce a core `Match` node at all (a binder or `_` never splits, a tuple/struct explodes into projections). The matrix compiler (`into_core::match_compile`) reads a final `_` after arms that each dispatch as their default.
+    /// Whether this leaf is a genuine single-dispatch shape (`Variant`/`Bool`/`Char`/`Numeral`/`Successor`/`List`/`Bytes`), as opposed to `Binder`/`Wildcard`/`Tuple`/`Struct`, which never produce a core `Match` node at all (a binder or `_` never splits, a tuple/struct explodes into projections). The lowering (`curios-module`'s `match_compile`) reads a final `_` after arms that each dispatch as their default.
     pub fn is_dispatchable(&self) -> bool {
         !matches!(
             self,
@@ -720,7 +720,7 @@ impl<D: Dialect> FuncSugarParam<D> {
     }
 }
 
-/// The right-hand side shared by every `let`-like binding site (local [`Let`], top-level [`TopLet`](crate::TopLet)): a plain annotated body, or the function-definition sugar `f(x : T, …) -> R => body`, kept verbatim so the printer round-trips it. Lowering undoes the sugar — the type becomes a Π-type, the body a lambda binding every parameter — over one set of binders, so a parameter is the same binder in both; the crate-internal `type_()`/`body()` accessors spell the two halves as surface terms for a site that lowers them apart.
+/// The right-hand side shared by every `let`-like binding site (local [`Let`], top-level [`TopLet`](crate::TopLet)): a plain annotated body, or the function-definition sugar `f(x : T, …) -> R => body`, kept verbatim so the printer round-trips it. Lowering undoes the sugar — the type becomes a Π-type, the body a lambda binding every parameter — over one set of binders, so a parameter is the same binder in both; the `type_()`/`body()` accessors spell the two halves as surface terms for a site that lowers them apart.
 #[derive(Debug, Clone, PartialEq)]
 pub enum LetSignature<D: Dialect = Program> {
     Name {
@@ -805,7 +805,7 @@ impl LetSignature {
             LetSignature::Name {
                 type_: Some(type_), ..
             } => type_.clone(),
-            // An omitted (local-only) annotation lowers to a hole, so the core elaborator infers the body's type; identical to writing `: _`.
+            // An omitted (local-only) annotation lowers to a hole, so the core elaborator infers the body's type.
             LetSignature::Name { type_: None, .. } => Subterm::Hole(()).into(),
             LetSignature::Func(FuncSignature { params, output, .. }) => {
                 Subterm::FuncType(FuncType {
@@ -870,14 +870,14 @@ pub struct LetGroup<D: Dialect = Program> {
     pub members: Vec<LetBinding<D>>,
 }
 
-/// A local `let` block: a straight-line run of `groups`, each in scope for the groups after it and for `tail`. `let` is the only position where a type annotation may be omitted (`LetSignature::Name` with `type_: None`) — top-level `let` always carries one, and so does every member of a group. A whole run is one node, not a nest, so cloning/lowering it is a loop over `groups` rather than one native stack frame per binding.
+/// A local `let` block: a straight-line run of `groups`, each in scope for the groups after it and for `tail`. Its first member alone may leave its type out (`LetSignature::Name` with `type_: None`, or a `LetSignature::Lambda`); a later member of a group states its own, and a top-level `let` always does. A whole run is one node, not a nest, so cloning/lowering it is a loop over `groups` rather than one native stack frame per binding.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Let<D: Dialect = Program> {
     pub groups: Vec<LetGroup<D>>,
     pub tail: Term<D>,
 }
 
-/// A surface infix application `left <op> right`, produced by the precedence-climbing parser. Lowered verbatim to a `core::Infix` and resolved during elaboration to a projection off the witness of its `/std/ops` concept (the operand types are not yet known at lowering).
+/// A surface infix application `left <op> right`, produced by the precedence-climbing parser. Lowered verbatim to a [`Transient::Infix`](crate::Transient::Infix) and resolved during elaboration to a projection off the witness of its `/std/ops` concept (the operand types are not yet known at lowering).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Infix<D: Dialect = Program> {
     pub op: InfixOp,
@@ -914,7 +914,7 @@ pub enum Subterm<D: Dialect = Program> {
     /// A match with no head (see [`HeadlessMatch`]), a program's sugar.
     HeadlessMatch(D::Sugar<HeadlessMatch<D>>),
     Let(Let<D>),
-    /// A postfix bang `e!`: extracts the result of monadic action `e` inline. The operand is the action whose result is bound. The `into_core` pass hoists each bang to the top of its enclosing region (a value body, re-rooted at lambda bodies, match arms, and recursive-group members) and sequences it through `/std/ops/Monad/bind`, whose `use` binder resolves the `Monad` witness from the action's type. Exists only between parsing and `into_core`, which eliminates it before core elaboration; a bang in a type is rejected.
+    /// A postfix bang `e!`: extracts the result of monadic action `e` inline. The operand is the action whose result is bound. Lowering hoists each bang to the top of its enclosing region (a value body, re-rooted at lambda bodies, match arms, and recursive-group members) as a [`Transient::Bang`](crate::Transient::Bang), and elaboration sequences that through `/std/ops/Monad/bind`, whose `use` binder resolves the `Monad` witness from the action's type. A bang in a type is rejected.
     Bang(D::Sugar<Term<D>>),
     Name(Name),
     /// A silent inference hole: a placeholder elaborated to a fresh metavariable whose solution zonk splices in without comment. Desugar-only — the parser mints [`Subterm::Goal`] for a written `?`; `Hole` stands in where a desugar omits a term (an unannotated local `let`'s type). Carries no payload — its span rides on the wrapping [`Term`].
@@ -925,7 +925,7 @@ pub enum Subterm<D: Dialect = Program> {
     Goal(D::Sugar<()>),
     /// The body of a derived witness, `satisfy C(T) { .. }`: lowered to the `Derive` elaboration transient, which the concept's derivation expands or refuses. Desugar-only — minted by the witness lowering, never parsed — so that the declaration's telescope wraps it exactly as it wraps a written body. Carries no payload; its span rides on the wrapping [`Term`].
     Derive(D::Sugar<()>),
-    /// A literal whose value is synthesized from the registry rather than lowered to a core intrinsic (see [`ProofLiteral`]). The lowerer runs a meta-emitter on it instead of `intrinsic()`, so it is a program's sugar.
+    /// A character or a string, which lowers to no core intrinsic (see [`ProofLiteral`]), so it is a program's sugar.
     ProofLiteral(D::Sugar<ProofLiteral>),
     /// An infix operator application `left <op> right` (see [`Infix`]), a program's sugar.
     Infix(D::Sugar<Infix<D>>),
@@ -935,7 +935,7 @@ pub enum Subterm<D: Dialect = Program> {
     Form(D::Form),
 }
 
-/// The literals the lowerer desugars to a proof-carrying construction: a character becomes a proof-carrying `/std/Char`, and a string becomes a proof-carrying `/std/Str`. Held as a dedicated [`Subterm`] variant (not an `Intrinsic`) because the result is a core term, never a core intrinsic.
+/// The literals that lower to no core intrinsic: a character to a polymorphic literal elaboration settles, `/std/Char` by default and `Nat`, `Byte` or `Int` where one is expected, and a string to the certified `/std/Str` over its bytes. Held as a [`Subterm`] variant of their own for that reason.
 #[derive(Debug, Clone, PartialEq)]
 pub enum ProofLiteral {
     Char(CharLit),

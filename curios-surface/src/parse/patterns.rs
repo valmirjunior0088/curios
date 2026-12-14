@@ -229,7 +229,7 @@ fn parse_pattern_inner<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Pat
         .parse(state)
 }
 
-// A constructor binder pattern `tag(p, …)`, [`parse_ctor_match_pattern`]'s shape over binder patterns, each payload under its mark. Tried before the bare name its tag would otherwise be read as, and never committed: a definition sugar's head, `f(x: T)`, shares the prefix, and a `let` tells the two apart only at the `=>` a function's body follows ([`super::expr`]'s `parse_let_group`). A payload under `use` is no pattern, and fails here for the forms sharing the prefix to report.
+// A constructor binder pattern `tag(p, …)`, [`parse_ctor_match_pattern`]'s shape over binder patterns, each payload under its mark. Tried before the bare name its tag would otherwise be read as, and never committed: a definition sugar's head, `f(x: T)`, shares the prefix, and a `let` tells the two apart only at the `=>` a function's body follows ([`super::expr`]'s `parse_let_member`). A payload under `use` is no pattern, and fails here for the forms sharing the prefix to report.
 fn parse_ctor_pattern<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Pattern<D>> {
     let argument = |state: ParserState<'a>| {
         parse_mark
@@ -367,7 +367,7 @@ fn refuse_sort_binder<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Matc
 
 // A match pattern written with a qualified head, refused by name.
 //
-// A constructor pattern names its constructor *bare*: the tag is resolved against the scrutinee's type rather than looked up, so the namespace is never spelled. Left to fall through, `Option/some(n)` parsed `Option` as a `Binder` and the arm then reported `Expected '=>'` against the `/` — with a `=>` plainly written four columns along.
+// A constructor pattern names its constructor *bare*: the tag is resolved against the scrutinee's type rather than looked up, so the namespace is never spelled. Left to fall through, `Option/some(n)` parsed `Option` as a `Binder` and the arm then expected a `=>` at the `/` — with a `=>` plainly written four columns along.
 //
 // **Tried first, and guarded by the one form that may carry a path.** A struct head *is* a path (`parse_struct_match_pattern`, kept as written for the lowering to resolve), so `not_ahead` hands `Name/Sub { … }` back; nothing else in this grammar begins with one, since `parse_qualified_name` rejects a single segment and so never reaches the `Binder` case. First is what makes the refusal stick: [`Parser::or`] consults the *first* alternative's fatality but picks between two failures on offset alone, and the struct alternative fails at exactly this one's offset — both stop at the delimiter that is not a `{` — so from any later position the tie would keep the vaguer error.
 //
@@ -384,7 +384,7 @@ pub fn parse_qualified_match_pattern<'a, D: Grammar>(
     }).parse(state)
 }
 
-// A nested `Bool` leaf: `true` or `false`. Tried as dedicated keywords before the generic `Binder` fallback in `parse_match_pattern` — `parse_binder` doesn't itself reject keyword text, mirroring the same precedent already used for `Bool` literals at term level (see the `Subterm::Intrinsic(Intrinsic::Bool)` case above).
+// A nested `Bool` leaf: `true` or `false`. Tried before the binder that ends `parse_match_pattern_inner`, which refuses a reserved word.
 pub fn parse_bool_match_pattern<'a, D: Grammar>(
     state: ParserState<'a>,
 ) -> Parsed<'a, MatchPattern<D>> {
@@ -469,7 +469,7 @@ fn refuse_misread_successor<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a
         .parse(state)
 }
 
-// A character literal leaf — a `Nat` dispatch case spelled by its scalar value, compiled exactly as the numeral it denotes.
+// A character literal leaf: a dispatch case at `Char`, `Nat` or `Byte`, as the scrutinee's type says.
 pub fn parse_char_match_pattern<'a, D: Grammar>(
     state: ParserState<'a>,
 ) -> Parsed<'a, MatchPattern<D>> {
@@ -694,7 +694,7 @@ pub fn parse_unreadable_binder<'a, T: 'a, D: Grammar>(
         .parse(state)
 }
 
-// A lambda parameter with an optional domain annotation and a binder pattern, which the definition sugar `label(params) => value` of a tuple, a structure and a witness reads too (`parse_tuple_field_prefix`), since the sugar lowers to a lambda. It retains its mark — `@name`, or `use _` — so a hidden-binder field type (`pure : (@A, x) -> M(A)`) can be implemented as `pure(@A, x) => …` rather than losing the mark. `(x)` is sugar for `(x : _)`; the annotation, when present, parses as an arbitrary term and stops at the closing `)` (mirrors `parse_func_type_param`).
+// A lambda parameter with an optional domain annotation and a binder pattern, which the definition sugar `label(params) => value` of a tuple, a structure and a witness reads too (`parse_tuple_field_prefix`), since the sugar lowers to a lambda. It retains its mark — `@name`, or `use _` — so a hidden-binder field type (`pure : (@A, x) -> M(A)`) can be implemented as `pure(@A, x) => …` rather than losing the mark. The annotation may be left out, and when present parses as an arbitrary term and stops at the closing `)` (mirrors `parse_func_type_param`).
 pub fn parse_func_pattern_param<'a, D: Grammar>(
     state: ParserState<'a>,
 ) -> Parsed<'a, Read<FuncParam<D>>> {

@@ -350,7 +350,7 @@ fn parse_word_raw<'a>(state: ParserState<'a>) -> Parsed<'a, &'a str> {
         .parse(state)
 }
 
-// An identifier alone, consuming no whitespace — the building block of the tight (whitespace-free) positions like a `Bytes` literal's `\..` spread operand. A word that begins with a digit is none: wherever a term stands it is read as a number, so a name spelled by one could be declared and never read.
+// An identifier alone, consuming no whitespace — the building block of the tight (whitespace-free) positions, as a projection's label glued to its `.`. A word that begins with a digit is none: wherever a term stands it is read as a number, so a name spelled by one could be declared and never read.
 pub fn parse_identifier_raw<'a>(state: ParserState<'a>) -> Parsed<'a, &'a str> {
     parse_word_raw
         .flat_map(|word| match begins_a_name(word) {
@@ -389,7 +389,7 @@ fn parse_written_word_raw<'a>(state: ParserState<'a>) -> Parsed<'a, Label> {
 //
 // A word that begins with a digit is refused for the same reason: every later `5` is the number, so `let 5 = 3;` would bind what nothing reads, and `[5, ..tail]` would bind the head where its writer meant to test it.
 //
-// Safe as the last alternative of a choice because every keyword-valued spelling the grammar does admit is parsed by an earlier one: `parse_bool_match_pattern` precedes `parse_binder` in `parse_match_pattern_inner`, exactly as it already precedes `parse_name`'s identical refusal.
+// Safe as the last alternative of a choice because every keyword-valued spelling the grammar does admit is parsed by an earlier one: `parse_bool_match_pattern` precedes `parse_slot` in `parse_match_pattern_inner`.
 fn parse_label<'a>(state: ParserState<'a>) -> Parsed<'a, Label> {
     parse_word_owning(false, unnameable).parse(state)
 }
@@ -413,7 +413,7 @@ fn parse_bound_word<'a>(state: ParserState<'a>) -> Parsed<'a, Label> {
 
 // A *declaration's own* name — the word after `let`, `mod`, `induct`, `struct`, `concept`, `foreign` or `test`, and each selector of a `use` group. [`parse_label`] with its keyword refusal committed: these positions sit past the prefix that discriminates them, so the refusal is the branch's diagnosis rather than a guess, and `Parser::or` must not discard it for a sibling that happened to read further before giving up.
 //
-// Uncommitted, it would be discarded every time: `let match : Nat = 1;` would report at second hand through the struct-pattern alternative, as `path 'match' contains a reserved keyword` with the caret past the word, and `use /std/{match}` as `Expected '}', obtained 'm'`, which names the brace for a mistake about a name.
+// Uncommitted, it would be discarded every time: `let match : Nat = 1;` would report at second hand through the struct-pattern alternative, as a path that contains a reserved keyword, with the caret past the word, and `use /std/{match}` would expect a `}`, naming the brace for a mistake about a name.
 pub fn parse_declared_label<'a>(state: ParserState<'a>) -> Parsed<'a, Label> {
     parse_word_owning(true, unnameable).parse(state)
 }
@@ -563,7 +563,7 @@ fn parse_qualified_name<'a>(state: ParserState<'a>) -> Parsed<'a, Name> {
 //
 // Commitment is unchanged: `parse_identifier_raw` rejects an empty run, so a mismatch has consumed at least one character and stays fatal past the choice point, while the empty case fails *at* the choice point either way.
 //
-// Where no word begins at all — a `;` or a `/` standing where `end` belongs — the word run is empty and the report names the keyword and the character found, in `take_exact`'s style. Left to `parse_identifier_raw`, the report would be its bare `Expected identifier`, which names neither. The empty run consumes nothing, so the failure stays recoverable at the choice point exactly as the identifier parser's is.
+// Where no word begins at all — a `;` or a `/` standing where `end` belongs — the word run is empty and the report names the keyword and what was found, in `take_exact`'s style. Left to `parse_identifier_raw`, the report would expect an identifier, which names neither. The empty run consumes nothing, so the failure stays recoverable at the choice point exactly as the identifier parser's is.
 fn parse_keyword<'a>(keyword: Keyword) -> impl Parser<'a, ()> {
     move |state: ParserState<'a>| parse_keyword_at(keyword).map(|_| ()).parse(state)
 }

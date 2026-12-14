@@ -177,7 +177,7 @@ pub struct TopInduct<D: Dialect = Program> {
     pub params: Vec<FuncTypeParam<D>>,
     /// The head's index telescope, `induct Vec(T : Type) : (n : Nat)`. Names are optional and documentary — needed only when a later index's type depends on an earlier one; they are *not* in scope in the cases.
     pub indices: Vec<InductIndex<D>>,
-    /// The arity's result sort — `Type` or `Prop`. Written after the index telescope (`: (n : Nat) -> Prop`) or in its place when there are no indices (`: Prop`); defaults to `Type` when omitted.
+    /// The arity's result sort — `Type` or `Prop`. Written after the index telescope (`: (n : Nat) -> Prop`) or in its place when there are no indices (`: Prop`), and never left out.
     pub result_sort: Term<D>,
     pub cases: Vec<TopCase<D>>,
 }
@@ -202,7 +202,7 @@ pub struct TopStruct<D: Dialect = Program> {
     pub rep_pub: bool,
     pub label: Label,
     pub params: Vec<FuncTypeParam<D>>,
-    /// The result sort — `Type` or `Prop`, written `: Sort` after the parameters; defaults to `Type` when omitted.
+    /// The result sort — `Type` or `Prop`, written `: Sort` after the parameters, and never left out.
     pub result_sort: Term<D>,
     pub fields: Vec<StructField<D>>,
 }
@@ -242,7 +242,7 @@ impl ConceptField {
     }
 }
 
-/// A `concept` declaration: a record-shaped interface. It lowers to a representation-public nominal structure plus a concept-registry entry and, into its own namespace, one method-wrapper `let` per field.
+/// A `concept` declaration: a record-shaped interface. It lowers to a nominal structure and a concept-registry entry.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TopConcept<D: Dialect = Program> {
     /// Where the `concept` heading the item, or the `and` before a later member, was read.
@@ -253,7 +253,7 @@ pub struct TopConcept<D: Dialect = Program> {
     /// Representation visibility, independent from `vis_pub` (the name's): `: pub Type` is transparent, `: Type` is sealed — witnesses and dictionary literals only in the declaring module, exactly like a private-representation struct.
     pub rep_pub: bool,
     pub label: Label,
-    /// Written as a `struct`'s are. A `use` parameter parses and is refused at lowering: a concept's premise is a superclass field.
+    /// Written as a `struct`'s are.
     pub params: Vec<FuncTypeParam<D>>,
     pub result_sort: Term<D>,
     pub fields: Vec<ConceptField<D>>,
@@ -267,7 +267,7 @@ pub struct WitnessField {
     pub value: Term,
 }
 
-/// A `witness` declaration: a registered inhabitant of a concept. Witnesses are anonymous — they are only ever reached through resolution (or an explicit `use <term>` carrying an ordinary value), so there is no name and no `pub`. The declaration desugars to a compiler-named top-level definition `let witness~N(tele) -> C(args) => C { … }` registered in the program-wide witness table; diagnostics identify it by concept, key, and declaring module. Surface syntax writes a nonempty telescope as `satisfy (tele) -> C(args) { … }`; the telescope admits only `@` and `use` parameters (explicit binders are rejected at lowering). `concept`/`args` are the witnessed concept application — an application like any other, so its arguments take the marks a call's do — which is the witness's declared type and what its body is checked against. The body is written, or `..` alone as `satisfy C(args) { .. }` — the derived form, whose body the compiler writes.
+/// A `witness` declaration: a registered inhabitant of a concept. Witnesses are anonymous — they are only ever reached through resolution (or an explicit `use <term>` carrying an ordinary value), so there is no name and no `pub`. The declaration desugars to a compiler-named top-level definition, named for what it witnesses, `/m/witness~/C(Key)` (`curios_core`'s `witness.rs`), and registered in the program-wide witness table; diagnostics identify it by concept, key, and declaring module. Surface syntax writes a nonempty telescope as `satisfy (tele) -> C(args) { … }`; the telescope admits only `@` and `use` parameters (explicit binders are rejected at lowering). `concept`/`args` are the witnessed concept application — an application like any other, so its arguments take the marks a call's do — which is the witness's declared type and what its body is checked against. The body is written, or `..` alone as `satisfy C(args) { .. }` — the derived form, whose body the compiler writes.
 #[derive(Debug, Clone)]
 pub struct TopWitness {
     /// Where the `satisfy` heading the item, or the `and` before a later member, was read.
@@ -303,7 +303,7 @@ pub struct TopTest<D: Dialect = Program> {
     pub body: Term<D>,
 }
 
-/// One top-level item of a module, one variant per declaration keyword. Every declaration keyword chains with `and`, so every variant but `Mod`, `Use` and `Foreign` holds a group: a `let f … and g …;` group of mutually recursive definitions, an `induct … and … end` group of mutually recursive inductive families, `struct` and `concept` groups whose fields name one another, and a `satisfy C(A) { … } and D(B) { … }` group of witnesses that resolve through one another. A lone `let` is a group of one; whether it recurses is read off its body, never declared.
+/// One top-level item of a module, one variant per declaration keyword. Every declaration keyword chains with `and`, so every variant but `Mod`, `Use`, `Foreign`, `Test` and `Broken` holds a group: a `let f … and g …;` group of mutually recursive definitions, an `induct … and … end` group of mutually recursive inductive families, `struct` and `concept` groups whose fields name one another, and a `satisfy C(A) { … } and D(B) { … }` group of witnesses that resolve through one another. A lone `let` is a group of one; whether it recurses is read off its body, never declared.
 #[derive(Debug, Clone, PartialEq)]
 pub enum TopItem {
     Mod(TopMod),
@@ -473,7 +473,7 @@ fn own_text(span: &Span, comments: &[Span]) -> Span {
 
 /// End of a module's item sequence: the input is exhausted, or the item parser explains why it is not.
 ///
-/// **A bare `take_eof` here would report the wrong thing.** A module has no tail expression, so anything left after the item loop is a failed item — but the loop drops a recoverable item failure (`curios_parse`'s repetition keeps only committed ones), which would leave `take_eof` to invent `Expected 'end-of-file'` at the item's first column. Re-running the item parser recovers the diagnosis it already had; [`Parser::or`] then keeps whichever error reached further, so a genuine trailing token still reports as end-of-input while a malformed item reports at the token that broke it. The alternative never succeeds — the loop stopped here precisely because the item parser failed — so nothing is consumed twice.
+/// **A bare `take_eof` here would report the wrong thing.** A module has no tail expression, so anything left after the item loop is a failed item — but the loop drops a recoverable item failure (`curios_parse`'s repetition keeps only committed ones), which would leave `take_eof` to say it expected the end of the file at the item's first column. Re-running the item parser recovers the diagnosis it already had; [`Parser::or`] then keeps whichever error reached further, so a genuine trailing token still reports as end-of-input while a malformed item reports at the token that broke it. The alternative never succeeds — the loop stopped here precisely because the item parser failed — so nothing is consumed twice.
 fn parse_items_end<'a>(state: ParserState<'a>) -> Parsed<'a, ()> {
     take_eof().or(parse_top_item.map(|_| ())).parse(state)
 }

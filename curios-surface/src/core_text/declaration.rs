@@ -34,7 +34,7 @@ pub struct DeclaredBinder<T: Shaped = Term> {
 }
 
 impl<T: Printable> DeclaredBinder<T> {
-    /// Whether this binder is read as a value: in place of a superclass edge's word, which resolution reads it by, its word.
+    /// Whether `term` reads this binder.
     fn variable_is(&self, term: &T) -> bool {
         term.mentions_free(&self.label)
     }
@@ -483,7 +483,7 @@ pub fn record_entry_read(
     Ok(entry)
 }
 
-/// A record's entry from a concept's form: its fields, each method by its label and each superclass edge under `use` with no word.
+/// A record's entry from a concept's form: its fields, each method by its label and each superclass edge under `use`, with its word where it has one.
 pub fn concept_entry_read(
     concept: &TopConcept<CoreText>,
     scheme: &UniverseContext,

@@ -201,7 +201,7 @@ pub fn parse_optional_name_signature<'a, D: Grammar>(
 
 // Parses the part of a `let` binding after its name where a type is **required**: the function sugar, or the `: T = body` form. Used for top-level `let` and for every member after `and`, whose types cannot be inferred.
 //
-// The local spelling, `= body` with no type, is refused by the rule rather than by the token: both forms above fail at the `=` without consuming it, so the report would be the sugar's `Expected '('`, which names one of the two tokens that would have served and reads as a demand for a parameter list. The `=` is consumed before the failure so this arm is the furthest and wins [`Parser::or`]'s tie-break, as `refuse_declaration_head` does, and read raw so the caret underlines the `=` alone.
+// The local spelling, `= body` with no type, is refused by the rule rather than by the token: both forms above fail at the `=` without consuming it, so the report would be the sugar's, which expects a `(`: it names one of the two tokens that would have served and reads as a demand for a parameter list. The `=` is consumed before the failure so this arm is the furthest and wins [`Parser::or`]'s tie-break, as `refuse_declaration_head` does, and read raw so the caret underlines the `=` alone.
 pub fn parse_let_signature<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, LetSignature<D>> {
     stated::<D>(Placed::Top).parse(state)
 }
@@ -247,7 +247,7 @@ pub fn parse_let<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Term<D>> 
         .parse(state)
 }
 
-// A glued `.index`/`.label` projection, consuming no whitespace — usable both as an ordinary term suffix (via the whitespace-eating [`parse_proj_suffix`]) and inside the tight `Bytes`-literal spread operand.
+// A glued `.index`/`.label` projection, consuming no whitespace: what [`parse_proj_suffix`] reads before the blank after it.
 pub fn parse_proj_suffix_raw<'a, D: Dialect>(state: ParserState<'a>) -> Parsed<'a, Field<D>> {
     take_exact(".")
         .and_keep(
@@ -507,7 +507,7 @@ fn starts_operand(char: char) -> bool {
     is_identifier_char(char) || matches!(char, '(' | '[' | '{' | '"' | '\'' | '@' | '/')
 }
 
-// An infix symbol glued to an operand on either side is refused by the rule, once the loop above has ended. `parse_infix_op` refuses it with the reason already — `preceded_by_space` and `require_space` each name the missing whitespace — but the loop's arm is caught so the loop can end at a non-operator, a caught failure is discarded, and the enclosing form would then report the token it wanted: `Expected ';', obtained '/'` for `a/ 2`, the spelling the reference warns about, and for the glued `a+b` every other language writes. Probed without consuming, so a symbol spaced on both sides is left for the loop or an enclosing level; only the refusal consumes, reading the symbol raw so the caret underlines it alone and the failure is past the choice point.
+// An infix symbol glued to an operand on either side is refused by the rule, once the loop above has ended. `parse_infix_op` refuses it with the reason already — `preceded_by_space` and `require_space` each name the missing whitespace — but the loop's arm is caught so the loop can end at a non-operator, a caught failure is discarded, and the enclosing form would then report the token it wanted, a `;` where the `/` of `a/ 2` stands, the spelling the reference warns about, and for the glued `a+b` every other language writes. Probed without consuming, so a symbol spaced on both sides is left for the loop or an enclosing level; only the refusal consumes, reading the symbol raw so the caret underlines it alone and the failure is past the choice point.
 fn refuse_asymmetric_operator<'a>(state: ParserState<'a>) -> Parsed<'a, ()> {
     // The term's own parser has consumed the whitespace after it, so the probe stands at the symbol and asks the byte before it, as `parse_infix_op` does.
     look_ahead(
@@ -564,7 +564,7 @@ const TERMS_SIDE_BY_SIDE: &[&str] = &[
     "an operator takes whitespace on both sides",
 ];
 
-// Two terms on one line with nothing between them are no form: a call fills a parenthesized list, a path is whitespace-free and an operator is spaced on both sides. What another language writes by juxtaposition — `add 1 2`, `return x`, `if c then a` — therefore has no reading, and the enclosing form would report the token it wanted where the second term stands, `Expected ';', obtained '1'`. Probed once a whole term has been read: where what follows on the same line begins a term — a name, a literal, a list — the refusal is this one, with its caret on that term's first character.
+// Two terms on one line with nothing between them are no form: a call fills a parenthesized list, a path is whitespace-free and an operator is spaced on both sides. What another language writes by juxtaposition — `add 1 2`, `return x`, `if c then a` — therefore has no reading, and the enclosing form would report the token it wanted where the second term stands, a `;`. Probed once a whole term has been read: where what follows on the same line begins a term — a name, a literal, a list — the refusal is this one, with its caret on that term's first character.
 //
 // **Committed, because nothing else can be meant.** Two terms side by side are no form wherever they stand, so no alternative has a better reading to offer; and left recoverable, the refusal is dropped wherever a term is one of a list — an argument, a tuple's field — whose closer then complains where the first term began.
 //
@@ -677,7 +677,7 @@ pub fn parse_result_type<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, T
     .parse(state)
 }
 
-// The last resort, for a position that begins no term at all. Every alternative above declines at the choice point, and [`Parser::or`]'s tie-break then reports the first of them — `Expected keyword 'let'`, which names the chain's order rather than the reader's mistake. Consuming the offending character puts this failure one past that point, where it outranks them. It stays uncommitted, so a speculative caller still backtracks past it: the trailing comma of `(a, b,)`, whose `parse_term` at the `)` must fail recoverably for the separator to be read as trailing, above all. A word needs none of this — `parse_keyword` consumes the identifier run before refusing it, so a word already fails past the choice point, and the only words that begin no term are the six [`refuse_declaration_head`] names.
+// The last resort, for a position that begins no term at all. Every alternative above declines at the choice point, and [`Parser::or`]'s tie-break then reports the first of them, the keyword `let`, which names the chain's order rather than the reader's mistake. Consuming the offending character puts this failure one past that point, where it outranks them. It stays uncommitted, so a speculative caller still backtracks past it: the trailing comma of `(a, b,)`, whose `parse_term` at the `)` must fail recoverably for the separator to be read as trailing, above all. A word needs none of this — `parse_keyword` consumes the identifier run before refusing it, so a word already fails past the choice point, and the only words that begin no term are the six [`refuse_declaration_head`] names.
 fn refuse_non_term<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Term<D>> {
     mark()
         .and(take_n(1))
@@ -694,7 +694,7 @@ fn refuse_non_term<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Term<D>
         .parse(state)
 }
 
-// The reserved words that begin a declaration and can never begin a term, refused ahead of the alternatives above. Left to them, the local `let` would read the word as its keyword and fail one token in, which wins [`Parser::or`]'s furthest-failure tie-break: a declaration written after the program's tail — after the unannotated top-level `let` that opened it, above all — would report `Expected keyword 'let'`, naming neither the word read nor why an item is refused there. The word is consumed before the failure so it is past the choice point and stays the diagnosis, with the caret after the word as `parse_keyword` places it. `end`, `concept`, `satisfy` and `test` stay out: the first may follow a term and the other three may begin one.
+// The reserved words that begin a declaration and can never begin a term, refused ahead of the alternatives above. Left to them, the local `let` would read the word as its keyword and fail one token in, which wins [`Parser::or`]'s furthest-failure tie-break: a declaration written after the program's tail — after the unannotated top-level `let` that opened it, above all — would report that the keyword `let` was expected, naming neither the word read nor why an item is refused there. The word is consumed before the failure so it is past the choice point and stays the diagnosis, with the caret after the word as `parse_keyword` places it. `end`, `concept`, `satisfy` and `test` stay out: the first may follow a term and the other three may begin one.
 fn refuse_declaration_head<'a>(state: ParserState<'a>) -> Parsed<'a, ()> {
     look_ahead(take_while(is_identifier_char))
         .flat_map(|head| match Keyword::read(head) {

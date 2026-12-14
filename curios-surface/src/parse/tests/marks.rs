@@ -344,7 +344,7 @@ fn a_refused_form_names_its_rule() {
     }
 }
 
-/// A declaration`s parameter list is its own past the `(`, so a plain or `@` member written without its type is reported where its `:` is missing. Left recoverable, the list was dropped and the head read on as one with no parameters, which reported the `:` it wanted at the parenthesis.
+/// A declaration's parameter list is its own past the `(`, so a plain or `@` member written without its type is reported where its `:` is missing. Left recoverable, the list was dropped and the head read on as one with no parameters, which reported the `:` it wanted at the parenthesis.
 #[test]
 fn a_declarations_member_written_alone_is_reported_where_it_stands() {
     for source in [

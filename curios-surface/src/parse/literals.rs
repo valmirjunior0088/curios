@@ -48,7 +48,7 @@ const NO_WHOLE_PART: &[&str] = &[
 
 // A numeric literal: an optional sign glued to its magnitude. The sign must touch the magnitude; `- 42` (spaced) is the subtraction operator, not a negative literal.
 //
-// The sign is read once, here, so what stands behind one is this production's to say. Read by each magnitude for itself, a sign that touched none failed three alternatives at one offset, and the report was the first one's word: `Expected 'inf.0'`.
+// The sign is read once, here, so what stands behind one is this production's to say. Read by each magnitude for itself, a sign that touched none failed three alternatives at one offset, and the report was the first one's word, `inf.0`.
 pub fn parse_number<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Term<D>> {
     let flt = |literal: FltLit| Term::from(Subterm::Literal(Literal::Flt(literal)));
 
@@ -134,7 +134,7 @@ fn not_ahead_digit<'a>(state: ParserState<'a>) -> Parsed<'a, ()> {
         .parse(state)
 }
 
-// A character literal is a monomorphic, proof-certified `/std/Char` value.
+// A character literal, which stands for the one character it names at whichever carrier elaboration settles ([`ProofLiteral::Char`]).
 pub fn parse_char_lit<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Term<D>> {
     sugar::<D, _>(
         parse_quoted_char
@@ -334,7 +334,7 @@ fn refuse_line_break_in_string<'a>(state: ParserState<'a>) -> Parsed<'a, ()> {
 
 /// The braced Unicode escape both literal forms share: `\u{…}` with one to six hex digits naming a scalar — a surrogate, a value past `U+10FFFF`, an empty brace or a stray character is refused. It is tried only once `\u{` is read, so the brace is what reserves the form: in a string `\u` before anything else still stands for itself, and the only source this changes the meaning of is source that spelled `\u{` literally, which none did.
 ///
-/// The printer never writes one back: a scalar prints as itself, so `"\u{65}"` and `"e"` are one literal with one canonical spelling, and `curios format` turns a written escape into the character it names.
+/// `curios format` keeps the escape a program wrote. A term a report or a dump prints holds no spelling, so there a scalar prints as itself.
 fn parse_unicode_escape<'a>(state: ParserState<'a>) -> Parsed<'a, char> {
     take_exact("u{").and_keep(commit(
         take_while(|char: char| char.is_ascii_hexdigit())
@@ -642,7 +642,7 @@ fn parse_bytes_entry<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Bytes
         .parse(state)
 }
 
-// A `Bytes` literal `0x[0x48, b, ..rest]` (empty `0x[]`) — the packed sibling of the `List` literal, told apart by the prefix glued to the bracket, which no name can be and no numeral is, since a hexadecimal numeral takes a digit after its `0x`. Only that junction is tight: past the `[` the literal lexes like any other bracketed list, so whitespace, a trailing comma, and arbitrary (unparenthesized) element and spread terms are all free. A bracket glued to a name is no literal, so `0x[1]` is not one.
+// A `Bytes` literal `0x[0x48, b, ..rest]` (empty `0x[]`) — the packed sibling of the `List` literal, told apart by the prefix glued to the bracket, which no name can be and no numeral is, since a hexadecimal numeral takes a digit after its `0x`. Only that junction is tight: past the `[` the literal lexes like any other bracketed list, so whitespace, a trailing comma, and arbitrary (unparenthesized) element and spread terms are all free. A bracket glued to a name is no literal, so `x[1]` is not one.
 pub fn parse_bytes_literal<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Term<D>> {
     parse_literal("0x[")
         // The prefix and bracket discriminate — `0x[1]` can be nothing but this — so what follows is the diagnosis. Left to backtrack, a bad entry would send the grammar back to reading the `0` as a numeral, which succeeds and throws the entry's report away: the enclosing form's own complaint would then stand at the bracket, asking for the `;` or `)` that follows the literal rather than naming the entry or the missing `]`. The `List` sibling below needs none of this only because nothing else consumes a bare `[`.
@@ -654,7 +654,7 @@ pub fn parse_bytes_literal<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a,
         .parse(state)
 }
 
-// One entry of a `List` literal: a `..` spread contributing a whole list, or a plain element. Unlike a `Bytes` literal, brackets and commas delimit, so spreads take full terms and `[.. xs]` may be spaced (as in struct spread).
+// One entry of a `List` literal: a `..` spread contributing a whole list, or a plain element. As in a `Bytes` literal, brackets and commas delimit, so spreads take full terms and `[.. xs]` may be spaced.
 pub fn parse_list_entry<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, ListEntry<D>> {
     parse_literal("..")
         .and_keep(parse_term::<D>)
@@ -663,7 +663,7 @@ pub fn parse_list_entry<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Li
         .parse(state)
 }
 
-// An `List` literal `[e0, ..rest, e1, …]` (empty `[]`) — the native contiguous-sequence sibling of the packed binary literals. Builds a `Literal::List` directly (the element type is an implicit the literal cannot name; core elaboration infers it); spreads splice in place, any position and count.
+// A `List` literal `[e0, ..rest, e1, …]` (empty `[]`) — the native contiguous-sequence sibling of the packed binary literals. Builds a `Literal::List` directly (the element type is an implicit the literal cannot name; core elaboration infers it); spreads splice in place, any position and count.
 pub fn parse_list_literal<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Term<D>> {
     sugar::<D, _>(
         parse_literal("[")

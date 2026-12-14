@@ -1,6 +1,6 @@
 //! The productions only Curios/Core has: an operand under a decorator and the values a decorator states, a witness named by its identity, an intrinsic node, a declaration named by its absolute name, and the file a `.crsc` is.
 //!
-//! **A file is items, then the entry a program closes with.** An item is a `test`, a `foreign` row, or a group: declarations of any kinds joined by `and`, each written as its own keyword writes it — a `let` member after `and` by its name alone, as a program's group writes one — and closed by the `;` a `let` owes where its last member is one. The entry states its type on the line beneath it, `: T`.
+//! **A file is items, then the entry a program closes with.** An item is a `test`, a `foreign` row, or a group: definitions joined by `and`, or nominal declarations of one kind, each written as its own keyword writes it — a `let` member after `and` by its name alone, as a program's group writes one — and closed by the `;` a `let` owes where its last member is one. The entry states its type on the line beneath it, `: T`.
 
 use {
     super::{

@@ -153,7 +153,7 @@ fn infix_requires_spaces_and_disambiguates_signs() {
 
 #[test]
 fn a_position_that_begins_no_term_names_the_input_rather_than_an_alternative() {
-    // Every alternative of the term grammar declines at the choice point here, and `or`'s tie-break reports the first of them. Left to it the reader was told `Expected keyword 'let'` for each of these, naming the chain's order rather than their mistake.
+    // Every alternative of the term grammar declines at the choice point here, and `or`'s tie-break reports the first of them. Left to it the reader is told the keyword `let` was expected for each of these, naming the chain's order rather than their mistake.
     for (source, obtained) in [
         (")", ")"),
         (",", ","),

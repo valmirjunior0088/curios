@@ -377,7 +377,7 @@ fn a_declaration_below_the_tail_is_refused_as_one() {
     }
 }
 
-/// A keyword expected where punctuation stands names the keyword and what stood there. The word run is empty for a `;` or a `/`, and the identifier parser's own `Expected identifier` said neither — the two common shapes of a missing `end`.
+/// A keyword expected where punctuation stands names the keyword and what stood there. The word run is empty for a `;` or a `/`, and the identifier parser's own report, that an identifier was expected, says neither — the two common shapes of a missing `end`.
 #[test]
 fn a_keyword_expected_at_punctuation_names_both() {
     for (source, expected) in [

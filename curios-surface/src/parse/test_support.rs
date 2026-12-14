@@ -1,6 +1,4 @@
 //! Parsing a source and printing it back: the harness every case in these suites asserts through.
-//!
-//! `pub(super)` rather than private: consumed by the sibling suites across this module, and nothing outside it.
 
 use {
     crate::*,
