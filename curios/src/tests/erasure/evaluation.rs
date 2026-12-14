@@ -1,6 +1,6 @@
 //! Erasure removes proofs; optimization removes unused total values, but preserves calls that may diverge — and a program pays for nothing it does not name.
 
-use crate::test_support::*;
+use {crate::test_support::*, curios_common::fill};
 
 // A `Prop` family is proof-irrelevant, so erasure drops its inhabitants wholesale. Classifying `Eq`'s `refl(@z : A)` payload on its own abstract `A` would keep it, and rebuilding the constructor would compute the field from binders the same erasure had dropped — `Eq/cong` erasing to `apply f(unit)`. A proof bound as a top-level item is not computed at all (see `a_top_level_proof_does_not_run_before_the_program`), so what this holds is the classification.
 #[test]
@@ -53,6 +53,44 @@ fn a_top_level_proof_does_not_run_before_the_program() {
         "the proof's recursion reached the optimized program:\n{optimized}"
     );
     assert_eq!(run(source), b"ok");
+}
+
+// A match on an equation that moves its goal is a function of the side moved, applied where it stands, and the value it hands on is all the program keeps of it: neither side is computed for it, nor the proof that they are one. Asked for by the program itself, the right side stays in it.
+#[test]
+fn a_value_carried_along_an_equation_leaves_no_side_behind() {
+    let source = |shown: &str| {
+        fill!(
+            r#"
+        use /std/{Nat, Eq, Fmt, List, Proc}
+        induct Vec(A: Type): (n: Nat) -> Type
+        | nil(): (0)
+        | cons(n: Nat, x: A, xs: Vec(A)(n)): (n + 1)
+        end
+        let total(@n: Nat, v: Vec(Nat)(n)) -> Nat => match v | nil() => 0 | cons(_, x, xs) => x + total(xs) end;
+        let ones(n: Nat) -> Vec(Nat)(n) => match n | 0 => Vec/nil() | m + 1 => Vec/cons(m, 1, ones(m)) end;
+        let left(n: Nat) -> Nat => match n | 0 => 0 | m + 1 => left(m) + left(m) + 1 end;
+        let right(n: Nat) -> Nat => match n | 0 => 0 | m + 1 => right(m) + right(m) + 1 end;
+        let alike(n: Nat) -> Eq()(left(n), right(n)) =>
+            match n | 0 => Eq/refl() | m + 1 => Eq/cong((k: Nat) => k + k + 1, alike(m)) end;
+        let carried(n: Nat, v: Vec(Nat)(left(n))) -> Vec(Nat)(right(n)) =>
+            match alike(n) | refl() => v end;
+        let n = List/length(Proc/args()!) + 3;
+        Fmt/print("%\n")(${shown})
+        "#,
+            shown
+        )
+    };
+    let carried = source("total(carried(n, ones(left(n))))");
+    let optimized = cps_optm(&carried);
+    assert!(
+        !optimized.contains("/right") && !optimized.contains("/alike"),
+        "what the equation is between reached the optimized program:\n{optimized}"
+    );
+    assert!(
+        cps_optm(&source("total(carried(n, ones(left(n)))) + right(n)")).contains("/right"),
+        "a side the program asks for is in it"
+    );
+    assert_eq!(run(&carried), b"7\n");
 }
 
 // The termination verdict reaches the backend through `Function::droppable`: a total call with no observable effects and an unread result may be omitted even when its result is a value rather than a proof.

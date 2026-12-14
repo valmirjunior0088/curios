@@ -479,6 +479,32 @@ pub let pred(n: Nat, ok: Holds(0 < n)) -> Nat =>
     assert_eq!(lints_of(&unit), Vec::<String>::new());
 }
 
+/// A match on an equation whose goal names its right side moves that goal, which its body is typed at and reads by no lookup, so it is no `unused-case`. One whose goal names neither side decides nothing its body reads, as any other.
+#[test]
+fn a_lone_arm_typed_at_the_goal_its_equation_moved_is_kept() {
+    let unit = unit_of(
+        "use /std/{Nat, Eq}
+
+pub let moved(f: (Nat) -> Nat, g: (Nat) -> Nat, F: (Nat) -> Type, n: Nat, e: Eq()(f(n), g(n)), d: F(f(n))) -> F(g(n)) =>
+    match e | refl() => d end;
+
+pub let after(f: (Nat) -> Nat, g: (Nat) -> Nat, F: (Nat) -> Type, n: Nat, e: Eq()(f(n), g(n)), d: F(f(n))) -> F(g(n)) =>
+    let refl() = e;
+    d;
+
+pub let idle(f: (Nat) -> Nat, g: (Nat) -> Nat, F: (Nat) -> Type, n: Nat, e: Eq()(f(n), g(n)), d: F(n)) -> F(n) =>
+    match e | refl() => d end;
+",
+    );
+
+    assert_eq!(
+        lints_of(&unit),
+        [
+            "unused-case: unused case\n  this match decides nothing its body reads\n  write the body without the match"
+        ]
+    );
+}
+
 /// The binder of a lone arm reported is none of `unused-binder`'s: the way out deletes the match, and the binder with it.
 #[test]
 fn a_lone_arm_reported_reports_none_of_its_binders() {

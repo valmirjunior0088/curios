@@ -38,6 +38,8 @@ pub struct LoneArm {
     pub frames: Vec<u64>,
     /// The written binders its pattern writes.
     pub binders: Vec<WrittenBinder>,
+    /// Whether a case its row states moves the goal its body is typed at, which the body reads by standing at it and no lookup says.
+    pub goal_moved: bool,
 }
 
 /// How many structs of one field a class reads through to the action one holds: `Try(Io, E, A)` holds `Io(Result(E, A))` one deep.
@@ -98,7 +100,13 @@ pub const SITES_CLASSIFY: &str = "sites::classify";
 
 impl Context<'_> {
     /// Watch the row of a match of one arm whose head stands at `at`, its binders written at `places`, as its body is elaborated over the frames that stand above `held`, the frames the match was entered under: those are the frames of the cases the row states ([`LoneArm`]).
-    pub(crate) fn watch_lone_arm(&mut self, held: &HeldFrames, at: Extent, places: Vec<u32>) {
+    pub(crate) fn watch_lone_arm(
+        &mut self,
+        held: &HeldFrames,
+        at: Extent,
+        places: Vec<u32>,
+        goal_moved: bool,
+    ) {
         let declaration = self.underway.declaration;
         let frames = self.typing.frames.watch_above(held);
         self.underway.lone_arms.push(LoneArm {
@@ -112,6 +120,7 @@ impl Context<'_> {
                     ordinal,
                 })
                 .collect(),
+            goal_moved,
         });
     }
 

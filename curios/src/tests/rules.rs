@@ -13,6 +13,7 @@ mod chain;
 mod coherence;
 mod coverage;
 mod effect;
+mod equation;
 mod eta;
 mod group;
 mod index;

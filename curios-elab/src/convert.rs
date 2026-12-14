@@ -15,6 +15,7 @@ pub use neutral::{
 };
 
 mod occurrence;
+pub use occurrence::abstract_occurrences;
 use occurrence::*;
 
 mod pairs;

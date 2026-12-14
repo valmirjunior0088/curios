@@ -1,0 +1,311 @@
+//! An arm on an equation reads its right side for its left: what the goal of `refl()` names where no variable is solved, what stays as it was written, and where the match is left as it is.
+
+use {super::test_support::*, curios_elab::Error};
+
+/// A family of data over a `Nat`, which no program of these opens but by its index.
+const VEC: &str = r#"
+        use /std/{Nat, Eq}
+
+        induct Vec(T: Type): (n: Nat) -> Type
+        | nil(): (0)
+        | cons(@n: Nat, head: T, tail: Vec(T)(n)): (n + 1)
+        end
+"#;
+
+/// `program` behind [`VEC`], printing `ok` at its end.
+fn over_vec(program: &str) -> String {
+    format!("{VEC}{program}\n        /std/print(\"ok\")\n")
+}
+
+// Between two stuck terms the goal is asked at the left one, so what is one term on both sides is proved. The refusal matches an equation between two other terms, which moves nothing the goal names.
+#[test]
+fn the_goal_names_the_left_side_where_it_named_the_right() {
+    control(
+        r#"
+        use /std/{Nat, Eq}
+
+        let goal(f: (Nat) -> Nat, g: (Nat) -> Nat, h: (Nat) -> Nat, n: Nat, e: Eq()(f(n), g(n))) -> Eq()(h(f(n)), h(g(n))) =>
+            match e | refl() => Eq/refl() end;
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    )
+    .refused(&[("e: Eq()(f(n), g(n))", "e: Eq()(f(n), h(n))")])
+    .by_elaborator_in("/goal", |error| matches!(error, Error::TypeMismatch { .. }));
+}
+
+// A `let` whose pattern is the equation's constructor reads what follows it as the arm's body, one inside another, and so does a match on two equations at once. The second equation of `chain` ends where the first begins, so its goal is moved twice. The refusal takes the two the other way round, the goal naming the first's right side only once the second has moved it.
+#[test]
+fn an_equation_after_another_moves_the_goal_the_first_left() {
+    control(
+        r#"
+        use /std/{Nat, Eq}
+
+        let together(f: (Nat) -> Nat, g: (Nat) -> Nat, h: (Nat, Nat) -> Nat, a: Nat, b: Nat, p: Eq()(f(a), g(a)), q: Eq()(f(b), g(b))) -> Eq()(h(f(a), f(b)), h(g(a), g(b))) =>
+            match (p, q) | (refl(), refl()) => Eq/refl() end;
+
+        let chain(f: (Nat) -> Nat, g: (Nat) -> Nat, k: (Nat) -> Nat, h: (Nat) -> Nat, n: Nat, p: Eq()(f(n), g(n)), q: Eq()(g(n), k(n))) -> Eq()(h(f(n)), h(k(n))) =>
+            let refl() = q;
+            let refl() = p;
+            Eq/refl();
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    )
+    .refused(&[
+        ("let refl() = q;", "let refl() = the_first;"),
+        ("let refl() = p;", "let refl() = q;"),
+        ("let refl() = the_first;", "let refl() = p;"),
+    ])
+    .by_elaborator_in("/chain", |error| matches!(error, Error::TypeMismatch { .. }));
+}
+
+// The goal moves at data as at a proof, and no local does: `v` fits where it stands at the left side. Handed at the right side, which the goal of the arm no longer names, it is refused, the match having nothing to give it.
+#[test]
+fn a_local_keeps_the_side_it_was_given_at() {
+    control(
+        &over_vec(
+            r#"
+        let moved(f: (Nat) -> Nat, g: (Nat) -> Nat, n: Nat, e: Eq()(f(n), g(n)), v: Vec(Nat)(f(n))) -> Vec(Nat)(g(n)) =>
+            match e | refl() => v end;
+"#,
+        ),
+        b"ok",
+    )
+    .refused(&[("v: Vec(Nat)(f(n))", "v: Vec(Nat)(g(n))")])
+    .by_elaborator_in("/moved", |error| matches!(error, Error::TypeMismatch { .. }));
+}
+
+// Where the left side is a variable the right one holds, the goal's right side reads the variable, which would otherwise be solved at a value that grows. Turned round, the right side is the variable, and the case solves it as it solves any: the goal's `n` reads `f(n)`.
+#[test]
+fn a_side_that_holds_the_other_is_read_as_it() {
+    control(
+        r#"
+        use /std/{Nat, Eq}
+
+        let grown(f: (Nat) -> Nat, h: (Nat) -> Nat, n: Nat, e: Eq()(n, f(n))) -> Eq()(h(n), h(f(n))) =>
+            match e | refl() => Eq/refl() end;
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    )
+    .refused(&[("e: Eq()(n, f(n))", "e: Eq()(f(n), n)")])
+    .by_elaborator_in("/grown", |error| matches!(error, Error::TypeMismatch { .. }));
+}
+
+// The goal is asked at `m + 1` as induction writes it and the equation stands at `m + 1` as the source does, a call of `+`'s method under a stuck `g`: two spellings conversion holds one, so the goal is moved. The refusal moves it along the equation at `m`.
+#[test]
+fn a_side_is_found_where_the_goal_spells_it_otherwise() {
+    control(
+        &over_vec(
+            r#"
+        let each(f: (Nat) -> Nat, g: (Nat) -> Nat, same: (n: Nat) -> Eq()(f(n), g(n)), make: (n: Nat) -> Vec(Nat)(f(n)), n: Nat) -> Vec(Nat)(g(n)) =>
+            match n
+            | 0 =>
+                let refl() = same(0);
+                make(0)
+            | m + 1 =>
+                let refl() = same(m + 1);
+                make(m + 1)
+            end;
+"#,
+        ),
+        b"ok",
+    )
+    .refused(&[("let refl() = same(m + 1);", "let refl() = same(m);")])
+    .by_elaborator_in("/each", |error| matches!(error, Error::TypeMismatch { .. }));
+}
+
+// The recursion's descent is read through the function the match is the body of, at data as at a proof. The refusal calls it where it does not descend.
+#[test]
+fn a_recursive_call_in_the_arm_descends_as_it_is_written() {
+    control(
+        &over_vec(
+            r#"
+        let walk(f: (Nat) -> Nat, g: (Nat) -> Nat, same: (n: Nat) -> Eq()(f(n), g(n)), step: (n: Nat, v: Vec(Nat)(g(n))) -> Vec(Nat)(f(n + 1)), first: Vec(Nat)(f(0)), n: Nat) -> Vec(Nat)(g(n)) =>
+            match n
+            | 0 =>
+                let refl() = same(0);
+                first
+            | m + 1 =>
+                let refl() = same(m + 1);
+                step(m, walk(f, g, same, step, first, m))
+            end;
+
+        let proved(f: (Nat) -> Nat, g: (Nat) -> Nat, same: (n: Nat) -> Eq()(f(n), g(n)), P: (Nat) -> Prop, step: (n: Nat, k: Nat, p: P(g(k))) -> P(f(n + 1)), first: P(f(0)), n: Nat) -> P(g(n)) =>
+            match n
+            | 0 =>
+                let refl() = same(0);
+                first
+            | m + 1 =>
+                let refl() = same(m + 1);
+                step(m, m, proved(f, g, same, P, step, first, m))
+            end;
+"#,
+        ),
+        b"ok",
+    )
+    .refused(&[(
+        "step(m, m, proved(f, g, same, P, step, first, m))",
+        "step(m, m + 1, proved(f, g, same, P, step, first, m + 1))",
+    )])
+    .by_elaborator_in("/proved", |error| {
+        matches!(error, Error::PartialInErasedPosition { .. })
+    });
+}
+
+// A proof the goal holds whose type names the right side, `there`, is at no type once the side has moved, so it is bound again beside it. `nested` holds one whose type holds another, a window of a window, and each is bound behind the one its type names. The refusal matches an equation that moves nothing.
+#[test]
+fn a_proof_the_goal_holds_is_bound_again_beside_the_side() {
+    control(
+        r#"
+        use /std/{Bytes, Eq, Nat}
+        use /std/Bool/{Holds}
+
+        let windowed(b: Bytes, c: Bytes, f: (Bytes) -> Bytes, n: Nat, e: Eq()(f(b), f(c)), here: Holds(n <= Bytes/length(f(b))), there: Holds(n <= Bytes/length(f(c)))) -> Eq()(Bytes/slice(f(b), 0, n, @here), Bytes/slice(f(c), 0, n, @there)) =>
+            let refl() = e;
+            Eq/refl();
+
+        let nested(
+            b: Bytes,
+            c: Bytes,
+            f: (Bytes) -> Bytes,
+            n: Nat,
+            k: Nat,
+            e: Eq()(f(b), f(c)),
+            here: Holds(n <= Bytes/length(f(b))),
+            there: Holds(n <= Bytes/length(f(c))),
+            within: Holds(k <= Bytes/length(Bytes/slice(f(b), 0, n, @here))),
+            beside: Holds(k <= Bytes/length(Bytes/slice(f(c), 0, n, @there))),
+        ) -> Eq()(Bytes/slice(Bytes/slice(f(b), 0, n, @here), 0, k, @within), Bytes/slice(Bytes/slice(f(c), 0, n, @there), 0, k, @beside)) =>
+            let refl() = e;
+            Eq/refl();
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    )
+    .refused(&[(
+        "e: Eq()(f(b), f(c)), here",
+        "e: Eq()(f(b), f(f(c))), here",
+    )])
+    .by_elaborator_in("/windowed", |error| matches!(error, Error::TypeMismatch { .. }));
+}
+
+// A transport standing in the goal along the matched proof computes in the arm, the proof standing there for one at the side moved. The refusal claims it of another value.
+#[test]
+fn a_transport_the_goal_holds_computes_in_the_arm() {
+    control(
+        &over_vec(
+            r#"
+        let there(f: (Nat) -> Nat, g: (Nat) -> Nat, n: Nat, e: Eq()(f(n), g(n)), v: Vec(Nat)(f(n)), w: Vec(Nat)(f(n)), P: (m: Nat, w: Vec(Nat)(m)) -> Prop, p: P(f(n), v)) -> P(g(n), Eq/subst(Vec(Nat), e, v)) =>
+            match e | refl() => p end;
+"#,
+        ),
+        b"ok",
+    )
+    .refused(&[("p: P(f(n), v)", "p: P(f(n), w)")])
+    .by_elaborator_in("/there", |error| matches!(error, Error::TypeMismatch { .. }));
+}
+
+// The right side is read as the left whatever the two are, a literal among them. The refusal turns the equation round, after which the goal's `f(n)` is the literal and its literal stands.
+#[test]
+fn a_literal_side_is_read_as_the_other() {
+    control(
+        r#"
+        use /std/{Nat, Eq}
+
+        let literal(f: (Nat) -> Nat, n: Nat, P: (Nat) -> Prop, e: Eq()(f(n), 3), p: P(f(n))) -> P(3) =>
+            match e | refl() => p end;
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    )
+    .refused(&[("e: Eq()(f(n), 3)", "e: Eq()(3, f(n))")])
+    .by_elaborator_in("/literal", |error| matches!(error, Error::TypeMismatch { .. }));
+}
+
+// What the case solves without the function it solves still: the equation of the first components solves `k`, which a function of the pair would leave unsolved, so the match stands as it was and the equation of the second components teaches nothing, as the refusal asks of it.
+#[test]
+fn a_variable_the_case_solves_is_solved_still() {
+    control(
+        r#"
+        use /std/{Nat, Eq}
+
+        let paired(f: (Nat) -> Nat, g: (Nat) -> Nat, R: ({Nat, Nat}) -> Type, n: Nat, k: Nat, e: Eq()((n, f(n)), (k, g(k))), d: R((k, g(n)))) -> R((k, g(k))) =>
+            match e | refl() => d end;
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    )
+    .refused(&[("d: R((k, g(n)))", "d: R((k, f(n)))")])
+    .by_elaborator_in("/paired", |error| matches!(error, Error::TypeMismatch { .. }));
+}
+
+// A goal restated at a variable that is no type there, `v` standing at `g(n)` alone, is left as it was and the arm checked at it. The refusal hands the arm what the moved goal would have taken.
+#[test]
+fn a_goal_that_is_no_type_once_moved_stands_as_it_was() {
+    control(
+        &over_vec(
+            r#"
+        let standing(f: (Nat) -> Nat, g: (Nat) -> Nat, n: Nat, e: Eq()(f(n), g(n)), v: Vec(Nat)(g(n)), w: Vec(Nat)(f(n)), P: (m: Nat, w: Vec(Nat)(m)) -> Prop, p: P(g(n), v)) -> P(g(n), v) =>
+            match e | refl() => p end;
+"#,
+        ),
+        b"ok",
+    )
+    .refused(&[("p: P(g(n), v)", "p: P(f(n), w)")])
+    .by_elaborator_in("/standing", |error| matches!(error, Error::TypeMismatch { .. }));
+}
+
+// A goal nothing states is the type its arm answers, so there is none to move. The refusal states it, at the side the arm's answer is not at once the goal has moved.
+#[test]
+fn a_goal_the_arm_decides_is_the_arms() {
+    control(
+        &over_vec(
+            r#"
+        let decided(f: (Nat) -> Nat, g: (Nat) -> Nat, n: Nat, e: Eq()(f(n), g(n)), v: Vec(Nat)(g(n))) -> Vec(Nat)(g(n)) =>
+            let kept = match e | refl() => v end;
+            kept;
+"#,
+        ),
+        b"ok",
+    )
+    .refused(&[("let kept =", "let kept: Vec(Nat)(g(n)) =")])
+    .by_elaborator_in("/decided", |error| matches!(error, Error::TypeMismatch { .. }));
+}
+
+// A row that a binder of its own puts under several cases of another column is typed once, by a walk of its own. Where the match's first dispatch is the equation's, that walk shares it, so the row reads the goal it moved, the proof bound again there the one each leaf of the tree holds. Behind that column the equation is another dispatch at each case, so the row's goal stands as it was, while a row alone to take its case reads the goal moved whatever the rows after it write. The refusal asks the row typed once for what the one before it answers.
+#[test]
+fn a_row_typed_once_reads_the_goal_its_first_case_moved() {
+    control(
+        r#"
+        use /std/{Bytes, Eq, Nat}
+        use /std/Bool/{Holds}
+
+        induct Three: Type | a() | b() | c() end
+
+        let rows(t: Three, b: Bytes, c: Bytes, f: (Bytes) -> Bytes, n: Nat, e: Eq()(f(b), f(c)), here: Holds(n <= Bytes/length(f(b))), there: Holds(n <= Bytes/length(f(c)))) -> Eq()(Bytes/slice(f(b), 0, n, @here), Bytes/slice(f(c), 0, n, @there)) =>
+            match (e, t)
+            | (refl(), a()) => Eq/refl()
+            | (refl(), _) => Eq/refl()
+            end;
+
+        let behind(t: Three, f: (Nat) -> Nat, g: (Nat) -> Nat, n: Nat, P: (Nat) -> Prop, e: Eq()(f(n), g(n)), p: P(f(n)), q: P(g(n))) -> P(g(n)) =>
+            match (t, e)
+            | (a(), refl()) => p
+            | (_, refl()) => q
+            end;
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    )
+    .refused(&[("| (_, refl()) => q", "| (_, refl()) => p")])
+    .by_elaborator_in("/behind", |error| matches!(error, Error::TypeMismatch { .. }));
+}

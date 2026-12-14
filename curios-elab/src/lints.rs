@@ -10,7 +10,7 @@ use {
 
 /// The lints `sites` come to: each reported, a `_` only where it binds `{}`, less every binder `read` holds of — one a proof the elaborator wrote reads, which is used though no written name reaches it. A `let` none of whose binders is read either way does nothing, whatever its value: it is reported whole, once, and its binders are none of `unused-binder`'s. `class` says what a binder binds where elaboration decided it, which words the way out.
 ///
-/// A row of `lone` decides nothing where `case_read` says no lookup answered from the frames of its cases and no binder it writes is read: its match is reported, once wherever it was elaborated more than once and every elaboration read nothing, and its binders are none of the binder lints'.
+/// A row of `lone` decides nothing where its cases leave the goal as it was, `case_read` says no lookup answered from their frames and no binder it writes is read: its match is reported, once wherever it was elaborated more than once and every elaboration read nothing, and its binders are none of the binder lints'.
 pub fn binder_lints<'s>(
     sites: impl IntoIterator<Item = &'s Unread>,
     lone: &[LoneArm],
@@ -28,8 +28,11 @@ pub fn binder_lints<'s>(
         .filter(|binder| !read(binder))
         .copied()
         .collect::<BTreeSet<_>>();
-    let decides_nothing =
-        |arm: &LoneArm| !case_read(arm) && arm.binders.iter().all(|binder| unread.contains(binder));
+    let decides_nothing = |arm: &LoneArm| {
+        !arm.goal_moved
+            && !case_read(arm)
+            && arm.binders.iter().all(|binder| unread.contains(binder))
+    };
     let mut unused_cases = Vec::<&LoneArm>::new();
     for arm in lone {
         if lone

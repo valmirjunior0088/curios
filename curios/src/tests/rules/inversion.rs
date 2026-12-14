@@ -328,23 +328,27 @@ fn a_proof_met_against_a_constructor_holding_it_is_reachable() {
     });
 }
 
-// An equation the unifier leaves standing, `g(n)` against `g(m) + 1`, keeps a case's type apart from its scrutinee's: in its own arm `h` is `refl` at `Eq()(g(n), g(n))`, the type the certifier binds it at, and it is typed there by the elaborator too, so handed back where the type it was declared at is expected it is refused where it stands. The control hands back a second hypothesis of that type, which the arm re-types by nothing.
+// An equation the unifier leaves standing, `g(n)` against `g(m) + 1`, keeps a case's type apart from its scrutinee's: in its own arm `h` is `same` at `Same(g(n), g(n))`, the type the certifier binds it at, and it is typed there by the elaborator too, so handed back where the type it was declared at is expected it is refused where it stands. The control hands back a second hypothesis of that type, which the arm re-types by nothing. The family is the program's own, since a match on an `Eq` would be on a parameter of a function and leave `h` its type.
 #[test]
 fn a_scrutinee_is_typed_in_its_own_arm_as_its_case_is() {
     control(
         r#"
-        use /std/{Nat, Eq}
+        use /std/{Nat}
 
-        let kept(g: (Nat) -> Nat, n: Nat, m: Nat, h: Eq()(g(n), g(m) + 1), k: Eq()(g(n), g(m) + 1)) -> Eq()(g(n), g(m) + 1) =>
-            match h | refl() => k end;
+        induct Same: (Nat, Nat) -> Prop
+        | same(@z: Nat): (z, z)
+        end
+
+        let kept(g: (Nat) -> Nat, n: Nat, m: Nat, h: Same(g(n), g(m) + 1), k: Same(g(n), g(m) + 1)) -> Same(g(n), g(m) + 1) =>
+            match h | same() => k end;
 
         /std/print("ok")
         "#,
         b"ok",
     )
-    .refused(&[("refl() => k", "refl() => h")])
+    .refused(&[("same() => k", "same() => h")])
     .by_elaborator_in("/kept", |error| {
-        matches!(error, Error::TypeMismatch { inferred, .. } if pinned(inferred) == "/std/Eq/Eq(Nat)(g(n), g(n))")
+        matches!(error, Error::TypeMismatch { inferred, .. } if pinned(inferred) == "/Same(g(n), g(n))")
     });
 }
 
@@ -659,15 +663,19 @@ fn an_inferred_type_argument_names_no_local_an_arm_solves() {
     }
 }
 
-// Two fields of one root are not solved against each other: the value would name the root its read stands on, which the occurs check refuses, and the equation stands aside, so the arm learns nothing of it. The control reads two records, one field refined to the other.
+// Two fields of one root are not solved against each other: the value would name the root its read stands on, which the occurs check refuses, and the equation stands aside, so the arm learns nothing of it. The control reads two records, one field refined to the other. The family is the program's own, since the goal of a match on an `Eq` would be moved instead.
 #[test]
 fn two_fields_of_one_root_stand_aside() {
     control(
         r#"
         use /std/{Nat, Eq}
 
-        let apart(p: {Nat, Nat}, q: {Nat, Nat}, h: Eq()(p.0, q.1)) -> Eq()(p.0, q.1) =>
-            let refl() = h;
+        induct Same: (Nat, Nat) -> Prop
+        | same(@z: Nat): (z, z)
+        end
+
+        let apart(p: {Nat, Nat}, q: {Nat, Nat}, h: Same(p.0, q.1)) -> Eq()(p.0, q.1) =>
+            let same() = h;
             Eq/refl();
 
         /std/print("ok")
@@ -675,8 +683,8 @@ fn two_fields_of_one_root_stand_aside() {
         b"ok",
     )
     .refused(&[(
-        "let apart(p: {Nat, Nat}, q: {Nat, Nat}, h: Eq()(p.0, q.1)) -> Eq()(p.0, q.1) =>",
-        "let apart(p: {Nat, Nat}, q: {Nat, Nat}, h: Eq()(p.0, p.1)) -> Eq()(p.0, p.1) =>",
+        "let apart(p: {Nat, Nat}, q: {Nat, Nat}, h: Same(p.0, q.1)) -> Eq()(p.0, q.1) =>",
+        "let apart(p: {Nat, Nat}, q: {Nat, Nat}, h: Same(p.0, p.1)) -> Eq()(p.0, p.1) =>",
     )])
     .by_elaborator_in("/apart", |error| {
         matches!(error, Error::TypeMismatch { .. })

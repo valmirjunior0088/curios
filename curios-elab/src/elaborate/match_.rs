@@ -2,6 +2,9 @@
 //!
 //! An eliminator *resolves* its scrutinee and its result, *enters* a case, which is the frame an arm is typed in and the type it is typed at, and *rebuilds* the match from its arms ([`NominalSplit`], [`BoolSplit`], [`SwitchSplit`], [`NatSplit`], [`SequenceSplit`]). What an arm's body is comes from whoever asked: a match written one level deep hands its lowered arm to be checked ([`elaborate_match`]), and the matrix compiler hands the rows of the case over the columns left (`matrix`). So what an arm assumes is stated once and read by both.
 
+mod convoy;
+use convoy::*;
+
 use {
     super::{Expectation, Fill, Misaligned, Mode, align, elaborate, stands_at},
     crate::{
@@ -680,11 +683,11 @@ fn elaborate_switch(
     Ok(split.rebuild(keys, default))
 }
 
-/// Whether a rebuilt match's `goal` is the type it is now checked at, as far as conversion says with nothing committed: a pair that would need a metavariable solved is left to the checked type.
-fn kept_goal(context: &mut Context, goal: &Term, expected: &Term) -> Result<bool, Error> {
-    same_uncommitted(context, goal, expected).map_err(|error| {
+/// Whether `this` and `that` are one as far as conversion says with nothing committed: a pair that would need a metavariable solved is none.
+fn converts_uncommitted(context: &mut Context, this: &Term, that: &Term) -> Result<bool, Error> {
+    same_uncommitted(context, this, that).map_err(|error| {
         Error::from_reduce(error, |refusal| {
-            Error::convert_exhausted(goal.clone(), expected.clone(), refusal)
+            Error::convert_exhausted(this.clone(), that.clone(), refusal)
         })
     })
 }
@@ -707,7 +710,7 @@ pub fn elaborate_match(
     let mode = match (stated, mode) {
         (Some(goal), Mode::Infer) => Mode::Check(Expectation::own(goal)),
         (Some(goal), Mode::Check(expected))
-            if goal != expected.type_ && kept_goal(context, &goal, &expected.type_)? =>
+            if goal != expected.type_ && converts_uncommitted(context, &goal, &expected.type_)? =>
         {
             Mode::Check(expected.at(goal))
         }
@@ -919,6 +922,8 @@ pub struct NominalSplit {
     proposition: bool,
     /// Whether it is one whose one constructor has every payload pinned: the only kind a match may take into data once it has an arm, and the kind whose arms are written over what their equations state.
     pinned: bool,
+    /// The function the match is written as the body of, where it is ([`NominalSplit::written_as_a_function`]).
+    convoy: Option<Convoy>,
 }
 
 impl NominalSplit {
@@ -986,7 +991,20 @@ impl NominalSplit {
             goal,
             proposition,
             pinned,
+            convoy: None,
         })
+    }
+
+    /// This match written as the body of a function of its equation's right side, where its goal names one its case leaves standing ([`Convoy::of`]), so that its arm reads that side as the left.
+    pub fn written_as_a_function(mut self, context: &mut Context) -> Result<Self, Error> {
+        self.convoy = Convoy::of(context, &self)?;
+
+        Ok(self)
+    }
+
+    /// Whether the match is written as a function's body, its arm then typed at another goal than the match stands at.
+    pub fn moves_its_goal(&self) -> bool {
+        self.convoy.is_some()
     }
 
     /// The match's own type: the result at the scrutinee's actual indices and the scrutinee itself.
@@ -1209,16 +1227,29 @@ impl NominalSplit {
             vars,
         );
 
+        // A function's body is matched on its own parameter, at the equation's left side twice over: the side moved is read as the one kept ([`Convoy::enter`]).
+        let (head, actual_indices) = match &self.convoy {
+            None => (self.head.clone(), self.actual_indices.clone()),
+            Some(convoy) => (convoy.head(), convoy.sides_in_the_arm()),
+        };
+
         // Why the arm is never taken, where its case's indices clash with the scrutinee's.
         let mut ruled_out = None;
         let (body, held) = context
             .with_frame(|context| {
+                let goal = match &self.convoy {
+                    None => self.goal.clone(),
+                    Some(convoy) => convoy.enter(context),
+                };
                 let ix_c = assume_payload(context, payload, labels);
                 // Before the arm is opened, which records the scrutinee as its case ([`solve_case_indices`]).
                 let indices = self.indices(context)?;
                 let inversion =
-                    solve_case_indices(context, &indices, &self.actual_indices, &ix_c, labels)?;
-                open_arm(context, &self.head, &ctor_val)?;
+                    solve_case_indices(context, &indices, &actual_indices, &ix_c, labels)?;
+                // The function's parameter is named by nothing an arm is written with, so no case of it is recorded.
+                if self.convoy.is_none() {
+                    open_arm(context, &head, &ctor_val)?;
+                }
                 // The type the case's value has: the family at the case's targets.
                 let case = Term::induct_type_at(
                     self.name,
@@ -1235,7 +1266,7 @@ impl NominalSplit {
                             self.name,
                             self.universes.clone(),
                             self.params.clone(),
-                            self.actual_indices.clone(),
+                            actual_indices.clone(),
                         );
                         ruled_out = Some(context.rule_out_arm(case.clone(), scrutinee));
 
@@ -1251,13 +1282,7 @@ impl NominalSplit {
                 }
 
                 // The goal at this case: the case's targets and value substituted for its variable indices and scrutinee.
-                let expected = goal_at(
-                    &self.goal,
-                    &self.head,
-                    &self.actual_indices,
-                    &ix_c,
-                    &ctor_val,
-                );
+                let expected = goal_at(&goal, &head, &actual_indices, &ix_c, &ctor_val);
                 // What the equations hold each payload binder to, kept for the arm that is rebuilt below.
                 let held = solutions
                     .iter()
@@ -1265,12 +1290,12 @@ impl NominalSplit {
                     .cloned()
                     .collect::<Vec<_>>();
                 // The scrutinee, where it is a local, is typed in its own arm as its case is, at the case's targets under the solution, which is the type the certifier binds it at. An index equation the unifier leaves standing keeps that type apart from the one the scrutinee was declared at, so an occurrence typed at the declared one is a term the certifier refuses; what the declared type states is read through a second name ([`NominalSplit::second_name`]). A family with no index has one type for both, and nothing is assumed.
-                let cased = match self.actual_indices.is_empty() {
+                let cased = match actual_indices.is_empty() {
                     true => None,
-                    false => scrutinee_solution(&*context, &self.head, &ctor_val)
+                    false => scrutinee_solution(&*context, &head, &ctor_val)
                         .map(|(name, _)| (name, case.substitute(&solutions))),
                 };
-                retype_locals(context, &self.head, &ctor_val, solutions);
+                retype_locals(context, &head, &ctor_val, solutions);
                 if let Some((name, type_)) = cased {
                     context.assume(&name, &type_);
                 }
@@ -1279,7 +1304,7 @@ impl NominalSplit {
             })
             .map_err(|error| match &ruled_out {
                 Some(dead) => error.in_dead_arm(dead),
-                None => from_arm(context, &self.head, &ctor_val, error),
+                None => from_arm(context, &head, &ctor_val, error),
             })?;
 
         // A match on a proposition whose one constructor is wholly pinned writes a payload binder as what the arm's equations hold it to, which is the index that pins it wherever the scrutinee's indices unify with the constructor's. An arm written so names no payload, and on a closed term the match is its body with the proof unreduced. A binder the equations leave open stays named: the arm is typed at it, and reduction binds it to the index when the match fires.
@@ -1322,11 +1347,15 @@ impl NominalSplit {
         }
 
         // A match with one arm over a proposition whose indices pin its payload states the instance it eliminates: reduction fires it on that instance and reads no binder's type, so what it is moves with the term and with nothing else.
+        let (head, head_type, goal) = match &self.convoy {
+            None => (self.head.clone(), &self.head_type, &self.goal),
+            Some(convoy) => (convoy.head(), convoy.head_type(), convoy.goal()),
+        };
         let stated =
-            (self.pinned && default.is_none() && cases.len() == 1).then(|| self.head_type.clone());
-        let rebuilt = Subterm::Match(Match {
-            head: self.head.clone(),
-            goal: self.goal.clone(),
+            (self.pinned && default.is_none() && cases.len() == 1).then(|| head_type.clone());
+        let matched = Subterm::Match(Match {
+            head,
+            goal: goal.clone(),
             cases: Cases::Induct {
                 family: self.name,
                 cases,
@@ -1335,6 +1364,10 @@ impl NominalSplit {
             },
         })
         .into();
+        let rebuilt = match &self.convoy {
+            None => matched,
+            Some(convoy) => convoy.applied(matched),
+        };
 
         Ok((rebuilt, self.goal.clone()))
     }

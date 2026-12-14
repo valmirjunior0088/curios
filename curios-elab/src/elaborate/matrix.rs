@@ -68,6 +68,7 @@ pub fn elaborate_matrix(
         held: context.hold_frames(),
         fallthrough: None,
         strays: vec![false; rows],
+        goal_moved: false,
         walks: vec![None; rows],
         taken: vec![false; rows],
         covers: vec![None; rows],
@@ -749,6 +750,8 @@ struct Compiler<'m> {
     fallthrough: Option<Fallthrough<'m>>,
     /// The rows a binder of their own put under a case another row wrote.
     strays: Vec<bool>,
+    /// Whether a dispatch read so far is written as a function's body, its arms then typed at a goal it moved ([`NominalSplit::written_as_a_function`]).
+    goal_moved: bool,
     /// Each such row as its own walk elaborated it, once a leaf takes it.
     walks: Vec<Option<Rc<Walked>>>,
     /// The rows some leaf takes.
@@ -1058,12 +1061,9 @@ impl<'m> Compiler<'m> {
         for (written, line) in rows {
             match written {
                 Some((written, _)) => {
-                    let unfailing = self.row(line.row).guards().is_empty()
-                        && line
-                            .cells
-                            .iter()
-                            .all(|cell| cell.is_none_or(|(shape, _)| shape.takes_nothing_apart()));
-                    if unfailing && let Some(case) = closes(written) {
+                    if self.is_unfailing(line)
+                        && let Some(case) = closes(written)
+                    {
                         closed.insert(case);
                     }
                 }
@@ -1072,6 +1072,34 @@ impl<'m> Compiler<'m> {
         }
 
         reached
+    }
+
+    /// Whether `line` takes every value that meets what its row writes at the column being read: the row has no guard, and nothing it writes at the columns left can fail.
+    fn is_unfailing(&self, line: &Line<'m>) -> bool {
+        self.row(line.row).guards().is_empty()
+            && line
+                .cells
+                .iter()
+                .all(|cell| cell.is_none_or(|(shape, _)| shape.takes_nothing_apart()))
+    }
+
+    /// Whether a match on an equation may move its goal here, `rows` standing at `at`: a row typed by its own walk holds its body at the goals its own splits make, so each row a leaf beneath may take is typed at this split. At the outermost dispatch a row's own walk enters the split by the case the row writes; beneath it the walk reads none of the tree's, so the one row a leaf takes there has none to make. The rows a leaf may take are the ones up to the first that takes the one case whole.
+    fn may_move_its_goal(&self, at: &At<'m>, rows: &[Typed<'m, Variant<'m>>]) -> bool {
+        let whole = rows.iter().position(|(written, line)| {
+            self.is_unfailing(line)
+                && written.is_none_or(|(variant, _)| takes_its_case_whole(&variant))
+        });
+        let takers = match whole {
+            Some(whole) => &rows[..=whole],
+            None => rows,
+        };
+
+        match (at, takers) {
+            (_, []) => false,
+            (_, [(written, line)]) => written.is_some() && !self.strays[line.row],
+            (At::Top(_), takers) => takers.iter().all(|(written, _)| written.is_some()),
+            (At::Case { .. }, _) => false,
+        }
     }
 
     /// Mark each joined row of [`Compiler::reached`]'s count a stray where it is reached at more than one place.
@@ -1372,7 +1400,7 @@ impl<'m> Compiler<'m> {
             return;
         };
 
-        context.watch_lone_arm(&self.held, at, places);
+        context.watch_lone_arm(&self.held, at, places, self.goal_moved);
     }
 
     /// The first candidate at a leaf when it has guards to run, and `rest`, the candidates after it: what a value there takes where one of its guards fails.
@@ -1622,15 +1650,10 @@ impl<'m> Compiler<'m> {
         }
         let named = self.reached(
             &rows,
-            |variant| {
-                variant
-                    .args
-                    .iter()
-                    .all(|(_, arg)| refutations(arg) == 0)
-                    .then(|| variant.tag.as_string())
-            },
+            |variant| takes_its_case_whole(variant).then(|| variant.tag.as_string()),
             tags.len(),
         );
+        let moves = self.may_move_its_goal(&at, &rows);
         // The case each row writes, which its own walk enters the outermost dispatch by.
         let stated = rows
             .iter()
@@ -1663,9 +1686,12 @@ impl<'m> Compiler<'m> {
 
         context.awaiting(|context| {
             let vacuous = groups.is_empty() && binders.is_empty();
-            let split = Rc::new(NominalSplit::resolve(
-                context, scrutinee, &goal, &mode, vacuous,
-            )?);
+            let mut split = NominalSplit::resolve(context, scrutinee, &goal, &mode, vacuous)?;
+            if moves {
+                split = split.written_as_a_function(context)?;
+                self.goal_moved |= split.moves_its_goal();
+            }
+            let split = Rc::new(split);
             let outermost = self.outermost(&at, split.result_type(), || {
                 stated
                     .into_iter()
@@ -3442,6 +3468,11 @@ fn opening(sequence: Sequence) -> &'static str {
         Sequence::List => "[",
         Sequence::Bytes => "0x[",
     }
+}
+
+/// Whether no payload `variant` writes can fail, so it takes every value of the case it names.
+fn takes_its_case_whole(variant: &Variant) -> bool {
+    variant.args.iter().all(|(_, arg)| refutations(arg) == 0)
 }
 
 /// The scrutinee a dispatch on literals reads: a character as its code point, and any other as it stands.
