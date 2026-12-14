@@ -2,9 +2,10 @@
 
 use super::*;
 
-/// An envelope a jump table of a handful of entries crosses.
+/// An envelope a jump table of a handful of entries crosses, and a handful of tables.
 const SMALL: curios_wasm::Envelope = curios_wasm::Envelope {
     branches: 3,
+    tables: 3,
     ..curios_wasm::Envelope::ENGINES
 };
 
@@ -120,6 +121,103 @@ fn each_index_reaches_its_arm_through_the_tables_one_is_split_into() {
             assert_eq!(reached, Some(expected), "index {index} of {entries}");
         }
     }
+}
+
+/// Four dispatch tables, each of a null slot and one function, typed at signatures of one, three, two and three parameters in the order they are declared, and a function calling through each at the index it is handed.
+const CALLING: &str = r#"
+    (module $m
+        (type $one (func (param i32)))
+        (type $two (func (param i32 i32)))
+        (type $three (func (param i32 i32 i32)))
+        (func $a (type $one) (param $p i32))
+        (func $b (type $three) (param $p i32) (param $q i32) (param $r i32))
+        (func $c (type $two) (param $p i32) (param $q i32))
+        (func $d (type $three) (param $p i32) (param $q i32) (param $r i32))
+        (func $f (type $one) (param $p i32)
+            i32.const 0
+            local.get $p
+            call_indirect $ta (type $one)
+            block $inner
+                i32.const 0
+                i32.const 0
+                i32.const 0
+                local.get $p
+                call_indirect $tb (type $three)
+            end
+            i32.const 0
+            i32.const 0
+            local.get $p
+            call_indirect $tc (type $two)
+            i32.const 0
+            i32.const 0
+            i32.const 0
+            local.get $p
+            return_call_indirect $td (type $three))
+        (table $ta i32 2 2 (ref null $one))
+        (table $tb i32 2 2 (ref null $three))
+        (table $tc i32 2 2 (ref null $two))
+        (table $td i32 2 2 (ref null $three))
+        (elem $ea (table $ta) (offset i32.const 1) func $a)
+        (elem $eb (table $tb) (offset i32.const 1) func $b)
+        (elem $ec (table $tc) (offset i32.const 1) func $c)
+        (elem $ed (table $td) (offset i32.const 1) func $d))
+"#;
+
+/// Past the limit the tables of the widest signatures share one, laid in the order they were declared: each keeps its null slot, its segment fills it from where it now begins, and each call through it, nested and in tail position alike, reaches its own functions. Every other table is left as it was.
+#[test]
+fn tables_past_the_limit_are_shared_from_the_widest_signature_down() {
+    let mut module = CALLING
+        .parse::<curios_wasm::Module>()
+        .expect("the fixture parses");
+    share_tables(&mut module, SMALL);
+    let text = module.to_string();
+
+    let lines = |opening: &str| {
+        text.lines()
+            .map(str::trim)
+            .filter(|line| line.starts_with(opening))
+            .map(str::to_string)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        lines("(table $"),
+        [
+            "(table $ta i32 2 2 (ref null $one))",
+            "(table $tc i32 2 2 (ref null $two))",
+            "(table $shared i32 4 4 (ref null func))",
+        ]
+    );
+    assert_eq!(
+        lines("(elem $"),
+        [
+            "(elem $ea (table $ta) (offset i32.const 1) func $a)",
+            "(elem $eb (table $shared) (offset i32.const 1) func $b)",
+            "(elem $ec (table $tc) (offset i32.const 1) func $c)",
+            "(elem $ed (table $shared) (offset i32.const 3) func $d))",
+        ]
+    );
+
+    let words = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    for call in [
+        "local.get $p call_indirect $ta (type $one)",
+        "local.get $p i32.const 0 i32.add call_indirect $shared (type $three)",
+        "local.get $p call_indirect $tc (type $two)",
+        "local.get $p i32.const 2 i32.add return_call_indirect $shared (type $three)",
+    ] {
+        assert!(words.contains(call), "`{call}` is not in {text}");
+    }
+}
+
+/// Tables at the limit are left as they are.
+#[test]
+fn tables_at_the_limit_are_left_their_own() {
+    let mut module = CALLING
+        .parse::<curios_wasm::Module>()
+        .expect("the fixture parses");
+    let before = module.to_string();
+    share_tables(&mut module, curios_wasm::Envelope { tables: 4, ..SMALL });
+
+    assert_eq!(module.to_string(), before);
 }
 
 /// A table at the limit is left as it is, and takes no local.

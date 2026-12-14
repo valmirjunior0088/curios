@@ -332,6 +332,62 @@ fn every_recursion_answers_under_the_budget_and_past_it_what_it_answers_natively
     }
 }
 
+/// A recursion for each arity from one to `arities`, each calling itself through a closure of that many parameters picked out of a list at an index only a run decides, and the sum of what they answer: each is `n`.
+fn arities(arities: usize) -> String {
+    let recursions = (1..=arities).map(|arity| {
+        let arrow = vec!["Nat"; arity].join(", ");
+        let params = (0..arity)
+            .map(|index| format!("x{index}: Nat"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let args = vec!["n"; arity].join(", ");
+        fill!(
+            r#"
+            let call${arity}(gs: List((${arrow}) -> Nat), i: Nat, n: Nat) -> Nat =>
+                match List/try_get(gs, i) | some(g) => g(${args}) | none() => n end;
+            let down${arity}(n: Nat) -> Nat =>
+                match n
+                | 0 => 0
+                | m + 1 => call${arity}([(${params}) => x0, (${params}) => down${arity}(x0) + 1], 1 - m % 2 + m % 2, m)
+                end;
+            "#,
+            arity,
+            arrow,
+            params,
+            args,
+        )
+    });
+    let total = (1..=arities)
+        .map(|arity| format!("down{arity}(n)"))
+        .collect::<Vec<_>>()
+        .join(" + ");
+
+    program(&recursions.collect::<String>(), &total)
+}
+
+/// A recursion through a closure calls it from a table of its arity natively and from another on the heap, so sixty arities are a hundred and twenty tables where an engine takes a hundred: the widest share one, and the program answers what its arithmetic gives on either side.
+#[test]
+fn closures_of_more_arities_than_an_engine_has_tables_for_answer_alike_on_the_heap() {
+    for (count, tables) in [(40, 82), (60, 100)] {
+        let (heap, _) = modules(&arities(count));
+        let (wasm, _) = curios_emit::into_wasm(&heap, heap.entry_suspension());
+        let declared = wasm
+            .to_string()
+            .lines()
+            .filter(|line| line.trim_start().starts_with("(table $"))
+            .count();
+        assert_eq!(declared, tables, "{count} arities");
+
+        let answer = (0, format!("{}\n", count * 50).into_bytes());
+        assert_eq!(run(&heap, "50"), answer, "{count} arities under the budget");
+        assert_eq!(
+            run(&refused(&heap), "50"),
+            answer,
+            "{count} arities on the heap"
+        );
+    }
+}
+
 /// A program whose `down` calls itself through `depth` closures, each defined within the one before it and each called out of a list at an index only a run decides, as the closure of `RECURSIONS` is: every closure is a member of `down`'s cycle, and stands as deep within it as it is defined.
 fn nesting(depth: usize) -> String {
     let mut body = format!("down(x{depth})");

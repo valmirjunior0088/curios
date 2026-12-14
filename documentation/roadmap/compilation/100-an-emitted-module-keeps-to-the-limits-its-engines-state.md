@@ -1,8 +1,8 @@
 # An emitted module keeps to the limits its engines state
 
-A program every stage accepts may be emitted as a module an engine refuses. One with closures of 100 arities is. Such a module is valid WebAssembly: what it passes is a size limit, which each engine states for itself. Every limit is stated once and each module is held to it; this specification emits within them.
+A program every stage accepts may be emitted as a module an engine refuses. Such a module is valid WebAssembly: what it passes is a size limit, which each engine states for itself. Every limit is stated once and each module is held to it; this specification emits within them.
 
-**Its next step is a delivery, stage 7.**
+**Every stage has landed; its next step is its retirement.**
 
 ## The rule
 
@@ -10,15 +10,7 @@ A program every stage accepts may be emitted as a module an engine refuses. One 
 - **A program is accepted whatever its size.** What grows with the program is emitted in a form that stays inside the envelope. [A shape past the engine's limits spills into a trailing struct](../../../curios-emit/README.md#a-shape-past-the-engines-limits-spills-into-a-trailing-struct) already decides it for structs and signatures, and rejects refusing a program for its width.
 - **The encoder holds it.** A module past a limit is the compiler's fault, never the program's, reported with the limit, the count and the function.
 
-## What is wrong today
-
-With closures of 99 arities, each called through a value the command line decides, a program runs. With 100, it is a compiler fault: "the module has 101 tables, where an engine takes at most 100". The emitter declares a table for each closure arity (`emit_clsr_tables`, `curios-emit/src/module_emitter.rs`) and another for each arity a heap calls at (`emit_heap_tables`).
-
-The encoder holds every module to the limits ([The encoder holds a module to every engine's limits](../../../curios-wasm/README.md#the-encoder-holds-a-module-to-every-engines-limits)), so a program past one is refused as a compiler fault until its stage lands.
-
-## Stages
-
-7. **Tables past the limit are shared.** A pass over the finished module (`curios-emit/src/fit.rs`, which splits a long jump table already) lays the tables of the widest signatures end to end in one table of `funcref`, where the engine checks each call's signature, and adds each one's base to the calls through it. Every other arity keeps its own. *Check:* programs of 99, 100 and 101 arities run, called directly and from a recursion that has moved to the heap.
+## What is left to the report
 
 A function's body, its locals held at once and its globals are left to the encoder's report. A literal of 500,000 constants is inside all three.
 

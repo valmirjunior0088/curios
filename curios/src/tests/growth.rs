@@ -437,6 +437,32 @@ fn a_closure_capturing_past_the_engine_s_fields_spills_its_environment() {
     assert_eq!(emits(&source), Ok(()));
 }
 
+/// Closures of a hundred and one arities, each called where it is not known, run, as those of ninety-nine do: an engine takes a hundred tables, and the arities past them share one.
+#[test]
+fn closures_of_more_arities_than_an_engine_has_tables_for_run() {
+    let calling = |arities: usize| {
+        let calls = (1..=arities).map(|arity| {
+            let arrow = repeated("Nat", arity, ", ");
+            let params = joined((0..arity).map(|index| format!("x{index}: Nat")), ", ");
+            let args = repeated("n", arity, ", ");
+            fill!(
+                "let call${arity}(gs: /std/List((${arrow}) -> Nat), n: Nat) -> Nat =>\n    match /std/List/try_get(gs, n % 2) | some(g) => g(${args}) | none() => 0 end;\nlet pick${arity}(n: Nat) -> Nat => call${arity}([(${params}) => x0 + 1, (${params}) => x0 + 2], n);\n",
+                arity,
+                arrow,
+                params,
+                args,
+            )
+        });
+        let total = joined((1..=arities).map(|arity| format!("pick{arity}(a)")), " + ");
+
+        program(&calls.collect::<String>(), &total)
+    };
+
+    for arities in [99, 100, 101] {
+        assert_eq!(run(&calling(arities)), format!("{arities}\n").into_bytes());
+    }
+}
+
 /// A closure of 1 001 parameters, called where it is not known, runs, and a function returning a tuple of 1 001 elements its callers read is emitted as a module the engine validates: a signature past the engine's 1 000 parameters or results keeps 999 and passes the rest as one struct.
 #[test]
 fn a_signature_past_the_engine_s_parameters_or_results_spills_into_a_struct() {

@@ -242,6 +242,11 @@ impl Module {
             .map(|(func_name, func)| (&*func_name, func))
     }
 
+    /// The module-defined tables, each with the name it was added by, to be rewritten in place, taken out or added among. What names a table taken out is to be renamed with it.
+    pub fn tables_mut(&mut self) -> &mut Vec<(TableName, Table)> {
+        &mut self.tables
+    }
+
     pub(crate) fn tables(&self) -> &[(TableName, Table)] {
         &self.tables
     }
@@ -313,6 +318,13 @@ impl Module {
     /// Adds an element segment; its insertion order is its index order, which is what `table.init` and `elem.drop` resolve `elem_name` against.
     pub fn add_elem(&mut self, elem_name: ElemName, elem_segment: ElemSegment) {
         self.elems.push((elem_name, elem_segment));
+    }
+
+    /// The element segments, each with the name it was added by, to be rewritten in place.
+    pub fn elems_mut(&mut self) -> impl Iterator<Item = (&ElemName, &mut ElemSegment)> {
+        self.elems
+            .iter_mut()
+            .map(|(elem_name, elem_segment)| (&*elem_name, elem_segment))
     }
 }
 
