@@ -33,6 +33,7 @@ fn elaborate_and_zonk_definitions(
         let finalized = finalize_and_check(
             context,
             suffix.definitions,
+            suffix.whole,
             None,
             suffix.held,
             suffix.obligations,

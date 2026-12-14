@@ -1,6 +1,6 @@
 //! What a goal reports — its solution, its pin, its scope and its batch. The candidates suggested to fill one are `suggestion`'s.
 
-use {super::test_support::*, crate::*, curios_module::RootSource};
+use {super::test_support::*, crate::*, curios_common::fill, curios_module::RootSource};
 
 #[test]
 fn a_goal_batch_classifies_as_incomplete_and_a_hard_error_as_failure() {
@@ -16,6 +16,27 @@ fn a_goal_batch_classifies_as_incomplete_and_a_hard_error_as_failure() {
         compile_with_prelude(&Judging::default(), &mismatch, &RootSource::none(), |_| {}),
         Err(CompileError::Failure(_))
     ));
+}
+
+/// What fits a goal is read off the text and never off what was built before it: a function the baseline holds and the edit did not touch is offered as it is to the same text compiled over nothing of it.
+#[test]
+fn a_goal_is_offered_a_function_kept_from_the_baseline() {
+    let source = |body: &str| {
+        fill!(
+            "use /std/{Nat}\n\npub let mid(n: Nat) -> Nat => Nat/max(n, 3);\n\npub let area(a: Nat, b: Nat) -> Nat => ${body};\n",
+            body
+        )
+    };
+    let report = |baseline: &str| {
+        recompile_over(&source("? * b"), &unit_of(baseline))
+            .err()
+            .expect("a goal is no program")
+    };
+
+    let kept = report(&source("a * b"));
+
+    assert!(kept.contains("mid(a)"), "unexpected report: {kept}");
+    assert_eq!(kept, report("pub let other: {} = ();\n"));
 }
 
 #[test]

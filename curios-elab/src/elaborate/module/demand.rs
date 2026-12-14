@@ -79,6 +79,17 @@ pub struct Over<'a> {
     pub candidates: Option<&'a dyn Candidates>,
 }
 
+impl<'a> Over<'a> {
+    /// Each item of the baseline the walk keeps, where `made` names every declaration it elaborated again: neither one of those nor one the new text dropped.
+    pub fn kept(&self, made: &BTreeSet<Global>) -> impl Iterator<Item = &'a Item> {
+        self.baseline.items.iter().filter(move |item| {
+            item.declared_names()
+                .iter()
+                .all(|name| !made.contains(name) && !self.dropped.contains(name))
+        })
+    }
+}
+
 /// What publishes a declaration a unit compiled over a baseline keeps, from the baseline, where the context has not published it yet: the walk's, before an attempt that reads it and once one needs it, and the entry's, whose attempt is made once the walk is done.
 #[derive(Clone, Copy)]
 pub struct Publisher<'a> {

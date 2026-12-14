@@ -1829,6 +1829,8 @@ fn declared_witnesses(
 struct ElaboratedSuffix {
     /// The items that elaborated, with the registry entries, witness markers and tests of those alone.
     definitions: Definitions,
+    /// Every item the unit has in hand, those beside the ones a baseline's walk kept, where a refusal or a goal is to be reported: what a question about the unit is answered from, and what a goal is offered. `None` where neither is, and nothing reads them.
+    whole: Option<Definitions>,
     /// A program's entry, stating the type it was judged at, when it elaborated and nothing depends on a refusal.
     entry: Option<Entrypoint>,
     /// Every item's refusal in item order, the entry's after them. Non-empty means the module is not the program that was written, and the caller raises these rather than finalizing it as one.
@@ -2010,8 +2012,34 @@ fn elaborate_definitions_suffix<'s>(
         items: items.into(),
     };
 
+    // A goal is offered each name its unit declares, so one the walk kept is published where a goal is to be reported, whether or not anything read it.
+    let nothing = Definitions {
+        items: Vec::new().into(),
+    };
+    let goals = !held.is_empty() || !goal_sites(context, &nothing, entry.as_ref()).is_empty();
+    let whole = (goals || !refusals.is_empty()).then(|| {
+        let kept = match over {
+            Some(over) => over.kept(&made).cloned().collect::<Vec<_>>(),
+            None => Vec::new(),
+        };
+        if goals {
+            publisher.publish_needed(context, kept.iter().flat_map(Item::declared_names));
+        }
+        let items = definitions
+            .items
+            .iter()
+            .cloned()
+            .chain(kept)
+            .collect::<Vec<_>>();
+
+        Definitions {
+            items: items.into(),
+        }
+    });
+
     Ok(ElaboratedSuffix {
         definitions,
+        whole,
         entry,
         refusals,
         obligations,
@@ -2082,6 +2110,7 @@ pub struct FinalizedProgram {
 fn finalize_and_check(
     context: &mut Context,
     definitions: Definitions,
+    whole: Option<Definitions>,
     entry: Option<Entrypoint>,
     held: Vec<Holding>,
     mut obligations: Vec<Error>,
@@ -2110,7 +2139,7 @@ fn finalize_and_check(
     if !(held.is_empty() && sites.is_empty()) {
         return Err(Error::goals(report_written_goals(
             context,
-            &definitions,
+            &whole.expect("a walk that met a goal hands on every item in hand"),
             entry.as_ref(),
             held,
             &sites,
@@ -2410,32 +2439,16 @@ fn elaborate_and_zonk<'s>(
         )?;
         // Taken before finalizing consumes them: where the walk refused, the declarations that elaborated are what a question about the unit answers them from, with the ones the baseline holds that this walk kept — every one it did not hold, refused or withheld among those it held, and the new text's lowering did not drop.
         if !elaborated.refusals.is_empty() {
-            let held = match &recompile {
-                Some(recompile) => {
-                    let kept = recompile.baseline.items.iter().filter(|item| {
-                        item.declared_names().iter().all(|name| {
-                            !elaborated.made.contains(name) && !recompile.dropped.contains(name)
-                        })
-                    });
-                    let items = elaborated
-                        .definitions
-                        .items
-                        .iter()
-                        .chain(kept)
-                        .cloned()
-                        .collect::<Vec<_>>();
-
-                    Definitions {
-                        items: items.into(),
-                    }
-                }
-                None => elaborated.definitions.clone(),
-            };
-            context.hold_elaborated(held, elaborated.traces.clone());
+            let whole = elaborated
+                .whole
+                .clone()
+                .expect("a walk that refused hands on every item in hand");
+            context.hold_elaborated(whole, elaborated.traces.clone());
         }
         let finalized = finalize_and_check(
             context,
             elaborated.definitions,
+            elaborated.whole,
             elaborated.entry,
             elaborated.held,
             elaborated.obligations,
