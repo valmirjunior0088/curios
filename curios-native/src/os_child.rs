@@ -2,7 +2,7 @@
 //!
 //! A thread does the reaping's blocking wait, records the end, and writes one byte to a pipe whose read end is the child's handle, so a watch sees the exit as readiness and `proc_wait` reads the record at once. One thread per child is the native host's cost for observing an exit without a signal handler; the guest never sees it.
 //!
-//! **The pid is the one raw OS identity the host holds that the OS recycles**, so the reaper never frees it behind `kill`'s back. It waits with `waitid(WEXITED | WNOWAIT)`, which leaves the exited child a zombie whose pid stays reserved, and only then, holding the child's state, reaps it and records how it ended — or the errno that kept it from knowing. `kill` holds the same state, so it signals only a child with no recorded end, whose pid is still its own, and answers `ok` without signaling once an end is recorded. **Host assumption:** the embedding process leaves `SIGCHLD` at its default and reaps nothing itself. A process that auto-reaps lets the OS free a pid the moment its child exits, which only a pidfd could guard, and macOS has none.
+//! **The pid is the one raw OS identity the host holds that the OS recycles**, so the reaper never frees it behind `kill`'s back. It waits with `waitid(WEXITED | WNOWAIT)`, which leaves the exited child a zombie whose pid stays reserved, and only then, holding the child's state, reaps it and records how it ended — or the errno that kept it from knowing. `kill` holds the same state, so it signals only a child with no recorded end, whose pid is still its own, and answers `ok` without signaling once an end is recorded. **Host assumption:** the embedding process reaps nothing itself. A process that auto-reaps lets the OS free a pid the moment its child exits, which only a pidfd could guard, and macOS has none. The kernel is such a reaper for a process whose `SIGCHLD` is ignored, which whoever started it decides, so the host takes the signal before its first child, in `take_child_signal`.
 //!
 //! Every fallible step of spawning comes before the child exists: the arguments are checked, each piped stream's pipe is made with the parent's end non-blocking, the reaper's pipe is made, and the reaper thread is started, waiting for the child to be handed to it. Once the child exists nothing can fail, so there is no half-spawned state to unwind.
 
@@ -10,13 +10,14 @@ use {
     super::{failure_from_error, names_a_program},
     curios_abi::{ChildExit, Failure, StdioMode},
     rustix::fd::{AsFd, BorrowedFd},
+    signal_hook::{consts::SIGCHLD, flag},
     std::{
         num::NonZeroU32,
         os::{
             fd::OwnedFd,
             unix::{ffi::OsStrExt, process::ExitStatusExt},
         },
-        sync::{Arc, Mutex, mpsc},
+        sync::{Arc, Mutex, OnceLock, atomic::AtomicBool, mpsc},
     },
 };
 
@@ -109,6 +110,20 @@ fn child_exit(status: std::process::ExitStatus) -> ChildExit {
     }
 }
 
+/// Take `SIGCHLD` for this process, once, by a handler that does nothing, or answer why it could not be taken.
+///
+/// **A process started with the signal ignored has its children reaped by the kernel**, so the reaper's wait answers that there is no child and no end is ever known; an ignored signal stays ignored across `exec`, so whoever started this process decided it. A signal that has a handler is not ignored, whatever the handler does, so the kernel keeps each child for the reaper, and `exec` returns a handled signal to its default, so a child starts as one started by hand does. Its arrival interrupts a call the system does not restart, a `poll` among them, as the handlers of the signals that end the process already do.
+fn take_child_signal() -> Result<(), Failure> {
+    static TAKEN: OnceLock<Result<(), Failure>> = OnceLock::new();
+
+    *TAKEN.get_or_init(|| {
+        // The flag is set at each arrival and read by nobody: the handler standing there is what is wanted of it.
+        flag::register(SIGCHLD, Arc::new(AtomicBool::new(false)))
+            .map(|_| ())
+            .map_err(failure_from_error)
+    })
+}
+
 /// Wait for `child` to exit without reaping it, then reap it and record the end under the state `kill` reads, and only then signal `done`.
 fn reap(mut child: std::process::Child, end: &Mutex<End>) {
     let pid = rustix::process::Pid::from_child(&child);
@@ -141,6 +156,7 @@ pub fn spawn(
     if !names_a_program(argv, cwd, env) {
         return Err(errno_failure(rustix::io::Errno::INVAL));
     }
+    take_child_signal()?;
 
     let (program, args) = argv
         .split_first()

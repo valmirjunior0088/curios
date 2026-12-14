@@ -292,6 +292,44 @@ let entry() -> Io({}) =>
 entry()
 "#;
 
+const CAPTURED: &str = r#"
+use /std/{Io, Try, Proc, Result, Show, Str, Nat, Bytes}
+let told(r: Result(Io/Error, {exit: Proc/Exit, stdout: Bytes, stderr: Bytes})) -> Str =>
+    match r
+    | success(ran) => Str/flatten([Nat/to_str(Bytes/length(ran.stdout)), " ", Show/show(ran.exit)])
+    | failure(e) => Show/show(e)
+    end;
+let entry() -> Io({}) =>
+    let r = Try/run(Proc/run(Proc/new("/bin/echo", ["hello"]), 0x[]))!;
+    /std/print(told(r));
+entry()
+"#;
+
+// A program started with `SIGCHLD` ignored still learns how its child ended: an ignored signal stays ignored across `exec`, the kernel then reaps a process's children itself, and the host takes the signal back before its first child. The shell is what ignores it, and becomes the compiler.
+#[test]
+fn a_program_started_with_the_child_signal_ignored_learns_how_its_child_ended() {
+    let root = Temporary::new("run", "child-signal");
+    single(&root, CAPTURED);
+
+    let output = Command::new("sh")
+        .env_remove(CABINET)
+        .current_dir(&root)
+        .args([
+            "-c",
+            r#"trap '' CHLD; exec "$0" run"#,
+            env!("CARGO_BIN_EXE_curios"),
+        ])
+        .output()
+        .unwrap();
+
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "6 exited(0)",
+        "{output:?}"
+    );
+}
+
 // A write to standard output that fails, its reader gone, is answered by that write and by nothing after it: what was held is dropped with it, so a flush has nothing to hand on.
 #[test]
 fn a_write_to_standard_output_that_fails_is_answered_once() {
