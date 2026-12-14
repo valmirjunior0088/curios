@@ -1,6 +1,6 @@
 //! The refusals that carry the rule: a cycle the source did not declare, one through a registry entry, a declared group that is no cycle, a value that reads itself, and a rebinding that shadows into a self-reference.
 
-use crate::test_support::*;
+use {crate::test_support::*, curios_common::fill};
 
 #[test]
 fn an_undeclared_cycle_is_refused_with_the_way_out() {
@@ -190,6 +190,32 @@ fn a_local_value_that_reads_itself_is_refused_at_the_erase_boundary() {
         report.contains("let m : Nat = m + 1;"),
         "expected the refusal framed at the local's own line:\n{report}"
     );
+}
+
+// The function that applies its argument is one, called twice, and only one of the calls hands it a lambda that reads the value: each call is read at its own argument, whichever is written first.
+#[test]
+fn a_value_read_through_either_call_of_one_function_is_refused() {
+    for value in [
+        "apply(() => 1) + apply(() => n)",
+        "apply(() => n) + apply(() => 1)",
+    ] {
+        let source = fill!(
+            r#"
+            use /std/{Nat}
+            let apply(f: () -> Nat) -> Nat => f();
+            let n: Nat = ${value};
+            /std/print(Nat/to_str(n))
+            "#,
+            value
+        );
+
+        let report = error(&source);
+        assert!(
+            report.contains("`n` evaluates itself through a call"),
+            "expected the verifier's refusal of `{value}`:
+{report}"
+        );
+    }
 }
 
 // The shadowing idiom: the new `n` is in scope of its own value, so the value mentions it, and an untyped recursive binding is refused before elaboration — with the rename it needs.

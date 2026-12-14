@@ -321,7 +321,7 @@ fn answered(module: &Module, function: FunctionId, seen: &mut BTreeSet<FunctionI
     None
 }
 
-/// One region being evaluated: what it binds, the atoms its aliases name, the nested members a read would force, and the functions already composed into it — composing one is idempotent, so a function reached twice, or reaching itself through a capture, is composed once.
+/// One region being evaluated: what it binds, the atoms its aliases name, the nested members a read would force, and the functions already composed into it: what one does itself is composed once, however often it is reached, and what it applies of its arguments is read at every call that states them.
 struct Scope<'a> {
     params: &'a [ValueId],
     bound: BTreeSet<ValueId>,
@@ -540,15 +540,19 @@ impl<'c> Summaries<'c> {
         scope: &mut Scope<'_>,
         evaluation: &mut Evaluation,
     ) {
-        if !scope.evaluated.insert(function) {
+        let first = scope.evaluated.insert(function);
+        // A function handed, or reaching itself, is run with no arguments the region sees: past the first time it adds nothing, which is where the walk ends.
+        if !first && arguments.is_empty() {
             return;
         }
         let summary = self.function(module, function);
-        for &value in summary.direct.iter().chain(summary.composed.keys()) {
-            evaluation.composed.entry(value).or_insert(function);
-        }
-        if summary.effect.is_some() {
-            evaluation.effect.get_or_insert(Some(function));
+        if first {
+            for &value in summary.direct.iter().chain(summary.composed.keys()) {
+                evaluation.composed.entry(value).or_insert(function);
+            }
+            if summary.effect.is_some() {
+                evaluation.effect.get_or_insert(Some(function));
+            }
         }
         let params = module
             .function(function)
@@ -561,7 +565,8 @@ impl<'c> Summaries<'c> {
                         self.handed(module, argument, scope, evaluation);
                     }
                 }
-                None => self.applied_capture(module, applied, scope, evaluation),
+                None if first => self.applied_capture(module, applied, scope, evaluation),
+                None => {}
             }
         }
     }

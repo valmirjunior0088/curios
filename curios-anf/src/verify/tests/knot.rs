@@ -493,3 +493,99 @@ fn a_used_direct_self_knot_is_rejected() {
         "{error}"
     );
 }
+
+/// `rec { n = apply(quiet) + apply(second) }`, where `apply(f) = f()`, `quiet() = 1`, and `second` ends as `ends` has it, over `n`.
+fn applying_twice(
+    ends: impl FnOnce(&mut Builder, ValueId) -> Terminator,
+) -> Result<Module, VerifyError> {
+    let mut builder = Builder::new();
+    let apply = builder.reserve_function();
+    let quiet = builder.reserve_function();
+    let second = builder.reserve_function();
+    let n = builder.value(Some("n".into()));
+
+    let f = builder.value(Some("f".into()));
+    builder.open_block();
+    let applied = builder.let_value(
+        None,
+        Rhs::Apply {
+            callee: Atom::Value(f),
+            arguments: Vec::new(),
+        },
+    );
+    let body = builder.seal_block(Terminator::Return(Atom::Value(applied)));
+    builder.define_function(apply, Some("apply".into()), vec![f], body);
+
+    builder.open_block();
+    let one = nat_atom(&mut builder, 1);
+    let body = builder.seal_block(Terminator::Return(one));
+    builder.define_function(quiet, Some("quiet".into()), Vec::new(), body);
+
+    builder.open_block();
+    let end = ends(&mut builder, n);
+    let body = builder.seal_block(end);
+    builder.define_function(second, Some("second".into()), Vec::new(), body);
+
+    builder.open_block();
+    let operands = [quiet, second]
+        .map(|handed| {
+            Atom::Value(builder.let_value(
+                None,
+                Rhs::Apply {
+                    callee: Atom::Function(apply),
+                    arguments: vec![Atom::Function(handed)],
+                },
+            ))
+        })
+        .to_vec();
+    let sum = builder.let_value(
+        None,
+        Rhs::Operation {
+            operation: Operation::NatAdd,
+            operands,
+        },
+    );
+    let init = builder.seal_block(Terminator::Return(Atom::Value(sum)));
+    let group = builder.rec_group(vec![second], vec![(n, init)]);
+    builder.item_functions(vec![apply, quiet]);
+    builder.item_rec(group);
+    builder.open_block();
+    let entry = builder.seal_block(Terminator::Return(Atom::Value(n)));
+    builder.set_entry(entry);
+
+    builder.finalize()
+}
+
+/// What a function applies of its arguments is read at every call, and not at the first alone: the second call's argument evaluates the member, or exits, and the first call's does neither.
+#[test]
+fn the_second_call_of_one_function_is_evaluated_at_its_own_argument() {
+    applying_twice(|builder, _| Terminator::Return(nat_atom(builder, 1)))
+        .expect("neither argument reads the member");
+
+    let error = applying_twice(|_, n| Terminator::Return(Atom::Value(n)))
+        .expect_err("the second argument reads the member");
+    assert!(
+        matches!(&error, VerifyError::EvaluationCycle { .. }),
+        "{error}"
+    );
+
+    let error = applying_twice(|builder, _| {
+        let code = nat_atom(builder, 0);
+        let foreign = builder.foreign(Arc::new(ForeignFunction {
+            name: "/exit".to_string(),
+            signature: WireSignature {
+                params: vec![WireType::Byte],
+                returns: WireReturn::Never,
+            },
+        }));
+        Terminator::Halt {
+            foreign,
+            operands: vec![code],
+        }
+    })
+    .expect_err("the second argument exits");
+    assert!(
+        matches!(&error, VerifyError::InitializerPerformsEffect { .. }),
+        "{error}"
+    );
+}
