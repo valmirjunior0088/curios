@@ -62,7 +62,7 @@ impl ClosedHost for ByValue<'_, '_> {
         self.value_at(name, universes)
     }
 
-    fn payload_proofs(&self, family: &Global, tag: &Atom) -> Vec<bool> {
+    fn payload_proofs(&self, family: &Global, tag: &Atom) -> Option<Vec<bool>> {
         Certifier::payload_proofs(self, family, tag)
     }
 

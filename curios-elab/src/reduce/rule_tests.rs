@@ -4,7 +4,7 @@ use {
     super::test_support::*,
     crate::*,
     curios_analysis::{unfold_rec, unfold_rec_apply},
-    curios_common::{Qualifier, test_support::*},
+    curios_common::{Plicity, Qualifier, test_support::*},
     curios_core::{
         Apply, Atom, Bound, Build, DefinitionKind, Exhaustion, Free, Global, InductDecl, Intrinsic,
         Level, MetavarId, MetavarOrigin, Nat, RecGroup, RecMember, Subterm, Telescope, Term,
@@ -272,9 +272,41 @@ fn an_application_whose_group_dissolved_to_its_member_still_unfolds() {
     );
 }
 
+/// Declare `induct E: Type | none() | some(a: Nat) end`, whose entry says which payloads of a constructor are proofs.
+fn declare_none_or_some(context: &mut Context) {
+    let payload = context.fresh(Some("a"));
+    let constructors = vec![
+        (
+            Atom::from("none"),
+            curios_core::test_support::case(0, Telescope::done(Vec::new()), Vec::new()),
+        ),
+        (
+            Atom::from("some"),
+            curios_core::test_support::case(
+                0,
+                Telescope::build([(payload, Term::intrinsic(Intrinsic::NatType))], Vec::new()),
+                vec![Plicity::Explicit],
+            ),
+        ),
+    ];
+    context
+        .register_induct(
+            &nominal("E"),
+            InductDecl::new(
+                UniverseContext::empty(),
+                Telescope::done(Telescope::done(())),
+                constructors.try_into().unwrap(),
+                Term::type_ground(),
+                true,
+            ),
+        )
+        .unwrap();
+}
+
 #[test]
 fn inductive_match_selects_case_and_projects_payload() {
     let mut context = context();
+    declare_none_or_some(&mut context);
     let x = context.fresh(Some("x"));
 
     // Dispatch inspects the reduced head's `Variant`; the arm's binder is bound call-by-name to the flat projection `head.1`, which then reduces to the payload component.
@@ -310,6 +342,7 @@ fn inductive_match_absent_tag_takes_default() {
 #[test]
 fn inductive_match_present_tag_ignores_default() {
     let mut context = context();
+    declare_none_or_some(&mut context);
     let x = context.fresh(Some("x"));
 
     // With the `some` arm present, dispatch selects it (binding the payload) rather than the default — the default is only for absent tags.

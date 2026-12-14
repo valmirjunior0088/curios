@@ -443,11 +443,12 @@ impl Revision {
 
     /// Record `record`, a record a cabinet held, as what judging `name` read, and its verdict as the walk's: a definition whose verdict the walk took from it.
     pub fn adopted(&mut self, name: Global, record: HeldReads) {
-        if let Some(made) = record.made() {
-            self.totalities.insert(name, made.totality);
-            self.applied(name, made.applications.clone());
-            self.obtained(name, made.obtains.clone());
-        }
+        let made = record
+            .made()
+            .expect("a record a walk takes a verdict from holds one");
+        self.totalities.insert(name, made.totality);
+        self.applied(name, made.applications.clone());
+        self.obtained(name, made.obtains.clone());
         self.by.insert(name, record);
     }
 
@@ -821,7 +822,9 @@ impl<T: Build> Made<T> {
         let proofs = signature.proofs();
         let (binders, indices) = opened(signature.cursor());
         let variables = variables(&binders);
-        let (leading, payload) = variables.split_at(params.min(variables.len()));
+        let (leading, payload) = variables
+            .split_at_checked(params)
+            .expect("a constructor's signature opens with its family's parameters");
         let type_ = T::induct_type_at(family, universes.clone(), leading.to_vec(), indices);
         let injection = T::variant_at(
             family,

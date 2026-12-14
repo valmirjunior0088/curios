@@ -91,8 +91,8 @@ impl ClosedHost for MachineHost {
         Ok(self.stated.clone())
     }
 
-    fn payload_proofs(&self, _family: &Global, _tag: &crate::Atom) -> Vec<bool> {
-        self.proofs.clone()
+    fn payload_proofs(&self, _family: &Global, _tag: &crate::Atom) -> Option<Vec<bool>> {
+        Some(self.proofs.clone())
     }
 
     fn closed_memo(&mut self) -> &mut ClosedMemo {

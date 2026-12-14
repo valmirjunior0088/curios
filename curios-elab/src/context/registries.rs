@@ -223,13 +223,12 @@ impl<'s> Context<'s> {
         self.typing.caches.note_write();
     }
 
-    /// Which payloads of the constructor `tag` of `family` its entry states are proofs, empty where no entry is held: what the closed machine binds an arm's payloads by. No question is asked, since a mark decides no judgment.
-    pub(crate) fn payload_proofs(&self, family: &Global, tag: &Atom) -> Vec<bool> {
+    /// Which payloads of the constructor `tag` of `family` its entry states are proofs, `None` where no entry states it: what the closed machine binds an arm's payloads by. No question is asked, since a mark decides no judgment.
+    pub(crate) fn payload_proofs(&self, family: &Global, tag: &Atom) -> Option<Vec<bool>> {
         self.typing
             .program
             .induct_decl(family)
             .and_then(|declaration| declaration.payload_proofs(tag))
-            .unwrap_or_default()
     }
 
     pub(crate) fn induct_decl(&self, name: &Global) -> Option<&InductDecl> {

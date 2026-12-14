@@ -76,7 +76,7 @@ impl ClosedHost for Context<'_> {
         self.value_at(name, universes)
     }
 
-    fn payload_proofs(&self, family: &Global, tag: &Atom) -> Vec<bool> {
+    fn payload_proofs(&self, family: &Global, tag: &Atom) -> Option<Vec<bool>> {
         self.payload_proofs(family, tag)
     }
 

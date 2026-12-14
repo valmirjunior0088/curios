@@ -80,6 +80,10 @@ fn intrinsics_fold_through_the_reducer_seam() {
 #[test]
 fn iota_selects_an_inductive_arm_and_binds_its_payload() {
     let mut certifier = certifier();
+    declared(
+        &mut certifier,
+        "induct /E: pub Type\n| none()\n| some(a: #NatType)\nend",
+    );
 
     let matched = term(
         "#{goal = #NatType, cases = {family = /E}} match #{node = Variant} /E/some(42) | none() => 0 | some(a) => a end",

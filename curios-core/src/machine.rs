@@ -63,8 +63,8 @@ pub trait ClosedHost: Reducer {
         tag: &Atom,
     ) -> Result<Option<Vec<Term>>, ReduceError>;
 
-    /// Which payloads of the constructor `tag` of the family `family` its declaration states are proofs ([`InductDecl::payload_proofs`](crate::InductDecl::payload_proofs)), in payload order: what an arm firing on one of its values binds unreduced. Empty where the host holds no such entry, which binds every payload reduced and costs what a proof left unmarked does. A mark decides no reduct, so asking it is no read of the family.
-    fn payload_proofs(&self, family: &Global, tag: &Atom) -> Vec<bool>;
+    /// Which payloads of the constructor `tag` of the family `family` its declaration states are proofs ([`InductDecl::payload_proofs`](crate::InductDecl::payload_proofs)), in payload order: what an arm firing on one of its values binds unreduced. `None` where the host holds no entry that states it, which leaves the match stuck. A mark decides no reduct, so asking it is no read of the family.
+    fn payload_proofs(&self, family: &Global, tag: &Atom) -> Option<Vec<bool>>;
 
     /// What this host's closed runs have answered, for as long as a closed term's value stands with it: the machine reads and writes it at every run, and the host discards it where what a name unfolds to may have changed.
     fn closed_memo(&mut self) -> &mut ClosedMemo;
@@ -1164,26 +1164,28 @@ impl Machine {
             } => {
                 if let Subterm::Variant(ctor) = &*scrutinee {
                     match cases.iter().find(|(candidate, _)| candidate == &ctor.tag) {
-                        Some((_, arm)) if arm.arity() == ctor.payload.len() => {
-                            let written = host.payload_proofs(&ctor.name, &ctor.tag);
-                            return self.args(
-                                host,
-                                Args {
-                                    originals: ctor.payload.clone(),
-                                    written,
-                                    done: Vec::with_capacity(ctor.payload.len()),
-                                    next: 0,
-                                    item_demand: Demand::Whnf,
-                                    catch: true,
-                                    finish: Finish::Arm {
-                                        body: arm.body().clone(),
-                                        demand,
+                        // The constructor's own arm. Where its binders are not as many as the payload, the match is stuck, as the reducers' is, the catch-all being the arm of the constructors no arm names; and it is where the host holds no entry that states the payload.
+                        Some((_, arm)) => {
+                            if arm.arity() == ctor.payload.len()
+                                && let Some(written) = host.payload_proofs(&ctor.name, &ctor.tag)
+                            {
+                                return self.args(
+                                    host,
+                                    Args {
+                                        originals: ctor.payload.clone(),
+                                        written,
+                                        done: Vec::with_capacity(ctor.payload.len()),
+                                        next: 0,
+                                        item_demand: Demand::Whnf,
+                                        catch: true,
+                                        finish: Finish::Arm {
+                                            body: arm.body().clone(),
+                                            demand,
+                                        },
                                     },
-                                },
-                            );
+                                );
+                            }
                         }
-                        // The constructor's own arm, whose binders are not as many as its payload: the match is stuck, as the reducers' is, the catch-all being the arm of the constructors no arm names.
-                        Some(_) => {}
                         None => {
                             if let Some(default) = default {
                                 return Ok(Step::Eval(default, demand));

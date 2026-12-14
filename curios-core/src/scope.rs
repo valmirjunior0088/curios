@@ -1073,7 +1073,6 @@ pub struct Visit<F> {
 }
 
 /// What one node of [`Term::level_differences`]'s walk stood down: its children, its own levels, and its own sorts where the walk stands them down too, in traversal order.
-#[derive(Default)]
 pub struct MaskedLevels {
     pub children: Vec<Term>,
     pub levels: Vec<Level>,
@@ -1411,18 +1410,18 @@ where
     pub fn take_masked_children(&mut self) -> Vec<Term> {
         match &mut self.mode {
             Mode::Masking { children, .. } => mem::take(children),
-            _ => Vec::new(),
+            _ => unreachable!("only a masking visit stands children down"),
         }
     }
 
-    /// The labels of the scopes crossed while masking, in traversal order, leaving the visit ready to mask another node; empty for a visit that keeps none.
+    /// The labels of the scopes crossed while masking, in traversal order, leaving the visit ready to mask another node: asked of a visit that keeps them alone ([`Visit::masking_labels`]).
     pub(crate) fn take_masked_labels(&mut self) -> Vec<Option<Vec<Label>>> {
         match &mut self.mode {
             Mode::Masking {
                 labels: Some(labels),
                 ..
             } => mem::take(labels),
-            _ => Vec::new(),
+            _ => unreachable!("only a visit masking labels keeps any"),
         }
     }
 
@@ -1439,7 +1438,7 @@ where
                 levels: mem::take(levels),
                 qualities: qualities.as_mut().map(mem::take).unwrap_or_default(),
             },
-            _ => MaskedLevels::default(),
+            _ => unreachable!("only a visit masking levels stands any down"),
         }
     }
 
@@ -1551,9 +1550,9 @@ where
     /// The canonical node for `fresh`, the node begun last, built over the canonical `children` it holds.
     pub(crate) fn adopt(&mut self, fresh: Term, children: Vec<usize>) -> Term {
         let Mode::Sharing { table, crossed } = &mut self.mode else {
-            return fresh;
+            unreachable!("only a consing visit adopts a node");
         };
-        let labels = crossed.pop().unwrap_or_default();
+        let labels = crossed.pop().expect("the node adopted was begun");
 
         table.adopt(Spelling { labels, children }, fresh)
     }

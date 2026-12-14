@@ -271,7 +271,10 @@ impl LinearViews {
                 match relation {
                     Operation::AtMost => Intrinsic::NatLe(left, right),
                     Operation::Equal => Intrinsic::NatEql(left, right),
-                    _ => Intrinsic::NatEql(left, right).negated(),
+                    Operation::Unequal => Intrinsic::NatEql(left, right).negated(),
+                    _ => {
+                        unreachable!("an aligned view is an ordering, an equality or its negation")
+                    }
                 }
             }
             false => {
@@ -282,7 +285,10 @@ impl LinearViews {
                 match relation {
                     Operation::AtMost => Intrinsic::IntLe(left, right),
                     Operation::Equal => Intrinsic::IntEql(left, right),
-                    _ => Intrinsic::IntEql(left, right).negated(),
+                    Operation::Unequal => Intrinsic::IntEql(left, right).negated(),
+                    _ => {
+                        unreachable!("an aligned view is an ordering, an equality or its negation")
+                    }
                 }
             }
         }
