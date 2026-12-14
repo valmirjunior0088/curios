@@ -24,7 +24,7 @@
 //!
 //! **A place is answered from what the last check left, by the protocol thread.** The check reads what each text of the document writes off the subject's lowering in its own fold, as the `at` query reads it (`checked`, `Fold::reading`), and completes it with what elaboration established of the subject's own declarations (`Fold::elaborating`), so a check is one fold and a refused subject answers as one that elaborates, each declaration that elaborated with its type; once the check has published, the analyst leaves the records where the protocol thread finds them ([`Answers`]): plain data, each type already spelled, which is what lets them cross where a unit cannot. A request is answered from them and from the buffer as it is, with no parse and no wait. The buffer is held against the text that was checked by what the two share before their first difference and after their last ([`Standing`]): a declaration lying wholly in what they share stands where it stood, or moved by the difference in length, and one a difference reaches is the one being edited, which is answered after the next check. A document's first check is the one wait: before it nothing is held to answer from.
 //!
-//! **A document's semantic tokens are the classes its last check left** (`Placed::classes`), encoded over one legend mapped from the class set ([`encoded`]) and answered as a place is, from the records and the buffer with no wait: a declaration edited since its check answers no token and keeps the grammar's colours. A check answers what the one before it left, so once a batch of checks is in, a client that takes one is asked to refresh its tokens, once a batch and never on a timer, as Lean's server refreshes while its elaboration catches up.
+//! **A document's semantic tokens are the classes its last check left** (`Placed::classes`), encoded over one legend mapped from the class set ([`encoded`]) and answered as a place is, from the records and the buffer with no wait: a declaration edited since its check answers no token and keeps the grammar's colours. A check answers what the one before it left, so once a batch of checks is in, a client that takes one is asked to refresh its tokens, once a batch and never on a timer, as Lean's server refreshes while its elaboration catches up. Its type hints are answered from the same records, and refreshed with them.
 //!
 //! **UTF-16 exists only here.** The engine's coordinates are bytes; a `Position` is derived from the span's own text at the boundary, in both directions, and nothing below this file knows the protocol's unit.
 
@@ -65,8 +65,9 @@ use {
         request::{
             DocumentLinkRequest, DocumentSymbolRequest, FoldingRangeRequest, Formatting,
             GotoDefinition, GotoImplementation, GotoImplementationParams, HoverRequest,
-            InlayHintRequest, RegisterCapability, Request, SelectionRangeRequest,
-            SemanticTokensFullRequest, SemanticTokensRefresh, WorkDoneProgressCreate,
+            InlayHintRefreshRequest, InlayHintRequest, RegisterCapability, Request,
+            SelectionRangeRequest, SemanticTokensFullRequest, SemanticTokensRefresh,
+            WorkDoneProgressCreate,
         },
     },
     std::{
@@ -151,7 +152,7 @@ pub fn serve(
             shown: Shown::default(),
             spent: None,
             progress: progress.then_some(0),
-            refreshes: refreshes_tokens(&params),
+            refreshes: refreshes(&params),
             refreshed: 0,
             // A closure rather than the channel's own type, so this file names no channel crate: `lsp-server` re-exports none, and what the analyst needs is only a way to send.
             sender: {
@@ -1307,15 +1308,23 @@ fn tokens(buffer: &str, checked: &Placed) -> Vec<SemanticToken> {
         .collect()
 }
 
-/// Whether the client takes a request to refresh its semantic tokens, sent from the server once a check has answered what an earlier one left.
-fn refreshes_tokens(params: &InitializeParams) -> bool {
-    params
-        .capabilities
-        .workspace
-        .as_ref()
+/// The requests the client takes to ask again for what a check leaves, by their methods, sent from the server once a check has answered what an earlier one left: for its semantic tokens, and for its type hints.
+fn refreshes(params: &InitializeParams) -> Vec<&'static str> {
+    let workspace = params.capabilities.workspace.as_ref();
+    let tokens = workspace
         .and_then(|workspace| workspace.semantic_tokens.as_ref())
-        .and_then(|tokens| tokens.refresh_support)
-        .unwrap_or(false)
+        .and_then(|tokens| tokens.refresh_support);
+    let hints = workspace
+        .and_then(|workspace| workspace.inlay_hint.as_ref())
+        .and_then(|hints| hints.refresh_support);
+
+    [
+        (tokens, SemanticTokensRefresh::METHOD),
+        (hints, InlayHintRefreshRequest::METHOD),
+    ]
+    .into_iter()
+    .filter_map(|(taken, method)| (taken == Some(true)).then_some(method))
+    .collect()
 }
 
 /// The analysis thread's state: the compiler's inputs, what it last published, what it leaves for a place to be answered from, and the way back to the editor.
@@ -1332,8 +1341,8 @@ struct Analyst {
     shown: Shown,
     /// How long the last batch of checks took — what the settle before the next burst is a fraction of. `None` until one has run.
     spent: Option<Duration>,
-    /// Whether the client takes a request to refresh its semantic tokens ([`refreshes_tokens`]).
-    refreshes: bool,
+    /// The requests the client takes to ask again for what a check leaves ([`refreshes`]).
+    refreshes: Vec<&'static str>,
     /// How many refreshes were asked for: what keeps each request's id apart from the last's.
     refreshed: u64,
     sender: Box<dyn Fn(Message) -> Result<(), String> + Send>,
@@ -1382,8 +1391,8 @@ impl Analyst {
                 self.spent = Some(started.elapsed());
             }
 
-            // A document's tokens were last answered from the check before this one, so the client is asked to ask again, once a batch, and only where a document was checked.
-            if self.refreshes && dirty.values().any(|raised| *raised != Raised::Warming) {
+            // A document's tokens and hints were last answered from the check before this one, so the client is asked to ask again, once a batch, and only where a document was checked.
+            if dirty.values().any(|raised| *raised != Raised::Warming) {
                 self.refresh()?;
             }
         }
@@ -1391,20 +1400,19 @@ impl Analyst {
         Ok(())
     }
 
-    /// Ask the client to request every document's semantic tokens again, under an id no earlier request holds. The client's answer is a response the loop drops.
+    /// Ask the client to request again what it takes a refresh of, for every document, each under an id no earlier request holds. The client's answer is a response the loop drops.
     fn refresh(&mut self) -> Result<(), String> {
         self.refreshed += 1;
-        let request = lsp_server::Request::new(
-            RequestId::from(format!(
-                "{}/{}",
-                SemanticTokensRefresh::METHOD,
-                self.refreshed
-            )),
-            SemanticTokensRefresh::METHOD.to_string(),
-            serde_json::Value::Null,
-        );
+        for method in &self.refreshes {
+            let request = lsp_server::Request::new(
+                RequestId::from(format!("{method}/{}", self.refreshed)),
+                method.to_string(),
+                serde_json::Value::Null,
+            );
+            (self.sender)(Message::Request(request))?;
+        }
 
-        (self.sender)(Message::Request(request))
+        Ok(())
     }
 
     /// Check `document` from `overlay`, and publish what it reported.

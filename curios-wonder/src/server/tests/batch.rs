@@ -144,7 +144,7 @@ fn a_check_is_told_as_a_progress_reporting_each_unit_compiled() {
     assert!(reports_progress(&params));
 }
 
-/// A refresh is asked only of a client that declares it takes one.
+/// A refresh is asked only of a client that declares it takes one, of its semantic tokens and of its type hints each.
 #[test]
 fn a_refresh_is_asked_only_of_a_client_that_takes_one() {
     let client = |capabilities| {
@@ -154,11 +154,26 @@ fn a_refresh_is_asked_only_of_a_client_that_takes_one() {
         .expect("the parameters read")
     };
 
-    assert!(refreshes_tokens(&client(serde_json::json!({
-        "workspace": { "semanticTokens": { "refreshSupport": true } }
-    }))));
-    assert!(!refreshes_tokens(&client(serde_json::json!({
-        "workspace": { "semanticTokens": { "refreshSupport": false } }
-    }))));
-    assert!(!refreshes_tokens(&client(serde_json::json!({}))));
+    assert_eq!(
+        refreshes(&client(serde_json::json!({
+            "workspace": {
+                "semanticTokens": { "refreshSupport": true },
+                "inlayHint": { "refreshSupport": true }
+            }
+        }))),
+        [
+            "workspace/semanticTokens/refresh",
+            "workspace/inlayHint/refresh"
+        ]
+    );
+    assert_eq!(
+        refreshes(&client(serde_json::json!({
+            "workspace": {
+                "semanticTokens": { "refreshSupport": false },
+                "inlayHint": { "refreshSupport": true }
+            }
+        }))),
+        ["workspace/inlayHint/refresh"]
+    );
+    assert!(refreshes(&client(serde_json::json!({}))).is_empty());
 }
