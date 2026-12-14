@@ -1,8 +1,8 @@
 # An emitted module keeps to the limits its engines state
 
-A program every stage accepts may be emitted as a module an engine refuses. One with closures of 100 arities crashes the compiler. One with a list or `Bytes` literal of 10,001 elements, or a `match` of 65,521 arms, makes a module browsers refuse, and the compiler does not say so. These modules are valid WebAssembly: what they pass is a size limit, which each engine states for itself. Every limit is stated once and each module is held to it; this specification emits within them.
+A program every stage accepts may be emitted as a module an engine refuses. One with closures of 100 arities crashes the compiler. One with a list or `Bytes` literal of 10,001 elements makes a module browsers refuse, and the compiler does not say so. These modules are valid WebAssembly: what they pass is a size limit, which each engine states for itself. Every limit is stated once and each module is held to it; this specification emits within them.
 
-**Its next step is a delivery, stage 4.**
+**Its next step is a delivery, stage 5.**
 
 ## The rule
 
@@ -19,11 +19,9 @@ Shown at `8c692bedc`, each beside the size just under it, which runs.
 | Closures of 100 arities, each called through a value the command line decides | `curios run` panics at `curios/src/compile.rs:34`: "`into_wasm` emitted a module that does not validate: tables count exceeds limit of 100" |
 | A list of 10,001 constants | it runs natively; `curios compile --target browser` writes its page, and `WebAssembly.compile` refuses the module in Node 26: "Requested length 10001 for array.new_fixed too large, maximum is 10000" |
 | A `Bytes` literal of 10,001 computed bytes | the same |
-| A `match` of 65,521 arms | the compiler's validation passes it; V8 refuses it: "invalid table count (> max br_table size)" |
 
 - **Tables.** The emitter declares a table for each closure arity (`emit_clsr_tables`, `curios-emit/src/module_emitter.rs`) and another for each arity a heap calls at (`emit_heap_tables`).
 - **Literals.** A list is one `array.new_fixed` over all its elements (`curios-emit/src/expr_emitter.rs`), and so is a `Bytes` literal with a computed element (`BytesChunk`, `curios-emit/src/code_emitter.rs`).
-- **Jump tables.** A `br_table` has an entry for each arm (`match_instrs`, `curios-emit/src/context.rs`) or for each member of an irreducible loop (`emit_dispatch`, `curios-emit/src/expr_emitter.rs`).
 - **Data segments.** There is one for each distinct text, `Bytes` and wide number.
 - **The check.** The encoder holds every module to the limits ([The encoder holds a module to every engine's limits](../../../curios-wasm/README.md#the-encoder-holds-a-module-to-every-engines-limits)), so each of these programs is refused as a compiler fault until its stage lands, the lists and the `Bytes` that ran natively among them.
 
@@ -31,10 +29,9 @@ The shapes that pass a limit are slow well below it, since Binaryen's passes pay
 
 ## Stages
 
-4. **A long jump table is split.** A pass over the finished module turns a `br_table` past the limit into a comparison and two tables. *Check:* under a small envelope, every case and the default are reached; 65,521 arms compile in Node.
 5. **A literal is stored an element at a time.** The array is made by `array.new_default` and each element stored, at every length, so one form is emitted and every program tests it. *Check:* `curios-browser`'s suite compiles literals of 10,000 and 10,001 elements in Node: constants, computed values and `Bytes`.
 6. **One data segment for all constants.** Each text, `Bytes` and wide number is read at its offset into one segment. *Check:* a program of several constants emits one segment for them, and each reads back whole.
-7. **Tables past the limit are shared.** The pass of stage 4 lays the tables of the widest signatures end to end in one table of `funcref`, where the engine checks each call's signature, and adds each one's base to the calls through it. Every other arity keeps its own. *Check:* programs of 99, 100 and 101 arities run, called directly and from a recursion that has moved to the heap.
+7. **Tables past the limit are shared.** A pass over the finished module (`curios-emit/src/fit.rs`, which splits a long jump table already) lays the tables of the widest signatures end to end in one table of `funcref`, where the engine checks each call's signature, and adds each one's base to the calls through it. Every other arity keeps its own. *Check:* programs of 99, 100 and 101 arities run, called directly and from a recursion that has moved to the heap.
 
 A function's body, its locals held at once and its globals are left to the encoder's report. A literal of 500,000 constants is inside all three.
 

@@ -53,6 +53,9 @@ use locals::*;
 mod spill;
 use spill::*;
 
+mod fit;
+use fit::*;
+
 mod immediate;
 use immediate::*;
 
@@ -86,7 +89,7 @@ mod tests;
 /// The span [`into_wasm`] opens.
 pub const INTO_WASM: &str = "into_wasm";
 
-/// Lower an optimized CPS module to a wasm-GC module — the pipeline's final stage. The private machine CFG is built, its reducible control structurized into blocks and loops and its constant data hoisted, then a `Table` is computed over the whole module (the name maps, the closure type per `clsr_arities` arity, tuple arities, rope helpers) and `ModuleEmitter` declares the host imports, emits every const, closure, and function, and exports the entry as [`curios_abi::ENTRY`], with [`curios_abi::ADVANCE`] beside it where the program can suspend. Shapes past the engine's limits are then spilled and each function's locals folded by liveness.
+/// Lower an optimized CPS module to a wasm-GC module — the pipeline's final stage. The private machine CFG is built, its reducible control structurized into blocks and loops and its constant data hoisted, then a `Table` is computed over the whole module (the name maps, the closure type per `clsr_arities` arity, tuple arities, rope helpers) and `ModuleEmitter` declares the host imports, emits every const, closure, and function, and exports the entry as [`curios_abi::ENTRY`], with [`curios_abi::ADVANCE`] beside it where the program can suspend. Shapes past the engines' limits are then spilled, jump tables past them split, and each function's locals folded by liveness.
 ///
 /// The module comes beside the rows its `ffi` imports are declared as, by import name: exactly the rows whose call sites the emitted code holds, which is what a program asks an implementation of. A row a unit declares and nothing calls is not among them.
 ///
@@ -115,6 +118,7 @@ fn into_wasm_within(
     let table = Table::new(&structured, &raw, &closures);
     ModuleEmitter::new(&table, &mut wasm_module).emit_module(&structured);
     spill_wide_shapes(&mut wasm_module, curios_wasm::Envelope::ENGINES);
+    split_jump_tables(&mut wasm_module, curios_wasm::Envelope::ENGINES);
     allocate_locals(&mut wasm_module);
 
     let mut imported = ForeignStore::new();
