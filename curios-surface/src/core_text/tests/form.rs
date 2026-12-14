@@ -6,10 +6,10 @@ use {
     curios_common::{Qualifier, Source},
     curios_core::{
         Build, CalleeId, Cases, Definitions, Field, Free, Func, FuncType, Global, HeadKey,
-        Intrinsic, Item, Let, Level, Match, MetavarId, MetavarOrigin, Nat, Nominal, Nominals, Proj,
-        Quality, QualityParam, RecMember, Sort, StructDecl, Subterm, Telescope, Term, TupleType,
-        UniverseContext, UniverseParam, Universes, Var, WitnessId, WitnessKey, WitnessOrigin,
-        test_support::descending_rec,
+        Intrinsic, Item, Let, Level, Many, Match, MetavarId, MetavarOrigin, Nat, Nominal, Nominals,
+        Proj, Quality, QualityParam, RecMember, Scope, Sort, StructDecl, Subterm, Telescope, Term,
+        TupleType, UniverseContext, UniverseParam, Universes, Var, WitnessId, WitnessKey,
+        WitnessOrigin, test_support::descending_rec,
     },
     curios_module::SYNTAX,
     curios_num::{Floating, Integer, Rounding},
@@ -437,4 +437,33 @@ fn a_bytes_dispatch_writes_its_keys_as_bytes() {
         refused("#{goal = #NatType} match #Byte(7) | #Byte(65) => 10 | 66 => 20 | _ => 99 end"),
         (Refusal::Malformed(_), Some(_))
     ));
+}
+
+/// A block whose tail is a block of its own is written so that it reads back as the two nodes it is, and not as the one a run of statements writes.
+#[test]
+fn a_block_that_ends_in_a_block_reads_back_as_two() {
+    let (x, y) = (Free::local(0, Some("x")), Free::local(1, Some("y")));
+    let one = |free: &Free, tail: Term| {
+        let Subterm::Let(block) = Term::unwrap_or_clone(Term::let_(
+            free,
+            nat_type(),
+            Term::intrinsic(Intrinsic::Nat(Nat::new(1usize))),
+            Term::free_var(free),
+        )) else {
+            unreachable!("a `let` was built");
+        };
+        let (bindings, _) = block.into_parts();
+
+        Term::from(Subterm::Let(Let::new(
+            bindings,
+            Scope::close(Many(1), &[free], tail),
+        )))
+    };
+    let nested = one(&x, one(&y, Term::free_var(&y)));
+
+    let read = whole_round_trip(
+        &nested,
+        "let x: #NatType = 1;\n(\n    let y: #NatType = 1;\n    y)",
+    );
+    assert_eq!(read, nested);
 }

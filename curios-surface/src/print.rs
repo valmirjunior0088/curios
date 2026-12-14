@@ -1453,8 +1453,13 @@ impl<D: Layout> TreePrinter<D> {
                         flat(parts)
                     })
                     .collect::<Vec<_>>();
-                // A block written as the tail of another reads as its statements continuing, which lowers to the same nesting.
-                flat(statements.into_iter().chain([self.body(tail)]))
+                // In a program a block written as the tail of another reads as its statements continuing, which lowers to the same nesting. Where a chain stands wherever a term does a run of statements is one block, so a tail that is a block of its own is an operand.
+                let tail = match D::CHAINS_ANYWHERE && matches!(tail.as_subterm(), Subterm::Let(_))
+                {
+                    true => self.operand(tail, 0),
+                    false => self.body(tail),
+                };
+                flat(statements.into_iter().chain([tail]))
             }
             Subterm::Bang(term) => {
                 return self.suffix_head(D::into_sugared(term), flat([pure("!"), suffix]));

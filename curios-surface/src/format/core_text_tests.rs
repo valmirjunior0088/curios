@@ -193,3 +193,16 @@ fn every_file_of_core_text_the_tree_holds_is_canonically_formatted() {
         wrong.join("\n  ")
     );
 }
+
+/// A block that ends in a block is two of Core's nodes, and the parentheses around the second are all that tells them from one run of statements, so they are written back: after a binding, and after a group.
+#[test]
+fn a_block_that_ends_in_a_block_keeps_its_parentheses() {
+    for written in [
+        "let /f: #NatType = let x: #NatType = 1; (let y: #NatType = 2; y);",
+        "let /f: #NatType = let g: #NatType = 1 and h: #NatType = g; (let y: #NatType = h; y);",
+    ] {
+        let once = core_formatted(written);
+        assert!(once.contains("(\n"), "{once}");
+        assert_eq!(core_formatted(&once), once);
+    }
+}

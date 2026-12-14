@@ -462,11 +462,8 @@ fn written_shape(subterm: curios_core::Subterm<Lowered>, frame: Frame) -> Option
                 });
             }
 
-            Subterm::Let(Let {
-                groups,
-                tail: sub(tail.open(&refs), frame)?,
-            })
-            .into()
+            // A program writes a block in a block's tail as its statements continuing.
+            Subterm::Let(Let::over(groups, sub(tail.open(&refs), frame)?, |_| true)).into()
         }
         // A recursive group is the `let … and …;` whose members see one another.
         curios_core::Subterm::Rec(block) => {
@@ -490,10 +487,11 @@ fn written_shape(subterm: curios_core::Subterm<Lowered>, frame: Frame) -> Option
                 })
                 .collect::<Option<Vec<_>>>()?;
 
-            Subterm::Let(Let {
-                groups: vec![LetGroup { members }],
-                tail: sub(tail.open(&refs), frame)?,
-            })
+            Subterm::Let(Let::over(
+                vec![LetGroup { members }],
+                sub(tail.open(&refs), frame)?,
+                |_| true,
+            ))
             .into()
         }
         curios_core::Subterm::Var(var) => {

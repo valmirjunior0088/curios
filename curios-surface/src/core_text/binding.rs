@@ -1,6 +1,6 @@
 //! A local `let` block and a local recursive group.
 //!
-//! **`let x: T = v; tail` builds a block**, and consecutive `let`s one block of them all, as Core holds them; a block whose tail is a block of its own writes it between parentheses. **`let f: T = b and g: U = c; tail` builds a group**, and a group of one member is that `let` under `#{node = Rec}`, a member being in scope of its own body.
+//! **`let x: T = v; tail` builds a block**, and consecutive `let`s one block of them all, as Core holds them; a block whose tail is a block of its own writes it between parentheses, since a run of statements reads as one. **`let f: T = b and g: U = c; tail` builds a group**, and a group of one member is that `let` under `#{node = Rec}`, a member being in scope of its own body.
 
 use {
     super::{
@@ -31,7 +31,7 @@ fn binding<D: Rendered>(
     }
 }
 
-/// A block: each binding under the ones before it, then its tail. The printer writes a tail that is a block of its own between parentheses, since a run of statements reads as one block.
+/// A block: each binding under the ones before it, then its tail. A group in the tail reads on as the node it is, its several members apart from the block's lone ones, and a block there would read as more of this one, so it stays a block of its own.
 pub fn let_written<T: Printable, D: Rendered>(
     block: Let<T>,
     frame: Frame<'_, D>,
@@ -58,8 +58,13 @@ pub fn let_written<T: Printable, D: Rendered>(
         })
         .collect::<Vec<_>>();
     let tail = sub(tail.open(&terms), frame);
+    let block = crate::Let::over(
+        groups,
+        tail,
+        |tail| matches!(tail.groups.as_slice(), [group, ..] if group.members.len() > 1),
+    );
 
-    tree(crate::Subterm::Let(crate::Let { groups, tail }))
+    tree(crate::Subterm::Let(block))
 }
 
 /// A group: each member under every member's name, then its tail; a group of one member under `#{node = Rec}`, which a block of that one binding would otherwise be, and one that states it descends under `#{descends = true}`.
@@ -92,10 +97,12 @@ pub fn rec_written<T: Printable, D: Rendered>(
     if group.descends() {
         fields.push(("descends", truth_value(true)));
     }
-    let written = tree(crate::Subterm::Let(crate::Let {
-        groups: vec![LetGroup { members }],
-        tail: sub(tail.open(&terms), frame),
-    }));
+    // What follows a group is read under it, a block as much as a group.
+    let written = tree(crate::Subterm::Let(crate::Let::over(
+        vec![LetGroup { members }],
+        sub(tail.open(&terms), frame),
+        |_| true,
+    )));
 
     frame.decorated(fields, written)
 }

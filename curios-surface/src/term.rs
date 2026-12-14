@@ -877,6 +877,28 @@ pub struct Let<D: Dialect = Program> {
     pub tail: Term<D>,
 }
 
+impl<D: Dialect> Let<D> {
+    /// `groups` and then `tail`: one run of statements with a `tail` that is a block itself where it `reads_on`, and over it as a block of its own otherwise, which is written between parentheses where a chain stands wherever a term does ([`Dialect::CHAINS_ANYWHERE`]).
+    pub(crate) fn over(
+        mut groups: Vec<LetGroup<D>>,
+        tail: Term<D>,
+        reads_on: impl FnOnce(&Self) -> bool,
+    ) -> Self {
+        if !matches!(tail.as_subterm(), Subterm::Let(block) if reads_on(block)) {
+            return Let { groups, tail };
+        }
+        let Subterm::Let(block) = tail.into_subterm() else {
+            unreachable!("the tail is the block that was asked about");
+        };
+        groups.extend(block.groups);
+
+        Let {
+            groups,
+            tail: block.tail,
+        }
+    }
+}
+
 /// A surface infix application `left <op> right`, produced by the precedence-climbing parser. Lowered verbatim to a [`Transient::Infix`](crate::Transient::Infix) and resolved during elaboration to a projection off the witness of its `/std/ops` concept (the operand types are not yet known at lowering).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Infix<D: Dialect = Program> {
