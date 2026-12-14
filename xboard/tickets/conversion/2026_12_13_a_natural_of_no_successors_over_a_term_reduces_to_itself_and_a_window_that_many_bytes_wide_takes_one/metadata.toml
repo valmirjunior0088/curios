@@ -1,0 +1,37 @@
+title = "A natural of no successors over a term reduces to itself, and a window that many bytes wide takes one"
+status = "open"
+
+[[witness]]
+what = "`False` from the first no bytes of a text that holds one, whose length is 0 where the count is written `0` and more where it is written as no successors over `0`"
+source = "the_first_no_bytes_of_a_text_hold_one.crsc"
+refused = [{ by = "certifier", error = "Mismatch", within = "/bad" }]
+
+[[witness]]
+what = "`False` from the byte of `0x[0, k, ..t]` at an index, which is `0` at `0` and `k` at no successors over `0`"
+source = "the_byte_at_no_successors_is_the_second.crsc"
+refused = [{ by = "certifier", error = "Mismatch", within = "/bad" }]
+
+[[witness]]
+what = "`False` from the one byte of `0x[0, k, ..t]` from a start, which is `0` from `0` and `k` from no successors over `0`"
+source = "a_window_of_bytes_from_no_successors_starts_at_the_second.crsc"
+refused = [{ by = "certifier", error = "Mismatch", within = "/bad" }]
+
+[[witness]]
+what = "`False` from the element of `[0, k, ..t]` at an index, which is `0` at `0` and `k` at no successors over `0`"
+source = "the_element_at_no_successors_is_the_second.crsc"
+refused = [{ by = "certifier", error = "Mismatch", within = "/bad" }]
+
+[[witness]]
+what = "`False` from the first element of `[0, k, ..t]` with `5` set at an index, which is `5` where it is set at `0` and `0` where it is set at no successors over `0`"
+source = "an_element_set_at_no_successors_is_the_second.crsc"
+refused = [{ by = "certifier", error = "Mismatch", within = "/bad" }]
+
+[[witness]]
+what = "`False` from the length of the first elements of `[0, k, ..t]`, which is `0` where the count is `0` and more where it is no successors over `0`"
+source = "the_first_no_elements_of_a_list_hold_one.crsc"
+refused = [{ by = "certifier", error = "Mismatch", within = "/bad" }]
+
+[[witness]]
+what = "`False` from the one element of `[0, k, ..t]` from a start, which is `0` from `0` and `k` from no successors over `0`"
+source = "a_window_of_a_list_from_no_successors_starts_at_the_second.crsc"
+refused = [{ by = "certifier", error = "Mismatch", within = "/bad" }]

@@ -1,0 +1,59 @@
+-- The one byte of `0x[0, k, ..t]` from a start, read at two spellings of one number: it is `0` from `0` and `k` from no successors over `0`. `/zero` proves the claim at `0`, conversion takes `#Nat(Succ(0, 0))` for the same number, so `/moved` states it there, and `#BytesSlice`'s rule for its start reads any `Succ` as one generator to step past, so the claim `/bad` takes it at is a false one.
+let /Cut: (
+    k: #ByteType,
+    t: #BytesType,
+    n: #NatType,
+    @w: /sys/Bool/Holds(
+        #NatLe(#NatAdd(n, 1), #BytesLen(#BytesConcat([0x[0], #BytesAppend(0x[], k), t])))),
+) -> #BytesType =
+    (
+        k: #ByteType,
+        t: #BytesType,
+        n: #NatType,
+        @w: /sys/Bool/Holds(
+            #NatLe(#NatAdd(n, 1), #BytesLen(#BytesConcat([0x[0], #BytesAppend(0x[], k), t])))),
+    ) => #BytesSlice(#BytesConcat([0x[0], #BytesAppend(0x[], k), t]), n, 1, w);
+
+let /Claim: (v: #BytesType) -> Prop =
+    (v: #BytesType) => /sys/Bool/Holds(#BytesEql(v, 0x[0]));
+
+let /zero: (
+    k: #ByteType,
+    t: #BytesType,
+    @w: /sys/Bool/Holds(
+        #NatLe(#NatAdd(0, 1), #BytesLen(#BytesConcat([0x[0], #BytesAppend(0x[], k), t])))),
+) -> /Claim(/Cut(k, t, 0, @w)) =
+    (
+        k: #ByteType,
+        t: #BytesType,
+        @w: /sys/Bool/Holds(
+            #NatLe(#NatAdd(0, 1), #BytesLen(#BytesConcat([0x[0], #BytesAppend(0x[], k), t])))),
+    ) => #{node = Variant} /sys/Bool/True/qed();
+
+let /moved: (
+    k: #ByteType,
+    t: #BytesType,
+    @w: /sys/Bool/Holds(
+        #NatLe(#NatAdd(0, 1), #BytesLen(#BytesConcat([0x[0], #BytesAppend(0x[], k), t])))),
+) -> /Claim(/Cut(k, t, #Nat(Succ(0, 0)), @w)) =
+    (
+        k: #ByteType,
+        t: #BytesType,
+        @w: /sys/Bool/Holds(
+            #NatLe(#NatAdd(0, 1), #BytesLen(#BytesConcat([0x[0], #BytesAppend(0x[], k), t])))),
+    ) => /zero(k, t, @w);
+
+let /bad: (
+    k: #ByteType,
+    t: #BytesType,
+    @w: /sys/Bool/Holds(
+        #NatLe(#NatAdd(0, 1), #BytesLen(#BytesConcat([0x[0], #BytesAppend(0x[], k), t])))),
+) -> /sys/Bool/Holds(#BytesEql(#BytesAppend(0x[], k), 0x[0])) =
+    (
+        k: #ByteType,
+        t: #BytesType,
+        @w: /sys/Bool/Holds(
+            #NatLe(#NatAdd(0, 1), #BytesLen(#BytesConcat([0x[0], #BytesAppend(0x[], k), t])))),
+    ) => /moved(k, t, @w);
+
+/bad(#Byte(1), 0x[], @#{node = Variant} /sys/Bool/True/qed())

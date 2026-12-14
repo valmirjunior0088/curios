@@ -1,0 +1,102 @@
+-- The first element of `[0, k, ..t]` with `5` set at an index, read at two spellings of one number: it is `5` where it is set at `0` and `0` where it is set at no successors over `0`. `/zero` proves the claim at `0`, conversion takes `#Nat(Succ(0, 0))` for the same number, so `/moved` states it there, and `#ListSet`'s rule reads any `Succ` as one element to keep and step past, so the claim `/bad` takes it at is a false one.
+let /First: (v: #ListType(#NatType)) -> #NatType =
+    (v: #ListType(#NatType)) =>
+        #{goal = #NatType, cases = {carrier = {elem = #NatType}}}
+        match v | [] => 9 | [x, ..rest] => x end;
+
+let /Cut: (
+    k: #NatType,
+    t: #ListType(#NatType),
+    n: #NatType,
+    @w: /sys/Bool/Holds(
+        #NatLe(
+            #Nat(Succ(1, n)),
+            #ListLen(
+                #NatType,
+                #ListConcat(#NatType, [#List(#NatType, [0]), #List(#NatType, [k]), t])))),
+) -> #ListType(#NatType) =
+    (
+        k: #NatType,
+        t: #ListType(#NatType),
+        n: #NatType,
+        @w: /sys/Bool/Holds(
+            #NatLe(
+                #Nat(Succ(1, n)),
+                #ListLen(
+                    #NatType,
+                    #ListConcat(#NatType, [#List(#NatType, [0]), #List(#NatType, [k]), t])))),
+    ) =>
+        #ListSet(
+            #NatType,
+            #ListConcat(#NatType, [#List(#NatType, [0]), #List(#NatType, [k]), t]),
+            n,
+            5,
+            w);
+
+let /Claim: (v: #ListType(#NatType)) -> Prop =
+    (v: #ListType(#NatType)) => /sys/Bool/Holds(#NatEql(/First(v), 5));
+
+let /zero: (
+    k: #NatType,
+    t: #ListType(#NatType),
+    @w: /sys/Bool/Holds(
+        #NatLe(
+            #Nat(Succ(1, 0)),
+            #ListLen(
+                #NatType,
+                #ListConcat(#NatType, [#List(#NatType, [0]), #List(#NatType, [k]), t])))),
+) -> /Claim(/Cut(k, t, 0, @w)) =
+    (
+        k: #NatType,
+        t: #ListType(#NatType),
+        @w: /sys/Bool/Holds(
+            #NatLe(
+                #Nat(Succ(1, 0)),
+                #ListLen(
+                    #NatType,
+                    #ListConcat(#NatType, [#List(#NatType, [0]), #List(#NatType, [k]), t])))),
+    ) => #{node = Variant} /sys/Bool/True/qed();
+
+let /moved: (
+    k: #NatType,
+    t: #ListType(#NatType),
+    @w: /sys/Bool/Holds(
+        #NatLe(
+            #Nat(Succ(1, 0)),
+            #ListLen(
+                #NatType,
+                #ListConcat(#NatType, [#List(#NatType, [0]), #List(#NatType, [k]), t])))),
+) -> /Claim(/Cut(k, t, #Nat(Succ(0, 0)), @w)) =
+    (
+        k: #NatType,
+        t: #ListType(#NatType),
+        @w: /sys/Bool/Holds(
+            #NatLe(
+                #Nat(Succ(1, 0)),
+                #ListLen(
+                    #NatType,
+                    #ListConcat(#NatType, [#List(#NatType, [0]), #List(#NatType, [k]), t])))),
+    ) => /zero(k, t, @w);
+
+let /bad: (
+    k: #NatType,
+    t: #ListType(#NatType),
+    @w: /sys/Bool/Holds(
+        #NatLe(
+            #Nat(Succ(1, 0)),
+            #ListLen(
+                #NatType,
+                #ListConcat(#NatType, [#List(#NatType, [0]), #List(#NatType, [k]), t])))),
+) -> /sys/Bool/Holds(false) =
+    (
+        k: #NatType,
+        t: #ListType(#NatType),
+        @w: /sys/Bool/Holds(
+            #NatLe(
+                #Nat(Succ(1, 0)),
+                #ListLen(
+                    #NatType,
+                    #ListConcat(#NatType, [#List(#NatType, [0]), #List(#NatType, [k]), t])))),
+    ) => /moved(k, t, @w);
+
+/bad(1, #List(#NatType, []), @#{node = Variant} /sys/Bool/True/qed())
