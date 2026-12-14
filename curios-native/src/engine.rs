@@ -1169,6 +1169,14 @@ fn entered<E: Ended>(
     }
 }
 
+/// The stop of a program that asks for more than its heap may hold, whichever of the two refused it: the heap, or the size of one allocation.
+fn heap_exhausted() -> Stop {
+    Stop::of(
+        "heap exhausted",
+        "the program holds more at once than its heap may grow to",
+    )
+}
+
 /// How `error` stopped the run, read off the root of the engine's chain: the program's own refusal, a stop a host operation raised, or the engine's trap, each said under the tag of its kind. The engine's display of a trap is its frames, which are the machine's and say nothing of the program.
 fn stopped(error: &wasmtime::Error) -> Stop {
     if let Some(PanicTrap(message)) = error.downcast_ref::<PanicTrap>() {
@@ -1178,13 +1186,12 @@ fn stopped(error: &wasmtime::Error) -> Stop {
         return stop.clone();
     }
     if error.downcast_ref::<GcHeapOutOfMemory<()>>().is_some() {
-        return Stop::of(
-            "heap exhausted",
-            "the program holds more at once than its heap may grow to",
-        );
+        return heap_exhausted();
     }
 
     match error.downcast_ref::<Trap>() {
+        // An array past what one allocation may hold is past what the heap may, refused by its size before the heap is asked.
+        Some(Trap::AllocationTooLarge) => heap_exhausted(),
         Some(Trap::StackOverflow) => Stop::of(
             "stack exhausted",
             "the program's calls nested deeper than its stack holds",

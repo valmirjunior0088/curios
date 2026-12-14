@@ -531,3 +531,31 @@ fn a_recursion_with_no_end_stops_on_the_heap_it_was_given() {
         "the program must stop on the engine's refusal to grow its heap: {refusal}"
     );
 }
+
+/// A list of more elements than one array may hold stops as any other the heap has no room for: the size alone refuses it, before the heap is asked, which is no fault of the compiler's. Doubled thirty times, its elements would be four gibibytes of references.
+#[test]
+fn a_list_past_one_allocation_stops_on_the_heap() {
+    let compiled = compile(
+        r#"
+        use /std/{Nat, List, Io, Proc}
+        let grow(n: Nat, l: List(Nat)) -> List(Nat) =>
+            match n | 0 => l | k + 1 => grow(k, List/flatten([l, l])) end;
+        let entry() -> /std/Io({}) =>
+            let arguments = Proc/args()!;
+            let l = grow(List/length(arguments) * 30, [1]);
+            let _ = /std/print(Nat/to_str(List/fold(l, 0, (n, sum) => (sum + n) % 7)))!;
+            /std/Io/pure(());
+        entry()
+        "#,
+    )
+    .expect("the list compiles");
+    let (system, _io) = MockHost::builder().args(["program", "argument"]).build();
+    let refusal = run_within_heap(&compiled, system, 64 << 20)
+        .expect_err("a list past one allocation cannot be held")
+        .to_string();
+
+    assert!(
+        refusal.starts_with("heap exhausted: "),
+        "the program must stop on the heap it has not: {refusal}"
+    );
+}
