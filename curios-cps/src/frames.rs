@@ -321,7 +321,7 @@ fn bound_component(
                 .into_iter()
                 .filter_map(|callee| weights.get(&callee).copied())
                 .max()
-                .unwrap_or(FRAME_OVERHEAD);
+                .expect("a call that closes a cycle may reach a member of it, and each is weighed");
             let weight = match reach {
                 Reach::Map(_) => weight.saturating_add(FRAME_OVERHEAD),
                 Reach::Known(_) | Reach::Closure(..) => weight,
@@ -921,7 +921,9 @@ impl Twin<'_> {
             (_, false) => self
                 .module
                 .continuation(return_to)
-                .map_or(1, |continuation| continuation.params.len()),
+                .expect("a call that is no tail call resumes a live continuation")
+                .params
+                .len(),
         };
         let node = call.resuming(return_to);
         if !walk.moved(return_to) {

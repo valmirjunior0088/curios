@@ -1181,11 +1181,8 @@ impl<'m> Sink<'m> {
             }
             None => {
                 // The landing stands in for the resume it takes the place of, and is made of what that was made of.
-                let (debug_name, lineage) = self
-                    .module
-                    .continuation(resume)
-                    .map(|definition| (definition.debug_name.clone(), definition.lineage))
-                    .unwrap_or_default();
+                let replaced = self.module.continuation(resume).expect("a resume is live");
+                let (debug_name, lineage) = (replaced.debug_name.clone(), replaced.lineage);
                 let landed = self.module.add_continuation(Continuation {
                     lineage,
                     debug_name,

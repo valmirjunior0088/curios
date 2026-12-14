@@ -309,8 +309,10 @@ pub fn lower(
         let id = curios_cps::FunctionId::from_index(index);
         let results = results
             .get(&id)
-            .map(|slots| slots.iter().map(|slot| slot.raw_carrier()).collect())
-            .unwrap_or_else(|| vec![None]);
+            .unwrap_or_else(|| panic!("{id} is live and its results have no storage"))
+            .iter()
+            .map(|slot| slot.raw_carrier())
+            .collect();
         let lowered = MachineFunctionLowerer::new(
             source,
             id,
