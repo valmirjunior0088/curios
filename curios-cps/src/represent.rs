@@ -23,7 +23,8 @@
 use {
     super::{
         Atom, Bound, Callee, ContinuationId, Edge, FunctionId, Intrinsic, Lattice, Literal, Module,
-        Node, Register, Repr, Slot, Solver, TailClasses, ValueExpr, ValueId, nat_is_small,
+        Node, Register, Repr, ReturnArities, Slot, Solver, TailClasses, ValueExpr, ValueId,
+        nat_is_small,
     },
     curios_abi::WireType,
     std::collections::{BTreeMap, BTreeSet},
@@ -161,7 +162,7 @@ struct Boundaries {
     known: BTreeSet<FunctionId>,
     /// The function each return sentinel belongs to, so an edge into one is read as a return.
     sentinels: BTreeMap<ContinuationId, FunctionId>,
-    arities: BTreeMap<FunctionId, usize>,
+    arities: ReturnArities,
 }
 
 impl Boundaries {
@@ -193,7 +194,7 @@ impl Boundaries {
 
     /// The result slots of every open class.
     fn result_sites(&self) -> impl Iterator<Item = Site> + '_ {
-        self.arities.iter().flat_map(|(&function, &arity)| {
+        self.arities.iter().flat_map(|(function, arity)| {
             self.open_class(function)
                 .into_iter()
                 .flat_map(move |class| (0..arity).map(move |slot| Site::Result { class, slot }))
@@ -734,7 +735,7 @@ pub fn representation(module: &Module) -> Representation {
     let results = module
         .live_functions()
         .map(|(function, _)| {
-            let arity = boundaries.arities.get(&function).copied().unwrap_or(1);
+            let arity = boundaries.arities.of(function);
             let slots = (0..arity)
                 .map(|slot| match boundaries.open_class(function) {
                     Some(class) => facts[&Site::Result { class, slot }],

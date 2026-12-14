@@ -23,7 +23,7 @@ mod intrinsic;
 pub use intrinsic::{Intrinsic, IntrinsicEffect, Repr};
 
 mod module;
-pub use module::{FieldGroup, Module, Row, Slot};
+pub use module::{FieldGroup, Module, ReturnArities, Row, Slot};
 
 mod node;
 use node::*;

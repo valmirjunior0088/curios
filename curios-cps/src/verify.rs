@@ -3,7 +3,8 @@
 use {
     super::{
         Atom, Callee, ContinuationId, Edge, Function, FunctionId, Intrinsic, IntrinsicCall, Module,
-        Node, NodeId, Panic, RowId, Scopes, ValueExpr, ValueId, atoms, function_nodes,
+        Node, NodeId, Panic, ReturnArities, RowId, Scopes, ValueExpr, ValueId, atoms,
+        function_nodes,
     },
     curios_common::Sorted,
     std::{
@@ -54,13 +55,13 @@ impl<T: Ord + Hash + Clone> Extend<T> for InScope<T> {
 /// The two travel together because every arity question needs both — whether a transfer is a return at all, and how wide a return is — so they are one parameter rather than two threaded in parallel through the verifier.
 struct ReturnFacts<'a> {
     owners: &'a BTreeMap<ContinuationId, FunctionId>,
-    arities: &'a BTreeMap<FunctionId, usize>,
+    arities: &'a ReturnArities,
 }
 
 impl ReturnFacts<'_> {
-    /// How many values `function` returns, reading absence as the single value a function returns unless a protocol widened it.
+    /// How many values `function` returns.
     fn arity(&self, function: FunctionId) -> usize {
-        self.arities.get(&function).copied().unwrap_or(1)
+        self.arities.of(function)
     }
 }
 

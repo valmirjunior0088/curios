@@ -13,7 +13,7 @@
 use {
     super::{
         Atom, Callee, ContinuationId, FunctionId, Intrinsic, Lattice, Literal, Module, Node,
-        NodeId, RowId, Rules, Slot, Solver, ValueExpr, ValueId, return_edges,
+        NodeId, Repr, RowId, Rules, Slot, Solver, ValueExpr, ValueId, return_edges,
     },
     std::{
         cell::RefCell,
@@ -125,8 +125,8 @@ pub fn routes(module: &Module) -> Routes {
             ]
         })
         .chain(arities.iter().flat_map(|(function, arity)| {
-            (0..*arity).flat_map(move |index| {
-                [World::Base, World::Reuse].map(|world| (world, Key::Returned(*function, index)))
+            (0..arity).flat_map(move |index| {
+                [World::Base, World::Reuse].map(|world| (world, Key::Returned(function, index)))
             })
         }))
         .collect::<Vec<_>>();
@@ -314,7 +314,7 @@ pub fn routes(module: &Module) -> Routes {
                             ..
                         }) => {
                             let reached = route(solver, node, world);
-                            for index in 0..arities.get(&function).copied().unwrap_or(0) {
+                            for index in 0..arities.of(function) {
                                 if solver
                                     .fact(&(reached, Key::Returned(*callee, index)))
                                     .is_none_or(|fact| fact.0)
@@ -649,7 +649,7 @@ fn aggregates(module: &Module, shape: &Shape) -> BTreeSet<ValueId> {
             for node in nodes {
                 let node = *node;
                 rules.add(move |solver| {
-                    let arity = arities.get(&function).copied().unwrap_or(0);
+                    let arity = arities.of(function);
                     let handed: Vec<(usize, Aggregate)> = match module.node(node) {
                         Some(Node::ApplyCont(_) | Node::Switch { .. }) => {
                             handed_back(module, function, node)
@@ -736,20 +736,6 @@ fn shared_by(value: ValueId, slot: Option<SlotKey>) -> Vec<Key> {
         Some(slot) => vec![Key::Slot(slot), Key::Slot((slot.0, None, slot.2))],
         None => vec![Key::Value(value)],
     }
-}
-
-/// The list operations that answer a list made of their list operands: an update, an append, a concatenation, a window, a settle and a flattening.
-fn holds_its_operands(op: Intrinsic) -> bool {
-    matches!(
-        op,
-        Intrinsic::ListSet
-            | Intrinsic::ListAppend
-            | Intrinsic::ListConcat(_)
-            | Intrinsic::ListSlice
-            | Intrinsic::ListRest
-            | Intrinsic::ListSettle
-            | Intrinsic::ListFlat(_)
-    )
 }
 
 /// What the list operation binding `value` holds: its operands, each a list whose storage it may be or whose elements it holds, or the element it writes or adds. An update written in place is the storage it was handed and one that copies holds what it copied, so either way it is shared where an operand is; an index or a count is no aggregate and shares nothing.
@@ -934,7 +920,7 @@ fn payload_slots(module: &Module, shape: &Shape) -> BTreeSet<SlotKey> {
                     }
                     // What a call's result is handed to asks of what the callee hands back, a tail call's of what its own function's callers ask.
                     let resumed = match Some(*return_to) == own_return {
-                        true => (0..arities.get(&function).copied().unwrap_or(0))
+                        true => (0..arities.of(function))
                             .map(|index| (index, Ask::Returned(function, index)))
                             .collect::<Vec<_>>(),
                         false => module
@@ -1324,7 +1310,8 @@ impl Shape {
                                     shape.fields.entry(*of).or_default().push(*result);
                                     Def::Element(*of)
                                 }
-                                (op, _) if holds_its_operands(*op) => Def::Holding,
+                                // Every operation that answers a list makes it of the lists it is handed.
+                                (op, _) if op.result_repr() == Repr::List => Def::Holding,
                                 _ => Def::Other,
                             };
                             shape.defs.insert(*result, def);
@@ -1515,7 +1502,7 @@ impl Shape {
                     }
                     // A tail call or an operation hands back what this function reads nothing of.
                     _ => {
-                        for index in 0..arities.get(function).copied().unwrap_or(0) {
+                        for index in 0..arities.of(*function) {
                             reads.entry((*function, index)).or_default().push(None);
                         }
                     }
@@ -2458,7 +2445,7 @@ impl<'s> Facts<'s> {
                 .keys()
                 .map(|value| Key::Value(*value))
                 .chain(arities.iter().flat_map(|(function, arity)| {
-                    (0..*arity).map(|index| Key::Returned(*function, index))
+                    (0..arity).map(move |index| Key::Returned(function, index))
                 }));
         let (sources, arities) = (&sources, &arities);
         let facts = Solver::solve(keys, |rules| {
@@ -2603,7 +2590,7 @@ impl<'s> Facts<'s> {
                             callee: Callee::Known(callee),
                             ..
                         }) => {
-                            for index in 0..arities.get(&function).copied().unwrap_or(0) {
+                            for index in 0..arities.of(function) {
                                 if solver
                                     .fact(&Key::Returned(*callee, index))
                                     .is_none_or(|fact| fact.0)
@@ -2840,7 +2827,7 @@ fn sources(
                     callee: Callee::Known(_),
                     ..
                 }) => Vec::new(),
-                _ => (0..arities.get(function).copied().unwrap_or(0)).collect(),
+                _ => (0..arities.of(*function)).collect(),
             };
             sources.extend(
                 opaque
@@ -3300,7 +3287,7 @@ fn constant_tags(module: &Module, shape: &Shape) -> BTreeMap<ValueId, Tags> {
                 {
                     let callee = *callee;
                     rules.add(move |solver| {
-                        for index in 0..arities.get(&function).copied().unwrap_or(0) {
+                        for index in 0..arities.of(function) {
                             let returned = solver
                                 .fact(&TagKey::Returned(callee, index))
                                 .cloned()

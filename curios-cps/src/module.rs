@@ -29,6 +29,25 @@ pub struct FieldGroup {
     pub width: usize,
 }
 
+/// How many values each function live where it was read hands back to its caller ([`Module::return_arities`]).
+#[derive(Debug)]
+pub struct ReturnArities(BTreeMap<FunctionId, usize>);
+
+impl ReturnArities {
+    /// How many values `function` hands back.
+    pub fn of(&self, function: FunctionId) -> usize {
+        *self
+            .0
+            .get(&function)
+            .unwrap_or_else(|| panic!("{function} was not live where the return arities were read"))
+    }
+
+    /// Each function with how many values it hands back.
+    pub fn iter(&self) -> impl Iterator<Item = (FunctionId, usize)> + '_ {
+        self.0.iter().map(|(&function, &arity)| (function, arity))
+    }
+}
+
 /// The production CPS representation. Arena slots never move or get reused; deletion writes `None` and deterministic compaction is explicit. Every write passes one door, `Written::write`, which counts it, so what is read off a module can be filed with the generation it was read at.
 #[derive(Debug, Clone, Default)]
 pub struct Module {
@@ -576,12 +595,12 @@ impl Module {
         escaping
     }
 
-    /// How many values each live function hands back to its caller.
+    /// How many values each live function hands back to its caller, one count for every function live here.
     ///
     /// A function's returns are its edges to its own return sentinel, so the arity those edges carry *is* its result count — nothing declares it, and adding a field to say so would mean restating it at every construction site rather than reading it off the one place that already knows. A function with no such edge returns through some tail position instead: a foreign call, a cell operation, or a `ListMap` hands back what that operation produces, a closure call hands back the one value its shared type carries, and a tail call to a known function hands back whatever *that* function does — which is why the last of those is resolved by propagation rather than locally. A function with none of those neither returns nor is called for a result, and takes the one value every function returns unless a protocol widened it.
     ///
     /// Where a function has both a return edge and a constrained tail position, the edge is taken and the disagreement is left to [`Module::verify`], whose business it is to report rather than to paper over.
-    pub fn return_arities(&self) -> BTreeMap<FunctionId, usize> {
+    pub fn return_arities(&self) -> ReturnArities {
         let mut settled = BTreeMap::<FunctionId, usize>::new();
         let mut inherits = BTreeMap::<FunctionId, BTreeSet<FunctionId>>::new();
 
@@ -659,7 +678,7 @@ impl Module {
         for function in inherits.into_keys() {
             settled.insert(function, 1);
         }
-        settled
+        ReturnArities(settled)
     }
 
     pub fn reserve_node(&mut self) -> NodeId {

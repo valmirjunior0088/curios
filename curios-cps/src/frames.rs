@@ -19,8 +19,8 @@ use {
     super::{
         Atom, CallAnalysis, Callee, Continuation, ContinuationId, Droppable, Edge, FrameOp,
         Function, FunctionId, Intrinsic, IntrinsicCall, Literal, Mapping, MayBe, Module, Node,
-        NodeId, ValueExpr, ValueFlow, ValueId, analyze_sccs, clone_node, function_nodes,
-        prune_unreachable,
+        NodeId, ReturnArities, ValueExpr, ValueFlow, ValueId, analyze_sccs, clone_node,
+        function_nodes, prune_unreachable,
     },
     curios_num::Natural,
     std::collections::{BTreeMap, BTreeSet},
@@ -283,7 +283,7 @@ fn bound_component(
     cycles: &mut Cycles,
     twins: &mut BTreeMap<FunctionId, FunctionId>,
     weights: &BTreeMap<FunctionId, u32>,
-    arities: &BTreeMap<FunctionId, usize>,
+    arities: &ReturnArities,
     binders: &BTreeMap<FunctionId, NodeId>,
     component: &[FunctionId],
 ) {
@@ -327,7 +327,7 @@ fn bound_component(
                 Reach::Known(_) | Reach::Closure(..) => weight,
             };
             let returns = match reach {
-                Reach::Known(callee) => arities.get(&callee).copied().unwrap_or(1),
+                Reach::Known(callee) => arities.of(callee),
                 Reach::Closure(..) | Reach::Map(_) => 1,
             };
             let node = site.node;
@@ -634,7 +634,7 @@ struct Twin<'a> {
     /// The function the copy was made of.
     original: FunctionId,
     twins: &'a BTreeMap<FunctionId, FunctionId>,
-    arities: &'a BTreeMap<FunctionId, usize>,
+    arities: &'a ReturnArities,
     cycles: &'a Cycles,
     /// Each call the rewrite reissues at a fresh node, by the node it stood at, so [`Cycles`] answers it by its site.
     moved: &'a mut Vec<(NodeId, NodeId)>,
@@ -656,7 +656,7 @@ impl Twin<'_> {
             definition.debug_name = Some(heap_named(definition.debug_name.as_deref()));
             (definition.return_cont, definition.body)
         };
-        let returns = self.arities.get(&self.original).copied().unwrap_or(1);
+        let returns = self.arities.of(self.original);
         let lifting = self.liftings(body, sentinel);
 
         // Each continuation that must be a function, lifted to the function bound in its place; the rest stay continuations.

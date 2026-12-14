@@ -606,7 +606,7 @@ fn solve(
         .chain(module.live_functions().map(|(id, definition)| {
             (
                 definition.return_cont,
-                (0..arities[&id])
+                (0..arities.of(id))
                     .map(|index| FlowKey::Returned(id, index))
                     .collect(),
             )
@@ -694,7 +694,7 @@ fn solve(
         for (atom, param) in args.iter().zip(&function.params) {
             flow(solver, source(atom), FlowKey::Value(*param));
         }
-        let arity = arities[&callee];
+        let arity = arities.of(callee);
         deliver(solver, return_to, &|index| match index < arity {
             true => Source::Key(FlowKey::Returned(callee, index)),
             false => Source::Fact(ValueFact::any()),
