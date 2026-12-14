@@ -166,7 +166,7 @@ test a_float_lexeme_reads_as_its_binary64_pattern =>
             "000000000000f0ff", "0000000000000000", "c4a5b52e2aee4543", "c4a5b52e2aee4543",
             "c4a5b52e2aee4543", "000000a2941a3d42"]);
 
--- Each malformed input pinned to the *message* it is refused with, not merely to the fact that it is refused. The decoder hands these strings to its caller through `Result(Str, _)`, so they are contract rather than debug output, and a reformulation of the scanners into `/std/Parse` combinators can flatten a specific reason into whichever generic message the combinator that happened to fail carries. Accept-versus-reject cannot see that happen; this test can. Every refusal is the refusing parser's own reason: the date-time, fraction and exponent parsers commit once their prefix can be nothing else, so `digit_led_value`'s `or` reports `invalid date` rather than restoring the position, reading `2021` as an integer and failing on the line end.
+-- Each malformed input pinned to the *message* it is refused with, not merely to the fact that it is refused. The decoder hands these strings to its caller through `Result(Str, _)`, so they are contract rather than debug output, and a reformulation of the scanners into `/std/Parse` combinators can flatten a specific reason into whichever generic message the combinator that happened to fail carries. Accept-versus-reject cannot see that happen; this test can. Every refusal is the refusing parser's own reason: the date-time, fraction and exponent parsers commit once their prefix can be nothing else, and the integer's once it is past its range, so `digit_led_value`'s `or` reports `invalid date` rather than restoring the position, reading `2021` as an integer and failing on the line end.
 test a_malformed_document_is_refused_with_its_reason =>
     Test/equal(
         [
@@ -184,11 +184,16 @@ test a_malformed_document_is_refused_with_its_reason =>
             reason("t = 24:00:00"),
             reason("t = 00:00:61"),
             reason("d = 1979-05-27T00:00:00+24:00"),
-            reason("k = truex")],
+            reason("k = truex"),
+            reason("i = 9223372036854775808"),
+            reason("i = -9223372036854775809"),
+            reason("i = 99999999999999999999"),
+            reason("i = 0x8000000000000000")],
         ["malformed underscore", "malformed underscore", "malformed underscore", "leading zero",
             "leading zero", "expected digit", "expected digit", "expected digit",
             "invalid Unicode scalar in escape", "unknown escape", "invalid date", "invalid time",
-            "invalid time", "invalid offset", "expected end of line"]);
+            "invalid time", "invalid offset", "expected end of line", "integer out of range",
+            "integer out of range", "integer out of range", "integer out of range"]);
 
 -- Each refusal rendered whole by `Toml/Error/to_str`: a syntax refusal names the byte offset the parser stopped at, and a broken construction rule names the key path being applied. `message` is the reason alone, which the reasons test pins.
 test a_refusal_names_where_it_stopped =>

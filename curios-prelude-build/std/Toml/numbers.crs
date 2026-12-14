@@ -50,7 +50,7 @@ let magnitude(radix: Nat, digit_of: (Char) -> Option(Nat)) -> Parse(Str, Nat) =>
             | some(d) = digit_of(c) =>
                 let next = acc * radix + d;
                 match next > magnitude_limit
-                | true => Parse/fail("integer out of range")
+                | true => Parse/commit(Parse/fail("integer out of range"))
                 | false =>
                     let _ = Parse/str/char()!;
                     go(next, true, false)
@@ -120,7 +120,7 @@ pub let int_value() -> Parse(Str, Toml) =>
     -- `magnitude` already refused past `2⁶³`, the most negative integer's magnitude and one past the most positive's.
     match
     | negative => Parse/pure(Toml/int(+0 - Int/of_nat(mag)))
-    | mag == magnitude_limit => Parse/fail("integer out of range")
+    | mag == magnitude_limit => Parse/commit(Parse/fail("integer out of range"))
     | _ => Parse/pure(Toml/int(Int/of_nat(mag)))
     end;
 
