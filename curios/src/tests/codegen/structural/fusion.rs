@@ -90,6 +90,66 @@ fn a_shared_tuple_field_settles_nothing() {
     assert_eq!(run(source), b"3");
 }
 
+/// A field at a type parameter holds bytes in one tree and a list in another. The list's reads only index it, and they say nothing of the bytes stored beside them, so neither store is settled as a list, which would trap at the bytes.
+#[test]
+fn a_field_that_is_a_list_at_one_type_alone_settles_nothing() {
+    let source = r#"
+        use /std/{Bytes, List, Nat, Proc}
+
+        induct Tree(A: Type): Type
+        | leaf()
+        | node(value: A, rest: Tree(A))
+        end
+
+        let bytes_sum(t: Tree(Bytes)) -> Nat =>
+            match t | leaf() => 0 | node(v, r) => Bytes/length(v) + bytes_sum(r) end;
+        let lists_sum(t: Tree(List(Nat))) -> Nat =>
+            match t | leaf() => 0 | node(v, r) => List/length(v) + lists_sum(r) end;
+        let bytes(n: Nat) -> Tree(Bytes) =>
+            match n | 0 => Tree/leaf() | m + 1 => Tree/node(0x[1, 2, 3], bytes(m)) end;
+        let lists(n: Nat) -> Tree(List(Nat)) =>
+            match n | 0 => Tree/leaf() | m + 1 => Tree/node([m, m], lists(m)) end;
+
+        let entry() -> /std/Io({}) =>
+            let n = List/length(Proc/args()!) + 2;
+            /std/print(Nat/to_str(bytes_sum(bytes(n)) * 10 + lists_sum(lists(n))));
+        entry()
+        "#;
+
+    assert!(!census_settles(source, "/Tree", "node", "value"));
+    assert_eq!(run(source), b"64");
+}
+
+/// A field whose type another field decides holds a list or bytes by that field's value, so a read of the list settles no store of it.
+#[test]
+fn a_field_whose_type_another_decides_settles_nothing() {
+    let source = r#"
+        use /std/{Bool, Bytes, List, Nat, Proc}
+
+        let Held(tag: Bool) -> Type => match tag | true => List(Nat) | false => Bytes end;
+
+        struct Slot: Type { tag: Bool, held: Held(tag) }
+
+        let size(s: Slot) -> Nat =>
+            match s
+            | Slot{ tag = tag, held = held } =>
+                match tag | true => List/length(held) | false => Bytes/length(held) end
+            end;
+
+        let build(n: Nat) -> Slot =>
+            match n == 0
+            | true => Slot{ tag = false, held = 0x[1, 2, 3] }
+            | false => Slot{ tag = true, held = [n, n] }
+            end;
+
+        let entry() -> /std/Io({}) =>
+            /std/print(Nat/to_str(size(build(List/length(Proc/args()!)))));
+        entry()
+        "#;
+
+    assert_eq!(run(source), b"3");
+}
+
 /// The builder idiom is protected: a field whose values are re-grown — the accumulator spelling `[..items, x]` — is poisoned by the census, so no settle is inserted and no flat build fires, and the loop keeps its O(1) append steps.
 #[test]
 fn regrown_field_store_stays_lazy() {

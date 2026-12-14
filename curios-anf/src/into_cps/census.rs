@@ -2,11 +2,13 @@
 //!
 //! **A shared product schema is no field at all.** Erasure interns one anonymous tuple row per width, `shared`, and every tuple of that arity answers to it whatever its fields hold — so a key over it is the cross-poisoning the paragraph above describes, one stage up: a `(List, Nat, Nat)` read by index at one site and a `(Nat, Nat, Nat)` stored at another meet at `(schema, 0)`, and a settle inserted on a shared verdict would wrap the scalar and trap. A projection out of a shared row therefore records no read, and a store into one poisons the value stored, as every other place the census cannot follow per type does.
 //!
-//! The census follows exactly three shapes of indirection and no others: a computation-free alias; an argument of a saturated known call, which fares as the receiving parameter fares — without which every read would be poisoned, since the surface reaches `ListGet` through the `/sys/List/get` wrapper and an `Apply` is what a read looks like at this level — and a store back into a constructor or product field, which is safe exactly when that field is safe, because a persistent rebuild reads a field and stores it unchanged into the fresh construction, and poisoning that move would unmark every functional update in the program. The field dependencies resolve by a greatest fixpoint: every field starts safe, a hard poison demotes its field, and demotion propagates to the fields whose reads flow there, so a value escaping the safe system demotes everything on its path. Everything else — a closure call, a return, a scrutinee — poisons outright, because following it would be the interprocedural demand analysis this fact deliberately is not. Recursion is read coinductively: a value revisited during classification is assumed to hold, the same greatest-fixpoint reading. A field is settled only when it is safe *and* at least one of its own reads carries *list* evidence — a `List`-shaped use — so a field the program never reads, or one holding a packed binary, is never wrapped in a list operation it cannot carry.
+//! The census follows exactly three shapes of indirection and no others: a computation-free alias; an argument of a saturated known call, which fares as the receiving parameter fares — without which every read would be poisoned, since the surface reaches `ListGet` through the `/sys/List/get` wrapper and an `Apply` is what a read looks like at this level — and a store back into a constructor or product field, which is safe exactly when that field is safe, because a persistent rebuild reads a field and stores it unchanged into the fresh construction, and poisoning that move would unmark every functional update in the program. The field dependencies resolve by a greatest fixpoint: every field starts safe, a hard poison demotes its field, and demotion propagates to the fields whose reads flow there, so a value escaping the safe system demotes everything on its path. Everything else — a closure call, a return, a scrutinee — poisons outright, because following it would be the interprocedural demand analysis this fact deliberately is not. Recursion is read coinductively: a value revisited during classification is assumed to hold, the same greatest-fixpoint reading. A field is settled only when it is safe *and* at least one of its own reads carries *list* evidence — a `List`-shaped use — so a field the program never reads is never settled for nothing.
+//!
+//! **What a field holds is its declaration's to say, never its reads'.** One field may hold a list at one type and bytes at another — a family's at a type parameter, a structure's whose type another of its fields decides — and a read at one of them says nothing of what is stored at the other. So a field is settled only where erasure recorded it as a list off its type (`FieldShape::List`); the reads say whether settling it pays.
 
 use {
     crate::{
-        Atom, Block, ConstructorId, Intrinsic, Module, ProductId, ProductSchema, Rhs,
+        Atom, Block, ConstructorId, FieldShape, Intrinsic, Module, ProductId, ProductSchema, Rhs,
         SequenceGrain, SequenceOp, Statement, Terminator, ValueId,
     },
     std::collections::{BTreeMap, BTreeSet},
@@ -34,7 +36,7 @@ enum FieldKey {
     Product(ProductId, usize),
 }
 
-/// The census's verdicts: the constructor and product fields whose every read is indexing-shaped, with list evidence.
+/// The census's verdicts: the constructor and product fields declared lists whose every read is indexing-shaped, with list evidence.
 #[derive(Debug, Default)]
 pub struct SequenceFacts {
     constructors: BTreeSet<(ConstructorId, usize)>,
@@ -224,6 +226,7 @@ pub fn sequence_census(module: &Module) -> SequenceFacts {
     for (key, verdict) in verdicts {
         if let Some((true, _)) = verdict
             && !unsafe_fields.contains(&key)
+            && shape_of(module, key) == FieldShape::List
         {
             match key {
                 FieldKey::Constructor(constructor, field) => {
@@ -236,6 +239,27 @@ pub fn sequence_census(module: &Module) -> SequenceFacts {
         }
     }
     facts
+}
+
+/// The shape erasure recorded of the field `key` names, which a linked module holds for every field it reads.
+fn shape_of(module: &Module, key: FieldKey) -> FieldShape {
+    let (fields, field) = match key {
+        FieldKey::Constructor(constructor, field) => (
+            module
+                .constructor(constructor)
+                .map(|constructor| constructor.fields.as_slice()),
+            field,
+        ),
+        FieldKey::Product(product, field) => (
+            module.product(product).map(ProductSchema::declared_fields),
+            field,
+        ),
+    };
+
+    fields
+        .and_then(|fields| fields.get(field))
+        .unwrap_or_else(|| panic!("{key:?} is read and its declaration has no such field"))
+        .shape
 }
 
 /// Whether `schema` is the anonymous row every tuple of its width shares — the one product whose field keys name no type.
