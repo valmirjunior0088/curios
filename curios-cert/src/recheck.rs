@@ -103,8 +103,8 @@ use {
     curios_core::{
         Abroad, Applications, Bound, Build, Cases, Certification, Certified, Changes, Concluded,
         Definition, Definitions, Enter, Entrypoint, Field, Global, Hearing, HeldReads, InductDecl,
-        Item, ItemRun, Level, Match, MetavarId, Notation, Obtains, Places, Polarity, Program, Proj,
-        ReadRecord, ReadTable, Reads, Sharing, StructDecl, Subterm, Term, Totality, Variance,
+        Item, ItemRun, Level, Made, Match, MetavarId, Notation, Obtains, Places, Polarity, Program,
+        Proj, ReadRecord, ReadTable, Reads, Sharing, StructDecl, Subterm, Term, Totality, Variance,
         Visited, free_locals_of, open_positions_of, open_quality, rewrite_universe_levels,
         universe_metas,
     },
@@ -1402,21 +1402,9 @@ pub fn verdicts_visiting<'s>(
             Item::Nominal(nominals) => {
                 let item = Item::Nominal(nominals);
                 let mut applied = Vec::new();
-                for former in item.formers() {
-                    if let Err(error) = define_as_stated(
-                        certifier,
-                        &former.name,
-                        &former.type_,
-                        &former.body,
-                        false,
-                        former.value_sort.as_ref(),
-                        &former.universe_context,
-                    ) {
-                        verdicts.push(Refusal {
-                            name: item_name,
-                            error,
-                        });
-                    }
+                let formers = item.formers();
+                verdicts.extend(define_made(certifier, &formers, item_name));
+                for former in formers {
                     certifier.file_obtains(&former.name, Obtains::Computed);
                     obtains.insert(former.name, Obtains::Computed);
                     applied.push((
@@ -1449,21 +1437,9 @@ pub fn verdicts_visiting<'s>(
         );
 
         // A family's constructors are names the item declares beside its definitions, each defined as its family's entry makes it, once the entry it is made of is accepted: nothing judges one apart from that entry. Applying one computes, as applying a former does, and is filed so where a later item reads it, the one answer a proof reads a call of either by.
-        for constructor in item.constructors() {
-            if let Err(error) = define_as_stated(
-                certifier,
-                &constructor.name,
-                &constructor.type_,
-                &constructor.body,
-                false,
-                None,
-                &constructor.universe_context,
-            ) {
-                verdicts.push(Refusal {
-                    name: item_name,
-                    error,
-                });
-            }
+        let constructors = item.constructors();
+        verdicts.extend(define_made(certifier, &constructors, item_name));
+        for constructor in constructors {
             certifier.file_obtains(&constructor.name, Obtains::Computed);
             obtains.insert(constructor.name, Obtains::Computed);
             applied.push((
@@ -2109,11 +2085,37 @@ fn take(certifier: &mut Certifier, item: &Item, unfounded: bool) -> (Item, Vec<R
 
             Item::Rec(rec)
         }
-        // Its names are made of its entries, and stand as made.
-        Item::Nominal(nominals) => Item::Nominal(nominals),
+        // Its names are made of its entries, and stand as made: defined here, since what is judged after it may name any of them.
+        Item::Nominal(nominals) => {
+            let item = Item::Nominal(nominals);
+            let name = item.declared_names().first().copied();
+            refusals.extend(define_made(certifier, &item.formers(), name));
+            refusals.extend(define_made(certifier, &item.constructors(), name));
+
+            item
+        }
     };
 
     (stated, refusals)
+}
+
+/// Define each of `made`, the formers or the constructors of a declaration, as its entry makes it, beside what any is refused for, told under `item`. Nothing judges one apart from its entry, so a declaration the walk judges and one whose verdict it takes define them alike, here.
+fn define_made(certifier: &mut Certifier, made: &[Made], item: Option<Global>) -> Vec<Refusal> {
+    made.iter()
+        .filter_map(|made| {
+            define_as_stated(
+                certifier,
+                &made.name,
+                &made.type_,
+                &made.body,
+                false,
+                made.value_sort.as_ref(),
+                &made.universe_context,
+            )
+            .err()
+        })
+        .map(|error| Refusal { name: item, error })
+        .collect()
 }
 
 /// The item `baseline` holds where it holds the first name `item` declares: the one whose statements an item the walk does not judge takes.

@@ -135,6 +135,61 @@ fn a_type_put_back_beside_another_edit_is_taken_from_the_cabinet() {
     }
 }
 
+/// What names a type put back as it was, changed in the same edit, is judged over the names the type makes: its verdict is taken from the cabinet, and its constructors, its former and its fields are there for the judgment of what names them.
+#[test]
+fn what_names_a_type_taken_from_the_cabinet_is_judged_over_its_names() {
+    let judged = |declared: &str, changed: &str, used: fn(&str) -> String| {
+        let source = |declaration: &str, used: &str| {
+            fill!(
+                "use /std/{Nat}\n\n${declaration}\n\n${used}\n",
+                declaration,
+                used
+            )
+        };
+        let other = "pub let base: Nat = 1;";
+        let first = unit_of(&source(declared, &used("1")));
+        let mut cabinet = Filings::default();
+        cabinet.file(&first);
+        let edited = recompile_over(&source(changed, other), &first).expect("the edit compiles");
+        cabinet.file(&edited);
+
+        let back = recompile_from(&source(declared, &used("2")), &edited, &cabinet);
+
+        assert_stored_alike(&unit_of(&source(declared, &used("2"))), &back);
+    };
+
+    judged(
+        "pub induct T: pub Type | a() | b(Nat) end",
+        "pub induct T: pub Type | a() | c(Nat) end",
+        |value| {
+            fill!(
+                "pub let up(t: T) -> T => match t | a() => T/b(${value}) | b(n) => T/b(n + 1) end;",
+                value
+            )
+        },
+    );
+    judged(
+        "pub struct T: pub Type { a: Nat, b: Nat }",
+        "pub struct T: pub Type { a: Nat, c: Nat }",
+        |value| {
+            fill!(
+                "pub let up(t: T) -> T => T{ a = t.b, b = ${value} };",
+                value
+            )
+        },
+    );
+    judged(
+        "pub induct T(A: Type): pub Type | a(A) end",
+        "pub induct T(A: Type): pub Type | c(A) end",
+        |value| {
+            fill!(
+                "pub let of(F: (Type) -> Type) -> Type => F(Nat);\npub let up(t: of(T)) -> Nat => match t | a(n) => n + ${value} end;",
+                value
+            )
+        },
+    );
+}
+
 /// An edit undone elaborates, erases and judges nothing: the declaration it made again is lowered as it was first and every part and binding read stands, so its item is read out of the cabinet, then its erased form and the one of the declaration that read its value, and its verdict is a record the cabinet holds, complete before the unit is filed; the unit comes out as a whole compile of the first text.
 #[test]
 fn an_edit_undone_takes_what_it_made_from_the_cabinet() {
