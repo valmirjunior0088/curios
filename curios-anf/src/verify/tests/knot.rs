@@ -461,8 +461,10 @@ fn a_fragment_names_the_self_knots_nothing_of_it_forces() {
     let group = builder.rec_group(vec![], vec![(knot, init_knot), (plain, init_plain)]);
     builder.item_rec(group);
 
-    let module = builder.into_module().expect("the fragment verifies");
-    let unforced = module.unforced();
+    let unforced = builder
+        .into_fragment()
+        .expect("the fragment verifies")
+        .unforced;
 
     assert_eq!(unforced.len(), 1, "{unforced:?}");
     assert_eq!(

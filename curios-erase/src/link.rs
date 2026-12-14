@@ -243,7 +243,10 @@ impl Linking {
             },
         )?;
         // Held to what an erased fragment is held to where it is built, since this is the form that is stored.
-        taken.module.verify_fragment().ok()?;
+        let unforced = taken
+            .module
+            .verify_fragment()
+            .expect("evaluating an item leaves what its erasure was held to");
         if taken.module.computes() {
             return None;
         }
@@ -299,7 +302,10 @@ impl Linking {
             .map(|function| self.functions.get(function).copied())
             .collect::<Option<Vec<_>>>()?;
         Some(ErasedItem::new(
-            taken.module,
+            curios_anf::Fragment {
+                module: taken.module,
+                unforced,
+            },
             environment,
             values,
             functions,

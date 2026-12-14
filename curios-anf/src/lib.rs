@@ -47,7 +47,7 @@ use verify::*;
 pub use verify::{CycleCall, CycleStep, VerifyError};
 
 mod build;
-pub use build::{Builder, Declaring};
+pub use build::{Builder, Declaring, Fragment};
 
 mod print;
 pub use print::Part;

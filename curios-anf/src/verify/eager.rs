@@ -30,7 +30,7 @@ fn performs(behavior: &LocalBehavior) -> bool {
 
 /// Check one group's computed members: no initializer evaluates itself, and none performs an effect.
 ///
-/// Hands back the members that read themselves where nothing outside their own initializers reads them — see [`Module::unforced`](super::Module::unforced).
+/// Hands back the members that read themselves where nothing outside their own initializers reads them — see [`Module::verify_fragment`](super::Module::verify_fragment).
 pub fn check_group(
     module: &Module,
     constructed: &Constructed,

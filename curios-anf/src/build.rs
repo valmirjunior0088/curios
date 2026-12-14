@@ -9,10 +9,10 @@ mod tests;
 
 use {
     super::{
-        Block, BlockId, Constant, ConstantId, ConstructorId, FamilyId, Field, ForeignId, Function,
-        FunctionId, Interface, Module, ProductId, ProductSchema, RecGroup, RecGroupId, RecValue,
-        RegisterShape, Rhs, Role, Statement, StatementId, StructuralFault, StructuralRule,
-        Terminator, ValueId, VerifyError,
+        Block, BlockId, Constant, ConstantId, ConstructorId, CycleStep, FamilyId, Field, ForeignId,
+        Function, FunctionId, Interface, Module, ProductId, ProductSchema, RecGroup, RecGroupId,
+        RecValue, RegisterShape, Rhs, Role, Statement, StatementId, StructuralFault,
+        StructuralRule, Terminator, ValueId, VerifyError,
     },
     curios_abi::ForeignFunction,
     curios_common::{Lineage, Qualifier},
@@ -30,6 +30,14 @@ pub struct Builder {
     reserved_functions: BTreeMap<FunctionId, Option<Lineage>>,
     /// The declaration the functions reserved from here on are minted for, with how many of its functions are minted already ([`Builder::declaring`]).
     declaring: Declaring,
+}
+
+/// A module handed over as a fragment, with what its check found that its readers have to know.
+#[derive(Debug)]
+pub struct Fragment {
+    pub module: Module,
+    /// The members nothing of the fragment forces, as [`Module::verify_fragment`] hands them back.
+    pub unforced: Vec<CycleStep>,
 }
 
 /// The declaration a builder mints functions for, with how many it has minted: what [`Builder::declaring`] swaps in, and hands back for its caller to put back or to resume later.
@@ -56,13 +64,16 @@ impl Builder {
     /// Hand the module over as a fragment: no entry block required, and every other rule checked.
     ///
     /// Verified through [`Module::verify_fragment`], which is [`finalize`](Self::finalize)'s check minus the one clause a fragment cannot satisfy; why a stored fragment is walked at all is that method's.
-    pub fn into_module(self) -> Result<Module, VerifyError> {
+    pub fn into_fragment(self) -> Result<Fragment, VerifyError> {
         assert!(
             self.open_blocks.is_empty(),
             "a fragment hand-off leaves no open block"
         );
-        self.module.verify_fragment()?;
-        Ok(self.module)
+        let unforced = self.module.verify_fragment()?;
+        Ok(Fragment {
+            module: self.module,
+            unforced,
+        })
     }
 
     /// Mint a fresh value identity — a parameter or an arm binder. Statement results are minted by the emission methods themselves.

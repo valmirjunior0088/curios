@@ -33,7 +33,13 @@ fn adder() -> (Module, FunctionId) {
     builder.define_function(outer, Some("adder".into()), vec![n], outer_body);
     builder.item_functions(vec![outer]);
 
-    (builder.into_module().expect("the fragment verifies"), outer)
+    (
+        builder
+            .into_fragment()
+            .expect("the fragment verifies")
+            .module,
+        outer,
+    )
 }
 
 /// A fragment whose one item applies an imported function of one parameter, under `interface`, to `1`, and the value the item binds.
@@ -50,7 +56,10 @@ fn applying(interface: Interface) -> (Module, ValueId) {
     );
 
     (
-        builder.into_module().expect("the fragment verifies"),
+        builder
+            .into_fragment()
+            .expect("the fragment verifies")
+            .module,
         result,
     )
 }

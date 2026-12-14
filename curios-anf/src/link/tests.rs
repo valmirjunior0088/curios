@@ -29,7 +29,10 @@ fn successor() -> (Module, FunctionId) {
     builder.item_functions(vec![function]);
 
     (
-        builder.into_module().expect("the fragment verifies"),
+        builder
+            .into_fragment()
+            .expect("the fragment verifies")
+            .module,
         function,
     )
 }
@@ -50,7 +53,10 @@ fn caller(interface: Interface) -> Module {
     let entry = builder.seal_block(Terminator::Return(Atom::Value(result)));
     builder.set_entry(entry);
 
-    builder.into_module().expect("the fragment verifies")
+    builder
+        .into_fragment()
+        .expect("the fragment verifies")
+        .module
 }
 
 /// The same program built as one module, for a linked one to be held to.
@@ -153,7 +159,10 @@ fn pair() -> (Module, ProductId) {
     );
 
     (
-        builder.into_module().expect("the fragment verifies"),
+        builder
+            .into_fragment()
+            .expect("the fragment verifies")
+            .module,
         schema,
     )
 }
@@ -276,7 +285,10 @@ fn an_imported_product_is_imported_at_its_width() {
             fields: vec![one, one],
         },
     );
-    let fragment = builder.into_module().expect("the fragment verifies");
+    let fragment = builder
+        .into_fragment()
+        .expect("the fragment verifies")
+        .module;
 
     let mut module = Module::new();
     let landed = module
@@ -323,14 +335,17 @@ fn an_imported_value_stands_for_the_atom_it_resolves_to() {
             operands: vec![one, one],
         },
     );
-    let defining = defining.into_module().expect("the fragment verifies");
+    let defining = defining
+        .into_fragment()
+        .expect("the fragment verifies")
+        .module;
 
     let mut using = Builder::new();
     let imported = using.import_value(Some("one".into()));
     using.open_block();
     let entry = using.seal_block(Terminator::Return(Atom::Value(imported)));
     using.set_entry(entry);
-    let using = using.into_module().expect("the fragment verifies");
+    let using = using.into_fragment().expect("the fragment verifies").module;
 
     let mut program = Module::new();
     let linked = program.link(&defining, &Resolution::default());
@@ -366,7 +381,7 @@ fn initialized_through(interface: Interface) -> Result<Module, VerifyError> {
     let group = builder.rec_group(Vec::new(), vec![(member, init)]);
     builder.item_rec(group);
 
-    builder.into_module()
+    Ok(builder.into_fragment()?.module)
 }
 
 #[test]
@@ -401,7 +416,10 @@ fn a_function_that_applies_its_parameter_says_so_in_its_interface() {
     let body = builder.seal_block(Terminator::Return(Atom::Value(result)));
     builder.define_function(function, Some("call".into()), vec![ignored, callback], body);
     builder.item_functions(vec![function]);
-    let module = builder.into_module().expect("the fragment verifies");
+    let module = builder
+        .into_fragment()
+        .expect("the fragment verifies")
+        .module;
 
     assert_eq!(
         module.interface(function),
@@ -437,7 +455,10 @@ fn a_function_that_returns_a_construction_says_which_in_its_interface() {
     let body = builder.seal_block(Terminator::Return(Atom::Value(handed)));
     builder.define_function(passes, Some("pass".into()), vec![handed], body);
     builder.item_functions(vec![constructs, passes]);
-    let module = builder.into_module().expect("the fragment verifies");
+    let module = builder
+        .into_fragment()
+        .expect("the fragment verifies")
+        .module;
 
     assert_eq!(module.interface(constructs).answers, Some(1));
     assert_eq!(module.interface(passes).answers, None);
@@ -460,6 +481,9 @@ fn only_an_item_that_could_be_observable_computes() {
             arguments: Vec::new(),
         },
     );
-    let applying = applying.into_module().expect("the fragment verifies");
+    let applying = applying
+        .into_fragment()
+        .expect("the fragment verifies")
+        .module;
     assert!(applying.computes());
 }

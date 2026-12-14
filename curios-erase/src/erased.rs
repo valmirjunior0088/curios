@@ -42,7 +42,7 @@ pub struct ErasedItem {
     functions: Vec<AtSorts>,
     /// What applying each function a declared name is bound to does ([`curios_anf::Module::interface`]), read once here, where the fragment is final, since every item that imports the name asks.
     interfaces: BTreeMap<curios_anf::FunctionId, curios_anf::Interface>,
-    /// The values whose initializers read themselves while nothing else of the fragment reads them ([`curios_anf::Module::unforced`]). Nothing here forces one; an item that reads one would, and is refused where it reads it.
+    /// The values whose initializers read themselves while nothing else of the fragment reads them ([`curios_anf::Module::verify_fragment`]). Nothing here forces one; an item that reads one would, and is refused where it reads it.
     ///
     /// **No position.** Where such a value is written is its declaration's, which a report finds by the name; a form holding it would be one thing erased from an item in hand and another from the same item restored from a cabinet, which holds no position.
     unforced: BTreeSet<curios_anf::ValueId>,
@@ -66,7 +66,7 @@ pub enum Export<'a> {
 
 impl ErasedItem {
     pub(super) fn new(
-        module: curios_anf::Module,
+        curios_anf::Fragment { module, unforced }: curios_anf::Fragment,
         environment: Environment,
         values: Vec<AtSorts>,
         functions: Vec<AtSorts>,
@@ -80,19 +80,13 @@ impl ErasedItem {
                 _ => None,
             })
             .collect();
-        let unforced = module
-            .unforced()
-            .into_iter()
-            .map(|step| step.value)
-            .collect();
-
         Self {
             module,
             environment,
             values,
             functions,
             interfaces,
-            unforced,
+            unforced: unforced.into_iter().map(|step| step.value).collect(),
         }
     }
 

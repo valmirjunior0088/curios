@@ -473,9 +473,6 @@ impl<'s> Eraser<'s> {
         let head_type = self.type_of(context, head)?;
         let head_type = reduced(context, &head_type)?;
 
-        // Projecting an *erased* field yields proof content only: the unit constant, never a runtime projection (the field has no slot).
-        let erased_field = |mask: &[bool], index: usize| mask.get(index).copied().unwrap_or(false);
-
         // A tuple keeps every field, so its slot is the field's index; a structure's is the count of relevant fields before it.
         let (schema, field) = match &*head_type {
             curios_core::Subterm::TupleType(curios_core::TupleType { telescope }) => {
@@ -489,8 +486,8 @@ impl<'s> Eraser<'s> {
             }) => {
                 let row =
                     self.struct_row(context, self.named(*name, Sorts::of(&universes.qualities)))?;
-                assert!(index < row.mask.len(), "erase: projection out of range");
-                if erased_field(&row.mask, index) {
+                // Projecting an *erased* field yields proof content only: the unit constant, never a runtime projection (the field has no slot).
+                if row.mask[index] {
                     return Ok(Outcome::Emitted(self.unit()));
                 }
                 (row.schema, row.relevant_before(index))

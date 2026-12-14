@@ -71,12 +71,12 @@ impl<'s> Eraser<'s> {
             names,
             ..
         } = self;
-        let module = builder
-            .into_module()
+        let fragment = builder
+            .into_fragment()
             .map_err(|error| Error::refused_by_verifier(error, &extents, &names))?;
 
         Ok(ErasedItem::new(
-            module,
+            fragment,
             environment.exporting(declared),
             values,
             functions,
