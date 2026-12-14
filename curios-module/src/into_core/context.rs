@@ -166,6 +166,11 @@ impl Anchoring {
         self.anchors.borrow_mut().name_fields(structure, fields);
     }
 
+    /// Forget where `name` was written ([`curios_surface::Anchors::unname`]).
+    pub fn unname(&self, name: &curios_core::Global) {
+        self.anchors.borrow_mut().unname(name);
+    }
+
     /// The extent of `at` in `line`, a line of `module` that declares no item — a `use` declaration, or the name a `mod` line gives — sited as a text of the module's namespace for the report that stands on it.
     pub fn line(&self, module: Qualifier, line: &Span, at: &Span) -> Option<curios_core::Extent> {
         let anchor = curios_core::Anchor::of(curios_core::Anchored::Namespace(module));
@@ -760,7 +765,6 @@ impl Shared {
         for name in dropped {
             minted.forget(name);
             imports.forget(name);
-            anchors.unname(name);
         }
         for (anchor, stamp) in gone {
             anchors.forget_text(*anchor, *stamp);

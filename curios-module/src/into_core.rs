@@ -2771,6 +2771,21 @@ fn into_core_unit_within(
 
     // Where each definition is named, by the name it leaves the lowering under, which for a witness is the one its signature gave it above: whole, every one; over a baseline, each lowered now and each kept witness named otherwise, every other's being the baseline's.
     let taken = renames.values().copied().collect::<HashSet<_>>();
+    // What the unit writes no more is taken out first, by the list that puts a name in ([`LoweredItem::written`]): a name one declaration gives up another may take, as a concept's method does a constructor's.
+    if let Some(baseline) = &baseline {
+        let items = &baseline.unit().core().items;
+        for (place, lowered) in gone
+            .iter()
+            .flat_map(|gone| gone.places.iter().zip(gone.record.facts()))
+        {
+            for (name, _) in lowered.written(&items.names(*place)) {
+                shared.anchoring.unname(&name);
+            }
+        }
+    }
+    for held in renames.keys() {
+        shared.anchoring.unname(held);
+    }
     for (index, (item, lowered)) in flat_items.iter().zip(&facts).enumerate() {
         if baseline.is_some()
             && !made.contains(&index)
@@ -2778,14 +2793,9 @@ fn into_core_unit_within(
         {
             continue;
         }
-        for ((name, _), declared) in item.declared().zip(&lowered.definitions) {
-            if let Some(label) = declared.label {
-                shared.anchoring.name(name, label);
-            }
-        }
-        for (name, label) in &lowered.members {
+        for (name, label) in lowered.written(&item.names()) {
             if let Some(label) = label {
-                shared.anchoring.name(*name, *label);
+                shared.anchoring.name(name, label);
             }
         }
         for (structure, fields) in &lowered.fields {

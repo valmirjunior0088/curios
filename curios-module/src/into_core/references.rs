@@ -24,6 +24,21 @@ pub struct LoweredItem {
     pub fields: Vec<(curios_core::Global, Vec<(String, curios_core::Extent)>)>,
 }
 
+impl LoweredItem {
+    /// Each name the item writes with where it is written, `names` being those it declares, in its order: each definition's or former's, then each it names beside them. What a unit's table of where its names are written takes in of an item, and what it takes out.
+    pub fn written(
+        &self,
+        names: &[curios_core::Global],
+    ) -> Vec<(curios_core::Global, Option<curios_core::Extent>)> {
+        names
+            .iter()
+            .copied()
+            .zip(self.definitions.iter().map(|declared| declared.label))
+            .chain(self.members.iter().copied())
+            .collect()
+    }
+}
+
 /// One definition of a lowered item, as the exposure audit and the `unused-declaration` lint read it.
 #[derive(Debug, Clone)]
 #[curios_archive::archived]

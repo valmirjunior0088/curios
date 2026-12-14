@@ -3,7 +3,7 @@
 use {
     super::super::{test_support::*, *},
     crate::*,
-    curios_common::{RootKind, test_support::*},
+    curios_common::{RootKind, fill, test_support::*},
     std::{fs, path::Path},
 };
 
@@ -189,6 +189,35 @@ fn same_unit(over: &PreparedText, whole: &PreparedText) {
             .collect::<Vec<_>>()
     };
     assert_eq!(read(over), read(whole), "the unit's lexicon differs");
+    let named = |unit: &PreparedText| {
+        unit.anchors()
+            .labels()
+            .map(|(name, at)| (name.faithful().to_string(), *at))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        named(over),
+        named(whole),
+        "where each name is written differs"
+    );
+}
+
+/// A name a declaration states beside its own goes with it where the next text states it no more, a concept's method and a family's constructor alike.
+#[test]
+fn a_member_renamed_leaves_nothing_of_where_it_was_written() {
+    let declared = |member: &str| {
+        fill!(
+            "pub concept Shown(A: Type): pub Type { one: A, ${member}: A }\n\npub induct Side: pub Type | left() | ${member}() end\n",
+            member
+        )
+    };
+    let root = written("member-renamed", &declared("first"));
+    let baseline =
+        into_core_unit(&UnitSource::mounted(&library(&root)), &[], syntax(), None).unwrap();
+
+    let (over, whole) = edited(&root, &declared("second"), &baseline);
+
+    same_unit(&over, &whole);
 }
 
 /// A binding added to a module another re-exports by a glob is exported by both, the module that re-exports it resolved again for what its `pub use` read.
