@@ -91,14 +91,7 @@ pub let to_after(
             Eq/subst(
                 (x: Bytes) => Holds(starts(x)),
                 Eq/sym(Bytes/drop/again(s.bytes, at.offset, p.offset - at.offset)),
-                Eq/subst(
-                    (n: Nat) =>
-                        (
-                            within: Holds(n <= Bytes/length(s.bytes)),
-                        ) -> Holds(starts(Bytes/drop(s.bytes, n, @within))),
-                    back,
-                    (_) => p.boundary)(
-                    prove())) };
+                match back | refl() => p.boundary end) };
 
 --- How many bytes continuing a character open `rest`.
 let run(rest: Bytes) -> Nat =>

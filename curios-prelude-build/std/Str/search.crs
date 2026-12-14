@@ -75,12 +75,9 @@ let found_at(
             e,
             Bytes/drop/room(rest.bytes, k, n, @inside));
     let held: Eq()(Bytes/slice(b, 0, n, @fits), needle.bytes) =
-        Eq/subst(
-            (x: Bytes) =>
-                (q: Holds(n <= Bytes/length(x))) -> Eq()(Bytes/slice(x, 0, n, @q), needle.bytes),
-            e,
-            (_) => Eq/trans(Bytes/drop/window(rest.bytes, k, n, @inside), prove()))(
-            fits);
+        match e
+        | refl() => Eq/trans(Bytes/drop/window(rest.bytes, k, n, @inside), prove())
+        end;
     let split: Eq()(b, 0x[..needle.bytes, ..Bytes/drop(b, n, @fits)]) =
         Eq/trans(
             Str/split_at(b, n, fits),
@@ -104,12 +101,7 @@ let found_at(
     let room: Holds(n <= Bytes/length(Bytes/drop(rest.bytes, k, @w))) =
         Eq/subst((w: Bytes) => Holds(n <= Bytes/length(w)), Eq/sym(e), fits);
     let ends: Holds(At/starts(Bytes/drop(Bytes/drop(rest.bytes, k, @w), n, @room))) =
-        Eq/subst(
-            (w: Bytes) =>
-                (q: Holds(n <= Bytes/length(w))) -> Holds(At/starts(Bytes/drop(w, n, @q))),
-            Eq/sym(e),
-            (_) => Str/Valid/begins(past_valid))(
-            room);
+        match Eq/sym(e) | refl() => Str/Valid/begins(past_valid) end;
     (
         start =
             At {

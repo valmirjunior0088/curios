@@ -355,31 +355,20 @@ pub let before(
         | 3 => match less end
         | _ + 4 =>
             let same: Eq()(h, k) = joined(h, k, apart.below(1, prove()), apart.below(2, prove()));
-            Eq/subst(
-                (y: Byte) =>
-                    (
-                        apart: Apart(0x[h, ..t], 0x[y, ..r], c),
-                    ) -> (
-                        less: Holds(digit(0x[h, ..t], c) < digit(0x[y, ..r], c)),
-                    ) -> Eq()(Bytes/ord(0x[h, ..t], 0x[y, ..r]), Ordering/lt()),
-                same,
-                (apart) =>
-                    (less) =>
-                        Eq/trans(
-                            Bytes/ord/past(0x[h], t, r),
-                            before(
-                                t,
-                                r,
-                                c - 4,
-                                lowered(h, t, r, c, apart, prove()),
-                                Eq/subst(
-                                    (v: Nat) => Holds(v < digit(r, c - 4)),
-                                    onward(h, t, c, prove()),
-                                    Eq/subst(
-                                        (v: Nat) => Holds(digit(0x[h, ..t], c) < v),
-                                        onward(h, r, c, prove()),
-                                        less)))))(
-                apart)(
-                less)
+            let refl() = same;
+            Eq/trans(
+                Bytes/ord/past(0x[h], t, r),
+                before(
+                    t,
+                    r,
+                    c - 4,
+                    lowered(h, t, r, c, apart, prove()),
+                    Eq/subst(
+                        (v: Nat) => Holds(v < digit(r, c - 4)),
+                        onward(h, t, c, prove()),
+                        Eq/subst(
+                            (v: Nat) => Holds(digit(0x[h, ..t], c) < v),
+                            onward(h, r, c, prove()),
+                            less))))
         end
     end;

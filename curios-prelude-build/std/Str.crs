@@ -336,14 +336,9 @@ let passing(
         cut =
             Eq/trans(
                 Eq/sym(Bytes/drop/again(whole, taken, Bytes/length(passed), @within)),
-                Eq/subst(
-                    (b: Bytes) =>
-                        (
-                            q: Holds(Bytes/length(passed) <= Bytes/length(b)),
-                        ) -> Eq()(Bytes/drop(b, Bytes/length(passed), @q), t),
-                    Eq/sym(e),
-                    (_) => Eq/trans(Bytes/drop/past(passed, t, 0), Bytes/drop/none(t)))(
-                    room)));
+                match Eq/sym(e)
+                | refl() => Eq/trans(Bytes/drop/past(passed, t, 0), Bytes/drop/none(t))
+                end));
 
 --- Where a walk over the bytes of `whole` stops, `taken` bytes in, before `b` and the character `stop` begins it with: valid bytes begin where a character may.
 let stopped(

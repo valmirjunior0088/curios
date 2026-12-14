@@ -36,11 +36,8 @@ pub let again(
 ) -> Eq()(drop(drop(b, j), k, @room(b, j, k)), drop(b, j + k)) =>
     match j
     | 0 =>
-        Eq/subst(
-            (x: Bytes) => (q: Holds(k <= Bytes/length(x))) -> Eq()(drop(x, k, @q), drop(b, k)),
-            Eq/sym(none(b)),
-            (_) => Eq/refl())(
-            room(b, 0, k))
+        let refl() = Eq/sym(none(b));
+        Eq/refl()
     | i + 1 =>
         match b
         | 0x[] => match within end
@@ -57,14 +54,8 @@ pub let window(
 ) -> Eq()(Bytes/slice(drop(b, j), 0, n, @room(b, j, n)), Bytes/slice(b, j, n)) =>
     match j
     | 0 =>
-        Eq/subst(
-            (x: Bytes) =>
-                (
-                    q: Holds(n <= Bytes/length(x)),
-                ) -> Eq()(Bytes/slice(x, 0, n, @q), Bytes/slice(b, 0, n)),
-            Eq/sym(none(b)),
-            (_) => Eq/refl())(
-            room(b, 0, n))
+        let refl() = Eq/sym(none(b));
+        Eq/refl()
     | i + 1 =>
         match b
         | 0x[] => match within end
