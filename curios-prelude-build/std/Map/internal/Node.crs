@@ -253,13 +253,9 @@ pub let found(
         Member/uncons(
             i,
             (e) =>
-                Eq/subst(
-                    (y: K) => Holds(Option/is_some(find(Node/leaf(k0, v0), Hash/hash(y)))),
-                    Eq/sym(e),
-                    Eq/subst(
-                        (o: Option(V)) => Holds(Option/is_some(o)),
-                        Eq/sym(leaf_found(k0, v0)),
-                        True/qed())),
+                let refl() = Eq/sym(e);
+                let refl() = Eq/sym(leaf_found(k0, v0));
+                True/qed(),
             (rest) => match Member/absent(rest) end)
     | branch(at, tw) =>
         let s = small(Hash/hash(x), at);
@@ -300,11 +296,7 @@ pub and found_in(
                             twigs.0.placed);
                     (
                         prove(),
-                        Eq/subst(
-                            (n: Nat) =>
-                                Holds(Option/is_some(find(pick([h, ..r], n - d), Hash/hash(x)))),
-                            Eq/sym(at_d),
-                            found(h, twigs.0.sound, x, in_h)))
+                        match Eq/sym(at_d) | refl() => found(h, twigs.0.sound, x, in_h) end)
                 | branch(_, _) =>
                     let at_d =
                         Eq/trans(
@@ -312,24 +304,19 @@ pub and found_in(
                             twigs.0.placed);
                     (
                         prove(),
-                        Eq/subst(
-                            (n: Nat) =>
-                                Holds(Option/is_some(find(pick([h, ..r], n - d), Hash/hash(x)))),
-                            Eq/sym(at_d),
-                            found(h, twigs.0.sound, x, in_h)))
+                        match Eq/sym(at_d) | refl() => found(h, twigs.0.sound, x, in_h) end)
                 end,
             (in_r) =>
                 let rest = found_in(r, at, d + 1, a, twigs.1, x, in_r);
                 (
                     prove(),
-                    Eq/subst(
-                        (n: Nat) => Holds(Option/is_some(find(pick([h, ..r], n), Hash/hash(x)))),
-                        Nat/le/antisym(
-                            digit(Hash/hash(x), at) - (d + 1) + 1,
-                            digit(Hash/hash(x), at) - d,
-                            prove(),
-                            prove()),
-                        rest.1)))
+                    match Nat/le/antisym(
+                        digit(Hash/hash(x), at) - (d + 1) + 1,
+                        digit(Hash/hash(x), at) - d,
+                        prove(),
+                        prove())
+                    | refl() => rest.1
+                    end))
     end;
 
 --- A walk by an encoding whose digit at `c` is not the one every key of a sound node has there, `c` a position the node forks past, finds nothing.
@@ -351,10 +338,7 @@ pub let missing(
         | false => Eq/refl()
         | true =>
             let itself: Holds(digit(Hash/hash(k0), c) != digit(Hash/hash(k0), c)) =
-                Eq/subst(
-                    (e: Bytes) => Holds(digit(e, c) != digit(Hash/hash(k0), c)),
-                    Eq/sym(prove(@Eq()(Hash/hash(k0), k))),
-                    apart);
+                match Eq/sym(prove(@Eq()(Hash/hash(k0), k))) | refl() => apart end;
             match prove(@False) end
         end
     | branch(at, tw) =>
@@ -415,10 +399,7 @@ pub and missing_in(
                     c,
                     deeper_down(h, at, c, twigs.0.under, prove()),
                     k,
-                    Eq/subst(
-                        (v: Nat) => Holds(digit(k, c) != v),
-                        Eq/sym(twigs.0.agree(c, under)),
-                        apart))
+                    match Eq/sym(twigs.0.agree(c, under)) | refl() => apart end)
             end
         | j + 1 => missing_in(r, at, d + 1, a, twigs.1, j, c, under, k, apart)
         end
@@ -915,17 +896,8 @@ pub let leaf_answers(
     same: Eq()(Hash/hash(k0), k),
 ) -> Answers(Node/leaf(k0, v), Node/leaf(k0, v0), k, Option/some(v)) =>
     (j) =>
-        Eq/subst(
-            (e: Bytes) =>
-                Eq()(
-                    match e == j | true => Option/some(v) | false => Option/none() end,
-                    match k == j
-                    | true => Option/some(v)
-                    | false =>
-                        match e == j | true => Option/some(v0) | false => Option/none() end
-                    end),
-            Eq/sym(same),
-            match k == j | true | false => Eq/refl() end);
+        let refl() = Eq/sym(same);
+        match k == j | true | false => Eq/refl() end;
 
 --- A leaf of `key`, whose encoding is `k`, answers its value at `k` in an empty node's place.
 pub let vacant_answers(
@@ -937,14 +909,9 @@ pub let vacant_answers(
     k: Bytes,
     same: Eq()(Hash/hash(key), k),
 ) -> Answers(Node/leaf(key, v), Node/empty(), k, Option/some(v)) =>
-    (j) =>
-        Eq/subst(
-            (e: Bytes) =>
-                Eq()(
-                    match e == j | true => Option/some(v) | false => Option/none() end,
-                    match k == j | true => Option/some(v) | false => Option/none() end),
-            Eq/sym(same),
-            Eq/refl());
+    (_) =>
+        let refl() = Eq/sym(same);
+        Eq/refl();
 
 --- The twigs of a wedge: `h` at `d`, the leaf of `key` at its encoding's digit at `c`, and nothing elsewhere.
 pub let wedge_vec(
@@ -1032,14 +999,11 @@ let wedge_twigs(
         Placed {
             sound = True/qed(),
             under = True/qed(),
-            placed =
-                Eq/subst((b: Bytes) => Eq()(digit(b, c), digit(k, c)), Eq/sym(same), Eq/refl()),
+            placed = match Eq/sym(same) | refl() => Eq/refl() end,
             agree =
-                (j, _) =>
-                    Eq/subst(
-                        (b: Bytes) => Eq()(digit(b, j), digit(k, j)),
-                        Eq/sym(same),
-                        Eq/refl()) };
+                (_, _) =>
+                    let refl() = Eq/sym(same);
+                    Eq/refl() };
     twigs_set(
         List/set(e, d, h),
         c,
@@ -1070,7 +1034,7 @@ let wedge_count(
     let one = List/set(e, d, h);
     let kept = List/set/length(e, d, h);
     let apart_d: Holds(digit(k, c) != d) =
-        Eq/subst((m: Nat) => Holds(digit(k, c) != m), at_d, apart.differs);
+        match at_d | refl() => apart.differs end;
     let last = count_set(one, digit(k, c), @prove(), Node/leaf(key, v));
     let before = count_set(e, d, @prove(), h);
     let gap_d: Eq()(pick(e, d), Node/empty()) = pick_vacant(e, True/qed(), d);
@@ -1194,7 +1158,7 @@ pub let wedge_answers(
                         Eq/refl()))
             | false =>
                 let off: Holds(digit(j, c) != digit(first(h), c)) =
-                    Eq/subst((m: Nat) => Holds(m != digit(first(h), c)), prove(), apart_d);
+                    match prove(@Eq()(digit(k, c), digit(j, c))) | refl() => apart_d end;
                 Eq/trans(
                     Eq/cong((m: Node(K, V)) => find(m, j), read),
                     Eq/trans(
@@ -1225,7 +1189,7 @@ pub let wedge_answers(
                         Eq/cong((m: Node(K, V)) => find(m, j), read2))
                 | false =>
                     let off: Holds(digit(j, c) != digit(first(h), c)) =
-                        Eq/subst((m: Nat) => Holds(digit(j, c) != m), Eq/sym(at_d), prove());
+                        match Eq/sym(at_d) | refl() => prove() end;
                     Eq/trans(
                         Eq/cong((m: Node(K, V)) => find(m, j), read),
                         Eq/trans(
@@ -1269,20 +1233,10 @@ pub let first_filled(
                     rest.1))
         | leaf(_, _) =>
             let placed = twigs.0.placed;
-            (
-                prove(),
-                Eq/subst(
-                    (n: Nat) => Holds(filled(pick([h, ..r], n - d))),
-                    Eq/sym(placed),
-                    True/qed()))
+            (prove(), match Eq/sym(placed) | refl() => True/qed() end)
         | branch(_, _) =>
             let placed = twigs.0.placed;
-            (
-                prove(),
-                Eq/subst(
-                    (n: Nat) => Holds(filled(pick([h, ..r], n - d))),
-                    Eq/sym(placed),
-                    True/qed()))
+            (prove(), match Eq/sym(placed) | refl() => True/qed() end)
         end
     end;
 
@@ -1374,10 +1328,7 @@ pub let branch_replacing(
                 k,
                 x,
                 Eq/refl(),
-                Eq/subst(
-                    (m: Node(K, V)) => Answers(n, m, k, x),
-                    picked(l, i, @prove()),
-                    answers)) };
+                match picked(l, i, @prove()) | refl() => answers end) };
 
 --- A branch whose twig at `i` is updated to the node that twig is is the branch.
 pub let branch_kept(
@@ -1391,10 +1342,7 @@ pub let branch_kept(
     same: Eq()(Vec/get(tw, i), n),
 ) -> Eq()(Node/branch(at, Vec/set(tw, i, n)), Node/branch(at, tw)) =>
     let kept: Eq()(List/set(tw.list, i, n), tw.list) =
-        Eq/subst(
-            (m: Node(K, V)) => Eq()(List/set(tw.list, i, m), tw.list),
-            same,
-            List/set/itself(tw.list, i, @prove()));
+        match same | refl() => List/set/itself(tw.list, i, @prove()) end;
     Eq/cong(
         (w: Vec(Node(K, V), 16)) => Node/branch(at, w),
         Vec/eq_of_list(Vec/set(tw, i, n), tw, kept));
@@ -1424,10 +1372,7 @@ let leaf_inserted(
         let found: Parting(k, e0, crit(k, e0)) = parting(k, e0);
         match crit(k, e0)
         | same() =>
-            match Bytes/eql/irrefl(
-                e0,
-                Eq/subst((b: Bytes) => Holds(Bool/not(e0 == b)), found, True/qed()))
-            end
+            match Bytes/eql/irrefl(e0, match found | refl() => True/qed() end) end
         | at(c) =>
             Inserted/parted(
                 Node/leaf(k0, v0),
@@ -1470,7 +1415,7 @@ let vacant_inserted(
         match Eq/subst(
             (m: Node(K, V)) => Holds(filled(m)),
             gap_pick,
-            Eq/subst((x: Nat) => Holds(filled(pick(l, x))), at_k, first.1))
+            match at_k | refl() => first.1 end)
         end
     | at(c) =>
         match c < at
@@ -1491,17 +1436,11 @@ let vacant_inserted(
                 Placed {
                     sound = True/qed(),
                     under = True/qed(),
-                    placed =
-                        Eq/subst(
-                            (b: Bytes) => Eq()(digit(b, at), digit(k, at)),
-                            Eq/sym(same),
-                            Eq/refl()),
+                    placed = match Eq/sym(same) | refl() => Eq/refl() end,
                     agree =
                         (j, under) =>
-                            Eq/subst(
-                                (b: Bytes) => Eq()(digit(b, j), digit(a, j)),
-                                Eq/sym(same),
-                                found.below(j, prove())) };
+                            let refl() = Eq/sym(same);
+                            found.below(j, prove()) };
             Inserted/added(
                 Node/branch(at, Vec/set(tw, i, Node/leaf(key, v))),
                 @branch_stands(at, tw, sound, i, @s, Node/leaf(key, v), twig_leaf, True/qed()),
@@ -1514,10 +1453,7 @@ let vacant_inserted(
                     k,
                     Option/some(v),
                     Eq/refl(),
-                    Eq/subst(
-                        (m: Node(K, V)) => Answers(Node/leaf(key, v), m, k, Option/some(v)),
-                        Eq/sym(gap_pick),
-                        vacant_answers(key, v, k, same))),
+                    match Eq/sym(gap_pick) | refl() => vacant_answers(key, v, k, same) end),
                 @True/qed())
         end
     end;
@@ -1579,29 +1515,13 @@ let wedged_inserted(
             k,
             Option/some(v),
             Eq/refl(),
-            Eq/subst(
-                (m: Node(K, V)) =>
-                    Answers(wedge(c, d, h, key, k, v, @small_d), m, k, Option/some(v)),
-                picked(l, i, @prove()),
-                wedge_answers(c, d, h, key, k, v, same, sound_h, wedging)));
+            match picked(l, i, @prove())
+            | refl() => wedge_answers(c, d, h, key, k, v, same, sound_h, wedging)
+            end);
     Inserted/added(
         Node/branch(at, Vec/set(tw, i, wedge(c, d, n2, key, k, v, @small_d))),
-        @Eq/subst(
-            (m: Node(K, V)) =>
-                Stands(
-                    Node/branch(at, Vec/set(tw, i, wedge(c, d, m, key, k, v, @small_d))),
-                    Node/branch(at, tw)),
-            Eq/sym(back),
-            stands),
-        @Eq/subst(
-            (m: Node(K, V)) =>
-                Answers(
-                    Node/branch(at, Vec/set(tw, i, wedge(c, d, m, key, k, v, @small_d))),
-                    Node/branch(at, tw),
-                    k,
-                    Option/some(v)),
-            Eq/sym(back),
-            answers),
+        @match Eq/sym(back) | refl() => stands end,
+        @match Eq/sym(back) | refl() => answers end,
         @True/qed());
 
 --- `v` at `k` under a sound branch whose twig at `k`'s digit parted from the key at or above the branch's position, coming back as `n2`: the branch parts from the key there too, and comes back as it was.
@@ -1632,10 +1552,7 @@ let parted_above(
         match c == at
         | true =>
             let at_at: Holds(digit(k, at) != digit(first(h), at)) =
-                Eq/subst(
-                    (m: Nat) => Holds(digit(k, m) != digit(first(h), m)),
-                    prove(@Eq()(c, at)),
-                    apart.differs);
+                match prove(@Eq()(c, at)) | refl() => apart.differs end;
             let itself: Holds(digit(k, at) != digit(k, at)) =
                 Eq/subst((x: Nat) => Holds(digit(k, at) != x), old.placed, at_at);
             match prove(@False) end
@@ -1753,17 +1670,8 @@ let leaf_gone(
     same: Eq()(Hash/hash(k0), k),
 ) -> Gone(Node/leaf(k0, v0), k) =>
     (j) =>
-        Eq/subst(
-            (e: Bytes) =>
-                Eq()(
-                    match k == j
-                    | true => Option/none()
-                    | false =>
-                        match e == j | true => Option/some(v0) | false => Option/none() end
-                    end,
-                    Option/none()),
-            Eq/sym(same),
-            match k == j | true | false => Eq/refl() end);
+        let refl() = Eq/sym(same);
+        match k == j | true | false => Eq/refl() end;
 
 -- A leaf whose key does not encode to `k` answers nothing at `k`.
 let leaf_absent(
@@ -1779,19 +1687,11 @@ let leaf_absent(
         match k == j
         | false => Eq/refl()
         | true =>
-            Eq/subst(
-                (e: Bytes) =>
-                    Eq()(
-                        match Hash/hash(k0) == e
-                        | true => Option/some(v0)
-                        | false => Option/none()
-                        end,
-                        Option/none()),
-                prove(@Eq()(k, j)),
-                match Hash/hash(k0) == k
-                | true => match differs end
-                | false => Eq/refl()
-                end)
+            let refl() = prove(@Eq()(k, j));
+            match Hash/hash(k0) == k
+            | true => match differs end
+            | false => Eq/refl()
+            end
         end;
 
 --- The first twig that holds anything; nothing where none does.
@@ -1836,21 +1736,9 @@ pub let lone_at(
                 rest.1,
                 rest.2)
         | leaf(_, _) =>
-            (
-                Eq/subst(
-                    (n: Nat) => Eq()(pick([h, ..r], n - d), h),
-                    Eq/sym(twigs.0.placed),
-                    Eq/refl()),
-                True/qed(),
-                Eq/refl())
+            (match Eq/sym(twigs.0.placed) | refl() => Eq/refl() end, True/qed(), Eq/refl())
         | branch(_, _) =>
-            (
-                Eq/subst(
-                    (n: Nat) => Eq()(pick([h, ..r], n - d), h),
-                    Eq/sym(twigs.0.placed),
-                    Eq/refl()),
-                True/qed(),
-                Eq/refl())
+            (match Eq/sym(twigs.0.placed) | refl() => Eq/refl() end, True/qed(), Eq/refl())
         end
     end;
 
@@ -1921,7 +1809,7 @@ pub let collapsed(
     let alone = lone_at(l, at, 0, a, twigs, prove());
     let f = digit(first_in(l), at);
     let full: Holds(filled(pick(l, f))) =
-        Eq/subst((m: Node(K, V)) => Holds(filled(m)), Eq/sym(alone.0), alone.1);
+        match Eq/sym(alone.0) | refl() => alone.1 end;
     let s = small(j, at);
     let read = picked(l, digit(j, at), @prove());
     match digit(j, at) == f
@@ -1929,10 +1817,9 @@ pub let collapsed(
         Eq/sym(
             Eq/trans(
                 Eq/cong((m: Node(K, V)) => find(m, j), read),
-                Eq/subst(
-                    (n: Nat) => Eq()(find(pick(l, n), j), find(lone(l), j)),
-                    Eq/sym(prove(@Eq()(digit(j, at), f))),
-                    Eq/cong((m: Node(K, V)) => find(m, j), alone.0))))
+                match Eq/sym(prove(@Eq()(digit(j, at), f)))
+                | refl() => Eq/cong((m: Node(K, V)) => find(m, j), alone.0)
+                end))
     | false =>
         let placed =
             placed_of(
@@ -1941,12 +1828,9 @@ pub let collapsed(
                 f,
                 a,
                 alone.1,
-                Eq/subst(
-                    (m: Node(K, V)) => Twig(m, at, f, a),
-                    alone.0,
-                    twig_at(l, at, 0, a, twigs, f)));
+                match alone.0 | refl() => twig_at(l, at, 0, a, twigs, f) end);
         let off: Holds(digit(j, at) != digit(first(lone(l)), at)) =
-            Eq/subst((x: Nat) => Holds(digit(j, at) != x), Eq/sym(placed.placed), prove());
+            match Eq/sym(placed.placed) | refl() => prove() end;
         Eq/trans(
             missing(lone(l), placed.sound, at, placed.under, j, off),
             Eq/sym(
@@ -1984,10 +1868,7 @@ pub let lone_stands(
             f,
             a,
             alone.1,
-            Eq/subst(
-                (m: Node(K, V)) => Twig(m, at, f, a),
-                alone.0,
-                twig_at(l, at, 0, a, twigs, f)));
+            match alone.0 | refl() => twig_at(l, at, 0, a, twigs, f) end);
     (
         placed.sound,
         alone.1,
@@ -2100,10 +1981,7 @@ let absent_removed(
                     k,
                     Option/none(),
                     Eq/refl(),
-                    Eq/subst(
-                        (m: Node(K, V)) => Answers(List/get(l, i), m, k, Option/none()),
-                        picked(l, i, @prove()),
-                        answers)))));
+                    match picked(l, i, @prove()) | refl() => answers end))));
 
 --- What is left of a sound branch whose twig at `k`'s digit held that key alone: the one twig left standing as the branch where one is left, and the branch with that twig emptied otherwise.
 let emptied_removed(
@@ -2131,10 +2009,7 @@ let emptied_removed(
             k,
             Option/none(),
             Eq/refl(),
-            Eq/subst(
-                (m: Node(K, V)) => Answers(Node/empty(), m, k, Option/none()),
-                picked(l, i, @prove()),
-                (j) => Eq/sym(nothing(j))));
+            match picked(l, i, @prove()) | refl() => (j) => Eq/sym(nothing(j)) end);
     let counted = count_set(l, i, @prove(), Node/empty());
     let most = present_small(pick(l, i));
     match count(l2) < 2
@@ -2890,10 +2765,8 @@ end =>
         Member/uncons(
             i,
             (e) =>
-                Eq/subst(
-                    (y: K) => Holds(Ord/le_by((a: K, b: K) => Ord/ord(a, b))(k, y)),
-                    Eq/sym(e),
-                    le_self(k)),
+                let refl() = Eq/sym(e);
+                le_self(k),
             (rest) => match Member/absent(rest) end)
     | branch(at, tw) => least_below_in(tw.list, at, 0, first_in(tw.list), sound.twigs, x, i)
     end
@@ -2954,10 +2827,8 @@ end =>
         Member/uncons(
             i,
             (e) =>
-                Eq/subst(
-                    (y: K) => Holds(Ord/le_by((a: K, b: K) => Ord/ord(a, b))(y, k)),
-                    Eq/sym(e),
-                    le_self(k)),
+                let refl() = Eq/sym(e);
+                le_self(k),
             (rest) => match Member/absent(rest) end)
     | branch(at, tw) => greatest_above_in(tw.list, at, 0, first_in(tw.list), sound.twigs, x, i)
     end
@@ -3045,7 +2916,7 @@ pub let twig_miss(
             at,
             twig.under,
             k,
-            Eq/subst((x: Nat) => Holds(digit(k, at) != x), Eq/sym(twig.placed), off))
+            match Eq/sym(twig.placed) | refl() => off end)
     | branch(_, _) =>
         missing(
             h,
@@ -3053,7 +2924,7 @@ pub let twig_miss(
             at,
             twig.under,
             k,
-            Eq/subst((x: Nat) => Holds(digit(k, at) != x), Eq/sym(twig.placed), off))
+            match Eq/sym(twig.placed) | refl() => off end)
     end;
 
 --- Twigs placed past `k`'s digit answer nothing at `k`, so a combination `none` leaves as it was leaves what came before.
@@ -3156,7 +3027,9 @@ pub let entry_key(
     | leaf(_, _) =>
         Member/uncons(
             i,
-            (same) => Eq/subst((p: {K, V}) => Member()(e.0, [p.0]), same, Member/here()),
+            (same) =>
+                let refl() = same;
+                Member/here(),
             (rest) => match Member/absent(rest) end)
     | branch(_, tw) => entry_key_in(tw.list, e, i)
     end
@@ -3193,10 +3066,8 @@ pub let entry_found(
         Member/uncons(
             i,
             (same) =>
-                Eq/subst(
-                    (p: {K, V}) => Eq()(find(Node/leaf(k, v), Hash/hash(p.0)), Option/some(p.1)),
-                    Eq/sym(same),
-                    leaf_found(k, v)),
+                let refl() = Eq/sym(same);
+                leaf_found(k, v),
             (rest) => match Member/absent(rest) end)
     | branch(at, tw) =>
         let s = small(Hash/hash(e.0), at);
@@ -3224,20 +3095,17 @@ pub and entry_found_in(
             entries(h),
             i,
             (in_h) =>
-                Eq/subst(
-                    (n: Nat) => Eq()(find(pick([h, ..r], n - d), Hash/hash(e.0)), Option/some(e.1)),
-                    Eq/sym(twig_digit(h, at, d, a, twigs.0, e.0, entry_key(h, e, in_h))),
-                    entry_found(h, twig_sound(h, at, d, a, twigs.0), e, in_h)),
+                let refl() = Eq/sym(twig_digit(h, at, d, a, twigs.0, e.0, entry_key(h, e, in_h)));
+                entry_found(h, twig_sound(h, at, d, a, twigs.0), e, in_h),
             (in_r) =>
                 let from = found_in(r, at, d + 1, a, twigs.1, e.0, entry_key_in(r, e, in_r)).0;
-                Eq/subst(
-                    (n: Nat) => Eq()(find(pick([h, ..r], n), Hash/hash(e.0)), Option/some(e.1)),
+                let refl() =
                     Nat/le/antisym(
                         digit(Hash/hash(e.0), at) - (d + 1) + 1,
                         digit(Hash/hash(e.0), at) - d,
                         prove(),
-                        prove()),
-                    entry_found_in(r, at, d + 1, a, twigs.1, e, in_r)))
+                        prove());
+                entry_found_in(r, at, d + 1, a, twigs.1, e, in_r))
     end;
 
 --- An entry of the twig at an index is an entry of the twigs.
@@ -3277,10 +3145,9 @@ pub let found_entry(
         | true =>
             let key = Hash/Key/same(k0, x, True/qed());
             let value: Eq()(v0, v) = Option/some_inj(h);
-            Eq/subst(
-                (p: {K, V}) => Member()(p, [(k0, v0)]),
-                Eq/trans(Eq/cong((y: K) => (y, v0), key), Eq/cong((w: V) => (x, w), value)),
-                Member/here())
+            let refl() =
+                Eq/trans(Eq/cong((y: K) => (y, v0), key), Eq/cong((w: V) => (x, w), value));
+            Member/here()
         | false =>
             match Eq/subst((m: Option(V)) => Holds(Option/is_none(m)), h, True/qed())
             end
@@ -3292,10 +3159,9 @@ pub let found_entry(
             tw.list,
             d,
             (x, v),
-            Eq/subst(
-                (n: Node(K, V)) => Member()((x, v), entries(n)),
-                picked(tw.list, d, @prove()),
-                found_entry(Vec/get(tw, d), x, v, h)))
+            match picked(tw.list, d, @prove())
+            | refl() => found_entry(Vec/get(tw, d), x, v, h)
+            end)
     end;
 
 --- A key found under a node is one of its keys.
@@ -3501,7 +3367,8 @@ let carried_find(
     same: Eq()(find(a, Hash/hash(x)), find(b, Hash/hash(x))),
     f: Holds(Option/is_some(find(a, Hash/hash(x)))),
 ) -> Holds(Option/is_some(find(b, Hash/hash(x)))) =>
-    Eq/subst((o: Option(V)) => Holds(Option/is_some(o)), same, f);
+    let refl() = same;
+    f;
 
 --- A sound node holding something finds no key alike an empty node: each of its keys is found under it, and nothing under the empty one.
 let empty_against(
@@ -3679,7 +3546,7 @@ pub let canonical(
                     end
                 end;
             let twigs2: Twigs(l2, at1, 0, first_in(l2)) =
-                Eq/subst((p: Nat) => Twigs(l2, p, 0, first_in(l2)), Eq/sym(same_at), s2.twigs);
+                match Eq/sym(same_at) | refl() => s2.twigs end;
             let lists: Eq()(l1, l2) =
                 canonical_in(
                     l1,
@@ -3708,12 +3575,10 @@ pub let canonical(
                                         (p: Nat) =>
                                             find(pick(l2, digit(Hash/hash(x), p)), Hash/hash(x)),
                                         Eq/sym(same_at))))));
-            Eq/subst(
-                (p: Nat) => Eq()(Node/branch(at1, tw1), Node/branch(p, tw2)),
-                same_at,
-                Eq/cong(
-                    (w: Vec(Node(K, V), 16)) => Node/branch(at1, w),
-                    Vec/eq_of_list(tw1, tw2, lists)))
+            let refl() = same_at;
+            Eq/cong(
+                (w: Vec(Node(K, V), 16)) => Node/branch(at1, w),
+                Vec/eq_of_list(tw1, tw2, lists))
         end
     end
 --- Two lists of placed twigs of one length, whose twigs at each key's digit find alike at that key, are one list.
@@ -3751,13 +3616,8 @@ pub and canonical_in(
                     (x) =>
                         match digit(Hash/hash(x), at) == d
                         | true =>
-                            Eq/subst(
-                                (n: Nat) =>
-                                    Eq()(
-                                        find(pick([h1, ..r1], n - d), Hash/hash(x)),
-                                        find(pick([h2, ..r2], n - d), Hash/hash(x))),
-                                prove(@Eq()(digit(Hash/hash(x), at), d)),
-                                alike(x, prove()))
+                            let refl() = prove(@Eq()(digit(Hash/hash(x), at), d));
+                            alike(x, prove())
                         | false =>
                             Eq/trans(
                                 twig_miss(h1, at, d, a1, twigs1.0, Hash/hash(x), True/qed()),

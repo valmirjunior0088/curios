@@ -91,11 +91,8 @@ let parted_sound(
     sound: Node/Sound(n),
     wedging: Node/Wedging(n, Hash/hash(key), c, d),
 ) -> Node/Sound(Node/wedge(c, d, n2, key, Hash/hash(key), v, @wedging.small_d)) =>
-    Eq/subst(
-        (t: Node(K, V)) =>
-            Node/Sound(Node/wedge(c, d, t, key, Hash/hash(key), v, @wedging.small_d)),
-        Eq/sym(back),
-        Node/wedged(c, d, n, key, Hash/hash(key), v, Eq/refl(), sound, wedging));
+    let refl() = Eq/sym(back);
+    Node/wedged(c, d, n, key, Hash/hash(key), v, Eq/refl(), sound, wedging);
 
 --- `m` without `key`; unchanged when absent.
 pub let remove(@K: Type, use Hash/Key(K), @V: Type, m: Map(K, V), key: K) -> Map(K, V) =>
@@ -103,9 +100,8 @@ pub let remove(@K: Type, use Hash/Key(K), @V: Type, m: Map(K, V), key: K) -> Map
     | gone(_) => Map { root = Node/empty(), @sound = True/qed() }
     | kept(n2, @stands, @_, @_) => Map { root = n2, @sound = stands.sound }
     | absent(n2, @back, _) =>
-        Map {
-            root = n2,
-            @sound = Eq/subst((t: Node(K, V)) => Node/Sound(t), Eq/sym(back), m.sound) }
+        let sound: Node/Sound(n2) = match Eq/sym(back) | refl() => m.sound end;
+        Map { root = n2, @sound = sound }
     end;
 
 --- Over the entries in the order of their keys, with `f(key, value, acc)`.

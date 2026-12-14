@@ -36,13 +36,7 @@ let elsewhere(
 ) -> Eq()(Node/find(n2, Hash/hash(other)), Node/find(n, Hash/hash(other))) =>
     Eq/trans(
         answers(Hash/hash(other)),
-        Eq/subst(
-            (b: Bool) =>
-                Eq()(
-                    match b | true => x | false => Node/find(n, Hash/hash(other)) end,
-                    Node/find(n, Hash/hash(other))),
-            Eq/sym(codes),
-            Eq/refl()));
+        match Eq/sym(codes) | refl() => Eq/refl() end);
 
 -- The leaf an insertion wedges in beside the node it parted from answers its value at its key in that node's place.
 let parted_answers(
@@ -63,15 +57,8 @@ let parted_answers(
     n,
     Hash/hash(key),
     Option/some(v)) =>
-    Eq/subst(
-        (t: Node(K, V)) =>
-            Node/Answers(
-                Node/wedge(c, d, t, key, Hash/hash(key), v, @wedging.small_d),
-                n,
-                Hash/hash(key),
-                Option/some(v)),
-        Eq/sym(back),
-        Node/wedge_answers(c, d, n, key, Hash/hash(key), v, Eq/refl(), sound, wedging));
+    let refl() = Eq/sym(back);
+    Node/wedge_answers(c, d, n, key, Hash/hash(key), v, Eq/refl(), sound, wedging);
 
 --- The empty map has no value at any key.
 pub let of_empty(
@@ -286,10 +273,8 @@ let inserted_all(
     | leaf(k0, v0) =>
         match Hash/hash(k0) == Hash/hash(key)
         | true =>
-            Eq/subst(
-                (y: K) => Eq()(try_get(Map/insert(acc, k0, v0), y), Option/some(v0)),
-                same_key(k0, key, Eq/refl()),
-                of_insert(acc, k0, v0))
+            let refl() = same_key(k0, key, Eq/refl());
+            of_insert(acc, k0, v0)
         | false => of_insert_other(acc, k0, v0, key, other_key(k0, key, Eq/refl()))
         end
     | branch(at, tw) =>
@@ -403,15 +388,8 @@ let kept_all(
                 | true => of_insert(acc, key, v0)
                 | false => Eq/refl()
                 end;
-            Eq/subst(
-                (y: K) =>
-                    Eq()(
-                        try_get(
-                            match pred(y, v0) | true => Map/insert(acc, y, v0) | false => acc end,
-                            key),
-                        kept(pred, key, Option/some(v0), try_get(acc, key))),
-                Eq/sym(same_key(k0, key, Eq/refl())),
-                at_key)
+            let refl() = Eq/sym(same_key(k0, key, Eq/refl()));
+            at_key
         | false =>
             match pred(k0, v0)
             | true => of_insert_other(acc, k0, v0, key, other_key(k0, key, Eq/refl()))

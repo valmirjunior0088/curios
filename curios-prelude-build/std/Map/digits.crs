@@ -102,10 +102,8 @@ let onward(
     j: Nat,
     over: Holds(4 <= j),
 ) -> Eq()(digit(0x[h, ..t], j), digit(t, j - 4)) =>
-    Eq/subst(
-        (v: Nat) => Eq()(digit(0x[h, ..t], v), digit(t, j - 4)),
-        OrderedSemiring/sub_cancel(4, j, over),
-        Eq/refl());
+    let refl() = OrderedSemiring/sub_cancel(4, j, over);
+    Eq/refl();
 
 -- A position below four is its place in the first byte.
 let inward(k: Bytes, j: Nat, under: Holds(j < 4)) -> Eq()(digit(k, j), at_place(k, 0, j)) =>
@@ -195,7 +193,7 @@ let low_differs(
     | true =>
         let same = joined(h, k, prove(), prove());
         let itself: Holds(Bool/not(h == h)) =
-            Eq/subst((y: Byte) => Holds(Bool/not(h == y)), Eq/sym(same), differs);
+            match Eq/sym(same) | refl() => differs end;
         match prove(@False) end
     end;
 
@@ -209,29 +207,25 @@ let spec(a: Bytes, b: Bytes, g: Nat) -> Found(a, b, g, parts(a, b, g)) =>
         match h == k
         | true =>
             let inner = spec(t, r, g + 1);
-            Eq/subst(
-                (y: Byte) => Found(0x[h, ..t], 0x[y, ..r], g, parts(t, r, g + 1)),
-                prove(),
-                match parts(t, r, g + 1)
-                | same() => Eq/cong((z: Bytes) => 0x[h, ..z], inner)
-                | at(c) =>
-                    Shifted {
-                        over = prove(),
-                        apart =
-                            Eq/subst(
-                                (p: Nat) => Apart(0x[h, ..t], 0x[h, ..r], p),
-                                Nat/le/antisym(c - 4 * (g + 1) + 4, c - 4 * g, prove(), prove()),
-                                lifted(h, t, r, c - 4 * (g + 1), inner.apart)) }
-                end)
+            let refl() = prove(@Eq()(h, k));
+            match parts(t, r, g + 1)
+            | same() => Eq/cong((z: Bytes) => 0x[h, ..z], inner)
+            | at(c) =>
+                Shifted {
+                    over = prove(),
+                    apart =
+                        match Nat/le/antisym(c - 4 * (g + 1) + 4, c - 4 * g, prove(), prove())
+                        | refl() => lifted(h, t, r, c - 4 * (g + 1), inner.apart)
+                        end }
+            end
         | false =>
             match high(Byte/to_nat(h)) == high(Byte/to_nat(k))
             | false =>
                 Shifted {
                     over = prove(),
                     apart =
-                        Eq/subst(
-                            (p: Nat) => Apart(0x[h, ..t], 0x[k, ..r], p),
-                            Nat/le/antisym(1, 4 * g + 1 - 4 * g, prove(), prove()),
+                        match Nat/le/antisym(1, 4 * g + 1 - 4 * g, prove(), prove())
+                        | refl() =>
                             Apart {
                                 below =
                                     (j, under) =>
@@ -239,14 +233,14 @@ let spec(a: Bytes, b: Bytes, g: Nat) -> Found(a, b, g, parts(a, b, g)) =>
                                         | 0 => Eq/refl()
                                         | _ + 1 => match under end
                                         end,
-                                differs = True/qed() }) }
+                                differs = True/qed() }
+                        end }
             | true =>
                 Shifted {
                     over = prove(),
                     apart =
-                        Eq/subst(
-                            (p: Nat) => Apart(0x[h, ..t], 0x[k, ..r], p),
-                            Nat/le/antisym(2, 4 * g + 2 - 4 * g, prove(), prove()),
+                        match Nat/le/antisym(2, 4 * g + 2 - 4 * g, prove(), prove())
+                        | refl() =>
                             Apart {
                                 below =
                                     (j, under) =>
@@ -255,7 +249,8 @@ let spec(a: Bytes, b: Bytes, g: Nat) -> Found(a, b, g, parts(a, b, g)) =>
                                         | 1 => prove()
                                         | _ + 2 => match under end
                                         end,
-                                differs = low_differs(h, k, True/qed(), True/qed()) }) }
+                                differs = low_differs(h, k, True/qed(), True/qed()) }
+                        end }
             end
         end
     end;
@@ -270,10 +265,8 @@ pub let parting(a: Bytes, b: Bytes) -> Parting(a, b, crit(a, b)) =>
     match parts(a, b, 0)
     | same() => inner
     | at(c) =>
-        Eq/subst(
-            (p: Nat) => Apart(a, b, p),
-            Nat/le/antisym(c - 4 * 0, c, prove(), prove()),
-            inner.apart)
+        let refl() = Nat/le/antisym(c - 4 * 0, c, prove(), prove());
+        inner.apart
     end;
 
 --- Two runs apart at a position are apart at it either way round.
@@ -292,10 +285,7 @@ pub let reheaded(
     Apart {
         below = (j, under) => Eq/trans(agree(j, prove()), apart.below(j, under)),
         differs =
-            Eq/subst(
-                (v: Nat) => Holds(v != digit(b, c)),
-                Eq/sym(agree(c, prove())),
-                apart.differs) };
+            match Eq/sym(agree(c, prove())) | refl() => apart.differs end };
 
 -- A number whose high nibble is below another's is below it.
 let higher(x: Nat, y: Nat, up: Holds(high(x) < high(y))) -> Holds(x < y) =>
