@@ -53,7 +53,7 @@ fn a_carried_module_is_pinned_to_the_hash_of_its_bytes() {
     .expect("the module is carried");
 
     assert!(pinned.wrote);
-    assert!(!pinned.existed);
+    assert!(pinned.change.new);
 
     let written = fs::read_to_string(&governing.manifest).expect("read it back");
     assert!(written.contains(&hash.to_string()), "{written}");
@@ -284,6 +284,93 @@ fn a_checked_pin_reports_what_it_would_write_and_writes_nothing() {
     assert_eq!(
         before,
         fs::read_to_string(&governing.manifest).expect("read it back")
+    );
+}
+
+/// A key the pin would remove is a change as much as one it would set, so `--check` says it would write, and the pin removes it and says so: a row stating a leftover `url` beside the `path` it keeps, and one stating `member = true` beside it, a value of another kind.
+#[test]
+fn a_key_a_pin_would_remove_is_a_change() {
+    let (root, governing) = governed(
+        "leftover",
+        concat!(
+            "compiler = \"",
+            env!("CARGO_PKG_VERSION"),
+            "\"\nname = \"app\"\n"
+        ),
+    );
+    let hash = carried(&root, "m.wasm", b"\0asm\x01\0\0\0");
+    fs::write(
+        &governing.manifest,
+        fill!(
+            concat!(
+                "compiler = \"",
+                env!("CARGO_PKG_VERSION"),
+                "\"\nname = \"app\"\n\n[foreign.m.native]\npath = \"m.wasm\"\nurl = \"https://e.com/m.wasm\"\nhash = \"${hash}\"\n"
+            ),
+            hash
+        ),
+    )
+    .expect("write the manifest");
+    let refresh = |check| {
+        pin(
+            &governing,
+            Subject::Foreign(Target::Native),
+            "m",
+            &Repoint::Refresh,
+            check,
+            |_| {},
+        )
+        .expect("the row's own module is carried")
+    };
+
+    let checked = refresh(true);
+    assert!(checked.change.set.is_empty(), "{:?}", checked.change);
+    assert_eq!(
+        checked.change.cleared,
+        [("url".to_string(), "https://e.com/m.wasm".to_string())]
+    );
+    assert!(checked.would_write());
+    assert!(!checked.wrote);
+
+    let pinned = refresh(false);
+    assert!(pinned.wrote);
+    let written = fs::read_to_string(&governing.manifest).expect("read it back");
+    assert!(!written.contains("url"), "{written}");
+    assert!(!refresh(true).would_write());
+
+    let dep = root.join("dep");
+    fs::create_dir_all(&dep).expect("create the sibling");
+    fs::write(
+        dep.join(MANIFEST),
+        concat!(
+            "compiler = \"",
+            env!("CARGO_PKG_VERSION"),
+            "\"\nname = \"dep\"\n"
+        ),
+    )
+    .expect("write its manifest");
+    fs::write(
+        &governing.manifest,
+        concat!(
+            "compiler = \"",
+            env!("CARGO_PKG_VERSION"),
+            "\"\nname = \"app\"\n\n[dependencies]\ndep = { path = \"dep\", member = true }\n"
+        ),
+    )
+    .expect("write the manifest");
+
+    let checked = pin(
+        &governing,
+        Subject::Dependency,
+        "dep",
+        &Repoint::Carried("dep".into()),
+        true,
+        |_| {},
+    )
+    .expect("the sibling is on disk");
+    assert_eq!(
+        checked.change.cleared,
+        [("member".to_string(), "true".to_string())]
     );
 }
 

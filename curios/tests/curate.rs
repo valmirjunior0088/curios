@@ -232,3 +232,61 @@ fn a_pin_whose_write_is_refused_has_described_what_it_read() {
     );
     assert!(said.contains("unwritable file"), "{said}");
 }
+
+/// `--check` exits 1 where the pin would remove a key, as where it would set one, and the pin says each key it removes: a row stating a leftover `url` beside the `path` it keeps.
+#[test]
+fn a_pin_says_the_key_it_removes() {
+    let root = Temporary::new("cli-curate", "removed");
+    let configuration = root.join("gitconfig");
+    write(&root, "gitconfig", "");
+    let app = app(&root);
+    write(&app, "m.wasm", "\0asm\x01\0\0\0");
+    let pinned = curios(
+        &app,
+        &configuration,
+        &[
+            "pin", "foreign", "m", "--target", "native", "--path", "m.wasm",
+        ],
+    );
+    assert!(pinned.status.success(), "{pinned:?}");
+    let manifest = fs::read_to_string(app.join("curios.toml")).unwrap();
+    fs::write(
+        app.join("curios.toml"),
+        manifest.replace(
+            "path = \"m.wasm\"\n",
+            "path = \"m.wasm\"\nurl = \"https://e.com/m.wasm\"\n",
+        ),
+    )
+    .unwrap();
+    let refresh = |check: &[&str]| {
+        let mut arguments = vec!["pin", "foreign", "m", "--target", "native", "--refresh"];
+        arguments.extend(check);
+        let output = curios(&app, &configuration, &arguments);
+
+        (
+            output.status.code(),
+            String::from_utf8_lossy(&output.stderr).into_owned(),
+        )
+    };
+
+    let (checked, said) = refresh(&["--check"]);
+    assert_eq!(checked, Some(1), "{said}");
+    assert!(said.contains("would change"), "{said}");
+    assert!(
+        said.contains("url: https://e.com/m.wasm → removed"),
+        "{said}"
+    );
+
+    let (pinned, said) = refresh(&[]);
+    assert_eq!(pinned, Some(0), "{said}");
+    assert!(said.contains("recorded"), "{said}");
+    assert!(
+        said.contains("url: https://e.com/m.wasm → removed"),
+        "{said}"
+    );
+    assert!(
+        !fs::read_to_string(app.join("curios.toml"))
+            .unwrap()
+            .contains("url")
+    );
+}

@@ -58,7 +58,7 @@ mod new;
 pub use new::scaffold;
 
 mod pin;
-pub use pin::{Pinned, Pinning, Repoint, Subject, pin};
+pub use pin::{Change, Pinned, Pinning, Repoint, Subject, pin};
 
 mod products;
 pub use products::Products;

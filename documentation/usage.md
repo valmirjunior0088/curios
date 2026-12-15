@@ -435,7 +435,7 @@ Exactly one delivery form is required. `--path`, and `--url` for a module or `--
 
 What was fetched is filed in the cabinet under the digest it turns out to have, so the `curate` that follows finds it there.
 
-The row is the subject, by its name. A module is described before its pin is written: what arrived is a node of its own, `deliver`, open while a fetch arrives and closed by its size and whether it is a WebAssembly module, with **what it exports** beneath, which is what an entry of the row's `answers` table may name as the export that answers a declaration. The `pin` node closes the tree with what became of the row — `recorded` where the manifest was written, `unchanged` where the row already said so, `would change` under `--check` — and each key it set beneath, beside what the key said before where it said anything:
+The row is the subject, by its name. A module is described before its pin is written: what arrived is a node of its own, `deliver`, open while a fetch arrives and closed by its size and whether it is a WebAssembly module, with **what it exports** beneath, which is what an entry of the row's `answers` table may name as the export that answers a declaration. The `pin` node closes the tree with what became of the row — `recorded` where the manifest was written, `unchanged` where the row already said so, `would change` under `--check` — and each key it set beneath, beside what the key said before where it said anything, and each key it removed, as `url: https://…/libsha2.wasm → removed` for a row repointed at a carried module or stating one beside it. A key the pin would remove is a change as much as one it would set, under `--check` as under the write:
 
 ```text
 sha2

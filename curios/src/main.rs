@@ -766,19 +766,27 @@ fn dispatch() -> Result<(), Failure> {
             }
             let pinned = pinned?;
 
-            let outcome = match (pinned.fields.is_empty(), pinned.wrote) {
+            let outcome = match (pinned.would_write(), pinned.wrote) {
                 // A row already saying what it was asked to say is the ordinary outcome of a second `pin`, and worth saying rather than passing in silence.
-                (true, _) => "unchanged",
-                (false, true) => "recorded",
-                (false, false) => "would change",
+                (false, _) => "unchanged",
+                (true, true) => "recorded",
+                (true, false) => "would change",
             };
             let fields = pinned
-                .fields
+                .change
+                .set
                 .iter()
                 .map(|(key, before, after)| match before {
                     Some(before) => Piece::from(format!("{key}: {before} → {after}")),
                     None => Piece::from(format!("{key}: {after}")),
                 })
+                .chain(
+                    pinned
+                        .change
+                        .cleared
+                        .iter()
+                        .map(|(key, before)| Piece::from(format!("{key}: {before} → removed"))),
+                )
                 .collect();
             match tree.is_open() {
                 true => tree.outcome_beneath(outcome, fields),

@@ -161,18 +161,34 @@ impl Repoint {
 pub struct Pinned {
     /// The row's name, as it is keyed in the manifest.
     pub name: String,
-    /// Whether the row was there before this.
-    pub existed: bool,
-    /// Each key this set, with what it said before when it said anything. Empty when the row already said all of it, which is what makes a second identical `pin` write nothing.
-    pub fields: Vec<(String, Option<String>, String)>,
+    /// What the pin changes of the row.
+    pub change: Change,
     /// Whether the manifest was written. False under `--check`, and false when nothing differed.
     pub wrote: bool,
 }
 
 impl Pinned {
-    /// Whether this would have written, which is what `--check` turns its exit code on.
+    /// Whether this would have written: what `--check` turns its exit code on, read off the change the write itself is decided by, so the two never answer apart.
     pub fn would_write(&self) -> bool {
-        !self.fields.is_empty()
+        !self.change.is_empty()
+    }
+}
+
+/// What a pin changes of a row, computed once: the keys it sets, those it clears and whether the row is new. `--check`, the write and the report each read it.
+#[derive(Debug)]
+pub struct Change {
+    /// Each key this sets, with what it said before when it said anything. Empty when the row already says all of it, which is what makes a second identical `pin` write nothing.
+    pub set: Vec<(String, Option<String>, String)>,
+    /// Each key the row states that this removes, with what it said: the source a row repointed leaves behind, or a second one it stated beside the one kept.
+    pub cleared: Vec<(String, String)>,
+    /// Whether the row was not there before this.
+    pub new: bool,
+}
+
+impl Change {
+    /// Whether the row says already all it is to say, and nothing else.
+    pub fn is_empty(&self) -> bool {
+        self.set.is_empty() && self.cleared.is_empty() && !self.new
     }
 }
 
@@ -234,26 +250,28 @@ pub fn pin(
         }
     };
 
-    // What the row says now, against what it would say — so a second identical pin has nothing to write and says so.
-    let fields = settled
-        .fields
-        .iter()
-        .filter_map(|(key, value)| {
-            let said = stated(&before, subject, name, key);
+    // What the row says now, against what it would say — so a second identical pin has nothing to write and says so. A cleared key is one the row holds whatever kind of value it holds there: `member = true` is as much a source as `path` is.
+    let change = Change {
+        set: settled
+            .fields
+            .iter()
+            .filter_map(|(key, value)| {
+                let said = stated(&before, subject, name, key);
 
-            (said.as_deref() != Some(value.as_str())).then(|| (key.clone(), said, value.clone()))
-        })
-        .collect::<Vec<_>>();
-
-    let cleared = settled
-        .cleared
-        .iter()
-        .any(|key| stated(&before, subject, name, key).is_some());
-
+                (said.as_deref() != Some(value.as_str()))
+                    .then(|| (key.clone(), said, value.clone()))
+            })
+            .collect(),
+        cleared: settled
+            .cleared
+            .iter()
+            .filter_map(|key| Some((key.to_string(), held(&before, subject, name, key)?)))
+            .collect(),
+        new: !existed,
+    };
     let pinned = Pinned {
         name: name.to_string(),
-        existed,
-        fields,
+        change,
         wrote: false,
     };
 
@@ -278,7 +296,7 @@ pub fn pin(
         )
     })?;
 
-    if check || (!pinned.would_write() && !cleared && existed) {
+    if check || !pinned.would_write() {
         return Ok(pinned);
     }
 
@@ -428,6 +446,19 @@ fn stated(document: &DocumentMut, subject: Subject, name: &str, key: &str) -> Op
     }
 
     Some(table.get(key)?.as_str()?.to_string())
+}
+
+/// What one key of the row `name` keys holds, of whatever kind, as a report spells it: a string as its text, and any other value as TOML writes it.
+fn held(document: &DocumentMut, subject: Subject, name: &str, key: &str) -> Option<String> {
+    let mut table: &dyn TableLike = document.as_table();
+    for step in subject.path(name) {
+        table = table.get(step)?.as_table_like()?;
+    }
+
+    Some(match table.get(key)? {
+        Item::Value(Value::String(text)) => text.value().clone(),
+        item => item.to_string().trim().to_string(),
+    })
 }
 
 /// Whether the row `name` keys is in `document` at all: a dependency's row, or a foreign provider whichever of its targets' tables it states.
