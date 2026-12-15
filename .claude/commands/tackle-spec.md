@@ -127,7 +127,7 @@ The branch is read before it lands by one who did not write it, asked to refute 
 Steps 1, 2, 3 and 6 depend on whether there is a leader, which [Throughout](#throughout) says how to find.
 
 1. **Make sure `main` stands still** while the branch lands on it.
-   - **With a leader:** send it the branch, its commits by subject, the commit holding the specification as approved, what was not checked, and the user's word to land as they wrote it, then wait. It answers only once nothing moves on `main`, with the tip to rebase onto. Until then, do not ask again and do not rebase.
+   - **With a leader:** send it the branch, its commits by subject, the commit holding the specification as approved, what was not checked, and the user's word to land as they wrote it, then wait. It clears you to land only once nothing moves on `main`, with the tip to rebase onto. Until then you hold: do not ask again and do not rebase.
    - **Without one:** where `.claude/gatherer` names a session `ListAgents` lists, a hunt holds `main`: tell the user, and wait for it to end. Otherwise nobody holds `main`. Write down its tip and what stands uncommitted there, and see in `ListAgents` that no other session is landing.
 
 2. **Rebase onto local `main`, then run the checks**, once, after the rebase and never before it, chained as one tracked run, fixing what they surface in the commits it belongs to. Without a leader, re-review the branch while they run, as [A second reader](#a-second-reader) says.

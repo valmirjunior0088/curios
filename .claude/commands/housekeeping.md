@@ -68,15 +68,15 @@ A single finding is lifted the same way where its fix takes three commits or mor
 
 A branch is landed by its worker, on the user's word to that worker, as [its landing](tackle-spec.md#8-landing-on-the-users-word) says. The leader says when, never whether: it holds `main` still for one branch at a time, so that each rebases once and checks once.
 
-1. **Do not answer a request when it comes.** Note it, in order of arrival unless the user gives another, give its branch to its second reader as [The crawlers](#the-crawlers) says, and clear the way. The one answer a worker gets is that the way is clear.
-2. **Clear the way.** Start nothing new on `main`, and let a run under way end and its batch close. A change no run has covered is checked and committed where one more run does it; otherwise it is kept as a patch in your scratchpad and taken out of the tree, never stashed. The way is clear when nothing of yours runs in the main checkout or stands uncommitted there.
-3. **Enter lockdown, then answer the first in line**: the tip's hash, the failures the tip has of its own, the files where the user has uncommitted changes, and the documents you know the branch will leave false.
+1. **Hold a request when it comes.** Note it, in order of arrival unless the user gives another, give its branch to its second reader as [The crawlers](#the-crawlers) says, and clear the runway. The one word a worker gets is its clearance to land.
+2. **Clear the runway.** Start nothing new on `main`, and let a run under way end and its batch close. A change no run has covered is checked and committed where one more run does it; otherwise it is kept as a patch in your scratchpad and taken out of the tree, never stashed. The runway is clear when nothing of yours runs in the main checkout or stands uncommitted there.
+3. **Enter lockdown, then clear the first in line to land**: the tip's hash, the failures the tip has of its own, the files where the user has uncommitted changes, and the documents you know the branch will leave false.
 4. **In lockdown, nothing of yours touches the main checkout**: no edit, entry, commit, fold, build or test. What [While something runs](#while-something-runs) lists goes on in scratchpads, and what is approved meanwhile waits.
-5. **When the worker reports its landing, answer the next in line**, at the new tip and still in lockdown, once `git log` shows that `main` moved from your tip by that branch's commits alone. A request that comes during a lockdown joins the line.
+5. **When the worker reports its landing, clear the next in line**, at the new tip and still in lockdown, once `git log` shows that `main` moved from your tip by that branch's commits alone. A request that comes during a lockdown joins the line.
 6. **Review what landed**, as [Reviewing a landing](#reviewing-a-landing) says. It is a reading, so it holds nobody up: it goes on beside the next landing and after the lockdown.
 7. **Lift the lockdown when the line is empty**: put the patches back and commit what waited.
 
-A worker that cannot finish gives its place back, and the next is answered. One that goes quiet is looked for in `ListAgents`, in its worktree and on `main`; where that does not settle it, ask the user, and stay in lockdown until they answer.
+A worker that cannot finish gives its place back, and the next is cleared. One that goes quiet is looked for in `ListAgents`, in its worktree and on `main`; where that does not settle it, ask the user, and stay in lockdown until they answer.
 
 **The user may call a lockdown too.** Unless they say it must be right now, it begins at the next convenient checkpoint, such as the end of the check that closes a batch green: tell them which, and carry on until then. It ends on their word alone.
 
@@ -96,7 +96,7 @@ Every branch that lands is read by the leader, whole, rigorously and in depth, f
 | The document, where nobody approved it | Ask the user: a decision was changed without them. |
 | It cannot be told which | Ask the user, with both readings and your recommendation. |
 
-A fix is a commit of its own, never folded into what landed, which other branches may already stand on. In lockdown, entries and corrections wait in your notes. Where nothing should be built on what you found, a route to `False` or a program that answers wrong, stop the line: leave the next session unanswered and tell the user at once.
+A fix is a commit of its own, never folded into what landed, which other branches may already stand on. In lockdown, entries and corrections wait in your notes. Where nothing should be built on what you found, a route to `False` or a program that answers wrong, stop the line: clear no one, and tell the user at once.
 
 ### The handoff
 
