@@ -205,6 +205,33 @@ fn a_length_counted_down_and_read_at_rides_a_word_read_unsigned() {
     }
 }
 
+/// A fill's count is a length, as a slice's is: a text's length handed to a fill as its count rides a word read unsigned, where a count read at the `Nat` carrier would be asked for as a reference, a length lying past `2³⁰`.
+#[test]
+fn a_length_handed_to_a_fill_as_its_count_rides_a_word_read_unsigned() {
+    let mut module = Module::new();
+    let bytes = module.add_value(Some("bytes".into()));
+    let length = module.add_value(Some("length".into()));
+    let filled = module.add_value(Some("filled".into()));
+
+    let done = finish(&mut module, vec![Atom::Value(filled)]);
+    let fill = module.add_node(Node::LetIntrinsic {
+        result: filled,
+        op: Intrinsic::BytesReplicate,
+        args: vec![Atom::Value(length), nat(0)],
+        next: done,
+    });
+    let measure = module.add_node(Node::LetIntrinsic {
+        result: length,
+        op: Intrinsic::BytesLen,
+        args: vec![Atom::Value(bytes)],
+        next: fill,
+    });
+    entry(&mut module, vec![bytes], measure);
+
+    let decided = representation(&module).values;
+    assert_eq!(decided[&length], Storage::Raw(Repr::Length));
+}
+
 /// The word beside the float: a parameter every call hands a remainder its literal divisor bounds, read by integer arithmetic, rides a word.
 #[test]
 fn a_known_parameter_every_call_hands_a_word_is_held_in_a_word() {

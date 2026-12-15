@@ -157,7 +157,8 @@ impl Intrinsic {
             (Self::BytesAppend, _) => Repr::Nat,
             // Both operands of a pointwise combination are ropes, which is what separates it from every other sequence row here — there is no position among them.
             (Self::BytesAnd | Self::BytesOr | Self::BytesXor, _) => Repr::Bytes,
-            // A fill takes a count and a generator, and neither is a rope: the element rides the `Nat` carrier as an append's does.
+            // A fill takes a count and an element, and neither is a rope: the count is a length, as a slice's is, and the element rides the `Nat` carrier as an append's does.
+            (Self::BytesReplicate, 0) => Repr::Length,
             (Self::BytesReplicate, _) => Repr::Nat,
             (
                 Self::ListGet
