@@ -142,9 +142,11 @@ fn check_arm(
         }
     }
 
+    // A binder is named as the arm writes it, and as its constructor declares it where the arm writes no name: a payload the arm leaves out is one, and what is judged in the arm would otherwise name nothing a reader of the family knows.
     let binders = arm
         .hint_iter()
-        .map(|hint| certifier.fresh(hint))
+        .zip(signature.hints())
+        .map(|(written, declared)| certifier.fresh(written.or(declared)))
         .collect::<Vec<_>>();
     let payload = binders.iter().map(Term::free_var).collect::<Vec<_>>();
     let body = arm.open(&payload.iter().collect::<Vec<_>>());

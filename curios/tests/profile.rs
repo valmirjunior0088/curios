@@ -300,6 +300,30 @@ fn a_run_that_judged_nothing_declaring_the_path_asked_says_so() {
     );
 }
 
+/// A match on an equality whose arm leaves out `refl`'s payload, which `Eq` declares as `z`, and one on an option whose arm names `some`'s payload `v`.
+const ARMS: &str = "use /std/{Eq, Nat, Option}\n\npub let turned(a: Nat, b: Nat, p: Eq()(a, b)) -> Eq()(b, a) => match p | refl() => Eq/refl() end;\n\npub let held(o: Option(Nat)) -> Nat => match o | some(v) => v | none() => 0 end;\n";
+
+// The certifier names an arm's binder as the arm writes it, and as its constructor declares it where the arm writes none, so what it judges in the arm reads by a name its reader knows: `refl`'s payload, left out, is `z`, and `some`'s is `v`.
+#[test]
+fn the_certifier_names_an_arm_s_binder_by_the_arm_and_else_by_its_constructor() {
+    for (declaration, binder) in [("turned", "z"), ("held", "v")] {
+        let root = Temporary::new("profile", declaration);
+        let stream = root.join("stream.pftrace");
+        let asked = format!("/stdin/{declaration}");
+        let output = judged(&root, &stream, &asked, ARMS);
+        assert!(output.status.success(), "{output:?}");
+
+        let timeline = read(&stream);
+        assert!(
+            judgments(&timeline)
+                .filter(|&at| timeline.slices[at].target.starts_with("curios_cert"))
+                .any(|at| ruled(&timeline, at) == (Hearing::TYPING, binder, Some(HOLDS))),
+            "the certifier typed no `{binder}` in {:#?}",
+            listed(&timeline)
+        );
+    }
+}
+
 /// A sum over three atoms of one head, commuted: the sums hold it once `p(a + b)` and `p(b + a)` are classed one, and the classing finds `p(c + 1)` apart from them.
 const CLASSED: &str = "use /std/{Nat, Eq}\n\npub let classed(a: Nat, b: Nat, c: Nat, p: (Nat) -> Nat) -> Eq()(p(a + b) + p(c + 1), p(c + 1) + p(b + a)) => Eq/refl();\n";
 
