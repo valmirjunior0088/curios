@@ -121,9 +121,9 @@ const STATED: Stated = Stated {
 const PRODUCTS_COMMUTE: &str =
     "compilation/204, Checking that two products commute costs near their size";
 
-/// The entry of compilation's findings that holds `CodomainSummed`'s cost.
+/// The specification that holds `CodomainSummed`'s cost.
 const TURNED_SUPERLINEAR: &str =
-    "compilation's findings, a growth turned superlinear in both checkers on 2026-12-03";
+    "arithmetic/104, The ring's equations and the theory leave the trusted base";
 
 /// Why a growth fails the measurement at a stage that counts its work, by the stage's label.
 #[derive(Debug, PartialEq)]
