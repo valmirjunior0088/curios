@@ -376,9 +376,10 @@ fn a_row_that_is_not_there_cannot_be_refreshed() {
     );
 }
 
+/// A module is named from the manifest by the one spelling of its path, so a pin refuses every other before it fetches or writes anything: one outside the package, and one a second spelling would name.
 #[test]
-fn a_module_outside_the_package_is_refused_as_no_plain_relative_path() {
-    let (_root, governing) = governed(
+fn a_module_spelled_as_no_plain_relative_path_is_refused() {
+    let (root, governing) = governed(
         "outside",
         concat!(
             "compiler = \"",
@@ -386,19 +387,112 @@ fn a_module_outside_the_package_is_refused_as_no_plain_relative_path() {
             "\"\nname = \"app\"\n"
         ),
     );
+    let before = fs::read_to_string(&governing.manifest).expect("read the manifest");
+    carried(&root, "foreign/probe.wasm", b"\0asm\x01\0\0\0");
 
-    let refusal = pin(
+    for (spelled, expected) in [
+        ("../elsewhere.wasm", "its `..` is no plain relative path"),
+        ("foreign//probe.wasm", "its empty segment"),
+        ("foreign/./probe.wasm", "its `.` is no plain relative path"),
+        ("foreign/probe.wasm/", "its empty segment"),
+        ("", "it is empty"),
+    ] {
+        let refusal = pin(
+            &governing,
+            Subject::Foreign(Target::Native),
+            "probe",
+            &Repoint::Carried(spelled.into()),
+            false,
+            |_| {},
+        )
+        .expect_err("a module is named from the manifest")
+        .render();
+
+        assert!(refusal.contains(expected), "{spelled:?}: {refusal}");
+    }
+    assert_eq!(
+        fs::read_to_string(&governing.manifest).expect("read it back"),
+        before
+    );
+}
+
+/// A path is pinned as it was given, since it is the file's own name: a `\\` is a character of it, and written as a `/` it would name another file.
+#[test]
+fn a_module_is_pinned_at_the_path_as_it_was_given() {
+    let (root, governing) = governed(
+        "backslash",
+        concat!(
+            "compiler = \"",
+            env!("CARGO_PKG_VERSION"),
+            "\"\nname = \"app\"\n"
+        ),
+    );
+    carried(&root, "a\\b.wasm", b"\0asm\x01\0\0\0");
+
+    pin(
         &governing,
         Subject::Foreign(Target::Native),
         "probe",
-        &Repoint::Carried("../elsewhere.wasm".into()),
+        &Repoint::Carried("a\\b.wasm".into()),
         false,
         |_| {},
     )
-    .expect_err("a module is named from the manifest")
-    .render();
+    .expect("the module is carried");
 
-    assert!(refusal.contains("no plain relative path"), "{refusal}");
+    let written = fs::read_to_string(&governing.manifest).expect("read it back");
+    let document: DocumentMut = written.parse().expect("the manifest is TOML");
+    assert_eq!(
+        document["foreign"]["probe"]["native"]["path"].as_str(),
+        Some("a\\b.wasm"),
+        "{written}"
+    );
+}
+
+/// A sibling's path is pinned as it was given, since it is the directory's own name: a `\\` is a character of it, and written as a `/` it would name another directory.
+#[test]
+fn a_sibling_is_pinned_at_the_path_as_it_was_given() {
+    let root = Temporary::new("pin", "sibling-backslash");
+    let app = root.join("app");
+    let dep = root.join("de\\p");
+    fs::create_dir_all(&app).expect("create the package");
+    fs::create_dir_all(&dep).expect("create the dependency");
+    fs::write(
+        app.join(MANIFEST),
+        concat!(
+            "compiler = \"",
+            env!("CARGO_PKG_VERSION"),
+            "\"\nname = \"app\"\n"
+        ),
+    )
+    .expect("write the manifest");
+    fs::write(
+        dep.join(MANIFEST),
+        concat!(
+            "compiler = \"",
+            env!("CARGO_PKG_VERSION"),
+            "\"\nname = \"dep\"\n"
+        ),
+    )
+    .expect("write the dependency's manifest");
+    let pinning = Pinning::found(None, &app, None).expect("the package's own manifest");
+
+    pin(
+        &pinning,
+        Subject::Dependency,
+        "dep",
+        &Repoint::Carried("../de\\p".into()),
+        false,
+        |_| {},
+    )
+    .expect("the sibling is on disk");
+
+    let written = fs::read_to_string(&pinning.manifest).expect("read it back");
+    let document: DocumentMut = written.parse().expect("the manifest is TOML");
+    assert_eq!(
+        document["dependencies"]["dep"]["path"].as_str(),
+        Some("../de\\p"),
+        "{written}"
+    );
 }
 
 /// A dependency's key is the package's own name, so a positional that disagrees is refused before a row is written rather than by the resolver once one has been.

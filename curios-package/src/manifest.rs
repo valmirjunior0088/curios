@@ -24,8 +24,8 @@ use {
     serde::Deserialize,
     std::{
         collections::BTreeMap,
-        fs,
-        path::{Component, Path, PathBuf},
+        fmt, fs,
+        path::{Path, PathBuf},
         str::FromStr,
     },
 };
@@ -780,25 +780,17 @@ fn held_by_the_page(stands: &str, subject: &str) -> Result<(), Refused> {
     }
 }
 
-/// `path`, one side of a `static` entry for `subject`, as a plain relative path naming something: no `.`, `..`, leading `/` or empty spelling.
+/// `path`, one side of a `static` entry for `subject`, as a plain relative path naming something.
 fn plain_static(path: &str, subject: &str, side: &str) -> Result<PathBuf, Refused> {
-    let spelled = PathBuf::from(path);
-
-    match spelled
-        .components()
-        .find(|component| !matches!(component, Component::Normal(_)))
-    {
-        _ if path.is_empty() => Err(Refused::of("invalid path")
-            .stating(format_args!("{subject} has an empty {side}"))),
-        Some(component) => Err(Refused::of("invalid path")
+    plain(path).map_err(|unplain| match unplain {
+        Unplain::Empty => {
+            Refused::of("invalid path").stating(format_args!("{subject} has an empty {side}"))
+        }
+        unplain => Refused::of("invalid path")
             .stating(format_args!("{subject} has the {side} `{path}`"))
-            .stating(format_args!(
-                "its `{}` is no plain relative path",
-                component.as_os_str().to_string_lossy()
-            ))
-            .stating("a `static` entry names a page path and a file of the package, each with no `.`, `..` or leading `/`")),
-        None => Ok(spelled),
-    }
+            .stating(unplain)
+            .stating("a `static` entry names a page path and a file of the package, each with no `.`, `..`, empty segment or leading `/`"),
+    })
 }
 
 /// The delivery a target's table states, for the foreign row `name`.
@@ -886,24 +878,62 @@ fn own_declaration(package: &str, spelled: &str, row: &str) -> Result<String, Re
 
 /// A path a row names inside its own package, refused where it is not one — the rule an executable's `path` keeps too.
 fn plain_relative(path: &str, subject: &str) -> Result<PathBuf, Refused> {
-    let path = PathBuf::from(path);
+    plain(path).map_err(|unplain| {
+        Refused::of("invalid path")
+            .stating(format_args!("`{subject}` names the module `{path}`"))
+            .stating(unplain)
+            .stating("a row names a file inside the package by its path from the manifest, with no `.`, `..`, empty segment or leading `/`")
+            .value(["path"])
+    })
+}
 
-    match path
-        .components()
-        .find(|component| !matches!(component, Component::Normal(_)))
-    {
-        Some(component) => Err(Refused::of("invalid path")
-            .stating(format_args!(
-                "`{subject}` names the module `{}`",
-                path.display()
-            ))
-            .stating(format_args!(
-                "its `{}` is no plain relative path",
-                component.as_os_str().to_string_lossy()
-            ))
-            .stating("a row names a file inside the package by its path from the manifest, with no `.`, `..` or leading `/`")
-            .value(["path"])),
-        None => Ok(path),
+/// Why a spelling is no plain relative path: what [`plain`] found in it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Unplain {
+    /// Nothing is spelled.
+    Empty,
+    /// It begins with `/`, naming a place outside every package.
+    Rooted,
+    /// Two `/` stand together, or one ends it: a second spelling of the path without it.
+    EmptySegment,
+    /// A segment of `.` or `..`, which names a place by where another stands.
+    Relative(&'static str),
+}
+
+impl fmt::Display for Unplain {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Empty => formatter.write_str("it is empty"),
+            Self::Rooted => formatter.write_str("its leading `/` is no plain relative path"),
+            Self::EmptySegment => formatter.write_str(
+                "its empty segment, between two `/` or after the last, is no plain relative path",
+            ),
+            Self::Relative(segment) => {
+                write!(formatter, "its `{segment}` is no plain relative path")
+            }
+        }
+    }
+}
+
+/// `spelled` as a path inside a package, read by its `/`-separated segments, or what makes it none.
+///
+/// **A path has one spelling**, because the checks that keep a file in one unit and the page's own names compare a path as written. Read by its segments rather than by `Path::components`, which reads `a//b`, `a/./b` and `a/b/` as `a/b`: each of those is a second spelling of a path, and is refused as one. Each caller words its own refusal, since what the path names is the caller's to say.
+pub fn plain(spelled: &str) -> Result<PathBuf, Unplain> {
+    if spelled.is_empty() {
+        return Err(Unplain::Empty);
+    }
+    if spelled.starts_with('/') {
+        return Err(Unplain::Rooted);
+    }
+
+    match spelled.split('/').find_map(|segment| match segment {
+        "" => Some(Unplain::EmptySegment),
+        "." => Some(Unplain::Relative(".")),
+        ".." => Some(Unplain::Relative("..")),
+        _ => None,
+    }) {
+        Some(unplain) => Err(unplain),
+        None => Ok(PathBuf::from(spelled)),
     }
 }
 
@@ -928,28 +958,18 @@ impl ExecutableRow {
         }
 
         // One rule for every key, including the package's own name: a declared executable is compiled from the file named after it. `exe.crs` is not a default here — it is what `Package::discovered` finds when *no* key claims the package's name, so writing a key always means what it says and never silently redirects an existing package's file.
-        let path = path.map_or_else(
-            || PathBuf::from(format!("{name}.{EXTENSION}")),
-            PathBuf::from,
-        );
+        let spelled = path.unwrap_or_else(|| format!("{name}.{EXTENSION}"));
 
         // An entry names a file inside its package by the path the package spells, plainly: the check below compares that spelling, and `./lib.crs` or `app/../lib.crs` would walk past it to fail later as a parse error inside the header (law 4). Resolving the spelling instead would resolve `..` lexically through symlinks the package cannot see.
-        if let Some(component) = path
-            .components()
-            .find(|component| !matches!(component, Component::Normal(_)))
-        {
-            return Err(Refused::of("invalid path")
+        let path = plain(&spelled).map_err(|unplain| {
+            Refused::of("invalid path")
                 .stating(format_args!(
-                    "the executable `{name}` is compiled from `{}`",
-                    path.display()
+                    "the executable `{name}` is compiled from `{spelled}`"
                 ))
-                .stating(format_args!(
-                    "its `{}` is no plain relative path",
-                    component.as_os_str().to_string_lossy()
-                ))
-                .stating("a row names a file inside the package by its path from the manifest, with no `.`, `..` or leading `/`")
-                .value(["path"]));
-        }
+                .stating(unplain)
+                .stating("a row names a file inside the package by its path from the manifest, with no `.`, `..`, empty segment or leading `/`")
+                .value(["path"])
+        })?;
 
         // The library header is the library's root, so no program is compiled from it.
         if path == Path::new(LIBRARY) {

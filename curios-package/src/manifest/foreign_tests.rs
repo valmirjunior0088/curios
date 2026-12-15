@@ -230,6 +230,41 @@ fn a_static_entry_names_plain_paths_outside_what_the_toolchain_generates() {
     }
 }
 
+/// A path has one spelling, so every other spelling of it is refused wherever a row names a file of its package: a module's and a gateway's `path`, and both sides of a `static` entry. `index.html/` is among them, a second spelling of a name the page holds.
+#[test]
+fn a_second_spelling_of_a_path_is_refused_wherever_a_row_names_one() {
+    const PIN: &str =
+        "hash = \"f1:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"";
+
+    for (spelled, expected) in [
+        ("", "empty"),
+        ("a//m", "its empty segment"),
+        ("a/m/", "its empty segment"),
+        ("a/./m", "its `.` is no plain relative path"),
+        ("/m", "its leading `/`"),
+        ("index.html/", "its empty segment"),
+    ] {
+        for table in [
+            format!("[foreign.m.native]\npath = \"{spelled}\"\n{PIN}"),
+            format!("[foreign.m.browser]\npath = \"{spelled}\"\n{PIN}"),
+            format!(
+                "[foreign.m.browser]\npath = \"m.js\"\n{PIN}\n\n[foreign.m.browser.static]\n\"{spelled}\" = \"art\""
+            ),
+            format!(
+                "[foreign.m.browser]\npath = \"m.js\"\n{PIN}\n\n[foreign.m.browser.static]\n\"art\" = \"{spelled}\""
+            ),
+        ] {
+            let refusal = refuse(&format!("name = \"clock\"\n\n{table}\n"));
+
+            assert!(
+                refusal.starts_with("invalid path"),
+                "{table:?} reported {refusal}"
+            );
+            assert!(refusal.contains(expected), "{table:?} reported {refusal}");
+        }
+    }
+}
+
 /// A file a page serves is the browser's concern, so the native table takes no `static`.
 #[test]
 fn the_native_table_serves_nothing() {

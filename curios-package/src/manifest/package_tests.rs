@@ -212,10 +212,18 @@ fn an_executable_over_the_library_header_is_refused() {
     assert!(refusal.contains("library header"), "{refusal}");
 }
 
-/// The stem-space refusal compares an executable's path by spelling, so a spelling that names the same file another way — `./lib.crs`, `app/../lib.crs`, an absolute path — is refused where the entry is read rather than walked past to a parse error inside the header.
+/// The stem-space refusal compares an executable's path by spelling, so a spelling that names the same file another way — `./lib.crs`, `app/../lib.crs`, `app//app.crs`, `app.crs/`, an absolute path — is refused where the entry is read rather than walked past to a parse error inside the header, as is one that names nothing.
 #[test]
 fn an_executable_path_that_is_not_plain_is_refused() {
-    for path in ["./lib.crs", "app/../lib.crs", "/tmp/app.crs", "./app.crs"] {
+    for path in [
+        "./lib.crs",
+        "app/../lib.crs",
+        "/tmp/app.crs",
+        "./app.crs",
+        "app//app.crs",
+        "app.crs/",
+        "",
+    ] {
         let refusal = refuse(&fill!(
             r#"
                 name = "json"
@@ -226,10 +234,7 @@ fn an_executable_path_that_is_not_plain_is_refused() {
             path
         ));
 
-        assert!(
-            refusal.contains("no plain relative path"),
-            "{path}: {refusal}"
-        );
+        assert!(refusal.starts_with("invalid path"), "{path}: {refusal}");
     }
 }
 

@@ -10,12 +10,12 @@ mod tests;
 use {
     crate::{
         Cabinet, FileHash, MANIFEST, Manifest, Refused, Row, Step, Target, TreeHash, deliver,
-        deliver_module, misshapen, nearest_manifest, umbrella_over, unwritable,
+        deliver_module, misshapen, nearest_manifest, plain, umbrella_over, unwritable,
     },
     curios_common::{Code, OsError, Report, Source, identity, rewrite_whole},
     std::{
         fs,
-        path::{Component, Path, PathBuf},
+        path::{Path, PathBuf},
     },
     toml_edit::{DocumentMut, InlineTable, Item, Table, TableLike, Value},
 };
@@ -492,25 +492,25 @@ impl RowMut<'_> {
     }
 }
 
-/// A module's path as a row may state it: plain and relative, as an executable's `path` is.
+/// A module's path as a row may state it: plain and relative, as an executable's `path` is, and spelled as it was given, since a manifest is text and the path is the file's own name.
 ///
 /// A module the package *carries* is inside it, so the spelling is checked here rather than by the reader that would refuse it later. A dependency's `path` is held to nothing of the sort — it names a live sibling, and `../shape` is what that looks like.
-fn plain(path: &Path, name: &str) -> Result<String, Refused> {
-    match path
-        .components()
-        .find(|component| !matches!(component, Component::Normal(_)))
-    {
-        Some(component) => Err(Refused::of("invalid path")
-            .stating(format_args!(
-                "the foreign module `{name}` would be pinned at `{}`",
-                path.display()
-            ))
-            .stating(format_args!(
-                "its `{}` is no plain relative path",
-                component.as_os_str().to_string_lossy()
-            ))
-            .stating("a row names a file inside the package by its path from the manifest, with no `.`, `..` or leading `/`")),
-        None => Ok(path.to_string_lossy().replace('\\', "/")),
+fn carried_path(path: &Path, name: &str) -> Result<String, Refused> {
+    let pinned_at = || {
+        Refused::of("invalid path").stating(format_args!(
+            "the foreign module `{name}` would be pinned at `{}`",
+            path.display()
+        ))
+    };
+    let spelled = path.to_str().ok_or_else(|| {
+        pinned_at().stating("it spells no UTF-8, and a manifest is UTF-8 text")
+    })?;
+
+    match plain(spelled) {
+        Ok(_) => Ok(spelled.to_string()),
+        Err(unplain) => Err(pinned_at()
+            .stating(unplain)
+            .stating("a row names a file inside the package by its path from the manifest, with no `.`, `..`, empty segment or leading `/`")),
     }
 }
 
@@ -622,7 +622,7 @@ fn settled_foreign(
 ) -> Result<Settled, Box<Report>> {
     let cabinet = &pinning.cabinet;
     let carried = |path: &Path| -> Result<Settled, Box<Report>> {
-        let spelled = plain(path, name).map_err(|refused| written.refuse(refused))?;
+        let spelled = carried_path(path, name).map_err(|refused| written.refuse(refused))?;
         let at = pinning.directory.join(path);
         let bytes = fs::read(&at).map_err(|error| {
             written.refuse(
@@ -761,7 +761,17 @@ fn settled_dependency(
     match repoint {
         // Not held to a plain relative path, unlike a module: a module is inside this package, while a `path` dependency reaches a separate project on disk — so `../shape` is exactly what it is for. A package of this project's own is a `member` of its umbrella, which is a marker row and nothing this writes.
         Repoint::Carried(path) => {
-            let spelled = path.to_string_lossy().replace('\\', "/");
+            // Spelled as it was given, since the path is the directory's own name: a `\\` is a character of it, and a name that spells no UTF-8 is none a manifest can state.
+            let spelled = path.to_str().map(str::to_string).ok_or_else(|| {
+                written.refuse(
+                    Refused::of("invalid path")
+                        .stating(format_args!(
+                            "the dependency `{name}` would be pinned at `{}`",
+                            path.display()
+                        ))
+                        .stating("it spells no UTF-8, and a manifest is UTF-8 text"),
+                )
+            })?;
             let at = pinning.directory.join(path);
             agreed(&declares(&at, written)?, &at.display().to_string())?;
 
