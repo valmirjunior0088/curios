@@ -1036,6 +1036,7 @@ impl Displayed<'_> {
                 inferred,
                 expected,
                 declined,
+                parted: _,
                 terms,
             } => {
                 let (tag, side) = match terms {

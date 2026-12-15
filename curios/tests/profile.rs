@@ -518,6 +518,29 @@ fn a_problem_the_queue_took_up_reads_under_the_problem_that_posed_it() {
     }
 }
 
+/// A family whose constructor states an index of another type: refused while the family is judged, where its report is built.
+const INDEXED: &str = "use /std/{Nat}\n\npub induct T: (n: Nat) -> pub Type\n| c(): (true)\nend\n";
+
+// A refusal's report asks the comparison it reports again, for the pair it parted on, as a question of its own: built while the item is judged, as a family's entries' report is, it writes nothing of that into the stream, so the refused subsumption is asked once.
+#[test]
+fn a_refusal_s_report_writes_no_judgment_of_its_own() {
+    let root = Temporary::new("profile", "reported");
+    let stream = root.join("stream.pftrace");
+    let output = judged(&root, &stream, "/stdin/T", INDEXED);
+    assert!(!output.status.success(), "{output:?}");
+
+    let timeline = read(&stream);
+    let question = "#BoolType ≤ #NatType";
+    assert_eq!(
+        judgments(&timeline)
+            .filter(|&at| ruled(&timeline, at).1 == question)
+            .count(),
+        1,
+        "{:#?}",
+        listed(&timeline)
+    );
+}
+
 // The elaborator types each term it is handed, as the certifier does: a term checked at a type reads as whether it has that type, the term written as it was handed, and a term whose type is asked reads with the type it was given. A check refused reads down to the comparison that refused it, and concludes a mismatch however its report is built.
 #[test]
 fn each_term_the_elaborator_types_is_a_judgment() {

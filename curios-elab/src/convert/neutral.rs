@@ -441,7 +441,7 @@ impl Binders {
     }
 
     /// Whether `term` names one of these binders.
-    pub(super) fn names_one_in(&self, term: &Term) -> bool {
+    pub fn names_one_in(&self, term: &Term) -> bool {
         let mut binders = self;
         while let Some(binder) = &binders.0 {
             if term.mentions_free(&binder.name) {

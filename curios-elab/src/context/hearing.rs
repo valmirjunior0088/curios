@@ -73,6 +73,11 @@ impl Context<'_> {
         self.typing.docket.heard = heard;
     }
 
+    /// Take the hearing handed out of force, for a question no judgment of the declaration is part of: a refused comparison asked again for its report ([`parted`](crate::parted)). [`Context::hear`] hands it back.
+    pub(crate) fn set_hearing_aside(&mut self) -> Option<SpelledHearing> {
+        self.typing.docket.heard.take()
+    }
+
     /// Open the hearing while the item judged next declares `declared`, where one of them is the declaration asked ([`Hearing::open`]).
     pub(crate) fn open_hearing(&self, declared: &[Global]) {
         if let Some(heard) = &self.typing.docket.heard {

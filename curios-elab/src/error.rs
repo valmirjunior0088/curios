@@ -74,6 +74,25 @@ impl PartialEq for Reported {
     }
 }
 
+/// Where a refused comparison parted beneath what was written ([`Error::TypeMismatch`]): the pair it parted on, and each definition it unfolded on the way there, in the order it unfolded them.
+#[derive(Clone, Debug)]
+pub struct Parted {
+    pub pair: [Reported; 2],
+    pub unfolded: Vec<Reported>,
+}
+
+impl Parted {
+    /// The pair and the definitions unfolded, as a report shows them.
+    fn terms(&self) -> impl Iterator<Item = &Reported> {
+        self.pair.iter().chain(&self.unfolded)
+    }
+
+    /// [`Parted::terms`], to be written over.
+    fn terms_mut(&mut self) -> impl Iterator<Item = &mut Reported> {
+        self.pair.iter_mut().chain(&mut self.unfolded)
+    }
+}
+
 /// Why an arm is never taken, as a report on an error raised in it says: [`Error::InDeadArm`]'s reason.
 #[derive(Clone, Debug)]
 pub enum DeadArm {
@@ -614,10 +633,18 @@ macro_rules! shown_terms {
                 $visit(that);
             }
             Self::TypeMismatch {
-                inferred, expected, ..
+                inferred,
+                expected,
+                parted,
+                ..
             } => {
                 $visit(inferred);
                 $visit(expected);
+                if let Some(parted) = parted {
+                    for term in parted.$terms() {
+                        $visit(term);
+                    }
+                }
             }
             Self::MemberNotKnownToTerminate {
                 member,
@@ -828,6 +855,8 @@ pub enum Error {
         expected: Box<Reported>,
         /// What conversion declined to compare on the way here, where it declined anything.
         declined: Option<Declined>,
+        /// Where the comparison parted beneath what was written, where asking it again for its report found a pair its reader writes.
+        parted: Option<Box<Parted>>,
         /// Whether the two are terms a type states at one position, where neither is a type and neither was inferred: the argument a call was written with against what its declared type holds in that argument's place. A report then says that two terms differ, and names the one the program wrote as that.
         terms: bool,
     },
@@ -1677,6 +1706,7 @@ impl Error {
             inferred: Box::new(Reported::from(inferred)),
             expected: Box::new(Reported::from(expected)),
             declined: None,
+            parted: None,
             terms: false,
         }
     }
@@ -1687,6 +1717,7 @@ impl Error {
             inferred: Box::new(Reported::from(written)),
             expected: Box::new(Reported::from(expected)),
             declined: None,
+            parted: None,
             terms: true,
         }
     }
@@ -1714,12 +1745,14 @@ impl Error {
             Self::TypeMismatch {
                 inferred,
                 expected,
+                parted,
                 terms,
                 ..
             } => Self::TypeMismatch {
                 inferred,
                 expected,
                 declined,
+                parted,
                 terms,
             },
             other => other,

@@ -564,6 +564,11 @@ impl<'s> Context<'s> {
         self.typing.asking.end_unfolded()
     }
 
+    /// [`Asking::end_unfolded_aside`](crate::Asking::end_unfolded_aside).
+    pub(crate) fn end_unfolded_aside(&mut self) {
+        self.typing.asking.end_unfolded_aside();
+    }
+
     /// [`Asking::rest_on`](crate::Asking::rest_on).
     pub(crate) fn rest_on(&mut self, pairs: &[(Term, Term)]) {
         self.typing.asking.rest_on(pairs);

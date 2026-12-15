@@ -51,7 +51,7 @@ use denoise::*;
 mod error;
 pub use error::{
     BinderSite, Callee, CycleMember, DeadArm, Declined, EmbeddingDiagnosis, ErasedSite, Error,
-    FieldReading, Folded, Followed, FunctionTyped, GoalReport, Hop, Joining, Need, OpenKey,
+    FieldReading, Folded, Followed, FunctionTyped, GoalReport, Hop, Joining, Need, OpenKey, Parted,
     PatternShape, ReaderScope, Reading, RecordKeyword, Reported, Runner, ShapeDiagnosis,
     Underivable, Unreached, Watched, WrittenLiteral,
 };

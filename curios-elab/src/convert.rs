@@ -761,10 +761,125 @@ struct Posed {
     pairs: Pairs,
 }
 
+/// `problem` as a run remembers having posed it, keyed.
+fn posed(problem: &Problem) -> Keyed<Posed> {
+    Keyed::new(Posed {
+        by: problem.by.clone(),
+        this: problem.this.clone(),
+        that: problem.that.clone(),
+        relation: problem.relation,
+        pairs: problem.pairs.clone(),
+    })
+}
+
+/// One step of the route a refused comparison takes when it is asked again ([`parted`]): the pair it took up, the two it reduced the pair to where it reduced it, which of its sides it opened a definition of to pose what it posed, and the binders the pair is posed under.
+#[derive(Debug, Clone)]
+pub struct RouteStep {
+    pub this: Term,
+    pub that: Term,
+    pub reduced: Option<[Term; 2]>,
+    pub opened: [bool; 2],
+    pub binders: Binders,
+}
+
+/// The route of a comparison asked again ([`parted`]): every step its run took up, in the order it took them, each beside the step that posed its pair.
+#[derive(Debug, Default)]
+struct Route {
+    steps: Vec<(Option<usize>, RouteStep)>,
+    /// The step that posed each problem the run has posed, keyed as the run keys what it posed: the first to pose one, since a problem posed again is not posed.
+    posers: HashMap<Keyed<Posed>, usize>,
+    /// The step being taken up.
+    now: Option<usize>,
+    /// The step whose refusal ended the run, where one did: the innermost, since a step refused because a run it handed its pair to was refused is refused at that run's step.
+    refused: Option<usize>,
+}
+
+impl Route {
+    /// Enter the step that takes `problem` up.
+    fn enter(&mut self, problem: &Problem) -> usize {
+        let poser = self.posers.get(&posed(problem)).copied();
+        self.steps.push((
+            poser,
+            RouteStep {
+                this: problem.this.clone(),
+                that: problem.that.clone(),
+                reduced: None,
+                opened: [false; 2],
+                binders: problem.binders.clone(),
+            },
+        ));
+        let step = self.steps.len() - 1;
+        self.now = Some(step);
+        self.refused = None;
+
+        step
+    }
+
+    /// Each of `problems` posed by `step`, where no step posed it before.
+    fn posed_by<'a>(&mut self, step: usize, problems: impl IntoIterator<Item = &'a Problem>) {
+        for problem in problems {
+            self.posers.entry(posed(problem)).or_insert(step);
+        }
+    }
+
+    /// The step being taken up.
+    fn in_hand(&mut self) -> Option<&mut RouteStep> {
+        let now = self.now?;
+
+        Some(&mut self.steps[now].1)
+    }
+}
+
+/// The comparison of `this` and `that` by `by` at `relation`, asked once more for the report of its refusal, and the route from it to the step that refused it, outermost first; `None` where it is not refused when asked again. It is a question a report puts ([`Context::asking`]): what it solves is rolled back, the hearing is out of force, so a declaration's judgments are written once, and what it unfolds is no part of what a comparison around it rests on. A refusal the table of comparisons remembers is read past, since a refusal recalled has no route.
+pub fn parted(
+    context: &mut Context,
+    by: By,
+    relation: Relation,
+    this: &Term,
+    that: &Term,
+) -> Result<Option<Vec<RouteStep>>, ReduceError> {
+    let problem = Problem {
+        by,
+        this: this.clone(),
+        that: that.clone(),
+        binders: Binders::default(),
+        pairs: Pairs::default(),
+        relation,
+        flow: None,
+    };
+    let mut run = Convert::new(problem, false, None, None);
+    run.route = Some(Route::default());
+    let heard = context.set_hearing_aside();
+    let outcome = context.asking(|context| {
+        context.begin_unfolded();
+        let outcome = run.outcome(context);
+        context.end_unfolded_aside();
+
+        outcome
+    });
+    context.hear(heard);
+    let Outcome::Mismatch(_) = outcome? else {
+        return Ok(None);
+    };
+    let Route { steps, refused, .. } = run.route.expect("a run asked again keeps its route");
+    let mut route = Vec::new();
+    let mut at = refused;
+    while let Some(index) = at {
+        let (poser, step) = &steps[index];
+        route.push(step.clone());
+        at = *poser;
+    }
+    route.reverse();
+
+    Ok(Some(route))
+}
+
 #[derive(Debug)]
 struct Convert {
     // Every problem this run has posed. A run holds where each of its problems does, so one posed again adds nothing it does not already owe, and is not posed: what lets the walk take two equal graphs built apart in their size. Nothing is assumed by it, a problem never being the one posed inside its own unfolding ([`Pairs`]).
     posed: HashSet<Keyed<Posed>>,
+    /// The route the run takes, where it is a comparison asked again for a report ([`parted`]).
+    route: Option<Route>,
     pending: VecDeque<Problem>,
     // Constraints postponed because a side is flexible but not yet solvable (flex–flex with distinct heads, or a candidate carrying an unsolved metavariable). Retried whenever a fresh solution lands.
     blocked: Vec<Problem>,
@@ -883,13 +998,7 @@ impl Convert {
     ) -> Self {
         let mut run = Self::under(problem.binders.clone(), problem.pairs.clone(), extent, site);
         run.handed = handed;
-        run.posed.insert(Keyed::new(Posed {
-            by: problem.by.clone(),
-            this: problem.this.clone(),
-            that: problem.that.clone(),
-            relation: problem.relation,
-            pairs: problem.pairs.clone(),
-        }));
+        run.posed.insert(posed(&problem));
         run.pending.push_back(problem);
 
         run
@@ -904,6 +1013,7 @@ impl Convert {
     ) -> Self {
         Self {
             posed: HashSet::new(),
+            route: None,
             binders,
             pairs,
             pending: VecDeque::new(),
@@ -1001,6 +1111,7 @@ impl Convert {
 
     /// Stand what this step poses from here on inside one more unfolding: of `this` against `that` where both were opened, and of the one that was where the other has nothing to open. Every step that opens a recursive definition poses what it opened through here, so a problem posed inside an unfolding is never the problem posed outside it ([`Posed`]).
     fn unfolded(&mut self, context: &mut Context, this: Option<&Term>, that: Option<&Term>) {
+        self.note_opened([this.is_some(), that.is_some()]);
         self.pairs = match (this, that) {
             (Some(this), Some(that)) => {
                 // What the comparison in hand rests on, where the path does not hold the pair already, as the certifier's pairs record it: met again and not re-stuck, a pair is unfolded as it would be on a path that does not hold it.
@@ -1012,6 +1123,20 @@ impl Convert {
             (Some(head), None) | (None, Some(head)) => self.pairs.opening(head.clone()),
             (None, None) => return,
         };
+    }
+
+    /// The step in hand reduced its pair to `this` and `that`, where the run keeps a route.
+    fn note_reduced(&mut self, this: &Term, that: &Term) {
+        if let Some(step) = self.route.as_mut().and_then(Route::in_hand) {
+            step.reduced = Some([this.clone(), that.clone()]);
+        }
+    }
+
+    /// The step in hand opened a definition of each side `opened` marks to pose what it posed, where the run keeps a route.
+    fn note_opened(&mut self, opened: [bool; 2]) {
+        if let Some(step) = self.route.as_mut().and_then(Route::in_hand) {
+            step.opened = [0, 1].map(|side| step.opened[side] || opened[side]);
+        }
     }
 
     /// Enqueue the bodies of two two-binder cons arms (`Bytes`/`List`) for comparison, opened under shared fresh binders for `(head, tail)` at the carrier's domains ([`Convert::cons_binders`]).
@@ -1117,6 +1242,7 @@ impl Convert {
     ) -> Result<bool, ReduceError> {
         let lower = reduce_forced(context, this.clone())?;
         let upper = reduce_forced(context, that.clone())?;
+        self.note_reduced(&lower, &upper);
 
         match (&*lower, &*upper) {
             (
@@ -3184,7 +3310,17 @@ impl Convert {
         while let Some(problem) = self.dequeue(context)? {
             let judged = self.judged(context, &problem);
             let (posed, blocked) = (self.pending.len(), self.blocked.len());
+            let step = self.route.as_mut().map(|route| route.enter(&problem));
             let taken = self.take_up(context, problem);
+            if let (Some(step), Some(route)) = (step, &mut self.route) {
+                route.posed_by(
+                    step,
+                    self.pending.range(posed..).chain(&self.blocked[blocked..]),
+                );
+                if matches!(taken, Ok(false)) && route.refused.is_none() {
+                    route.refused = Some(step);
+                }
+            }
             if let Some(judged) = judged {
                 // What this step posed, and what it left waiting, is taken up after it ends: a flow out of its end leads to each ([`Problem::flow`]). What waits with a flow already waited in a run of its own inside this step, and is reached out of the attempt there that waited.
                 let left = self
@@ -3251,8 +3387,9 @@ impl Convert {
         };
         match recalled(context, &conversion, &posed, &posed_pairs) {
             Some(true) => return Ok(true),
-            Some(false) => return Ok(false),
-            None => {}
+            // A refusal recalled has no route, so a comparison asked again for one takes the pair up afresh ([`parted`]).
+            Some(false) if self.route.is_none() => return Ok(false),
+            Some(false) | None => {}
         }
 
         // A subsumption is its own rules first; what they do not decide is the equation below, and waits as the subsumption it was asked as.
@@ -3316,6 +3453,7 @@ impl Convert {
 
         let this = reduce(context, this)?;
         let that = reduce(context, that)?;
+        self.note_reduced(&this, &that);
         // Forced, as the certifier reads a goal's type: weak-head form leaves a member of a declaration group folded, and no rule keyed on the type's shape sees through it.
         let by = match by {
             By::Type(type_) => By::Type(reduce_forced(context, type_)?),
@@ -3363,8 +3501,18 @@ impl Convert {
                 relation,
                 flow: None,
             };
-            let outcome =
-                Convert::new(reduced, false, self.extent, self.site.clone()).outcome(context);
+            let mut run = Convert::new(reduced, false, self.extent, self.site.clone());
+            // A comparison asked again follows its route into the run the reduced pair is handed to, which the step in hand posed, and is back at that step where the run ends ([`parted`]).
+            let in_hand = self.route.as_ref().and_then(|route| route.now);
+            if let (Some(step), Some(route)) = (in_hand, &mut self.route) {
+                route.posed_by(step, &run.pending);
+            }
+            run.route = self.route.take();
+            let outcome = run.outcome(context);
+            self.route = run.route.take();
+            if let Some(route) = &mut self.route {
+                route.now = in_hand;
+            }
             // A mismatch a later solution may yet undo waits as a blocked pair does, what it solved rolled back.
             let outcome = match outcome {
                 Ok(Outcome::Mismatch(_)) if solvable => {
@@ -3584,6 +3732,7 @@ impl Convert {
             kept_unfolding(context, &that)?,
         );
         if this_unfolded.is_some() || that_unfolded.is_some() {
+            self.note_opened([this_unfolded.is_some(), that_unfolded.is_some()]);
             self.enqueue(
                 by,
                 this_unfolded.unwrap_or(this),

@@ -102,6 +102,13 @@ impl Asking {
         unfolded
     }
 
+    /// End the innermost comparison filed on its own as one nothing around it rests on: a refused comparison asked again for its report ([`parted`](crate::parted)), which is no part of the judgment it reports.
+    pub fn end_unfolded_aside(&mut self) {
+        self.unfolded
+            .pop()
+            .expect("every comparison ended was begun");
+    }
+
     /// The comparison in hand rests on `pairs` having been unfolded.
     pub fn rest_on(&mut self, pairs: &[(Term, Term)]) {
         let Some(rested) = self.unfolded.last_mut() else {

@@ -11,22 +11,23 @@ mod tests;
 
 use {
     super::{
-        Beside, Context, CycleMember, DeadArm, Error, Escaping, Folded, HeldFrames, Rejected,
-        callee, circuit_through, contracted_redexes, decided_sort_of, is_monad, monad_shape,
-        normalize, numeral_default, quality_of, reduce_forced, refold_recs, settle_qualities,
-        stuck_on_metavar, watched, writes_operation, written, zonk_solved_term_metas,
+        Beside, Context, CycleMember, DeadArm, Error, Escaping, Folded, HeldFrames, Parted,
+        Rejected, Relation, Reported, applied_head, callee, circuit_through, contracted_redexes,
+        decided_sort_of, is_monad, monad_shape, normalize, numeral_default, parted, quality_of,
+        reduce_forced, refold_recs, settle_qualities, stuck_on_metavar, watched, writes_operation,
+        written, zonk_solved_term_metas,
     },
-    curios_analysis::blocker,
+    curios_analysis::{By, blocker},
     curios_core::{
-        Apply, ArgumentSite, Bound, Build, Cases, Enter, Field, Foreign, Free, Global, Intrinsic,
-        Match, Mention, Metavar, MetavarOrigin, Proj, Quality, RecGroup, Sort, Struct, Subterm,
-        Term, Totality, Traverse, Universes, Variant, Visit,
+        Apply, ArgumentSite, Atom, Bound, Build, Cases, Enter, Field, Foreign, Free, Global,
+        Intrinsic, Match, Mention, Metavar, MetavarOrigin, Proj, Quality, RecGroup, Sort, Struct,
+        Subterm, Term, Totality, Traverse, Universes, Var, Variant, Visit,
     },
     curios_surface::{Lowered, Method, Node, Transient},
     std::{
         collections::{BTreeMap, HashMap, HashSet, VecDeque},
-        fmt,
-        ops::{Deref, DerefMut},
+        fmt, mem,
+        ops::{ControlFlow, Deref, DerefMut},
     },
 };
 
@@ -99,6 +100,13 @@ pub fn mismatch(
             return report;
         }
         let report = display_mismatch(reporting, &term, &sides, &this, &that);
+        let report = with_parting(
+            reporting,
+            report,
+            By::sort(),
+            Relation::Below,
+            [&this, &that],
+        );
         said_beside(reporting, report, beside)
     })
 }
@@ -126,9 +134,211 @@ pub fn terms_differ(
                 resolved_for_display(reporting, &written),
                 resolved_for_display(reporting, &expected),
             );
+            let report = with_parting(
+                reporting,
+                report,
+                By::Lookup,
+                Relation::Equal,
+                [&written, &expected],
+            );
             said_beside(reporting, report, beside)
         },
     )
+}
+
+/// `report` with where the comparison of `sides` by `by` at `relation` parted ([`parting`]), where it is a mismatch of the two: a report of another kind tells of something else.
+fn with_parting(
+    reporting: &mut Reporting,
+    report: Error,
+    by: By,
+    relation: Relation,
+    sides: [&Term; 2],
+) -> Error {
+    let Error::TypeMismatch {
+        inferred,
+        expected,
+        declined,
+        terms,
+        ..
+    } = report
+    else {
+        return report;
+    };
+    let parted = parting(reporting, by, relation, sides).map(Box::new);
+
+    Error::TypeMismatch {
+        inferred,
+        expected,
+        declined,
+        parted,
+        terms,
+    }
+}
+
+/// Where the comparison of `sides` by `by` at `relation` parted beneath what was written. It is asked again ([`parted`]) and its route followed down, outermost first, while no step brings a body its pair above did not hold ([`opens_a_body`]), which is a definition's and nobody's writing: a side a step reduced to another former ([`same_former`]) is taken as it was reduced, and the definition it was a call of counts as unfolded beside that pair; one a step opened counts beside the pair it opened it to pose, the next step's. Of the pairs on the way, the deepest whose sides name no binder the comparison opened, and which its reader writes as each is shown ([`resolved_for_display`]). `None` where the second asking is not refused, where the budget refuses it, and where no pair on the way is one its reader writes: the report states what it has.
+fn parting(
+    reporting: &mut Reporting,
+    by: By,
+    relation: Relation,
+    sides: [&Term; 2],
+) -> Option<Parted> {
+    let Ok(Some(route)) = parted(reporting, by, relation, sides[0], sides[1]) else {
+        return None;
+    };
+    let mut candidates = Vec::new();
+    let mut unfolded = Vec::new();
+    let mut above = sides.map(|side| held_contracted(reporting, side));
+    // Which side of the pair above a step reduced to it.
+    let mut reduced_above = [false; 2];
+    for step in &route {
+        let posed = [&step.this, &step.that].map(|side| held_contracted(reporting, side));
+        let reduced = match &step.reduced {
+            Some(reduced) => reduced
+                .each_ref()
+                .map(|side| held_contracted(reporting, side)),
+            None => posed.clone(),
+        };
+        if opens_a_body(&posed, &above) {
+            break;
+        }
+        let names_a_binder =
+            |pair: &[Term; 2]| pair.iter().any(|side| step.binders.names_one_in(side));
+        if !names_a_binder(&posed) {
+            candidates.push((posed.clone(), unfolded.clone()));
+        }
+        // A side posed as the reduct above it stands is that reduct still.
+        let came = [0, 1].map(|side| {
+            (reduced_above[side] && posed[side] == above[side])
+                || !same_former(&posed[side], &reduced[side])
+        });
+        let pair = [0, 1].map(|side| match came[side] {
+            true => reduced[side].clone(),
+            false => posed[side].clone(),
+        });
+        if opens_a_body(&pair, &above) {
+            break;
+        }
+        for side in (0..2).filter(|&side| came[side]) {
+            if let Some(name) = unfolded_name(reporting, &posed[side], Some(&reduced[side]))
+                && !unfolded.contains(&name)
+            {
+                unfolded.push(name);
+            }
+        }
+        if came != [false; 2] && !names_a_binder(&pair) {
+            candidates.push((pair.clone(), unfolded.clone()));
+        }
+        // A definition the step opened posed the pair beneath it, which the pair it opened it in still calls.
+        for side in (0..2).filter(|&side| step.opened[side]) {
+            if let Some(name) = unfolded_name(reporting, &pair[side], None)
+                && !unfolded.contains(&name)
+            {
+                unfolded.push(name);
+            }
+        }
+        above = pair;
+        reduced_above = came;
+    }
+    while let Some((pair, unfolded)) = candidates.pop() {
+        let shown = pair
+            .each_ref()
+            .map(|side| resolved_for_display(reporting, side));
+        if reader_writes(reporting, &shown[0]) && reader_writes(reporting, &shown[1]) {
+            return Some(Parted {
+                pair: shown.map(Reported::from),
+                unfolded: unfolded.into_iter().map(Reported::from).collect(),
+            });
+        }
+    }
+
+    None
+}
+
+/// Whether a side of `pair` holds a body the same side of `above` does not ([`holds_a_body`]): one an unfolding brought, which nobody wrote where the comparison was asked.
+fn opens_a_body(pair: &[Term; 2], above: &[Term; 2]) -> bool {
+    (0..2).any(|side| holds_a_body(&pair[side]) && !holds_a_body(&above[side]))
+}
+
+/// Whether `term` holds a lambda, a `match`, a `let` or a recursive group, each node read once, since a term is a graph.
+fn holds_a_body(term: &Term) -> bool {
+    term.try_walk(
+        &mut HashSet::new(),
+        |seen, node| {
+            if !seen.insert(node.identity()) {
+                return ControlFlow::Continue(Enter::Skip(()));
+            }
+            match &**node {
+                Subterm::Func(_) | Subterm::Match(_) | Subterm::Let(_) | Subterm::Rec(_) => {
+                    ControlFlow::Break(())
+                }
+                Subterm::Sort(_)
+                | Subterm::FuncType(_)
+                | Subterm::Apply(_)
+                | Subterm::TupleType(_)
+                | Subterm::Tuple(_)
+                | Subterm::InductType(_)
+                | Subterm::StructType(_)
+                | Subterm::Proj(_)
+                | Subterm::Instance(_)
+                | Subterm::Var(_)
+                | Subterm::Metavar(_)
+                | Subterm::Intrinsic(_)
+                | Subterm::Foreign(_)
+                | Subterm::Struct(_)
+                | Subterm::Variant(_) => ControlFlow::Continue(Enter::Descend),
+            }
+        },
+        |_, _, _| (),
+    )
+    .is_break()
+}
+
+/// Whether reducing `posed` to `reduced` left it the former it was: a call or a projection that reduced is another term, an operation of `/sys` the operation it was, and any other node a node of its kind.
+fn same_former(posed: &Term, reduced: &Term) -> bool {
+    match (&**posed, &**reduced) {
+        (Subterm::Intrinsic(posed), Subterm::Intrinsic(reduced)) => {
+            mem::discriminant(posed) == mem::discriminant(reduced)
+        }
+        (Subterm::Apply(_) | Subterm::Proj(_) | Subterm::Instance(_), _) => posed == reduced,
+        (posed, reduced) => mem::discriminant(posed) == mem::discriminant(reduced),
+    }
+}
+
+/// The definition `call` is a call of, where reaching `reached` from it unfolded that definition — `reached` being `None` where a step opened it — named as a report writes it: a local definition by its variable, and a declaration by its instance where it is one a program defines: no family, structure or constructor, whose unfolding is what it names, no operation of `/sys`, and no witness, which no path its reader writes names. A call `reached` still is a call of was not unfolded.
+fn unfolded_name(context: &Context, call: &Term, reached: Option<&Term>) -> Option<Term> {
+    let instance = match &**applied_head(call) {
+        Subterm::Var(var) => {
+            let local = var.as_free()?;
+            if reached.is_some_and(|reached| {
+                matches!(&**applied_head(reached), Subterm::Var(still) if still.as_free() == Some(local))
+            }) {
+                return None;
+            }
+            // Asked only of a head the step took apart, whose definition reduction found.
+            return context
+                .definition_body(local)
+                .map(|_| Term::from(Subterm::Var(Var::free(*local))));
+        }
+        Subterm::Instance(instance) => instance,
+        _ => return None,
+    };
+    let Global::Authored(path) = instance.name else {
+        return None;
+    };
+    if reached.is_some_and(|reached| {
+        matches!(&**applied_head(reached), Subterm::Instance(still) if still.name == instance.name)
+    }) {
+        return None;
+    }
+    let constructor = !path.is_single()
+        && context
+            .induct_decl(&Global::Authored(path.without_last()))
+            .is_some_and(|family| family.constructor(&Atom::from(path.last())).is_some());
+    let made = constructor
+        || context.induct_decl(&instance.name).is_some()
+        || context.struct_decl(&instance.name).is_some();
+    (!made && path.head() != context.syntax().roots.sys)
+        .then(|| Term::instance(instance.name, Universes::default()))
 }
 
 /// A member of the group being elaborated, which does not descend: the local it is read through, the member as a report names it, and the group as it closed with where the member stands in it.
@@ -350,16 +560,20 @@ fn held(context: &Context, term: &Term) -> Term {
 ///
 /// What is held is what a written type stands for, under the name it was written with: an alias as its call, a dictionary by the name a `let` gives it, a region by its constant.
 pub fn resolved_for_display(reporting: &mut Reporting, term: &Term) -> Term {
-    let held = held(reporting, term);
-    // A contraction reduction refuses shows the term as it is held, as an evaluation it refuses does.
-    let contracted = match contracted_redexes(reporting, &held) {
-        Ok(contracted) => contracted,
-        Err(_refused) => held,
-    };
+    let contracted = held_contracted(reporting, term);
     let shown = spelled_texts(reporting, &contracted);
     match reader_writes(reporting, &shown) {
         true => shown,
         false => evaluated(reporting, term),
+    }
+}
+
+/// `term` as it is held ([`held`]), with every redex that unfolds no name contracted ([`contracted_redexes`]). A contraction reduction refuses shows the term as it is held, as an evaluation it refuses does.
+fn held_contracted(reporting: &mut Reporting, term: &Term) -> Term {
+    let held = held(reporting, term);
+    match contracted_redexes(reporting, &held) {
+        Ok(contracted) => contracted,
+        Err(_refused) => held,
     }
 }
 
