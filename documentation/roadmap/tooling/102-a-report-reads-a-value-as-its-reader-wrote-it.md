@@ -2,7 +2,7 @@
 
 **A bug.** A report takes a value apart where its reader wrote it whole. A text and a character are structures of `/std` that a literal builds, a literal pattern is a dispatch on a field of one, and one function alone puts a literal back, a text's, among the terms a report shows (`string_literal`, `curios-surface/src/from_core.rs`). Every other reader of a value works on what the literal built: the pair a mismatch parted on, a character wherever one is shown, the facts a refused bound or a missing arm lists, and the scope of a goal. The pair's route also goes on into a representation closed where its reader stands, and states the values of fields they cannot name, and its line names the definitions unfolded on the way short of those opened beneath a call. Each line below is seen with the compiler built from `47bd0d017`, unless it names another.
 
-**Its next step is a delivery, stage 1.**
+**Its next step is a delivery, stage 1.** [A refusal that rests on a definition not known to terminate gives one account of it](103-a-refusal-that-rests-on-a-definition-not-known-to-terminate-gives-one-account-of-it.md) rewords the same report of a refused bound over `report.rs` and `error/display.rs`: whichever of the two lands second states its checks over the other's words.
 
 ## What is wrong today
 
