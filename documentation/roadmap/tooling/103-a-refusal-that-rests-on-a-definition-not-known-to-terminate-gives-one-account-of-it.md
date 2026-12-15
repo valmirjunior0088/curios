@@ -27,11 +27,11 @@
 - **It starts at what is written.** What is reached stays the name the reduct holds. The steps are listed from the name the position writes, where that name's recorded causes lead to the one reached, and the caret stands under it.
 - **A term that stands for nothing is said to.** A member kept folded is looked for through a stuck operation's operands as at its head, `blocker` left as it is, since a type's being stuck is what the checkers ask of it; a bound or a comparison stuck on one names the member and its account in the place of a value it fails at or of two types.
 - **The binding that does not descend is the one named.** Where a definition is kept folded for a group it encloses, the account names that binding.
-- **A search that runs out says so.** See *To decide*.
+- **A search that runs out says so**, as *Decided* states, and names no other cause.
 
-## To decide
+## Decided
 
-- **What a report's search answers where its budget is spent.** `.claude/rules/rust.md` has a refusal by the budget always propagate, and `Probe` (`curios-core/src/reduce.rs`) states why: a site that absorbed it would answer a question it could not afford. A report's search is on a budget restored for it and words a refusal already made, so propagating would put a spent budget in the place of the verdict it was explaining. Recommended: the account states that its reason was not found within the budget, in a line of its own, and names no other cause; the search stops at the first step that ran out, where today it goes on to a host row's call. The other way keeps today's silence and states it in the rule as the one exception. The same question stands at the sites that word a refused bound (`curios-elab/src/entailment.rs`, `entailment/facts.rs` and `entailment/report.rs`) and a dead arm's note (`typing.rs`), which follow what is settled here.
+- **A report's search that runs out says so** (decided by the user on 2026-12-15). `.claude/rules/rust.md` has a refusal by the budget always propagate, and `Probe` (`curios-core/src/reduce.rs`) states why: a site that absorbed it would answer a question it could not afford. A report's search is on a budget restored for it and words a refusal already made, so propagating would put a spent budget in the place of the verdict it was explaining: the account states that its reason was not found within the budget, in a line of its own, and names no other cause, and the search stops at the first step that ran out, where today it goes on to a host row's call. A verdict's search propagates the budget's refusal. The sites that word a refused bound (`curios-elab/src/entailment.rs`, `entailment/facts.rs` and `entailment/report.rs`) and a dead arm's note (`typing.rs`) follow the same line.
 
 ## Stage 1: the account starts at the name written
 
@@ -47,10 +47,10 @@ The bound's refusal and the comparison's ask the one question, through a stuck o
 
 ## Stage 3: a search that runs out says so
 
-As *To decide* settles it.
+The account's search stops at the first step whose budget ran out, and says so in a line of its own.
 
 **Check.** A refusal whose account is searched under a budget too small for it states that, shown by a program under `--budget`, and names no host row; with the default budget each report of stages 1 and 2 reads as it did.
 
 ## Retirement
 
-[A diagnostic spells what its reader can write](../../design/tooling/a-diagnostic-spells-what-its-reader-can-write.md) states the one account and where it starts; [Totality of the erased program](../../design/soundness/totality-of-the-erased-program.md) is held to what its refusals now print, and `documentation/usage.md` where it shows one. Once stage 3 lands, the specification is deleted.
+[A diagnostic spells what its reader can write](../../design/tooling/a-diagnostic-spells-what-its-reader-can-write.md) states the one account and where it starts; `.claude/rules/rust.md` states that a report's search answers a spent budget by saying so, the one exception to its propagating; [Totality of the erased program](../../design/soundness/totality-of-the-erased-program.md) is held to what its refusals now print, and `documentation/usage.md` where it shows one. Once stage 3 lands, the specification is deleted.
