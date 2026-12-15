@@ -1032,18 +1032,6 @@ impl<'a, 'b> Context<'a, 'b> {
         }
     }
 
-    /// Resume after a host op with no payload: materialise a unit for the single-value return sentinel, else enter the resume block with no values.
-    fn host_unit_resume(&self, output: &mut Vec<curios_wasm::Instr>, resume: &EmissionBlockName) {
-        if self.is_resume(resume) {
-            output.push(curios_wasm::Instr::StructNew {
-                type_name: self.table().find_tuple_type(0),
-            });
-            output.push(curios_wasm::Instr::Return);
-        } else {
-            output.extend(self.resume_instrs(resume, 0));
-        }
-    }
-
     /// What an option of `reference` that holds a value enters as, the value as it crossed on the stack: a list of one, its value having entered as it does alone.
     fn held_embed_instrs(&self, reference: WireReference) -> Vec<curios_wasm::Instr> {
         let mut output = self.wire_embed_instrs(reference);
@@ -1258,7 +1246,8 @@ impl<'a, 'b> Context<'a, 'b> {
                 }
 
                 match results.len() {
-                    0 => self.host_unit_resume(&mut output, resume),
+                    // A row that returns answers its lane's token last (`WireSignature::imported_results`), and a call of one that does not is a `Halt`, which resumes nowhere (`curios-cps`'s verifier refuses it a continuation).
+                    0 => unreachable!("a host call that resumes answers its lane's token"),
                     1 => self.host_single_resume(&mut output, resume),
                     results => self.host_multi_resume(&mut output, resume, results),
                 }

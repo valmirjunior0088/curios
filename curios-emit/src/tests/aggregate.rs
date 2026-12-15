@@ -12,7 +12,7 @@ fn tuple_construction_and_projection() {
     assert_contains(&wat, "struct.get $tuple");
 }
 
-/// The tuple types are the arities the module builds a tuple at, with the unit a host call resumes with, and none between: a module that builds a five-element tuple declares no type for one to four, and its read of the first field casts once.
+/// The tuple types are the arities the module builds a tuple at, and no other: a module that builds a five-element tuple declares that type alone, none for the empty tuple it builds nowhere, and its read of the first field casts once.
 #[test]
 fn a_tuple_type_is_declared_for_each_arity_the_module_builds() {
     let mut module = curios_cps::Module::new();
@@ -47,8 +47,7 @@ fn a_tuple_type_is_declared_for_each_arity_the_module_builds() {
     module.set_entry(main);
     let wat = wat(&module);
 
-    assert_eq!(count(&wat, "(type $tuple/"), 2);
-    assert_contains(&wat, "(type $tuple/0 ");
+    assert_eq!(count(&wat, "(type $tuple/"), 1);
     assert_contains(&wat, "(type $tuple/5 ");
     assert_absent(&wat, "ref.test (ref $tuple");
 }

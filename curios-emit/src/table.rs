@@ -646,7 +646,7 @@ impl<'a> Table<'a> {
                 })
                 .collect(),
             tuple_types: {
-                let mut arities = BTreeSet::from([0]);
+                let mut arities = BTreeSet::new();
                 arities.extend(
                     module
                         .consts()
