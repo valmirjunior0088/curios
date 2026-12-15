@@ -1,12 +1,12 @@
 # No nesting ends the compiler without a word
 
-**What breaks today.** In a page the engine's own call stack stops the compiler at about a thousand levels, after which the page compiles on with what the stop left in its memory. Natively every walk over the depth a datum gives recurses inside `curios_common::recurse`, as [Depth is bought with stack, not with hand-rolled frames](../../design/compilation/depth-is-bought-with-stack-not-with-hand-rolled-frames.md) has it, and `curios/src/tests/nesting.rs` holds each walk to it by taking every place the grammar nests through every stage at a depth no unbracketed walk survives. Instead a page whose engine stops the compiler says so and compiles the next program from a fresh start.
+**What breaks today.** Nothing the specification set out to mend. Natively every walk over the depth a datum gives recurses inside `curios_common::recurse`, as [Depth is bought with stack, not with hand-rolled frames](../../design/compilation/depth-is-bought-with-stack-not-with-hand-rolled-frames.md) has it, and `curios/src/tests/nesting.rs` holds each walk to it by taking every place the grammar nests through every stage at a depth no unbracketed walk survives. A page whose engine stops the compiler says so and compiles the next program from a fresh start (`curios-js/src/curios.mjs`).
 
-**Its next step is a delivery, stage 3.**
+**Its next step is its retirement.**
 
 ## What is wrong today
 
-- **The bracket buys nothing in a page.** `recurse` is `stacker::maybe_grow`, which on `wasm32` switches only the stack Rust keeps in linear memory; the engine's own call stack is fixed, differs by engine and by build, and no page can raise it. Under Node 26.4.0 at its default stack the page's compiler ends in "RangeError: Maximum call stack size exceeded" at 1,000 levels of tuples, tuple types, `List(…)` types, parentheses and calls, and at 2,000 of arrows, lambdas and sums, and Node 26.13.1 compiles a top-level literal of 1,000 computed bytes that 26.4.0 does not. The same instance then compiles the next program in memory the engine left mid-step, which nothing shows sound.
+- **The bracket buys nothing in a page.** `recurse` is `stacker::maybe_grow`, which on `wasm32` switches only the stack Rust keeps in linear memory; the engine's own call stack is fixed, differs by engine and by build, and no page can raise it. Under Node 26.4.0 at its default stack the page's compiler ends in "RangeError: Maximum call stack size exceeded" at 1,000 levels of tuples, tuple types, `List(…)` types, parentheses and calls, and at 2,000 of arrows, lambdas and sums, and Node 26.13.1 compiles a top-level literal of 1,000 computed bytes that 26.4.0 does not.
 
 ## Settled
 
@@ -27,10 +27,6 @@
 - **Time.** A nesting's costs in time are compilation's findings — a body of `let`s, nested modules, matches, patterns and list literals, a chain of local functions, a term whose type nests as deep as it does, a long sum — and the sweep takes each such form at the depth its cost allows, naming the entry.
 - **A page's ceiling** stays its engine's stack, about a thousand levels: what would lift it is engines' stack switching, which `recurse` could take in a page as it takes `stacker` natively, as [A recursion is as deep as the heap allows](../../design/compilation/a-recursion-is-as-deep-as-the-heap-allows.md) waits on it for a program's own recursion.
 - **Memory** exhausted natively ends the process with the allocator's line, as it does for any program.
-
-## Stages
-
-3. **A page's stop is reported.** `curios.mjs`, the bundle step that sets it and the flag that has the bindings export the reset. **Check.** A program nested past the engine's stack ends `compile` in the report and the next program compiles to the bytes it compiled to before; a refusal is thrown as before.
 
 ## Verification and retirement
 

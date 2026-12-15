@@ -5,6 +5,7 @@
       "biome.json",
       ".claude/settings.json",
       "curios-browser/src/**/*.mjs",
+      "curios-js/src/**/*.mjs",
       "curios-document/static/**/*.css",
       "editors/textmate/**/*.js",
       "editors/textmate/**/*.json",

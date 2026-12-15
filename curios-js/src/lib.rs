@@ -1,12 +1,13 @@
 //! The Curios compiler in the browser, for a browser build (`cargo xtask bundle build`: `cargo build` for wasm32, then `--target web` bindings — no `wasm-pack`): a wasm-bindgen export of the pure compile pipeline, [`compile`]. Running what it compiles is `curios-browser`'s, whose `run` the same bundle exports, and the rows `compile` hands back are rendered by it, so the playground's two calls agree on one description of a program.
 
 use {
-    curios_common::{Kind, Style, runs},
+    curios_common::{Kind, Report, Style, runs},
     curios_module::RootSource,
     curios_pipeline::{Judging, compile_with_prelude},
     curios_surface::Entrypoint,
     curios_wasm::{Names, to_bytes},
     js_sys::{Array, JSON, Object, Reflect, Uint8Array},
+    std::panic,
     wasm_bindgen::prelude::*,
 };
 
@@ -22,13 +23,9 @@ fn set(target: &Object, key: &str, value: &JsValue) {
 /// A refusal is thrown as the runs of its report, `{ text, role }` each in order, `role` the name of the role the terminal paints the run in — `bold`, `dim`, `troubled` or `aside` — and absent where it is plain ([`curios_common::runs`]): a page paints them as the terminal does, and their texts joined are the report a reader who sees no colour reads.
 #[wasm_bindgen]
 pub fn compile(source: &str) -> Result<Object, JsValue> {
-    let painted = Style {
-        here: None,
-        painted: true,
-    };
     let entrypoint = source
         .parse::<Entrypoint>()
-        .map_err(|error| refused(&error.report().rendered(Kind::Error, &painted)))?;
+        .map_err(|error| refused(&error.report().rendered(Kind::Error, &PAINTED)))?;
 
     // How the native compiler judges, so a program that compiles in the playground compiles at the command line and the reverse. A wall-clock bound could not promise that: the tab and the terminal are different machines.
     let (module, foreigns) = compile_with_prelude(
@@ -37,9 +34,9 @@ pub fn compile(source: &str) -> Result<Object, JsValue> {
         &RootSource::none(),
         |_| {},
     )
-    .map_err(|error| refused(&error.rendered(&painted)))?;
+    .map_err(|error| refused(&error.rendered(&PAINTED)))?;
     let program = to_bytes(&module, &Names::default())
-        .map_err(|exceeded| refused(&exceeded.report().rendered(Kind::Error, &painted)))?;
+        .map_err(|exceeded| refused(&exceeded.report().rendered(Kind::Error, &PAINTED)))?;
 
     let compiled = Object::new();
     set(&compiled, "program", &Uint8Array::from(program.as_slice()));
@@ -51,6 +48,52 @@ pub fn compile(source: &str) -> Result<Object, JsValue> {
 
     Ok(compiled)
 }
+
+/// Set as each instance starts: a panic of the compiler's, which on `wasm32` ends in a trap, is first thrown to the page as `{ panicked }`, what the panic said, so the bundle's entry, `curios.mjs`, tells the compiler's own fault from a stop of the engine's by the hook having run, and never by what the engine threw.
+#[wasm_bindgen(start)]
+pub fn start() {
+    panic::set_hook(Box::new(|panicked| {
+        let thrown = Object::new();
+        set(
+            &thrown,
+            "panicked",
+            &JsValue::from_str(&panicked.to_string()),
+        );
+        wasm_bindgen::throw_val(thrown.into());
+    }));
+}
+
+/// The report of a compile the compiler's own panic ended, thrown by the bundle's entry from the fresh instance it starts: [`compile`]'s refusals' runs, quoting `said`, what the panic said. A fault no program earns, and no verdict on the program.
+#[wasm_bindgen]
+pub fn faulted(said: &str) -> JsValue {
+    refused(
+        &Report::unlocated("compiler fault")
+            .stating(format!("the compiler failed before it finished: {said}"))
+            .stating("the program was not judged, and the next one is compiled from a fresh start")
+            .rendered(Kind::Error, &PAINTED),
+    )
+}
+
+/// The report of a compile the page's engine stopped before it finished, thrown by the bundle's entry from the fresh instance it starts: [`compile`]'s refusals' runs, quoting `said`, what the engine threw, as it said it. No verdict on the program: no engine's figure is stated, and the command line, whose stack grows with its memory, judges it.
+#[wasm_bindgen]
+pub fn stopped(said: &str) -> JsValue {
+    refused(
+        &Report::unlocated("compiler stopped")
+            .stating(format!(
+                "the engine running this page stopped the compiler before it finished: {said}"
+            ))
+            .stating("the program was not judged, and the next one is compiled from a fresh start")
+            .stating("the command line, whose stack grows with its memory, judges it")
+            .trying("curios check -")
+            .rendered(Kind::Error, &PAINTED),
+    )
+}
+
+/// How a page reads a report: in colour, standing nowhere.
+const PAINTED: Style = Style {
+    here: None,
+    painted: true,
+};
 
 /// A report painted as the terminal paints it, as the runs a page paints: `{ text, role }` each, `role` absent where the run is plain.
 fn refused(painted: &str) -> JsValue {

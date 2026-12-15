@@ -1,19 +1,20 @@
 what = "The browser bundle"
 
 [build]
-what = "Build the browser bundle for wasm32-unknown-unknown and generate its bindings"
+what = "Build the browser bundle for wasm32-unknown-unknown, generate its bindings and set its entry beside them"
 produces.bindings = "curios-js/.artifacts/wasm32-unknown-unknown"
 run = [
     ["cargo", "build", "--release", "--package", "curios-js", "--target", "wasm32-unknown-unknown", "--keep-going"],
-    ["{.tools.wasm-bindgen}", "--target", "web", "--out-dir", "{.bundle.build.produces.bindings}", "{!cargo_target_dir}/wasm32-unknown-unknown/release/curios_js.wasm"],
+    ["{.tools.wasm-bindgen}", "--target", "web", "--experimental-reset-state-function", "--out-dir", "{.bundle.build.produces.bindings}", "{!cargo_target_dir}/wasm32-unknown-unknown/release/curios_js.wasm"],
+    ["cp", "curios-js/src/curios.mjs", "{.bundle.build.produces.bindings}/curios.mjs"],
 ]
 
 [test]
-what = "Run a compiled program under a JavaScript engine, against the browser harness's own host"
+what = "Run a compiled program under a JavaScript engine, against the browser harness's own host, and stop a compile past the engine's stack"
 consumes = [".bundle.build.produces.bindings"]
 run = [
     {
         env = { CURIOS_JS = "{.bundle.build.produces.bindings}" },
-        do = ["{.tools.node}", "--test", "curios-browser/src/harness.test.mjs"],
+        do = ["{.tools.node}", "--test", "curios-browser/src/harness.test.mjs", "curios-js/src/curios.test.mjs"],
     },
 ]
