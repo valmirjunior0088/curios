@@ -488,7 +488,9 @@ fn index_block_items(module: &Module) -> BTreeMap<BlockId, StatementId> {
                 functions.extend(&group.functions);
                 blocks.extend(group.values.iter().map(|member| member.init));
             }
-            _ => continue,
+            // A top-level `let` owns the blocks its value branches into, an arm's among them.
+            Some(Statement::Let { rhs, .. }) => blocks.extend(rhs.sub_blocks()),
+            None => continue,
         }
 
         let mut seen_functions = BTreeSet::new();

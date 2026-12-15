@@ -4,6 +4,9 @@
 //!
 //! This pass mints one specialized function per `(target, position, spine)`: a verbatim deep copy with the baked parameter dropped and instead bound locally to the reified spine — *binding, not substitution* — then folded: a match on the now-known spine takes its arm, a known projection reads its field, and a self-recursive call whose spine argument folds to a literal is rewritten to that literal's specialization. One is minted once for each `(target, position, spine)`, so a recursion that comes back to a spine it had calls the copy already made, and one whose literals never repeat is ended by the budgets of mints and of nodes. A recursive call whose spine does not fold falls back to the generic target — always correct, never required to fire.
 
+#[cfg(test)]
+mod tests;
+
 use {
     super::{ReifyBudget, ReifyScope, Value, deep_copy_function, reify, reify_check},
     crate::{
@@ -315,15 +318,14 @@ impl Minter {
             let mut probe = ReifyBudget::new();
             reify_check(module, spine, &mut probe, &mut scope).ok()?;
         }
-        let mut prelude = Vec::new();
-        let mut reify_budget = ReifyBudget::new();
-        let spine_atom = reify(module, spine, &mut reify_budget, &mut prelude, &mut scope).ok()?;
-
-        // Charge what the copy will materialize before making it: a mint is bounded by size as well as by count.
+        // Weigh what the copy will materialize before anything is written: a mint is bounded by size as well as by count, and one declined for its size strands no spine.
         let weight = scope.weigh(module, target)?;
         if weight > self.nodes {
             return None;
         }
+        let mut prelude = Vec::new();
+        let mut reify_budget = ReifyBudget::new();
+        let spine_atom = reify(module, spine, &mut reify_budget, &mut prelude, &mut scope).ok()?;
         self.nodes -= weight;
         let spec = deep_copy_function(module, target, &BTreeMap::new(), Some(target))?;
         let definition = module.function(spec)?.clone();

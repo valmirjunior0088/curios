@@ -123,6 +123,79 @@ fn a_block_candidates_copy_is_bound_at_item_level() {
     );
 }
 
+/// A candidate inside an arm of a top-level `let` whose scrutinee only the host knows, then one inside a function of a later item, both folding to one specialization.
+fn a_let_arm_candidate_and_a_block_candidate() -> Module {
+    let mut builder = Builder::new();
+    let make = define_maker(&mut builder);
+    let one = builder.constant(Constant::Nat(Natural::from(1u32)));
+    let row = Arc::new(ForeignFunction {
+        name: "/asked".into(),
+        signature: WireSignature {
+            params: vec![],
+            returns: WireReturn::Answers(WireResults::single(WireType::Bool)),
+        },
+    });
+    let foreign = builder.foreign(row);
+    let lane = builder.item_value(
+        None,
+        Rhs::Sequence {
+            operation: SequenceOp::ListBuild,
+            operands: vec![],
+        },
+    );
+    let asking = builder.constant(Constant::Bool(false));
+    let heard = builder.item_value(
+        None,
+        Rhs::Foreign {
+            foreign,
+            operands: vec![Atom::Value(lane), Atom::Constant(asking)],
+        },
+    );
+
+    builder.open_block();
+    let applied = builder.let_value(
+        None,
+        Rhs::Apply {
+            callee: Atom::Function(make),
+            arguments: vec![Atom::Constant(one)],
+        },
+    );
+    let if_true = builder.seal_block(Terminator::Return(Atom::Value(applied)));
+    builder.open_block();
+    let if_false = builder.seal_block(Terminator::Return(Atom::Function(make)));
+    builder.item_value(
+        Some("chosen".into()),
+        Rhs::SwitchBool {
+            scrutinee: Atom::Value(heard),
+            if_false,
+            if_true,
+        },
+    );
+    define_host(&mut builder, make, one, "second");
+
+    let zero = builder.constant(Constant::Nat(Natural::from(0u32)));
+    builder.open_block();
+    let entry = builder.seal_block(Terminator::Return(Atom::Constant(zero)));
+    builder.set_entry(entry);
+    builder.finalize().expect("the fixture verifies")
+}
+
+/// A top-level `let` owns the blocks its value branches into, as a function's item owns its body's: a candidate in an arm of one binds its copy ahead of that item, where the candidate of a later item finds it.
+#[test]
+fn one_copy_serves_a_candidate_in_a_top_level_lets_arm_and_one_after_it() {
+    let mut module = a_let_arm_candidate_and_a_block_candidate();
+    let before = live_functions(&module);
+
+    assert!(evaluate_closed_terms(&mut module), "both candidates fold");
+    module.verify().expect("the folded module verifies");
+
+    assert_eq!(
+        live_functions(&module) - before,
+        1,
+        "expected a single shared specialization:\n{module}"
+    );
+}
+
 /// A recursive value's dictionary: `rec { dict = init { method(x) = x; product(method, 0) } }`, with `get(d) = d.0` bound at item level to project the method out.
 fn define_knot(builder: &mut Builder) -> (ValueId, FunctionId, FunctionId) {
     let schema = builder.product(ProductSchema {
