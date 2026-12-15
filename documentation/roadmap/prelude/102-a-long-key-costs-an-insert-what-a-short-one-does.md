@@ -1,6 +1,8 @@
 # A long key costs an insert what a short one does
 
-**Not refined yet.** A key whose encoding leaves the `i31` costs a map's insert more than twice a short key's. It waits on the choice among three routes, each timed over the map.
+**What breaks today.** A map keyed by text, as `/std/Toml`'s tables are, takes 918 and 1,900 ns an insert at keys of five and ten bytes against 161 at three, the building of each key and 4 and 12 collections included (`spines_key_width_measurements`, its record 00): a key whose encoding leaves the `i31` is read through the heap at every branch and encoded again at every leaf.
+
+**Not refined yet.** It waits on the choice among three routes, each timed over the map, which also tells the map's share of those figures from the building of each key.
 
 ## What is wrong today
 
