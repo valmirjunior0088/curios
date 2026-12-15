@@ -1,6 +1,6 @@
 //! Direct type aliases: the representation provenance each carries through the exposure audit, and the heads that are no direct alias.
 
-use crate::into_core::test_support::*;
+use {crate::into_core::test_support::*, curios_common::fill};
 
 #[test]
 fn transparent_alias_exposure_audits_the_complete_representation() {
@@ -96,6 +96,25 @@ fn chained_direct_type_aliases_preserve_representation_provenance() {
         error.contains("names the private `Hidden`"),
         "unexpected error: {error}"
     );
+}
+
+/// Three thousand aliases, each of the one before it, are lowered: the aliases of a name are walked where an audit asks of it, where the closure of every name took the cube of a chain to make, most of an hour at this length.
+#[test]
+fn a_chain_of_aliases_is_lowered_in_its_length() {
+    let chain = (1..3_000)
+        .map(|link| {
+            fill!(
+                "let F${link}(A : Type) -> Type => F${before}(A);\n",
+                link,
+                before = link - 1,
+            )
+        })
+        .collect::<String>();
+
+    run(&fill!(
+        "let F0(A : Type) -> Type => A;\n${chain}pub let Last(A : Type) -> Type => F2999(A);\nType\n",
+        chain,
+    ));
 }
 
 #[test]

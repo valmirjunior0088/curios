@@ -252,15 +252,19 @@ pub fn aliases<'f>(
         .flat_map(|(names, lowered)| names.into_iter().zip(&lowered.definitions))
         .filter_map(|(name, declared)| Some((name, declared.alias.clone()?)))
         .collect::<BTreeMap<_, _>>();
-    let sources = alias_sources(&edges);
+    let mut sources = BTreeMap::<curios_core::Global, Vec<curios_core::Global>>::new();
+    for (name, edge) in &edges {
+        sources.entry(edge.target).or_default().push(*name);
+    }
 
     Aliases { edges, sources }
 }
 
-/// A unit's bare, transparent aliases: what each stands for, and for each name every alias that reaches it, which the exposure audit reads an audience through. Made once for the unit and kept with it: a unit lowered over a baseline that changed no alias holds the baseline's.
+/// A unit's bare, transparent aliases: what each stands for, and for each name the aliases that stand for it, which the exposure audit reads an audience through. Made once for the unit and kept with it: a unit lowered over a baseline that changed no alias holds the baseline's.
 pub struct Aliases {
     edges: BTreeMap<curios_core::Global, AliasEdge>,
-    sources: BTreeMap<curios_core::Global, BTreeSet<curios_core::Global>>,
+    /// The edges read from their targets: for each name, the aliases whose body is that name.
+    sources: BTreeMap<curios_core::Global, Vec<curios_core::Global>>,
 }
 
 impl Aliases {
@@ -269,48 +273,20 @@ impl Aliases {
         self.edges.get(name)
     }
 
-    /// Every alias that reaches `referent`, directly or through another alias.
-    pub fn reaching(
-        &self,
-        referent: &curios_core::Global,
-    ) -> impl Iterator<Item = &curios_core::Global> {
-        self.sources.get(referent).into_iter().flatten()
-    }
-}
-
-/// Invert the alias map to its transitive closure: for each canonical name, the bare transparent aliases that reach it. A name is as visible as the widest alias that stands for it, so an exported alias carries its target's audience even when the target itself is never exported.
-fn alias_sources(
-    aliases: &BTreeMap<curios_core::Global, AliasEdge>,
-) -> BTreeMap<curios_core::Global, BTreeSet<curios_core::Global>> {
-    let mut sources: BTreeMap<curios_core::Global, BTreeSet<curios_core::Global>> = BTreeMap::new();
-
-    for (name, edge) in aliases {
-        sources.entry(edge.target).or_default().insert(*name);
-    }
-
-    loop {
-        let mut changed = false;
-        let pairs: Vec<(curios_core::Global, Vec<curios_core::Global>)> = sources
-            .iter()
-            .map(|(target, names)| (*target, names.iter().cloned().collect()))
-            .collect();
-
-        for (target, names) in pairs {
-            for name in names {
-                let Some(indirect) = sources.get(&name).cloned() else {
-                    continue;
-                };
-                let direct = sources.entry(target).or_default();
-                for hop in indirect {
-                    changed |= direct.insert(hop);
+    /// Every alias that reaches `referent`, directly or through another alias. A name is as visible as the widest alias that stands for it, so an exported alias carries its target's audience even when the target itself is private.
+    ///
+    /// Walked from the name asked, each alias met once, two that stand for one another each reaching both: what an audit reads is then what stands for the names it asks of, where the closure of every name holds the square of a chain.
+    pub fn reaching(&self, referent: &curios_core::Global) -> BTreeSet<curios_core::Global> {
+        let mut reaching = BTreeSet::new();
+        let mut pending = vec![*referent];
+        while let Some(name) = pending.pop() {
+            for source in self.sources.get(&name).into_iter().flatten() {
+                if reaching.insert(*source) {
+                    pending.push(*source);
                 }
             }
         }
 
-        if !changed {
-            break;
-        }
+        reaching
     }
-
-    sources
 }
