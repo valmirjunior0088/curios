@@ -818,7 +818,7 @@ impl<'m> Shrink<'m> {
 
     /// Whether `node` reads a visible construction as what it was not built as: a projection in a vocabulary that is another's, or an operand, a branch's scrutinee, a host call's argument or a row's slot read as a value of another kind.
     ///
-    /// No run arrives at one. The program is well typed, so a value is read as what it was built as; but a type may be decided by a value, and a body inlined under an arm that decides that value keeps its arm for the other, which then holds the read of a type its argument never has. The arm is dead, and the block ends at the read, which would trap where it ran, before anything folds the switch above it.
+    /// No run arrives at one. The program is well typed, so a value is read as what it was built as; but a type may be decided by a value, and a body inlined under an arm that decides that value keeps its arm for the other, which then holds the read of a type its argument never has. The arm is dead, and the block ends at the read, which would trap where it ran, before anything folds the switch above it ([A read is no evidence of what its operand is](../../../documentation/design/compilation/a-read-is-no-evidence-of-what-its-operand-is.md)).
     fn misread(&self, node: &Node) -> bool {
         let stored = |row: RowId, index: usize, atom: &Atom| {
             self.mistaken(atom, self.module.slot_repr(row, index))
