@@ -35,14 +35,12 @@ mod specialization_tests;
 mod test_support;
 
 use {
-    super::check,
-    crate::{Certifier, Counted, EnteredArm, Error, InductAt, Sort},
-    curios_analysis::{
-        Invert, another_case, relevance, scrutinee_solution, solve_indices, wholly_pinned,
-    },
+    super::{Arm, check_entered},
+    crate::{Certifier, Counted, Error, InductAt, Sort},
+    curios_analysis::{Invert, another_case, scrutinee_solution, solve_indices, wholly_pinned},
     curios_core::{
         Atom, Bound, Build, Entry, Exhaustion, Free, InductArm, InductType, Probe, ReduceError,
-        Reducer, Subterm, Telescope, Term, Variant, goal_at,
+        Reducer, Subterm, Telescope, Term, Variant,
     },
 };
 
@@ -69,9 +67,7 @@ pub fn check_induct_arms(
 
     // A catch-all binds nothing and stands for the scrutinee itself, so it is checked at the scrutinee's own indices *and at the scrutinee* — the one arm with no case value of its own, and therefore the one whose instance can only come from the term being eliminated. That is the instance `infer` reads the elimination's type off, so any other one proves something other than what the elimination hands its caller.
     if let Some(default) = default {
-        check(certifier, default, goal)?;
-
-        return Ok(());
+        return check_entered(certifier, scrutinee, goal, Arm::Otherwise, &[], default);
     }
 
     // Coverage: an absent arm must justify its absence. With no catch-all, every constructor with no arm must be *impossible* at the scrutinee's indices — its targets must clash with the actuals, decided by the call of the shared unifier that specializes the present arms, so an arm may be absent exactly where one written is typed by no rule. A case the unifier merely cannot decide is a refusal, not a pass: undecided is not absent.
@@ -115,10 +111,7 @@ fn check_arm(
     at: &InductAt,
     family: &InductType,
     goal: &Term,
-    Scrutinee {
-        typed: scrutinee,
-        sized,
-    }: Scrutinee<'_>,
+    scrutinee: Scrutinee<'_>,
     tag: &Atom,
     arm: &InductArm,
 ) -> Result<(), Error> {
@@ -149,56 +142,25 @@ fn check_arm(
         }
     }
 
-    let proposition = relevance(&*certifier, &family.name) == Some(false);
-    certifier.scoped(|certifier| {
-        open_payload(
-            certifier,
-            signature,
-            |certifier, binders, payload, targets| {
-                // The forced equations of this case, as one substitution. Where they clash no value of the scrutinee's type is this case, so no reduction takes the arm and it is not typed: an arm a reader wrote there is the elaborator's to refuse, and one a substitution left there was typed where its indices were open.
-                let Invert::Solved {
-                    variables: mut solutions,
-                    fields,
-                } = solve_indices(certifier, &at.indices(), &family.indices, targets, binders)?
-                else {
-                    return Ok(());
-                };
+    let binders = arm
+        .hint_iter()
+        .map(|hint| certifier.fresh(hint))
+        .collect::<Vec<_>>();
+    let payload = binders.iter().map(Term::free_var).collect::<Vec<_>>();
+    let body = arm.open(&payload.iter().collect::<Vec<_>>());
 
-                let value = case_value(family, tag, payload);
-
-                if never_taken(certifier, scrutinee, &value, binders)? {
-                    return Ok(());
-                }
-
-                let mut assumed = Vec::new();
-                let checked = certifier.arm_typed(sized, &value, |certifier| {
-                    certifier.tried(|certifier| {
-                        // What the call recorder grades under within the arm: the case the arm names, and on a proposition the payload binders — an application of one reads as the payload it came from. A datum's payload may be one general recursion built under a lambda, so an application of it reads as any other.
-                        certifier.assume_arm(sized, &value, binders)?;
-                        if proposition {
-                            certifier.assume_payloads(binders)?;
-                        }
-                        assumed = assume_case_value(certifier, scrutinee, &value, &mut solutions)?;
-                        assumed.extend(fields.iter().cloned());
-
-                        let refs = payload.iter().collect::<Vec<_>>();
-                        let body = arm.open(&refs);
-                        let expected = goal_at(goal, scrutinee, &family.indices, targets, &value);
-                        bind_solutions(certifier, &solutions)?;
-                        assume_fields(certifier, &fields)?;
-
-                        check(certifier, &body, &expected)
-                    })
-                });
-
-                unless_never_taken(certifier, checked, &assumed, binders)
-            },
-        )
-    })
+    check_entered(
+        certifier,
+        scrutinee,
+        goal,
+        Arm::Constructor { family, tag },
+        &binders,
+        &body,
+    )
 }
 
 /// The value an arm's scrutinee is: the constructor `tag` of `family` at its payload.
-fn case_value(family: &InductType, tag: &Atom, payload: &[Term]) -> Term {
+pub fn case_value(family: &InductType, tag: &Atom, payload: &[Term]) -> Term {
     Subterm::Variant(Variant {
         name: family.name,
         universes: family.universes.clone(),
@@ -207,65 +169,6 @@ fn case_value(family: &InductType, tag: &Atom, payload: &[Term]) -> Term {
         payload: payload.to_vec(),
     })
     .into()
-}
-
-/// Enter the arm of `tag` in an elimination of `scrutinee`, a value of `family`, for a reader of the finished term ([`Reader::enter_arm`](crate::Reader::enter_arm)): each of `binders` assumed at its payload field's type, then the case put in force as [`check_arm`] puts it — the solution the indices force, the scrutinee standing for the case's value ([`assume_case_value`]), each solved variable bound to its solution ([`bind_solutions`]). An arm the indices rule out, which the certifier types nothing of, is entered at the case's value alone.
-pub fn enter_arm(
-    certifier: &mut Certifier,
-    family: &InductType,
-    scrutinee: &Term,
-    tag: &Atom,
-    binders: &[Free],
-) -> Result<EnteredArm, Error> {
-    let at = certifier.induct_at(family)?;
-    let signature = at
-        .signature(certifier, tag)?
-        .ok_or_else(|| Error::UndeclaredCase {
-            family: family.name,
-            tag: tag.clone(),
-        })?;
-    if signature.len() != binders.len() {
-        return Err(Error::Arity {
-            counted: Counted::ArmBinders,
-            expected: signature.len(),
-            actual: binders.len(),
-        });
-    }
-
-    let mut cursor = signature.cursor();
-    for binder in binders {
-        let Entry { domain: field, .. } = cursor
-            .entry()
-            .expect("a signature as long as the arm's binders");
-        certifier.assume(binder, &field);
-        cursor.advance(Term::free_var(binder));
-    }
-    let targets = cursor.body().expect("a cursor past every entry");
-    let payload = cursor.into_args();
-    let value = case_value(family, tag, &payload);
-
-    let (ruled_out, mut solutions, fields) =
-        match solve_indices(certifier, &at.indices(), &family.indices, &targets, binders)? {
-            Invert::Solved { variables, fields } => (false, variables, fields),
-            Invert::Impossible => (true, Vec::new(), Vec::new()),
-        };
-    assume_case_value(certifier, scrutinee, &value, &mut solutions)?;
-    bind_solutions(certifier, &solutions)?;
-    assume_fields(certifier, &fields)?;
-
-    Ok(EnteredArm {
-        targets,
-        value,
-        ruled_out,
-    })
-}
-
-/// Put the case `value` of `scrutinee` in force for a reader of its arm ([`Reader::case`](crate::Reader::case)), as an arm of a `Bool` or `Switch` elimination is checked under it: a variable scrutinee bound to the value, any other's equation recorded, and the equations in force restated under it ([`assume_case_value`], [`bind_solutions`]).
-pub fn enter_case(certifier: &mut Certifier, scrutinee: &Term, value: &Term) -> Result<(), Error> {
-    let mut solutions = Vec::new();
-    assume_case_value(certifier, scrutinee, value, &mut solutions)?;
-
-    bind_solutions(certifier, &solutions)
 }
 
 /// A refused arm's verdict, withdrawn where the arm is one no reduction takes: an equation it assumed, read with the arm's bracket closed, computes to another case than it states.
@@ -279,13 +182,10 @@ pub fn enter_case(certifier: &mut Certifier, scrutinee: &Term, value: &Term) -> 
 /// **A spent budget is never withdrawn**, from the arm or from the reduction asked here, and a scrutinee with no value at the type level refutes nothing ([`Probe`]). What the refused arm recorded is taken back by the bracket it was typed in ([`Certifier::tried`]), so an arm withdrawn is one that was not typed.
 pub fn unless_never_taken(
     certifier: &mut Certifier,
-    checked: Result<(), Error>,
+    refusal: Error,
     assumed: &[(Term, Term)],
     binders: &[Free],
 ) -> Result<(), Error> {
-    let Err(refusal) = checked else {
-        return Ok(());
-    };
     if refusal.is_exhausted() {
         return Err(refusal);
     }
@@ -304,7 +204,7 @@ pub fn unless_never_taken(
 
 /// Whether the arm of a case split at `value` is one reduction never takes: the scrutinee already is a literal or a constructed value of another case than `value` ([`another_case`]). Such an arm is not typed.
 ///
-/// **Nothing reads it.** A value is its case under every substitution, so a case split over one is its one arm wherever it stands: reduction opens no other, and conversion compares none, since the elimination is never stuck. Typing the arm would establish a term no rule reads, and would refuse one that was typed already: an arm is typed under the equation between its scrutinee and its case, an equation between two values is recorded nowhere ([`records_case_equation`](curios_analysis::records_case_equation)), and the result an arm is checked at puts a case in its scrutinee's place through the goal ([`goal_at`]), an elimination of that scrutinee inside the goal among it. A proof that stood under that elimination's other arm, resting on its guard, then stands under a literal.
+/// **Nothing reads it.** A value is its case under every substitution, so a case split over one is its one arm wherever it stands: reduction opens no other, and conversion compares none, since the elimination is never stuck. Typing the arm would establish a term no rule reads, and would refuse one that was typed already: an arm is typed under the equation between its scrutinee and its case, an equation between two values is recorded nowhere ([`records_case_equation`](curios_analysis::records_case_equation)), and the result an arm is checked at puts a case in its scrutinee's place through the goal ([`goal_at`](curios_core::goal_at)), an elimination of that scrutinee inside the goal among it. A proof that stood under that elimination's other arm, resting on its guard, then stands under a literal.
 ///
 /// **The scrutinee is read as it stands and not computed here.** Computing it would decide more — an elimination over `0 < 0` is its `false` arm — and typing must not evaluate a term that runs to accept what it accepts without: that is asked only of an arm that was refused ([`unless_never_taken`]). The shared [`another_case`] answers of a term as it stands.
 pub fn never_taken(
@@ -356,7 +256,7 @@ pub fn assume_case_value(
 }
 
 /// Assume each field read a case's inversion equated, as an arm on that field read assumes its own case ([`Certifier::refine`]), after the solved variables are bound, so each is keyed by the spelling the readings inside the arm are handed. Nothing is bound and no identity is minted, so a reader of the finished term reads the arm as written; the enclosing `mark`/`retract` bracket retracts each with the arm.
-fn assume_fields(certifier: &mut Certifier, fields: &[(Term, Term)]) -> Result<(), Error> {
+pub fn assume_fields(certifier: &mut Certifier, fields: &[(Term, Term)]) -> Result<(), Error> {
     for (read, value) in fields {
         certifier.refine(read.clone(), value.clone())?;
     }

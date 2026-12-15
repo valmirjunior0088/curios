@@ -10,13 +10,15 @@
 mod tests;
 
 use {
-    super::{Certifier, Error},
+    super::{Arm, Certifier, Error},
     curios_analysis::{
         Answer, Applied, Call, FieldPlace, GroupParts, PartShape, Segment, SizeContext, Standing,
         Stored, base_part, binder_bounds, call_path, decide, grade, group_parts, handed,
-        handed_member, handed_within, part_calls, refined_by_arm, ruled_out, stored_calls,
+        handed_member, handed_within, part_calls, refined_by_arm, relevance, ruled_out,
+        stored_calls,
     },
-    curios_core::{Free, Global, Intrinsic, RecGroup, Subterm, Term},
+    curios_core::{Build, Carrier, Free, Global, Intrinsic, Nat, RecGroup, Subterm, Term},
+    curios_num::Natural,
     std::{iter, mem},
 };
 
@@ -768,9 +770,11 @@ impl Certifier<'_> {
         Ok(())
     }
 
-    /// Whether some group's body is being checked, so that what an arm establishes may grade a call — and is worth reading.
+    /// Whether some group's body is being checked, so that what an arm establishes may grade a call.
     ///
-    /// Outside every body there is no call to grade, and reading an arm's value or a comparison as a size forces it, and typing a lambda applied on the spot through its binders passes the memo by — which an ordinary match elsewhere in a program should not pay for. That includes the tail a group scopes over, typed while its frame is still open: a recursive `let` opens one over the whole rest of a program, whose own dispatch would otherwise have every arm read as a size.
+    /// **Outside every body it decides nothing, so it is not read there.** What an arm establishes of a size compares an argument with a parameter of the caller, and a frame has a caller only while one of its bodies is checked. An arm around a whole group is no exception: a group that states it descends is graded first by the shared walk, which starts with nothing established ([`group_totality`](curios_analysis::group_totality)), so a descent only the arms around the group would show is refused there, inside a recursive function and outside one alike, and what its bodies establish is entered while they are checked.
+    ///
+    /// What is left out is work: reading an arm's value or a comparison as a size forces it, and typing a lambda applied on the spot through its binders passes the memo by. The tail a group scopes over is outside every body too, typed while its frame is still open: a recursive `let` opens one over the whole rest of a program.
     pub(super) fn recording(&self) -> bool {
         self.calls.frames.iter().any(|frame| frame.caller.is_some())
     }
@@ -783,16 +787,59 @@ impl Certifier<'_> {
         judged
     }
 
-    /// Type an arm at `value` of a match on `scrutinee`, read as a graded call reads it, by `judge`: recording no call where the arm is one no reduction takes where it stands ([`ruled_out`]), as the shared walk leaves it unwalked. The scrutinee is read as the size context holds it, so a lambda's binder applied on the spot stands for its argument there as it does for the walk, where typing reads the binder as a binder.
-    pub(super) fn arm_typed<T>(
+    /// Run `judge` over `arm` of a match on `scrutinee`, read as a graded call reads it, with what the arm establishes of a size in force: the case the arm names, its guard, what its `binders` stand below, and past a dispatch's zero that the scrutinee is none. Records no call where the arm is one no reduction takes where it stands ([`ruled_out`]), as the shared walk leaves it.
+    ///
+    /// Asked within the arm, once it is entered ([`enter`](super::enter)), and closed before it is: a size is read with every equation in force withheld and a solved variable as written (`Driver::force_graded`), so what the arm put in force for typing changes none of these.
+    ///
+    /// On a proposition the payload binders are entered too: an application of one reads as the payload it came from. A datum's payload may be one general recursion built under a lambda, so an application of it reads as any other.
+    pub(super) fn arm_graded<T>(
         &mut self,
         scrutinee: &Term,
-        value: &Term,
-        judge: impl FnOnce(&mut Self) -> T,
-    ) -> T {
-        match self.recording() && ruled_out(&*self, &self.calls.context, scrutinee, value) {
-            true => self.unrecorded(judge),
-            false => judge(self),
+        arm: Arm<'_>,
+        binders: &[Free],
+        judge: impl FnOnce(&mut Self) -> Result<T, Error>,
+    ) -> Result<T, Error> {
+        if !self.recording() {
+            return judge(self);
+        }
+        let size = match arm {
+            // `rest + 1` as one successor layer over the rest, which is how the size order reads a `Nat`.
+            Arm::Generated(Carrier::Nat { .. }) => binders.first().map(|rest| {
+                Term::intrinsic(Intrinsic::Nat(Nat::Succ(
+                    Natural::from(1usize),
+                    Term::free_var(rest),
+                )))
+            }),
+            arm => arm.value(binders),
+        };
+        let taken = !size
+            .as_ref()
+            .is_some_and(|size| ruled_out(&*self, &self.calls.context, scrutinee, size));
+        let proof = matches!(arm, Arm::Constructor { family, .. } if relevance(&*self, &family.name) == Some(false));
+
+        let graded = |certifier: &mut Self| {
+            certifier.scoped(|certifier| {
+                if let Some(size) = &size {
+                    certifier.assume_guard(scrutinee, size);
+                    certifier.assume_arm(scrutinee, size, binders)?;
+                }
+                if proof {
+                    certifier.assume_payloads(binders)?;
+                }
+                if let Arm::PastKeys(keys) = arm
+                    && let Subterm::Var(var) = &**scrutinee
+                    && let Some(binder) = var.as_free()
+                    && keys.names_zero()
+                {
+                    certifier.assume_nonzero(*binder)?;
+                }
+
+                judge(certifier)
+            })
+        };
+        match taken {
+            true => graded(self),
+            false => self.unrecorded(graded),
         }
     }
 

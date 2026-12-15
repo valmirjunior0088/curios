@@ -6,11 +6,11 @@
 
 use {
     super::{Demanded, Eraser, Outcome, demanded_type},
-    crate::{Error, Sorts, emitted, reduced, refine},
+    crate::{Error, Sorts, emitted, reduced},
     curios_analysis::{case_target_indices, pinned_by_targets},
-    curios_cert::Reader,
+    curios_cert::{Arm, Reader},
     curios_core::Build,
-    curios_num::{Binary, Natural},
+    curios_num::Natural,
     std::collections::HashMap,
 };
 
@@ -42,52 +42,6 @@ impl SeqCarrier<'_> {
         match self {
             SeqCarrier::List { element } => element.clone(),
             SeqCarrier::Bytes => curios_core::Term::intrinsic(curios_core::Intrinsic::ByteType),
-        }
-    }
-
-    /// The empty sequence — the value the empty arm refines the scrutinee to.
-    fn empty_value(self) -> curios_core::Term {
-        match self {
-            SeqCarrier::List { element } => {
-                curios_core::Term::intrinsic(curios_core::Intrinsic::List {
-                    element: element.clone(),
-                    items: vec![],
-                })
-            }
-            SeqCarrier::Bytes => {
-                curios_core::Term::intrinsic(curios_core::Intrinsic::Bytes(Binary::empty()))
-            }
-        }
-    }
-
-    /// The cons value `head :: tail` — the monoid operation on a singleton and the tail, the same shape elaboration checked the arm under, so the arm refines the scrutinee to the term it was elaborated against.
-    fn cons_value(self, head: &curios_core::Term, tail: &curios_core::Term) -> curios_core::Term {
-        match self {
-            SeqCarrier::List { element } => {
-                curios_core::Term::intrinsic(curios_core::Intrinsic::ListConcat {
-                    element: element.clone(),
-                    operands: vec![
-                        curios_core::Term::intrinsic(curios_core::Intrinsic::List {
-                            element: element.clone(),
-                            items: vec![head.clone()],
-                        }),
-                        tail.clone(),
-                    ],
-                })
-            }
-            SeqCarrier::Bytes => {
-                curios_core::Term::intrinsic(curios_core::Intrinsic::BytesConcat {
-                    operands: vec![
-                        curios_core::Term::intrinsic(curios_core::Intrinsic::BytesAppend {
-                            bytes: curios_core::Term::intrinsic(curios_core::Intrinsic::Bytes(
-                                Binary::empty(),
-                            )),
-                            element: head.clone(),
-                        }),
-                        tail.clone(),
-                    ],
-                })
-            }
         }
     }
 }
@@ -153,34 +107,35 @@ impl Eraser<'_> {
             curios_core::Cases::Induct { cases, default, .. } => {
                 self.erase_induct(context, site, cases, default.as_ref())
             }
-            curios_core::Cases::FreeMonoid {
-                carrier:
-                    curios_core::Carrier::Nat {
-                        empty_case,
-                        cons_case,
-                    },
-            } => self.erase_nat_split(context, site, empty_case, cons_case),
-            curios_core::Cases::FreeMonoid {
-                carrier:
-                    curios_core::Carrier::List {
-                        elem,
-                        empty_case,
-                        cons_case,
-                    },
-            } => self.erase_seq_split(
-                context,
-                site,
-                SeqCarrier::List { element: elem },
-                empty_case,
-                cons_case,
-            ),
-            curios_core::Cases::FreeMonoid {
-                carrier:
-                    curios_core::Carrier::Bytes {
-                        empty_case,
-                        cons_case,
-                    },
-            } => self.erase_seq_split(context, site, SeqCarrier::Bytes, empty_case, cons_case),
+            curios_core::Cases::FreeMonoid { carrier } => match carrier {
+                curios_core::Carrier::Nat {
+                    empty_case,
+                    cons_case,
+                } => self.erase_nat_split(context, site, carrier, empty_case, cons_case),
+                curios_core::Carrier::List {
+                    elem,
+                    empty_case,
+                    cons_case,
+                } => self.erase_seq_split(
+                    context,
+                    site,
+                    carrier,
+                    SeqCarrier::List { element: elem },
+                    empty_case,
+                    cons_case,
+                ),
+                curios_core::Carrier::Bytes {
+                    empty_case,
+                    cons_case,
+                } => self.erase_seq_split(
+                    context,
+                    site,
+                    carrier,
+                    SeqCarrier::Bytes,
+                    empty_case,
+                    cons_case,
+                ),
+            },
         }
     }
 
@@ -204,33 +159,22 @@ impl Eraser<'_> {
         Ok(Ok((curios_core::Term::free_var(&name), atom)))
     }
 
-    /// Open a fresh block, erase `body` as a tail refined by `head = value` and typed at the goal at `value`, and seal it — the leaf-arm shape with no payload binders.
-    fn refined_arm(
+    /// Open a fresh block, erase `body` as the tail of `arm` ([`Eraser::in_arm`]), and seal it — an arm with no payload binders.
+    fn bare_arm(
         &mut self,
         context: &mut Reader,
-        head: &curios_core::Term,
-        value: &curios_core::Term,
-        goal: &curios_core::Term,
-        body: &curios_core::Term,
-    ) -> Result<curios_anf::BlockId, Error> {
-        let expected = curios_core::goal_at(goal, head, &[], &[], value);
-        self.builder.open_block();
-        let outcome = self.in_arm(context, |lowering, context| {
-            refine(context, head, value)?;
-            lowering.walk(context, body, &expected, None)
-        })?;
-        Ok(self.seal(outcome))
-    }
-
-    /// Open a fresh block, erase `body` as a tail typed at `expected` without refining the scrutinee, and seal it — the catch-all default, which stands for no one case, and `List/fold`'s initial value.
-    fn open_arm(
-        &mut self,
-        context: &mut Reader,
-        expected: &curios_core::Term,
+        Site { head, goal, .. }: Site<'_>,
+        arm: Arm<'_>,
         body: &curios_core::Term,
     ) -> Result<curios_anf::BlockId, Error> {
         self.builder.open_block();
-        let outcome = self.walk(context, body, expected, None)?;
+        let outcome = self.in_arm(
+            context,
+            (head, goal),
+            arm,
+            &[],
+            |lowering, context, expected| lowering.walk(context, body, expected, None),
+        )?;
         Ok(self.seal(outcome))
     }
 
@@ -242,23 +186,25 @@ impl Eraser<'_> {
         false_case: &curios_core::Term,
         true_case: &curios_core::Term,
     ) -> Result<Outcome, Error> {
-        let Site { head, goal, hint } = site;
+        let Site { head, hint, .. } = site;
         // The form states its scrutinee's type, so none is read.
         let head_type = curios_core::Term::intrinsic(curios_core::Intrinsic::BoolType);
         let scrutinee = emitted!(self.walk(context, head, &head_type, Some("scrutinee"))?);
 
-        let if_false = self.refined_arm(
+        let if_false = self.bare_arm(
             context,
-            head,
-            &curios_core::Term::intrinsic(curios_core::Intrinsic::Bool(false)),
-            goal,
+            site,
+            Arm::Literal(&curios_core::Term::intrinsic(curios_core::Intrinsic::Bool(
+                false,
+            ))),
             false_case,
         )?;
-        let if_true = self.refined_arm(
+        let if_true = self.bare_arm(
             context,
-            head,
-            &curios_core::Term::intrinsic(curios_core::Intrinsic::Bool(true)),
-            goal,
+            site,
+            Arm::Literal(&curios_core::Term::intrinsic(curios_core::Intrinsic::Bool(
+                true,
+            ))),
             true_case,
         )?;
 
@@ -272,23 +218,24 @@ impl Eraser<'_> {
         ))
     }
 
-    /// A sparse dispatch — `Switch`, keyed by its carrier as Core's is: each case refines the scrutinee to its key; the default sees the unrefined head.
+    /// A sparse dispatch — `Switch`, keyed by its carrier as Core's is: each case stands at its key, and the default past every one of them.
     fn erase_switch(
         &mut self,
         context: &mut Reader,
         site: Site<'_>,
-        keys: &curios_core::Keys,
+        dispatched: &curios_core::Keys,
         default: &curios_core::Term,
     ) -> Result<Outcome, Error> {
-        let Site { head, goal, hint } = site;
-        let scrutinee = emitted!(self.walk(context, head, &keys.carrier(), Some("scrutinee"))?);
+        let Site { head, hint, .. } = site;
+        let scrutinee =
+            emitted!(self.walk(context, head, &dispatched.carrier(), Some("scrutinee"))?);
 
         let mut blocks = Vec::new();
-        for (literal, body) in keys.literals() {
-            blocks.push(self.refined_arm(context, head, &literal, goal, body)?);
+        for (literal, body) in dispatched.literals() {
+            blocks.push(self.bare_arm(context, site, Arm::Literal(&literal), body)?);
         }
         // A key crosses whole, as the value it is compared with does: Core dispatches on a `Natural` or an `Integer` and so does `curios-anf`'s switch, and which keys a branch table indexes is decided where the table is built. A byte's dispatch is erased as its code's, the erased alphabet's explicit conversion, `ByteToNat`, ahead of a natural's switch.
-        let (scrutinee, keys) = match keys {
+        let (scrutinee, keys) = match dispatched {
             curios_core::Keys::Nat(keyed) => (
                 scrutinee,
                 curios_anf::Keys::Nat(cases(keyed.arms(), blocks)),
@@ -315,8 +262,7 @@ impl Eraser<'_> {
             }
         };
 
-        let default_expected = goal.clone();
-        let default = self.open_arm(context, &default_expected, default)?;
+        let default = self.bare_arm(context, site, Arm::PastKeys(dispatched), default)?;
 
         Ok(self.bind(
             hint,
@@ -333,6 +279,7 @@ impl Eraser<'_> {
         &mut self,
         context: &mut Reader,
         site: Site<'_>,
+        carrier: &curios_core::Carrier,
         empty_case: &curios_core::Term,
         cons_case: &curios_core::Scope<curios_core::One>,
     ) -> Result<Outcome, Error> {
@@ -340,53 +287,38 @@ impl Eraser<'_> {
         let head_type = curios_core::Term::intrinsic(curios_core::Intrinsic::NatType);
         let scrutinee = emitted!(self.walk(context, head, &head_type, Some("scrutinee"))?);
 
-        let zero = self.refined_arm(
-            context,
-            head,
-            &curios_core::Term::intrinsic(curios_core::Intrinsic::Nat(curios_core::Nat::new(
-                0usize,
-            ))),
-            goal,
-            empty_case,
-        )?;
+        let zero = self.bare_arm(context, site, Arm::Empty(carrier), empty_case)?;
 
         let pred_hint = cons_case.first_hint().map(str::to_string);
         let pred_label = context.fresh(pred_hint.as_deref());
-        let pred_var = curios_core::Term::free_var(&pred_label);
-        let successor = curios_core::Term::intrinsic(curios_core::Intrinsic::nat_add(
-            pred_var.clone(),
-            curios_core::Term::intrinsic(curios_core::Intrinsic::Nat(curios_core::Nat::new(
-                1usize,
-            ))),
-        ));
 
         self.builder.open_block();
-        let outcome = self.in_arm(context, |lowering, context| {
-            context.assume(
-                &pred_label,
-                &curios_core::Term::intrinsic(curios_core::Intrinsic::NatType),
-            );
-            if cons_case.uses(0) {
-                let one = curios_anf::Atom::Constant(
-                    lowering
-                        .builder
-                        .constant(curios_anf::Constant::Nat(Natural::one())),
-                );
-                let predecessor = emitted!(lowering.bind(
-                    pred_hint.as_deref(),
-                    curios_anf::Rhs::Operation {
-                        operation: curios_anf::Operation::NatSub,
-                        operands: vec![scrutinee, one],
-                    },
-                ));
-                lowering.environment.bind(pred_label, predecessor);
-            }
-            refine(context, head, &successor)?;
+        let outcome = self.in_arm(
+            context,
+            (head, goal),
+            Arm::Generated(carrier),
+            &[pred_label],
+            |lowering, context, expected| {
+                if cons_case.uses(0) {
+                    let one = curios_anf::Atom::Constant(
+                        lowering
+                            .builder
+                            .constant(curios_anf::Constant::Nat(Natural::one())),
+                    );
+                    let predecessor = emitted!(lowering.bind(
+                        pred_hint.as_deref(),
+                        curios_anf::Rhs::Operation {
+                            operation: curios_anf::Operation::NatSub,
+                            operands: vec![scrutinee, one],
+                        },
+                    ));
+                    lowering.environment.bind(pred_label, predecessor);
+                }
 
-            let peeled = cons_case.open(&[&pred_var]);
-            let expected = curios_core::goal_at(goal, head, &[], &[], &successor);
-            lowering.walk(context, &peeled, &expected, None)
-        })?;
+                let peeled = cons_case.open(&[&curios_core::Term::free_var(&pred_label)]);
+                lowering.walk(context, &peeled, expected, None)
+            },
+        )?;
         let default = self.seal(outcome);
 
         Ok(self.bind(
@@ -524,6 +456,7 @@ impl Eraser<'_> {
         &mut self,
         context: &mut Reader,
         site: Site<'_>,
+        eliminated: &curios_core::Carrier,
         carrier: SeqCarrier<'_>,
         empty_case: &curios_core::Term,
         cons_case: &curios_core::Scope<curios_core::Two>,
@@ -532,7 +465,7 @@ impl Eraser<'_> {
         let head_type = carrier.sequence_type();
         let sequence = emitted!(self.walk(context, head, &head_type, Some("scrutinee"))?);
 
-        let empty = self.refined_arm(context, head, &carrier.empty_value(), goal, empty_case)?;
+        let empty = self.bare_arm(context, site, Arm::Empty(eliminated), empty_case)?;
 
         let element_hint = cons_case.first_hint().map(str::to_string);
         let suffix_hint = cons_case.second_hint().map(str::to_string);
@@ -547,21 +480,22 @@ impl Eraser<'_> {
             .bind(suffix_label, curios_anf::Atom::Value(suffix));
 
         self.builder.open_block();
-        let outcome = self.in_arm(context, |lowering, context| {
-            let element_var = curios_core::Term::free_var(&element_label);
-            let suffix_var = curios_core::Term::free_var(&suffix_label);
-            context.assume(&element_label, &carrier.element_type());
-            // An element is a read no producer names the carrier of, so it states the register its element type names.
-            lowering.state(context, element, &carrier.element_type())?;
-            context.assume(&suffix_label, &head_type);
+        let outcome = self.in_arm(
+            context,
+            (head, goal),
+            Arm::Generated(eliminated),
+            &[element_label, suffix_label],
+            |lowering, context, expected| {
+                // An element is a read no producer names the carrier of, so it states the register its element type names.
+                lowering.state(context, element, &carrier.element_type())?;
 
-            let cons_value = carrier.cons_value(&element_var, &suffix_var);
-            refine(context, head, &cons_value)?;
-
-            let peeled = cons_case.open(&[&element_var, &suffix_var]);
-            let expected = curios_core::goal_at(goal, head, &[], &[], &cons_value);
-            lowering.walk(context, &peeled, &expected, None)
-        })?;
+                let peeled = cons_case.open(&[
+                    &curios_core::Term::free_var(&element_label),
+                    &curios_core::Term::free_var(&suffix_label),
+                ]);
+                lowering.walk(context, &peeled, expected, None)
+            },
+        )?;
         let cons_block = self.seal(outcome);
 
         Ok(self.bind(
@@ -662,7 +596,7 @@ impl Eraser<'_> {
         }
 
         let default = default
-            .map(|default| self.default_arm(context, &m, default))
+            .map(|default| self.bare_arm(context, site, Arm::Otherwise, default))
             .transpose()?;
 
         Ok(self.bind(
@@ -713,19 +647,24 @@ impl Eraser<'_> {
         }
 
         self.builder.open_block();
-        let outcome = self.in_arm(context, |lowering, context| {
-            // An arm whose case the indices rule out is one the certifier typed nothing of, and one no value reaches.
-            let Some(expected) = refine_arm(context, m, tag, &labels)? else {
-                return Ok(Outcome::Diverged(curios_anf::Terminator::Unreachable));
-            };
-            // A payload is a read no producer names the carrier of — a polymorphic slot hands back a reference — so each binder states the register its type names at this instantiation, which the arm's frame now assumes.
-            for (var, value) in &kept {
-                let type_ = lowering.type_of(context, var)?;
-                lowering.state(context, *value, &type_)?;
-            }
-            let body = scope.open(&vars.iter().collect::<Vec<_>>());
-            lowering.walk(context, &body, &expected, None)
-        })?;
+        let outcome = self.in_arm(
+            context,
+            (m.head, m.goal),
+            Arm::Constructor {
+                family: m.family,
+                tag,
+            },
+            &labels,
+            |lowering, context, expected| {
+                // A payload is a read no producer names the carrier of — a polymorphic slot hands back a reference — so each binder states the register its type names at this instantiation, which the arm's frame now assumes.
+                for (var, value) in &kept {
+                    let type_ = lowering.type_of(context, var)?;
+                    lowering.state(context, *value, &type_)?;
+                }
+                let body = scope.open(&vars.iter().collect::<Vec<_>>());
+                lowering.walk(context, &body, expected, None)
+            },
+        )?;
         let block = self.seal(outcome);
 
         Ok(curios_anf::VariantArm {
@@ -733,17 +672,6 @@ impl Eraser<'_> {
             bindings,
             block,
         })
-    }
-
-    /// The catch-all default: binds nothing and sees the unrefined head, so it is typed at the goal as it stands.
-    fn default_arm(
-        &mut self,
-        context: &mut Reader,
-        m: &InductMatch<'_>,
-        default: &curios_core::Term,
-    ) -> Result<curios_anf::BlockId, Error> {
-        let expected = m.goal.clone();
-        self.open_arm(context, &expected, default)
     }
 
     /// A match on an erasable (proof/type) scrutinee: no runtime tag, so the subsingleton elimination reduces to its single live arm, erased inline in the current block. The head is never erased (it is a dropped value), and neither is the constructor it stood for, so a payload binder the index targets pin resolves to the scrutinee's actual index at the position that pins it, which is every payload of a match into data. One no index pins is met only in a match into a proposition, whose value nothing reads, and is the unit constant.
@@ -788,50 +716,43 @@ impl Eraser<'_> {
             self.environment.bind(label, atom);
         }
 
-        self.in_arm(context, |lowering, context| {
-            let Some(expected) = refine_arm(context, m, tag, &labels)? else {
-                return Ok(Outcome::Diverged(curios_anf::Terminator::Unreachable));
-            };
-            let body = scope.open(&vars.iter().collect::<Vec<_>>());
-            lowering.walk(context, &body, &expected, None)
-        })
+        self.in_arm(
+            context,
+            (m.head, m.goal),
+            Arm::Constructor {
+                family: m.family,
+                tag,
+            },
+            &labels,
+            |lowering, context, expected| {
+                let body = scope.open(&vars.iter().collect::<Vec<_>>());
+                lowering.walk(context, &body, expected, None)
+            },
+        )
     }
 
     /// Run `arm` in a frame of its own, as an arm whose case it puts in force is checked, with none of the readings kept for the item in hand ([`Readings`](super::Readings)): there the certifier binds a variable the case solves to its value and reads every type by value, so a type read outside the arm is not the one the certifier reads in it, and one read under the case is not the walk's once the arm is left.
-    fn in_arm<T>(
+    ///
+    /// An arm no value takes is one the certifier typed nothing of, so nothing in it is read: it is the unreachable block it runs as.
+    fn in_arm(
         &mut self,
         context: &mut Reader,
-        arm: impl FnOnce(&mut Self, &mut Reader) -> T,
-    ) -> T {
+        (head, goal): (&curios_core::Term, &curios_core::Term),
+        arm: Arm<'_>,
+        binders: &[curios_core::Free],
+        read: impl FnOnce(&mut Self, &mut Reader, &curios_core::Term) -> Result<Outcome, Error>,
+    ) -> Result<Outcome, Error> {
         let outer = std::mem::take(&mut self.readings);
-        let outcome = context.scoped(|context| arm(self, context));
+        let entered = context.arm(head, goal, arm, binders, |context, expected| {
+            read(self, context, expected)
+        });
         self.readings = outer;
 
-        outcome
+        match entered.map_err(|refusal| Error::reading(head, refusal))? {
+            Some(outcome) => outcome,
+            None => Ok(Outcome::Diverged(curios_anf::Terminator::Unreachable)),
+        }
     }
-}
-
-/// Enter the arm of `tag`, its payload under `labels`, as the certifier checked it, and hand back the arm body's expected type: `None` where the scrutinee's indices rule the case out, which the certifier typed nothing of. Typing-only: it touches the reader's frame and emits nothing.
-fn refine_arm(
-    context: &mut Reader,
-    m: &InductMatch<'_>,
-    tag: &curios_core::Atom,
-    labels: &[curios_core::Free],
-) -> Result<Option<curios_core::Term>, Error> {
-    let entered = context
-        .enter_arm(m.family, m.head, tag, labels)
-        .map_err(|refusal| Error::reading(m.head, refusal))?;
-    if entered.ruled_out {
-        return Ok(None);
-    }
-
-    Ok(Some(curios_core::goal_at(
-        m.goal,
-        m.head,
-        &m.family.indices,
-        &entered.targets,
-        &entered.value,
-    )))
 }
 
 /// Each of `arms`' keys beside the block its arm erased to, `blocks` being those blocks in key order.

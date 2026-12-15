@@ -14,7 +14,9 @@
 
 mod eliminate;
 use eliminate::*;
-pub use eliminate::{enter_arm, enter_case};
+
+mod arm;
+pub use arm::{Arm, enter};
 
 mod intrinsic;
 use intrinsic::*;
@@ -29,15 +31,14 @@ use {
         Certifier, Counted, Error, Handed, Sort, as_sort, binds_a_value, check_group, concluded,
         convert, field_handed, infer_sort, synth_neutral, typed,
     },
-    curios_analysis::{Segment, call_path, catch_all_tests},
+    curios_analysis::{Segment, call_path},
     curios_common::recurse,
     curios_core::{
         Bound, Build, Carrier, Cases, Cost, Entry, Field, Foreign, Free, Func, FuncType, Hearing,
-        InductType, Intrinsic, LetBinding, Lockstep, Many, Nat, Produced, Proj, Quality, Reducer,
-        Scope, Step, Struct, StructType, Subterm, Telescope, Term, Tuple, TupleType, Variant,
-        foreign_operands, foreign_signature, goal_at,
+        InductType, Intrinsic, LetBinding, Lockstep, Many, Produced, Proj, Quality, Reducer, Scope,
+        Step, Struct, StructType, Subterm, Telescope, Term, Tuple, TupleType, Variant,
+        foreign_operands, foreign_signature,
     },
-    curios_num::{Binary, Natural},
     curios_tracing::{OUTCOME, judged, tracing::field::Empty},
 };
 
@@ -664,28 +665,19 @@ fn check_cases(
 ) -> Result<(), Error> {
     let goal_sort = goal_sort(certifier, goal)?;
 
-    // An arm taken once, at the scrutinee itself: not typed where a scrutinee that already is another case never takes it, and otherwise at its case, the scrutinee standing refined to it.
+    let scrutinised = Scrutinee {
+        typed: scrutinee,
+        sized,
+    };
     let at = |certifier: &mut Certifier, value: Term, body: &Term| {
-        if eliminate::never_taken(certifier, scrutinee, &value, &[])? {
-            return Ok(());
-        }
-        let expected = goal_at(goal, scrutinee, &[], &[], &value);
-
-        let mut assumed = Vec::new();
-        let checked = certifier.arm_typed(sized, &value, |certifier| {
-            certifier.tried(|certifier| {
-                certifier.assume_guard(sized, &value);
-                certifier.assume_arm(sized, &value, &[])?;
-                let mut solutions = Vec::new();
-                assumed =
-                    eliminate::assume_case_value(certifier, scrutinee, &value, &mut solutions)?;
-                eliminate::bind_solutions(certifier, &solutions)?;
-
-                check(certifier, body, &expected)
-            })
-        });
-
-        eliminate::unless_never_taken(certifier, checked, &assumed, &[])
+        check_entered(
+            certifier,
+            scrutinised,
+            goal,
+            Arm::Literal(&value),
+            &[],
+            body,
+        )
     };
 
     match cases {
@@ -744,10 +736,7 @@ fn check_cases(
                 goal,
                 cases,
                 default.as_ref(),
-                eliminate::Scrutinee {
-                    typed: scrutinee,
-                    sized,
-                },
+                scrutinised,
             )
         }
 
@@ -778,31 +767,19 @@ fn check_cases(
             }
 
             // The default stands for every value not enumerated, so the only instance of the result it can be checked at is the scrutinee's — which refines nothing. It is reached past every key, so it stands where each key's test failed, as a lone guard's `false` arm stands under its test. Enumerating zero is what rules zero out of it, which a call inside may descend on.
-            let expected = goal.clone();
-            certifier.scoped(|certifier| {
-                if let Subterm::Var(var) = &**sized
-                    && let Some(binder) = var.as_free()
-                    && keys.names_zero()
-                {
-                    certifier.assume_nonzero(*binder)?;
-                }
-                for test in catch_all_tests(scrutinee, keys) {
-                    certifier.refine(test, Term::intrinsic(Intrinsic::Bool(false)))?;
-                }
-
-                check(certifier, default, &expected)
-            })
+            check_entered(
+                certifier,
+                scrutinised,
+                goal,
+                Arm::PastKeys(keys),
+                &[],
+                default,
+            )
         }
 
-        Cases::FreeMonoid { carrier } => check_free_monoid(
-            certifier,
-            goal,
-            scrutinee,
-            sized,
-            scrutinee_type,
-            carrier,
-            &at,
-        ),
+        Cases::FreeMonoid { carrier } => {
+            check_free_monoid(certifier, goal, scrutinised, scrutinee_type, carrier)
+        }
     }
 }
 
@@ -812,58 +789,11 @@ fn check_cases(
 fn check_free_monoid(
     certifier: &mut Certifier,
     goal: &Term,
-    scrutinee: &Term,
-    sized: &Term,
+    scrutinee: Scrutinee<'_>,
     scrutinee_type: &Term,
     carrier: &Carrier,
-    at: &impl Fn(&mut Certifier, Term, &Term) -> Result<(), Error>,
 ) -> Result<(), Error> {
-    // One cons arm: open the binders, assume them at the carrier's types, and check the body at the result of the cons value, with the scrutinee standing refined to that value, exactly as in every other arm.
-    //
-    // `size_value` is the cons value as the call recorder reads a size: the same value, spelled as the carrier's layered form where the typing's spelling is an operation the size order does not read through.
-    let cons = |certifier: &mut Certifier,
-                binders: Vec<(&Free, Term)>,
-                cons_value: Term,
-                size_value: Term,
-                body: &Term|
-     -> Result<(), Error> {
-        certifier.scoped(|certifier| {
-            for (binder, type_) in &binders {
-                certifier.assume(binder, type_);
-            }
-
-            let names = binders
-                .iter()
-                .map(|(binder, _)| **binder)
-                .collect::<Vec<_>>();
-            if eliminate::never_taken(certifier, scrutinee, &cons_value, &names)? {
-                return Ok(());
-            }
-
-            let expected = goal_at(goal, scrutinee, &[], &[], &cons_value);
-
-            let mut assumed = Vec::new();
-            let checked = certifier.arm_typed(sized, &size_value, |certifier| {
-                certifier.tried(|certifier| {
-                    certifier.assume_arm(sized, &size_value, &names)?;
-                    let mut solutions = Vec::new();
-                    assumed = eliminate::assume_case_value(
-                        certifier,
-                        scrutinee,
-                        &cons_value,
-                        &mut solutions,
-                    )?;
-                    eliminate::bind_solutions(certifier, &solutions)?;
-
-                    check(certifier, body, &expected)
-                })
-            });
-
-            eliminate::unless_never_taken(certifier, checked, &assumed, &names)
-        })
-    };
-
-    match carrier {
+    let (empty_case, binders, body) = match carrier {
         Carrier::Nat {
             empty_case,
             cons_case,
@@ -872,28 +802,13 @@ fn check_free_monoid(
                 return Err(Error::Unclassified(scrutinee_type.clone()));
             }
 
-            at(
-                certifier,
-                Term::intrinsic(Intrinsic::Nat(Nat::new(0usize))),
+            let rest = certifier.fresh(cons_case.first_hint());
+
+            (
                 empty_case,
-            )?;
-
-            let pred = certifier.fresh(cons_case.first_hint());
-            let pred_occurrence = Term::free_var(&pred);
-            let succ_value = Term::intrinsic(Intrinsic::nat_add(
-                pred_occurrence.clone(),
-                Term::intrinsic(Intrinsic::Nat(Nat::new(1usize))),
-            ));
-            let body = cons_case.open(&[&pred_occurrence]);
-
-            // `pred + 1` as one successor layer over `pred`, which is how the size order reads a `Nat`.
-            let size_value = Term::intrinsic(Intrinsic::Nat(Nat::Succ(
-                Natural::from(1usize),
-                pred_occurrence.clone(),
-            )));
-            let binders = vec![(&pred, Term::intrinsic(Intrinsic::NatType))];
-
-            cons(certifier, binders, succ_value, size_value, &body)
+                vec![rest],
+                cons_case.open(&[&Term::free_var(&rest)]),
+            )
         }
 
         Carrier::List {
@@ -913,36 +828,16 @@ fn check_free_monoid(
                 });
             }
 
-            at(
-                certifier,
-                Term::intrinsic(Intrinsic::List {
-                    element: elem.clone(),
-                    items: Vec::new(),
-                }),
+            let (first, rest) = (
+                certifier.fresh(cons_case.first_hint()),
+                certifier.fresh(cons_case.second_hint()),
+            );
+
+            (
                 empty_case,
-            )?;
-
-            let head = certifier.fresh(cons_case.first_hint());
-            let tail = certifier.fresh(cons_case.second_hint());
-            let tail_occurrence = Term::free_var(&tail);
-            let cons_value = Term::intrinsic(Intrinsic::ListConcat {
-                element: elem.clone(),
-                operands: vec![
-                    Term::intrinsic(Intrinsic::List {
-                        element: elem.clone(),
-                        items: vec![Term::free_var(&head)],
-                    }),
-                    tail_occurrence.clone(),
-                ],
-            });
-            let body = cons_case.open(&[&Term::free_var(&head), &tail_occurrence]);
-
-            let binders = vec![
-                (&head, elem.clone()),
-                (&tail, Term::intrinsic(Intrinsic::ListType(elem.clone()))),
-            ];
-
-            cons(certifier, binders, cons_value.clone(), cons_value, &body)
+                vec![first, rest],
+                cons_case.open(&[&Term::free_var(&first), &Term::free_var(&rest)]),
+            )
         }
 
         Carrier::Bytes {
@@ -953,30 +848,60 @@ fn check_free_monoid(
                 return Err(Error::Unclassified(scrutinee_type.clone()));
             }
 
-            let empty = Term::intrinsic(Intrinsic::Bytes(Binary::empty()));
-            at(certifier, empty.clone(), empty_case)?;
+            let (first, rest) = (
+                certifier.fresh(cons_case.first_hint()),
+                certifier.fresh(cons_case.second_hint()),
+            );
 
-            let atom_type = Term::intrinsic(Intrinsic::ByteType);
-            let head = certifier.fresh(cons_case.first_hint());
-            let tail = certifier.fresh(cons_case.second_hint());
-            let tail_occurrence = Term::free_var(&tail);
-            let singleton = Term::intrinsic(Intrinsic::BytesAppend {
-                bytes: empty,
-                element: Term::free_var(&head),
-            });
-            let cons_value = Term::intrinsic(Intrinsic::BytesConcat {
-                operands: vec![singleton, tail_occurrence.clone()],
-            });
-            let body = cons_case.open(&[&Term::free_var(&head), &tail_occurrence]);
-
-            let binders = vec![
-                (&head, atom_type),
-                (&tail, Term::intrinsic(Intrinsic::BytesType)),
-            ];
-
-            cons(certifier, binders, cons_value.clone(), cons_value, &body)
+            (
+                empty_case,
+                vec![first, rest],
+                cons_case.open(&[&Term::free_var(&first), &Term::free_var(&rest)]),
+            )
         }
-    }
+    };
+
+    check_entered(
+        certifier,
+        scrutinee,
+        goal,
+        Arm::Empty(carrier),
+        &[],
+        empty_case,
+    )?;
+    check_entered(
+        certifier,
+        scrutinee,
+        goal,
+        Arm::Generated(carrier),
+        &binders,
+        &body,
+    )
+}
+
+/// Check `body` in `arm` of an elimination of `scrutinee` at `goal`: the arm entered as every reader of it enters it ([`enter`]), and within it what it establishes of a size, which grades the calls the body makes ([`Certifier::arm_graded`]).
+fn check_entered(
+    certifier: &mut Certifier,
+    scrutinee: Scrutinee<'_>,
+    goal: &Term,
+    arm: Arm<'_>,
+    binders: &[Free],
+    body: &Term,
+) -> Result<(), Error> {
+    enter(
+        certifier,
+        scrutinee.typed,
+        goal,
+        arm,
+        binders,
+        |certifier, expected| {
+            certifier.arm_graded(scrutinee.sized, arm, binders, |certifier| {
+                check(certifier, body, expected)
+            })
+        },
+    )?;
+
+    Ok(())
 }
 
 /// Verify that `term` has type `expected`.

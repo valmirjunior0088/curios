@@ -322,16 +322,23 @@ entry
     );
 }
 
+// The scrutinee is read through a definition, as a program's is: a match written on `true` itself has an arm no value takes, which is erased as one nothing reaches.
 #[test]
 fn a_bool_match_erases_to_a_switch_bool() {
-    let body = curios_core::Term::bool_match(
+    // match b | false => 10 | true => 20
+    let items = vec![definition(
+        "b",
+        curios_core::Term::intrinsic(curios_core::Intrinsic::BoolType),
         curios_core::Term::intrinsic(curios_core::Intrinsic::Bool(true)),
+    )];
+    let body = curios_core::Term::bool_match(
+        reference("b"),
         curios_core::Term::intrinsic(curios_core::Intrinsic::NatType),
         nat_lit(10),
         nat_lit(20),
     );
     let erased = erase(
-        &module(Vec::new(), body),
+        &module(items, body),
         curios_core::Term::intrinsic(curios_core::Intrinsic::NatType),
     );
     assert_eq!(
@@ -427,20 +434,25 @@ entry
     );
 }
 
+// The scrutinee is read through a definition, as a program's is: a match written on `some(6)` itself has an arm no value takes, which is erased as one nothing reaches.
 #[test]
 fn a_variant_match_binds_payload_without_projections() {
     let x = fresh(Some("x"));
     let mut induct_decls = BTreeMap::new();
     induct_decls.insert(nominal("Opt"), opt_induct());
-    let scrutinee = curios_core::Term::variant(
-        nominal("Opt"),
-        Vec::<curios_core::Term>::new(),
-        curios_core::Atom::from("some"),
-        [nat_lit(6)],
+    let six = definition(
+        "six",
+        opt_type(),
+        curios_core::Term::variant(
+            nominal("Opt"),
+            Vec::<curios_core::Term>::new(),
+            curios_core::Atom::from("some"),
+            [nat_lit(6)],
+        ),
     );
     let body = curios_core::Term::induct_match(
         nominal("Opt"),
-        scrutinee,
+        reference("six"),
         curios_core::Term::intrinsic(curios_core::Intrinsic::NatType),
         [
             ("none", Vec::<curios_core::Free>::new(), nat_lit(0)),
@@ -450,7 +462,7 @@ fn a_variant_match_binds_payload_without_projections() {
     let fixture = curios_core::Program {
         definitions: curios_core::test_support::declaring(
             curios_core::Definitions {
-                items: Vec::new().into(),
+                items: vec![six].into(),
             },
             induct_decls,
             [],
@@ -474,9 +486,9 @@ items
     function ~f1$/Opt/some(~v1$x)
       Let ~v2 = Construct ~t1 [~v1$x]
       Return ~v2
+  Let ~v3$/six = Construct ~t1 [Nat(6)]
 entry
-  Let ~v3$scrutinee = Construct ~t1 [Nat(6)]
-  Let ~v5 = MatchVariant ~d0 ~v3$scrutinee
+  Let ~v5 = MatchVariant ~d0 ~v3$/six
     arm ~t0()
       Return Nat(0)
     arm ~t1(~v4$x)

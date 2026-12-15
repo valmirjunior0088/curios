@@ -348,3 +348,66 @@ fn a_recursion_owing_descent_names_the_circuit_that_does_not_descend() {
         "{pair}"
     );
 }
+
+// What the arms around a local recursion say of a size is none of its own descent, which is judged of the recursion as it stands alone: so one is judged alike in an arm of a function that recurses and of one that does not, taken where it descends by itself and refused where only the arm around it would show it does.
+#[test]
+fn a_local_recursion_is_judged_alike_whatever_the_function_around_it_is() {
+    let counting = "let go(k: Nat) -> Nat => match k | 0 => 5 | j + 1 => go(j) end; go(2)";
+    for (arm, local, descends) in [
+        ("n < 3 | true =>", counting, true),
+        (
+            "n | m + 1 =>",
+            "let go(k: Nat) -> Nat => match k | 0 => 5 | j + 1 => go(j) end; go(m)",
+            true,
+        ),
+        (
+            "n | m + 1 =>",
+            "let go(k: Nat, a: Nat) -> Nat => match k | 0 => 5 | j + 1 => go(j, m) end; go(n, m)",
+            true,
+        ),
+        (
+            "n < 3 | true =>",
+            "let go(k: Nat) -> Nat => match k | 0 => 5 | _ => go(k / 2) end; go(2)",
+            true,
+        ),
+        (
+            "n < 3 | true =>",
+            "let go(k: Nat) -> Nat => match n < 3 | true => match k | 0 => 5 | j + 1 => go(j) end | false => go(k) end; go(2)",
+            false,
+        ),
+        (
+            "n | m + 1 =>",
+            "let go(k: Nat) -> Nat => match k | 0 => 5 | _ => go(k - (m + 1)) end; go(1)",
+            false,
+        ),
+    ] {
+        let rest = match arm.starts_with("n <") {
+            true => "| false =>",
+            false => "| 0 =>",
+        };
+        for other in ["1", "match z | 0 => 1 | y + 1 => f(n, y) end"] {
+            let source = fill!(
+                r#"
+                use /std/{Eq, Nat}
+                let f(n: Nat, z: Nat) -> Nat => match ${arm} ${local} ${rest} ${other} end;
+                let computes: Eq()(f(1, 1), 5) = Eq/refl();
+                /std/print(Nat/to_str(f(1, 1)))
+                "#,
+                arm,
+                local,
+                rest,
+                other
+            );
+            match descends {
+                true => assert_eq!(run(&source), b"5", "{source}"),
+                false => {
+                    let error = error(&source);
+                    assert!(
+                        error.contains("is kept folded: its recursion does not descend"),
+                        "unexpected error: {error}"
+                    );
+                }
+            }
+        }
+    }
+}

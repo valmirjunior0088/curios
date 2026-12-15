@@ -27,8 +27,8 @@ pub use recheck::{
 mod certifier;
 use certifier::*;
 pub use certifier::{
-    ByValue, Certifier, Counted, EnteredArm, Error, Globals, Reader, WHNF_REFINED_REDUCT,
-    WHNF_SCAN, carries_information, check, convert, infer,
+    Arm, ByValue, Certifier, Counted, Error, Globals, Reader, WHNF_REFINED_REDUCT, WHNF_SCAN,
+    carries_information, check, convert, infer,
 };
 
 // A namespace rather than a root export, for `curios-native`'s `test_support` reason: `curios_cert::test_support` says at its use site that the caller reached for scaffolding rather than product API.

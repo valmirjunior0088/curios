@@ -28,7 +28,7 @@ pub use globals::{Globals, Held, Unvisited, held, induct_alike, struct_alike};
 
 mod infer;
 use infer::*;
-pub use infer::{check, enter_arm, enter_case, infer};
+pub use infer::{Arm, check, enter, infer};
 
 mod memos;
 use memos::*;

@@ -115,29 +115,34 @@ fn a_walk_types_again_what_a_reader_typed() {
     }
 }
 
-/// A case stands for its value inside the frame it was put in force in, as an arm is checked under it, and nowhere after: a variable scrutinee bound to the value, and an expression's equation recorded.
+/// A case stands for its value inside its arm, as the arm is checked under it, and nowhere after: a variable scrutinee bound to the value, and an expression's equation recorded.
 #[test]
-fn a_case_stands_for_its_value_within_its_frame() {
+fn a_case_stands_for_its_value_within_its_arm() {
     let mut certifier = certifier();
     let (_, both) = opened(
         &mut certifier,
         "(b: #BoolType, f: (m: #NatType) -> #BoolType, n: #NatType) => (b, f(n))",
     );
     let [variable, call] = <[Term; 2]>::try_from(components(&both)).expect("two terms");
+    let goal = term("#NatType");
 
     certifier.read(|reader| {
-        reader.scoped(|reader| {
-            assert_eq!(reader.case(&variable, &term("true")), Ok(()));
-            assert_eq!(reader.case(&call, &term("false")), Ok(()));
-            assert_eq!(reader.head(&variable), Ok(term("true")));
-            assert_eq!(reader.head(&call), Ok(term("false")));
-        });
-        assert_eq!(reader.head(&variable), Ok(variable.clone()));
-        assert_eq!(reader.head(&call), Ok(call.clone()));
+        for (scrutinee, value) in [(&variable, term("true")), (&call, term("false"))] {
+            let read = reader.arm(
+                scrutinee,
+                &goal,
+                Arm::Literal(&value),
+                &[],
+                |reader, goal| (reader.head(scrutinee), goal.clone()),
+            );
+
+            assert_eq!(read, Ok(Some((Ok(value), goal.clone()))));
+            assert_eq!(reader.head(scrutinee), Ok(scrutinee.clone()));
+        }
     });
 }
 
-/// An arm is entered as it is checked: the payload under the reader's binders, the case's targets and value handed back, the index the case forces solved and the scrutinee standing for the value. An arm whose indices clash is entered and said to be ruled out.
+/// An arm is entered as it is checked: the payload under the reader's binders, the goal read at the case's targets and value, the index the case forces solved and the scrutinee standing for the value. An arm whose indices clash is none, and nothing in it is read.
 #[test]
 fn a_reader_enters_an_arm_as_it_is_checked() {
     let mut certifier = certifier();
@@ -152,31 +157,57 @@ fn a_reader_enters_an_arm_as_it_is_checked() {
         term(&fill!("#Nat(Succ(1, ${q}))", q = named(&q, "q"))),
         term(&fill!("#{node = Variant} /Ix/s(${q})", q = named(&q, "q"))),
     );
+    let at_five = induct_type(&term("#{node = InductType} /Ix()(5)"));
 
     certifier.read(|reader| {
-        reader.scoped(|reader| {
-            let entered = reader
-                .enter_arm(&induct_type(&at_b), &subject, &"s".into(), &[q])
-                .expect("the arm is entered");
+        let read = reader.arm(
+            &subject,
+            &at_b,
+            Arm::Constructor {
+                family: &induct_type(&at_b),
+                tag: &"s".into(),
+            },
+            &[q],
+            |reader, goal| (goal.clone(), reader.head(&b), reader.head(&subject)),
+        );
+        let goal = term(&fill!(
+            "#{node = InductType} /Ix()(#Nat(Succ(1, ${q})))",
+            q = named(&q, "q")
+        ));
+        assert_eq!(read, Ok(Some((goal, Ok(successor), Ok(value)))));
 
-            assert_eq!(entered.targets, vec![successor.clone()]);
-            assert_eq!(entered.value, value.clone());
-            assert!(!entered.ruled_out);
-            assert_eq!(reader.head(&b), Ok(successor));
-            assert_eq!(reader.head(&subject), Ok(value));
-        });
-        reader.scoped(|reader| {
-            let entered = reader
-                .enter_arm(
-                    &induct_type(&term("#{node = InductType} /Ix()(5)")),
-                    &five,
-                    &"z".into(),
-                    &[],
-                )
-                .expect("the arm is entered");
+        let read = reader.arm(
+            &five,
+            &at_b,
+            Arm::Constructor {
+                family: &at_five,
+                tag: &"z".into(),
+            },
+            &[],
+            |_, _| unreachable!("an arm whose indices clash is read by nobody"),
+        );
+        assert_eq!(read, Ok(None::<()>));
+    });
+}
 
-            assert!(entered.ruled_out);
+/// An arm at another case than the one its scrutinee already stands at is typed by nobody, so a reader is handed none: here the second match on a variable an enclosing arm settled.
+#[test]
+fn a_reader_is_handed_no_arm_its_scrutinee_rules_out() {
+    let mut certifier = certifier();
+    let (_, variable) = opened(&mut certifier, "(b: #BoolType) => b");
+    let goal = term("#NatType");
+    let (yes, no) = (term("true"), term("false"));
+
+    certifier.read(|reader| {
+        let nested = reader.arm(&variable, &goal, Arm::Literal(&yes), &[], |reader, goal| {
+            [&yes, &no].map(|value| {
+                reader
+                    .arm(&variable, goal, Arm::Literal(value), &[], |_, _| ())
+                    .map(|read| read.is_some())
+            })
         });
+
+        assert_eq!(nested, Ok(Some([Ok(true), Ok(false)])));
     });
 }
 

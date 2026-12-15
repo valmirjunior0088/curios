@@ -1,6 +1,6 @@
 //! A reader of certified terms: the certifier's own judgments, for a walk that reads a term this certifier accepted — erasure — and decides nothing of it.
 //!
-//! **Every entry is a judgment the certifier already makes.** Reduction to a head, as a judgment that takes a value apart reads it ([`Reader::head`]), a term's type ([`infer`]), which half a value of a type is in (the classification the erasure obligations are seeded by, [`erased_half`]), a case put in force as an arm is checked under it, the binders, the frame bracket, the lookups, the budget and what was read. No entry adds a rule, so a reader reads a type by the reduction that accepted the term, in the environment the walk that certified it built.
+//! **Every entry is a judgment the certifier already makes.** Reduction to a head, as a judgment that takes a value apart reads it ([`Reader::head`]), a term's type ([`infer`]), which half a value of a type is in (the classification the erasure obligations are seeded by, [`erased_half`]), an arm entered as its check entered it ([`Reader::arm`]), the binders, the frame bracket, the lookups, the budget and what was read. No entry adds a rule, so a reader reads a type by the reduction that accepted the term, in the environment the walk that certified it built.
 //!
 //! **A reader records nothing of the walk that certified.** Inside [`Certifier::read`] no erased position and no call is recorded, so what the obligations read stays the certification's own. What its lookups and reductions read is noted as any judgment's is, for the reader to take ([`Reader::take_reads`]).
 
@@ -11,26 +11,19 @@ mod tests;
 mod test_support;
 
 use {
-    super::{Certifier, enter_arm, enter_case},
+    super::{Arm, Certifier, enter},
     crate::{Error, erased_half, infer},
     curios_analysis::{ArmHeads, Erased, arm_heads},
     curios_common::SyntaxRegistry,
     curios_core::{
-        Atom, Cost, Free, Global, InductDecl, InductType, Reads, ReduceError, Reducer, StructDecl,
-        Term, UniverseContext,
+        Cost, Free, Global, InductDecl, Reads, ReduceError, Reducer, StructDecl, Term,
+        UniverseContext,
     },
 };
 
 /// The certifier, read through: what a reader of its certified terms may ask of it.
 pub struct Reader<'k, 's> {
     certifier: &'k mut Certifier<'s>,
-}
-
-/// An arm a reader entered ([`Reader::enter_arm`]): the index targets its case aims at, the value its scrutinee stands for, and whether the indices rule the case out, in which case the certifier typed nothing of it.
-pub struct EnteredArm {
-    pub targets: Vec<Term>,
-    pub value: Term,
-    pub ruled_out: bool,
 }
 
 impl<'s> Certifier<'s> {
@@ -112,25 +105,30 @@ impl<'s> Reader<'_, 's> {
         arm_heads(&*self.certifier, type_)
     }
 
-    /// Put the case `value` of `scrutinee` in force, as an arm of a `Bool` or `Switch` elimination is checked under it: the scrutinee read by value, as typing reads a match's ([`infer`]), so a case equation names no `let`-bound local.
-    pub fn case(&mut self, scrutinee: &Term, value: &Term) -> Result<(), Error> {
-        let (scrutinee, value) = (
-            self.certifier.by_value(scrutinee),
-            self.certifier.by_value(value),
-        );
-        enter_case(self.certifier, &scrutinee, &value)
-    }
-
-    /// Enter the arm of `tag` in an elimination of `scrutinee`, a value of `family`, with its payload under `binders`, as the arm is checked: the scrutinee read by value, as [`Reader::case`] reads it.
-    pub fn enter_arm(
+    /// Run `read` in `arm` of an elimination of `scrutinee` at `goal`, its payload under `binders`, as the arm was checked (`enter`), handing it the goal the arm's body was checked at. `None` where no value takes the arm, which the certifier typed nothing of.
+    ///
+    /// The one way into an arm: the certifier enters it here too, so a reader stands under all the check stood under and under nothing else.
+    pub fn arm<T>(
         &mut self,
-        family: &InductType,
         scrutinee: &Term,
-        tag: &Atom,
+        goal: &Term,
+        arm: Arm<'_>,
         binders: &[Free],
-    ) -> Result<EnteredArm, Error> {
-        let scrutinee = self.certifier.by_value(scrutinee);
-        enter_arm(self.certifier, family, &scrutinee, tag, binders)
+        read: impl FnOnce(&mut Reader<'_, 's>, &Term) -> T,
+    ) -> Result<Option<T>, Error> {
+        let (scrutinee, goal) = (
+            self.certifier.by_value(scrutinee),
+            self.certifier.by_value(goal),
+        );
+
+        enter(
+            self.certifier,
+            &scrutinee,
+            &goal,
+            arm,
+            binders,
+            |certifier, goal| Ok(read(&mut Reader { certifier }, goal)),
+        )
     }
 
     /// The `induct` declaration `name`, noted as read.

@@ -20,17 +20,6 @@ pub fn inferred(reader: &mut Reader, term: &curios_core::Term) -> Result<curios_
         .map_err(|refusal| Error::reading(term, refusal))
 }
 
-/// Put the case `value` of `scrutinee` in force, as the arm under it was checked.
-pub fn refine(
-    reader: &mut Reader,
-    scrutinee: &curios_core::Term,
-    value: &curios_core::Term,
-) -> Result<(), Error> {
-    reader
-        .case(scrutinee, value)
-        .map_err(|refusal| Error::reading(scrutinee, refusal))
-}
-
 /// Open the next entry of `walk` with a fresh binder assumed at `domain`, and hand the binder back.
 pub fn advance_assumed(
     reader: &mut Reader,

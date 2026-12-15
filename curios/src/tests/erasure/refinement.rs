@@ -1,6 +1,6 @@
 //! An arm is erased under what it was elaborated under: a case split under its scrutinee's refinement, an expression scrutinee as well as a variable. Erasure reads the type of each head it eliminates off the finished term and judges nothing, so a proof an arm passes is erased by its sort whatever is in scope, and what the refinement decides is a type's head: a case split's arm calls what has a function type only at the scrutinee's case, and is read with the scrutinee standing for that case.
 
-use crate::test_support::*;
+use {crate::test_support::*, curios_common::fill};
 
 // `g` is typed at `Step(x)`, a function type at a successor and at nothing else, so the call is read with `x` standing for `xp + 1`: with nothing refined, erasure meets a stuck `match` where it needs the callee's telescope.
 #[test]
@@ -57,4 +57,86 @@ fn a_bytes_case_split_is_erased_under_its_cons() {
         /std/print(Nat/to_str(f(0x[1, 2, 3], (k) => k + 1)))
         "#;
     assert_eq!(run(source), b"3");
+}
+
+// Past a dispatch's keys a value is none of them, which is what settles its type there, so the last arm takes it apart: matched, read a field of and called, at each carrier a dispatch has.
+#[test]
+fn a_dispatchs_last_arm_is_erased_past_its_keys() {
+    for (carrier, key, other) in [("Nat", "5", "7"), ("Int", "+5", "-7"), ("Byte", "5", "7")] {
+        for (shape, value, taken) in [
+            ("{Nat, Nat}", "(1, 2)", "match x | (a, b) => a + b end"),
+            ("{Nat, Nat}", "(1, 2)", "x.0 + x.1"),
+            ("(Nat) -> Nat", "(k) => k + 1", "x(2)"),
+            (
+                "Option(Nat)",
+                "Option/some(3)",
+                "match x | some(a) => a | none() => 0 end",
+            ),
+        ] {
+            let source = fill!(
+                r#"
+                use /std/{Nat, Int, Byte, Option}
+                let At(n: ${carrier}) -> Type => match n | ${key} => Nat | _ => ${shape} end;
+                let f(n: ${carrier}, x: At(n)) -> Nat => match n | ${key} => 0 | _ => ${taken} end;
+                /std/print(Nat/to_str(f(${other}, ${value})))
+                "#,
+                carrier,
+                key,
+                shape,
+                taken,
+                other,
+                value
+            );
+            assert_eq!(run(&source), b"3", "{carrier}, {taken}");
+        }
+    }
+}
+
+// An arm at a case its scrutinee is already settled against is typed by nobody, so erasure reads nothing in it: the second match on one value, and the mixed arms of a pair of it, at each carrier a match splits.
+#[test]
+fn an_arm_no_value_takes_is_erased_as_one_nothing_reaches() {
+    for (carrier, one, other, value) in [
+        ("Bool", "true", "false", "true"),
+        ("Nat", "0", "_ + 1", "0"),
+        ("List(Nat)", "[]", "[_, .._]", "[]"),
+        ("Side", "left()", "right()", "Side/left()"),
+    ] {
+        let source = |body: &str| {
+            fill!(
+                r#"
+                use /std/{Bool, Nat, List, Option}
+                induct Side: pub Type | left() | right() end
+                let At(b: ${carrier}) -> Type => match b | ${one} => Option(Nat) | ${other} => {Nat, Nat} end;
+                let f(b: ${carrier}, x: At(b)) -> Nat => ${body};
+                /std/print(Nat/to_str(f(${value}, Option/some(3))))
+                "#,
+                carrier,
+                one,
+                other,
+                body,
+                value
+            )
+        };
+        let (option, pair) = (
+            "match x | some(a) => a | none() => 0 end",
+            "match x | (a, c) => a + c end",
+        );
+        let twice = fill!(
+            "match b | ${one} => match b | ${one} => ${option} | ${other} => ${pair} end | ${other} => 2 end",
+            one,
+            other,
+            option,
+            pair
+        );
+        let paired = fill!(
+            "match (b, b) | (${one}, ${one}) => ${option} | (${other}, ${other}) => ${pair} | (${one}, ${other}) => ${pair} | (${other}, ${one}) => ${option} end",
+            one,
+            other,
+            option,
+            pair
+        );
+        for body in [twice, paired] {
+            assert_eq!(run(&source(&body)), b"3", "{carrier}: {body}");
+        }
+    }
 }
