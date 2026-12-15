@@ -84,11 +84,18 @@ pub let content(@w: Nat, @h: Nat, s: Sized(w, h)) -> View =>
 let shifted(p: Point, dx: Nat, dy: Nat) -> Point =>
     Point { x = p.x + dx, y = p.y + dy };
 
+-- `at` where it stands inside `w` by `h`, and `none` past either edge.
+let within(at: Option(Point), w: Nat, h: Nat) -> Option(Point) =>
+    match at
+    | some(p), p.x < w && p.y < h => at
+    | _ => Option/none()
+    end;
+
 -- The first of the two that holds a value.
 let either(@A: Type, first: Option(A), second: Option(A)) -> Option(A) =>
     match first | some(_) => first | none() => second end;
 
---- Where `v` asks for the terminal's cursor, or `none`. A request belongs to the view it is made over; an overlay's wins over its base's, and of two views beside or above each other, the later one's is taken.
+--- Where `v` asks for the terminal's cursor, or `none`. A request belongs to the view it is made over; an overlay's wins over its base's, and of two views beside or above each other, the later one's is taken. One past the edge of a `sized` view, or of the base an overlay is clipped to, is cut away with what is drawn there.
 pub let cursor(v: View) -> Option(Point) =>
     match v
     | filled(_, _, _, _) | line(_, _) => Option/none()
@@ -96,7 +103,8 @@ pub let cursor(v: View) -> Option(Point) =>
         either(Option/map(cursor(right), (p) => shifted(p, width(left), 0)), cursor(left))
     | above(top, bottom) =>
         either(Option/map(cursor(bottom), (p) => shifted(p, 0, height(top))), cursor(top))
-    | sized(inner, _, _) | styled(_, inner) => cursor(inner)
+    | sized(inner, w, h) => within(cursor(inner), w, h)
+    | styled(_, inner) => cursor(inner)
     | crop(inner, x, y) =>
         Option/bind(
             cursor(inner),
@@ -106,6 +114,8 @@ pub let cursor(v: View) -> Option(Point) =>
                 | false => Option/none()
                 end)
     | over(base, top, x, y) =>
-        either(Option/map(cursor(top), (p) => shifted(p, x, y)), cursor(base))
+        either(
+            within(Option/map(cursor(top), (p) => shifted(p, x, y)), width(base), height(base)),
+            cursor(base))
     | with_cursor(_, at) => Option/some(at)
     end;

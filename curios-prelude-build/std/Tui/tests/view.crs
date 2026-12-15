@@ -63,7 +63,7 @@ test a_tile_is_read_under_the_frame_s_own_bounds =>
         "the tile at the frame's corner is the one placed there",
         Frame/get(f, 1, 1) == Frame/get(Frame/of_view(View/fit(row("d", 1), 1, 1)), 0, 0));
 
--- A cursor asked for inside a view stands where the view is placed: shifted past what stands beside it and above it, and carried over a patch's offset. Past the edge of a view sized smaller it stands still, for the drawing to clip.
+-- A cursor asked for inside a view stands where the view is placed: shifted past what stands beside it and above it, and carried over a patch's offset. Past the edge of a view sized smaller, or of the base an overlay is clipped to, nothing asks for it, so it never stands in the view beside.
 test a_cursor_stands_where_its_view_is_placed =>
     let caret = View/with_cursor(View/blank(3, 1), View/Point { x = 1, y = 0 });
     let column = (p: View/Point) => p.x;
@@ -75,4 +75,14 @@ test a_cursor_stands_where_its_view_is_placed =>
         Test/equal(
             Option/map(View/cursor(View/over(View/blank(5, 2), caret, 2, 1)), column),
             Option/some(3)),
-        Test/equal(Option/map(View/cursor(View/sized(placed, 2, 2)), column), Option/some(3))]);
+        Test/equal(Option/map(View/cursor(View/sized(placed, 4, 2)), column), Option/some(3)),
+        Test/equal(Option/map(View/cursor(View/sized(placed, 3, 2)), column), Option/none()),
+        Test/equal(Option/map(View/cursor(View/sized(placed, 4, 1)), column), Option/none()),
+        Test/equal(
+            Option/map(
+                View/cursor(View/beside(View/sized(placed, 3, 2), View/blank(9, 2))),
+                column),
+            Option/none()),
+        Test/equal(
+            Option/map(View/cursor(View/over(View/blank(3, 2), caret, 2, 1)), column),
+            Option/none())]);
