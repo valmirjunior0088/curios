@@ -15,8 +15,8 @@ mod tests;
 
 use {
     crate::{
-        Atom, CallAnalysis, Callee, ContinuationId, Demand, Edge, FunctionId, Intrinsic,
-        IntrinsicBinding, KnownCall, Literal, Module, Node, NodeId, Origin,
+        Atom, BinderShape, CallAnalysis, Callee, ContinuationId, Demand, Edge, FunctionId,
+        Intrinsic, IntrinsicBinding, KnownCall, Literal, Module, Node, NodeId, Origin,
         PARAM_SPLIT_GROWTH_LIMIT, Repr, RowId, Transfer, UseTarget, ValueExpr, ValueId, atoms,
         demand_of, rewire_node, visit_atoms_mut,
     },
@@ -70,6 +70,8 @@ enum Ahead {
     Constructed(usize),
     /// The operand is a rope of the row read by what made it ([`ropes`]), so there is nothing of another kind for the read to meet.
     Rope,
+    /// The operand's binder states it a rope of the row read ([`stated`]): its type says so of every value it holds, in every run that reaches the binder's scope, which the transfer handing it on is inside. A slot parameter is no binder erasure wrote, and states nothing.
+    Stated,
     /// Every path from the transfer's target reads the operand so before any call ([`awaited`]), so a run this read stops is one that read would have stopped.
     Awaited,
 }
@@ -90,7 +92,10 @@ impl EarlyRead {
                 Intrinsic::TupleGet(index) | Intrinsic::RowGet(_, index),
                 Ahead::Constructed(width),
             ) if index < width => {}
-            (Intrinsic::BytesLen | Intrinsic::ListLen, Ahead::Rope | Ahead::Awaited) => {}
+            (
+                Intrinsic::BytesLen | Intrinsic::ListLen,
+                Ahead::Rope | Ahead::Stated | Ahead::Awaited,
+            ) => {}
             (op, ahead) => {
                 panic!("{op:?} is put ahead of a transfer on {ahead:?}, which does not license it")
             }
@@ -703,6 +708,18 @@ fn rope_of(ropes: &BTreeMap<ValueId, WindowFamily>, atom: &Atom) -> Option<Windo
     }
 }
 
+/// The row of the rope `atom`'s binder states ([`BinderShape`]): a register states none, and neither does a literal or a filler, which no binder holds.
+fn stated(module: &Module, atom: &Atom) -> Option<WindowFamily> {
+    let Atom::Value(value) = atom else {
+        return None;
+    };
+    match module.value(*value)?.shape? {
+        BinderShape::Bytes => Some(WindowFamily::Bytes),
+        BinderShape::List => Some(WindowFamily::List),
+        BinderShape::Word | BinderShape::Float => None,
+    }
+}
+
 /// Whether every path from `target` reads the value it is handed at `position` as a window is read, before any call and before the path ends. An arm proved unreachable is no path, since no run takes it; a path that comes back to where it was with nothing read reads nothing.
 fn awaited(module: &Module, target: ContinuationId, position: usize) -> bool {
     let Some(&param) = module
@@ -783,7 +800,7 @@ impl Awaiting<'_> {
     }
 }
 
-/// Whether every edge that brings a value of its own into the region spanning `params` may open it as a rope of `row`: what made it says it is one, or the target awaits it and the edge hands one. A filler is none, and no length is made up for it.
+/// Whether every edge that brings a value of its own into the region spanning `params` may open it as a rope of `row`: what made it says it is one, its binder states it one, or the target awaits it and the edge hands one. A filler is none, and no length is made up for it.
 fn enterable(
     module: &Module,
     carriers: &BTreeMap<ContinuationId, Vec<NodeId>>,
@@ -803,6 +820,7 @@ fn enterable(
             .map(|edge| &edge.args[position])
             .filter(|atom| !matches!(atom, Atom::Value(value) if members.contains(value)))
             .filter(|atom| rope_of(ropes, atom) != Some(row))
+            .filter(|atom| stated(module, atom) != Some(row))
             .peekable();
         brought.peek().is_none()
             || brought.all(|atom| !matches!(atom, Atom::Filler))
@@ -1250,10 +1268,13 @@ fn split_window(
                                 result: length,
                                 op: region.row.len_op(),
                                 source: atom.clone(),
-                                // Admission held whatever is no rope by what made it to a target that awaits it ([`enterable`]).
-                                ahead: match rope_of(ropes, &atom) == Some(region.row) {
-                                    true => Ahead::Rope,
-                                    false => Ahead::Awaited,
+                                // Admission held whatever is no rope by what made it, nor by its binder's statement, to a target that awaits it ([`enterable`]).
+                                ahead: if rope_of(ropes, &atom) == Some(region.row) {
+                                    Ahead::Rope
+                                } else if stated(module, &atom) == Some(region.row) {
+                                    Ahead::Stated
+                                } else {
+                                    Ahead::Awaited
                                 },
                             }
                             .into_node(carrier),

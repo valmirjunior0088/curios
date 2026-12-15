@@ -3,7 +3,7 @@
 use {
     crate::test_support::*,
     curios_common::fill,
-    curios_cps::{FieldGroup, Intrinsic, Node, NodeId, ValueExpr},
+    curios_cps::{FieldGroup, Intrinsic, Module, Node, NodeId, ValueExpr},
     curios_module::RootSource,
     curios_native::{ForeignBindings, test_support::*},
     curios_pipeline::{Judging, Stage, compile_with_prelude},
@@ -244,6 +244,77 @@ fn a_walk_through_a_step_its_decoder_calls_twice_keeps_its_window() {
         assert_eq!(compiled.run(system, ForeignBindings::empty()), Ok(0));
         assert_eq!(io.output(), expected);
     }
+}
+
+/// Each continuation of `module` named `name`, with the field groups it travels in.
+fn groups_of(module: &Module, name: &str) -> Vec<Option<Vec<FieldGroup>>> {
+    module
+        .continuation_ids()
+        .filter(|&id| {
+            module
+                .continuation(id)
+                .expect("a listed continuation is live")
+                .debug_name
+                .as_deref()
+                == Some(name)
+        })
+        .map(|id| module.field_groups().get(&id).cloned())
+        .collect()
+}
+
+/// A loop that counts down before it looks at its text, handed a text the program matched out of its arguments. The count's zero leaves the text unread and the text comes out of a slot, so neither what made it nor a read before any call says it is one; the match's result, whose type is `Bytes`, states it, and the loop travels its text as its window, no suffix built at a step.
+#[test]
+fn a_text_out_of_the_arguments_travels_as_its_window() {
+    let source = r#"
+        use /std/{Byte, Bytes, List, Nat, Option, Proc}
+        let sum(n: Nat, b: Bytes, total: Nat) -> Nat =>
+            match n
+            | 0 => total
+            | k + 1 => match b
+                | 0x[] => total
+                | 0x[x, ..rest] => sum(k, rest, total + Byte/to_nat(x))
+                end
+            end;
+        let entry() -> /std/Io({}) =>
+            let args = Proc/args()!;
+            let b = match List/first(args) | none() => 0x[] | some(a) => a end;
+            /std/print(Nat/to_str(sum(List/length(args) + 3, b, 0)));
+        entry()
+        "#;
+
+    let module = cps_optm_module(source);
+    assert_eq!(
+        groups_of(&module, "/sum"),
+        [Some(vec![FieldGroup { start: 1, width: 3 }])],
+        "the text travels as its window: {module}"
+    );
+    assert_eq!(run_raw(source, &["abc"]), b"294");
+    assert_eq!(run_raw(source, &["a\u{e9}"]), b"461");
+    assert_eq!(run_raw(source, &[]), b"0");
+}
+
+/// `/std/Str/At/floor` counts down before it looks at a byte, and its text is a parameter's, which the parameter's type states: the loop `Str/trim` reaches travels its text as its window.
+#[test]
+fn a_count_down_before_a_byte_travels_as_its_window() {
+    let source = r#"
+        use /std/{print, Nat, Str, Proc, List, Option}
+        let program() -> /std/Io({}) =>
+            let argument = Option/unwrap_or(List/first(Proc/args()!), 0x[]);
+            print(Nat/to_str(Str/length(Str/trim(Str/of_bytes_lossy(argument)))));
+        program()
+        "#;
+
+    let module = cps_optm_module(source);
+    let floors = groups_of(&module, "/std/Str/At/floor");
+    assert!(
+        !floors.is_empty()
+            && floors
+                .iter()
+                .all(|groups| groups == &Some(vec![FieldGroup { start: 0, width: 3 }])),
+        "each copy of the loop travels its text as its window: {module}"
+    );
+    assert_eq!(run_raw(source, &["  ab  "]), b"2");
+    assert_eq!(run_raw(source, &[""]), b"0");
 }
 
 /// A loop over a family that travels as its fields, testing the tag before it takes the text apart. The slot holds no text where the family's other constructor built the value, so a length read above the loop's entry stops the program before its first turn.
