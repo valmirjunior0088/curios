@@ -323,6 +323,22 @@ fn a_literal_past_ten_thousand_elements_is_emitted_inside_the_engines_limits() {
     }
 }
 
+/// A top-level `Bytes` of ten thousand and one computed elements, which the optimizer's evaluator forces an append a level, is stopped by the evaluator's cap, `MAX_CALL_DEPTH` (`curios-anf/src/optimize/evaluate/budget.rs`), as a call that waits is, and computed as the program runs, where it once ended the compiler's stack.
+#[test]
+fn a_top_level_literal_of_computed_elements_past_the_evaluator_s_cap_compiles() {
+    const LENGTH: usize = 10_001;
+
+    let elements = repeated("id(0)", LENGTH, ", ");
+    let source = program(
+        &fill!(
+            "let id(b: /std/Byte) -> /std/Byte => b;\n\nlet bytes: /std/Bytes = 0x[${elements}];\n",
+            elements,
+        ),
+        "/std/Bytes/length(bytes)",
+    );
+    assert_eq!(run(&source), b"10001\n");
+}
+
 /// A module's constants share one data segment, however many a program writes, where an engine takes a hundred thousand: texts, `Bytes` and wide numbers of either sign are each read back whole from where they lie in it.
 #[test]
 fn constants_share_one_data_segment_and_read_back_whole() {

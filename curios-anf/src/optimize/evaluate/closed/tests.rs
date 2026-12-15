@@ -914,6 +914,33 @@ fn a_recursion_whose_calls_wait_past_the_depth_cap_is_left_to_run() {
     }
 }
 
+/// A top-level value forced while another waits on it stands at a level of the cap as a call that waits does, so a chain of values each the one before it plus one, read by `id(last)`, folds at a hundred links and is left to run at a thousand.
+#[test]
+fn a_chain_of_top_level_values_past_the_depth_cap_is_left_to_run() {
+    for (length, folds) in [(100u32, true), (1000, false)] {
+        let (mut module, _) = applying(|builder| {
+            let id = define_identity(builder);
+            let zero = builder.constant(Constant::Nat(Natural::from(0u32)));
+            let one = builder.constant(Constant::Nat(Natural::from(1u32)));
+            let last = (0..length).fold(Atom::Constant(zero), |previous, _| {
+                Atom::Value(builder.item_value(
+                    None,
+                    Rhs::Operation {
+                        operation: Operation::NatAdd,
+                        operands: vec![previous, Atom::Constant(one)],
+                    },
+                ))
+            });
+            (id, vec![last])
+        });
+        assert_eq!(
+            evaluate_closed_terms(&mut module),
+            folds,
+            "a chain of {length}:\n{module}"
+        );
+    }
+}
+
 /// An effect a function reached by tail calls cannot leave for run time itself is left as a call of the last item the walk reached, with what it was handed: `relay(3, 7)` hands on to itself three times and then to `emit(7)`, whose host call is not its tail, and the candidate becomes `emit(7)`.
 #[test]
 fn an_effect_past_a_walk_of_tail_calls_is_left_as_the_call_that_reached_it() {

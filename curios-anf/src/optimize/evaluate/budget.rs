@@ -1,6 +1,6 @@
 //! The deterministic fuel that bounds compile-time evaluation.
 //!
-//! Every limit is a fixed constant, so a compile is reproducible regardless of machine or timing. A step is charged for each block and each statement, and an operation beside it for the size of what it reads and builds ([`weight`]), so the steps spent bound the time and not only the statements taken. A format-string parse over a short literal runs hundreds of steps and its UTF-8 revalidation a few thousand, so the per-candidate step budget is generous while the shared pass pool caps the whole-module cost. The call-depth cap bounds native recursion (each interpreted call that waits on its answer recurses into a host Rust frame, where a tail call takes its caller's place); the reify caps bound one replacement. Exhaustion bails to leave the candidate untouched — never a panic.
+//! Every limit is a fixed constant, so a compile is reproducible regardless of machine or timing. A step is charged for each block and each statement, and an operation beside it for the size of what it reads and builds ([`weight`]), so the steps spent bound the time and not only the statements taken. A format-string parse over a short literal runs hundreds of steps and its UTF-8 revalidation a few thousand, so the per-candidate step budget is generous while the shared pass pool caps the whole-module cost. The call-depth cap bounds how deep a fold nests before it is not worth taking, in the evaluator's own levels: each interpreted call that waits on its answer, and each top-level value forced while another waits on it, where a tail call takes its caller's place; the reify caps bound one replacement. Exhaustion bails to leave the candidate untouched — never a panic.
 
 use {super::Bail, crate::Constant};
 
@@ -10,9 +10,9 @@ pub const STEP_BUDGET: usize = 50_000;
 /// Shared step pool for the whole pass — the hard compile-time ceiling.
 pub const PASS_BUDGET: usize = 500_000;
 
-/// Call-nesting cap: each interpreted call that waits on its answer recurses into a host Rust frame.
+/// Nesting cap: the levels a fold may stand at, each an interpreted call that waits on its answer or a top-level value forced while another waits on it.
 ///
-/// A call in its function body's tail takes no frame — it takes its caller's place in the loop running the body — so a walk written as a tail recursion meets the step budget and never this. What it bounds is a recursion whose calls wait, one deeper than this left unfolded; no candidate in `programs/` reaches it, the depth bails each round's profile ledger samples staying at zero.
+/// A call in its function body's tail takes no level — it takes its caller's place in the loop running the body — so a walk written as a tail recursion meets the step budget and never this. What it bounds is a recursion whose calls wait, or a chain of top-level values each read by the next, one deeper than this left unfolded. It is no measure of a host's stack: a fold this deep is declined as one out of fuel is, the same on every host.
 pub const MAX_CALL_DEPTH: usize = 256;
 
 /// Caps on one replacement: materialized nodes, and packed payload bytes plus list elements.

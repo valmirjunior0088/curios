@@ -211,7 +211,7 @@ impl<'m> Evaluator<'m> {
         })))
     }
 
-    /// The memoized value of one a `Let` or a recursive group binds, forced from an empty frame. A failed forcing poisons the value with a hard bail — never `Effect`, so an effectful CAF is never residualized as a call — except on fuel exhaustion, which leaves it uncached for a fresher attempt.
+    /// The memoized value of one a `Let` or a recursive group binds, forced from an empty frame, at a level of `MAX_CALL_DEPTH` as a call that waits is. A failed forcing poisons the value with a hard bail — never `Effect`, so an effectful CAF is never residualized as a call — except where the fuel or the levels ran out, which says nothing of the value and leaves it uncached for a fresher attempt.
     fn force_toplevel(&mut self, value: ValueId) -> Result<Value, Bail> {
         if let Some(cached) = self.cache.get(&value) {
             return cached.clone().ok_or(Bail::Unknown);
@@ -226,15 +226,20 @@ impl<'m> Evaluator<'m> {
         if !self.forcing.insert(value) {
             return Err(Bail::Cycle);
         }
+        if let Err(bail) = self.budget.enter() {
+            self.forcing.remove(&value);
+            return Err(bail);
+        }
         let outcome = match source {
             CafSource::Rhs(rhs) => self.eval_rhs(rhs, &mut Frame::new(), Position::INNER),
             CafSource::Block(block) => self.eval_block(block, &mut Frame::new(), Position::INNER),
         };
+        self.budget.leave();
         let result = match outcome {
             Outcome::Done(held) => Ok(held),
-            Outcome::Bail(Bail::Fuel) => {
+            Outcome::Bail(bail @ (Bail::Fuel | Bail::Depth)) => {
                 self.forcing.remove(&value);
-                return Err(Bail::Fuel);
+                return Err(bail);
             }
             Outcome::Stuck(_) | Outcome::Bail(_) => Err(Bail::Unknown),
             Outcome::Jump(_) => unreachable!("a value forced in no body's tail makes no jump"),

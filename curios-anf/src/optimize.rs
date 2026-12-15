@@ -22,6 +22,7 @@ use reconstruct::*;
 
 use {
     super::{Mark, Module},
+    curios_common::grown,
     curios_tracing::profile,
 };
 
@@ -36,8 +37,15 @@ pub const ANF_OPTIMIZE: &str = "anf_optimize";
 /// Each prune is followed by a compaction whose [`Compaction`](super::Compaction) is dropped, so this must run on a module nothing else indexes into: the pipeline hands it the module `ErasedProgram::into_module` released, a linked program no fragment holds an identity of.
 ///
 /// **The module is not verified again on entry: that would be a second reading of the same bytes.** A program's module arrives here straight from its link, which verifies the whole module ([`Module::verify`]) and hands it over unmutated; verifying again walks everything it linked a second time to reach the same verdict. Every other verification stays: erasure's, the one after closed-term evaluation, and the one each prune and compaction ends with.
+///
+/// The stage takes its first segment with [`grown`], as every stage does: what the transformations walk is as deep as the program they are handed.
 pub fn optimize(module: &mut Module) {
     profile!(ANF_OPTIMIZE);
+    grown(|| optimize_within(module));
+}
+
+/// [`optimize`], on the segment it took.
+fn optimize_within(module: &mut Module) {
     prune_unreachable(module);
     compact(module);
     // Before anything reads the arms a fold orphans: the evaluation's own verification refuses an orphan, and its budgets would count one.
