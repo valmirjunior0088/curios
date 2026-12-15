@@ -15,6 +15,7 @@ mod frames;
 mod inversion;
 mod ladder;
 mod leaves;
+mod literal_copies;
 mod rebuild;
 mod reconstruction;
 mod rounds;

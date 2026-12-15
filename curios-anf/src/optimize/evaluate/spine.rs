@@ -2,7 +2,7 @@
 //!
 //! The closed-term evaluator leaves one shape it cannot finish: a self-recursive function applied to a **constant** inductive value with *runtime* companion arguments — `Fmt/go_with` over a parsed format-string spine, with a runtime `finish` and accumulator. CPS never runs closed recursion to a constant, so this residual would ship the whole combinator web unless the arena unrolls it.
 //!
-//! This pass mints one specialized function per `(target, position, spine)`: a verbatim deep copy with the baked parameter dropped and instead bound locally to the reified spine — *binding, not substitution* — then folded: a match on the now-known spine takes its arm, a known projection reads its field, and a self-recursive call whose spine argument folds to a literal is rewritten to that literal's specialization. One is minted once for each `(target, position, spine)`, so a recursion that comes back to a spine it had calls the copy already made, and one whose literals never repeat is ended by the budgets of mints and of nodes. A recursive call whose spine does not fold falls back to the generic target — always correct, never required to fire.
+//! This pass mints one specialized function per `(target, position, spine)`: a verbatim deep copy with the baked parameter dropped and instead bound locally to the reified spine — *binding, not substitution* — then folded: a match on the now-known spine takes its arm, a known projection reads its field, and a self-recursive call whose spine argument folds to a literal is rewritten to that literal's specialization. A copy keeps every arm of the function it copies, and one whose type another of its parameters decides may read the spine as another kind — a match on a product or on a constructor of another family, a projection of a construction or of a product of another schema; no run arrives there, so the block ends at that read as unreachable rather than answer it with a field or an arm of what was built. One is minted once for each `(target, position, spine)`, so a recursion that comes back to a spine it had calls the copy already made, and one whose literals never repeat is ended by the budgets of mints and of nodes. A recursive call whose spine does not fold falls back to the generic target — always correct, never required to fire.
 
 #[cfg(test)]
 mod tests;
@@ -10,8 +10,8 @@ mod tests;
 use {
     super::{ReifyBudget, ReifyScope, Value, deep_copy_function, reify, reify_check},
     crate::{
-        Analysis, Atom, BlockId, ConstructorId, Function, FunctionId, Module, Rhs, Statement,
-        StatementId, Terminator, ValueId, control_blocks,
+        Analysis, Atom, BlockId, ConstructorId, Function, FunctionId, Module, ProductId, Rhs,
+        Statement, StatementId, Terminator, ValueId, control_blocks,
     },
     curios_tracing::profile,
     std::{
@@ -393,17 +393,27 @@ impl Minter {
             let result = *result;
             match rhs {
                 Rhs::MatchVariant {
+                    family,
                     scrutinee,
                     arms,
                     default,
-                    ..
                 } => {
-                    let mut budget = MAX_SPINE_NODES;
-                    let Some((constructor, payload)) =
-                        resolve_construct(module, def_index, *scrutinee, &mut budget)
-                    else {
+                    let (constructor, payload) = match resolve_built(module, def_index, *scrutinee)
+                    {
+                        Some(Built::Construct(constructor, payload)) => (constructor, payload),
+                        Some(Built::Product(..)) => {
+                            end_unreachable(module, block, &statements[..index]);
+                            return true;
+                        }
+                        None => continue,
+                    };
+                    let Some(built) = module.constructor(constructor) else {
                         continue;
                     };
+                    if built.family != *family {
+                        end_unreachable(module, block, &statements[..index]);
+                        return true;
+                    }
                     let (bindings, arm) =
                         match arms.iter().find(|arm| arm.constructor == constructor) {
                             Some(arm) => (arm.bindings.clone(), arm.block),
@@ -417,21 +427,29 @@ impl Minter {
                         return true;
                     }
                 }
-                Rhs::Project { product, field, .. } => {
-                    let mut budget = MAX_SPINE_NODES;
-                    if let Some(fields) = resolve_product(module, def_index, *product, &mut budget)
-                        && let Some(atom) = fields.get(*field as usize).copied()
-                    {
-                        module.set_statement(
-                            statement,
-                            Statement::Let {
-                                result,
-                                rhs: Rhs::Alias(atom),
-                            },
-                        );
+                Rhs::Project {
+                    schema,
+                    product,
+                    field,
+                } => match resolve_built(module, def_index, *product) {
+                    Some(Built::Product(built, fields)) if built == *schema => {
+                        if let Some(atom) = fields.get(*field as usize).copied() {
+                            module.set_statement(
+                                statement,
+                                Statement::Let {
+                                    result,
+                                    rhs: Rhs::Alias(atom),
+                                },
+                            );
+                            return true;
+                        }
+                    }
+                    Some(Built::Product(..) | Built::Construct(..)) => {
+                        end_unreachable(module, block, &statements[..index]);
                         return true;
                     }
-                }
+                    None => {}
+                },
                 Rhs::Apply {
                     callee: Atom::Function(callee),
                     arguments,
@@ -522,66 +540,45 @@ fn binds_target(
     }
 }
 
-fn resolve_construct(
-    module: &Module,
-    def_index: &BTreeMap<ValueId, StatementId>,
-    atom: Atom,
-    budget: &mut usize,
-) -> Option<(ConstructorId, Vec<Atom>)> {
-    let mut current = atom;
-    loop {
-        if *budget == 0 {
-            return None;
-        }
-        *budget -= 1;
-        let Atom::Value(value) = current else {
-            return None;
-        };
-        match module.statement(*def_index.get(&value)?) {
-            Some(Statement::Let {
-                rhs:
-                    Rhs::Construct {
-                        constructor,
-                        fields,
-                    },
-                ..
-            }) => return Some((*constructor, fields.clone())),
-            Some(Statement::Let {
-                rhs: Rhs::Alias(inner),
-                ..
-            }) => current = *inner,
-            _ => return None,
-        }
-    }
+/// What built a value a fold reads, with its fields: the two kinds a read of the spine tells apart.
+enum Built {
+    Construct(ConstructorId, Vec<Atom>),
+    Product(ProductId, Vec<Atom>),
 }
 
-fn resolve_product(
+/// What built the value `atom` names, following aliases; `None` where that is no construction or product, or lies past [`MAX_SPINE_NODES`] aliases.
+fn resolve_built(
     module: &Module,
     def_index: &BTreeMap<ValueId, StatementId>,
     atom: Atom,
-    budget: &mut usize,
-) -> Option<Vec<Atom>> {
+) -> Option<Built> {
     let mut current = atom;
-    loop {
-        if *budget == 0 {
-            return None;
-        }
-        *budget -= 1;
+    for _ in 0..MAX_SPINE_NODES {
         let Atom::Value(value) = current else {
             return None;
         };
-        match module.statement(*def_index.get(&value)?) {
-            Some(Statement::Let {
-                rhs: Rhs::Product { fields, .. },
-                ..
-            }) => return Some(fields.clone()),
-            Some(Statement::Let {
-                rhs: Rhs::Alias(inner),
-                ..
-            }) => current = *inner,
+        let Some(Statement::Let { rhs, .. }) = module.statement(*def_index.get(&value)?) else {
+            return None;
+        };
+        match rhs {
+            Rhs::Construct {
+                constructor,
+                fields,
+            } => return Some(Built::Construct(*constructor, fields.clone())),
+            Rhs::Product { schema, fields } => {
+                return Some(Built::Product(*schema, fields.clone()));
+            }
+            Rhs::Alias(inner) => current = *inner,
             _ => return None,
         }
     }
+    None
+}
+
+/// End `block` after `kept`, the statements ahead of a read of a construction as a value of another kind: no run arrives at the read, so what follows it goes and the block is unreachable.
+fn end_unreachable(module: &mut Module, block: BlockId, kept: &[StatementId]) {
+    module.set_block_statements(block, kept.to_vec());
+    module.set_block_terminator(block, Terminator::Unreachable);
 }
 
 /// Inline a decided branch block in place of the eliminating statement: bind the payload to the arm's binders, splice the arm's statements, and alias the result to the arm's returned atom. Declines an arm that exits or traps, leaving the eliminator for CPS.
