@@ -39,7 +39,7 @@ These are directions for the refining session, each to be settled there.
 
 ## What it waits on
 
-- **A count of its growth.** A superlinear pass on many workers stays superlinear, so whether one of these stages is comes first, and nothing holds that today: [looks count none of their work](../tooling/300-parsing-and-the-stages-past-erasure-count-their-work.md). The bytes each allocates are recorded, and the ANF optimizer's move from run to run. By the median reading of each figure of `growth_slopes`' record over `a041ffafd` (`xbench/records/growth_slopes/02.toml`), their steepest slope over its 38 growths is 2.71 in the ANF optimizer, 2.86 in the CPS lowering and 2.81 in its optimizer, where two is linear and four quadratic.
+- **A count of its growth.** A superlinear pass on many workers stays superlinear, so whether one of these stages is comes first, and nothing holds that today: [looks count none of their work](../tooling/300-parsing-and-the-stages-past-erasure-count-their-work.md). The bytes each allocates are recorded, and the ANF optimizer's move from run to run. By the median reading of each figure of `growth_slopes`' record 02, their steepest slope over its 38 growths is 2.71 in the ANF optimizer, 2.86 in the CPS lowering and 2.81 in its optimizer, where two is linear and four quadratic.
 - **Item tasks' executor seam**, its stage 2, and the facts made shareable, which is this crate pair's own change and not item tasks' term representation.
 
 ## Non-goals

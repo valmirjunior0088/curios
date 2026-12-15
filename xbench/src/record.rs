@@ -1,4 +1,4 @@
-//! What a record is: one sitting of one measurement at one commit, recorded with everything needed to repeat it and nothing derived from it, as the TOML file under `xbench/records/<measurement>/` its sitting filed.
+//! What a record is: one sitting of one measurement over one tree, recorded with everything needed to repeat it and nothing derived from it, as the TOML file under `xbench/records/<measurement>/` its sitting filed.
 //!
 //! No median, span, ratio or percentage is stored. The report computes each from a figure's readings when it is asked, so no figure can disagree with the readings it is a figure of.
 //!
@@ -18,7 +18,7 @@ pub struct Record {
     /// The day it was taken, a TOML local date: TOML refuses a day its month does not have.
     #[serde(serialize_with = "day", deserialize_with = "dated")]
     pub taken: Date,
-    /// The compiler the record is about: the workspace's version and the commit checked out as the sitting was taken.
+    /// The compiler the record is about, by the workspace's version. A sitting measures the tree it is taken in, committed or not, so the record names no commit: it is committed with that tree, and the commit that files it is the compiler it is about, whatever a rebase makes of its hash.
     pub subject: String,
     /// The build of the bench the sitting ran in, as Cargo names its profile: what the bench and every crate it links were compiled under, which a time and a count a pinned build decides move with. Absent in a record taken before the bench sat in the build it runs as.
     #[serde(default, skip_serializing_if = "Option::is_none")]

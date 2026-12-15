@@ -36,11 +36,9 @@ pub fn asked(program: &str, arguments: &[&str], directory: &Path) -> Result<Stri
     }
 }
 
-/// The subject a record taken in `root` is about: the workspace's version and the commit the sitting is of.
+/// The subject a record taken in `root` is about: the workspace's version. The tree itself is named by the commit that files the record ([`Record::subject`]).
 pub fn subject(root: &Path) -> Result<String, String> {
-    let commit = asked("git", &["rev-parse", "--short", "HEAD"], root)?;
-
-    Ok(format!("curios {} ({commit})", workspace_version(root)?))
+    Ok(format!("curios {}", workspace_version(root)?))
 }
 
 /// The day `date -I` answers, as a record holds it.

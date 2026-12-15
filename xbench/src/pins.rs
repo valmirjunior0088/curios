@@ -45,7 +45,7 @@ pub fn edition(root: &Path) -> Result<String, String> {
     stated(root, "edition")
 }
 
-/// The version every package of the workspace is at, which a record names its subject by, with the commit it was taken at.
+/// The version every package of the workspace is at, which a record names its subject by.
 pub fn workspace_version(root: &Path) -> Result<String, String> {
     stated(root, "version")
 }

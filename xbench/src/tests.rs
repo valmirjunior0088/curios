@@ -108,8 +108,15 @@ fn every_record_says_what_it_is_of_and_where_it_was_taken() {
             .enumerate()
         {
             assert!(
-                !record.subject.is_empty(),
-                "record {number:02} of {measurement} names no subject"
+                record
+                    .subject
+                    .strip_prefix("curios ")
+                    .is_some_and(|version| {
+                        version.split('.').count() == 3
+                            && version.split('.').all(|part| part.parse::<u32>().is_ok())
+                    }),
+                "record {number:02} of {measurement} names its subject {:?}, which is no version of Curios",
+                record.subject,
             );
             assert!(
                 !record.platform.machine.is_empty(),
