@@ -5,7 +5,7 @@ allowed-tools: Read, Edit, Write, Grep, Glob, Bash(rg:*), Bash(cargo:*), Bash(gi
 disable-model-invocation: true
 ---
 
-Work the findings queue until the user stops it. One session is the **leader**: it alone writes to the repository, and it alone asks the user for decisions. Every other session is a **worker**, read-only on the repository: it reads, probes and reports, and what it wants changed it sends to the leader. The split keeps one writer on `main` and one voice asking, while each reader is a session of its own, which the user can steer directly, whatever the leader is doing: what a worker finds that way still goes through the leader, as everything it sends does.
+Work the findings queue until the user stops it. One session is the **leader**: it alone writes to the repository, and it alone asks the user for decisions. Every other session is a **worker**, read-only on the repository: it reads, probes and reports, and what it wants changed it sends to the leader. The split keeps one writer on `main` at a time and one voice asking, while each reader is a session of its own, which the user can steer directly, whatever the leader is doing: what a worker finds that way still goes through the leader, as everything it sends does.
 
 `$ARGUMENTS` opens with `leader` in the leader's session and without it in a worker's. The rest is directions in prose; without any, every area is in scope. The leader reads Parts I, III and IV, a worker Parts II and III.
 
@@ -62,6 +62,40 @@ A single finding is lifted the same way where its fix takes three commits or mor
 - **Tell the worker what became of each item**, and why one was turned down: that is how the next report gets better.
 - **Give the next task before the last one ends**, a follow-up where the worker already holds the context.
 - **A session carrying out a specification reports as well**, as `/tackle-spec` has it: a finding of `main`'s that it met, which is reviewed and answered as a worker's is, and filed unless one of its stages removes the cause, and a branch about to land, which a worker reads, or you do where there is none.
+
+### Landings
+
+A branch is landed by its own session, on the user's word to that session, as *Landing* in `/tackle-spec` says. The leader says when, never whether: it holds `main` still for one branch at a time, so that each rebases once and checks once.
+
+1. **Do not answer a request when it comes.** Note it, in order of arrival unless the user gives another, and clear the way. The one answer a session gets is that the way is clear.
+2. **Clear the way.** Start nothing new on `main`, and let a run under way end and its batch close. A change no run has covered is checked and committed where one more run does it; otherwise it is kept as a patch in your scratchpad and taken out of the tree, never stashed. The way is clear when nothing of yours runs in the main checkout or stands uncommitted there.
+3. **Enter lockdown, then answer the first in line**: the tip's hash, the failures the tip has of its own, the files where the user has uncommitted changes, and the documents you know the branch will leave false.
+4. **In lockdown, nothing of yours touches the main checkout**: no edit, entry, commit, fold, build or test. What *While something runs* lists goes on in scratchpads, and what is approved meanwhile waits.
+5. **When the session reports its landing, answer the next in line**, at the new tip and still in lockdown, once `git log` shows that `main` moved from your tip by that branch's commits alone. A request that comes during a lockdown joins the line.
+6. **Review what landed**, as *Reviewing a landing* says. It is a reading, so it holds nobody up: it goes on beside the next landing and after the lockdown.
+7. **Lift the lockdown when the line is empty**: put the patches back and commit what waited.
+
+A session that cannot finish gives its place back, and the next is answered. One that goes quiet is looked for in `ListAgents`, in its worktree and on `main`; where that does not settle it, ask the user, and stay in lockdown until they answer.
+
+**The user may call a lockdown too.** Unless they say it must be right now, it begins at the next convenient checkpoint, such as the end of the check that closes a batch green: tell them which, and carry on until then. It ends on their word alone.
+
+### Reviewing a landing
+
+Every branch that lands is read by the leader, whole, rigorously and in depth, for what no check sees. The session ran the checks on the commit that landed, and they are not run again.
+
+1. **Know what was agreed**: the specification as it was approved, and what the session reported as postponed or taken without asking.
+2. **Read each commit's diff, with the code around it, against the design decisions and the `README.md`s that rule what it touches**, those the branch did not change above all. Look for code that departs from a decision, a decision or a `README.md` the code leaves false, a reason that no longer holds, and what Part III says keeps coming back.
+3. **Show each inconsistency** as Part III shows a claim, then find which side is wrong. Ask the session that landed it, while it is open: it knows what was meant. Its answer is evidence, and not the user's word.
+4. **Act on the side that is wrong**:
+
+| What is wrong | What you do |
+| --- | --- |
+| The code | File it. It joins the queue by its harm, and its fix is asked for as any finding's is. |
+| The document, where the user approved what the code does | Make the document true, and tell the user. |
+| The document, where nobody approved it | Ask the user: a decision was changed without them. |
+| It cannot be told which | Ask the user, with both readings and your recommendation. |
+
+A fix is a commit of its own, never folded into what landed, which other branches may already stand on. In lockdown, entries and corrections wait in your notes. Where nothing should be built on what you found, a route to `False` or a program that answers wrong, stop the line: leave the next session unanswered and tell the user at once.
 
 ### While something runs
 

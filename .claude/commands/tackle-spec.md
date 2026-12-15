@@ -119,12 +119,30 @@ Stop and report: the commits, by subject; what the specification became; what wa
 
 ## 8. Landing, on the user's word
 
-Branches land one at a time, in the user's order, each on the tip the one before left. A bare "land it" means the checks CLAUDE.md names between steps; the handoff, as `/run-handoff` runs it, is run where the user asks for it.
+A bare "land it" means the checks CLAUDE.md names between steps; the handoff, as `/run-handoff` runs it, is run where the user asks for it.
 
-From the worktree: rebase onto local `main`; run the checks once, after the rebase and never before it, chained as one tracked run, fixing what they surface in the commits it belongs to; `ExitWorktree`; fast-forward `main` from the main checkout with `git merge --ff-only <branch>` — no merge commit, nothing pushed — leaving `main`'s uncommitted changes as they are, and stopping to ask where one touches a file the branch moves; then remove the worktree and delete the branch.
+Steps 1, 3 and 6 depend on whether there is a housekeeping leader, which *Throughout* says how to find.
 
-- Checks that passed on the commit that lands are not run again, nor where `main` has since moved by Markdown alone.
-- A failure is tried alone on `main`'s tip before it is taken for the branch's. One that `main` has too is a finding like any other, sent or filed: it is named in the report, and the branch lands.
+1. **Make sure `main` stands still** while the branch lands on it.
+   - **With a leader:** send it the branch, its commits by subject, and the user's word to land as they wrote it, then wait. It answers only once nothing moves on `main`, with the tip to rebase onto. Until then, do not ask again and do not rebase.
+   - **Without one:** nobody holds `main`. Write down its tip and what stands uncommitted there, and see in `ListAgents` that no other session is landing.
+
+2. **Rebase onto local `main`, then run the checks**, once, after the rebase and never before it, chained as one tracked run, fixing what they surface in the commits it belongs to.
+
+3. **Look at `main` again** before landing. Where an uncommitted change there touches a file the branch moves, stop and ask the user.
+   - **With a leader:** `main` is at the tip you were given. Where it is not, stop and tell the leader.
+   - **Without one:** where it moved, rebase again, and check again unless it moved by Markdown alone. Where it moves a second time, stop and tell the user.
+
+4. **Land.** `ExitWorktree`; fast-forward `main` from the main checkout with `git merge --ff-only <branch>`, no merge commit, nothing pushed, its uncommitted changes left as they are.
+
+5. **Clean up** what the effort made, and nothing else: `git worktree remove` the worktree and every scratch tree made beside it, `git branch -d` the branch, delete the temporary folders made outside the repository, and empty the session's own scratchpad under `/tmp`, which is held in memory. Where git refuses, something there is not committed or has not landed: look at it before anything is forced.
+
+6. **Report** the tip before and after, what the checks printed, and which failures are `main`'s; or why the landing cannot go on, where a failure needs the user or more than a fix.
+   - **With a leader:** tell the leader at once, since it holds `main` still until you do, and then the user. A landing that could not go on is asked for again when the branch is ready.
+   - **Without one:** tell the user.
+
+- Checks that passed on the commit that lands are not run again.
+- A failure is tried alone on `main`'s tip before it is taken for the branch's. One that `main` has too is a finding like any other, sent or filed, and the branch lands.
 - A latent bug of another session's that surfaces only with the branch is fixed on the branch, in a commit of its own ordered before the one that exposed it.
 
 The tree is the record of the work: the commits, the specification's retirement and the roadmap say what was done, and nothing else is kept.
