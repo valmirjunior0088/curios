@@ -351,16 +351,17 @@ fn timeout_answers_some_when_the_body_finishes_first() {
     assert_eq!(io.output(), b"42");
 }
 
-// An answer that lands once the deadline has passed is dropped, though its body never waited: nothing cancels a body where it does not wait, so the timeout reads the clock where the body answers. The ramp reads one second there, past a deadline of half a second.
+// A body that never waits is answered however late it ends: nothing cancels it where it does not wait, and what it took is taken. The change to the box stands and its answer is given, past a deadline of nothing.
 #[test]
-fn timeout_drops_an_answer_that_lands_after_its_deadline() {
+fn timeout_gives_the_answer_of_a_body_that_never_waits_however_late() {
     let (system, io) = ticking();
     run_text(
         r#"
-        use /std/{Str, Nat, Io}
+        use /std/{Nat, Io, Box}
         use /std/time/{Duration}
         let program() -> Io({}) =>
-            let r = Io/timeout(Duration/of_millis(500), Io/pure(42))!;
+            let counter = Box/new(@Nat, 41)!;
+            let r = Io/timeout(Duration/zero, Box/change(counter, (n: Nat) => (n + 1, n + 1)))!;
             match r
             | some(v) => /std/print(Nat/to_str(v))
             | none() => /std/print("none")
@@ -370,7 +371,7 @@ fn timeout_drops_an_answer_that_lands_after_its_deadline() {
         system,
     )
     .expect("expected result");
-    assert_eq!(io.output(), b"none");
+    assert_eq!(io.output(), b"42");
 }
 
 // The deadline passes first: the two-second timer wakes and wins, and the fifty-second body, which holds a bracket, is cancelled while it sleeps — its release runs, told it was cancelled, before the timeout answers `none`.

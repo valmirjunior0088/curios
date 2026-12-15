@@ -418,20 +418,6 @@ pub let select(@A: Type, actions: List(Io(A))) -> Io(A) =>
     let () = drive(List/map(actions, (a: Io(A)) => into(a, won)), nothing_more(), answered(won))!;
     Future/wait(won);
 
---- `a`'s answer, or `none` where `d` passes first, `a` then cancelled where it waits: a `select` against a sleep. An answer that lands once `d` has passed is dropped, which is what a timeout means: an action that never waits runs to its end, since nothing cancels it there, and the clock is read where it answers.
+--- `a`'s answer, or `none` where `d` passes first, `a` then cancelled where it waits: a `select` against a sleep. An action that never waits runs to its end, since nothing cancels it there, and its answer is given however late it comes: what it took to reach it is taken, and an answer dropped would lose that.
 pub let timeout(@A: Type, d: Duration, a: Io(A)) -> Io(Option(A)) =>
-    let start = Instant/now()!;
-    let deadline = Instant/add(start, d);
-    let first =
-        select([
-            bind(a, (x) => pure(Option/some(x))),
-            bind(sleep_until(deadline), (()) => pure(Option/none()))])!;
-    match first
-    | none() => pure(Option/none())
-    | some(x) =>
-        let now = Instant/now()!;
-        match Instant/to_nanos(now) < Instant/to_nanos(deadline)
-        | true => pure(Option/some(x))
-        | false => pure(Option/none())
-        end
-    end;
+    select([bind(a, (x) => pure(Option/some(x))), bind(sleep(d), (()) => pure(Option/none()))]);

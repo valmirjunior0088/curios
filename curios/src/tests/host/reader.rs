@@ -121,6 +121,31 @@ fn a_line_a_deadline_abandons_is_read_whole_by_the_next_read() {
     assert_eq!(String::from_utf8_lossy(&io.output()), "<deadline>|ab|abcd");
 }
 
+/// A read a deadline finds already answered gives its line: the bytes are held, so the read never waits, and the line it took is neither dropped nor read twice.
+#[test]
+fn a_line_read_past_its_deadline_without_waiting_is_answered() {
+    let source = fill!(
+        r#"${WIRE}
+        let program() -> Io({}) =>
+            let sent = Channel/new(@Bytes, 4)!;
+            let input = Io/Reader/new(Wire { sent })!;
+            let _ = Channel/try_push(sent, Str/to_bytes("ab\ncd\n"))!;
+            let hurried = Io/timeout(Duration/zero, Try/run(Io/Reader/line(input)))!;
+            let _ = print(match hurried | some(read) => line(read) | none() => "<deadline>" end)!;
+            let patient = Try/run(Io/Reader/line(input))!;
+            print(Str/concat("|", line(patient)));
+        program()
+        "#,
+        WIRE
+    );
+    let (system, io) = MockHost::builder()
+        .mono((0..40i64).map(|second| (second, 0)))
+        .build();
+
+    run_text(&source, system).expect("the reads run");
+    assert_eq!(String::from_utf8_lossy(&io.output()), "ab|cd");
+}
+
 /// A line past its reader's bound is `too_long`, and the bytes stay held: a read that fits the bound takes them.
 #[test]
 fn a_refusal_past_the_bound_leaves_the_bytes_held() {

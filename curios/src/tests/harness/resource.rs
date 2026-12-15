@@ -124,6 +124,24 @@ fn a_timeout_cancels_and_releases_before_reporting_its_failure() {
     );
 }
 
+// Nothing cancels a body that never waits, so the test reads the clock once it has ended: one that holds past its deadline timed out, and one that fails says what it found.
+#[test]
+fn a_timeout_fails_a_body_that_holds_past_its_deadline_without_waiting() {
+    assert_eq!(
+        run_tests_under(
+            r#"
+        use /std/{Test}
+        use /std/time/{Duration}
+        test slow => Test/timeout(Duration/of_millis(500), () => Test/assert("it holds", true));
+        test wrong => Test/timeout(Duration/of_millis(500), () => Test/assert("it does not", false));
+        ()
+        "#,
+            ticking
+        ),
+        b"/slow: failed\n  timed out\n    after: `Duration/of_nanos(+500000000)`\n/wrong: failed\n  it does not\n"
+    );
+}
+
 #[test]
 fn a_timeout_keeps_the_successful_payload_when_the_body_wins() {
     assert_eq!(
