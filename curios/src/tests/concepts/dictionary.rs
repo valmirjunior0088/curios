@@ -223,19 +223,29 @@ fn concept_literal_spread_use_on_non_concept_rejected() {
     assert!(error(source).contains("not a concept"));
 }
 
-// Concepts whose method types name one another's dictionaries are declared as one group, exactly as structures are: their formers lower to one recursive item. The dictionaries sit in result positions, each held through a family, as a structure group's are — a dictionary left of an arrow is a negative occurrence, and positivity refuses it as it would for an inductive, and one in a bare result reaches its own concept through what eta applies and projects, which the refusal beside the control is. `a` is a recursive value: `back` closes over it under a lambda, which is a knot forced by need.
+// Concepts whose method types name one another's dictionaries are declared as one group, exactly as structures are: their formers lower to one recursive item. The dictionaries sit in result positions, each held through a family, as a structure group's are — a dictionary left of an arrow is a negative occurrence, and positivity refuses it as it would for an inductive, and one in a bare result reaches its own concept through what eta applies and projects, which the refusal beside the control is. `a` is a recursive value: `back` closes over it under a lambda, which is a knot forced by need, and `Later` has a case that holds nothing, so its type has a value without the knot.
 #[test]
 fn a_concept_group_may_name_one_anothers_dictionaries() {
     let source = r#"
         use /std/{Nat}
-        induct Later(X : Type) : pub Type | later(X) end
+        induct Later(X : Type) : pub Type | later(X) | gone() end
         concept A(T : Type) : pub Type { fa(T) -> Later(B(T)) }
         and B(T : Type) : pub Type { fb(T) -> Nat, back(T) -> Later(A(T)) }
         let a : A(Nat) = A { fa(x) => Later/later(B { fb(y) => x + y, back(y) => Later/later(a) }) };
-        let later(b) = A/fa(@_, use a, 1);
-        let later(back) = B/back(@_, use b, 0);
-        let later(again) = A/fa(@_, use back, 10);
-        /std/print(Nat/to_str(B/fb(@_, use b, 2) + B/fb(@_, use again, 5)))
+        let total : Nat =
+            match A/fa(@_, use a, 1)
+            | later(b) =>
+                match B/back(@_, use b, 0)
+                | later(back) =>
+                    match A/fa(@_, use back, 10)
+                    | later(again) => B/fb(@_, use b, 2) + B/fb(@_, use again, 5)
+                    | gone() => 0
+                    end
+                | gone() => 0
+                end
+            | gone() => 0
+            end;
+        /std/print(Nat/to_str(total))
         "#;
     let bare = source
         .replacen("fa(T) -> Later(B(T))", "fa(T) -> B(T)", 1)

@@ -86,7 +86,7 @@ fn a_program_both_checkers_refuse_names_each_refusal() {
             && said.contains("└─ [refused] by elaborator `PartialInErasedPosition`"),
         "{said}"
     );
-    assert!(said.contains("certifier `NotTotal` in `/spin`"), "{said}");
+    assert!(said.contains("certifier `NoValue` in `/spin`"), "{said}");
 }
 
 /// A program the elaborator refuses while it builds the module reaches no certifier, and says so.

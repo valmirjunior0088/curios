@@ -16,7 +16,7 @@ What keeps the checks in the elaborator is what its refusals say and the certifi
 
 - **The place.** A payload that breaks positivity is marked where its type is written, and a proof that may not terminate is followed to the call that hands its argument on no smaller. The certifier judges terms under no extent, so its refusal stands at the name of the declaration; for positivity it names the part as well.
 - **Every refusal at once.** Two types that are not strictly positive are reported together, beside a type error in a third declaration. The certifier's walk reaches a verdict on each declaration whatever the others met, and the pipeline reports `verdicts[0]` alone; and it is not asked at all where elaboration refused a declaration.
-- **The words.** A certifier's refusal is headed `certifier refusal` and spelled in Curios/Core, as the compiler's fault that it is today.
+- **The words.** A certifier's refusal is headed `certifier refusal` and spelled in Curios/Core, as the compiler's fault that it is today, save one: a recursion not shown to end of whose type no value is built, a rule only the certifier asks, is told as the program's own fault, in words `curios-pipeline` builds from what the refusal names and at the declaration it names.
 
 ## How peers answer it
 

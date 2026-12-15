@@ -217,17 +217,17 @@ let /in_an_instance : (@A: Sort, a: A) -> A =
 /std/Bool/True/qed()
 "#;
 
-/// A group standing in a term of a declaration that leaves a sort binds none of its own: `loop` answers `A`, a proof where the caller states `Prop`, and it does not descend; used at `Prop` at `False`, `/spin` is a proof of `False` by a recursion that never ends.
+/// A group standing in a term of a declaration that leaves a sort binds none of its own: `loop` answers `A`, of which `a` is a value, a proof where the caller states `Prop`, and it does not descend; used at `Prop` at `True`, `/spin` is a proof of `True` by a recursion that never ends.
 const A_GROUP_INSIDE_A_TERM: &str = r#"
 #{universe_context = {quality_count = 1}}
-let /spin : (@A: Sort, n: #NatType) -> A =
-    (@A: Sort, n: #NatType) =>
+let /spin : (@A: Sort, a: A, n: #NatType) -> A =
+    (@A: Sort, a: A, n: #NatType) =>
         #{node = Rec}
         (let loop: (k: #NatType) -> A = (k: #NatType) => loop(k);
         loop(n));
 (
     #{universes = {qualities = [Prop]}}
-    /spin)(@#{node = InductType} /std/Bool/False(), 0)
+    /spin)(@#{node = InductType} /std/Bool/True(), /std/Bool/True/qed(), 0)
 "#;
 
 /// `/F`'s parameter `B` stands behind a match on `h`, an equation between two values of a sort its caller states: as stated the match stands, and where the caller states `Prop` it is its arm, which holds `B` left of an arrow. `/G` holds an `/F` at `Prop` with itself at `B`, and the closing term is Curry's paradox through it.

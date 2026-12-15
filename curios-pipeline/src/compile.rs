@@ -11,7 +11,10 @@ use {
     curios_common::{
         About, Candidates, Kind, Location, Qualifier, Report, Said, Style, SyntaxRegistry, recurse,
     },
-    curios_core::{Build, Func, Global, Intrinsic, Let, Places, Program, Rec, Shaped, Subterm},
+    curios_core::{
+        Build, Entry, Free, Func, FuncType, Global, Intrinsic, Let, Notation, Places, Program, Rec,
+        Shaped, Subterm, Term,
+    },
     curios_elab::{
         Context, ElaboratedUnit, Established, FinalizedProgram, Observed, ReaderWrites, Readers,
         Reading, Recompile, Recompiled, Tail, Traces, Walked, elaborate_and_zonk_entry,
@@ -476,16 +479,7 @@ pub fn certifier_refusal(
     anchors: &[&Anchors],
     syntax: &SyntaxRegistry,
 ) -> CompileError {
-    let spelling = Spelling::for_refusal(definitions, scope, syntax);
-    let refusal = verdict.rendered(definitions, &spelling);
-
-    certifier_refused(
-        verdict
-            .named(definitions, &spelling)
-            .unwrap_or_else(|| "a unit".to_string()),
-        refusal,
-        refused_at(anchors, verdict.name.as_ref()),
-    )
+    reported(verdict, definitions, scope, anchors, syntax, "a unit")
 }
 
 /// The compile error a certifier verdict over a program is reported as: the refusal, named for the item it is about, or for the entrypoint where it names none, and placed where `anchors`, the program's own and then those of the units in its scope, say it is written.
@@ -496,15 +490,77 @@ pub fn program_refusal(
     anchors: &[&Anchors],
     syntax: &SyntaxRegistry,
 ) -> CompileError {
-    let spelling = Spelling::for_refusal(definitions, lexicons, syntax);
-
-    certifier_refused(
-        verdict
-            .named(definitions, &spelling)
-            .unwrap_or_else(|| "the entrypoint".to_string()),
-        verdict.rendered(definitions, &spelling),
-        refused_at(anchors, verdict.name.as_ref()),
+    reported(
+        verdict,
+        definitions,
+        lexicons,
+        anchors,
+        syntax,
+        "the entrypoint",
     )
+}
+
+/// The compile error `verdict` is reported as, `unnamed` naming what it is about where it names no declaration. A refusal by a rule only the certifier asks is the program's own fault, told in words of its own and spelled as its reader writes ([`no_value`]); any other is the certifier's, in its words and in Curios/Core, since a term the elaborator accepted and the certifier refused is a defect of one of the two.
+fn reported(
+    verdict: &Refusal,
+    definitions: &curios_core::Definitions,
+    scope: &[&curios_core::Lexicon],
+    anchors: &[&Anchors],
+    syntax: &SyntaxRegistry,
+    unnamed: &str,
+) -> CompileError {
+    match &verdict.error {
+        curios_cert::Error::NoValue { member, type_ } => {
+            let owner = member.or(verdict.name);
+            let reader = Reading {
+                definitions,
+                kept: None,
+                scope,
+                syntax,
+                spellings: None,
+                islands: None,
+                minted: None,
+                anchors: &[],
+            }
+            .spelling()
+            .for_reader(ReaderPosition {
+                owner,
+                witnesses: Rc::default(),
+                locals: Rc::default(),
+            });
+            let recursion = match (member, verdict.name) {
+                (Some(member), _) => format!("`{}`", reader.symbol(member)),
+                (None, Some(name @ Global::Authored(_))) => {
+                    format!("a recursion in `{}`", reader.symbol(&name))
+                }
+                // A witness is named by the type it is declared at, and the closing term by none.
+                (None, Some(Global::Witness(_)) | None) => format!(
+                    "a recursion in {}",
+                    verdict
+                        .named(definitions, &reader)
+                        .unwrap_or_else(|| unnamed.to_string())
+                ),
+            };
+
+            no_value(
+                &recursion,
+                type_,
+                &reader,
+                refused_at(anchors, owner.as_ref()),
+            )
+        }
+        _ => {
+            let spelling = Spelling::for_refusal(definitions, scope, syntax);
+
+            certifier_refused(
+                verdict
+                    .named(definitions, &spelling)
+                    .unwrap_or_else(|| unnamed.to_string()),
+                verdict.rendered(definitions, &spelling),
+                refused_at(anchors, verdict.name.as_ref()),
+            )
+        }
+    }
 }
 
 /// The compile error that says the certifier refused `refused`, in the certifier's own words, at `at`.
@@ -518,6 +574,48 @@ fn certifier_refused(
     said.stating(refusal);
 
     CompileError::Failure(vec![Report::of(at, said)])
+}
+
+/// The compile error that says `recursion`, a recursion not shown to end, answers a type the certifier built no value of ([`curios_cert::Error::NoValue`]): its type, `type_`, written past its parameters by `reader`, and that a parameter at what it answers would give it one, as it would any recursion.
+fn no_value(
+    recursion: &str,
+    type_: &Term,
+    reader: &Spelling,
+    at: Option<curios_common::Span>,
+) -> CompileError {
+    let answer = reader.term(&past_parameters(type_));
+    let mut said = Said::line("no value");
+    said.stating(format_args!(
+        "{recursion} is not shown to end, and no value of what it answers, `{answer}`, was found"
+    ));
+    said.stating(
+        "a recursion not shown to end answers a type that has a value, so what a proof concludes of it holds of a function that returns",
+    );
+    said.stating(format_args!("a parameter at `{answer}` would give it one"));
+
+    CompileError::Failure(vec![Report::of(at, said)])
+}
+
+/// What a function of type `type_` answers past every parameter it is written with, each opened at a local hinted as its binder is and minted past every local `type_` names.
+fn past_parameters(type_: &Term) -> Term {
+    let mut next = type_
+        .mentions()
+        .locals()
+        .last()
+        .map_or(0, |last| last.index() + 1);
+    let mut answer = type_.clone();
+    while let Subterm::FuncType(FuncType { telescope }) = &*answer {
+        let mut cursor = telescope.cursor();
+        while let Some(Entry { hint, .. }) = cursor.entry() {
+            let parameter = Free::local(next, hint);
+            next += 1;
+            cursor.advance(Term::free_var(&parameter));
+        }
+        let body = cursor.body().expect("a cursor past every entry");
+        answer = body;
+    }
+
+    answer
 }
 
 /// Where a refusal of `name` stands, as `anchors` say: where its name is written, or, for the term a program closes with, which no name stands for, where that term is.

@@ -20,7 +20,7 @@ mod test_support;
 mod walk_tests;
 
 use {
-    super::{Certifier, Counted, Error, Sort, carries_information, check, infer_type},
+    super::{Certifier, Counted, Error, Sort, carries_information, check, infer_type, witness},
     crate::bears_proof,
     curios_analysis::{blocker, group_totality, yields_a_sort_where},
     curios_core::{
@@ -196,7 +196,7 @@ pub struct CheckedGroup {
     pub unfounded: bool,
 }
 
-/// Check every member of `group` against its declared type, and what the group states of its own descent, then run `within` with the members in scope, beside whether each one's signature or body enclosed a group of its own that does not descend. `outside` names each member as it stands outside the group, where it has a name there: an item's members are its declarations.
+/// Check every member of `group` against its declared type, and what the group states of its own descent, then run `within` with the members in scope, beside whether each one's signature or body enclosed a group of its own that does not descend. `outside` names each member as it stands outside the group, where it has a name there: an item's members are its declarations, each by its name and the term it is defined as.
 ///
 /// Each member is assumed under a *fresh binder identity* rather than opened over the group's own folded spelling. A member occurrence inside a body is then an ordinary local, gated by the scope stack like every other binder — which is what stops a body from naming a group nothing ever checked, and what stops checking a body from re-entering the check it is already inside. `within` runs within that scope, because a `rec` tail sees the members too; the names retract on every path out, so what the caller returns must not mention them.
 ///
@@ -206,7 +206,7 @@ pub struct CheckedGroup {
 pub fn check_group<R>(
     certifier: &mut Certifier,
     group: &RecGroup,
-    outside: Option<&[Term]>,
+    outside: Option<&[(Global, Term)]>,
     within: impl FnOnce(&mut Certifier, &[Free], &[bool]) -> Result<R, Error>,
 ) -> Result<R, Error> {
     // A group carries no universe context of its own, so there is nothing to decide here and nothing to assume: its members' level and quality parameters are the enclosing declaration's, whose context `certify_definitions` decided closed and satisfiable before this walk assumed it, and whose sorts `at_every_sort` judges this group at every assignment of.
@@ -277,6 +277,15 @@ pub fn check_group<R>(
                     });
                 }
             }
+            // What a proof concludes of a member it concludes of any function of its type, since no reduction opens it: where the type has a value, of one that returns.
+            for (index, type_) in types.iter().enumerate() {
+                if witness(certifier, type_)?.is_none() {
+                    return Err(Error::NoValue {
+                        member: outside.map(|outside| outside[index].0),
+                        type_: Box::new(group.member_type(index)),
+                    });
+                }
+            }
         }
 
         for (index, (body, type_)) in bodies.iter().zip(&types).enumerate() {
@@ -290,7 +299,7 @@ pub fn check_group<R>(
         }
         // A member stands in its group's own signatures and bodies as a local, which holds no group and names nothing, so a position there is read as it stands outside the group, as the elaborator's positions spell it: an item's member by its declaration, which a proof reaches only where its reduct still names it and whose call it reads by what the item files of it, and a member of a group in a term by its folded selection where the group descends, as the tail binds it, and otherwise as that group closed, which the position encloses.
         let folded = match outside {
-            Some(outside) => Some(outside.to_vec()),
+            Some(outside) => Some(outside.iter().map(|(_, term)| term.clone()).collect()),
             None => group.descends().then(|| group.members()),
         };
         certifier.close_over_group(since, &names, folded.as_deref());
@@ -330,7 +339,7 @@ pub fn check_rec_group(
 
         let declared = members
             .iter()
-            .map(|(name, _)| Term::instance(*name, universes.identity_instance()))
+            .map(|(name, _)| (*name, Term::instance(*name, universes.identity_instance())))
             .collect::<Vec<_>>();
         encloses_partial |= check_group(certifier, group, Some(&declared), |_, _, enclosing| {
             Ok(enclosing.contains(&true))

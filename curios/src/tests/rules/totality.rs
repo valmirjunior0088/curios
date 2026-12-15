@@ -163,9 +163,6 @@ fn a_recursion_written_inline_under_a_carrier_is_still_partial() {
         b"ok",
     )
     .refused(&[
-        ("{True}", "{False}"),
-        ("p : True }", "p : False }"),
-        ("bad : True", "bad : False"),
         ("let r : Box = Box { p = True/qed() };", "let r : Box = r;"),
     ])
     .by_elaborator_in("/bad", |error| {
@@ -272,7 +269,7 @@ fn a_type_reaches_its_own_declaration_through_a_bindings_value() {
     }
 }
 
-// Saturating subtraction is not a descent: `n - 1` is `0` at `0`, so `bogus(0)` calls itself for ever. The declared result is a proposition, which obliges the group to descend, and an engine crediting `n - 1` as strictly smaller would certify a recursion that does not terminate, and `False` follows, erasure deleting the proof. The elaborator refuses through the reach obligation and the certifier through its own local gate: two rules, two crates, one program. The control subtracts in the arm that rules zero out, where `n - 1` is below `n`.
+// Saturating subtraction is not a descent: `n - 1` is `0` at `0`, so `bogus(0)` calls itself for ever. The declared result is a proposition, which obliges the group to descend, and an engine crediting `n - 1` as strictly smaller would certify a recursion that does not terminate, which at `False` proves it, erasure deleting the proof. The elaborator refuses through the reach obligation and the certifier through its own local gate: two rules, two crates, one program. The control subtracts in the arm that rules zero out, where `n - 1` is below `n`.
 #[test]
 fn saturating_subtraction_is_not_descent() {
     control(
@@ -285,14 +282,10 @@ fn saturating_subtraction_is_not_descent() {
         "#,
         b"ok",
     )
-    .refused(&[
-        ("{True}", "{False}"),
-        (
-            "-> True => match n | 0 => True/qed() | _ => bogus(n - 1) end",
-            "-> False => bogus(n - 1)",
-        ),
-        ("bad : True", "bad : False"),
-    ])
+    .refused(&[(
+        "match n | 0 => True/qed() | _ => bogus(n - 1) end",
+        "bogus(n - 1)",
+    )])
     .by_elaborator_in("/bogus", |error| {
         matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
     })
@@ -320,14 +313,10 @@ fn permuting_arguments_is_not_descent() {
         "#,
         b"ok",
     )
-    .refused(&[
-        ("{True}", "{False}"),
-        (
-            "-> True => match a | 0 => True/qed() | k + 1 => bogus(b, k) end",
-            "-> False => bogus(b, a)",
-        ),
-        ("bad : True", "bad : False"),
-    ])
+    .refused(&[(
+        "match a | 0 => True/qed() | k + 1 => bogus(b, k) end",
+        "bogus(b, a)",
+    )])
     .by_elaborator_in("/bogus", |error| {
         matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
     })
@@ -347,11 +336,11 @@ fn permuting_arguments_is_not_descent() {
 fn a_field_applied_off_a_structure_is_not_descent() {
     control(
         r#"
-        use /std/Bool/{False}
+        use /std/Bool/{True}
 
         induct S: Prop | mk(next: () -> S) end
 
-        let f(x: S) -> False => match x | mk(next) => f(next()) end;
+        let f(x: S) -> True => match x | mk(next) => f(next()) end;
 
         let bad = f;
 
@@ -365,7 +354,7 @@ fn a_field_applied_off_a_structure_is_not_descent() {
             "induct Box(A: Type): Type | box(A) end\n\n        struct S: Type { next: () -> Box(S) }\n\n        let l() -> S => S { next = () => Box/box(l()) };",
         ),
         ("match x | mk(next) => f(next()) end", "match x.next() | box(y) => f(y) end"),
-        ("let bad = f;", "let bad: False = f(l());"),
+        ("let bad = f;", "let bad: True = f(l());"),
     ])
     .by_elaborator_in("/f", |error| matches!(error, curios_elab::Error::PartialInErasedPosition { followed, .. } if followed.offender == Some(global("/f"))))
     .by_certifier_in("/f", |error| matches!(error, curios_cert::Error::NotTotal { erased: Erased::Proof, .. }));
@@ -447,29 +436,30 @@ fn a_value_that_is_its_own_child_is_not_known_to_terminate() {
     });
 }
 
-// A datum's payload may be a function general recursion built under a lambda, `let x: N = N/s(() => x)` at `Type`, whose application hands back a value no smaller, so the same descent over a datum is no descent: `down` is a proof that does not terminate on `x`, refused at its own declaration whatever it is applied to. The control is `N` at `Prop`.
+// A datum's payload may be a function general recursion built under a lambda, `let x: N = N/s(() => x)` at `Type`, whose application hands back a value no smaller, so the same descent over a datum is no descent: `down` is a proof that does not terminate on `x`, refused at its own declaration whatever it is applied to, here at `True`, whose value leaves its recursion the one fault. The control is `N` at `Prop`.
 #[test]
 fn a_proof_descending_through_an_application_of_a_datums_payload_is_refused() {
     control(DOWN, b"ok")
-        .refused(&[("induct N: Prop", "induct N: Type")])
+        .refused(&[
+            ("induct N: Prop", "induct N: Type"),
+            ("let down(n: N) -> False", "let down(n: N) -> /std/Bool/True"),
+        ])
         .by_elaborator_in("/down", |error| matches!(error, curios_elab::Error::PartialInErasedPosition { followed, .. } if followed.offender == Some(global("/down"))))
         .by_certifier_in("/down", |error| matches!(error, curios_cert::Error::NotTotal { .. }));
 }
 
-// The same walk in retained code answers a datum and may loop, so it is `Unfounded`, not refused: the control binds it where erasure keeps it. A proof reaching it is refused, where descending through the payload's application it would be known to terminate, and `refute` would prove `False` of a `W` general recursion builds, `let mk(n: Nat) -> W => W/node((k) => mk(k))`.
+// The same walk in retained code answers a datum and may loop, so it is `Unfounded`, not refused: the control binds it where erasure keeps it. A proof reaching it is refused, where descending through the payload's application it would be known to terminate, and a proof would read what it answers of a `W` general recursion builds, `let mk(n: Nat) -> W => W/node((k) => mk(k))`.
 #[test]
 fn a_proof_reaching_a_retained_walk_through_an_application_of_a_datums_payload_is_refused() {
     control(
         r#"
         use /std/{Nat}
 
-        induct Empty: Type end
-
         induct W: Type
         | node(next: (Nat) -> W)
         end
 
-        let walk(w: W) -> Empty => match w | node(f) => walk(f(0)) end;
+        let walk(w: W) -> Nat => match w | node(f) => walk(f(0)) end;
 
         let refute = walk;
 
@@ -479,7 +469,7 @@ fn a_proof_reaching_a_retained_walk_through_an_application_of_a_datums_payload_i
     )
     .refused(&[(
         "let refute = walk;",
-        "let refute(w: W) -> /std/Bool/False => match walk(w) end;",
+        "let refute(w: W) -> /std/Bool/True => match walk(w) | 0 => /std/Bool/True/qed() | _ => /std/Bool/True/qed() end;",
     )])
     .by_elaborator_in("/refute", |error| matches!(error, curios_elab::Error::PartialInErasedPosition { followed, .. } if followed.offender == Some(global("/walk"))))
     .by_certifier_in("/refute", |error| matches!(error, curios_cert::Error::NotTotal { .. }));
@@ -665,7 +655,7 @@ fn no_index_holding_a_proof_excuses_the_arm_a_recursion_on_a_propositions_case_o
 fn a_payload_a_cast_reads_off_a_proofs_index_is_no_descent() {
     control(
         r#"
-        use /std/Bool/{False}
+        use /std/Bool/{True}
 
         induct W: pub Prop
         | up(w: W)
@@ -675,9 +665,9 @@ fn a_payload_a_cast_reads_off_a_proofs_index_is_no_descent() {
         | mk(v: W): (v)
         end
 
-        let g(i: W, s: S(i)) -> False =>
+        let g(i: W, s: S(i)) -> True =>
             h(i)
-        and h(w: W) -> False =>
+        and h(w: W) -> True =>
             match w
             | up(u) => g(u, S/mk(u))
             end;
@@ -695,7 +685,7 @@ fn a_payload_a_cast_reads_off_a_proofs_index_is_no_descent() {
             "            match s\n            | mk(v) => h(v)\n            end\n",
         ),
         ("| up(u) => g(u, S/mk(u))", "| base() => g(w, S/mk(w))"),
-        ("let _bad = h;", "let _bad: False = h(W/base());"),
+        ("let _bad = h;", "let _bad: True = h(W/base());"),
     ])
     .by_elaborator_in("/g", |error| {
         matches!(
@@ -722,7 +712,7 @@ fn a_payload_a_cast_reads_off_a_proofs_index_is_no_descent() {
 fn a_call_passing_a_variable_an_arm_solved_is_graded_on_the_variable() {
     control(
         r#"
-        use /std/Bool/{False}
+        use /std/Bool/{True}
 
         induct W: pub Prop
         | up(w: W)
@@ -732,11 +722,11 @@ fn a_call_passing_a_variable_an_arm_solved_is_graded_on_the_variable() {
         | mk(v: W): (v)
         end
 
-        let g(i: W, s: S(i)) -> False =>
+        let g(i: W, s: S(i)) -> True =>
             match s
             | mk(v) => h(i)
             end
-        and h(w: W) -> False =>
+        and h(w: W) -> True =>
             match w
             | up(u) => g(u, S/mk(u))
             end;
@@ -805,7 +795,7 @@ fn a_type_recursing_through_a_cast_on_the_index_it_reads_does_not_descend() {
     });
 }
 
-// The field's accessibility routes all need a proof of accessibility where none exists, and `spin` is that recursion's honest half: over a reflexive relation nothing is accessible, `spin` descends through `below(w, qed)`, an application of `intro`'s payload, and so proves accessibility empty there. The proof it is handed is built by a recursion that hands itself back, which descends on nothing and is refused at the proof it stands at. The control's proof is honest, over the relation that relates nothing.
+// The field's accessibility routes all need a proof of accessibility where none exists, and `spin` is that recursion's honest half: over a reflexive relation nothing is accessible, `spin` descends through `below(w, qed)`, an application of `intro`'s payload, and so proves accessibility empty there. The proof it is handed is built by a recursion that hands itself back, which descends on nothing and is refused at the proof it stands at, by the elaborator for reaching itself and by the certifier for answering a type of which it builds no value. The control's proof is honest, over the relation that relates nothing.
 #[test]
 fn an_accessibility_proof_built_by_self_reference_is_refused() {
     control(
@@ -850,17 +840,11 @@ fn an_accessibility_proof_built_by_self_reference_is_refused() {
         )
     })
     .by_certifier_in("/forever", |error| {
-        matches!(
-            error,
-            curios_cert::Error::NotTotal {
-                erased: Erased::Proof,
-                ..
-            }
-        )
+        matches!(error, curios_cert::Error::NoValue { .. })
     });
 }
 
-/// A proof standing on a partial term its elimination reads nothing of is refused too. `Pin(n + 1)` is a case every constructor's target clashes with, so the elimination enumerates no arm and reduction never takes the scrutinee apart — the shape where "a term left stuck admits nothing" has to be carried by proof totality, since `spin(n + 1)` is a closed term of an uninhabited type no rule reduces. The control eliminates an argument of that type instead, the ex falso it is.
+/// A proof standing on a partial term its elimination reads nothing of is refused too. `Pin(n + 1)` is a case every constructor's target clashes with, so the elimination enumerates no arm and reduction never takes the scrutinee apart — the shape where "a term left stuck admits nothing" has to be carried by proof totality, since `spin(n + 1)` is a closed term of an uninhabited type no rule reduces. The certifier refuses `spin` itself besides, as a recursion not shown to end of whose type it builds no value. The control eliminates an argument of that type instead, the ex falso it is.
 #[test]
 fn a_partial_inhabitant_of_an_impossible_index_proves_nothing() {
     control(
@@ -870,7 +854,6 @@ fn a_partial_inhabitant_of_an_impossible_index_proves_nothing() {
         induct Pin : (n : Nat) -> pub Type
         | only() : (0)
         end
-        let spin(n : Nat) -> Pin(n) => spin(n);
         let bad(n : Nat, pin : Pin(n + 1)) -> False =>
             match pin
             end;
@@ -879,7 +862,10 @@ fn a_partial_inhabitant_of_an_impossible_index_proves_nothing() {
         b"ok",
     )
     .refused(&[
-        ("bad(n : Nat, pin : Pin(n + 1))", "bad(n : Nat)"),
+        (
+            "let bad(n : Nat, pin : Pin(n + 1))",
+            "let spin(n : Nat) -> Pin(n) => spin(n);\n        let bad(n : Nat)",
+        ),
         ("match pin", "match spin(n + 1)"),
     ])
     .by_elaborator_in("/bad", |error| {
@@ -887,6 +873,9 @@ fn a_partial_inhabitant_of_an_impossible_index_proves_nothing() {
     })
     .by_certifier_in("/bad", |error| {
         matches!(error, curios_cert::Error::NotTotal { .. })
+    })
+    .by_certifier_in("/spin", |error| {
+        matches!(error, curios_cert::Error::NoValue { .. })
     });
 }
 
@@ -895,7 +884,7 @@ fn a_partial_inhabitant_of_an_impossible_index_proves_nothing() {
 fn a_call_at_a_variable_an_index_inversion_solved_starts_no_descending_thread() {
     control(
         r#"
-        use /std/Bool/{False}
+        use /std/Bool/{True}
 
         induct W: pub Prop
         | up(w: W)
@@ -905,9 +894,9 @@ fn a_call_at_a_variable_an_index_inversion_solved_starts_no_descending_thread() 
         | mk(v: W): (v)
         end
 
-        let g(i: W, s: S(i)) -> False =>
+        let g(i: W, s: S(i)) -> True =>
             h(i)
-        and h(w: W) -> False =>
+        and h(w: W) -> True =>
             match w
             | up(u) => g(u, S/mk(u))
             end;
@@ -928,7 +917,7 @@ fn a_call_at_a_variable_an_index_inversion_solved_starts_no_descending_thread() 
             "| up(u) => g(u, S/mk(u))",
             "| base() => g(w, S/mk(w))\n            | up(u) => g(u, S/mk(u))",
         ),
-        ("let _bad = h;", "let _bad: False = h(W/base());"),
+        ("let _bad = h;", "let _bad: True = h(W/base());"),
     ])
     .by_elaborator_in("/g", |error| {
         matches!(
@@ -1055,7 +1044,7 @@ const A_LAW_THROUGH_A_LISTS_WITNESS: &str = r#"
     print(Show/show(Same/same(r, r)))
     "#;
 
-/// A law beside a method that recurses through its own witness descends in both checkers, directly and through a container's witness at the family's own dictionary: each grades the calls the law's binder type makes, through its copy of the method, against every parameter of the law. Each refusal reads the method and the law through the witness at the values they were handed.
+/// A law beside a method that recurses through its own witness descends in both checkers, directly and through a container's witness at the family's own dictionary: each grades the calls the law's binder type makes, through its copy of the method, against every parameter of the law. Each refusal reads the method and the law through the witness at the values they were handed, the certifier's being that no value of the law's equation is built for a witness that does not descend.
 #[test]
 fn a_law_beside_a_method_recursing_through_its_own_witness_descends() {
     for (source, at, edits) in [
@@ -1103,10 +1092,7 @@ fn a_law_beside_a_method_recursing_through_its_own_witness_descends() {
                 matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
             })
             .by_certifier_in(at, |error| {
-                matches!(
-                    error,
-                    curios_cert::Error::NotTotal { .. } | curios_cert::Error::NotDescending { .. }
-                )
+                matches!(error, curios_cert::Error::NoValue { .. })
             });
     }
 }

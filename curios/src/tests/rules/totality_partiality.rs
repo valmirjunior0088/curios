@@ -500,19 +500,19 @@ fn a_proof_or_type_that_may_not_terminate_is_refused_wherever_it_stands() {
     }
 }
 
-// A group standing in a term of a declaration that leaves a sort binds none of its own: `loop` answers `A`, a proof where the caller states `Prop`, and it does not descend. The elaborator owes a value at a sort left to a caller the termination a proof owes; the certifier reads the group at each assignment with `spin`, and at `Prop` it is a proof's recursion, which proof totality refuses `spin` for. `curios-cert`'s `recheck::assignment_tests` puts the same declaration to the certifier under this name. Rename both or neither. The control declares `spin` at `Type`, where a value's recursion owes nothing.
+// A group standing in a term of a declaration that leaves a sort binds none of its own: `loop` answers `A`, of which `a` is a value, a proof where the caller states `Prop`, and it does not descend. The elaborator owes a value at a sort left to a caller the termination a proof owes; the certifier reads the group at each assignment with `spin`, and at `Prop` it is a proof's recursion, which proof totality refuses `spin` for. `curios-cert`'s `recheck::assignment_tests` puts the same declaration to the certifier under this name. Rename both or neither. The control declares `spin` at `Type`, where a value's recursion owes nothing.
 #[test]
 fn a_group_inside_a_term_is_judged_at_every_assignment_of_its_declarations_sorts() {
     control(
         r#"
         use /std/{Nat}
-        use /std/Bool/{False}
+        use /std/Bool/{True}
 
-        let spin(@A: Type, n: Nat) -> A =>
+        let spin(@A: Type, a: A, n: Nat) -> A =>
             let loop(k: Nat) -> A => loop(k);
             loop(n);
 
-        let boom = (n: Nat) => spin(@Nat, n);
+        let boom = (n: Nat) => spin(0, n);
 
         /std/print("")
         "#,
@@ -521,8 +521,8 @@ fn a_group_inside_a_term_is_judged_at_every_assignment_of_its_declarations_sorts
     .refused(&[
         ("@A: Type", "@A: Sort"),
         (
-            "let boom = (n: Nat) => spin(@Nat, n);",
-            "let boom: False = spin(0);",
+            "let boom = (n: Nat) => spin(0, n);",
+            "let boom: True = spin(True/qed(), 0);",
         ),
     ])
     .by_elaborator_in("/spin", |error| {
@@ -701,7 +701,7 @@ fn a_type_naming_a_loop_it_never_applies_is_accepted() {
     }
 }
 
-// A type naming a loop is no fault once the loop is withheld, so what keeps a family from holding itself negatively behind one is positivity alone: `G` matches on a value of `F(1)`, which `loop` would be, and `B` holds itself as `G`'s second argument left of an arrow. `G(loop(()), B)` unfolds to a match stuck on `loop`, and positivity reads a stuck match as every arm it could reduce to, so `B`, which the arm puts left of the arrow, is refused. `curios-cert`'s `recheck::positivity_tests` puts the same declarations to the certifier under this name. Rename both or neither. The control hands `G` a type that is not `B`.
+// A type naming a loop is no fault once the loop is withheld, so what keeps a family from holding itself negatively behind one is positivity alone: `G` matches on a value of `F(0)`, which `loop` would be, and `B` holds itself as `G`'s second argument left of an arrow. `G(loop(()), B)` unfolds to a match stuck on `loop`, and positivity reads a stuck match as every arm it could reduce to, so `B`, which the arm puts left of the arrow, is refused. `curios-cert`'s `recheck::positivity_tests` puts the same declarations to the certifier under this name. Rename both or neither. The control hands `G` a type that is not `B`.
 #[test]
 fn a_family_behind_a_stuck_loop_is_held_to_positivity() {
     control(
@@ -713,9 +713,9 @@ fn a_family_behind_a_stuck_loop_is_held_to_positivity() {
         | c(): (0)
         end
 
-        let loop(u: {}) -> F(1) => loop(u);
+        let loop(u: {}) -> F(0) => loop(u);
 
-        let G(x: F(1), A: Type) -> Type => match x | c() => A end;
+        let G(x: F(0), A: Type) -> Type => match x | c() => A end;
 
         induct B: Type
         | mk(f: (G(loop(()), Nat)) -> False)

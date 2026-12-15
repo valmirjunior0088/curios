@@ -374,12 +374,17 @@ fn a_proposition_holding_a_payload_at_its_callers_sort_is_not_taken_apart_into_a
     );
 }
 
-/// A proof or a type reaching a definition not known to terminate, at each position the elaborator checks one: a `let` at a proposition, a structure's field, a case's payload, an implicit argument, a witness's method, a test's body, the type a definition states, a local group's tail, and the term the module closes with. `spin` hands back a `Box` it never builds, so its field is a `False` wherever a position takes one in, `decide` a `Bool` it never decides, and `h` in the tail is `spin` again as a group standing in a term.
+/// A proof or a type reaching a definition not known to terminate, at each position the elaborator checks one: a `let` at a proposition, a structure's field, a case's payload, an implicit argument, a witness's method, a test's body, the type a definition states, a local group's tail, and the term the module closes with. `spin` hands back a `Box` it never builds, so its field is a `False` wherever a position takes one in, and the certifier refuses it besides, of a `Box` building no value; `decide` hands back a `Bool` it never decides, and `h` in the tail a `Kept`, a record of a `True` of which a value is built, as a group standing in a term.
 const A_PROOF_OR_TYPE_AT_EACH_POSITION: &str = r#"
 struct /Box: pub Type {
     p:
         #{node = InductType}
         /std/Bool/False()
+}
+struct /Kept: pub Type {
+    p:
+        #{node = InductType}
+        /std/Bool/True()
 }
 #{node = Rec}
 let /spin : (u: {}) ->
@@ -459,12 +464,12 @@ let /in_a_groups_tail : #NatType =
     #{node = Rec}
     (let h: (u: {}) ->
         #{node = StructType}
-        /Box() =
+        /Kept() =
         (u2: {}) => h(u2);
     (let q:
         #{node = InductType}
-        /std/Bool/False() =
-        #{field = Struct(/Box, 0)}
+        /std/Bool/True() =
+        #{field = Struct(/Kept, 0)}
         (h(())).0;
     0));
 let /in_a_type_in_a_groups_tail : #NatType =
@@ -626,12 +631,12 @@ fn a_proposition_holding_a_proof_cannot_be_eliminated_into_data() {
     );
 }
 
-/// `Bot`'s method is a function to `False`, so a `Bot` dictionary is a proof of `False` at every value of its carrier.
-const A_FALSE_CONCEPT: &str = r#"
-concept /Bot(A: Type): pub Type {
-    bot: (x: A) ->
+/// `Top`'s method is a function to `True`, so a `Top` dictionary is a proof at every value of its carrier.
+const A_TRUE_CONCEPT: &str = r#"
+concept /Top(A: Type): pub Type {
+    top: (x: A) ->
         #{node = InductType}
-        /std/Bool/False()
+        /std/Bool/True()
 }
 induct /Index: (i: #NatType) -> pub Type
 | mk(n: #NatType): (n)
@@ -643,29 +648,29 @@ const A_DICTIONARY_CALLING_ITSELF: &str = r#"
 #{node = Rec}
 let /w :
     #{node = StructType}
-    /Bot(#NatType) =
-    /Bot(#NatType) {
+    /Top(#NatType) =
+    /Top(#NatType) {
         (n: #NatType) =>
-            (#{field = Struct(/Bot, 0)}
+            (#{field = Struct(/Top, 0)}
             /w.0)(n)
     };
 /std/Bool/True/qed()
 "#;
 
-/// [`A_DICTIONARY_CALLING_ITSELF`] beside a natural of its group that hands a proof of `False` read off the dictionary to a function.
+/// [`A_DICTIONARY_CALLING_ITSELF`] beside a natural of its group that hands a proof of `True` read off the dictionary to a function.
 const A_SIBLING_READING_THE_DICTIONARY: &str = r#"
 #{node = Rec}
 let /n : #NatType =
     ((p:
         #{node = InductType}
-        /std/Bool/False()) => 0)((#{field = Struct(/Bot, 0)}
+        /std/Bool/True()) => 0)((#{field = Struct(/Top, 0)}
     /w.0)(0))
 and /w :
     #{node = StructType}
-    /Bot(#NatType) =
-    /Bot(#NatType) {
+    /Top(#NatType) =
+    /Top(#NatType) {
         (n2: #NatType) =>
-            (#{field = Struct(/Bot, 0)}
+            (#{field = Struct(/Top, 0)}
             /w.0)(n2)
     };
 /std/Bool/True/qed()
@@ -677,25 +682,26 @@ let /inline : #NatType =
     #{node = Rec}
     (let w:
         #{node = StructType}
-        /Bot(#NatType) =
-        /Bot(#NatType) {
+        /Top(#NatType) =
+        /Top(#NatType) {
             (n: #NatType) =>
-                (#{field = Struct(/Bot, 0)}
+                (#{field = Struct(/Top, 0)}
                 w.0)(n)
         };
     0);
 /std/Bool/True/qed()
 "#;
 
-/// A data member that does not descend, and a sibling whose type reads it.
+/// A data member that does not descend, and a sibling whose type reads it, a function taking an index of the loop's answer.
 const A_SIGNATURE_READING_ITS_SIBLING: &str = r#"
 #{node = Rec}
 let /d : (n: #NatType) -> #NatType =
     (n: #NatType) =>
         /d(n)
 and /v :
-    #{node = InductType}
-    /Index()(/d(0)) =
+    (i:
+        #{node = InductType}
+        /Index()(/d(0))) -> #NatType =
     /v;
 /std/Bool/True/qed()
 "#;
@@ -725,9 +731,9 @@ fn a_group_that_does_not_descend_is_reached_by_every_proof_or_type_naming_a_memb
         ),
     ] {
         let verdicts = core_text_refusals(&fill!(
-            "${PROPOSITIONS}\n${A_FALSE_CONCEPT}\n${module}",
+            "${PROPOSITIONS}\n${A_TRUE_CONCEPT}\n${module}",
             PROPOSITIONS,
-            A_FALSE_CONCEPT,
+            A_TRUE_CONCEPT,
             module
         ));
 

@@ -65,6 +65,9 @@ pub use stating::*;
 mod whnf;
 pub use whnf::*;
 
+mod witness;
+use witness::*;
+
 #[cfg(any(test, feature = "test-support"))]
 mod test_support;
 
@@ -208,6 +211,11 @@ pub enum Error {
     UnstatedOverProposition { family: Global },
     /// A recursive member whose type yields a sort, in a group whose recursion does not descend: typing reads a type's value, so assuming such a member at its declared type reads an unfolding that may not end, as `rec Bad : Type = Bad` would. A non-descending proof is proof totality's, which its obligation refuses as [`Error::NotTotal`], and a non-descending *value* recursion is not an error: `rec` is general recursion by design, and a program that loops is only a program that loops.
     NotDescending { type_: Box<Term> },
+    /// A recursion not shown to end answers a type of which the certifier built no value: what a proof concludes of it would hold of no function that returns. `member` is the member's name where its group is an item's, and `None` for a group written in a term.
+    NoValue {
+        member: Option<Global>,
+        type_: Box<Term>,
+    },
     /// A recursive group that states it descends, and does not: `type_` is its first member's. Reduction unfolds a member out of every group that states it, so the statement is held to the calls the group makes before anything reads a member by value.
     StatesDescent { type_: Box<Term> },
     /// A declaration that is not strictly positive: `part` of `name` reaches back to `name` at a non-accepting polarity. Without this gate, `induct Bad | c(f : (Bad) -> False) end` inhabits `False` in four lines with no recursion at all.
@@ -273,6 +281,7 @@ variants!(Error {
     NeedsItsOwnTyping,
     MissingArm,
     NotDescending,
+    NoValue,
     StatesDescent,
     NotPositive,
     ReadsRefused,
@@ -518,6 +527,13 @@ impl fmt::Display for Displayed<'_> {
                 write!(
                     formatter,
                     "a recursive proof or type at `{type_}` does not descend",
+                )
+            }
+            Error::NoValue { type_, .. } => {
+                let type_ = notation.term(type_);
+                write!(
+                    formatter,
+                    "a recursion not shown to end answers `{type_}`, of which no value was found",
                 )
             }
             Error::StatesDescent { type_ } => {
@@ -1351,6 +1367,23 @@ impl<'s> Certifier<'s> {
         if outcome.is_err() {
             self.calls.take_back(calls);
             self.positions.take_back(positions);
+            self.memos.discard_typings();
+        }
+
+        outcome
+    }
+
+    /// [`Certifier::tried`] for a term no item holds: what its typing recorded taken back whatever it answers.
+    pub(crate) fn aside<T>(
+        &mut self,
+        walk: impl FnOnce(&mut Self) -> Result<T, Error>,
+    ) -> Result<T, Error> {
+        let calls = self.calls.recorded();
+        let positions = self.positions.recorded();
+        let outcome = self.scoped(walk);
+        self.calls.take_back(calls);
+        self.positions.take_back(positions);
+        if outcome.is_err() {
             self.memos.discard_typings();
         }
 

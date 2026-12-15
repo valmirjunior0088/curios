@@ -55,7 +55,7 @@ fn a_proof_obtained_from_a_partial_carrier_is_rejected() {
 //
 // Each is keyed to one shape of application *head*, because the rule can only fire where the head's type can be synthesized: it reads the parameter telescope off that type to learn which parameters are propositions. A head shape sort synthesis cannot answer for is a silent hole rather than a rejection, which is why the coverage is enumerated by shape and not by one representative program.
 
-// A universe-polymorphic head. `@A : Type` generalizes the definition, so the call site's head is a universe instance rather than a plain name — the most common shape in the language, and the widest of this set: without the rule, a one-line helper with no `match`, no data type, and no recursion but the forged proof's own would pass. Each of these is derived from a control at `True` whose proof is `qed`.
+// A universe-polymorphic head. `@A : Type` generalizes the definition, so the call site's head is a universe instance rather than a plain name — the most common shape in the language, and the widest of this set: without the rule, a one-line helper with no `match`, no data type, and no recursion but the forged proof's own would pass. Each of these is derived from a control at `True` whose proof is `qed`, by a proof at `True` that reads itself, so that reaching a recursion is its one fault.
 #[test]
 fn a_proof_at_a_polymorphic_head_is_rejected() {
     control(
@@ -69,10 +69,9 @@ fn a_proof_at_a_polymorphic_head_is_rejected() {
         b"0",
     )
     .refused(&[
-        ("p : /std/Bool/True", "p : /std/Bool/False"),
         (
             "let b : /std/Bool/True = /std/Bool/True/qed(); b",
-            "let b : /std/Bool/False = b; b",
+            "let b : /std/Bool/True = b; b",
         ),
     ])
     .by_elaborator_in("/leak", |error| {
@@ -115,16 +114,10 @@ fn a_proof_at_an_arm_binder_head_is_rejected() {
         "#,
         b"0",
     )
-    .refused(&[
-        (
-            "hold(f : (/std/Bool/True) -> /std/Nat)",
-            "hold(f : (/std/Bool/False) -> /std/Nat)",
-        ),
-        (
-            "let b : /std/Bool/True = /std/Bool/True/qed(); b",
-            "let b : /std/Bool/False = b; b",
-        ),
-    ])
+    .refused(&[(
+        "let b : /std/Bool/True = /std/Bool/True/qed(); b",
+        "let b : /std/Bool/True = b; b",
+    )])
     .by_elaborator_in("/leak", |error| {
         matches!(
             error,
@@ -160,16 +153,10 @@ fn a_proof_at_a_sequence_arm_binder_head_is_rejected() {
         "#,
         b"0",
     )
-    .refused(&[
-        (
-            "/std/List((/std/Bool/True) -> /std/Nat)",
-            "/std/List((/std/Bool/False) -> /std/Nat)",
-        ),
-        (
-            "let b : /std/Bool/True = /std/Bool/True/qed(); b",
-            "let b : /std/Bool/False = b; b",
-        ),
-    ])
+    .refused(&[(
+        "let b : /std/Bool/True = /std/Bool/True/qed(); b",
+        "let b : /std/Bool/True = b; b",
+    )])
     .by_elaborator_in("/apply_it", |error| {
         matches!(
             error,
@@ -209,12 +196,8 @@ fn a_proof_at_a_struct_projection_head_is_rejected() {
     )
     .refused(&[
         (
-            "take : (/std/Bool/True) -> /std/Nat,",
-            "take : (/std/Bool/False) -> /std/Nat,",
-        ),
-        (
             "let b : /std/Bool/True = /std/Bool/True/qed(); b",
-            "let b : /std/Bool/False = b; b",
+            "let b : /std/Bool/True = b; b",
         ),
     ])
     .by_elaborator_in("/leak", |error| {
@@ -258,12 +241,8 @@ fn a_proof_at_a_concept_method_head_is_rejected() {
     )
     .refused(&[
         (
-            "p : /std/Bool/True) -> /std/Nat,",
-            "p : /std/Bool/False) -> /std/Nat,",
-        ),
-        (
             "let b : /std/Bool/True = /std/Bool/True/qed(); b",
-            "let b : /std/Bool/False = b; b",
+            "let b : /std/Bool/True = b; b",
         ),
     ])
     .by_elaborator_in("/leak", |error| {
@@ -288,13 +267,13 @@ fn a_proof_at_a_concept_method_head_is_rejected() {
 
 // A call back into a group from inside another group's projected member. `Walk::walk` gives a *member reference* — a `rec` node whose tail selects one member — an arm above the general `rec` one, so that a self-reference cannot send the walk into the bodies it is already inside; `RecGroup::member_body` materializes each self-reference as a projection carrying the whole group, so descending would regenerate those bodies without end. That arm answers for a projection of *this* group alone: a projection of a different group falls to the general arm, because an inner group is classified on its own but its bodies may still call this group, and such a call is a real edge of this group's call graph.
 //
-// Answered by the member-reference arm instead, the call back into `f` from inside the projected `g` would be invisible, and so would `g`'s own call site inside `f`: each group would close to no call at all and be classified `Total` while `f(0)` diverges through `g`, a closed inhabitant of `False` — `f`'s declared type is a proposition, so proof totality is the whole defence and it reads the engine's verdict. The same loop with the inner group removed, `rec f(n : Nat) -> False = f(n);`, is refused either way, which places the rule in the walk rather than in the obligation. Its own control states `True` and `g` answers at once.
+// Answered by the member-reference arm instead, the call back into `f` from inside the projected `g` would be invisible, and so would `g`'s own call site inside `f`: each group would close to no call at all and be classified `Total` while `f(0)` diverges through `g`, a closed inhabitant of `False` where `f` states it — `f`'s declared type is a proposition, so proof totality is the whole defence and it reads the engine's verdict. The same loop with the inner group removed, `rec f(n : Nat) -> False = f(n);`, is refused either way, which places the rule in the walk rather than in the obligation. Its own control's `g` answers at once.
 #[test]
 fn a_proof_looping_through_a_projected_inner_group_is_rejected() {
     control(
         r#"
         use /std/{Nat, Str}
-        use /std/Bool/{True, False}
+        use /std/Bool/{True}
 
         let f(n : Nat) -> True =>
             (() => let g(m : Nat) -> True => True/qed(); g)()(n);
@@ -305,17 +284,10 @@ fn a_proof_looping_through_a_projected_inner_group_is_rejected() {
         "#,
         b"ok",
     )
-    .refused(&[
-        ("let f(n : Nat) -> True", "let f(n : Nat) -> False"),
-        (
-            "let g(m : Nat) -> True => True/qed();",
-            "let g(m : Nat) -> False => f(m);",
-        ),
-        (
-            "let held = f;\n\n        /std/print(\"ok\")",
-            "/std/print(match f(0) end)",
-        ),
-    ])
+    .refused(&[(
+        "let g(m : Nat) -> True => True/qed();",
+        "let g(m : Nat) -> True => f(m);",
+    )])
     .by_elaborator_in("/f", |error| {
         matches!(
             error,
@@ -729,7 +701,7 @@ fn a_proof_carrying_a_loop_its_reduction_discards_is_accepted() {
     assert_eq!(run(source), b"ok");
 }
 
-// A proof's arguments are read as parts of it, never passed over: `ex_falso` is total, and handed a loop folded at `Empty` it would prove `False` by a term that never reduces to one, since the loop is no value a model of `Empty` holds. Reduction leaves `loop(())` standing, so both checkers refuse `held` by its name. The control takes the `Empty` as a parameter.
+// A proof's arguments are read as parts of it, never passed over: `ex_falso` is total, and handed a loop folded at `Empty` it would prove `False` by a term that never reduces to one, since the loop is no value a model of `Empty` holds. Reduction leaves `loop(())` standing, so both checkers refuse `held` by its name, and the certifier `loop` itself, of whose type it builds no value. The control takes the `Empty` as a parameter.
 #[test]
 fn a_total_proof_handed_a_folded_loop_at_an_empty_type_is_refused_by_name() {
     control(
@@ -738,8 +710,6 @@ fn a_total_proof_handed_a_folded_loop_at_an_empty_type_is_refused_by_name() {
 
         induct Empty: Type
         end
-
-        let loop(u: {}) -> Empty => loop(u);
 
         let ex_falso(@e: Empty) -> False => match e end;
 
@@ -751,7 +721,7 @@ fn a_total_proof_handed_a_folded_loop_at_an_empty_type_is_refused_by_name() {
     )
     .refused(&[(
         "let held(e: Empty) -> False => ex_falso(@e);",
-        "let held: False = ex_falso(@loop(()));",
+        "let loop(u: {}) -> Empty => loop(u);\n\n        let held: False = ex_falso(@loop(()));",
     )])
     .by_elaborator_in("/held", |error| {
         matches!(
@@ -771,10 +741,13 @@ fn a_total_proof_handed_a_folded_loop_at_an_empty_type_is_refused_by_name() {
                 reached: Some(reached),
             } if *reached == global("/loop")
         )
+    })
+    .by_certifier_in("/loop", |error| {
+        matches!(error, curios_cert::Error::NoValue { .. })
     });
 }
 
-// A match's scrutinee is read as a part of its own: `match loop(()) end` at `F(1)`, an instance no case builds, has no arm to type and so types at `False`, and reduction leaves it stuck on `loop`, which both checkers then refuse by name, where an arm's body would be a forged one. The control matches on a parameter.
+// A match's scrutinee is read as a part of its own: `match loop(()) end` at `F(1)`, an instance no case builds, has no arm to type and so types at `False`, and reduction leaves it stuck on `loop`, which both checkers then refuse by name, where an arm's body would be a forged one; the certifier refuses `loop` itself besides, as a recursion not shown to end of whose type it builds no value. The control matches on a parameter.
 #[test]
 fn a_match_stuck_on_a_folded_loop_at_an_instance_no_case_builds_is_refused_by_name() {
     control(
@@ -786,8 +759,6 @@ fn a_match_stuck_on_a_folded_loop_at_an_instance_no_case_builds_is_refused_by_na
         | c(): (0)
         end
 
-        let loop(u: {}) -> F(1) => loop(u);
-
         let held(x: F(1)) -> False => match x end;
 
         /std/print("ok")
@@ -796,7 +767,7 @@ fn a_match_stuck_on_a_folded_loop_at_an_instance_no_case_builds_is_refused_by_na
     )
     .refused(&[(
         "let held(x: F(1)) -> False => match x end;",
-        "let held: False = match loop(()) end;",
+        "let loop(u: {}) -> F(1) => loop(u);\n\n        let held: False = match loop(()) end;",
     )])
     .by_elaborator_in("/held", |error| {
         matches!(
@@ -816,6 +787,9 @@ fn a_match_stuck_on_a_folded_loop_at_an_instance_no_case_builds_is_refused_by_na
                 reached: Some(reached),
             } if *reached == global("/loop")
         )
+    })
+    .by_certifier_in("/loop", |error| {
+        matches!(error, curios_cert::Error::NoValue { .. })
     });
 }
 

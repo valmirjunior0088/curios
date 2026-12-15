@@ -506,13 +506,13 @@ fn a_guard_with_no_head_that_does_not_exclude_zero_licenses_no_decrease() {
     });
 }
 
-// The size-change closure's own verdict, at the source level: a recursion that hands its two arguments on exchanged does not descend, however one of them shrinks. `swap`'s first arm passes `(y, 0)` and its second `(k, y + 1)`; neither argument is below the caller's in the position it lands, and the swap's call matrix composed with itself is an idempotent that carries `Same` on its diagonal and no `Less` — a path that can repeat forever with nothing getting smaller — so the group is `Partial` and the proof `swap(3, 0)` is refused. The accepting direction of the same closure — two members that descend only across their composite cycle — is `/std/List/sort_by`'s `merge`, which `the_prelude_shapes_a_user_program_leans_on_still_elaborate` carries; this is the refusing direction the seed's "descent through an exchange of arguments" names. The control states `True` and descends on `x`, its base an answer rather than the exchange.
+// The size-change closure's own verdict, at the source level: a recursion that hands its two arguments on exchanged does not descend, however one of them shrinks. `swap`'s first arm passes `(y, 0)` and its second `(k, y + 1)`; neither argument is below the caller's in the position it lands, and the swap's call matrix composed with itself is an idempotent that carries `Same` on its diagonal and no `Less` — a path that can repeat forever with nothing getting smaller — so the group is `Partial` and the proof `swap(3, 0)` is refused. The accepting direction of the same closure — two members that descend only across their composite cycle — is `/std/List/sort_by`'s `merge`, which `the_prelude_shapes_a_user_program_leans_on_still_elaborate` carries; this is the refusing direction the seed's "descent through an exchange of arguments" names. The control descends on `x`, its base an answer rather than the exchange.
 #[test]
 fn a_recursion_that_hands_its_arguments_on_exchanged_does_not_descend() {
     control(
         r#"
         use /std/{Nat}
-        use /std/Bool/{True, False}
+        use /std/Bool/{True}
 
         let swap(x : Nat, y : Nat) -> True =>
             match x
@@ -524,10 +524,7 @@ fn a_recursion_that_hands_its_arguments_on_exchanged_does_not_descend() {
         "#,
         b"ok",
     )
-    .refused(&[
-        ("-> True =>", "-> False =>"),
-        ("| 0 => True/qed()", "| 0 => swap(y, 0)"),
-    ])
+    .refused(&[("| 0 => True/qed()", "| 0 => swap(y, 0)")])
     .by_elaborator_in("/swap", |error| {
         matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
     })

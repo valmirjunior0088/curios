@@ -10,7 +10,7 @@ use {
 
 #[test]
 fn nullary_closure_survives_erasure_and_codegen() {
-    // A nullary closure stored in an inductive field and called indirectly through `call_indirect` — the erasure and codegen path that needs `clsr_arities`. Zero-arity closures survive it, which is what lets the suspension/continuation thunks drop their dummy unit argument (`() -> T` rather than `({}) -> T`). The suspension carries a *description* rather than performing on the way through: `force` walks the `later` closure to the `now` payload, and the write happens where that payload is forced, so the output still proves the closure was reached and called.
+    // A nullary closure stored in an inductive field and called indirectly through `call_indirect` — the erasure and codegen path that needs `clsr_arities`. Zero-arity closures survive it, which is what lets the suspension/continuation thunks drop their dummy unit argument (`() -> T` rather than `({}) -> T`). The suspension carries a *description* rather than performing on the way through: `force` walks the `later` closure to the `now` payload, and the write happens where that payload is forced, so the output still proves the closure was reached and called. `force` does not descend, so it is handed a value of what it answers.
     assert_eq!(
         run(r#"
         use /std/{Str, Io}
@@ -18,15 +18,15 @@ fn nullary_closure_survives_erasure_and_codegen() {
         | now(A)
         | later(() -> Susp(A))
         end
-        let force(@A : Type, s : Susp(A)) -> A =>
+        let force(@A : Type, s : Susp(A), otherwise : A) -> A =>
             match s
             | now(a) => a
-            | later(k) => force(k())
+            | later(k) => force(k(), otherwise)
             end;
         let prog : Susp(/std/Io({})) =
             Susp/later(() => Susp/now(/std/print("ok")));
         let entry() -> /std/Io({}) =>
-            let r = force(prog);
+            let r = force(prog, /std/Io/pure(()));
             let _ = r!;
             let _ = /std/print("!")!;
             /std/Io/pure(());

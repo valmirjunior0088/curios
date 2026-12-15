@@ -371,14 +371,14 @@ struct /W(A: Sort): pub Prop {
     );
 }
 
-/// A value at a sort left to a caller is a proof at the use that states `Prop`, so a recursion answering one owes a proof's descent: `rec spin(A: Sort, n: Nat) -> A = spin(A, n)` is a proof's recursion at `Prop`, where it does not descend, and is refused as the proof it is at that assignment alone.
+/// A value at a sort left to a caller is a proof at the use that states `Prop`, so a recursion answering one owes a proof's descent: `rec spin(A: Sort, a: A, n: Nat) -> A = spin(A, a, n)` is a proof's recursion at `Prop`, where it does not descend, and is refused as the proof it is at that assignment alone.
 #[test]
 fn a_recursion_into_a_sort_left_to_its_caller_descends_as_a_proof_must() {
     let verdicts = text_refusals(
         r#"
 #{node = Rec, universe_context = {quality_count = 1}}
-let /spin: (A: Sort, n: #NatType) -> A =
-    (A: Sort, n: #NatType) => (#{universes = {qualities = [Param(0)]}} /spin)(A, n);
+let /spin: (A: Sort, a: A, n: #NatType) -> A =
+    (A: Sort, a: A, n: #NatType) => (#{universes = {qualities = [Param(0)]}} /spin)(A, a, n);
 "#,
     );
 

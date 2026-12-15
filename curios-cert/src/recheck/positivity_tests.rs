@@ -610,7 +610,7 @@ fn a_recursive_definition_before_two_families_finds_no_entry() {
     );
 }
 
-/// `G(x: F(1), A: Type) -> Type = match x | c() => A end`, where `c` builds only `F(0)`, beside a `/loop` at `F(1)` that does not descend, and `/B` holding a function from `G(loop(()), held)`: a family behind an application a folded loop leaves stuck.
+/// `G(x: F(0), A: Type) -> Type = match x | c() => A end` beside a `/loop` at `F(0)` that does not descend, and `/B` holding a function from `G(loop(()), held)`: a family behind an application a folded loop leaves stuck.
 fn a_family_behind_a_stuck_loop(held: &str) -> String {
     fill!(
         r#"
@@ -618,12 +618,12 @@ induct /F: (n: #NatType) -> Type
 | c(): (0)
 end
 
-let /G: (x: #{node = InductType} /F()(1), A: Type) -> Type =
-    (x: #{node = InductType} /F()(1), A: Type) =>
+let /G: (x: #{node = InductType} /F()(0), A: Type) -> Type =
+    (x: #{node = InductType} /F()(0), A: Type) =>
         #{goal = Type, cases = {family = /F}} match x | c() => A end;
 
 #{node = Rec}
-let /loop: (u: {}) -> #{node = InductType} /F()(1) =
+let /loop: (u: {}) -> #{node = InductType} /F()(0) =
     (u: {}) => /loop(u);
 
 induct /B: Type

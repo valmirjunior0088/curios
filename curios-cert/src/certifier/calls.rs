@@ -372,6 +372,15 @@ impl Calls {
 }
 
 impl Certifier<'_> {
+    /// The members of every group open for recording, outermost first.
+    pub(super) fn open_members(&self) -> Vec<Free> {
+        self.calls
+            .frames
+            .iter()
+            .flat_map(|frame| frame.members.iter().copied())
+            .collect()
+    }
+
     /// Open `group` for recording, its members assumed under `members`, each standing for nothing until [`Certifier::read_members`] reads it by value.
     pub(super) fn open_group(&mut self, group: &RecGroup, members: &[Free]) {
         let GroupParts {
