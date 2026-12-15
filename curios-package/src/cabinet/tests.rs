@@ -1,4 +1,4 @@
-use {super::*, crate::Products};
+use {super::*, crate::Products, curios_common::test_support::*};
 
 /// A hash's scheme is a directory of its own, which is what lets a successor sit beside `c1` rather than replace it.
 #[test]
@@ -122,4 +122,40 @@ fn each_target_files_its_payloads_apart() {
             .payload("compiler", Runs::Native { engine: "e" }, "key")
             .ends_with("objects/compiler/key/native")
     );
+}
+
+/// A tree or a module is held while what is filed under its hash still hashes to it: missing before it is filed, held once it is, and altered once a file of it is edited, stating what it hashes to now.
+#[test]
+fn an_entry_is_held_while_it_hashes_to_its_name() {
+    let root = Temporary::new("cabinet", "held");
+    let made = root.join("made");
+    fs::create_dir_all(&made).unwrap();
+    fs::write(made.join("lib.crs"), "").unwrap();
+    let hash = TreeHash::of(&made).unwrap();
+    let module = FileHash::of_bytes(b"a module");
+    let cabinet = Cabinet::of(&root, None);
+
+    assert!(matches!(cabinet.tree(&hash), Err(Unheld::Missing)));
+    assert!(matches!(cabinet.module(&module), Err(Unheld::Missing)));
+
+    let tree = cabinet.source(&hash);
+    fs::create_dir_all(tree.parent().unwrap()).unwrap();
+    fs::rename(&made, &tree).unwrap();
+    fs::create_dir_all(cabinet.foreign(&module).parent().unwrap()).unwrap();
+    fs::write(cabinet.foreign(&module), "a module").unwrap();
+
+    assert_eq!(cabinet.tree(&hash).unwrap(), tree);
+    assert_eq!(cabinet.module(&module).unwrap(), b"a module");
+
+    fs::write(tree.join("lib.crs"), "edited").unwrap();
+    fs::write(cabinet.foreign(&module), "edited").unwrap();
+
+    match cabinet.tree(&hash) {
+        Err(Unheld::Altered(found)) => assert_eq!(found, TreeHash::of(&tree).unwrap()),
+        held => panic!("an edited tree: {held:?}"),
+    }
+    match cabinet.module(&module) {
+        Err(Unheld::Altered(found)) => assert_eq!(found, FileHash::of_bytes(b"edited")),
+        held => panic!("an edited module: {held:?}"),
+    }
 }

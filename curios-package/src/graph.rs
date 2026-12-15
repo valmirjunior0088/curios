@@ -448,20 +448,16 @@ impl Walk<'_> {
 
             Dependency::Path { path } => Ok(from.join(path)),
 
-            // The cabinet is where a fetchable dependency lives, and being *in* it is what "materialized" means — the hash it is filed under is the hash it was accepted against, so finding it there is the verification, already done.
+            // The cabinet is where a fetchable dependency lives, and it answers for the tree whenever it is located: one filed and edited since is refused as one never fetched is, before anything is compiled from it.
             Dependency::Git { url, rev, hash } => {
-                let tree = self.governing.cabinet.source(hash);
-
-                match tree.is_dir() {
-                    true => Ok(tree),
-                    false => Err(written.refuse(
-                        Refused::of("not fetched")
-                            .stating(format_args!("`{name}` is fetched from `{url}` at `{rev}`"))
-                            .stating("nothing has materialized it")
-                            .stating(format_args!("the delivered tree must hash to `{hash}`"))
-                            .trying("curios curate"),
-                    )),
-                }
+                self.governing.cabinet.tree(hash).map_err(|unheld| {
+                    unheld.refused(
+                        written,
+                        format_args!("`{name}` is fetched from `{url}` at `{rev}`"),
+                        "tree",
+                        hash,
+                    )
+                })
             }
         }
     }

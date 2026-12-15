@@ -894,3 +894,36 @@ fn a_mismatch_on_a_delivered_packages_own_row_names_no_command() {
         assert!(!refusal.contains("try;"), "{refusal}");
     }
 }
+
+/// A tree or a module edited in the cabinet after it was filed is not held, so the `curate` after it fetches it again, replacing what was there; one held is fetched by nobody.
+#[test]
+fn what_is_edited_in_the_cabinet_is_fetched_again() {
+    let module = tree("curate-again-module", &[("m.wasm", "\0asm\x01\0\0\0")]);
+    let manifest = fill!(
+        concat!(
+            "compiler = \"",
+            env!("CARGO_PKG_VERSION"),
+            "\"\nname = \"dep\"\n\n[foreign.m.native]\nurl = \"file://${module}/m.wasm\"\nhash = \"${hash}\"\n"
+        ),
+        module = module.display(),
+        hash = FileHash::of_bytes(b"\0asm\x01\0\0\0")
+    );
+    let files = [("curios.toml", manifest.as_str()), ("lib.crs", "")];
+    let (_origin, root) = pinning_dep("curate-again", &files);
+    let governing = Governing::of(&root, None).unwrap();
+    let hash = TreeHash::of(&tree("curate-again-measured", &files)).unwrap();
+    let module = FileHash::of_bytes(b"\0asm\x01\0\0\0");
+
+    let first = curate(&governing, |_| {}).expect("a tree and a module to fetch");
+    assert_eq!((first.packages.len(), first.modules.len()), (1, 1));
+    assert!(curate(&governing, |_| {}).unwrap().is_empty());
+
+    fs::write(governing.cabinet.source(&hash).join("lib.crs"), "edited").unwrap();
+    fs::write(governing.cabinet.foreign(&module), "edited").unwrap();
+
+    let again = curate(&governing, |_| {}).expect("what was edited, fetched again");
+    assert_eq!((again.packages.len(), again.modules.len()), (1, 1));
+    assert!(governing.cabinet.tree(&hash).is_ok());
+    assert!(governing.cabinet.module(&module).is_ok());
+    assert!(curate(&governing, |_| {}).unwrap().is_empty());
+}

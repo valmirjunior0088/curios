@@ -1019,3 +1019,53 @@ fn a_package_vendored_inside_a_delivered_tree_resolves_and_is_held_to_it() {
         }
     }
 }
+
+/// A tree edited in the cabinet after it was filed is refused where it is located, before anything is compiled from it, stating what it hashes to now and naming `curios curate`, which fetches it again.
+#[test]
+fn a_tree_edited_in_the_cabinet_is_refused_naming_curate() {
+    let files = [
+        (
+            "curios.toml",
+            concat!(
+                "compiler = \"",
+                env!("CARGO_PKG_VERSION"),
+                "\"\nname = \"dep\"\n"
+            ),
+        ),
+        ("lib.crs", ""),
+    ];
+    let hash = hashed(&files);
+    let root = tree(
+        "graph-altered",
+        &[
+            (
+                "curios.toml",
+                &fill!(
+                    concat!(
+                        "compiler = \"",
+                        env!("CARGO_PKG_VERSION"),
+                        "\"\nname = \"app\"\n\n[dependencies]\ndep = { git = \"https://example/dep\", rev = \"v1\", hash = \"${hash}\" }\n"
+                    ),
+                    hash
+                ),
+            ),
+            ("lib.crs", ""),
+        ],
+    );
+    let tree = filed(&root, &hash, &files);
+    assert_eq!(mounts(&root).unwrap(), ["/dep", "/app"]);
+
+    fs::write(tree.join(LIBRARY), "edited").unwrap();
+    let refusal = mounts(&root).expect_err("a tree edited in the cabinet");
+
+    assert!(refusal.starts_with("hash mismatch\n"), "{refusal}");
+    assert!(
+        refusal.contains("the tree filed for it in the cabinet no longer hashes to its name"),
+        "{refusal}"
+    );
+    assert!(
+        refusal.contains(&format!("obtained: `{}`", TreeHash::of(&tree).unwrap())),
+        "{refusal}"
+    );
+    assert!(refusal.contains("├─ try; curios curate"), "{refusal}");
+}

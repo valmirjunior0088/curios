@@ -644,7 +644,7 @@ struct DeliveryRow {
 impl Delivery {
     /// The file's bytes, accepted against this delivery's `hash`, for the provider `name`'s table of `target`.
     ///
-    /// **One check for both deliveries, at the moment the bytes are used.** A fetched module was already accepted once, when `curate` placed it — checking again costs one digest over a file about to be compiled, which is nothing beside that, and it means a cabinet entry corrupted after the fact is caught rather than linked. A carried module has no fetch to have been checked at, so this is its only check and the reason the row states a hash at all.
+    /// **Checked at the moment the bytes are used, whoever delivered them.** A fetched module is the cabinet's to answer for ([`Cabinet::module`]), which hashes it again: it was accepted once, when it was filed, and checking again costs one digest over a file about to be compiled, so an entry edited after the fact is refused rather than linked, and fetched again by the next `curate`. A carried module has no fetch to have been checked at, so this is its only check and the reason the row states a hash at all.
     ///
     /// `directory` is the package's own, which a carried module's path is relative to; `cabinet` answers for a fetched one, where the entry's name is already the digest.
     pub fn bytes(
@@ -661,7 +661,16 @@ impl Delivery {
         );
         let path = match &self.module {
             Module::Filed(path) => directory.join(path),
-            Module::Fetched(_) => cabinet.foreign(&self.hash),
+            Module::Fetched(url) => {
+                return cabinet.module(&self.hash).map_err(|unheld| {
+                    unheld.refused(
+                        &written,
+                        format_args!("the foreign module `{name}` is fetched from `{url}`"),
+                        "module",
+                        &self.hash,
+                    )
+                });
+            }
         };
 
         let bytes = fs::read(&path).map_err(|error| {

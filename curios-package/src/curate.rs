@@ -145,7 +145,7 @@ pub fn curate(
         let absent = reachable
             .packages
             .into_iter()
-            .filter(|acquisition| !cabinet.source(acquisition.hash()).is_dir())
+            .filter(|acquisition| reachable.unheld.contains(acquisition.hash()))
             .collect::<Vec<_>>();
 
         if absent.is_empty() {
@@ -166,9 +166,9 @@ pub fn curate(
         }
     };
 
-    // Content-keyed like a tree, so two packages naming one module fetch it once and every project on the machine shares the entry.
+    // Content-keyed like a tree, so two packages naming one module fetch it once and every project on the machine shares the entry. One the cabinet does not hold, missing or no longer hashing to its name, is fetched again.
     for acquisition in named {
-        if cabinet.foreign(&acquisition.hash).is_file() {
+        if cabinet.module(&acquisition.hash).is_ok() {
             continue;
         }
 
@@ -186,6 +186,8 @@ pub fn curate(
 struct Reachable {
     /// The trees to bring in.
     packages: BTreeSet<Acquisition>,
+    /// Those of them the cabinet does not hold: missing, or no longer hashing to their names, and fetched again.
+    unheld: BTreeSet<TreeHash>,
     /// The modules to fetch, which is the `url` rows alone.
     fetches: BTreeSet<ModuleAcquisition>,
     /// Every foreign provider, however delivered, with the package and directory it belongs to — what a link needs, where the two above are what a fetch needs.
@@ -235,7 +237,7 @@ pub fn pins(governing: &Governing) -> Result<Pins, Box<Report>> {
     })
 }
 
-/// Every acquisition reachable through manifests that are readable *now*, and every foreign module those manifests name.
+/// Every acquisition reachable through manifests that are readable *now*, a delivered tree's only where the cabinet holds it, and every foreign module those manifests name.
 ///
 /// Unreadable ones are not an error here: a dependency that has not been materialized is precisely what this walk exists to discover, and refusing on it would make the first round the only round.
 ///
@@ -336,10 +338,14 @@ fn acquisitions(governing: &Governing) -> Result<Reachable, Box<Report>> {
                         keeper,
                     });
 
-                    (
-                        governing.cabinet.source(hash),
-                        Some(Delivered::of(name, written)),
-                    )
+                    // Walked only where the cabinet holds it, so no manifest edited in the cabinet names what is fetched; one not held is fetched by the round this walk begins, and walked in the next.
+                    match governing.cabinet.tree(hash) {
+                        Ok(tree) => (tree, Some(Delivered::of(name, written))),
+                        Err(_) => {
+                            reachable.unheld.insert(hash.clone());
+                            continue;
+                        }
+                    }
                 }
                 Dependency::Path { path } => (base.join(path), within),
                 // A member is on disk already, and governance refused every entry no manifest answers before this walk began; a name the roster lacks is `order`'s to refuse, and this walk only needs somewhere further to look.

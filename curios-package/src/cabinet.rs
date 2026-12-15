@@ -7,8 +7,12 @@ mod tests;
 mod test_support;
 
 use {
-    crate::{FileHash, PRODUCTS, Target, TreeHash},
-    std::path::{Path, PathBuf},
+    crate::{FileHash, PRODUCTS, Refused, Row, Target, TreeHash},
+    curios_common::{Code, OsError, Report},
+    std::{
+        fmt, fs, io,
+        path::{Path, PathBuf},
+    },
 };
 
 /// The directory of `.curios/` a project's own cabinet is, where nothing names another.
@@ -60,7 +64,7 @@ impl Cabinet {
     ///
     /// Every delivery stages here, `curate`'s and `pin`'s alike, since none has its digest until it has hashed what arrived; `what` names the one claim, the process's id and a count, which the delivery makes by creating the directory.
     ///
-    /// In the cabinet beside the families, so the rename onto a digest is within one filesystem wherever the cabinet stands. What it brings is filed rather than hashed and thrown away: the bytes that were just fetched are the bytes the next command wants, and filing them is sound because the digest is computed *from* the delivery, so the entry it is renamed onto holds bytes that hash to its own name by construction. A module is hashed again where it is read; a tree is not, its place in the cabinet being what says it was accepted.
+    /// In the cabinet beside the families, so the rename onto a digest is within one filesystem wherever the cabinet stands. What it brings is filed rather than hashed and thrown away: the bytes that were just fetched are the bytes the next command wants, and filing them is sound because the digest is computed *from* the delivery, so the entry it is renamed onto holds bytes that hash to its own name by construction. A tree and a module are hashed again wherever they are read ([`Cabinet::tree`], [`Cabinet::module`]), since an entry may be edited after it is filed.
     pub fn staging(&self, what: &str) -> PathBuf {
         self.directory.join(format!("staging.{what}"))
     }
@@ -83,6 +87,42 @@ impl Cabinet {
         let (scheme, digest) = hash.split();
 
         self.directory.join(FOREIGN).join(scheme).join(digest)
+    }
+
+    /// The tree filed under `hash`, where what is filed there still hashes to it; otherwise what keeps the cabinet from holding it.
+    ///
+    /// **Hashed wherever it is read**, as a module is: a tree edited after it was filed would otherwise be compiled as if it had been accepted, and fetched again by nobody, since its directory is there.
+    pub fn tree(&self, hash: &TreeHash) -> Result<PathBuf, Unheld<TreeHash>> {
+        let tree = self.source(hash);
+        if let Err(error) = fs::symlink_metadata(&tree)
+            && error.kind() == io::ErrorKind::NotFound
+        {
+            return Err(Unheld::Missing);
+        }
+
+        match TreeHash::of(&tree) {
+            Ok(found) if &found == hash => Ok(tree),
+            Ok(found) => Err(Unheld::Altered(found)),
+            Err(refused) => Err(Unheld::Unhashed(refused)),
+        }
+    }
+
+    /// The bytes of the module filed under `hash`, where they still hash to it; otherwise what keeps the cabinet from holding it.
+    pub fn module(&self, hash: &FileHash) -> Result<Vec<u8>, Unheld<FileHash>> {
+        let module = self.foreign(hash);
+
+        match fs::read(&module) {
+            Ok(bytes) => match FileHash::of_bytes(&bytes) {
+                found if &found == hash => Ok(bytes),
+                found => Err(Unheld::Altered(found)),
+            },
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Err(Unheld::Missing),
+            Err(error) => Err(Unheld::Unhashed(
+                Refused::of("unreadable file")
+                    .stating(OsError(&error))
+                    .about_path(&module),
+            )),
+        }
     }
 
     /// The directory the objects `compiler` filed are kept in: the family's own for that compiler, named by the identity [`compiler`](fn@crate::compiler) gives it.
@@ -133,6 +173,52 @@ impl Cabinet {
             foreign: self.directory.join(FOREIGN),
             objects: self.directory.join(OBJECTS),
             compiler: self.compiler(),
+        }
+    }
+}
+
+/// Why the cabinet does not hold the entry a hash names ([`Cabinet::tree`], [`Cabinet::module`]): nothing is filed under it, what is filed there hashes to another, or it cannot be hashed.
+#[derive(Debug)]
+pub enum Unheld<H> {
+    /// Nothing is filed under the hash.
+    Missing,
+    /// What is filed under the hash hashes to this one.
+    Altered(H),
+    /// What is filed under the hash cannot be hashed, as this says, about the entry.
+    Unhashed(Box<Report>),
+}
+
+impl<H: fmt::Display> Unheld<H> {
+    /// The refusal of the row `written`, whose delivery this is: `fetched` says what the row fetches and from where, `filed` what kind of entry it is, and `expected` the hash it is filed under. What is missing is `not fetched`, and what no longer hashes to its name a mismatch, both mended by `curios curate`, which fetches either again; what cannot be hashed is refused as the hash refuses it, about the entry.
+    pub fn refused(
+        self,
+        written: &Row,
+        fetched: impl fmt::Display,
+        filed: &str,
+        expected: &H,
+    ) -> Box<Report> {
+        match self {
+            Self::Missing => written.refuse(
+                Refused::of("not fetched")
+                    .stating(fetched)
+                    .stating("nothing has materialized it")
+                    .stating(format_args!(
+                        "the delivered {filed} must hash to {}",
+                        Code(expected)
+                    ))
+                    .trying("curios curate"),
+            ),
+            Self::Altered(found) => written.refuse(
+                Refused::of("hash mismatch")
+                    .stating(fetched)
+                    .stating(format_args!(
+                        "the {filed} filed for it in the cabinet no longer hashes to its name"
+                    ))
+                    .stating(format_args!("obtained: {}", Code(&found)))
+                    .stating(format_args!("expected: {}", Code(expected)))
+                    .trying("curios curate"),
+            ),
+            Self::Unhashed(refused) => refused,
         }
     }
 }

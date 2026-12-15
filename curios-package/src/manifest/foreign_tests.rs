@@ -1,6 +1,6 @@
 //! A manifest's foreign rows and host tables: a carried or fetched module, one delivery a row, the exports it answers, and what the browser and native tables serve.
 
-use {super::test_support::*, super::*};
+use {super::test_support::*, super::*, curios_common::test_support::*};
 
 /// The two deliveries a provider states, each under its handle, and the table naming which declaration each export answers.
 #[test]
@@ -280,4 +280,46 @@ fn providers_written_as_rows_are_refused_as_an_array() {
         refusal,
         "invalid value\n  written: an array\n  `foreign` is a table"
     );
+}
+
+/// A fetched module is the cabinet's to answer for wherever it is read: over an empty cabinet it is refused `not fetched`, and one edited in the cabinet is refused as no longer hashing to its name, each at its row and naming `curios curate`, which fetches it again; the one filed whole is read.
+#[test]
+fn a_fetched_module_is_read_only_where_the_cabinet_holds_it() {
+    let root = Temporary::new("manifest", "fetched-module");
+    fs::create_dir_all(&root).unwrap();
+    let cabinet = Cabinet::of(&root, None);
+    let bytes = b"\0asm\x01\0\0\0";
+    let delivery = Delivery {
+        module: Module::Fetched("https://example/m.wasm".to_string()),
+        hash: FileHash::of_bytes(bytes),
+    };
+    let read = || {
+        delivery
+            .bytes("m", Target::Native, &root, &cabinet)
+            .map_err(|refused| refused.render())
+    };
+
+    let missing = read().expect_err("an empty cabinet");
+    assert!(missing.starts_with("not fetched\n"), "{missing}");
+
+    let filed = cabinet.foreign(&delivery.hash);
+    fs::create_dir_all(filed.parent().unwrap()).unwrap();
+    fs::write(&filed, b"\0asm\x01\0\0\0\0").unwrap();
+    let altered = read().expect_err("an entry edited in the cabinet");
+    assert!(altered.starts_with("hash mismatch\n"), "{altered}");
+    assert!(
+        altered.contains("the module filed for it in the cabinet no longer hashes to its name"),
+        "{altered}"
+    );
+
+    for refusal in [&missing, &altered] {
+        assert!(
+            refusal.contains("the foreign module `m` is fetched from `https://example/m.wasm`"),
+            "{refusal}"
+        );
+        assert!(refusal.contains("├─ try; curios curate"), "{refusal}");
+    }
+
+    fs::write(&filed, bytes).unwrap();
+    assert_eq!(read().expect("the module filed whole"), bytes);
 }

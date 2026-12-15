@@ -49,7 +49,12 @@ pub fn deliver_tree(
         let tree = transport_tree(staging, url, rev, || told(Delivering::Arrived))
             .map_err(|refused| written.refuse(refused))?;
         let hash = TreeHash::of(&tree)?;
-        file(&tree, &cabinet.source(&hash))?;
+        file(
+            &tree,
+            &cabinet.source(&hash),
+            &staging.join("altered"),
+            || cabinet.tree(&hash).is_ok(),
+        )?;
         told(Delivering::Filed);
 
         Ok(hash)
@@ -87,7 +92,12 @@ pub fn deliver_module(
             module.clone(),
             target,
         )));
-        file(&module, &cabinet.foreign(&hash))?;
+        file(
+            &module,
+            &cabinet.foreign(&hash),
+            &staging.join("altered"),
+            || cabinet.module(&hash).is_ok(),
+        )?;
         told(Delivering::Filed);
 
         Ok(hash)
@@ -124,17 +134,33 @@ fn staged<T>(
     Ok(delivered)
 }
 
-/// File what was staged at `staged` at `placed`, the place of the digest it was just found to have.
+/// File what was staged at `staged` at `placed`, the place of the digest it was just found to have, `held` answering whether the cabinet holds that digest already.
 ///
-/// Another delivery may have filed the same digest meanwhile. Content-addressed means they are the same bytes, so losing the race costs nothing but the work, and what was staged goes with the staging.
-fn file(staged: &Path, placed: &Path) -> Result<(), Box<Report>> {
+/// Another delivery may have filed the same digest meanwhile. Content-addressed means they are the same bytes, so losing the race costs nothing but the work, and what was staged goes with the staging. An entry that stands there and no longer hashes to its name is moved to `aside`, in this delivery's own staging, which goes with it, and what was staged is filed in its place.
+fn file(
+    staged: &Path,
+    placed: &Path,
+    aside: &Path,
+    held: impl Fn() -> bool,
+) -> Result<(), Box<Report>> {
     if let Some(parent) = placed.parent() {
         fs::create_dir_all(parent).map_err(|error| unwritable(parent, &error))?;
     }
 
+    let Err(error) = fs::rename(staged, placed) else {
+        return Ok(());
+    };
+    if fs::symlink_metadata(placed).is_err() {
+        return Err(unwritable(placed, &error));
+    }
+    if held() {
+        return Ok(());
+    }
+
+    fs::rename(placed, aside).map_err(|error| unwritable(placed, &error))?;
     match fs::rename(staged, placed) {
         Ok(()) => Ok(()),
-        Err(_) if placed.exists() => Ok(()),
+        Err(_) if held() => Ok(()),
         Err(error) => Err(unwritable(placed, &error)),
     }
 }
