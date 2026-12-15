@@ -2,7 +2,7 @@
 
 `&&`, `||`, `xor` and `==` at `Bool` are four operations of Curios/Core, and all either checker holds of one is a match on its first operand: `true && b` is `b`, `false && b` is `false`, and what one is equal to past that is a `/std` lemma ([A law is decided where it neither respells nor invents](../../design/arithmetic/a-law-is-decided-where-it-neither-respells-nor-invents.md)). Written in `/std` as that match, as `min` and `max` are, the four leave Core and every stage below it, and no proof is lost with them. The user adopted it on 2026-12-14.
 
-**Its next step is a delivery**, stage 1. It follows [A decided fact is an equation, and a primitive asks no proof](101-a-decided-fact-is-an-equation-and-a-primitive-asks-no-proof.md), whose second stage takes the four out of the bounds Core's own operations state.
+**Its next step is blocked** on [A decided fact is an equation, and a primitive asks no proof](101-a-decided-fact-is-an-equation-and-a-primitive-asks-no-proof.md), which the user put before the rest of the area's adopted work and whose second stage takes the four out of the bounds Core's own operations state. Released, its next step is a delivery, stage 1.
 
 ## What is wrong today
 
@@ -42,4 +42,4 @@
 
 ## Verification and retirement
 
-It retires when no crate names the four, in Core or below, and each stage's check holds. It restates [A law is decided where it neither respells nor invents](../../design/arithmetic/a-law-is-decided-where-it-neither-respells-nor-invents.md), [The carriers' algebra stays in conversion](../../design/arithmetic/the-carriers-algebra-stays-in-conversion.md), and what the READMEs of `curios-algebra` and `curios-cps` say of `&&` and `||`.
+It retires when no crate names the four, in Core or below, and each stage's check holds. It restates [A law is decided where it neither respells nor invents](../../design/arithmetic/a-law-is-decided-where-it-neither-respells-nor-invents.md), [The carriers' algebra stays in conversion](../../design/arithmetic/the-carriers-algebra-stays-in-conversion.md), and what `curios-cps`'s README says of `&&` and `||`, and `curios-algebra`'s of the laws its table declares at `Bool`.
