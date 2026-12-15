@@ -196,11 +196,11 @@ fn a_decided_proofs_register_reads_nothing_of_its_subject() {
     );
 
     let (erased, _) = stand_in(vec![holds], bound, qed);
-    assert_eq!(needed(&erased), Some(curios_anf::RegisterShape::Immediate));
+    assert_eq!(needed(&erased), Some(curios_anf::BinderShape::Immediate));
 }
 
-/// The register the one parameter of [`stand_in`]'s `need` states, the only binder it names `f`.
-fn needed(module: &curios_anf::Module) -> Option<curios_anf::RegisterShape> {
+/// What the one parameter of [`stand_in`]'s `need` states, the only binder it names `f`.
+fn needed(module: &curios_anf::Module) -> Option<curios_anf::BinderShape> {
     module
         .functions()
         .iter()
@@ -209,7 +209,7 @@ fn needed(module: &curios_anf::Module) -> Option<curios_anf::RegisterShape> {
         .filter_map(|&parameter| module.value(parameter))
         .find(|value| value.debug_name.as_deref() == Some("f"))
         .expect("`need` has its parameter")
-        .register
+        .shape
 }
 
 // induct Top : Prop | qed() end — a proposition holding nothing, which every arm of the bound above lands in.

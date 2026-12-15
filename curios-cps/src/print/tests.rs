@@ -114,7 +114,7 @@ fn a_stated_register_prints_at_its_binder() {
         let join = module.reserve_continuation();
         let total = module.add_value_def(ValueDef {
             debug_name: Some("total".into()),
-            register: Some(Register::Float),
+            shape: Some(BinderShape::Float),
         });
         let exit = module.add_node(Node::ApplyCont(Edge {
             target: ret,

@@ -17,8 +17,8 @@ mod tests;
 
 use {
     super::{
-        Atom, BoxOp, Callee, CellOp, ContinuationId, Edge, FieldGroup, FrameOp, FunctionId,
-        Intrinsic, IntrinsicCall, Literal, Module, Node, NodeId, Panic, Register, RowId, Slot,
+        Atom, BinderShape, BoxOp, Callee, CellOp, ContinuationId, Edge, FieldGroup, FrameOp,
+        FunctionId, Intrinsic, IntrinsicCall, Literal, Module, Node, NodeId, Panic, RowId, Slot,
         ValueExpr, ValueId,
     },
     curios_abi::Namespace,
@@ -766,7 +766,7 @@ impl Printer<'_, '_, '_, '_> {
     // === Spellings ===========================================================
 
     /// A binder. A hintless value nothing reads is spelled `_`, which is what it is; a hinted one keeps its hint however dead it is.
-    /// A binding position, followed by the register its type names where it states one: `:flt`, or `:word`, as a literal's carrier is spelled.
+    /// A binding position, followed by what its type states where it states something: `:flt`, `:word`, `:bytes` or `:list`.
     fn binder(&self, id: ValueId) -> String {
         let Some(definition) = self.module.value(id) else {
             return format!("{id}");
@@ -776,9 +776,11 @@ impl Printer<'_, '_, '_, '_> {
             None if self.uses.get(&id).copied().unwrap_or(0) == 0 => "_".into(),
             None => format!("{id}"),
         };
-        match definition.register {
-            Some(Register::Float) => format!("{spelled}:flt"),
-            Some(Register::Word) => format!("{spelled}:word"),
+        match definition.shape {
+            Some(BinderShape::Float) => format!("{spelled}:flt"),
+            Some(BinderShape::Word) => format!("{spelled}:word"),
+            Some(BinderShape::Bytes) => format!("{spelled}:bytes"),
+            Some(BinderShape::List) => format!("{spelled}:list"),
             None => spelled,
         }
     }

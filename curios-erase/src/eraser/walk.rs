@@ -4,7 +4,7 @@
 
 use {
     super::{Eraser, Readings},
-    crate::{AtSorts, Environment, ErasedItem, Error, Export, Sorts, emitted, register_shape},
+    crate::{AtSorts, Environment, ErasedItem, Error, Export, Sorts, binder_shape, emitted},
     curios_cert::Reader,
     curios_common::recurse,
     curios_core::{Bound, Build},
@@ -195,7 +195,7 @@ impl<'s> Eraser<'s> {
         Outcome::Emitted(curios_anf::Atom::Value(result))
     }
 
-    /// [`bind`](Self::bind) a right-hand side whose producer names no carrier, stating on the result the register carrier its type `type_` names.
+    /// [`bind`](Self::bind) a right-hand side whose producer names no carrier, stating on the result what its type `type_` says of it.
     pub fn bind_stated(
         &mut self,
         context: &mut Reader,
@@ -212,15 +212,15 @@ impl<'s> Eraser<'s> {
         Ok(Outcome::Emitted(curios_anf::Atom::Value(result)))
     }
 
-    /// State on `value`, a binder whose producer names no carrier, the register carrier its type `type_` names, where it names one.
+    /// State on `value`, a binder whose producer names no carrier, what its type `type_` says of it, where it says something.
     pub fn state(
         &mut self,
         context: &mut Reader,
         value: curios_anf::ValueId,
         type_: &curios_core::Term,
     ) -> Result<(), Error> {
-        if let Some(register) = register_shape(self, context, type_)? {
-            self.builder.state(value, register);
+        if let Some(shape) = binder_shape(self, context, type_)? {
+            self.builder.state(value, shape);
         }
         Ok(())
     }

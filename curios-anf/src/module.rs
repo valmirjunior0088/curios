@@ -9,9 +9,9 @@ mod tests;
 
 use {
     super::{
-        Atom, Block, BlockId, Constant, ConstantId, Constructor, ConstructorId, FamilyId, Field,
-        ForeignId, Function, FunctionId, ProductFields, ProductId, ProductSchema, RecGroup,
-        RecGroupId, RegisterShape, Remap, Rhs, Role, Statement, StatementId, Terminator, Unmapped,
+        Atom, BinderShape, Block, BlockId, Constant, ConstantId, Constructor, ConstructorId,
+        FamilyId, Field, ForeignId, Function, FunctionId, ProductFields, ProductId, ProductSchema,
+        RecGroup, RecGroupId, Remap, Rhs, Role, Statement, StatementId, Terminator, Unmapped,
         ValueId, VariantFamily, moved,
     },
     curios_abi::ForeignFunction,
@@ -31,13 +31,13 @@ pub struct Compaction {
     pub functions: std::collections::BTreeMap<FunctionId, FunctionId>,
 }
 
-/// A value's definition record. Uses and freeness are derived by analysis; what is stored is the optional debug name, which never affects identity or behavior, and the register carrier the value's type names where its producer names none, which nothing below erasure could derive.
+/// A value's definition record. Uses and freeness are derived by analysis; what is stored is the optional debug name, which never affects identity or behavior, and what the value's type says of it where its producer names no carrier, which nothing below erasure could derive.
 #[derive(Debug, Clone)]
 #[curios_archive::archived]
 pub struct ValueDef {
     pub debug_name: Option<String>,
-    /// The register carrier the binder's type names, recorded by erasure where its producer names none ([`RegisterShape`]). `None` states nothing: a copy carries the definition whole, and a binder a pass mints states nothing.
-    pub register: Option<RegisterShape>,
+    /// What the binder's type says of every value it holds, recorded by erasure where its producer names no carrier ([`BinderShape`]). `None` states nothing: a copy carries the definition whole, and a binder a pass mints states nothing.
+    pub shape: Option<BinderShape>,
 }
 
 /// What applying a function does that a caller in another module has to know, beyond how many arguments it takes, which its parameter list says: whether its body performs an effect an initializer may not, which of its parameters it applies, and the constructor every call of it answers. Computed where the function is defined ([`Module::interface`]) and carried where it is imported, so a module is held to the recursion rules through a callee it does not hold.
@@ -381,7 +381,7 @@ impl Module {
     pub(crate) fn add_value(&mut self, debug_name: Option<String>) -> ValueId {
         self.add_value_def(ValueDef {
             debug_name,
-            register: None,
+            shape: None,
         })
     }
 
@@ -390,10 +390,10 @@ impl Module {
         self.values.mint(definition)
     }
 
-    /// State on `value` the register carrier its type names.
-    pub(crate) fn state_register(&mut self, value: ValueId, register: RegisterShape) {
+    /// State on `value` what its type says of it.
+    pub(crate) fn state_shape(&mut self, value: ValueId, shape: BinderShape) {
         if let Some(definition) = self.values.get_mut(value) {
-            definition.register = Some(register);
+            definition.shape = Some(shape);
         }
     }
 
@@ -554,7 +554,7 @@ impl Module {
             && rhs.names_its_carrier()
             && let Some(definition) = self.values.get_mut(*result)
         {
-            definition.register = None;
+            definition.shape = None;
         }
     }
 

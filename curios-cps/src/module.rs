@@ -698,7 +698,7 @@ impl Module {
     pub fn add_value(&mut self, debug_name: Option<String>) -> ValueId {
         self.add_value_def(ValueDef {
             debug_name,
-            register: None,
+            shape: None,
         })
     }
 

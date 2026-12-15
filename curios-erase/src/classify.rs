@@ -1,4 +1,4 @@
-//! What a declaration and a binder's type say of a value's shape, shared by every erasure walk: the view of a nominal declaration's payload that says which of its fields are stored ([`constructor_entries`]), with the carrier shape of each ([`field_shape`]), and the register carrier a binder's type names ([`register_shape`]): erasure is the last walk that still holds the Core types, so a shape is recorded here, a field's read by `curios-anf`'s lowering when it decides a family's encoding and a binder's by `curios-cps`'s storage analysis when it decides what a reference may feed.
+//! What a declaration and a binder's type say of a value's shape, shared by every erasure walk: the view of a nominal declaration's payload that says which of its fields are stored ([`constructor_entries`]), with the carrier shape of each ([`field_shape`]), and what a binder's type says of every value it holds ([`binder_shape`]): erasure is the last walk that still holds the Core types, so a shape is recorded here, a field's read by `curios-anf`'s lowering when it decides a family's encoding and a binder's by `curios-cps`'s storage analysis when it decides what a reference may feed.
 //!
 //! **Only a declaration drops.** A structure's fields and a constructor's payload are classified once, against the declaration's own signature, and every construction and elimination reads that one row. A function type and an anonymous tuple type have no declaration: the type a value of one stands at differs from site to site by a substitution or a refinement, and a domain one site reads as a proof or a type another reads as a variable. So neither is classified for its shape at all — a function has a parameter for each binder and a tuple a field for each member — and what [`Eraser::is_erasable`] decides of a slot is only what fills it.
 
@@ -48,21 +48,21 @@ fn field_shape(
     shape_walk(lowering, Rows::Named, context, visited, type_)
 }
 
-/// The register carrier a value of `type_` is held in where a register holds it ([`curios_anf::RegisterShape`]): read by the walk a field's shape is read by, so a value and a field of one type agree, with a product and a family answering nothing rather than naming their rows — a value is held as a reference whatever row it holds.
+/// What `type_` says of every value of it a binder holds ([`curios_anf::BinderShape`]): read by the walk a field's shape is read by, so a value and a field of one type agree, with a product and a family answering nothing rather than naming their rows — a value is held as a reference whatever row it holds.
 ///
 /// A proof is held as what stands in for it, whatever data its proposition would lay out: the unit constant, or a function where its type is one. So its type is never read as a value's is, and a bound decided by a computation states its register with the computation unrun.
-pub fn register_shape(
+pub fn binder_shape(
     lowering: &mut Eraser<'_>,
     context: &mut Reader,
     type_: &curios_core::Term,
-) -> Result<Option<curios_anf::RegisterShape>, Error> {
+) -> Result<Option<curios_anf::BinderShape>, Error> {
     let half = context
         .erased(type_)
         .map_err(|refusal| Error::reading(type_, refusal))?;
     if let Some(Erased::Proof) = half {
         return Ok(function_type(context, type_)?
             .is_none()
-            .then_some(curios_anf::RegisterShape::Immediate));
+            .then_some(curios_anf::BinderShape::Immediate));
     }
 
     Ok(
@@ -73,9 +73,15 @@ pub fn register_shape(
             &mut BTreeSet::new(),
             type_,
         )? {
-            curios_anf::FieldShape::Immediate => Some(curios_anf::RegisterShape::Immediate),
-            curios_anf::FieldShape::Flt => Some(curios_anf::RegisterShape::Flt),
-            _ => None,
+            curios_anf::FieldShape::Immediate => Some(curios_anf::BinderShape::Immediate),
+            curios_anf::FieldShape::Flt => Some(curios_anf::BinderShape::Flt),
+            curios_anf::FieldShape::Bytes => Some(curios_anf::BinderShape::Bytes),
+            curios_anf::FieldShape::List => Some(curios_anf::BinderShape::List),
+            curios_anf::FieldShape::Number
+            | curios_anf::FieldShape::Closure(_)
+            | curios_anf::FieldShape::Product(_)
+            | curios_anf::FieldShape::Family(_)
+            | curios_anf::FieldShape::Opaque => None,
         },
     )
 }
@@ -128,7 +134,7 @@ fn entry_at<B: Bound>(
     cursor.entry().map(|entry| entry.domain)
 }
 
-/// The walk behind [`field_shape`] and [`register_shape`]. A nominal type is what its declaration's row says ([`Relevance`]), read where the row is registered, and `rows` says whether a product or a family names its row.
+/// The walk behind [`field_shape`] and [`binder_shape`]. A nominal type is what its declaration's row says ([`Relevance`]), read where the row is registered, and `rows` says whether a product or a family names its row.
 fn shape_walk(
     lowering: &mut Eraser<'_>,
     rows: Rows,

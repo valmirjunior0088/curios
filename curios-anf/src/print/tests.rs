@@ -42,18 +42,27 @@ entry =
     );
 }
 
-/// A register a binder states prints at the binder, spelled as a literal's carrier is: here a function's parameters, one a float and one a word.
+/// What a binder states prints at the binder, spelled by its carrier: here a function's parameters, a float, a word, a text and a list.
 #[test]
-fn a_stated_register_prints_at_its_binder() {
+fn a_stated_shape_prints_at_its_binder() {
     let mut builder = Builder::new();
     let function = builder.reserve_function();
     let x = builder.value(Some("x".into()));
     let flag = builder.value(Some("flag".into()));
-    builder.state(x, RegisterShape::Flt);
-    builder.state(flag, RegisterShape::Immediate);
+    let text = builder.value(Some("text".into()));
+    let items = builder.value(Some("items".into()));
+    builder.state(x, BinderShape::Flt);
+    builder.state(flag, BinderShape::Immediate);
+    builder.state(text, BinderShape::Bytes);
+    builder.state(items, BinderShape::List);
     builder.open_block();
     let body = builder.seal_block(Terminator::Return(Atom::Value(x)));
-    builder.define_function(function, Some("first".into()), vec![x, flag], body);
+    builder.define_function(
+        function,
+        Some("first".into()),
+        vec![x, flag, text, items],
+        body,
+    );
     builder.open_block();
     builder.let_functions(vec![function]);
     let entry = builder.seal_block(Terminator::Return(Atom::Function(function)));
@@ -61,8 +70,8 @@ fn a_stated_register_prints_at_its_binder() {
     let printed = builder.finalize().expect("the module verifies").to_string();
 
     assert!(
-        printed.contains("(~v0$x:flt, ~v1$flag:word)"),
-        "each parameter carries its register: {printed}"
+        printed.contains("(~v0$x:flt, ~v1$flag:word, ~v2$text:bytes, ~v3$items:list)"),
+        "each parameter carries what it states: {printed}"
     );
 }
 

@@ -317,7 +317,7 @@ fn a_known_parameter_a_stated_word_reaches_is_held_in_a_word() {
     );
     let flag = module.add_value_def(ValueDef {
         debug_name: Some("flag".into()),
-        register: Some(Register::Word),
+        shape: Some(BinderShape::Word),
     });
     let after = module.reserve_continuation();
     let returned = module.add_value(Some("returned".into()));

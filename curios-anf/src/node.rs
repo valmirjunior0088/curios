@@ -101,7 +101,7 @@ pub enum Rhs {
 }
 
 impl Rhs {
-    /// Whether this right-hand side names the carrier of what it produces: an operation and a sequence operation by what they compute, a list element excepted, and a construction and a cell, box, host, call-shaped or suspension operation by the shape it hands back. A call's result, a field read, a list element, an alias and a join name none, so only the bound value's type can say it holds a register's population: a binding states a carrier ([`RegisterShape`](crate::RegisterShape)) only where this does not hold, and the verifier refuses one where it does.
+    /// Whether this right-hand side names the carrier of what it produces: an operation and a sequence operation by what they compute, a list element excepted, and a construction and a cell, box, host, call-shaped or suspension operation by the shape it hands back. A call's result, a field read, a list element, an alias and a join name none, so only the bound value's type can say what it holds: a binding states that ([`BinderShape`](crate::BinderShape)) only where this does not hold, and the verifier refuses one where it does.
     pub fn names_its_carrier(&self) -> bool {
         match self {
             Self::Operation { .. }

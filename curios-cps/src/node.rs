@@ -475,8 +475,30 @@ impl fmt::Display for Panic {
 #[derive(Debug, Clone)]
 pub struct ValueDef {
     pub debug_name: Option<String>,
-    /// The register the value's type names, stated by erasure where its producer names none and carried in by the door. `None` states nothing: a copy carries the definition whole, and a binder a pass mints states nothing.
-    pub register: Option<Register>,
+    /// What the value's type says of every value it holds, stated by erasure where its producer names no carrier and carried in by the door. `None` states nothing: a copy carries the definition whole, and a binder a pass mints states nothing.
+    pub shape: Option<BinderShape>,
+}
+
+/// What a binder's type says of every value it holds, true in every run that reaches the binder's scope: the register a reference holds the population of, or the rope it is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BinderShape {
+    Word,
+    Float,
+    /// A packed text, an i31 while it is short and a rope past that, its length read off either.
+    Bytes,
+    /// A list rope.
+    List,
+}
+
+impl BinderShape {
+    /// The register a value stating this may feed ([`Register`]), or `None` for a rope, which is held as a reference.
+    pub fn register(self) -> Option<Register> {
+        match self {
+            Self::Word => Some(Register::Word),
+            Self::Float => Some(Register::Float),
+            Self::Bytes | Self::List => None,
+        }
+    }
 }
 
 /// The register a reference's type says it holds the population of: an i31 holding a word, or a `Flt` box holding a float. A value stating one may feed that register, unboxed once where it does.

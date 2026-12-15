@@ -9,9 +9,9 @@ mod tests;
 
 use {
     super::{
-        Block, BlockId, Constant, ConstantId, ConstructorId, CycleStep, FamilyId, Field, ForeignId,
-        Function, FunctionId, Interface, Module, ProductId, ProductSchema, RecGroup, RecGroupId,
-        RecValue, RegisterShape, Rhs, Role, Statement, StatementId, StructuralFault,
+        BinderShape, Block, BlockId, Constant, ConstantId, ConstructorId, CycleStep, FamilyId,
+        Field, ForeignId, Function, FunctionId, Interface, Module, ProductId, ProductSchema,
+        RecGroup, RecGroupId, RecValue, Rhs, Role, Statement, StatementId, StructuralFault,
         StructuralRule, Terminator, ValueId, VerifyError,
     },
     curios_abi::ForeignFunction,
@@ -81,9 +81,9 @@ impl Builder {
         self.module.add_value(debug_name)
     }
 
-    /// State on `value` the register carrier its type names ([`RegisterShape`]). The verifier refuses one on a binding whose producer names its own carrier.
-    pub fn state(&mut self, value: ValueId, register: RegisterShape) {
-        self.module.state_register(value, register);
+    /// State on `value` what its type says of it ([`BinderShape`]). The verifier refuses one on a binding whose producer names its own carrier.
+    pub fn state(&mut self, value: ValueId, shape: BinderShape) {
+        self.module.state_shape(value, shape);
     }
 
     /// Mint a value another module binds — see [`Imports`](super::Imports). It is in scope from the first item on, and the order imports are minted in is the order linking resolves them by.

@@ -212,19 +212,21 @@ impl<'a> Emitter<'a> {
         self.layout.row_identity(&mut self.module, family)
     }
 
-    /// Allocate the CPS value representing an arena value, carrying its source hint and the register its type names, and record the mapping — the single choke point for every binder that names a source value.
+    /// Allocate the CPS value representing an arena value, carrying its source hint and what its type states, and record the mapping — the single choke point for every binder that names a source value.
     pub fn bind_value(&mut self, arena: ValueId) -> curios_cps::ValueId {
-        let register = self
-            .source
-            .value(arena)
-            .and_then(|value| value.register)
-            .map(|register| match register {
-                crate::RegisterShape::Immediate => curios_cps::Register::Word,
-                crate::RegisterShape::Flt => curios_cps::Register::Float,
-            });
+        let shape =
+            self.source
+                .value(arena)
+                .and_then(|value| value.shape)
+                .map(|shape| match shape {
+                    crate::BinderShape::Immediate => curios_cps::BinderShape::Word,
+                    crate::BinderShape::Flt => curios_cps::BinderShape::Float,
+                    crate::BinderShape::Bytes => curios_cps::BinderShape::Bytes,
+                    crate::BinderShape::List => curios_cps::BinderShape::List,
+                });
         let value = self.module.add_value_def(curios_cps::ValueDef {
             debug_name: self.arena_value_name(arena),
-            register,
+            shape,
         });
         self.values.insert(arena, curios_cps::Atom::Value(value));
         value

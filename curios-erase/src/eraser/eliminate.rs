@@ -656,7 +656,7 @@ impl Eraser<'_> {
             },
             &labels,
             |lowering, context, expected| {
-                // A payload is a read no producer names the carrier of — a polymorphic slot hands back a reference — so each binder states the register its type names at this instantiation, which the arm's frame now assumes.
+                // A payload is a read no producer names the carrier of — a polymorphic slot hands back a reference — so each binder states what its type says of it at this instantiation, which the arm's frame now assumes.
                 for (var, value) in &kept {
                     let type_ = lowering.type_of(context, var)?;
                     lowering.state(context, *value, &type_)?;

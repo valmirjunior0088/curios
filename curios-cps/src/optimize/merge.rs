@@ -144,24 +144,22 @@ fn merge<'r>(
         .cloned()
         .expect("a member is live");
     let members = members.collect::<Vec<_>>();
-    // A parameter states the register its values agree on, and none where they do not.
+    // A parameter states what its values agree on, and nothing where they do not.
     let parameters = handed
         .iter()
         .map(|own| {
-            let register = module
-                .value(*own)
-                .and_then(|definition| definition.register);
+            let shape = module.value(*own).and_then(|definition| definition.shape);
             let agrees = members.iter().all(|(_, reads)| {
                 module
                     .value(reads[own])
-                    .and_then(|definition| definition.register)
-                    == register
+                    .and_then(|definition| definition.shape)
+                    == shape
             });
             module.add_value_def(ValueDef {
                 debug_name: module
                     .value(*own)
                     .and_then(|definition| definition.debug_name.clone()),
-                register: if agrees { register } else { None },
+                shape: if agrees { shape } else { None },
             })
         })
         .collect::<Vec<_>>();
@@ -658,7 +656,7 @@ enum Token {
     Tag(u8),
     Count(usize),
     Bound(u32),
-    Register(Option<crate::Register>),
+    Shape(Option<crate::BinderShape>),
     FreeValue(ValueId),
     FreeContinuation(ContinuationId),
     FreeFunction(FunctionId),
@@ -722,11 +720,11 @@ impl Writer<'_> {
 
     fn bind_value(&mut self, value: ValueId) {
         self.bind(Bound::Value(value));
-        let register = self
+        let shape = self
             .module
             .value(value)
-            .and_then(|definition| definition.register);
-        self.push(Token::Register(register));
+            .and_then(|definition| definition.shape);
+        self.push(Token::Shape(shape));
     }
 
     fn read(&mut self, id: Bound) {

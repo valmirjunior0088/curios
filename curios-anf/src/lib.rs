@@ -21,9 +21,9 @@ pub use sequence::{
 
 mod schema;
 pub use schema::{
-    ArchivedConstructor, ArchivedField, ArchivedFieldShape, ArchivedProductFields,
-    ArchivedProductSchema, ArchivedRegisterShape, ArchivedVariantFamily, Constructor, Field,
-    FieldShape, ProductFields, ProductSchema, RegisterShape, VariantFamily,
+    ArchivedBinderShape, ArchivedConstructor, ArchivedField, ArchivedFieldShape,
+    ArchivedProductFields, ArchivedProductSchema, ArchivedVariantFamily, BinderShape, Constructor,
+    Field, FieldShape, ProductFields, ProductSchema, VariantFamily,
 };
 
 mod node;

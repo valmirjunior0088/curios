@@ -12,7 +12,7 @@
 //!
 //! **A word holds only what lies below `2³⁰`.** A `Nat` is a reference whatever its size, and narrowing one to a word keeps every value below the i31 exactly but saturates the rest, so a value a word holds has to lie below it. What every value a site may hold lies below is a lattice of its own, `Bound`, solved before any demand is read: an operation's result lies below what its operands' bounds give (`Intrinsic::result_bound`), a literal below its own value, a join below what every argument reaching it lies below, and a reference by declaration below nothing unless erasure read its type as a word. A site is offered the word where its bound is `2³⁰` or less, so a remainder by a literal, a counter counted down from one, a byte taken apart and the fields a scan carries ride words with no rule naming them; and a word read unsigned, `Repr::Length`, where its bound is `2³²` or less, so a sequence's length, a window's fields and what a monus of one leaves ride one too. A word serves where a length is asked, and arithmetic that takes an i31 apart takes a length boxed.
 //!
-//! **A float register holds only what a float was handed.** A parameter has one type only where no type computes one. A variant's constructors share a payload slot, and scalar replacement makes that slot a parameter, `success`'s float and `failure`'s error in the one; and a value whose type is a match on another is a float on one edge and a string on the next. What its uses read under one tag or one branch says nothing of what arrives under another, and an edge coerces its argument to the parameter's carrier before anything is consulted, so a float register there casts the reference, and loses it where it does not trap. Only a type says which reference is a float, and erasure, the one walk holding it, states it on a binder whose producer names no carrier ([`Register`]): so a position is offered the float only when every argument reaching it is one already, a float literal, a filler, a definition producing a float, a reference stating a float, or another such position, which [`float_params`] decides beside the word. A stated reference feeds the register by one unbox on the edge or the call, and keeps its own storage: the statement is what lets it feed, never what decides how it is held.
+//! **A float register holds only what a float was handed.** A parameter has one type only where no type computes one. A variant's constructors share a payload slot, and scalar replacement makes that slot a parameter, `success`'s float and `failure`'s error in the one; and a value whose type is a match on another is a float on one edge and a string on the next. What its uses read under one tag or one branch says nothing of what arrives under another, and an edge coerces its argument to the parameter's carrier before anything is consulted, so a float register there casts the reference, and loses it where it does not trap. Only a type says which reference is a float, and erasure, the one walk holding it, states it on a binder whose producer names no carrier ([`BinderShape`]): so a position is offered the float only when every argument reaching it is one already, a float literal, a filler, a definition producing a float, a reference stating a float, or another such position, which [`float_params`] decides beside the word. A stated reference feeds the register by one unbox on the edge or the call, and keeps its own storage: the statement is what lets it feed, never what decides how it is held.
 //!
 //! **A use can only take what the definition can give**, which is what [`Offer`] states. What arrives through a position no single party controls is a reference by declaration: an escaping function's parameters, which its closure wrapper passes at the shared `clsr/N` type, and the entry's, which the host passes; the results of a class whose results something else fixes; and what a cell, a box, a call-shaped intrinsic or a host import hands back, a host's `Flt` aside. Coercing at the definition instead of excluding it was the alternative, and it buys nothing: the definition would coerce back to a register exactly what it had just been handed as a reference.
 //!
@@ -22,9 +22,9 @@
 
 use {
     super::{
-        Atom, Bound, Callee, ContinuationId, Edge, FunctionId, Intrinsic, Lattice, Literal, Module,
-        Node, Register, Repr, ReturnArities, Slot, Solver, TailClasses, ValueExpr, ValueId,
-        nat_is_small,
+        Atom, BinderShape, Bound, Callee, ContinuationId, Edge, FunctionId, Intrinsic, Lattice,
+        Literal, Module, Node, Register, Repr, ReturnArities, Slot, Solver, TailClasses, ValueExpr,
+        ValueId, nat_is_small,
     },
     curios_abi::WireType,
     std::collections::{BTreeMap, BTreeSet},
@@ -541,11 +541,13 @@ fn float_params(
     })
 }
 
-/// Whether `value` states `register`: its type, read by erasure, says every value it holds is one ([`Register`]).
+/// Whether `value` states `register`: its type, read by erasure, says every value it holds is one ([`BinderShape::register`]).
 fn states(module: &Module, value: ValueId, register: Register) -> bool {
     module
         .value(value)
-        .is_some_and(|definition| definition.register == Some(register))
+        .and_then(|definition| definition.shape)
+        .and_then(BinderShape::register)
+        == Some(register)
 }
 
 /// The open sites every argument reaching them either `feeds` or is another such site.

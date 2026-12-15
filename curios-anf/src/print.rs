@@ -17,10 +17,10 @@ mod tests;
 
 use {
     super::{
-        Analysis, Atom, BlockId, BoxOperation, CellOperation, Constant, ConstructorId, FamilyId,
-        Field, FieldShape, ForeignId, FunctionId, Intrinsic, Keys, Module, Operation,
-        ProductFields, ProductId, RecValue, RegisterShape, Rhs, SequenceGrain, SequenceOp,
-        Statement, StatementId, SuspensionOperation, Terminator, ValueId,
+        Analysis, Atom, BinderShape, BlockId, BoxOperation, CellOperation, Constant, ConstructorId,
+        FamilyId, Field, FieldShape, ForeignId, FunctionId, Intrinsic, Keys, Module, Operation,
+        ProductFields, ProductId, RecValue, Rhs, SequenceGrain, SequenceOp, Statement, StatementId,
+        SuspensionOperation, Terminator, ValueId,
     },
     curios_abi::Namespace,
     curios_common::{Qualifier, grown, recurse},
@@ -908,7 +908,7 @@ impl Printer<'_, '_, '_, '_> {
 
     // === Spellings ===========================================================
 
-    /// A binding position. A value with a hint spells it; a hintless one nothing reads spells `_`, since that is what it is. A register carrier the binder states follows it, spelled as a literal's carrier is: `:flt`, or `:word` for an immediate.
+    /// A binding position. A value with a hint spells it; a hintless one nothing reads spells `_`, since that is what it is. What the binder states follows it, spelled by its carrier: `:flt`, `:word` for an immediate, `:bytes` or `:list`.
     fn binder(&self, id: ValueId) -> String {
         let Some(definition) = self.module.value(id) else {
             return format!("{id}");
@@ -918,9 +918,11 @@ impl Printer<'_, '_, '_, '_> {
             None if self.uses.value_uses(id) == 0 => "_".into(),
             None => format!("{id}"),
         };
-        match definition.register {
-            Some(RegisterShape::Flt) => format!("{spelled}:flt"),
-            Some(RegisterShape::Immediate) => format!("{spelled}:word"),
+        match definition.shape {
+            Some(BinderShape::Flt) => format!("{spelled}:flt"),
+            Some(BinderShape::Immediate) => format!("{spelled}:word"),
+            Some(BinderShape::Bytes) => format!("{spelled}:bytes"),
+            Some(BinderShape::List) => format!("{spelled}:list"),
             None => spelled,
         }
     }

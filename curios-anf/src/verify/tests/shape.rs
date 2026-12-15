@@ -19,7 +19,7 @@ fn a_carrier_stated_on_an_operations_result_is_refused() {
             operands: vec![one, one],
         },
     );
-    builder.state(sum, RegisterShape::Flt);
+    builder.state(sum, BinderShape::Flt);
     let entry = builder.seal_block(Terminator::Return(Atom::Value(sum)));
     builder.set_entry(entry);
     let fault = builder.module().structure_fault(Entry::Required);
@@ -60,7 +60,7 @@ fn a_carrier_stated_on_a_field_read_verifies() {
             field: 0,
         },
     );
-    builder.state(read, RegisterShape::Immediate);
+    builder.state(read, BinderShape::Immediate);
     let entry = builder.seal_block(Terminator::Return(Atom::Value(read)));
     builder.set_entry(entry);
 

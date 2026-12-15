@@ -168,7 +168,7 @@ fn a_rewritten_binding_states_a_carrier_only_while_its_producer_names_none() {
     let stated = |module: &mut Module| {
         let result = module.add_value_def(ValueDef {
             debug_name: None,
-            register: Some(RegisterShape::Flt),
+            shape: Some(BinderShape::Flt),
         });
         let statement = module.add_statement(Statement::Let {
             result,
@@ -200,17 +200,9 @@ fn a_rewritten_binding_states_a_carrier_only_while_its_producer_names_none() {
         },
     );
 
-    let register = |value| {
-        module
-            .value(value)
-            .and_then(|definition| definition.register)
-    };
-    assert_eq!(
-        register(folded),
-        None,
-        "the operation names the carrier now"
-    );
-    assert_eq!(register(aliased), Some(RegisterShape::Flt));
+    let shape = |value| module.value(value).and_then(|definition| definition.shape);
+    assert_eq!(shape(folded), None, "the operation names the carrier now");
+    assert_eq!(shape(aliased), Some(BinderShape::Flt));
 }
 
 #[test]

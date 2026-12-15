@@ -432,12 +432,12 @@ impl<'m> Verifier<'m> {
             && self
                 .module
                 .value(result)
-                .is_some_and(|definition| definition.register.is_some())
+                .is_some_and(|definition| definition.shape.is_some())
         {
             return Err(fault(
                 StructuralRule::StatedCarrier,
                 format!(
-                    "statement {id} states a register carrier on {}, whose producer names its own",
+                    "statement {id} states a carrier on {}, whose producer names its own",
                     spell_value(self.module, result)
                 ),
             ));

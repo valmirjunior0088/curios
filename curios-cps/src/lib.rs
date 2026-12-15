@@ -28,10 +28,11 @@ pub use module::{FieldGroup, Module, ReturnArities, Row, Slot};
 mod node;
 use node::*;
 pub use node::{
-    Atom, BoxOp, Callee, CellOp, Continuation, ContinuationId, ContinuationIntroduction, Droppable,
-    ENVELOPE_BITS, Edge, FrameOp, Function, FunctionId, FunctionIntroduction, IntrinsicBinding,
-    IntrinsicCall, KnownCall, Literal, MemberId, Node, NodeId, Panic, Register, RowId, Switch,
-    Transfer, UseTarget, ValueDef, ValueExpr, ValueId, atoms, int_is_small, nat_is_small,
+    Atom, BinderShape, BoxOp, Callee, CellOp, Continuation, ContinuationId,
+    ContinuationIntroduction, Droppable, ENVELOPE_BITS, Edge, FrameOp, Function, FunctionId,
+    FunctionIntroduction, IntrinsicBinding, IntrinsicCall, KnownCall, Literal, MemberId, Node,
+    NodeId, Panic, Register, RowId, Switch, Transfer, UseTarget, ValueDef, ValueExpr, ValueId,
+    atoms, int_is_small, nat_is_small,
 };
 
 mod optimize;

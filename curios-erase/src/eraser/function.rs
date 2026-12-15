@@ -69,7 +69,7 @@ impl Eraser<'_> {
                     curios_core::Step::Entries {
                         hint, right: type_, ..
                     } => {
-                        // Every binder is a parameter, a proof's and a type's among them: see the module documentation. Each states the register its type names, read off the type the function is checked at, which is the one every argument it is handed has.
+                        // Every binder is a parameter, a proof's and a type's among them: see the module documentation. Each states what its type says of it, read off the type the function is checked at, which is the one every argument it is handed has.
                         let label = hint.map(str::to_string);
                         let name = advance_assumed(context, &mut walk, &type_);
                         let param = self.builder.value(label);

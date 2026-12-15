@@ -104,7 +104,7 @@ fn a_parameter_a_stated_float_reaches_is_held_in_a_register() {
     let flag = module.add_value(Some("flag".into()));
     let stated = module.add_value_def(ValueDef {
         debug_name: Some("stated".into()),
-        register: Some(Register::Float),
+        shape: Some(BinderShape::Float),
     });
     let joined = float_join(&mut module, vec![flag, stated], flag, Atom::Value(stated));
 
@@ -124,7 +124,7 @@ fn a_parameter_a_stated_word_reaches_is_never_held_in_a_float_register() {
     let flag = module.add_value(Some("flag".into()));
     let stated = module.add_value_def(ValueDef {
         debug_name: Some("stated".into()),
-        register: Some(Register::Word),
+        shape: Some(BinderShape::Word),
     });
     let joined = float_join(&mut module, vec![flag, stated], flag, Atom::Value(stated));
 
