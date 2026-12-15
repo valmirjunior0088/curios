@@ -8,7 +8,7 @@ fn answers(op: HostOp) -> &'static WireResults {
     }
 }
 
-/// Every named code sits below `OTHER_BASE` and the errno passthrough lowers at or above it, so a raw OS errno — including the errno-less `Other(0)` — can never decode as `OK` or a named failure.
+/// Every named code sits below `OTHER_BASE` and the errno passthrough lowers at or above it, so a raw OS errno, the least included, can never decode as `OK` or a named failure.
 #[test]
 fn errno_lane_is_disjoint_from_named_codes() {
     let named = [StatusCodes::OK, StatusCodes::EOF]

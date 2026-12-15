@@ -2,6 +2,7 @@
 
 use {
     crate::test_support::*,
+    curios_common::fill,
     curios_native::{ForeignBindings, test_support::*},
 };
 
@@ -24,6 +25,37 @@ fn read_all_reads_a_seeded_file() {
     assert_eq!(io.output(), b"file contents");
 }
 
+// A path holding a NUL byte can name nothing, so each row that takes a path refuses it as invalid, `EINVAL`, as a child's argument holding one is, never as a failure the system gave no number; the same call at a path that is merely missing answers as the system does.
+#[test]
+fn a_path_holding_a_nul_byte_is_refused_as_invalid() {
+    for (call, missing) in [
+        ("File/read_all(${path})", "not_found"),
+        ("File/write_all(${path}, 0x[0x61])", "done"),
+        ("fs/list(${path})", "not_found"),
+    ] {
+        for (path, answer) in [
+            ("Path/of_bytes(0x[0x61, 0x00, 0x62])", "other(22)"),
+            ("Path/of_str(\"nope\")", missing),
+        ] {
+            let call = call.replace("${path}", path);
+            let source = fill!(
+                r#"
+                use /std/{File, Path, Try, Io, Show, fs}
+                let entry() -> Io({}) =>
+                    match Try/run(${call})!
+                    | failure(e) => /std/print(Show/show(e))
+                    | success(_) => /std/print("done")
+                    end;
+                entry()
+                "#,
+                call
+            );
+
+            assert_eq!(run(&source), answer.as_bytes(), "{call}");
+        }
+    }
+}
+
 #[test]
 fn read_all_of_a_missing_path_is_not_found() {
     let source = r#"
@@ -44,6 +76,8 @@ fn read_all_of_a_missing_path_is_not_found() {
                 | connection_reset() => /std/print("connection reset")
                 | broken_pipe() => /std/print("broken pipe")
                 | closed() => /std/print("closed")
+                | wrote_nothing() => /std/print("wrote nothing")
+                | unnumbered() => /std/print("unnumbered")
                 | too_long() => /std/print("too long")
                 | not_text(_) => /std/print("not text")
                 | invalid_reply() => /std/print("invalid reply")

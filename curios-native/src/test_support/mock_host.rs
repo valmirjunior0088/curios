@@ -1,6 +1,7 @@
 use {
     crate::{
-        Direction, lookup_address, names_a_program, names_a_variable, serial_frame, serial_speed,
+        Direction, lookup_address, names_a_path, names_a_program, names_a_variable, serial_frame,
+        serial_speed,
     },
     curios_abi::{
         Answer, ChildExit, ChildHandles, ClockReading, ClosedCode, CommandLine, ErrnoCodes,
@@ -849,6 +850,14 @@ const ENOTTY: u32 = 25;
 /// `ENXIO`, the errno an open of `/dev/tty` reports for a process with no controlling terminal — `6` on both release targets, Linux and macOS.
 const ENXIO: u32 = 6;
 
+/// That `path` names a path, or `EINVAL` where it can name nothing, as the native host answers it ([`names_a_path`]).
+fn a_path(path: &[u8]) -> Result<(), Failure> {
+    match names_a_path(path) {
+        true => Ok(()),
+        false => Err(Failure::Other(ErrnoCodes::EINVAL)),
+    }
+}
+
 /// The path a process opens its controlling terminal by.
 const CONTROLLING_TERMINAL: &[u8] = b"/dev/tty";
 
@@ -1024,6 +1033,7 @@ impl Drop for MockHost {
 
 impl HostOps for MockHost {
     fn file_open(&self, path: Box<[u8]>, mode: Mode) -> Result<Handle, Failure> {
+        a_path(&path)?;
         let path = path.into_vec();
         // A host scripted with a terminal size has a controlling terminal; one with none answers as a process outside any session does.
         if path == CONTROLLING_TERMINAL {
@@ -1579,6 +1589,7 @@ impl HostOps for MockHost {
         {
             return Err(Failure::Other(ErrnoCodes::EINVAL));
         }
+        a_path(&path)?;
 
         let Some(chunks) = self.serial_devices.get(&path) else {
             return Err(Failure::NotFound);
@@ -1644,6 +1655,7 @@ impl HostOps for MockHost {
     }
 
     fn file_stat(&self, path: Box<[u8]>) -> Result<FileStat, Failure> {
+        a_path(&path)?;
         // The scripted disk keeps no timestamps, so a modification time is the epoch.
         match self.files.stat(&path) {
             Some((kind, size)) => Ok(FileStat {
@@ -1657,14 +1669,18 @@ impl HostOps for MockHost {
     }
 
     fn file_remove(&self, path: Box<[u8]>) -> Result<(), Failure> {
+        a_path(&path)?;
         self.files.remove_file(&path)
     }
 
     fn file_rename(&self, from: Box<[u8]>, to: Box<[u8]>) -> Result<(), Failure> {
+        a_path(&from)?;
+        a_path(&to)?;
         self.files.rename(&from, &to)
     }
 
     fn dir_list(&self, path: Box<[u8]>, whole: bool) -> Result<Vec<Box<[u8]>>, Failure> {
+        a_path(&path)?;
         match whole {
             true => self.files.walk(&path),
             false => self.files.list(&path),
@@ -1673,10 +1689,12 @@ impl HostOps for MockHost {
     }
 
     fn dir_create(&self, path: Box<[u8]>, _private: bool) -> Result<(), Failure> {
+        a_path(&path)?;
         self.files.create_dir(&path)
     }
 
     fn dir_remove(&self, path: Box<[u8]>, whole: bool) -> Result<(), Failure> {
+        a_path(&path)?;
         match whole {
             true => self.files.remove_tree(&path),
             false => self.files.remove_dir(&path),

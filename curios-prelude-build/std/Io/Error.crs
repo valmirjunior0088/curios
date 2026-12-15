@@ -24,13 +24,17 @@ pub induct Error: pub Type
 | broken_pipe()
 --- The handle was closed: by its close, a standard stream's included, by the end of the scope it was opened into, or by a connect that failed.
 | closed()
+--- The handle took nothing of a write, and its system said nothing of why.
+| wrote_nothing()
+--- The host's system failed and gave no number to say why.
+| unnumbered()
 --- What was read is past the bound its reader states.
 | too_long()
 --- What was read is not text: the length of its longest prefix that is.
 | not_text(Nat)
---- The host answered what its row rules out: a status the row cannot answer, a code no table of the library names, or a write that accepted nothing of what it was handed.
+--- The host answered what its row rules out: a status the row cannot answer, or a code no table of the library names.
 | invalid_reply()
---- Anything else, carrying the host's own code.
+--- Anything else, carrying the number its system gave it.
 | other(Nat)
 end
 
@@ -50,6 +54,8 @@ satisfy Show(Error) {
         | connection_reset() => "connection_reset"
         | broken_pipe() => "broken_pipe"
         | closed() => "closed"
+        | wrote_nothing() => "wrote_nothing"
+        | unnumbered() => "unnumbered"
         | too_long() => "too_long"
         | not_text(valid) => Fmt/render("not_text(%)")(valid)
         | invalid_reply() => "invalid_reply"

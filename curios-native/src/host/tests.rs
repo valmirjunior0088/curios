@@ -1,4 +1,4 @@
-//! What a serial open takes before any device is touched: the control modes a frame is written in, and the speeds a setting holds.
+//! What a serial open takes before any device is touched, the control modes a frame is written in and the speeds a setting holds, and the failure an error of the system is answered as.
 
 use {super::*, rustix::termios::ControlModes};
 
@@ -45,4 +45,21 @@ fn a_serial_speed_is_neither_zero_nor_past_a_speed_setting() {
     assert_eq!(serial_speed(115_200), Some(115_200));
     assert_eq!(serial_speed(u64::from(u32::MAX)), Some(u32::MAX));
     assert_eq!(serial_speed(u64::from(u32::MAX) + 1), None);
+}
+
+/// An error the system gave no errno is `Unnumbered`, and a write that took nothing is `WroteNothing`: neither is an `Other` of a number no system gave, which one with an errno carries.
+#[test]
+fn an_error_with_no_errno_is_named_and_never_numbered() {
+    assert_eq!(
+        failure_from_error(std::io::Error::other("no errno")),
+        Failure::Unnumbered
+    );
+    assert_eq!(
+        failure_from_error(std::io::ErrorKind::WriteZero.into()),
+        Failure::WroteNothing
+    );
+    assert_eq!(
+        failure_from_error(std::io::Error::from_raw_os_error(5)),
+        Failure::Other(5)
+    );
 }

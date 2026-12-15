@@ -66,7 +66,7 @@ impl Debug for Handle {
     }
 }
 
-/// Why a fallible host operation failed, mirrored by `/std/Io/Error` and decoded into it by `/std/internal/Status`. It names failures only: success and a stream's end are the shape of the reply that carries it ([`WireReply`](super::WireReply)), so no host can answer a success beside a failure's padding. Each named failure has a fixed wire code, stated beside the status it names in the table of codes (`codes.rs`), which is where [`Failure::code`] is read off; `Other` is the catch-all carrying the OS errno of an otherwise-unrecognized failure, exactly like the guest's `Error/other(Nat)`, and lowers offset by [`OTHER_BASE`](crate::StatusCodes::OTHER_BASE) so an errno can never collide with a named code. The native adapter maps an `io::Error` to one of these (`curios-native`).
+/// Why a fallible host operation failed, mirrored by `/std/Io/Error` and decoded into it by `/std/internal/Status`. It names failures only: success and a stream's end are the shape of the reply that carries it ([`WireReply`](super::WireReply)), so no host can answer a success beside a failure's padding. Each named failure has a fixed wire code, stated beside the status it names in the table of codes (`codes.rs`), which is where [`Failure::code`] is read off; `Other` is the catch-all carrying the OS errno of an otherwise-unrecognized failure, exactly like the guest's `Error/other(Nat)`, and lowers offset by [`OTHER_BASE`](crate::StatusCodes::OTHER_BASE) so an errno can never collide with a named code; a failure the system gave no errno is `Unnumbered`, never an `Other` of a number no system gave. The native adapter maps an `io::Error` to one of these (`curios-native`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Failure {
     NotFound,
@@ -90,6 +90,10 @@ pub enum Failure {
     BrokenPipe,
     /// A handle whose resource was let go of: by its close, a standard stream's included, by the end of the scope it was opened into, or by a connect that failed. The handle stays a value of the program and names nothing from then on.
     Closed,
+    /// A write the handle took nothing of: a nonempty buffer handed, no byte taken and no error reported (`ErrorKind::WriteZero`).
+    WroteNothing,
+    /// A failure the system reported with no errno, of no kind named above.
+    Unnumbered,
     /// An otherwise-unrecognized failure, carrying the OS errno that produced it.
     Other(u32),
 }

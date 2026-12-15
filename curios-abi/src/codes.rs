@@ -101,8 +101,12 @@ code_sets! {
         BROKEN_PIPE = 12 => broken_pipe, BrokenPipe;
         /// A handle used after it was let go of: closed by its own close or by the end of the scope it was opened into, or left by a connect that failed. Named apart from `NOT_FOUND` so a program tells a handle used past its scope from a path that names nothing.
         CLOSED = 13 => closed, Closed;
+        /// A write the handle took nothing of: a nonempty buffer handed, no byte taken and no error reported (`ErrorKind::WriteZero`). Named because the system gave no errno for it, and a success would have its writer offer the same bytes again forever.
+        WROTE_NOTHING = 14 => wrote_nothing, WroteNothing;
+        /// A failure the system reported with no errno, of no kind a code above names. Named so that the errno lane carries only a number a system gave.
+        UNNUMBERED = 15 => unnumbered, Unnumbered;
         /// The errno passthrough lane: `Failure::Other(errno)` crosses as `OTHER_BASE + errno`, one past the last named code, so a raw OS errno — EIO is 5, ENXIO is 6 — can never masquerade as `OK` or a named failure. The guest's `/std/internal/Status` subtracts it back out.
-        OTHER_BASE = Self::CLOSED + 1 => other_base;
+        OTHER_BASE = Self::UNNUMBERED + 1 => other_base;
         /// The largest errno the lane carries: an OS reports a positive `int`, so a code past `OTHER_BASE + ERRNO_MAX` is no failure any host can answer.
         ERRNO_MAX = i32::MAX as u64;
     }

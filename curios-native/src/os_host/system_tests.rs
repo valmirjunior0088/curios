@@ -1,7 +1,8 @@
-//! What the system answers: randomness, an environment variable, the clock, a file's modification time, an open that creates, what a private file or directory may be read by, and a symbolic link read as itself.
+//! What the system answers: randomness, an environment variable, a path that holds a NUL, the clock, a file's modification time, an open that creates, what a private file or directory may be read by, and a symbolic link read as itself.
 
 use {
     super::*,
+    curios_abi::ErrnoCodes,
     curios_common::test_support::*,
     std::os::unix::{self, fs::PermissionsExt},
 };
@@ -45,6 +46,33 @@ fn a_name_no_variable_can_have_is_absent() {
         assert_eq!(host.proc_env(name.to_vec().into()), None);
     }
     assert!(host.proc_env(Box::from(*b"PATH")).is_some());
+}
+
+/// A path that holds a NUL fits in no C string, so every row that takes a path refuses it as `EINVAL` before the system is asked, as a child's argument is refused, and never with an error of no errno.
+#[test]
+fn a_path_that_holds_a_nul_is_refused_by_every_row_that_takes_one() {
+    let host = OsHost::with_args(vec![]);
+    let nul = || Box::from(*b"a\0b");
+    let refused = Err(Failure::Other(ErrnoCodes::EINVAL));
+
+    for mode in [Mode::Read, Mode::Write] {
+        assert_eq!(host.file_open(nul(), mode).map(drop), refused);
+    }
+    assert_eq!(host.file_stat(nul()).map(drop), refused);
+    assert_eq!(host.file_link_stat(nul()).map(drop), refused);
+    assert_eq!(host.file_remove(nul()), refused);
+    assert_eq!(host.file_rename(nul(), Box::from(*b"b")), refused);
+    assert_eq!(host.file_rename(Box::from(*b"b"), nul()), refused);
+    for whole in [false, true] {
+        assert_eq!(host.dir_list(nul(), whole).map(drop), refused);
+        assert_eq!(host.dir_remove(nul(), whole), refused);
+    }
+    assert_eq!(host.dir_create(nul(), false), refused);
+    assert_eq!(
+        host.serial_open(nul(), 9600, 8, SerialParity::None, 1, SerialFlow::None)
+            .map(drop),
+        refused
+    );
 }
 
 /// Both clocks answer whole seconds beside the nanoseconds within one.

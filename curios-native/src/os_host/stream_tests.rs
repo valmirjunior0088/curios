@@ -531,3 +531,15 @@ fn a_descriptor_is_ready_alone_as_it_is_in_a_list() {
         );
     }
 }
+
+/// A descriptor that takes nothing of a nonempty write and reports nothing is `WroteNothing`, and what it was handed stays held: never a success its writer would offer the same bytes again after.
+#[test]
+fn a_write_the_descriptor_takes_nothing_of_is_wrote_nothing() {
+    let mut held = VecDeque::from(b"x".to_vec());
+    assert_eq!(drained(&mut held, |_| Ok(0)), Err(Failure::WroteNothing));
+    assert_eq!(held, [b'x']);
+
+    let mut held = VecDeque::from(b"x".to_vec());
+    assert_eq!(drained(&mut held, |front| Ok(front.len())), Ok(()));
+    assert!(held.is_empty());
+}

@@ -84,6 +84,33 @@ fn a_writing_open_under_a_missing_directory_is_refused_until_the_directory_exist
     assert!(host.file_open(Box::from(*b"a/b.txt"), Mode::Append).is_ok());
 }
 
+/// A path that holds a NUL fits in no C string, so every row that takes a path refuses it as `EINVAL`, as the native host does, before anything is looked for.
+#[test]
+fn a_path_that_holds_a_nul_is_refused_by_every_row_that_takes_one() {
+    let (host, _io) = MockHost::builder().build();
+    let nul = || Box::from(*b"a\0b");
+    let refused = Err(Failure::Other(ErrnoCodes::EINVAL));
+
+    for mode in [Mode::Read, Mode::Write] {
+        assert_eq!(host.file_open(nul(), mode).map(drop), refused);
+    }
+    assert_eq!(host.file_stat(nul()).map(drop), refused);
+    assert_eq!(host.file_link_stat(nul()).map(drop), refused);
+    assert_eq!(host.file_remove(nul()), refused);
+    assert_eq!(host.file_rename(nul(), Box::from(*b"b")), refused);
+    assert_eq!(host.file_rename(Box::from(*b"b"), nul()), refused);
+    for whole in [false, true] {
+        assert_eq!(host.dir_list(nul(), whole).map(drop), refused);
+        assert_eq!(host.dir_remove(nul(), whole), refused);
+    }
+    assert_eq!(host.dir_create(nul(), false), refused);
+    assert_eq!(
+        host.serial_open(nul(), 9600, 8, SerialParity::None, 1, SerialFlow::None)
+            .map(drop),
+        refused
+    );
+}
+
 /// The root exists without being seeded: a directory is made and a file written under `/`, the root stats and lists as a directory holding them, remaking it is `AlreadyExists`, and removing it is refused — `NotEmpty` while it holds anything, `EBUSY` once it is bare, as `rmdir(2)` answers.
 #[test]
 fn the_root_directory_exists_holds_absolute_paths_and_cannot_be_removed() {

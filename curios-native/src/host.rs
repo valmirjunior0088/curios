@@ -1,6 +1,6 @@
 //! The native adapter's own concerns, and the contract it speaks in.
 //!
-//! The wire contract — the [`Handle`](curios_abi::Handle)/[`Failure`]/[`Mode`](curios_abi::Mode) semantic types, the payloads and the [`HostOps`](curios_abi::HostOps) trait — is authored once in `curios-abi`, and every module of the runtime imports it from there. What lives here is only what is genuinely native: mapping an `io::Error` to a [`Failure`], and what a row's operands are held to before the system is asked — a serial line's frame and speed, the address a lookup names, the name of a variable, the way a stream row moves bytes — which the scripted host asks too, so that it refuses what the native one refuses. These are the adapter's job, not the contract's, so they stay free functions in the runtime rather than methods on the shared types.
+//! The wire contract — the [`Handle`](curios_abi::Handle)/[`Failure`]/[`Mode`](curios_abi::Mode) semantic types, the payloads and the [`HostOps`](curios_abi::HostOps) trait — is authored once in `curios-abi`, and every module of the runtime imports it from there. What lives here is only what is genuinely native: mapping an `io::Error` to a [`Failure`], and what a row's operands are held to before the system is asked — a serial line's frame and speed, the address a lookup names, the name of a variable, a path, the way a stream row moves bytes — which the scripted host asks too, so that it refuses what the native one refuses. These are the adapter's job, not the contract's, so they stay free functions in the runtime rather than methods on the shared types.
 
 use {
     curios_abi::{Failure, SerialFlow, SerialParity},
@@ -66,6 +66,11 @@ pub fn names_a_variable(name: &[u8]) -> bool {
     !name.is_empty() && !name.contains(&b'=') && !name.contains(&0)
 }
 
+/// Whether `path` can name anything at all: a NUL fits in no C string, so a path holding one is refused as invalid before the system is asked, as `rustix` refuses it and [`names_a_program`] refuses a child's. Both hosts ask it, so such a path is refused by either on every row that takes one, the native serial open by `rustix`, which answers the same `EINVAL`.
+pub fn names_a_path(path: &[u8]) -> bool {
+    !path.contains(&0)
+}
+
 /// Whether `argv`, `cwd` and `env` can name a program to start at all: an empty `argv` names none, a NUL fits in no C string, and an environment entry needs a name before its `=`. Both hosts ask it, so such a program is refused as invalid by either.
 pub fn names_a_program(argv: &[Box<[u8]>], cwd: Option<&[u8]>, env: &[Box<[u8]>]) -> bool {
     let no_nul = |bytes: &[u8]| !bytes.contains(&0);
@@ -78,7 +83,7 @@ pub fn names_a_program(argv: &[Box<[u8]>], cwd: Option<&[u8]>, env: &[Box<[u8]>]
             .all(|entry| no_nul(entry) && !entry.is_empty() && entry[0] != b'=')
 }
 
-/// Map an `io::Error` to its [`Failure`]. The named kinds map to named failures; anything else with an errno surfaces raw through `Other(errno)`. An errno-less failure (e.g. `write_all`'s synthesized `WriteZero`) is unclassifiable, so it reports the catch-all `Other(0)`; callers that can name it (e.g. a failed `dns_lookup` → `NotFound`) map it at the call site.
+/// Map an `io::Error` to its [`Failure`]. The named kinds map to named failures; anything else with an errno surfaces raw through `Other(errno)`, and anything else without one is `Unnumbered`, which callers that can name it (e.g. a failed `dns_lookup` → `NotFound`) map at the call site.
 pub fn failure_from_error(error: std::io::Error) -> Failure {
     match error.kind() {
         std::io::ErrorKind::NotFound => Failure::NotFound,
@@ -91,9 +96,10 @@ pub fn failure_from_error(error: std::io::Error) -> Failure {
         std::io::ErrorKind::NotADirectory => Failure::NotDirectory,
         std::io::ErrorKind::ConnectionReset => Failure::ConnectionReset,
         std::io::ErrorKind::BrokenPipe => Failure::BrokenPipe,
+        std::io::ErrorKind::WriteZero => Failure::WroteNothing,
         _ => match error.raw_os_error() {
             Some(errno) => Failure::Other(errno as u32),
-            None => Failure::Other(0),
+            None => Failure::Unnumbered,
         },
     }
 }

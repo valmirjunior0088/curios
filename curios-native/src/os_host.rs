@@ -1,8 +1,8 @@
 use {
     super::{Running, SerialPort, Spawned, os_child, serial_devices},
     crate::{
-        Direction, blocking, failure_from_error, lookup_address, names_a_variable, serial_frame,
-        serial_speed,
+        Direction, blocking, failure_from_error, lookup_address, names_a_path, names_a_variable,
+        serial_frame, serial_speed,
     },
     curios_abi::{
         Answer, ChildExit, ChildHandles, ClockReading, CommandLine, ExitAsked, Failure, FileKind,
@@ -1133,7 +1133,7 @@ fn writable_within(fd: BorrowedFd<'_>, wait: std::time::Duration) -> bool {
 
 impl HostOps for OsHost {
     fn file_open(&self, path: Box<[u8]>, mode: Mode) -> Result<Handle, Failure> {
-        let path = std::ffi::OsStr::from_bytes(&path);
+        let path = path_of(&path)?;
 
         let mut options = std::fs::OpenOptions::new();
 
@@ -1803,7 +1803,7 @@ impl HostOps for OsHost {
     }
 
     fn file_stat(&self, path: Box<[u8]>) -> Result<FileStat, Failure> {
-        let path = std::ffi::OsStr::from_bytes(&path);
+        let path = path_of(&path)?;
 
         let metadata = match std::fs::metadata(path) {
             Ok(metadata) => metadata,
@@ -1821,26 +1821,21 @@ impl HostOps for OsHost {
     }
 
     fn file_link_stat(&self, path: Box<[u8]>) -> Result<FileStat, Failure> {
-        let metadata = std::fs::symlink_metadata(std::ffi::OsStr::from_bytes(&path))
-            .map_err(failure_from_error)?;
+        let metadata = std::fs::symlink_metadata(path_of(&path)?).map_err(failure_from_error)?;
 
         stat(kind_of(metadata.file_type()), &metadata)
     }
 
     fn file_remove(&self, path: Box<[u8]>) -> Result<(), Failure> {
-        std::fs::remove_file(std::ffi::OsStr::from_bytes(&path)).map_err(failure_from_error)
+        std::fs::remove_file(path_of(&path)?).map_err(failure_from_error)
     }
 
     fn file_rename(&self, from: Box<[u8]>, to: Box<[u8]>) -> Result<(), Failure> {
-        std::fs::rename(
-            std::ffi::OsStr::from_bytes(&from),
-            std::ffi::OsStr::from_bytes(&to),
-        )
-        .map_err(failure_from_error)
+        std::fs::rename(path_of(&from)?, path_of(&to)?).map_err(failure_from_error)
     }
 
     fn dir_list(&self, path: Box<[u8]>, whole: bool) -> Result<Vec<Box<[u8]>>, Failure> {
-        let path = std::ffi::OsStr::from_bytes(&path);
+        let path = path_of(&path)?;
         if whole {
             return tree_names(path).map_err(|errno| failure_from_error(errno.into()));
         }
@@ -1866,12 +1861,12 @@ impl HostOps for OsHost {
         };
         std::fs::DirBuilder::new()
             .mode(permissions)
-            .create(std::ffi::OsStr::from_bytes(&path))
+            .create(path_of(&path)?)
             .map_err(failure_from_error)
     }
 
     fn dir_remove(&self, path: Box<[u8]>, whole: bool) -> Result<(), Failure> {
-        let path = std::ffi::OsStr::from_bytes(&path);
+        let path = path_of(&path)?;
         // A tree is removed by the standard library's walk, which opens each directory without following a link and removes its entries relative to what it opened: a walk by names would ask a name twice, and another process can exchange it for a link in between.
         match whole {
             true => std::fs::remove_dir_all(path),
@@ -2077,16 +2072,26 @@ fn tls_read_outcome(
     }
 }
 
+/// The path `bytes` spell, or `EINVAL` where they can name nothing ([`names_a_path`]), which the standard library would answer with an error of no errno.
+fn path_of(bytes: &[u8]) -> Result<&std::ffi::OsStr, Failure> {
+    match names_a_path(bytes) {
+        true => Ok(std::ffi::OsStr::from_bytes(bytes)),
+        false => Err(failure_from_error(std::io::Error::from(
+            rustix::io::Errno::INVAL,
+        ))),
+    }
+}
+
 /// `EBADF`: a stream used in a direction it is not open for.
 fn bad_descriptor() -> Failure {
     failure_from_error(std::io::Error::from(rustix::io::Errno::BADF))
 }
 
-/// One write attempt's reply, how many bytes it took, retried while an interruption stops it before any progress. A descriptor that takes nothing of a nonempty buffer and reports nothing has no failure to name, so it is the errno-less `Other(0)` — never a success its caller would offer the same bytes again forever.
+/// One write attempt's reply, how many bytes it took, retried while an interruption stops it before any progress. A descriptor that takes nothing of a nonempty buffer and reports nothing is `WroteNothing`, never a success its caller would offer the same bytes again forever.
 fn write_once(mut write: impl FnMut() -> std::io::Result<usize>) -> Result<usize, Failure> {
     loop {
         match write() {
-            Ok(0) => return Err(Failure::Other(0)),
+            Ok(0) => return Err(Failure::WroteNothing),
             Ok(accepted) => return Ok(accepted),
             Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
             Err(error) => return Err(failure_from_error(error)),
