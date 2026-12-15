@@ -60,6 +60,6 @@
 
 ## Stages
 
-1. **The rows that cross no array.** The 18 are linked by `func_wrap`, their imports and the browser's unchanged. Check: `curios-native`'s and `curios`'s suites, and the bench's `host_boundary` loops compiled and run under both forms.
+1. **The rows that cross no array.** The 18 are linked by `func_wrap`, their imports and the browser's unchanged. Check: `curios-native`'s and `curios`'s suites, and the bench's `host_boundary` loops compiled and run under both forms, each loop writing the same under both and the typed form's clock and empty-write turns below the untyped's.
 2. **The rows that take an array and answer none.** The 16 are linked typed, their imports declaring the array abstract in `curios-emit` and in the browser harness. Check: as stage 1's, with `curios-emit`'s and `curios-browser`'s suites.
 3. **The rows that answer an array.** The 8 are linked typed, the guest casting each array it is answered, and the decision's sentence on the cast is the rule the emitter writes. Check: as stage 2's.
