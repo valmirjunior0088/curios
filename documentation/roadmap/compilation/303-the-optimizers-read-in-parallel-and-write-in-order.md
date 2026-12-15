@@ -1,6 +1,6 @@
 # The optimizers read in parallel and write in order
 
-**Not refined yet.** This specification reserves running the ANF and CPS optimizers, and the lowering between them, on several workers, the stages [item tasks](200-item-tasks.md) leaves out. What it gathers is the state of the art and the shape that fits these stages. Over an archived `/std` they take 22% to 51% of a program's compile, the CPS optimizer most of it: 22% of `hello_world`'s, 28% of `spines`', 41% of `json_round_trip`'s and 51% of `toml_round_trip`'s, read under `--profile` at 0.17.1 on a machine in use. What it waits on stands below, and its refinement is the session that takes it.
+**Not refined yet.** This specification reserves running the ANF and CPS optimizers, and the lowering between them, on several workers, the stages [item tasks](200-item-tasks.md) leaves out. What it gathers is the state of the art and the shape that fits these stages. Over an archived `/std` they take a share of a program's compile that grows from `hello_world` to `toml_round_trip`, the CPS optimizer most of it, read under `--profile` and held by no record of the bench. What it waits on stands below, and its refinement is the session that takes it.
 
 ## What is known
 
@@ -39,7 +39,7 @@ These are directions for the refining session, each to be settled there.
 
 ## What it waits on
 
-- **A count of its growth.** A superlinear pass on many workers stays superlinear, so whether one of these stages is comes first, and nothing holds that today: [looks count none of their work](../tooling/300-parsing-and-the-stages-past-erasure-count-their-work.md). The bytes each allocates are recorded, and the ANF optimizer's move from run to run. By the median reading of each figure of `growth_slopes`' record 02, their steepest slope over its 38 growths is 2.71 in the ANF optimizer, 2.86 in the CPS lowering and 2.81 in its optimizer, where two is linear and four quadratic.
+- **A count of its growth.** A superlinear pass on many workers stays superlinear, so whether one of these stages is comes first, and nothing holds that today: [looks count none of their work](../tooling/300-parsing-and-the-stages-past-erasure-count-their-work.md). The bytes each allocates are recorded, and the ANF optimizer's move from run to run. By the median reading of each figure of `growth_slopes`' record 02, the bytes they allocate grow at a steepest slope over its 38 growths of 2.71 in the ANF optimizer, 2.86 in the CPS lowering and 2.81 in its optimizer, where two is linear and four quadratic.
 - **Item tasks' executor seam**, its stage 2, and the facts made shareable, which is this crate pair's own change and not item tasks' term representation.
 
 ## Non-goals

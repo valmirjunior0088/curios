@@ -22,7 +22,7 @@ Nothing writes a clamp whose result rides a word. A remainder by a literal and a
 
 ## What is known
 
-- **Who calls them.** `/std` calls `min` or `max` at `Nat` or at `Int` 21 times in 12 files outside their four subjects and its tests; five are `min` at `Nat`, none against a literal and one against a sequence's length (`http/Server.crs`). No program of `programs/` calls one.
+- **Who calls them.** `/std` calls `min` or `max` at `Nat` or at `Int` 22 times in 12 files outside their four subjects and its tests; five are `min` at `Nat`, none against a literal and one against a sequence's length (`http/Server.crs`). No program of `programs/` calls one.
 - **A clamp and a guard are one shape here.** `/std`'s `min` and `max` reach the optimizer as the branch any program writes, no operation of a representation standing for one, so a rule that bounds one bounds a guard.
 
 ## Open

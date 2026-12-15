@@ -1,6 +1,6 @@
 # One witness covers every tuple
 
-**Not refined yet.** A program compares, orders, hashes and spells a tuple only at the shapes `/std` writes a witness for, the unlabeled ones of up to eight fields. One declaration a concept, whose witness the compiler derives at each shape a program asks it at, covers every shape and replaces those. Its next step is stage 1, a delivery that stands alone; the rest waits on stage 2, the design no one has drawn.
+**Not refined yet.** A program compares, orders, hashes and spells a tuple only at the shapes `/std` writes a witness for, the unlabeled ones of up to eight fields. One declaration a concept, whose witness the compiler derives at each shape a program asks it at, covers every shape and replaces those. It is one undertaking, which waits on the design stage 2 holds and no one has drawn: stage 1 lets a derivation take a tuple, and no program has a witness at a shape it lacks until stage 3 declares one a concept.
 
 ## What is missing today
 

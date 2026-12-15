@@ -5,7 +5,7 @@
 ## What is wrong today
 
 - **A look counts no work of theirs.** `growth_slopes` (`xbench/src/measurements/growth.rs`) reads each stage's looks, the tally `curios::TALLIES` hands the recorder, of `curios-core`'s count of reads of a Curios/Core term (`curios_core::looks`). Parsing reads source text and the four stages from the ANF optimizer to emission read ANF and CPS, so each reads nought looks at every size of every growth.
-- **What is recorded of them is no bound.** Their bytes and allocations are recorded, and a figure that moves from run to run is never asserted ([A measured figure is counted where it can be, and gated only where it repeats](../../design/a-measured-figure-is-counted-where-it-can-be-and-gated-only-where-it-repeats.md)). In `xbench/records/growth_slopes/02.toml`, over `a041ffafd`, parsing's, the CPS lowering's and its optimizer's read alike in every group, and emission's and the ANF optimizer's move with the keys a run draws; what repeats there repeats by what the code holds today, which nothing states.
+- **What is recorded of them is no bound.** Their bytes and allocations are recorded, and a figure that moves from run to run is never asserted ([A measured figure is counted where it can be, and gated only where it repeats](../../design/a-measured-figure-is-counted-where-it-can-be-and-gated-only-where-it-repeats.md)). In `growth_slopes`' record 02, parsing's, the CPS lowering's and its optimizer's read alike in every group, and emission's and the ANF optimizer's move with the keys a run draws; what repeats there repeats by what the code holds today, which nothing states.
 
 ## Known
 

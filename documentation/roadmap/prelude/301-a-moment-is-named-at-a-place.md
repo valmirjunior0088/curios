@@ -6,6 +6,10 @@
 
 A `Zone` read by name, the offset at an instant, and an instant from a civil time, which a gap leaves without one and an overlap gives two; the reading in Curios over `File` and `Bytes`, of the TZif records and the POSIX rule.
 
+## Decided
+
+- **A civil time converts to what its zone states**: no instant in a gap, the two in an overlap, one elsewhere, and the program chooses among them. `/std` builds in no policy, Temporal's `compatible`, `earlier`, `later` or `reject`, since none is the one correct answer ([`/std` answers the questions a program cannot avoid, where each has one correct answer](../../design/prelude/std-answers-the-questions-a-program-cannot-avoid-where-each-has-one-correct-answer.md)), and an instant shifted across a gap is one no clock there read. Java's `ZoneRules` answers so: ["for any given local date-time there can be zero, one or two valid offsets"](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/time/zone/ZoneRules.html).
+
 ## Peers
 
 Python's `zoneinfo` and Go's `time.LoadLocation` read the host's database, Go with an embedded fallback; Java's `java.time` bundles one; Rust leaves it to `chrono-tz` and `jiff`, which embed or read.
@@ -13,7 +17,6 @@ Python's `zoneinfo` and Go's `time.LoadLocation` read the host's database, Go wi
 ## Open questions
 
 - **The host's database or a pinned one**, as `curios-unicode` pins Unicode's: a host's version moves under a program, and a pinned one goes stale.
-- **What a civil time in a gap or an overlap answers**: Java's and Temporal's compatible choice, a refusal, or both offered.
 - **What a name the database lacks answers.**
 
 ## Stages

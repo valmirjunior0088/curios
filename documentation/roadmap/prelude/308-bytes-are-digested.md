@@ -1,6 +1,6 @@
 # Bytes are digested
 
-**Not refined yet.** This specification reserves the standard digests and checksums of a byte string. It is not an implementation plan. A digest waits on a word decision only if its selected implementation computes its rounds in Curios, and on no encoding, which is [a specification of its own](300-bytes-are-written-as-text.md). It answers a question a program cannot avoid once `/std` hands it HTTP, JSON and files ([`/std` answers the questions a program cannot avoid, where each has one correct answer](../../design/prelude/std-answers-the-questions-a-program-cannot-avoid-where-each-has-one-correct-answer.md)): checking what was downloaded. It waits for no module of `/std` to consume it; it waits on its refinement below.
+**Not refined yet.** This specification reserves the standard digests and checksums of a byte string. It is not an implementation plan. A digest waits on a word decision only if its selected implementation computes its rounds in Curios, and on no encoding, which is [a specification of its own](300-bytes-are-written-as-text.md). It answers a question a program cannot avoid once `/std` hands it HTTP, JSON and files ([`/std` answers the questions a program cannot avoid, where each has one correct answer](../../design/prelude/std-answers-the-questions-a-program-cannot-avoid-where-each-has-one-correct-answer.md)): checking what was downloaded. It is one undertaking, released once its refinement below is settled and a consumer names a digest or a checksum it needs, and it then delivers every one the refinement keeps.
 
 ## What is missing
 
@@ -8,7 +8,7 @@
 
 ## What is known
 
-- **The protocols `/std` already speaks ask for them.** A WebSocket server answers with the base64 of the SHA-1 of the client's key and a fixed GUID ([RFC 6455 §4.2.2](https://www.rfc-editor.org/rfc/rfc6455#section-4.2.2)), and gzip ([RFC 1952](https://www.rfc-editor.org/rfc/rfc1952)), zip and PNG check what they carry with a CRC-32.
+- **The protocols a program meets over `/std`'s HTTP ask for them.** A WebSocket server answers with the base64 of the SHA-1 of the client's key and a fixed GUID ([RFC 6455 §4.2.2](https://www.rfc-editor.org/rfc/rfc6455#section-4.2.2)), and gzip ([RFC 1952](https://www.rfc-editor.org/rfc/rfc1952)), zip and PNG check what they carry with a CRC-32.
 - **The digests are FIPS 180-4's.** SHA-1 and the SHA-2 family ([FIPS 180-4](https://csrc.nist.gov/pubs/fips/180-4/upd1/final)) work in 32- and 64-bit words with additions modulo the word, rotations and shifts.
 - **Peers split.** Go ships `crypto/sha256` and `hash/crc32`; Python ships [`hashlib`](https://docs.python.org/3/library/hashlib.html) and `zlib.crc32`; Haskell's `base` and Rust's standard library leave them to packages.
 
@@ -22,8 +22,8 @@
 
 ## The delivery
 
-**A named digest or checksum consumer.** Choose its algorithm and whole-value or streamed interface, then its Curios or host implementation. Only the Curios rounds wait on the modular-word decision. Check the standard's vectors and piecewise versus whole-input results where streaming is offered, against an independent reference. For a pure Curios implementation compare folded and executed results; for host rows compare native and browser replies against the same vectors.
+**Every digest and checksum the refinement keeps, at once.** Each takes the interface, whole or streamed, and the implementation, in Curios or by a host row, the refinement chose; only rounds computed in Curios wait on the modular-word decision. Check the standard's vectors and piecewise versus whole-input results where streaming is offered, against an independent reference. For a pure Curios implementation compare folded and executed results; for host rows compare native and browser replies against the same vectors.
 
 ## Completion and retirement
 
-Each delivered digest or checksum records its public contracts and tests with its implementation and leaves only the remaining ones here. The specification retires when `/std` computes the digests and the checksum the refinement chooses and no reference to this filename remains.
+The specification retires when `/std` computes every digest and checksum the refinement keeps, their public contracts and tests recorded with the implementation, and no reference to this filename remains.

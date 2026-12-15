@@ -36,7 +36,7 @@ What they have in common:
 - **What a fuzzer is written in and where it lives.** A crate of the jig beside `xboard` and `xbench`, its generators drawing from `301`'s crate so that a case is its list of choices, replayed and shrunk from it; or scripts.
 - **The references.** An interpreter of a fragment of Curios/Core is a second implementation to keep true, and the closed machine both checkers run is no reference for them.
 - **What a sitting keeps.** A record as the bench files one, with the compiler's commit and profile, the seed, the counts of each kind made and of each outcome; and never a seed in place of a case.
-- **Which build is attacked**, the released profile among them, where two checks of the trusted base do not run.
+- **Which build is attacked**, the released profile among them.
 - **What bounds a run**: memory, time, the reduction budget an item gets, core dumps and the disk.
 - **Whether a search follows coverage**, which `301` weighs a library for.
 - **What starts one.** A person, or anything unattended, which is asked of the user on its own.
