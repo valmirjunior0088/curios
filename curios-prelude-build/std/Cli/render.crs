@@ -37,7 +37,7 @@ let field_synopsis(f: Field) -> Str =>
         let given = Fmt/render("% <%>")(long)(v.metavar);
         match presence | required() => given | _ => bracket(given) end
     | many(v) => Str/concat(bracket(Fmt/render("% <%>")(long)(v.metavar)), "...")
-    | choice(_, alternatives, presence) =>
+    | choice(_, alternatives, presence, _) =>
         let spelled = Str/join(List/map(alternatives, (a) => Str/concat("--", a.long)), " | ");
         match presence
         | required() => Fmt/render("(%)")(spelled)
@@ -69,19 +69,33 @@ let synopsis(c: Command) -> List(Str) =>
 pub let usage(c: Command, path: List(Str)) -> Str =>
     Str/concat("Usage: ", words([Str/join(path, " "), ..synopsis(at(c, path))]));
 
-let section(heading: Str, rows: List({Str, Str})) -> Str =>
+-- One row of a section of help: a name beside what help says of it, or a line of its own, standing over the rows after it.
+induct Row: Type
+| named(left: Str, right: Str)
+| over(text: Str)
+end
+
+let section(heading: Str, rows: List(Row)) -> Str =>
     match rows
     | [] => ""
     | [_, .._] =>
-        let width = List/fold(rows, 0, ((left, _), held) => Nat/max(Str/length(left), held));
+        let width =
+            List/fold(rows, 0, (row, held) =>
+                match row
+                | named(left, _) => Nat/max(Str/length(left), held)
+                | over(_) => held
+                end);
         Str/flatten([
             heading, "\n",
-            ..List/map(rows, ((left, right)) =>
-                Fmt/render("  %  %\n")(Str/pad_end(left, width, ' '))(right)),
+            ..List/map(rows, (row) =>
+                match row
+                | named(left, right) => Fmt/render("  %  %\n")(Str/pad_end(left, width, ' '))(right)
+                | over(text) => Fmt/render("  %\n")(text)
+                end),
             "\n"])
     end;
 
--- What help adds after an option's own: its default, the values it takes, the variable that stands for it, and its other names.
+-- What help adds after an option's own: its default, the values it takes, the variable that stands for it, and its other names. A switch's default is the spelling that stands where neither is given, and a choice's the alternative its default is.
 let notes(f: Field) -> List(Str) =>
     [
         ..match f.kind
@@ -100,6 +114,15 @@ let notes(f: Field) -> List(Str) =>
             | [] => []
             | _ => [Fmt/render("[possible values: %]")(Str/join(v.choices, ", "))]
             end
+        | toggle(fallback) =>
+            [
+                Fmt/render("[default: --%]")(
+                    match fallback
+                    | true => f.long
+                    | false => Str/concat("no-", f.long)
+                    end)]
+        | choice(_, _, default(a), shown), some(name) = shown(a) =>
+            [Fmt/render("[default: --%]")(name)]
         | _ => []
         end,
         ..match f.env
@@ -114,7 +137,7 @@ let notes(f: Field) -> List(Str) =>
                     Str/join(List/map(f.aliases, (n) => Str/concat("--", n)), ", "))]
         end];
 
-let field_rows(f: Field) -> List({Str, Str}) =>
+let field_rows(f: Field) -> List(Row) =>
     let short =
         match f.short
         | none() => "    "
@@ -122,28 +145,32 @@ let field_rows(f: Field) -> List({Str, Str}) =>
         end;
     let described = words([f.help, ..notes(f)]);
     match f.kind
-    | option(v, _) | many(v) => [(Fmt/render("%--% <%>")(short)(f.long)(v.metavar), described)]
-    | toggle(_) => [(Fmt/render("%--[no-]%")(short)(f.long), described)]
-    | choice(_, alternatives, _) =>
-        List/map(alternatives, (a) => (Str/concat("    --", a.long), a.help))
-    | _ => [(Fmt/render("%--%")(short)(f.long), described)]
+    | option(v, _) | many(v) =>
+        [Row/named(Fmt/render("%--% <%>")(short)(f.long)(v.metavar), described)]
+    | toggle(_) => [Row/named(Fmt/render("%--[no-]%")(short)(f.long), described)]
+    -- A choice's own row stands over its alternatives': what it is for, its default and its variable, which are none of theirs.
+    | choice(_, alternatives, _, _) =>
+        [
+            ..match described | "" => [] | _ => [Row/over(described)] end,
+            ..List/map(alternatives, (a) => Row/named(Str/concat("    --", a.long), a.help))]
+    | _ => [Row/named(Fmt/render("%--%")(short)(f.long), described)]
     end;
 
-let builtin_rows(version: Option(Str)) -> List({Str, Str}) =>
+let builtin_rows(version: Option(Str)) -> List(Row) =>
     [
-        ("-h, --help", "Print help"),
+        Row/named("-h, --help", "Print help"),
         ..match version
         | none() => []
-        | some(_) => [("    --version", "Print version")]
+        | some(_) => [Row/named("    --version", "Print version")]
         end];
 
-let positional_rows(ps: Positionals) -> List({Str, Str}) =>
+let positional_rows(ps: Positionals) -> List(Row) =>
     [
-        ..List/map(ps.required, (p) => (required_synopsis(p), p.help)),
-        ..List/map(ps.optional, (p) => (optional_synopsis(p), p.help)),
+        ..List/map(ps.required, (p) => Row/named(required_synopsis(p), p.help)),
+        ..List/map(ps.optional, (p) => Row/named(optional_synopsis(p), p.help)),
         ..match ps.rest
         | none() => []
-        | some(p) => [(rest_synopsis(p), p.help)]
+        | some(p) => [Row/named(rest_synopsis(p), p.help)]
         end];
 
 --- The help of the command `path` names: what it does, its usage line, and its arguments, its options and its commands.
@@ -163,7 +190,7 @@ pub let help(c: Command, version: Option(Str), path: List(Str)) -> Str =>
                 section(
                     "Commands:",
                     List/map(commands, (child) =>
-                        (
+                        Row/named(
                             Cli/name(child),
                             match child | leaf(_, a, _, _) | group(_, a, _, _) => a end))))
         end;

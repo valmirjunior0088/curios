@@ -52,7 +52,7 @@ let claims_of(f: Field, i: Nat) -> List({Str, Claim}) =>
             ..as(List/map(names, (n) => Str/concat("--no-", n)), Claim/negation(i))]
     | option(_, _) | many(_) =>
         as([..List/map(names, (n) => Str/concat("--", n)), ..short], Claim/valued(i))
-    | choice(_, alternatives, _) =>
+    | choice(_, alternatives, _, _) =>
         List/map(alternatives, (a) => (Str/concat("--", a.long), Claim/alternative(i, a.long)))
     end;
 

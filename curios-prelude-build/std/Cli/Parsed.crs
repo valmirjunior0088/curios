@@ -36,7 +36,7 @@ pub let Carrier(k: Kind) -> Type =>
     | toggle(_) => Bool
     | option(v, presence) => Presented(v.A, presence)
     | many(v) => List(v.A)
-    | choice(A, _, presence) => Presented(A, presence)
+    | choice(A, _, presence, _) => Presented(A, presence)
     end;
 
 --- The type a parse fills `s` with: what an option's kind carries, a required positional's value, an `Option` of an optional one's, and a list of the rest's.
@@ -228,7 +228,7 @@ let switched_kind(k: Kind, held: Carrier(k)) -> Option(Bool) =>
     let taken: (Carrier(k)) -> Option(Bool) =
         match k
         | flag() | toggle(_) => (b) => Option/some(b)
-        | count() | option(_, _) | many(_) | choice(_, _, _) => (_) => Option/none()
+        | count() | option(_, _) | many(_) | choice(_, _, _, _) => (_) => Option/none()
         end;
     taken(held);
 
@@ -245,7 +245,7 @@ let counted_kind(k: Kind, held: Carrier(k)) -> Option(Nat) =>
     let taken: (Carrier(k)) -> Option(Nat) =
         match k
         | count() => (n) => Option/some(n)
-        | flag() | toggle(_) | option(_, _) | many(_) | choice(_, _, _) => (_) => Option/none()
+        | flag() | toggle(_) | option(_, _) | many(_) | choice(_, _, _, _) => (_) => Option/none()
         end;
     taken(held);
 

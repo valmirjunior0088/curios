@@ -166,11 +166,15 @@ pub induct Kind: pub Type
 | option(v: Value, presence: Presence(v.A))
 --- A name taking a value each time it is given, every value kept in order.
 | many(v: Value)
---- Flags of which at most one is given, each standing for a value.
-| choice(A: Type, alternatives: List(Alternative(A)), presence: Presence(A))
+--- Flags of which at most one is given, each standing for a value, and `shown` the name of the alternative a value is, where it is one's.
+| choice(
+    A: Type,
+    alternatives: List(Alternative(A)),
+    presence: Presence(A),
+    shown: (A) -> Option(Str))
 end
 
---- One option a command takes. A choice is given by its alternatives' names, and its own long name is the one it is read by.
+--- One option a command takes. A choice is given by its alternatives' names, and its own long name is the one it is read by: it has no short name and no alias, and one that declares either is refused.
 pub struct Field: pub Type {
     --- The name it is given and read by, as `--long`.
     long: Str,
@@ -226,15 +230,22 @@ pub let default(long: Str, v: Value, fallback: v.A, help: Str) -> Field =>
 pub let many(long: Str, v: Value, help: Str) -> Field =>
     named(long, help, Kind/many(v));
 
---- Flags of which at most one is given, each standing for its value: read by `long`, as `presence` says where none is given.
+--- Flags of which at most one is given, each standing for its value: read by `long`, as `presence` says where none is given. Help shows a default by the name of the first alternative `==` to it; one none of them is `==` to has no text, so a declaration that stands for it is refused, as an option's is.
 pub let choice(
     @A: Type,
+    use Eql(A),
     long: Str,
     alternatives: List(Alternative(A)),
     presence: Presence(A),
     help: Str,
 ) -> Field =>
-    named(long, help, Kind/choice(A, alternatives, presence));
+    named(
+        long,
+        help,
+        Kind/choice(A, alternatives, presence, (a) =>
+            Option/map(
+                List/find(alternatives, (alternative: Alternative(A)) => alternative.value == a),
+                (alternative: Alternative(A)) => alternative.long)));
 
 --- An argument read by its place.
 pub struct Positional: pub Type {
@@ -308,8 +319,10 @@ pub induct Problem: pub Type
 | duplicate_slot(Str)
 --- Two commands of one group answer to this word.
 | duplicate_command(Str)
---- The option of this name stands for a default its reader has no text for, which help could not show.
+--- The option of this name stands for a default help could not show: one its reader has no text for, or, of a choice, one that is none of its alternatives' values.
 | unshown_default(Str)
+--- The choice of this name declares a short name or an alias, which no line gives it by: a choice is given by its alternatives' names.
+| unread_name(Str)
 --- A problem of the command of this name, beneath the one it is reported in.
 | within(command: Str, problem: Problem)
 end
@@ -322,6 +335,8 @@ let described(p: Problem) -> Str =>
     | duplicate_slot(n) => Fmt/render("two arguments read by #")(n)
     | duplicate_command(n) => Fmt/render("duplicate command #")(n)
     | unshown_default(n) => Fmt/render("the default of # has no text to show")(n)
+    | unread_name(n) =>
+        Fmt/render("the choice # declares a short name or an alias no line gives it by")(n)
     | within(c, inner) => Fmt/render("in command #: %")(c)(described(inner))
     end;
 

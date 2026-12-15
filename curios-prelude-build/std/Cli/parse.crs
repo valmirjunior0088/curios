@@ -155,7 +155,7 @@ let read_field(
             end
         | _ => readings(v, name, given_values(seen))
         end
-    | choice(_, alternatives, presence) =>
+    | choice(_, alternatives, presence, _) =>
         let named = picks(seen);
         match List/filter(alternatives, (a) => List/contains(named, a.long))
         | [] =>
@@ -192,12 +192,12 @@ let given_texts(f: Field, seen: List(Seen), env: Map(Str, Bytes)) -> List(Bytes)
             | none() => []
             end
         | many(_) => given_values(seen)
-        | choice(_, _, _) => List/map(picks(seen), Str/to_bytes)
+        | choice(_, _, _, _) => List/map(picks(seen), Str/to_bytes)
         | flag() | count() | toggle(_) => []
         end;
     match f.kind
     | flag() | count() | toggle(_) => []
-    | option(_, _) | many(_) | choice(_, _, _) =>
+    | option(_, _) | many(_) | choice(_, _, _, _) =>
         match line
         | [] =>
             match variable(f, env) | some((_, text)) => [text] | none() => [] end

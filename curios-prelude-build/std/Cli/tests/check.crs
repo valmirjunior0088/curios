@@ -1,5 +1,6 @@
 -- What a declaration is refused for, as `checked` reports it at run time: the same problems `Cli/of` is refused by where it is written.
 use /std/{Cli, Str, Option, List, Show, Test}
+use /std/ops/{Eql}
 
 let problems(command: Cli/Command, version: Option(Str)) -> Str =>
     match Cli/checked(command, version)
@@ -93,4 +94,45 @@ test a_group_is_refused_for_what_is_beneath_it =>
             "in command \"add\": duplicate name --help"),
         Test/equal(
             problems(Cli/group("deps", "D", [], [leaf([], [])]), Option/none()),
+            "well formed")]);
+
+induct Depth: Type
+| fast()
+| deep()
+| unnamed()
+end
+
+satisfy Eql(Depth) {
+    ..
+}
+
+let depth(presence: Cli/Presence(Depth)) -> Cli/Field =>
+    Cli/choice(
+        "depth",
+        [
+            Cli/Alternative { long = "fast", help = "Stop early", value = Depth/fast() },
+            Cli/Alternative { long = "deep", help = "Go on", value = Depth/deep() }],
+        presence,
+        "How deep to go");
+
+-- A choice is given by its alternatives' names, so a short name or an alias of its own is one no line gives it by, and a default that is none of its alternatives has no name help could show: each is refused by the choice's name. One that declares neither, and stands for one of its alternatives, is well formed.
+test a_choice_is_refused_a_name_and_a_default_no_line_gives_it =>
+    Test/all([
+        Test/equal(
+            problems(
+                leaf(
+                    [Cli/Field { ..depth(Cli/Presence/optional()), short = Option/some('d') }],
+                    []),
+                Option/none()),
+            "the choice \"depth\" declares a short name or an alias no line gives it by"),
+        Test/equal(
+            problems(
+                leaf([Cli/Field { ..depth(Cli/Presence/optional()), aliases = ["level"] }], []),
+                Option/none()),
+            "the choice \"depth\" declares a short name or an alias no line gives it by"),
+        Test/equal(
+            problems(leaf([depth(Cli/Presence/default(Depth/unnamed()))], []), Option/none()),
+            "the default of \"depth\" has no text to show"),
+        Test/equal(
+            problems(leaf([depth(Cli/Presence/default(Depth/fast()))], []), Option/none()),
             "well formed")]);
