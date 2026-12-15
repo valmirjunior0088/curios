@@ -222,7 +222,7 @@ pub fn elaborate_rec(
             context.fill_rec_slot(*slot, body.substitute(&through));
         }
         context.retry_parked()?;
-        // Before the members are defined and the tail elaborated: a local `let Bad: Type = (Bad) -> False;` unfolds without end at its first use, which is in that tail.
+        // Before the members are defined and the tail elaborated: whether the group descends, judged over the bodies as they stand now, decides whether each member is defined as its projection or withheld, and a group that does not descend whose member's type yields a sort is refused, by name, here.
         let descends = settling.close(context, &bodies_elaborated, &site)?;
 
         // Materialize before the group closes, as `elaborate_module_rec` does for the same reason: `Term::rec` captures the member names, so anything a committed solution still spells as a slot must become that name *here*, while the capture below can still bind it. Substituting afterwards would insert a name whose binder the capture had already consumed and whose frame has popped. Tolerant on purpose — it fixes only what is committed and leaves the rest for the final zonk, so materializing early can lose nothing.
