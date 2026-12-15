@@ -1519,7 +1519,7 @@ A result is a wire type, or a braced list of labeled wire types, the [tuple type
 
 A tuple type's labels are part of it, so nothing is invented, dropped or moved: the fields cross in the order written, and a reference result — `Bytes`, `Handle`, `List(T)` or `Option(T)` — crosses in whatever position it is written, as many as the row has. A single result in braces is refused: it is written bare, not `{value: T}`, since one result crosses as itself, and a brace of one field would name a tuple the row cannot carry.
 
-`Never` in place of a result says the call does not return, which differs from returning nothing. It is no type and stands nowhere else. A declaration that states it takes the type its call yields as an implicit argument before its own, so `abort` above is `(@A: Type, Byte) -> Io(A)`, a description that ends the program and so fits a region of any type; `/std/Proc/exit` is one. That argument joins the operands, so `foreign gone() -> Never;`, of no operand, is `(@A: Type) -> Io(A)` and is called `gone()`.
+`Never` in place of a result says the call does not return, which differs from returning nothing. It is no type and stands nowhere else. A declaration that states it takes the type its call yields as an implicit argument before its own, so `abort` above is `(@A: Type, Byte) -> Io(A)`, a description that ends the program and so fits a region of any type. That argument joins the operands, so `foreign gone() -> Never;`, of no operand, is `(@A: Type) -> Io(A)` and is called `gone()`.
 
 `List` and `Option` do not nest, and their elements are `Nat`, `Int`, `Bool`, `Bytes` or `Handle`: `List(List(T))`, `List(Flt)`, `List(Byte)` and an `Option` inside a `List` are refused, and a list of bytes is the `Bytes` a row already spells.
 

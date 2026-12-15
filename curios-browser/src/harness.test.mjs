@@ -815,6 +815,37 @@ main()
   assert.match(stderr, /^deadlock: /);
 });
 
+test("an exit releases the scope it is made in, told it was cancelled, before the run ends with its code", async () => {
+  const { exitCode, stdout, stderr, returned } = await execute(`
+use /std/{Io, Proc, print}
+let told(ended: Io/Scope/Ended) -> Io({}) =>
+    print(match ended | finished() => "finished|" | cancelled() => "cancelled|" end);
+let main() -> /std/Io({}) =>
+    let _ = Io/scope((scope) => Io/bind(Io/Scope/defer(scope, told), (_) => Proc/exit(@{}, 7)))!;
+    print("after|");
+main()
+`);
+
+  assert.deepEqual(
+    [exitCode, stdout, stderr, returned],
+    [7, "cancelled|", "", false],
+  );
+});
+
+test("a release that exits in a deadlock leaves the deadlock's code and its report", async () => {
+  const { exitCode, stdout, stderr } = await execute(`
+use /std/{Io, Proc, print}
+let release(_: Io/Scope/Ended) -> Io({}) => Io/bind(print("released|"), (_) => Proc/exit(@{}, 4));
+let main() -> /std/Io({}) =>
+    let _ = Io/scope((scope) => Io/bind(Io/Scope/defer(scope, release), (_) => Io/bind(Io/select(@{}, []), (_) => print("resumed|"))))!;
+    print("after|");
+main()
+`);
+
+  assert.deepEqual([exitCode, stdout], [1, "released|"]);
+  assert.match(stderr, /^deadlock: /);
+});
+
 test("a hook's promise answers its row later, and the rest of the program runs while it is pending", async () => {
   const { exitCode, stdout } = await execute(
     `

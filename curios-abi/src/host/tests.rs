@@ -167,25 +167,12 @@ fn register_rejects_a_duplicate_name() {
     store.register(declared());
 }
 
-/// `proc_exit` is the one row that diverges, and it crosses a `Byte` out and nothing back: its call never returns, which is not the same as a row returning nothing.
+/// `proc_exit` crosses a `Byte` out and nothing back: its call returns, as a close's does, and the run keeps the code it asked.
 #[test]
-fn exit_is_the_one_row_that_diverges() {
-    let diverging = HostOp::ALL
-        .iter()
-        .filter(|op| op.signature().returns == WireReturn::Never)
-        .collect::<Vec<_>>();
-    assert_eq!(
-        diverging.iter().map(|op| op.name()).collect::<Vec<_>>(),
-        ["proc_exit"]
-    );
-
-    let exit = diverging[0].signature();
+fn an_exit_crosses_a_byte_out_and_nothing_back() {
+    let exit = HostOp::ProcExit.signature();
     assert_eq!(exit.params, [WireType::Byte]);
-    assert!(exit.returns.types().is_empty());
-    assert_eq!(
-        HostOp::HandleClose.signature().returns,
-        WireReturn::Answers(WireResults::none())
-    );
+    assert_eq!(exit.returns, WireReturn::Answers(WireResults::none()));
 }
 
 /// A variant is its row's method name in CamelCase — the one spelling the table writes twice, since a macro cannot change an identifier's case — so a row whose two names disagree fails here rather than reading as a different operation.

@@ -4,9 +4,9 @@ use {
     super::*,
     crate::Outcome,
     curios_abi::{
-        Answer, ChildExit, ChildHandles, ClockReading, CommandLine, Failure, FileStat, Handle,
-        HostOp, HostOps, Later, Mode, Refusal, SerialFlow, SerialOp, SerialParity, Settled,
-        StdioMode, Termination, TtySize, for_each_host_op,
+        Answer, ChildExit, ChildHandles, ClockReading, CommandLine, ExitAsked, Failure, FileStat,
+        Handle, HostOp, HostOps, Later, Mode, Refusal, SerialFlow, SerialOp, SerialParity, Settled,
+        StdioMode, TtySize, for_each_host_op,
     },
     curios_anf::test_support::*,
     curios_common::Qualifier,

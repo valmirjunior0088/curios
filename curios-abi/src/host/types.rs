@@ -1,6 +1,6 @@
 //! The semantic Rust types a host operation speaks in — the pure halves, free of any native-platform dependency, that the [`HostOps`](super::HostOps) trait's signatures reference and every host adapter shares.
 //!
-//! [`Termination`] is how a diverging row answers, and [`Failure`] how a fallible one says why it failed. The rest mirror guest-side notions: a [`Handle`] is a standard stream or a reference to what its host opened, a [`Mode`] its [`OpenModeCodes`] tag, and [`ClockReading`], [`TtySize`], [`FileStat`], [`ChildExit`], [`ChildHandles`] and [`CommandLine`] the payloads whose several fields the guest projects by label. How each crosses the wire is its [`WireOperand`](super::WireOperand), [`WirePayload`](super::WirePayload) or [`WireReply`](super::WireReply) impl's to say; the native adapter's own concerns — mapping an `io::Error` to a `Failure`, a wait on the platform's descriptors — live with the adapter (`curios-native`), not here.
+//! [`ExitAsked`] is how the row that exits answers, [`Termination`] how an embedder answers a program's own row that does not return, and [`Failure`] how a fallible row says why it failed. The rest mirror guest-side notions: a [`Handle`] is a standard stream or a reference to what its host opened, a [`Mode`] its [`OpenModeCodes`] tag, and [`ClockReading`], [`TtySize`], [`FileStat`], [`ChildExit`], [`ChildHandles`] and [`CommandLine`] the payloads whose several fields the guest projects by label. How each crosses the wire is its [`WireOperand`](super::WireOperand), [`WirePayload`](super::WirePayload) or [`WireReply`](super::WireReply) impl's to say; the native adapter's own concerns — mapping an `io::Error` to a `Failure`, a wait on the platform's descriptors — live with the adapter (`curios-native`), not here.
 
 use {
     crate::{
@@ -273,6 +273,10 @@ impl ClosedCode for SerialOp {
     ];
 }
 
-/// How a diverging row ends the instance: the code `proc_exit` hands the embedder, which the adapter carries out as its guest-exit trap. A host method that answers one cannot return into the guest, because nothing but the trap is made of it.
+/// How an embedder answers a program's own row that does not return: the code the instance ends with, which the native adapter carries out as its guest-exit trap. An answer that is one cannot return into the guest, because nothing but the trap is made of it. No row of the host's table answers one: its exit is asked ([`ExitAsked`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Termination(pub u8);
+
+/// An exit asked of the run: the code it ends with where the program next waits, past the cancel of what it waits in, which runs the releases of every scope still open. The call returns, and the first code asked stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ExitAsked(pub u8);

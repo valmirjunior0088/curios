@@ -47,6 +47,8 @@ pub const GUEST_HEAP: usize = 4 << 30;
 /// What a program's store holds beside its instances: the bound its heap, and each memory a module declares, may grow to, which the engine asks of the store's limiter before it grows one; and what allocates each array the wire crosses as, made once a store, since making one registers its type with the store.
 pub struct Guest {
     limits: StoreLimits,
+    /// The code the program asked to exit with, the first standing: the run ends with it where the program next waits, past the cancel of what it waits in.
+    exit_asked: Option<u8>,
     /// Empty only inside [`guest_store`], the one place a store is made: an allocator is a store's, so it is made once the store is.
     arrays: Option<Arc<Arrays<ArrayRefPre>>>,
 }
@@ -56,8 +58,18 @@ impl Guest {
     pub(crate) fn bounded(heap: usize) -> Self {
         Self {
             limits: StoreLimitsBuilder::new().memory_size(heap).build(),
+            exit_asked: None,
             arrays: None,
         }
+    }
+
+    /// Ask the run to exit with `code`, unless an exit was asked already: the code that stands.
+    pub(crate) fn ask_exit(&mut self, code: u8) -> u8 {
+        *self.exit_asked.get_or_insert(code)
+    }
+
+    pub(crate) fn exit_asked(&self) -> Option<u8> {
+        self.exit_asked
     }
 
     /// What allocates each array the wire crosses as in this store, shared, so that an allocation borrows the store beside it.
@@ -852,7 +864,7 @@ macro_rules! declare_host_rows {
 
 for_each_host_op!(declare_host_rows);
 
-/// A process exit requested via `proc_exit`. Carried out of the wasm call as a trap so it unwinds cleanly; `instantiate` catches it and recovers the code, distinguishing a clean exit from a real trap. Made only when a [`Termination`](curios_abi::Termination) reply is encoded, so a host method answering the row cannot return into the guest.
+/// A run ended with a code. Carried out of the wasm call as a trap so it unwinds cleanly; `instantiate` catches it and recovers the code, distinguishing a clean exit from a real trap. Made where a [`Termination`](curios_abi::Termination) reply is encoded, so a host method answering a row that does not return cannot return into the guest, and where the loop of turns carries out an exit asked, past the cancel it ran.
 #[derive(Debug)]
 pub struct ExitTrap(pub u8);
 
@@ -876,12 +888,12 @@ impl fmt::Display for PanicTrap {
 
 impl Error for PanicTrap {}
 
-/// What a run answers of how a program ended: one reading where its entry returned, of the result it handed back, and one where `proc_exit` unwound it, of the code. A trap is neither, and is every run's error alike.
+/// What a run answers of how a program ended: one reading where its entry returned, of the result it handed back, and one where it ended with a code, of the code: an exit it asked, a deadlock, or a row its embedder answered by ending it. A trap is neither, and is every run's error alike.
 pub trait Ended: Sized + Send {
     /// The entry returned `result`, read while the store it lives in is open.
     fn returned(store: &mut Store<Guest>, result: Option<Rooted<AnyRef>>) -> Result<Self, Stop>;
 
-    /// `proc_exit` ended the run with `code`.
+    /// The run ended with `code`.
     fn exited(code: u8) -> Self;
 }
 
@@ -901,7 +913,7 @@ impl Ended for u8 {
 pub enum TestEnd {
     /// The entry returned, the test having reported these records, in order: the text `/std/Test` writes of one failure each, which the runner reads back.
     Returned(Vec<Vec<u8>>),
-    /// `proc_exit` ended the run with this code.
+    /// The run ended with this code.
     Exited(u8),
 }
 
@@ -1001,7 +1013,7 @@ impl Compiled {
         )
     }
 
-    /// Run the program under `host`, returning the process exit code: `0` when `main` returns normally, otherwise the code passed to `proc_exit`. `bindings` answers rows ahead of the host, a program's own `foreign` declarations among them (pass [`ForeignBindings::empty`] where the host answers every row the program reaches).
+    /// Run the program under `host`, returning the process exit code: `0` when `main` returns normally, otherwise the code the run ended with: the first an exit asked, `1` for a deadlock, or what an embedder's row ended it with. `bindings` answers rows ahead of the host, a program's own `foreign` declarations among them (pass [`ForeignBindings::empty`] where the host answers every row the program reaches).
     pub fn run<H: HostOps + Send + Sync + 'static>(
         &self,
         host: H,
@@ -1161,7 +1173,10 @@ fn entered<E: Ended>(
     };
 
     match ended {
-        Ok(result) => E::returned(&mut store, result),
+        Ok(result) => match store.data().exit_asked() {
+            Some(code) => Ok(E::exited(code)),
+            None => E::returned(&mut store, result),
+        },
         Err(error) => match error.downcast_ref::<ExitTrap>() {
             Some(ExitTrap(code)) => Ok(E::exited(*code)),
             None => Err(stopped(&error)),

@@ -6,7 +6,7 @@
 //!
 //! The table is an exported X-macro: invoked with the name of a callback macro, it applies that callback to every row. `curios-abi` applies one, generating the [`HostOp`] enum, the roster its accessors read, the [`HostOps`] trait and [`HostFront`], a host that stands in front of another and answers the rows it writes; `curios-native` applies its own to bind every import to its method, so the bindings are read off the table too. A callback matches the row grammar and passes each type through untouched — none maps a type to anything — which keeps the table's vocabulary the type system's rather than a macro's.
 //!
-//! A row whose reply is a [`Termination`] diverges: its call never returns, which is distinct from a row returning nothing, and it crosses no result. `proc_exit` is the one such row. No host implementation can return into the guest, since nothing but the adapter's guest-exit trap is made of a termination, and the guest holds no code for a return from it.
+//! Every row returns. `proc_exit`'s reply is an [`ExitAsked`], which crosses nothing back: the run keeps its code and ends with it where the program next waits, past the cancel of what it waits in, so a host never ends the instance in the middle of a call.
 //!
 //! A row whose reply is a [`Later`] is answered later: the host's method hands back the reply's future, which the host files ([`HostOps::later`]) while the call suspends on it. It crosses as the reply inside does, since every row that returns carries the lane a call answered later travels in, so the table states only that the host's answer takes its time. `dns_lookup` and `serial_drain` are such rows, each a blocking wait run off the host's thread.
 //!
@@ -14,8 +14,8 @@
 
 use {
     super::{
-        ChildExit, ChildHandles, ClockReading, CommandLine, Failure, FileStat, Handle, Later, Mode,
-        Refusal, RowReply, SerialFlow, SerialOp, SerialParity, StdioMode, Termination, TtySize,
+        ChildExit, ChildHandles, ClockReading, CommandLine, ExitAsked, Failure, FileStat, Handle,
+        Later, Mode, Refusal, RowReply, SerialFlow, SerialOp, SerialParity, StdioMode, TtySize,
         WireOperand, WireReply, WireSignature,
     },
     std::{any::Any, pin::Pin, sync::LazyLock},
@@ -98,8 +98,8 @@ macro_rules! for_each_host_op {
             /// Look up the environment variable `name`: its value, possibly empty, or its absence. A name that is empty or holds `=` or NUL names no variable, and is absent.
             ProcEnv: fn proc_env(name: Box<[u8]>) -> Option<Box<[u8]>> { module: Proc, yields: value }
 
-            /// End the instance with `code`, the status every host hands its parent whole. The call never returns: the native host carries the code out as its guest-exit trap and the browser as its exit signal, neither ending the embedding process, and a host that returns anyway is refused rather than resumed.
-            ProcExit: fn proc_exit(code: u8) -> Termination { module: Proc }
+            /// Ask the run to end with `code`, the status every host hands its parent whole. The call returns: the run keeps the first code asked, and where the program next waits, that suspension's cancel is run to its end and the run ends with the code, neither the native host nor the browser ending the embedding process.
+            ProcExit: fn proc_exit(code: u8) -> ExitAsked { module: Proc }
 
             /// Take terminal `h`: record its termios and `leave`, the bytes that undo what the program will set on it, then put it in raw mode — no canonical mode, no echo, no signal keys, no output post-processing, `VMIN` 1, `VTIME` 0. A terminal taken again keeps the termios first recorded, so raw settings never stand for the ones the program found, and its `leave` replaces the one before. `ENOTTY` through the errno lane is how a program learns `h` is no terminal.
             TtyTake: fn tty_take(h: Handle, leave: Box<[u8]>) -> Result<(), Failure> { module: Tty }

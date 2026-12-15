@@ -48,7 +48,7 @@ pub let on_tripped(latches: List(Latch)) -> Waiting =>
 pub let suspend_on(w: Waiting) -> Io({}) =>
     /sys/Io/suspend(w.on, w.tripped, w.release, w.release);
 
---- Until a latch of `latches` is tripped: a suspension that cancels nothing and goes on with nothing. Only the program trips a latch, so what waits on latches alone at the top of a program is a deadlock the host reports, and so is a wait on none.
+--- Until a latch of `latches` is tripped: a suspension that cancels nothing and goes on with nothing. Only the program trips a latch, so what waits on latches alone at the top of a program is a deadlock the host reports, and so is a wait on none, save where the program asked to exit, whose wait it is: the host then ends the run with the code asked.
 pub let wait_tripped(latches: List(Latch)) -> Io({}) =>
     suspend_on(on_tripped(latches));
 

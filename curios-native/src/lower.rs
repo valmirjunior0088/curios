@@ -2,8 +2,8 @@ use {
     super::{CarrierOf, ExitTrap, Guest, Raw, Returned, Single, Within, raised},
     curios_abi::{
         AnyCarrier, BytesCarrier, Carrier, ElemsCarrier, Encoded, Handle, Held, HostOp, I32Carrier,
-        I64Carrier, LongsCarrier, ReplyShape, StdioCodes, Termination, WireOperand, WireReply,
-        WireType, WireValue, WordsCarrier,
+        I64Carrier, LongsCarrier, StdioCodes, Termination, WireOperand, WireReply, WireType,
+        WireValue, WordsCarrier,
     },
     std::{any::Any, slice, sync::Arc},
     wasmtime::{AnyRef, AsContextMut, Caller, ExternRef, GcHeapOutOfMemory, I31, Rooted, Val},
@@ -175,7 +175,7 @@ lower_tuple!(A a 0, B b 1, C c 2, D d 3, E e 4);
 lower_tuple!(A a 0, B b 1, C c 2, D d 3, E e 4, F f 5);
 lower_tuple!(A a 0, B b 1, C c 2, D d 3, E e 4, F f 5, G g 6);
 
-/// What an answer's closure comes back with: values that cross, which is every [`Lower`]; a [`Termination`], for a row that does not return; or a reply of a host's row, which is either.
+/// What an answer's closure comes back with: values that cross, which is every [`Lower`]; a [`Termination`], for a row that does not return; or a reply of a host's row, which returns.
 pub trait Reply {
     /// What the answer comes back with, as its type states it: what a run holds to the row's declaration where the two are linked.
     fn returned() -> Returned;
@@ -247,10 +247,7 @@ pub struct Replied<R> {
 
 impl<R: WireReply> Reply for Replied<R> {
     fn returned() -> Returned {
-        match R::shape() {
-            ReplyShape::Never => Returned::Never,
-            shape => Returned::Values(shape.types()),
-        }
+        Returned::Values(R::shape().types())
     }
 
     fn reply(
@@ -282,8 +279,12 @@ impl<R: WireReply> Reply for Replied<R> {
 
         match encoded {
             Encoded::Reply => Ok(()),
-            // A termination is the guest-exit trap, which unwinds the call and which `instantiate` catches for its code: the one way a host ends the instance, so no implementation of a diverging row can return into the guest.
-            Encoded::Terminate(code) => Err(wasmtime::Error::from(ExitTrap(code))),
+            // An exit asked returns into the guest: the run keeps the code, and ends with it where the program next waits.
+            Encoded::Exit(code) => {
+                caller.data_mut().ask_exit(code);
+
+                Ok(())
+            }
             // A host that could not answer a row with no failure lane refuses the call, naming why.
             Encoded::Refused(sentence) => Err(refused(sentence)),
         }

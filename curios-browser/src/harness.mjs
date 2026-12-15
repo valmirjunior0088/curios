@@ -8,14 +8,6 @@
 //
 // A program that can suspend exports `func/advance` beside its entry, and both answer turns: whether it suspended, what it yielded, the handles it waits on, its cancel and its rest. The run advances turn after turn, awaiting a deadline or a hook's promise between them, so the event loop runs while the program waits.
 
-/** Thrown by the `proc_exit` import to unwind the wasm stack with an exit code. */
-export class ExitSignal extends Error {
-  constructor(code) {
-    super(`exit(${code})`);
-    this.code = code;
-  }
-}
-
 /** Thrown by the `panic` import — the compiler's own refusal, an overflow or a read past the end — to unwind the wasm stack with the sentence the program handed over. Surfaces as the run's `trap`, behind `panic:` exactly as the native runtime says it. */
 export class PanicSignal extends Error {
   constructor(message) {
@@ -194,6 +186,9 @@ export async function run(config) {
 
   const denied = () => status.PERMISSION_DENIED;
 
+  // The code the program asked to exit with, the first standing: the run ends with it where the program next waits, past the cancel of what it waits in.
+  let exitAsked;
+
   // What this host answers of the rows the standard library declares, keyed by the host's method name, which is each declaration's own label.
   const host = {
     // Standard input is at its end, so a read of it answers `EOF` — or, asked for nothing, succeeds with nothing, since a request for nothing only asks whether the handle could be read. The output streams are not open for reading.
@@ -343,13 +338,13 @@ export async function run(config) {
     // An exit code is a `Byte`, which crosses as a plain number.
     proc_wait: () => [status.PERMISSION_DENIED, 0, 0n],
     proc_kill: denied,
-    // The row diverges, so this never returns: the signal unwinds the guest, and a code outside a byte is a module this compiler did not emit.
+    // The call returns: the run keeps the code, and a code outside a byte is a module this compiler did not emit.
     proc_exit: (code) => {
       if (!Number.isInteger(code) || code < 0 || code > 255) {
         throw new Error(`proc_exit: ${code} is not a byte`);
       }
 
-      throw new ExitSignal(code);
+      exitAsked ??= code;
     },
   };
 
@@ -839,28 +834,31 @@ export async function run(config) {
     const advance = instance.exports["func/advance"];
     let turn = instance.exports["func/main"]();
 
-    // A program that cannot suspend answers what it yields, the unit, which nothing here reads. One that can is advanced until it yields; where it suspends on no handle, its cancel runs to its end and the deadlock is reported, ending the run as an exit with code 1 would.
+    // A program that cannot suspend answers what it yields, the unit, which nothing here reads. One that can is advanced until it yields. Where it suspends with an exit asked, or on no handle, which is a deadlock and asks an exit with code 1 of its own, its cancel runs to its end and the run ends with the code asked, the deadlock reported.
     while (advance !== undefined && turn[0] === 1) {
       const on = waits(turn[2]);
 
-      if (on.length === 0) {
+      if (on.length === 0 || exitAsked !== undefined) {
+        const deadlocked = exitAsked === undefined;
+        exitAsked ??= 1;
+
         await finished(advance, turn[3]);
 
-        emitted("stderr", new TextEncoder().encode(config.deadlock));
+        if (deadlocked) {
+          emitted("stderr", new TextEncoder().encode(config.deadlock));
+        }
 
-        return { ...result(), exitCode: 1 };
+        return { ...result(), exitCode: exitAsked };
       }
 
       await waited(on);
       turn = advance(turn[4]);
     }
 
-    return { ...result(), returned: true };
+    return exitAsked === undefined
+      ? { ...result(), returned: true }
+      : { ...result(), exitCode: exitAsked };
   } catch (error) {
-    if (error instanceof ExitSignal) {
-      return { ...result(), exitCode: error.code };
-    }
-
     // A panic is a trap that says why: its message is the whole report, where an engine trap is rendered as the engine spells it.
     if (error instanceof PanicSignal) {
       return { ...result(), exitCode: null, trap: error.message };

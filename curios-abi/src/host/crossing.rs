@@ -1,6 +1,6 @@
 //! How each Rust type a host's row is written in crosses the wire — the knowledge the table's rows read off their types rather than spell as columns.
 //!
-//! An operand type states the [`WireType`] it arrives as ([`WireOperand`]). A payload states the slots a success fills, how it fills them, and the padding a reply without it fills them with ([`WirePayload`]). A reply type, built around a payload, states what crosses back, short of the one label its row states, and encodes the whole reply ([`WireReply`]): a bare payload crosses as its own slots; `Result<T, Failure>` puts a status ahead of them, as do `Result<Option<T>, Failure>`, a stream whose `None` is its end, and `Option<T>`, a lookup whose `None` is absence; `Result<T, Refusal>` crosses as its payload, its host free to refuse the call instead; and [`Termination`] crosses nothing, its row one that does not return. The generic shapes are disjoint because no `Option` or `Result` is a payload, which coherence holds rather than a comment.
+//! An operand type states the [`WireType`] it arrives as ([`WireOperand`]). A payload states the slots a success fills, how it fills them, and the padding a reply without it fills them with ([`WirePayload`]). A reply type, built around a payload, states what crosses back, short of the one label its row states, and encodes the whole reply ([`WireReply`]): a bare payload crosses as its own slots; `Result<T, Failure>` puts a status ahead of them, as do `Result<Option<T>, Failure>`, a stream whose `None` is its end, and `Option<T>`, a lookup whose `None` is absence; `Result<T, Refusal>` crosses as its payload, its host free to refuse the call instead; and [`ExitAsked`] crosses nothing, its call returning and the run keeping its code. The generic shapes are disjoint because no `Option` or `Result` is a payload, which coherence holds rather than a comment.
 //!
 //! A reply hands on each [`WireValue`] it crosses with as it encodes it, in slot order and with no list between, and says how it ended ([`Encoded`]). The runtime writes each into a wasm value as it takes it, and fails with an error of its own: this leaf names no wasm value, and the table's types agree with the bindings built from them by construction, since both are read off the same row.
 //!
@@ -8,8 +8,8 @@
 
 use {
     super::{
-        ChildExit, ChildHandles, ClockReading, CommandLine, Failure, FileStat, Handle, Held, Mode,
-        Refusal, SerialFlow, SerialOp, SerialParity, StdioMode, Termination, TtySize, WireBool,
+        ChildExit, ChildHandles, ClockReading, CommandLine, ExitAsked, Failure, FileStat, Handle,
+        Held, Mode, Refusal, SerialFlow, SerialOp, SerialParity, StdioMode, TtySize, WireBool,
         WireByte, WireBytes, WireFlt, WireHandle, WireInt, WireList, WireNat, WireOption,
         WireResults, WireReturn, WireType, Wired,
     },
@@ -102,11 +102,11 @@ pub enum WireValue {
     BytesList(Vec<Box<[u8]>>),
 }
 
-/// How a reply was encoded: every value of it handed on, or none, where it is the termination a diverging reply is or the refusal of a call its host could not answer.
+/// How a reply was encoded: every value of it handed on, or none, where it is an exit asked, whose code the run keeps, or the refusal of a call its host could not answer.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Encoded {
     Reply,
-    Terminate(u8),
+    Exit(u8),
     Refused(String),
 }
 
@@ -457,8 +457,6 @@ impl WirePayload for CommandLine {
 
 /// What a reply's type states of what crosses back, short of the label a row states for it. `L` is that label.
 pub enum ReplyShape<L> {
-    /// Nothing, ever: the reply ends the instance.
-    Never,
     /// A payload's slots alone.
     Alone(WireResults),
     /// A status, then a payload's slots.
@@ -469,7 +467,6 @@ impl<L> ReplyShape<L> {
     /// What the call comes back with, under the label its row states.
     pub fn returns(self, label: L) -> WireReturn {
         match self {
-            ReplyShape::Never => WireReturn::Never,
             ReplyShape::Alone(results) => WireReturn::Answers(results),
             ReplyShape::AfterStatus(slots) => WireReturn::Answers(slots.after_status(label)),
         }
@@ -478,7 +475,6 @@ impl<L> ReplyShape<L> {
     /// The wire types that cross back, in order, which no label changes.
     pub fn types(&self) -> Vec<WireType> {
         match self {
-            ReplyShape::Never => Vec::new(),
             ReplyShape::Alone(results) => results.types(),
             ReplyShape::AfterStatus(slots) => {
                 [WireType::Nat].into_iter().chain(slots.types()).collect()
@@ -593,16 +589,16 @@ impl<T: WirePayload> WireReply for Result<T, Refusal> {
     }
 }
 
-/// A diverging call crosses nothing back: its reply ends the instance.
-impl WireReply for Termination {
+/// An exit asked crosses nothing back: the call returns, and the run keeps the code.
+impl WireReply for ExitAsked {
     type Label = ();
 
     fn shape() -> ReplyShape<()> {
-        ReplyShape::Never
+        ReplyShape::Alone(<() as WirePayload>::slots().alone())
     }
 
     fn encode<E>(self, _: &mut impl FnMut(WireValue) -> Result<(), E>) -> Result<Encoded, E> {
-        Ok(Encoded::Terminate(self.0))
+        Ok(Encoded::Exit(self.0))
     }
 }
 

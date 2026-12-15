@@ -41,7 +41,7 @@ foreign tty_give(Handle) -> Nat;
 let give_back(t: Tty) -> Io({}) =>
     Io/bind(tty_give(t.0), (_) => Io/pure(()));
 
---- Raw mode on `t` for the rest of `s`, with `leave` the bytes that undo what the program sets on the terminal meanwhile: when `s` ends, however it ends, `leave` is written and the settings `t` had are restored. The host holds both, so a trap, an exit or a terminating signal undoes the terminal too, where no release of `s` runs.
+--- Raw mode on `t` for the rest of `s`, with `leave` the bytes that undo what the program sets on the terminal meanwhile: when `s` ends, however it ends, `leave` is written and the settings `t` had are restored. The host holds both, so a trap or a terminating signal undoes the terminal too, where no release of `s` runs.
 pub let raw(s: Io/Scope, t: Tty, leave: Bytes) -> Try(Io, Io/Error, {}) =>
     let status = tty_take(t.0, leave)!;
     let () = Status/succeeded(status)!;

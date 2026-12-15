@@ -11,7 +11,7 @@ mod Pipe
 use Pipe/{let Pipe}
 
 use /std/{Byte, Bytes, Str, List, Option, Path, Try, Io}
-use /std/internal/{Handle, Status, read_to_end}
+use /std/internal/{Handle, Status, read_to_end, wait_tripped}
 
 --- How a child's standard stream is wired: shared with this process, piped to the parent, or attached to the null device.
 pub induct Stdio: pub Type
@@ -132,12 +132,18 @@ pub let cwd() -> Try(Io, Io/Error, Path) =>
     let () = Status/succeeded(reply.status)!;
     Try/pure(Path/of_bytes(reply.path));
 
---- End the instance with this code. The call does not return.
-foreign proc_exit(Byte) -> Never;
+--- Ask the run to end with this code where the program next waits on the host; the first code asked stands.
+foreign proc_exit(Byte) -> {};
 
---- End this process with `code`, a byte because that is the status every host hands its parent whole. The description yields whatever the region wanted, so an exiting arm can end a region of any type.
+--- End this process with `code`, a byte because that is the status every host hands its parent whole, once every scope still open has ended. The exit is asked of the run and then waits on nothing; where the program next waits on the host, every branch is cancelled where it waits, the releases of every scope still open run, the latest first and each told its scope was cancelled, and the process ends with the first code asked. A branch that goes on without waiting on the host, a loop that only yields, holds the exit for as long. The description yields whatever the region wanted, so an exiting arm can end a region of any type.
 pub let exit(@A: Type, code: Byte) -> Io(A) =>
-    proc_exit(code);
+    let () = proc_exit(code)!;
+    halted();
+
+-- What an exit waits in until the run ends it: a wait on nothing, which nothing wakes, asked again were it woken, since it has no value of `A` to answer. Written over `wait_tripped` rather than `Io/select([])`, which would bring the driver into every program that prints.
+let halted(@A: Type) -> Io(A) =>
+    let () = wait_tripped([])!;
+    halted();
 
 --- A stream this process reads: its own standard input, or the output of a child it started, piped to it.
 pub induct Input: Type

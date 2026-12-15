@@ -262,7 +262,7 @@ let answered(name: Str, r: Result(Io/Error, {})) -> Io({}) =>
         end
     end;
 
---- `s` to standard output. A failed write ends the program: 141 where the reader has gone, 1 otherwise.
+--- `s` to standard output. A failed write ends the program through `Proc/exit`, every scope still open released first: 141 where the reader has gone, 1 otherwise.
 pub let print(s: Str) -> Io({}) =>
     answered("standard output", Try/run(Io/write(Proc/stdout, Str/to_bytes(s)))!);
 

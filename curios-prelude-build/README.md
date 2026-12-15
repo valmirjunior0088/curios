@@ -229,7 +229,7 @@ A concept states the operations a form or generic code dispatches through. What 
 
 ### A loose printer that cannot write ends the program
 
-**Decision.** `/std/print` and `/std/print_err` stay `Io({})` and answer no failure: a write they cannot make ends the program through `/std/Proc/exit`, with status `141` and nothing said where the reader has gone (`Io/Error/broken_pipe`), and otherwise with status `1` once standard error is told which stream failed and why, a failure there discarded. `Fmt/print` and `Fmt/print_err` write through them. Beneath them `Io/write` is `Try(Io, Io/Error, {})`, the failure handed back, and `Io/Write/write` the concept's `Io(Result(Io/Error, {}))`.
+**Decision.** `/std/print` and `/std/print_err` stay `Io({})` and answer no failure: a write they cannot make ends the program through `/std/Proc/exit`, every scope still open released first, with status `141` and nothing said where the reader has gone (`Io/Error/broken_pipe`), and otherwise with status `1` once standard error is told which stream failed and why, a failure there discarded. `Fmt/print` and `Fmt/print_err` write through them. Beneath them `Io/write` is `Try(Io, Io/Error, {})`, the failure handed back, and `Io/Write/write` the concept's `Io(Result(Io/Error, {}))`.
 
 **Rationale.**
 

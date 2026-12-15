@@ -1,6 +1,6 @@
 //! A program that can suspend, run to its end: its turns advanced one after another, and the host's wait between them.
 //!
-//! The entry answers the first turn and [`ADVANCE`] every later one, each turn the five values [`ADVANCE`] states. What crosses from one turn to the next — the rest, and the cancel a deadlock runs — is held as an owned root, and everything else a turn hands back is read inside a root scope of its own, so a run of any length holds what its present suspension needs and nothing it has finished with.
+//! The entry answers the first turn and [`ADVANCE`] every later one, each turn the five values [`ADVANCE`] states. What crosses from one turn to the next — the rest, and the cancel an exit runs — is held as an owned root, and everything else a turn hands back is read inside a root scope of its own, so a run of any length holds what its present suspension needs and nothing it has finished with.
 
 use {
     super::{ExitTrap, Guest},
@@ -35,7 +35,7 @@ enum Turned {
 
 /// Run `entry` turn by turn under `host`, answering what the program yielded.
 ///
-/// A suspension on no handle can never be advanced, since no wait could end: its cancel is run to its end, [`DEADLOCK`] is reported on standard error, and the run ends with code `1`, as an exit does.
+/// Where the program suspends with an exit asked, that suspension's cancel is run to its end, which runs the releases of every scope still open, and the run ends with the code asked. A suspension on no handle can never be advanced, since no wait could end: it is a deadlock, which asks an exit with code `1` of its own and reports [`DEADLOCK`] on standard error once its cancel has run.
 pub fn run_turns(
     store: &mut Store<Guest>,
     instance: &Instance,
@@ -57,12 +57,18 @@ pub fn run_turns(
             Turned::Yielded(value) => {
                 return Ok(value.map(|value| value.to_rooted(&mut *store)));
             }
-            Turned::Suspended { on, cancel, .. } if on.is_empty() => {
+            Turned::Suspended { on, cancel, .. }
+                if on.is_empty() || store.data().exit_asked().is_some() =>
+            {
+                let deadlocked = store.data().exit_asked().is_none();
+                let code = store.data_mut().ask_exit(1);
                 finish(store, &advance, cancel, host)?;
-                // The report is the host's last word on the run, and a stream that refuses it leaves nothing to say why.
-                let _ = host.handle_write(Handle::Stderr, DEADLOCK.as_bytes().into());
+                if deadlocked {
+                    // The report is the host's last word on the run, and a stream that refuses it leaves nothing to say why.
+                    let _ = host.handle_write(Handle::Stderr, DEADLOCK.as_bytes().into());
+                }
 
-                return Err(wasmtime::Error::from(ExitTrap(1)));
+                return Err(wasmtime::Error::from(ExitTrap(code)));
             }
             Turned::Suspended { on, rest, .. } => {
                 waited(host, on)?;

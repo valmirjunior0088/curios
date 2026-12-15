@@ -307,7 +307,7 @@ pub enum Statement {
 pub enum Terminator {
     /// Yield an atom as the block's result.
     Return(Atom),
-    /// A call to a host row that diverges — `proc_exit` — with its wire operands. It ends the block with no result and nothing after it, so no continuation is ever made for it.
+    /// A call to a row that diverges — a program's own declared `-> Never`, which its embedder answers by ending the instance — with its wire operands. It ends the block with no result and nothing after it, so no continuation is ever made for it.
     Halt {
         foreign: ForeignId,
         operands: Vec<Atom>,

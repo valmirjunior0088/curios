@@ -128,7 +128,7 @@ fn curried_function() {
 
 #[test]
 fn folds_constant_arg_through_let_function() {
-    // `let f(x) = Nat/add(x, 1); f(3)` must fold end-to-end to a literal `4`. The observation point is the host call that consumes it rather than main's return continuation: a program's tail is a description yielding unit, so no user value reaches that continuation at all. `proc_exit` is the shortest host operation, reached here through the narrowing to its `Byte` that the literal discharges, and its operand is erased at the construction site, so a surviving `NatAdd` would mean the fold did not happen.
+    // `let f(x) = Nat/add(x, 1); f(3)` must fold end-to-end to a literal `4`. The observation point is the host call that consumes it rather than main's return continuation: a program's tail is a description yielding unit, so no user value reaches that continuation at all. `proc_exit` is the shortest host operation, reached here through the narrowing to its `Byte` that the literal discharges, and the code is its first operand, the lane's following it, so a surviving `NatAdd` would mean the fold did not happen.
     let source = r#"
         use /std/{Nat, Byte}
         let f(x : Nat) -> Nat => Nat/add(x, 1);
@@ -158,12 +158,13 @@ fn folds_constant_arg_through_let_function() {
     assert!(
         optimized.nodes().iter().flatten().any(|node| matches!(
             node,
-            curios_cps::Node::Halt { args, .. }
-                if matches!(
-                    args.as_slice(),
-                    [curios_cps::Atom::Literal(curios_cps::Literal::Nat(folded))]
-                        if u32::try_from(folded).ok() == Some(4)
-                )
+            curios_cps::Node::Foreign { function, args, .. }
+                if function.name() == curios_abi::HostOp::ProcExit.declared()
+                    && matches!(
+                        args.as_slice(),
+                        [curios_cps::Atom::Literal(curios_cps::Literal::Nat(folded)), ..]
+                            if u32::try_from(folded).ok() == Some(4)
+                    )
         )),
         "expected the folded 4 to reach the exit, got:\n{optimized}",
     );

@@ -10,7 +10,7 @@
 - **One fact has two statements and a bridge.** `Holds(b)` is a match answering `True` or `False`, and `Eq()(b, true)` says the same; `/std/Bool`'s `eq_of_holds` and `holds_of_eq` cross between them, and `false_neq_true` proves by a transport what an empty match on the equation states.
 - **The prover reads how `Holds` is written.** It takes a bound's decision off the match `Holds` unfolds to, checks that the arm at `true` is `True`, and restates a bound over a conjunct by replacing that match's head (`decision_of`, `over`, `curios-elab/src/entailment.rs`): readings of a definition's text, which a definition written otherwise does not answer.
 - **An empty match on `False` rules nothing out.** `False` declares no constructor, so the match that closes a dead arm states no case and no reason; on `Eq()(false, true)` it is the one case, ruled out at the scrutinee's indices, which is what [Prop is strict, proof-irrelevant and definitionally K](../../design/theory/prop-is-strict-proof-irrelevant-and-definitionally-k.md) says a match with no arm is.
-- **A row that does not return takes a type before operands that cannot name it.** `foreign proc_exit(Byte) -> Never` is typed `(@A: Type, Byte) -> Io(A)`: the type stands in scope of the operands, which a declaration writes as wire types alone.
+- **A row that does not return takes a type before operands that cannot name it.** A program's `foreign abort(Byte) -> Never` is typed `(@A: Type, Byte) -> Io(A)`: the type stands in scope of the operands, which a declaration writes as wire types alone.
 
 ## What was measured
 
@@ -66,7 +66,7 @@ Lean reads a `Bool` where a proposition is wanted as `b = true`, and SSReflect's
 1. **The three are definitions over `Eq`.** `Eq` is declared in `/sys`, where the three stand, and they are definitions over it; the fill writes `Eq/refl()`, the prover reads the equation, and an empty match names `Eq`. `eq_of_holds`, `holds_of_eq` and `false_neq_true` go. Check: `/std`, its tests and the corpus check; each probe under *What was measured* is a test put to both checkers; the certifier's suites and the board's witnesses, restated, are each refused as they state.
 2. **An operation with no answer outside a domain takes no proof.** The nineteen are typed by their decisions, a negation the arms exchanged and a conjunction two matches, `/sys` holds each as it is, `/std` writes each function that takes a bound, `ByteBelow` is the transport, the certifier holds an operation total where its type has reduced to the arm at `true`, and the optimizer takes a match with an unreachable arm for its other arm. Check: no trusted crate names `Holds`; each declaration of `/std` that no longer checks is named and argued; the corpus's results and its modules' fuel are read beside the ones before it.
 3. **The four names are `/std`'s.** `Eq`, `True`, `False` and `Holds` are declared in `/std`, and `/sys` states no proposition. Check: `/sys` names none of them, and the registry's slots for them name `/std`.
-4. **A row that does not return takes its type last.** Check: `/std/Proc/exit` is `proc_exit(code)` as it stands, and each reader of such a row takes the type after its operands.
+4. **A row that does not return takes its type last.** Check: a program's `foreign abort(Byte) -> Never` is called `abort(code)` in an arm at any type, and each reader of such a row takes the type after its operands.
 
 ## Verification and retirement
 

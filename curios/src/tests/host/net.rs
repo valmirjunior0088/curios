@@ -337,7 +337,7 @@ fn http_perform_parses_a_scripted_response() {
     assert_eq!(io.output(), b"200 text/plain hello");
 }
 
-/// An embedder answers a row that does not return by ending the program, as the host answers `proc_exit`: the code its `Termination` carries is the run's, and nothing after the call runs.
+/// An embedder answers a row that does not return by ending the program at once: the code its `Termination` carries is the run's, and nothing after the call runs.
 #[test]
 fn an_embedder_ends_the_program_through_a_row_that_does_not_return() {
     let source = r#"

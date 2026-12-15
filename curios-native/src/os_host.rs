@@ -5,9 +5,9 @@ use {
         serial_speed,
     },
     curios_abi::{
-        Answer, ChildExit, ChildHandles, ClockReading, CommandLine, Failure, FileKind, FileStat,
-        Handle, HostOps, Later, Mode, Refusal, SerialFlow, SerialOp, SerialParity, Settled,
-        StdioMode, Termination, TtySize,
+        Answer, ChildExit, ChildHandles, ClockReading, CommandLine, ExitAsked, Failure, FileKind,
+        FileStat, Handle, HostOps, Later, Mode, Refusal, SerialFlow, SerialOp, SerialParity,
+        Settled, StdioMode, TtySize,
     },
     rustix::{
         event::{
@@ -1681,9 +1681,8 @@ impl HostOps for OsHost {
             .map(|value| value.into_encoded_bytes().into_boxed_slice())
     }
 
-    // The code leaves as the guest-exit trap; the terminals `Drop` gives back are what the process leaves behind.
-    fn proc_exit(&self, code: u8) -> Termination {
-        Termination(code)
+    fn proc_exit(&self, code: u8) -> ExitAsked {
+        ExitAsked(code)
     }
 
     fn tty_take(&self, io: Handle, leave: Box<[u8]>) -> Result<(), Failure> {

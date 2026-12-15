@@ -122,7 +122,7 @@ fn env_absent_is_none() {
 
 #[test]
 fn exit_halts_with_code() {
-    // exit traps: it surfaces its code *and* the trailing write never runs. The result type is supplied because the exit yields whatever its region wants, and a `_` nothing reads wants nothing in particular; the function's local binder may carry the same annotation.
+    // The exit surfaces its code *and* the trailing write never runs: it waits on nothing once it has asked, so the run ends there. The result type is supplied because the exit yields whatever its region wants, and a `_` nothing reads wants nothing in particular; the function's local binder may carry the same annotation.
     let entrypoint = r#"
         let entry() -> /std/Io({}) =>
             let _ = /std/Proc/exit(@{}, 7)!;
@@ -147,6 +147,24 @@ fn exit_halts_with_code() {
 
     assert_eq!(code, 7);
     assert!(io.output().is_empty());
+}
+
+// A proof that reaches an exit is refused, as one that may not terminate: the exit waits on nothing once it has asked, and erasure would delete the proof with the exit in it.
+#[test]
+fn a_proof_that_reaches_an_exit_is_refused_as_one_that_may_not_terminate() {
+    let report = error(
+        r#"
+        use /std/{Byte, Io, Nat, Proc}
+        use /std/Bool/{True}
+        pub let leave(code: Byte) -> Io(Nat) => Proc/exit(code);
+        pub let lemma(_: Io(Nat)) -> True => True/qed();
+        pub let p(code: Byte) -> True => lemma(leave(code));
+        /std/print("unreachable")
+        "#,
+    );
+
+    assert!(report.contains("may not terminate"), "{report}");
+    assert!(report.contains("a proof in `p` reaches"), "{report}");
 }
 
 // An exit code is a `Byte`, so a code no parent would read whole is refused where it is written rather than at run time: POSIX keeps a status's low eight bits, and `256` would reach the parent as the `0` of a success.

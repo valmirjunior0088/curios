@@ -1,4 +1,4 @@
-//! A program that suspends: the host's turn loop advancing it — through a timer, through a cell already filled, through the binds a suspension passes out of, through a cancel that suspends in turn, through a FIFO a branch waits on, through an embedder's row answered later — and what it reports of one suspended on nothing it can wait for.
+//! A program that suspends: the host's turn loop advancing it — through a timer, through a cell already filled, through the binds a suspension passes out of, through a cancel that suspends in turn, through a FIFO a branch waits on, through an embedder's row answered later — what it reports of one suspended on nothing it can wait for, and how it ends one that asked to exit.
 
 use {
     crate::test_support::*,
@@ -164,6 +164,136 @@ fn a_program_suspended_on_no_handle_runs_its_cancel_and_ends_reporting_the_deadl
         [b"abandoned|".as_slice(), curios_abi::DEADLOCK.as_bytes()].concat()
     );
     assert_eq!(errors, curios_abi::DEADLOCK.as_bytes());
+}
+
+// An exit a sibling outruns in a select is dropped where it waits, and the program goes on: the run ends with the code asked where the program next waits on the host, a sleep here, and nothing after that wait runs.
+#[test]
+fn an_exit_a_sibling_outruns_ends_the_run_where_the_program_next_waits() {
+    let (code, output, _) = ended(
+        r#"
+        use /std/{Io, Proc}
+        use /std/time/{Duration}
+        let entry() -> /std/Io({}) =>
+            let () = Io/select([Proc/exit(@{}, 3), Io/pure(())])!;
+            let () = /std/print("after the select|")!;
+            let () = Io/sleep(Duration/zero)!;
+            /std/print("after the wait|");
+        entry()
+        "#,
+    );
+
+    assert_eq!(
+        (code, output.as_slice()),
+        (3, b"after the select|".as_slice())
+    );
+}
+
+// A program that answers with an exit asked, never waiting on the host after it, ends with the code asked.
+#[test]
+fn a_program_that_answers_with_an_exit_asked_ends_with_its_code() {
+    let (code, output, _) = ended(
+        r#"
+        use /std/{Io, Proc}
+        let entry() -> /std/Io({}) =>
+            let () = Io/select([Proc/exit(@{}, 3), Io/pure(())])!;
+            /std/print("answered|");
+        entry()
+        "#,
+    );
+
+    assert_eq!((code, output.as_slice()), (3, b"answered|".as_slice()));
+}
+
+// A suspension on no handle once an exit was asked is that exit's, not a deadlock: the run ends with the code asked and reports nothing.
+#[test]
+fn a_wait_on_nothing_after_an_exit_was_asked_ends_with_its_code_and_no_report() {
+    let (code, _, errors) = ended(
+        r#"
+        use /std/{Io, Proc}
+        let entry() -> /std/Io({}) =>
+            let () = Io/select([Proc/exit(@{}, 3), Io/pure(())])!;
+            Io/select(@{}, []);
+        entry()
+        "#,
+    );
+
+    assert_eq!(code, 3);
+    assert!(errors.is_empty(), "{}", String::from_utf8_lossy(&errors));
+}
+
+// A release that waits on a handle holds the ending for as long as it waits, and runs on past it before the run ends.
+#[test]
+fn a_release_that_waits_holds_an_exit_until_it_has_run() {
+    let (code, output, _) = ended(
+        r#"
+        use /std/{Io, Proc}
+        use /std/time/{Duration}
+        let release(_: Io/Scope/Ended) -> Io({}) => Io/bind(Io/sleep(Duration/zero), (_) => /std/print("slept|"));
+        let entry() -> /std/Io({}) =>
+            let _ = Io/scope((scope) => Io/bind(Io/Scope/defer(scope, release), (_) => Proc/exit(@{}, 7)))!;
+            /std/print("after|");
+        entry()
+        "#,
+    );
+
+    assert_eq!((code, output.as_slice()), (7, b"slept|".as_slice()));
+}
+
+// An exit asks the run for its code and waits on nothing, so the host ends the run where it next waits, past the cancel of that wait: the scope around the exit is released, told it was cancelled, and nothing after the scope runs.
+#[test]
+fn an_exit_releases_the_scope_it_is_made_in_before_the_run_ends() {
+    let (code, output, errors) = ended(
+        r#"
+        use /std/{Io, Proc}
+        let told(ended: Io/Scope/Ended) -> Io({}) =>
+            /std/print(match ended | finished() => "finished|" | cancelled() => "cancelled|" end);
+        let entry() -> /std/Io({}) =>
+            let _ = Io/scope((scope) => Io/bind(Io/Scope/defer(scope, told), (_) => Proc/exit(@{}, 7)))!;
+            /std/print("after|");
+        entry()
+        "#,
+    );
+
+    assert_eq!((code, output.as_slice()), (7, b"cancelled|".as_slice()));
+    assert!(errors.is_empty(), "{}", String::from_utf8_lossy(&errors));
+}
+
+// A deadlock asks the exit with code 1 before its cancel runs, so a release that exits in that cancel leaves the deadlock's code, and the report is still said.
+#[test]
+fn a_release_that_exits_in_a_deadlock_leaves_the_deadlocks_code_and_its_report() {
+    let (code, output, errors) = ended(
+        r#"
+        use /std/{Io, Proc}
+        let release(_: Io/Scope/Ended) -> Io({}) => Io/bind(/std/print("released|"), (_) => Proc/exit(@{}, 4));
+        let entry() -> /std/Io({}) =>
+            let _ = Io/scope((scope) => Io/bind(Io/Scope/defer(scope, release), (_) => Io/bind(Io/select(@{}, []), (_) => /std/print("resumed|"))))!;
+            /std/print("after|");
+        entry()
+        "#,
+    );
+
+    assert_eq!(code, 1);
+    assert_eq!(
+        output,
+        [b"released|".as_slice(), curios_abi::DEADLOCK.as_bytes()].concat()
+    );
+    assert_eq!(errors, curios_abi::DEADLOCK.as_bytes());
+}
+
+// Two branches each ask an exit before the program waits: the first code asked is the one the run ends with.
+#[test]
+fn the_first_exit_asked_is_the_code_the_run_ends_with() {
+    let (code, output, _) = ended(
+        r#"
+        use /std/{Io, Proc}
+        let entry() -> /std/Io({}) =>
+            let _ = Io/both(Proc/exit(@{}, 3), Proc/exit(@{}, 4))!;
+            /std/print("after|");
+        entry()
+        "#,
+    );
+
+    assert_eq!((code, output.as_slice()), (3, b"".as_slice()));
 }
 
 // The real host sleeps in the certifier until the timer's instant; the program reads the clock on both sides of the wait and reports through a file, since the real host's standard output cannot be captured.

@@ -245,29 +245,31 @@ fn a_loop_written_in_the_refused_position_is_named() {
     );
 }
 
-/// Each definition a refusal reaches on the way is noted where it reaches the next, through another unit as through this one, each in its own text: `leave` reaches `/std/Proc/exit`, which calls a host row that does not return.
+/// Each definition a refusal reaches on the way is noted where it reaches the next, each in its own text: `leave` reaches `quit`, which calls a row of the program's own that does not return.
 #[test]
 fn a_definition_reached_on_the_way_is_noted_in_its_own_text() {
     let report = error(
         r#"
-        use /std/{Byte, Io, Nat, Proc}
+        use /std/{Byte, Io, Nat}
         use /std/Bool/{True}
-        pub let leave(code: Byte) -> Io(Nat) => Proc/exit(code);
-        pub let lemma(_a: Io(Nat)) -> True => True/qed();
+        foreign abort(Byte) -> Never;
+        pub let quit(code: Byte) -> Io(Nat) => abort(code);
+        pub let leave(code: Byte) -> Io(Nat) => quit(code);
+        pub let lemma(_: Io(Nat)) -> True => True/qed();
         pub let p(code: Byte) -> True => lemma(leave(code));
         /std/print("unreachable")
         "#,
     );
 
     assert!(
-        report.contains("`/std/Proc/proc_exit` is a host function, and does not return"),
+        report.contains("`abort` is a host function, and does not return"),
         "{report}"
     );
     let (_, after) = report
-        .split_once("├─ `leave` reaches `Proc/exit` here; ")
+        .split_once("├─ `leave` reaches `quit` here; ")
         .unwrap_or_else(|| panic!("no note at `leave`'s call: {report}"));
     assert!(
-        after.contains("├─ `Proc/exit` reaches `/std/Proc/proc_exit` here; /std/Proc.crs:"),
+        after.contains("├─ `quit` reaches `abort` here; "),
         "{report}"
     );
 }

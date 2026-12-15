@@ -1,9 +1,9 @@
-//! The few programs that run against the real host rather than a scripted one: what they assert is that the scheduler's park-poll-resume path works over a descriptor the certifier decides on, how the filesystem's symbolic links are read, which the scripted disk holds none of, and that a host handed its standard streams runs a program over them in the test's own process. A program reports through a file the test reads back, or through the streams the test hands its host.
+//! The few programs that run against the real host rather than a scripted one: what they assert is that the scheduler's park-poll-resume path works over a descriptor the certifier decides on, how the filesystem's symbolic links are read, which the scripted disk holds none of, that a host handed its standard streams runs a program over them in the test's own process, and that an exit releases every scope still open before the run ends. A program reports through a file the test reads back, or through the streams the test hands its host.
 
 use {
     crate::test_support::*,
     curios_common::{fill, test_support::*},
-    curios_native::OsHost,
+    curios_native::{ForeignBindings, OsHost},
     std::{
         io::{Read, Write},
         os::unix,
@@ -46,6 +46,82 @@ fn a_program_reads_and_writes_the_streams_its_host_was_handed() {
     let mut err = Vec::new();
     error.read_to_end(&mut err).expect("the error ends");
     assert!(err.is_empty(), "{}", String::from_utf8_lossy(&err));
+}
+
+// An exit made inside two scopes ends the run only once both are released, the inner first, each told it was cancelled, whichever way the program exits: by `Proc/exit` itself, beside a branch that waits ten seconds, from a branch spawned into the inner scope, or through a `print` whose reader has gone, which no reader holds here. The control is the body that answers, whose scopes are told they finished. How many arguments the program is handed names the ending, so one compile serves the five.
+#[test]
+fn every_way_of_exiting_releases_the_scopes_still_open_before_the_run_ends() {
+    let program = compile(
+        r#"
+        use /std/{Io, List, Nat, Proc, Str, Try, print, print_err}
+        use /std/Io/{Scope}
+        use /std/Io/Scope/{Ended}
+        use /std/time/{Duration}
+
+        let told(name: Str, how: Ended) -> Io({}) =>
+            print_err(Str/concat(name, match how | finished() => " finished|" | cancelled() => " cancelled|" end));
+
+        let spin() -> Io({}) =>
+            let () = print("y")!;
+            spin();
+
+        let ending(s: Scope, count: Nat) -> Io({}) =>
+            match count
+            | 0 => Io/pure(())
+            | 1 => Proc/exit(7)
+            | 2 =>
+                let _ = Io/both(Io/sleep(Duration/of_secs(+10)), Proc/exit(@{}, 9))!;
+                Io/pure(())
+            | 3 =>
+                let _ = Scope/spawn(s, Proc/exit(@{}, 5))!;
+                Scope/join_all(s)
+            | _ => spin()
+            end;
+
+        let entry() -> Try(Io, Io/Error, {}) =>
+            let count = List/length(Proc/args()!);
+            Try/scope((outer) =>
+                let () = Scope/defer(outer, (how: Ended) => told("outer", how))!;
+                Try/scope((inner) =>
+                    let () = Scope/defer(inner, (how: Ended) => told("inner", how))!;
+                    let () = ending(inner, count)!;
+                    Try/pure(())));
+
+        entry()
+        "#,
+    )
+    .expect("the program compiles");
+
+    let cancelled = "inner cancelled|outer cancelled|";
+    for (count, status, released) in [
+        (0, 0, "inner finished|outer finished|"),
+        (1, 7, cancelled),
+        (2, 9, cancelled),
+        (3, 5, cancelled),
+        (4, 141, cancelled),
+    ] {
+        let (input, feed) = std::io::pipe().expect("a pipe");
+        drop(feed);
+        let (output, written) = std::io::pipe().expect("a pipe");
+        drop(output);
+        let (mut error, errored) = std::io::pipe().expect("a pipe");
+        let args = std::iter::once(b"prog".to_vec())
+            .chain(std::iter::repeat_n(Vec::new(), count))
+            .collect();
+
+        let ended = program.run(
+            OsHost::with_streams(args, [input.into(), written.into(), errored.into()]),
+            ForeignBindings::empty(),
+        );
+
+        let mut err = Vec::new();
+        error.read_to_end(&mut err).expect("the error ends");
+        assert_eq!(
+            (ended, String::from_utf8_lossy(&err).into_owned()),
+            (Ok(status), released.to_string()),
+            "the ending of {count} arguments"
+        );
+    }
 }
 
 // A child's piped outputs are drained side by side, and its input written beside them: the pipe answers would-block until the child writes, the reader suspends on a watch, the host's wait wakes it, and everything joins before the child is reaped. `/bin/echo` and `/bin/cat` are present on both release targets; `cat` writes back what it was fed and exits at the end of its input, which only finishing the input gives it.

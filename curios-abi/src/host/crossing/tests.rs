@@ -1,4 +1,4 @@
-//! How a reply encodes: the status first, a payload's values or the padding in their place, and a termination or a refusal in place of any value.
+//! How a reply encodes: the status first, a payload's values or the padding in their place, and an exit asked or a refusal in place of any value.
 
 use {
     super::*,
@@ -207,8 +207,8 @@ fn a_refusal_stands_in_place_of_any_value() {
 }
 
 #[test]
-fn a_termination_ends_the_instance_in_place_of_any_value() {
-    assert_eq!(crossed(Termination(7)), (vec![], Encoded::Terminate(7)));
+fn an_exit_asked_crosses_its_code_in_place_of_any_value() {
+    assert_eq!(crossed(ExitAsked(7)), (vec![], Encoded::Exit(7)));
 }
 
 /// A value that could not be written ends the reply there, with what the writer failed with and nothing handed on after it.

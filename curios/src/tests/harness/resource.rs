@@ -1,6 +1,9 @@
 //! Resource protection covers complete interpretation, including failures reached after suspension.
 
-use {crate::test_support::*, curios_native::test_support::*};
+use {
+    crate::test_support::*,
+    curios_native::{ForeignBindings, TestEnd, test_support::*},
+};
 
 #[test]
 fn a_scope_releases_before_propagating_a_failure_reached_after_yielding() {
@@ -138,6 +141,36 @@ fn a_timeout_keeps_the_successful_payload_when_the_body_wins() {
         ),
         b"/checked: passed\n"
     );
+}
+
+// A test that exits is reported by its code, as any exit, and the scope it exits in is released first, told it was cancelled: the run reads `exited 4` only once the release has written.
+#[test]
+fn a_test_that_exits_inside_a_scope_is_released_before_it_ends() {
+    let program = test_program(
+        r#"
+        use /std/{Io, Proc, Test, print}
+        let release(ended: Io/Scope/Ended) -> Io({}) =>
+            print(match ended | finished() => "finished|" | cancelled() => "cancelled|" end);
+        test exiting => Test/scope((s) =>
+            let _ = Io/Scope/defer(s, release)!;
+            let () = Proc/exit(@{}, 4)!;
+            Test/assert("past the exit", false));
+        ()
+        "#,
+    );
+    let (module, foreigns) = program
+        .compiled
+        .expect("a test program scheduling a test is built");
+    let compiled = to_compiled(&module, foreigns).expect("the test program compiles");
+    let (system, io) = MockHost::builder().args(["prog", "0"]).build();
+
+    assert_eq!(
+        compiled
+            .run_test(system, ForeignBindings::empty())
+            .expect("the test ran"),
+        TestEnd::Exited(4)
+    );
+    assert_eq!(io.output(), b"cancelled|");
 }
 
 /// A host whose monotonic clock reads a second further at each look, so a deadline is reached without a wait.
