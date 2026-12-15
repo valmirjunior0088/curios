@@ -5,6 +5,7 @@ mod cost;
 mod difference;
 mod equations;
 mod flt;
+mod former;
 mod free_monoid;
 mod laws;
 mod magnitude;

@@ -1022,10 +1022,8 @@ pub fn reduce_intrinsic(
             Binary::xor,
             Intrinsic::bytes_xor,
         ),
-        Intrinsic::ListType(elem) => {
-            let elem = reducer.reduce(elem.clone())?;
-            Ok(Subterm::Intrinsic(Intrinsic::list_type(elem)))
-        }
+        // A type former is its own weak-head form, as a nominal family's application is: its operand is a term of its own, reduced where something reads it, so a type is held as it was written, `List(Names())`.
+        Intrinsic::ListType(elem) => Ok(Subterm::Intrinsic(Intrinsic::ListType(elem.clone()))),
         Intrinsic::List {
             element: elem,
             items: elems,
@@ -1562,11 +1560,9 @@ pub fn reduce_intrinsic(
         Intrinsic::Handle(token) => Ok(Subterm::Intrinsic(Intrinsic::Handle(*token))),
         // Every operation the host performs is an `Io`, which is to say a *description*: it denotes one inert value here and becomes a host call only at erasure, where the entrypoint boundary forces the program's description exactly once.
         //
-        // These arms do not refuse: a spelling that does not fix a value must not reach a type, and it is the typing that keeps them out — a term of non-`Io` type cannot perform an effect, and an `Io` supports no elimination through which one could reach a type position. So the operands reduce, the node rebuilds, and nothing else follows.
+        // These arms do not refuse: a spelling that does not fix a value must not reach a type, and it is the typing that keeps them out — a term of non-`Io` type cannot perform an effect, and an `Io` supports no elimination through which one could reach a type position. So the operands reduce, the node rebuilds, and nothing else follows; a type former, `Box` and `Io` as `List`, is its own weak-head form and reduces nothing.
         Intrinsic::LatchType => Ok(Subterm::Intrinsic(Intrinsic::LatchType)),
-        Intrinsic::BoxType(element) => Ok(Subterm::Intrinsic(Intrinsic::BoxType(
-            reducer.reduce(element.clone())?,
-        ))),
+        Intrinsic::BoxType(element) => Ok(Subterm::Intrinsic(Intrinsic::BoxType(element.clone()))),
         Intrinsic::Latch => Ok(Subterm::Intrinsic(Intrinsic::Latch)),
         Intrinsic::LatchTrip { latch } => Ok(Subterm::Intrinsic(Intrinsic::LatchTrip {
             latch: reducer.reduce(latch.clone())?,
@@ -1591,10 +1587,7 @@ pub fn reduce_intrinsic(
             target: reducer.reduce(target.clone())?,
             value: reducer.reduce(value.clone())?,
         })),
-        Intrinsic::IoType(result) => {
-            let result = reducer.reduce(result.clone())?;
-            Ok(Subterm::Intrinsic(Intrinsic::io_type(result)))
-        }
+        Intrinsic::IoType(result) => Ok(Subterm::Intrinsic(Intrinsic::IoType(result.clone()))),
         // A description is an inert value: its operands reduce and the node rebuilds, and no monad law fires. `bind(pure(x), f)` is deliberately *not* definitionally `f(x)` — an `Io` supports no proof for a law to be useful about, and admitting one would make conversion decide when an effect happens.
         Intrinsic::IoPure {
             result: type_,
