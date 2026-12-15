@@ -45,6 +45,18 @@ What a Curios package is, and everything that reads one: the `curios.toml` manif
 
 **Rejected.** A separate `add`, a second spelling of the same act; writing `member` and `catalog` rows from the command line; a network client vendored into the compiler; a `hash` for fetched modules alone. A checkout with its line endings stated, as Go's `git archive` states them, which leaves every other setting a say; a type for a repository and a revision that refuses a leading `-`, which a value from the command line or a row read off the document passes around; a submodule delivered as the empty directory a checkout leaves, which the hash then covers as if it were not there (2026-12-15).
 
+### A delivered package depends on what its hash covers
+
+**Decision.** A package delivered by a `git` row depends on what the delivery's hash covers: a `git` row of its own, whose own hash its tree states, or a `path` that stays inside the delivered tree, as a package vendored in it does. Its `member` or `catalog` marker, an absolute `path` or one that climbs out of the tree is refused at the row that pinned the delivery, naming the package and its row, read off the row's spelling before anything is asked of where it leads: by `pin` before it writes, and by every walk of the graph. A refusal of a delivered package's row names no command, since its manifest is its publisher's.
+
+**Rationale.**
+
+- **A pin promises a program.** A row outside the tree lets what its consumer compiles change while the pin does not: a file edited beside the tree, or the consumer's own package of the name a marker states, answered by the umbrella of whoever compiles it rather than the one that lists the package that wrote it.
+- **The spelling is the whole question**, because a delivered tree holds no symbolic link: where a `path` leads inside it is where its segments say, and one that leaves it is refused whether or not anything stands where it leads.
+- **Refused where it is read**, at the row the consumer wrote, since the consumer cannot edit the delivered manifest, and the walk would otherwise answer with whatever stood there or a refusal naming a path the consumer never wrote.
+
+**Rejected.** Passing a delivered package's row over, as Go ignores a dependency's `replace`, which leaves the package's own name for it unanswered where a refusal says why; resolving it from the disk wherever it leads, the behaviour this replaces (2026-12-15).
+
 ### `.curios/` goes where a manifest governs, and its cabinet nowhere it was not pointed
 
 **Decision.** Everything generated lands in one `.curios/` beside the governing manifest, the umbrella's where one governs, so members share it: what a command emits, by target, beside the cabinet, which holds whole what is kept for reuse. `CURIOS_CABINET` names a directory to stand in for the cabinet, and has no default; the command line reads it and hands it to what opens a governing root, and no library reads the environment. A source's hash scheme is a directory of its own. What a project reaches, read off its manifests (`Reach`) — every package its root holds with the graph each folds, their executables and tests, and the trees and modules those graphs pin — is what its own cabinet keeps, the rest taken away as a filing command ends (`curios-verdict`'s `collect_project`); a named cabinet keeps whatever is filed into it.

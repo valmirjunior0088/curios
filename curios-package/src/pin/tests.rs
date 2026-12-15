@@ -893,16 +893,19 @@ fn a_pin_clears_every_other_source_of_the_row() {
     );
 }
 
-/// A repository on this machine with one commit, served as a `file://` URL, so a pin that fetches needs no network.
-fn served(root: &Temporary) -> String {
+/// A repository on this machine with one commit of the package `dep`, stating `rows` after its name, served as a `file://` URL, so a pin that fetches needs no network.
+fn served(root: &Temporary, rows: &str) -> String {
     let origin = root.join("origin");
     fs::create_dir_all(&origin).expect("create the repository");
     fs::write(
         origin.join(MANIFEST),
-        concat!(
-            "compiler = \"",
-            env!("CARGO_PKG_VERSION"),
-            "\"\nname = \"dep\"\n"
+        fill!(
+            concat!(
+                "compiler = \"",
+                env!("CARGO_PKG_VERSION"),
+                "\"\nname = \"dep\"\n${rows}"
+            ),
+            rows
         ),
     )
     .expect("write its manifest");
@@ -936,7 +939,7 @@ fn served(root: &Temporary) -> String {
 fn a_url_or_a_rev_that_reads_as_an_option_runs_nothing() {
     let root = Temporary::new("pin", "options");
     fs::create_dir_all(&root).expect("create the fixture");
-    let url = served(&root);
+    let url = served(&root, "");
     let marker = root.join("ran");
     let hostile = format!("--upload-pack=touch {}; git-upload-pack", marker.display());
     let app = root.join("app");
@@ -993,4 +996,64 @@ fn a_url_or_a_rev_that_reads_as_an_option_runs_nothing() {
         fs::read_to_string(&pinning.manifest).expect("read it back"),
         before
     );
+}
+
+/// A package whose rows its hash does not cover is refused before its pin is written, at the row the pin would write, naming the package and its row; one vendoring a package inside its tree is pinned.
+#[test]
+fn a_package_is_pinned_only_to_what_its_hash_covers() {
+    for (rows, covered) in [
+        ("\n[dependencies]\nbase = { path = \"../base\" }\n", false),
+        ("\n[dependencies]\nbase = { member = true }\n", false),
+        (
+            "\n[dependencies]\nbase = { path = \"vendor/base\" }\n",
+            true,
+        ),
+    ] {
+        let root = Temporary::new("pin", "uncovered");
+        fs::create_dir_all(&root).expect("create the fixture");
+        let url = served(&root, rows);
+        let app = root.join("app");
+        fs::create_dir_all(&app).expect("create the package");
+        fs::write(
+            app.join(MANIFEST),
+            concat!(
+                "compiler = \"",
+                env!("CARGO_PKG_VERSION"),
+                "\"\nname = \"app\"\n"
+            ),
+        )
+        .expect("write the manifest");
+        let pinning = Pinning::found(None, &app, None).expect("the package's own manifest");
+        let before = fs::read_to_string(&pinning.manifest).expect("read the manifest");
+
+        let pinned = pin(
+            &pinning,
+            Subject::Dependency,
+            "dep",
+            &Repoint::Fetched {
+                url,
+                rev: Some("HEAD".to_string()),
+            },
+            false,
+            |_| {},
+        );
+
+        match (pinned, covered) {
+            (Ok(pinned), true) => assert!(pinned.wrote),
+            (Err(refusal), false) => {
+                let refusal = refusal.render();
+                assert!(refusal.starts_with("uncovered dependency\n"), "{refusal}");
+                assert!(
+                    refusal.contains("`dep` was delivered, and its row `base` states"),
+                    "{refusal}"
+                );
+                assert_eq!(
+                    fs::read_to_string(&pinning.manifest).expect("read it back"),
+                    before,
+                    "nothing is written"
+                );
+            }
+            (outcome, _) => panic!("{rows}: {:?}", outcome.map_err(|refusal| refusal.render())),
+        }
+    }
 }

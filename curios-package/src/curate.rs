@@ -7,8 +7,9 @@ mod tests;
 
 use {
     crate::{
-        Cabinet, Delivering, Dependency, FileHash, Foreign, Governing, MANIFEST, Manifest, Module,
-        Refused, Row, Snapshot, Subject, Target, TreeHash, deliver_module, deliver_tree,
+        Cabinet, Delivered, Delivering, Dependency, FileHash, Foreign, Governing, MANIFEST,
+        Manifest, Module, Refused, Row, Snapshot, Subject, Target, TreeHash, deliver_module,
+        deliver_tree,
     },
     curios_common::{Code, Report},
     std::{collections::BTreeSet, fmt, path::PathBuf},
@@ -29,12 +30,29 @@ pub struct Acquisition {
 }
 
 /// Who writes a row that pins a delivery, which is what says how a refusal of the delivery is mended: by the command that writes the row, or by nobody's command.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Keeper {
-    /// The package's own `[dependencies]`, which `curios pin` writes.
+    /// A package of the project's own, whose rows `curios pin` writes.
     Pin,
     /// The governing umbrella's `[catalog]`, written in its manifest by hand: `pin` writes no catalog row.
     Catalog,
+    /// The delivered package of this name, whose manifest its publisher writes: no command run in the consumer reaches it.
+    Publisher(String),
+}
+
+impl Keeper {
+    /// `refused`, mended as this keeper mends its row: by `command`, the one that writes it, or by nobody's command, said why.
+    fn mend(&self, refused: Refused, command: impl FnOnce() -> String) -> Refused {
+        match self {
+            Self::Pin => refused.trying(command()),
+            Self::Catalog => {
+                refused.stating("a catalog row is written in the umbrella's manifest by hand")
+            }
+            Self::Publisher(package) => refused.stating(format_args!(
+                "`{package}` was delivered, and its manifest is its publisher's"
+            )),
+        }
+    }
 }
 
 impl Acquisition {
@@ -69,6 +87,8 @@ pub struct ModuleAcquisition {
     pub hash: FileHash,
     /// The row's table of that target, in its package's manifest: where a refusal of the fetch stands.
     pub written: Row,
+    /// Who writes that row, which says how a refusal of the fetch is mended.
+    pub keeper: Keeper,
 }
 
 impl fmt::Display for ModuleAcquisition {
@@ -223,12 +243,22 @@ pub fn pins(governing: &Governing) -> Result<Pins, Box<Report>> {
 fn acquisitions(governing: &Governing) -> Result<Reachable, Box<Report>> {
     let mut reachable = Reachable::default();
     let mut seen = BTreeSet::new();
-    let mut frontier = vec![(governing.package.clone(), governing.directory.clone())];
+    let mut frontier = vec![(
+        governing.package.clone(),
+        governing.directory.clone(),
+        None::<Delivered>,
+    )];
 
-    while let Some((package, directory)) = frontier.pop() {
+    while let Some((package, directory, delivered)) = frontier.pop() {
         if !seen.insert(package.name.clone()) {
             continue;
         }
+        // A delivered package's rows are its publisher's to write, wherever they lead.
+        let keeper = |catalogued| match (&delivered, catalogued) {
+            (Some(_), _) => Keeper::Publisher(package.name.clone()),
+            (None, true) => Keeper::Catalog,
+            (None, false) => Keeper::Pin,
+        };
 
         for (name, foreign) in &package.foreign {
             // A carried file needs no fetch: it is in the tree already, and what it must be is checked where it is read rather than here. Every target's is fetched, since nothing here knows which target a build will ask for.
@@ -247,6 +277,7 @@ fn acquisitions(governing: &Governing) -> Result<Reachable, Box<Report>> {
                             governing.manifest_of(&directory),
                             ["foreign", name.as_str(), target.spelled()],
                         ),
+                        keeper: keeper(false),
                     });
                 }
             }
@@ -260,6 +291,12 @@ fn acquisitions(governing: &Governing) -> Result<Reachable, Box<Report>> {
         }
 
         for (name, row) in &package.dependencies {
+            // Held to what the delivery's hash covers before anything is resolved, as the order walk holds it: a row of a delivered package that leaves its tree is refused, never fetched for nor followed.
+            let within = match &delivered {
+                Some(delivered) => delivered.follow(&package.name, name, row)?,
+                None => None,
+            };
+
             // A `catalog` marker names a row the umbrella holds, and *that* row is what this walk must realize — so it is resolved before the dispatch below, leaving the fetchable arm the only place a fetch is decided. Resolved after instead, a fetchable catalog row would be acquired by nobody: the marker would land in the cabinet at a hash nothing had put there, and `order` would refuse it naming `curate`, which had just declined to fetch it. A member marker names a directory rather than a row, so only this one indirects.
             //
             // The base travels with the row because a relative `path` is relative to whoever wrote it: the umbrella's root for a catalog row, the depending package's own directory otherwise. `order` reads it the same way, at `Walk::point`'s catalog arm.
@@ -269,7 +306,7 @@ fn acquisitions(governing: &Governing) -> Result<Reachable, Box<Report>> {
                         row,
                         governing.root.as_path(),
                         Row::of(governing.root.join(MANIFEST), ["catalog", name.as_str()]),
-                        Keeper::Catalog,
+                        keeper(true),
                     ),
                     None => continue,
                 },
@@ -280,11 +317,11 @@ fn acquisitions(governing: &Governing) -> Result<Reachable, Box<Report>> {
                         governing.manifest_of(&directory),
                         ["dependencies", name.as_str()],
                     ),
-                    Keeper::Pin,
+                    keeper(false),
                 ),
             };
 
-            let resolved = match row {
+            let (resolved, delivery) = match row {
                 // A pin of a name the umbrella enumerates is `order`'s to refuse, and it does, naming the member; what this walk declines is to fetch on its behalf first, since a fetch is a network action and a refused row earns none.
                 Dependency::Git { .. } if governing.members.contains_key(name) => continue,
                 Dependency::Git { url, rev, hash } => {
@@ -295,16 +332,19 @@ fn acquisitions(governing: &Governing) -> Result<Reachable, Box<Report>> {
                             rev: rev.clone(),
                             hash: hash.clone(),
                         },
-                        written,
+                        written: written.clone(),
                         keeper,
                     });
 
-                    governing.cabinet.source(hash)
+                    (
+                        governing.cabinet.source(hash),
+                        Some(Delivered::of(name, written)),
+                    )
                 }
-                Dependency::Path { path } => base.join(path),
+                Dependency::Path { path } => (base.join(path), within),
                 // A member is on disk already, and governance refused every entry no manifest answers before this walk began; a name the roster lacks is `order`'s to refuse, and this walk only needs somewhere further to look.
                 Dependency::Member => match governing.members.get(name) {
-                    Some(directory) => directory.clone(),
+                    Some(directory) => (directory.clone(), None),
                     None => continue,
                 },
                 // Unreachable: a catalog row may name no marker (`Document::umbrella` refuses one), so the resolution above lands on a fetchable or `path` row or on nothing.
@@ -312,7 +352,7 @@ fn acquisitions(governing: &Governing) -> Result<Reachable, Box<Report>> {
             };
 
             if let Ok(Manifest::Package(package)) = Manifest::from_path(&resolved.join(MANIFEST)) {
-                frontier.push((package, resolved));
+                frontier.push((package, resolved, delivery));
             }
         }
     }
@@ -351,23 +391,26 @@ fn fetch_module(
 fn accept_module(delivered: &FileHash, acquisition: &ModuleAcquisition) -> Result<(), Box<Report>> {
     if delivered != &acquisition.hash {
         // The same two conditions `Delivery::bytes` states, with the likely one inverted: bytes that arrived from elsewhere changed without you, where bytes you build change because you built them.
+        let refused = Refused::of("hash mismatch")
+            .stating(format_args!(
+                "the foreign module `{}` of `{}` was fetched from `{}`",
+                acquisition.name, acquisition.package, acquisition.url
+            ))
+            .stating(format_args!("obtained: {}", Code(delivered)))
+            .stating(format_args!("expected: {}", Code(&acquisition.hash)))
+            .stating("intended if the publisher re-cut this version and said so, or you repointed this row yourself")
+            .stating("pay close attention if nothing announced a change")
+            .stating("an artifact replaced in place, under a version already published, is what a compromised release looks like")
+            .stating("this hash is the only thing that noticed");
+
         return Err(acquisition.written.refuse_at(
             "hash",
-            Refused::of("hash mismatch")
-                .stating(format_args!(
-                    "the foreign module `{}` of `{}` was fetched from `{}`",
-                    acquisition.name, acquisition.package, acquisition.url
-                ))
-                .stating(format_args!("obtained: {}", Code(delivered)))
-                .stating(format_args!("expected: {}", Code(&acquisition.hash)))
-                .stating("intended if the publisher re-cut this version and said so, or you repointed this row yourself")
-                .stating("pay close attention if nothing announced a change")
-                .stating("an artifact replaced in place, under a version already published, is what a compromised release looks like")
-                .stating("this hash is the only thing that noticed")
-                .trying(format!(
+            acquisition.keeper.mend(refused, || {
+                format!(
                     "{} --refresh",
                     Subject::Foreign(acquisition.target).invocation(&acquisition.name)
-                )),
+                )
+            }),
         ));
     }
 
@@ -423,13 +466,9 @@ fn accept(delivered: &TreeHash, acquisition: &Acquisition) -> Result<(), Box<Rep
         .stating("pay close attention if this row pins a commit, which should not move")
         .stating("a tree that changed under one means its history was rewritten");
 
-    Err(acquisition.written.refuse(match acquisition.keeper {
-        Keeper::Pin => refused.trying(format!(
-            "curios pin dependency {} --refresh",
-            acquisition.name
-        )),
-        Keeper::Catalog => {
-            refused.stating("a catalog row is written in the umbrella's manifest by hand")
-        }
-    }))
+    Err(acquisition
+        .written
+        .refuse(acquisition.keeper.mend(refused, || {
+            format!("curios pin dependency {} --refresh", acquisition.name)
+        })))
 }

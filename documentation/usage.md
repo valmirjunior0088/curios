@@ -697,6 +697,8 @@ A row's source is the key it states, one of these and no other: a second is refu
 
 A `[catalog]` row may name neither `member` nor `catalog`: umbrellas do not nest. A catalog row on its own fetches nothing: activation lives in the package that names it.
 
+A package delivered by a `git` row depends on what its hash covers: a `git` row, or a `path` that stays inside the delivered tree, to a package vendored in it. Its marker, an absolute `path` or one that climbs out of the tree is refused `uncovered dependency` at the row that pinned it, naming the package and its row, by `pin` before it writes and by `curate`, `check` and every command that compiles it ([why](../curios-package/README.md#a-delivered-package-depends-on-what-its-hash-covers)).
+
 ```toml
 compiler = "0.16.9"
 members = ["app", "base"]

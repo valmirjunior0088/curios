@@ -2,7 +2,7 @@ use {
     super::*,
     crate::*,
     curios_common::{fill, test_support::*},
-    std::fs,
+    std::{fs, path::PathBuf},
 };
 
 /// A tree of `(relative path, contents)` pairs, in a directory of its own that goes away with the test.
@@ -839,4 +839,183 @@ fn an_unmaterialized_fetchable_row_names_curate() {
 
     let refusal = mounts(&root).expect_err("nothing has materialized it");
     assert!(refusal.contains("curios curate"), "{refusal}");
+}
+
+/// What `files` hash to, which is what a delivery of them is pinned to.
+fn hashed(files: &[(&str, &str)]) -> TreeHash {
+    TreeHash::of(&tree("graph-measured", files)).unwrap()
+}
+
+/// File the tree `files` make in the cabinet of the project governing `directory`, under `hash`, as `curate` files a delivery: where it stands.
+fn filed(directory: &Path, hash: &TreeHash, files: &[(&str, &str)]) -> PathBuf {
+    let filed = Governing::of(directory, None).unwrap().cabinet.source(hash);
+
+    for (path, source) in files {
+        let path = filed.join(path);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, source).unwrap();
+    }
+
+    filed
+}
+
+/// A delivered package depends on what its hash covers: a row of it that leaves its tree, by a `path` that climbs or starts at the root, or by a marker the umbrella of whoever compiles it answers, is refused at the row that pinned it, naming the package and its row, whatever stands where it leads — here a package `base` beside the tree and a member `base` of the consumer's umbrella — while the consumer's own marker resolves.
+#[test]
+fn a_delivered_package_depends_on_what_its_hash_covers() {
+    for (row, states) in [
+        (
+            "base = { path = \"../base\" }",
+            "`path = \"../base\"`, which climbs out of the tree",
+        ),
+        (
+            "base = { path = \"/base\" }",
+            "`path = \"/base\"`, a place outside the tree",
+        ),
+        (
+            "base = { member = true }",
+            "`member = true`, which the umbrella of whoever compiles it answers",
+        ),
+        (
+            "shape = { catalog = true }",
+            "`catalog = true`, which the umbrella of whoever compiles it answers",
+        ),
+    ] {
+        let dep = fill!(
+            concat!(
+                "compiler = \"",
+                env!("CARGO_PKG_VERSION"),
+                "\"\nname = \"dep\"\n\n[dependencies]\n${row}\n"
+            ),
+            row
+        );
+        let files = [("curios.toml", dep.as_str()), ("lib.crs", "")];
+        let hash = hashed(&files);
+        let root = tree(
+            "graph-uncovered",
+            &[
+                (
+                    "curios.toml",
+                    concat!(
+                        "compiler = \"",
+                        env!("CARGO_PKG_VERSION"),
+                        "\"\nmembers = [\"app\", \"base\"]\n\n[catalog]\nshape = { path = \"shape\" }\n"
+                    ),
+                ),
+                (
+                    "app/curios.toml",
+                    &fill!(
+                        "name = \"app\"\n\n[dependencies]\nbase = { member = true }\ndep = { git = \"https://example/dep\", rev = \"v1\", hash = \"${hash}\" }\n",
+                        hash
+                    ),
+                ),
+                ("app/lib.crs", ""),
+                ("base/curios.toml", "name = \"base\"\n"),
+                ("base/lib.crs", ""),
+                (
+                    "shape/curios.toml",
+                    concat!(
+                        "compiler = \"",
+                        env!("CARGO_PKG_VERSION"),
+                        "\"\nname = \"shape\"\n"
+                    ),
+                ),
+                ("shape/lib.crs", ""),
+            ],
+        );
+        let beside = filed(&root.join("app"), &hash, &files)
+            .parent()
+            .unwrap()
+            .join("base");
+        fs::create_dir_all(&beside).unwrap();
+        fs::write(
+            beside.join(MANIFEST),
+            concat!(
+                "compiler = \"",
+                env!("CARGO_PKG_VERSION"),
+                "\"\nname = \"base\"\n"
+            ),
+        )
+        .unwrap();
+        fs::write(beside.join(LIBRARY), "").unwrap();
+
+        let refusal = mounts(&root.join("app")).expect_err(row);
+
+        assert!(refusal.starts_with("uncovered dependency\n"), "{refusal}");
+        assert!(
+            refusal.contains(&format!(
+                "`dep` was delivered, and its row `{}` states {states}",
+                row.split(' ').next().unwrap()
+            )),
+            "{refusal}"
+        );
+        assert!(
+            refusal.contains("app/curios.toml:"),
+            "at the consumer's row: {refusal}"
+        );
+        assert!(!refusal.contains("try;"), "{refusal}");
+    }
+}
+
+/// A `path` that stays inside a delivered tree, to a package vendored in it, resolves as it does on the disk, and the vendored package is held to the same tree: its own row that climbs out of the tree is refused, naming it and the delivery it came in.
+#[test]
+fn a_package_vendored_inside_a_delivered_tree_resolves_and_is_held_to_it() {
+    for (vendored, refused) in [
+        ("", false),
+        (
+            "\n[dependencies]\nbeyond = { path = \"../../../beyond\" }\n",
+            true,
+        ),
+    ] {
+        let base = fill!(
+            concat!(
+                "compiler = \"",
+                env!("CARGO_PKG_VERSION"),
+                "\"\nname = \"base\"\n${vendored}"
+            ),
+            vendored
+        );
+        let files = [
+            (
+                "curios.toml",
+                concat!(
+                    "compiler = \"",
+                    env!("CARGO_PKG_VERSION"),
+                    "\"\nname = \"dep\"\n\n[dependencies]\nbase = { path = \"vendor/base\" }\n"
+                ),
+            ),
+            ("lib.crs", ""),
+            ("vendor/base/curios.toml", base.as_str()),
+            ("vendor/base/lib.crs", ""),
+        ];
+        let hash = hashed(&files);
+        let root = tree(
+            "graph-vendored",
+            &[
+                (
+                    "curios.toml",
+                    &fill!(
+                        concat!(
+                            "compiler = \"",
+                            env!("CARGO_PKG_VERSION"),
+                            "\"\nname = \"app\"\n\n[dependencies]\ndep = { git = \"https://example/dep\", rev = \"v1\", hash = \"${hash}\" }\n"
+                        ),
+                        hash
+                    ),
+                ),
+                ("lib.crs", ""),
+            ],
+        );
+        filed(&root, &hash, &files);
+
+        match (mounts(&root), refused) {
+            (Ok(mounts), false) => assert_eq!(mounts, ["/base", "/dep", "/app"]),
+            (Err(refusal), true) => assert!(
+                refusal.contains(
+                    "`base` was delivered in the tree of `dep`, and its row `beyond` states `path = \"../../../beyond\"`, which climbs out of the tree"
+                ),
+                "{refusal}"
+            ),
+            (outcome, _) => panic!("{vendored}: {outcome:?}"),
+        }
+    }
 }

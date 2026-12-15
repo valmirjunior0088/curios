@@ -25,7 +25,7 @@ use {
     std::{
         collections::BTreeMap,
         fmt, fs,
-        path::{Path, PathBuf},
+        path::{Component, Path, PathBuf},
         str::FromStr,
     },
 };
@@ -193,6 +193,79 @@ impl Dependency {
                 hash: hash.clone(),
             }),
             _ => None,
+        }
+    }
+
+    /// How this row, stated by a package at `at` inside a delivered tree, is covered by a hash: a `git` row by its own, and a `path` by the tree's, where it stays inside it. `at` is the package's directory below the tree's root, `` at the root itself.
+    ///
+    /// Read off the spelling alone, the filesystem never asked: a delivered tree holds no symbolic link, so where a path leads inside it is where its segments say, and a path that leaves it is refused whether or not anything stands where it leads.
+    pub fn covered(&self, at: &Path) -> Result<Covered, Uncovered> {
+        match self {
+            Self::Git { .. } => Ok(Covered::Pinned),
+            Self::Member => Err(Uncovered::Member),
+            Self::Catalog => Err(Uncovered::Catalog),
+            Self::Path { path } => {
+                let mut within = at.to_path_buf();
+                for component in path.components() {
+                    match component {
+                        Component::Normal(segment) => within.push(segment),
+                        Component::CurDir => {}
+                        Component::ParentDir => {
+                            if !within.pop() {
+                                return Err(Uncovered::Climbing(path.clone()));
+                            }
+                        }
+                        Component::RootDir | Component::Prefix(_) => {
+                            return Err(Uncovered::Rooted(path.clone()));
+                        }
+                    }
+                }
+
+                Ok(Covered::Within(within))
+            }
+        }
+    }
+}
+
+/// How a row of a delivered package is covered by a hash ([`Dependency::covered`]).
+#[derive(Debug, PartialEq, Eq)]
+pub enum Covered {
+    /// A `git` row, by the hash it states: a delivery of its own.
+    Pinned,
+    /// A `path` into the delivered tree, by the tree's own hash: where it leads below the tree's root.
+    Within(PathBuf),
+}
+
+/// What a row of a delivered package names that the delivery's hash does not cover ([`Dependency::covered`]), as a refusal states it.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Uncovered {
+    /// `member = true`, answered by the umbrella of whoever compiles the package.
+    Member,
+    /// `catalog = true`, answered by the umbrella of whoever compiles the package.
+    Catalog,
+    /// A `path` from the filesystem's root.
+    Rooted(PathBuf),
+    /// A `path` whose `..` leaves the tree.
+    Climbing(PathBuf),
+}
+
+impl fmt::Display for Uncovered {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Member => formatter
+                .write_str("`member = true`, which the umbrella of whoever compiles it answers"),
+            Self::Catalog => formatter
+                .write_str("`catalog = true`, which the umbrella of whoever compiles it answers"),
+            Self::Rooted(path) => write!(
+                formatter,
+                "`path = \"{}\"`, a place outside the tree",
+                path.display()
+            ),
+            Self::Climbing(path) => write!(
+                formatter,
+                "`path = \"{}\"`, which climbs out of the tree",
+                path.display()
+            ),
         }
     }
 }

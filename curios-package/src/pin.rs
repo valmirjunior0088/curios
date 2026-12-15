@@ -9,8 +9,9 @@ mod tests;
 
 use {
     crate::{
-        Cabinet, Delivering, FileHash, MANIFEST, Manifest, Probe, Refused, Row, Step, Target,
-        deliver_module, deliver_tree, misshapen, nearest_manifest, plain, umbrella_over,
+        Cabinet, Delivered, Delivering, FileHash, MANIFEST, Manifest, Package, Probe, Refused, Row,
+        Step, Target, deliver_module, deliver_tree, misshapen, nearest_manifest, plain,
+        umbrella_over,
     },
     curios_common::{Code, OsError, Report, Source, identity, rewrite_whole},
     std::{
@@ -424,12 +425,12 @@ fn carried_path(path: &Path, name: &str) -> Result<String, Refused> {
     }
 }
 
-/// The name the package at `directory` declares for itself.
+/// The package at `directory`, read for the name it declares for itself and for the rows it states.
 ///
 /// What makes a dependency's positional name checkable at all: a `[dependencies]` key is the package's mount prefix and the only way anything refers to it, so it is the dependency's to declare and the user's only to state. Reading it here means a disagreement is refused before a row is written, rather than by the resolver once one has been.
-fn declares(directory: &Path, written: &Row) -> Result<String, Box<Report>> {
+fn declares(directory: &Path, written: &Row) -> Result<Package, Box<Report>> {
     match Manifest::from_path(&directory.join(MANIFEST))? {
-        Manifest::Package(package) => Ok(package.name),
+        Manifest::Package(package) => Ok(package),
         Manifest::Umbrella(_) => Err(written.refuse(
             Refused::of("not a package")
                 .stating(format_args!("{} declares an umbrella", directory.display()))
@@ -599,10 +600,13 @@ fn settled_dependency(
 
     let mut fetched = |url: &str, rev: &str| -> Result<Settled, Box<Report>> {
         let hash = deliver_tree(cabinet, url, rev, written, &mut *told)?;
-        agreed(
-            &declares(&cabinet.source(&hash), written)?,
-            &format!("{url} at {rev}"),
-        )?;
+        let package = declares(&cabinet.source(&hash), written)?;
+        agreed(&package.name, &format!("{url} at {rev}"))?;
+        // What the walks of the graph will refuse of the package, refused before its pin is written: a row it states that its hash does not cover.
+        let delivered = Delivered::of(name, written.clone());
+        for (stated, row) in &package.dependencies {
+            delivered.follow(&package.name, stated, row)?;
+        }
 
         Ok(Settled {
             fields: vec![
@@ -643,7 +647,7 @@ fn settled_dependency(
                 )
             })?;
             let at = pinning.directory.join(path);
-            agreed(&declares(&at, written)?, &at.display().to_string())?;
+            agreed(&declares(&at, written)?.name, &at.display().to_string())?;
 
             Ok(Settled {
                 // A live sibling on disk has no pin, deliberately: live code has nothing to be pinned to.

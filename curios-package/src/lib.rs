@@ -39,6 +39,7 @@ pub use govern::{Governing, nearest_manifest};
 
 mod graph;
 pub use graph::order;
+use graph::*;
 
 mod hash;
 pub use hash::{FileHash, TreeHash};
@@ -50,8 +51,8 @@ use layout::*;
 mod manifest;
 use manifest::*;
 pub use manifest::{
-    Delivery, Dependency, EXTENSION, Executable, Foreign, Gateway, LIBRARY, MANIFEST, Module,
-    PAGE_FILES, Package, Snapshot, Target, Umbrella,
+    Covered, Delivery, Dependency, EXTENSION, Executable, Foreign, Gateway, LIBRARY, MANIFEST,
+    Module, PAGE_FILES, Package, Snapshot, Target, Umbrella, Uncovered,
 };
 
 mod new;

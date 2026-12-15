@@ -33,21 +33,26 @@ fn tree(name: &str, files: &[(&str, &str)]) -> Temporary {
     root
 }
 
-/// **The hash.** A delivery that is not what it was pinned to is refused, and the refusal states what actually arrived — because nobody writes a hash by hand, so the only way to fix a wrong one is to be told the right one — and names the command that writes the row, where one writes it: a catalog row is written by hand, so its refusal names none.
+/// **The hash.** A delivery that is not what it was pinned to is refused, and the refusal states what actually arrived — because nobody writes a hash by hand, so the only way to fix a wrong one is to be told the right one — and names the command that writes the row, where one writes it: a catalog row is written by hand, and a delivered package's row by its publisher, so their refusals name none and say why.
 #[test]
 fn a_delivery_failing_its_pin_is_refused_stating_what_arrived() {
     let delivered = TreeHash::parse(&format!("c1:{}", "b".repeat(64))).unwrap();
 
-    for (keeper, written, mended) in [
+    for (keeper, table, mended) in [
         (
             Keeper::Pin,
-            Row::of(PathBuf::from("curios.toml"), ["dependencies", "http"]),
-            Some("├─ try; curios pin dependency http --refresh"),
+            "dependencies",
+            "├─ try; curios pin dependency http --refresh",
         ),
         (
             Keeper::Catalog,
-            Row::of(PathBuf::from("curios.toml"), ["catalog", "http"]),
-            None,
+            "catalog",
+            "a catalog row is written in the umbrella's manifest by hand",
+        ),
+        (
+            Keeper::Publisher("dep".to_string()),
+            "dependencies",
+            "`dep` was delivered, and its manifest is its publisher's",
         ),
     ] {
         let acquisition = Acquisition {
@@ -57,8 +62,8 @@ fn a_delivery_failing_its_pin_is_refused_stating_what_arrived() {
                 rev: "abc123".to_string(),
                 hash: TreeHash::parse(&format!("c1:{}", "a".repeat(64))).unwrap(),
             },
-            written,
-            keeper,
+            written: Row::of(PathBuf::from("curios.toml"), [table, "http"]),
+            keeper: keeper.clone(),
         };
 
         let refusal = accept(&delivered, &acquisition)
@@ -70,16 +75,8 @@ fn a_delivery_failing_its_pin_is_refused_stating_what_arrived() {
             refusal.contains(&format!("obtained: `{delivered}`")),
             "{refusal}"
         );
-        match mended {
-            Some(mended) => assert!(refusal.contains(mended), "{refusal}"),
-            None => {
-                assert!(!refusal.contains("try;"), "{refusal}");
-                assert!(
-                    refusal.contains("a catalog row is written in the umbrella's manifest by hand"),
-                    "{refusal}"
-                );
-            }
-        }
+        assert!(refusal.contains(mended), "{refusal}");
+        assert_eq!(refusal.contains("try;"), keeper == Keeper::Pin, "{refusal}");
     }
 }
 
@@ -528,6 +525,7 @@ fn a_fetched_module_matching_its_pin_is_placed() {
         url: format!("file://{}", module.display()),
         hash: hash.clone(),
         written: Row::of(PathBuf::from("curios.toml"), ["foreign", "sha2", "native"]),
+        keeper: Keeper::Pin,
     };
 
     let cabinet = Cabinet::of(&root, None);
@@ -564,6 +562,7 @@ fn a_fetched_module_failing_its_pin_is_refused_and_files_nothing() {
         url: format!("file://{}", module.display()),
         hash: pinned.clone(),
         written: Row::of(PathBuf::from("curios.toml"), ["foreign", "sha2", "native"]),
+        keeper: Keeper::Pin,
     };
 
     let cabinet = Cabinet::of(&root, None);
@@ -737,6 +736,7 @@ fn a_module_address_that_reads_as_an_option_writes_nothing() {
         url: format!("--output={}", marker.display()),
         hash: FileHash::of_bytes(b""),
         written: Row::of(PathBuf::from("curios.toml"), ["foreign", "m", "native"]),
+        keeper: Keeper::Pin,
     };
 
     let refused = fetch_module(&Cabinet::of(&root, None), &acquisition, || {})
@@ -779,4 +779,118 @@ fn two_fetches_of_one_tree_at_once_are_both_accepted() {
         0,
         "every staging is removed"
     );
+}
+
+/// A project whose package `app` pins `dep`, a repository on this machine holding `files` at one commit, to what those files hash to: the repository, and the project.
+fn pinning_dep(name: &str, files: &[(&str, &str)]) -> (Temporary, Temporary) {
+    let expected = TreeHash::of(&tree(&format!("{name}-expected"), files)).unwrap();
+    let (origin, revision) = origin(&format!("{name}-origin"), files);
+    let root = tree(
+        name,
+        &[(
+            "curios.toml",
+            &fill!(
+                concat!(
+                    "compiler = \"",
+                    env!("CARGO_PKG_VERSION"),
+                    "\"\nname = \"app\"\n\n[dependencies]\ndep = { git = \"file://${origin}\", rev = \"${revision}\", hash = \"${expected}\" }\n"
+                ),
+                origin = origin.display(),
+                revision,
+                expected
+            ),
+        )],
+    );
+
+    (origin, root)
+}
+
+/// `curate` holds a delivered package to what its hash covers, as the order walk does: a row of it that leaves its tree is refused at the row that pinned it, naming the package and its row, and nothing is fetched for it.
+#[test]
+fn a_row_a_delivered_package_states_outside_its_tree_is_refused() {
+    let (_origin, root) = pinning_dep(
+        "curate-uncovered",
+        &[
+            (
+                "curios.toml",
+                concat!(
+                    "compiler = \"",
+                    env!("CARGO_PKG_VERSION"),
+                    "\"\nname = \"dep\"\n\n[dependencies]\nbase = { path = \"../base\" }\n"
+                ),
+            ),
+            ("lib.crs", ""),
+        ],
+    );
+    let governing = Governing::of(&root, None).unwrap();
+
+    let refusal = curate(&governing, |_| {})
+        .expect_err("a row its hash does not cover")
+        .render();
+
+    assert!(refusal.starts_with("uncovered dependency\n"), "{refusal}");
+    assert!(
+        refusal.contains(
+            "`dep` was delivered, and its row `base` states `path = \"../base\"`, which climbs out of the tree"
+        ),
+        "{refusal}"
+    );
+    assert!(!refusal.contains("try;"), "{refusal}");
+}
+
+/// A mismatch on a row of a delivered package's own manifest, a tree's or a module's, names no command: that manifest is its publisher's, and no command run in the consumer writes it.
+#[test]
+fn a_mismatch_on_a_delivered_packages_own_row_names_no_command() {
+    let (sub, revision) = origin(
+        "curate-publisher-sub",
+        &[(
+            "curios.toml",
+            concat!(
+                "compiler = \"",
+                env!("CARGO_PKG_VERSION"),
+                "\"\nname = \"sub\"\n"
+            ),
+        )],
+    );
+    let module = tree("curate-publisher-module", &[("m.wasm", "\0asm\x01\0\0\0")]);
+    let wrong = "0".repeat(64);
+
+    for rows in [
+        fill!(
+            "[dependencies]\nsub = { git = \"file://${sub}\", rev = \"${revision}\", hash = \"c1:${wrong}\" }\n",
+            sub = sub.display(),
+            revision,
+            wrong
+        ),
+        fill!(
+            "[foreign.m.native]\nurl = \"file://${module}/m.wasm\"\nhash = \"f1:${wrong}\"\n",
+            module = module.display(),
+            wrong
+        ),
+    ] {
+        let manifest = fill!(
+            concat!(
+                "compiler = \"",
+                env!("CARGO_PKG_VERSION"),
+                "\"\nname = \"dep\"\n\n${rows}"
+            ),
+            rows
+        );
+        let (_origin, root) = pinning_dep(
+            "curate-publisher",
+            &[("curios.toml", &manifest), ("lib.crs", "")],
+        );
+        let governing = Governing::of(&root, None).unwrap();
+
+        let refusal = curate(&governing, |_| {})
+            .expect_err("a row pinned to another hash")
+            .render();
+
+        assert!(refusal.starts_with("hash mismatch\n"), "{refusal}");
+        assert!(
+            refusal.contains("`dep` was delivered, and its manifest is its publisher's"),
+            "{refusal}"
+        );
+        assert!(!refusal.contains("try;"), "{refusal}");
+    }
 }

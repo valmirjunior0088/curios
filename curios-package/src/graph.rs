@@ -9,7 +9,8 @@ mod tests;
 
 use {
     crate::{
-        Dependency, Governing, MANIFEST, Manifest, Package, Refused, Row, Snapshot, package_source,
+        Covered, Dependency, Governing, MANIFEST, Manifest, Package, Refused, Row, Snapshot,
+        package_source,
     },
     curios_common::{OsError, Report},
     curios_module::RootSource,
@@ -28,7 +29,7 @@ pub fn order(governing: &Governing) -> Result<Vec<RootSource>, Box<Report>> {
         order: Vec::new(),
     };
 
-    if let Some(source) = walk.enter(&governing.package, &governing.directory)? {
+    if let Some(source) = walk.enter(&governing.package, &governing.directory, None)? {
         walk.order.push(source);
     }
 
@@ -46,6 +47,60 @@ struct Walk<'a> {
     order: Vec<RootSource>,
 }
 
+/// Where a walk stands inside a delivered tree: the delivery that brought the tree, and the directory below its root of the package being walked. Every row such a package states is held to what the delivery's hash covers ([`Dependency::covered`]), by the order walk and `curate`'s alike, and `pin` asks it of the package it fetches.
+#[derive(Debug, Clone)]
+pub struct Delivered {
+    /// The name the delivery was pinned as.
+    pub package: String,
+    /// The row that pins it: where a refusal of what its tree states stands, since that tree's manifests are no file the consumer edits.
+    pub pinned: Row,
+    /// The walked package's directory below the tree's root.
+    pub at: PathBuf,
+}
+
+impl Delivered {
+    /// The delivery pinned as `package` by the row `pinned`, at its tree's root.
+    pub fn of(package: &str, pinned: Row) -> Self {
+        Self {
+            package: package.to_string(),
+            pinned,
+            at: PathBuf::new(),
+        }
+    }
+
+    /// Hold the row `name` that `package`, standing in this tree, states to what the delivery's hash covers: where it leads inside the tree for a `path`, nothing for a `git` row, which is a delivery of its own, or a refusal at the row that pinned the delivery, naming the package and its row.
+    pub fn follow(
+        &self,
+        package: &str,
+        name: &str,
+        row: &Dependency,
+    ) -> Result<Option<Self>, Box<Report>> {
+        let uncovered = match row.covered(&self.at) {
+            Ok(Covered::Pinned) => return Ok(None),
+            Ok(Covered::Within(at)) => {
+                return Ok(Some(Self { at, ..self.clone() }));
+            }
+            Err(uncovered) => uncovered,
+        };
+        let delivered = match package == self.package {
+            true => format!("`{package}` was delivered"),
+            false => format!(
+                "`{package}` was delivered in the tree of `{}`",
+                self.package
+            ),
+        };
+
+        Err(self.pinned.refuse(
+            Refused::of("uncovered dependency")
+                .stating(format_args!(
+                    "{delivered}, and its row `{name}` states {uncovered}"
+                ))
+                .stating("a delivered package depends on what its hash covers: a `git` row, or a `path` inside its tree")
+                .stating(format_args!("`{package}`'s manifest is its publisher's")),
+        ))
+    }
+}
+
 /// Where one canonical name resolved, and what resolved it.
 struct Placed {
     directory: PathBuf,
@@ -56,16 +111,17 @@ struct Placed {
 }
 
 impl Walk<'_> {
-    /// Resolve everything `package` depends on into the order behind it, and hand back its own resolver — `None` when it has no library, since then it contributes no unit and only its programs exist.
+    /// Resolve everything `package` depends on into the order behind it, and hand back its own resolver — `None` when it has no library, since then it contributes no unit and only its programs exist. `delivered` is the delivered tree it stands in, where it stands in one.
     fn enter(
         &mut self,
         package: &Package,
         directory: &Path,
+        delivered: Option<&Delivered>,
     ) -> Result<Option<RootSource>, Box<Report>> {
         self.open.push(package.name.clone());
 
         for (name, row) in &package.dependencies {
-            self.edge(package, directory, name, row)?;
+            self.edge(package, directory, name, row, delivered)?;
         }
 
         self.open.pop();
@@ -80,8 +136,15 @@ impl Walk<'_> {
         from: &Path,
         name: &str,
         row: &Dependency,
+        delivered: Option<&Delivered>,
     ) -> Result<(), Box<Report>> {
         let written = self.written(from, name);
+
+        // Asked of a delivered package's row before anything else: what its hash does not cover is refused as what it states, before the filesystem is asked whether anything stands where it leads.
+        let within = match delivered {
+            Some(delivered) => delivered.follow(&dependent.name, name, row)?,
+            None => None,
+        };
 
         // The snapshot is read off the row, before anything is located: once the first dependent's pin is placed — which locates it, so its tree has to be there — a second dependent disagreeing about the name is refused whether or not its own tree has been materialized, which is what "before any of the three elaborates" has to mean.
         let snapshot = self.pinned(name, row);
@@ -184,6 +247,18 @@ impl Walk<'_> {
             };
         }
 
+        // A pinned row begins a delivery, whose tree its hash covers, and the row that states the pin is where a refusal of that tree stands: a catalog marker states none, so it is the umbrella's row. A `path` inside a delivered tree stays in it.
+        let delivery = match &snapshot {
+            Some(_) => Some(Delivered::of(
+                name,
+                match row {
+                    Dependency::Catalog => self.catalogued(name),
+                    _ => written.clone(),
+                },
+            )),
+            None => within,
+        };
+
         let directory = self.locate(dependent, from, name, row, &written)?;
 
         self.placed.insert(
@@ -229,7 +304,7 @@ impl Walk<'_> {
         }
 
         // A dependency is something to import from, so a package with no library is nothing to depend *on* — refused here rather than surfacing as every one of its names being unbound.
-        let Some(source) = self.enter(&package, &directory)? else {
+        let Some(source) = self.enter(&package, &directory, delivery.as_ref())? else {
             return Err(written.refuse(
                 Refused::of("no library")
                     .stating(format_args!("`{name}` resolves to {}", directory.display()))
@@ -245,6 +320,11 @@ impl Walk<'_> {
     /// Where the row `name` of the package in `from` is written: its `[dependencies]`, in the manifest that was read for the governing package and in the one beside every other.
     fn written(&self, from: &Path, name: &str) -> Row {
         Row::of(self.governing.manifest_of(from), ["dependencies", name])
+    }
+
+    /// Where the governing umbrella's `[catalog]` row `name` is written, which is where whatever a catalog marker of that name resolves to is stated.
+    fn catalogued(&self, name: &str) -> Row {
+        Row::of(self.governing.root.join(MANIFEST), ["catalog", name])
     }
 
     /// The snapshot `row` pins — read through a `catalog` marker to the umbrella's row it names, so a catalogued pin and a direct one disagreeing about a name are refused as the two pins they are, before either is located, rather than as two cabinet paths once both are. A marker nothing answers pins nothing here; [`Walk::point`] is where it is refused, naming what is missing.
@@ -347,9 +427,13 @@ impl Walk<'_> {
                 })?;
 
                 // The row being located is the umbrella's now, so the refusal stands in the umbrella's manifest: the member wrote a marker and no path, and a refusal at the member's row sends the reader to a file that holds nothing to fix.
-                let catalogued = Row::of(self.governing.root.join(MANIFEST), ["catalog", name]);
-
-                self.locate(dependent, &self.governing.root, name, row, &catalogued)
+                self.locate(
+                    dependent,
+                    &self.governing.root,
+                    name,
+                    row,
+                    &self.catalogued(name),
+                )
             }
 
             // A direct row is the consumer answering for a name its own umbrella already answers for. Refused in both directions, because a promotion that only half happened is the shape that compiles two of one package.
