@@ -1344,7 +1344,7 @@ pub fn box_instrs(repr: &curios_cps::Repr, table: &Table) -> Vec<curios_wasm::In
 impl LoadAs {
     /// The load that realises a representation the IR states.
     ///
-    /// This is the whole of the translation between [`curios_cps::Repr`] — what an operation declares it reads — and the instructions that deliver it. Every operand load in the emitter resolves through here rather than naming a `LoadAs` directly, so the demand has one statement (the intrinsic roster) and one realisation (this function), and the two cannot drift apart.
+    /// This is the whole of the translation between [`curios_cps::Repr`] — what an operation declares it reads, or what a register, a parameter or a result is held at — and the instructions that deliver it: a load made by a representation the IR states has this one realisation. A lowering that writes its own instructions over an operand, as the ropes' and the big numbers' do, names the load those need itself, and nothing here holds it to what the intrinsic roster declares of that operand.
     ///
     /// `Repr::Ref` maps to `Null` rather than `NonNull`: an uninterpreted operand is passed along exactly as stored, and asserting non-nullness of a value nothing reads would emit an instruction for no reader.
     pub fn of(repr: &curios_cps::Repr) -> Self {
