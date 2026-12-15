@@ -9,7 +9,7 @@ mod tests;
 
 use {
     super::{Atom, BlockId, FunctionId, Module, Statement, StatementId, ValueId},
-    curios_common::strongly_connected,
+    curios_common::{recurse, strongly_connected},
     curios_tracing::profile,
     std::{
         cell::RefCell,
@@ -188,7 +188,8 @@ impl<'m> FreeValues<'m> {
         if let Some(free) = self.memo.borrow().get(&function) {
             return Rc::clone(free);
         }
-        let free = Rc::new(self.derive(function));
+        // With room to recurse: a function's captures are its children's, as deep as functions nest.
+        let free = Rc::new(recurse(|| self.derive(function)));
         self.memo.borrow_mut().insert(function, Rc::clone(&free));
         free
     }

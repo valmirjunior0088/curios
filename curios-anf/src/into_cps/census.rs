@@ -11,6 +11,7 @@ use {
         Atom, Block, ConstructorId, FieldShape, Intrinsic, Module, ProductId, ProductSchema, Rhs,
         SequenceGrain, SequenceOp, Statement, Terminator, ValueId,
     },
+    curios_common::recurse,
     std::collections::{BTreeMap, BTreeSet},
 };
 
@@ -335,7 +336,10 @@ impl Classifier<'_> {
             match kind {
                 UseKind::ListEvidence => evidence = true,
                 UseKind::Neutral => {}
-                UseKind::Alias(result) => evidence |= self.value_holds(*result, visited, deps)?,
+                // With room to recurse: an alias chain is as long as the program hands a value on.
+                UseKind::Alias(result) => {
+                    evidence |= recurse(|| self.value_holds(*result, visited, deps))?;
+                }
                 UseKind::Stored(field) => {
                     deps.insert(*field);
                 }
