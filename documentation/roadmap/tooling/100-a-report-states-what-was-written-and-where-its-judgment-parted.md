@@ -2,7 +2,7 @@
 
 A refusal leaves its reader to find where two types differ. Each term it shows reads as its reader wrote it, or could write it, and where the fault lies beneath what was written both sides are printed whole: `Eq/refl()` at `Eq()(f(a) + f(b), f(c) + f(b))` reads `inferred: Eq(@Nat)(f(a) + f(b), f(a) + f(b))` against `expected: Eq(@Nat)(f(a) + f(b), f(c) + f(b))`, and the reader compares them by eye for the pair the checker refused, `f(a)` against `f(c)`. A refusal that is no comparison states the type it read, or the type written, and never both.
 
-**Its next step is a delivery, stage 5.** What it rests on was tried in a scratch copy over the suites of six crates. A refused comparison asked once more while its report is made is refused again, every time, so the pair is read by asking again, at a cost only a refusal pays. And a pair chosen by whether its reader can write it reads right where *the last before an unfolding that stalls* picks two stuck matches.
+**Its next step is its retirement.** What it rests on was tried in a scratch copy over the suites of six crates. A refused comparison asked once more while its report is made is refused again, every time, so the pair is read by asking again, at a cost only a refusal pays. And a pair chosen by whether its reader can write it reads right where *the last before an unfolding that stalls* picks two stuck matches.
 
 ## What is wrong today
 
@@ -41,10 +41,6 @@ A report states each term as its reader wrote it, or as they could write it. Whe
 - **The terms elaboration holds.** `List`, `Box` and `Io` are their own weak-head form, their operand reduced where something reads it, so `List(Names())` is held as written. A motive's application stays held and is contracted where it is shown. A monad a missing embedding names is the name as written, `Lift(Counter, Io)`, which no contraction opens.
 - **A refusal that is no comparison** states the type as written, and `` , which reduces to `X` `` where the head the refusal read differs from it: `` applied: a term of type `Count()`, which reduces to `Nat` and takes no argument ``, `` projected from: a term of type `Count()`, which reduces to `Nat` ``, `` scrutinee: `Names()`, which reduces to `List(Str)` ``, `` expected: `Names()`, which reduces to `List(Str)` `` and `` wanted: `Show(Hidden())`, which reduces to `Show(Opaque)` ``, in the words of an undischarged bound's `` nothing discharged `X`, which reduces to `Y` ``.
 - **The certifier's refusals stay as they are**: they are read about the compiler, and `--judgments` names their pair.
-
-## Stages
-
-5. **A refusal that is no comparison states what its type reduces to.** Check: a test over a call, a projection, a match on a tuple and on a constructor, a function and a tuple where a type written through an alias stands, and a witness wanted through an alias.
 
 ## Verification and retirement
 

@@ -771,18 +771,27 @@ fn stated_types(error: &Error) -> Vec<&Term> {
             terms: false,
             ..
         } => vec![inferred.held(), expected.held()],
-        Error::NotAFunction { head_type, reduced } => vec![head_type.held(), reduced.held()],
-        Error::NotATuple { head_type, .. }
-        | Error::NotNatType { head_type }
-        | Error::NotIntType { head_type }
-        | Error::NotByteType { head_type }
-        | Error::NotBoolType { head_type }
-        | Error::NotListType { head_type }
-        | Error::NotBytesType { head_type, .. }
-        | Error::NotAInductType { head_type, .. } => vec![head_type.held()],
-        Error::NotAFunctionType { expected, .. } | Error::NotATupleType { expected, .. } => {
-            vec![expected.held()]
+        Error::NotAFunction { head_type, reduced } => [head_type.held()]
+            .into_iter()
+            .chain(reduced.as_deref().map(Reported::held))
+            .collect(),
+        Error::NotATuple {
+            head_type, reduced, ..
         }
+        | Error::NotListType { head_type, reduced }
+        | Error::NotAInductType {
+            head_type, reduced, ..
+        }
+        | Error::NotAFunctionType {
+            expected: head_type,
+            reduced,
+            ..
+        }
+        | Error::NotATupleType {
+            expected: head_type,
+            reduced,
+            ..
+        } => vec![head_type.held(), reduced.held()],
         Error::NotAStructType { found } => vec![found.held()],
         _ => Vec::new(),
     }

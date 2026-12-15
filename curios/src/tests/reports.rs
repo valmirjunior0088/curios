@@ -203,7 +203,7 @@ fn each_refusal_kind_reads_as_its_reader_wrote_at_its_place() {
         // Not a function.
         (
             "use /std/{Nat, Fmt}\nFmt/print(\"%\\n\")(1)(2)\n",
-            "not a function\n│  applied: a term of type `/std/Io({})`, which takes no argument\n",
+            "not a function\n│  applied: a term of type `Fmt/format_type_with(/std/Io({}), Fmt/Fmt/lit(\"\\n\", Fmt/Fmt/nil()))`, which reduces to `/std/Io({})` and takes no argument\n",
             "│  2 │ Fmt/print(\"%\\n\")(1)(2)\n│    │ ^^^^^^^^^^^^^^^^^^^^^^",
         ),
         // Type mismatch between a premise's operator and the carrier's own function, written apart.

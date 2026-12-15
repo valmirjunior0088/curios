@@ -218,11 +218,11 @@ fn names_a_family_in_a_report_raised_on_a_reduct() {
         ),
         (
             "pub let field: Nat = wrapped.0;",
-            "projected from: a term of type `(Sized(Nat)(0)) -> Nat`",
+            "projected from: a term of type `Wrap(Sized(Nat))`, which reduces to `(Sized(Nat)(0)) -> Nat`",
         ),
         (
             "pub let arm: Nat = match wrapped | x() => 0 end;",
-            "scrutinee: `(Sized(Nat)(0)) -> Nat`",
+            "scrutinee: `Wrap(Sized(Nat))`, which reduces to `(Sized(Nat)(0)) -> Nat`",
         ),
         (
             "pub let count: Nat = match held | 0 => 0 | _ + 1 => 1 end;",

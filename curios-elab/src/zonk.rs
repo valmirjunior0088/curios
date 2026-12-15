@@ -294,6 +294,7 @@ impl<'a> Zonk<'a> {
                 // No embedding or shape diagnosis on this path: both read the witness table through a mutable context to reduce, zonk holds it immutably, and a goal that survives to the splice report has already been reported richer by the resolution drains.
                 Error::no_witness(
                     goal,
+                    None,
                     callee(self, &origin.func),
                     origin.role.clone(),
                     None,

@@ -670,28 +670,52 @@ macro_rules! shown_terms {
             }
             Self::NotAFunction { head_type, reduced } => {
                 $visit(head_type);
+                if let Some(reduced) = reduced {
+                    $visit(reduced);
+                }
+            }
+            Self::NotATuple {
+                head_type, reduced, ..
+            }
+            | Self::NotListType { head_type, reduced }
+            | Self::NotAInductType {
+                head_type, reduced, ..
+            }
+            | Self::NotAFunctionType {
+                expected: head_type,
+                reduced,
+                ..
+            }
+            | Self::NotATupleType {
+                expected: head_type,
+                reduced,
+                ..
+            }
+            | Self::MatrixStructHead {
+                scrutinee: head_type,
+                reduced,
+                ..
+            }
+            | Self::MatrixTupleArity {
+                scrutinee: head_type,
+                reduced,
+                ..
+            }
+            | Self::MatrixLiteralColumn {
+                scrutinee: head_type,
+                reduced,
+                ..
+            } => {
+                $visit(head_type);
                 $visit(reduced);
             }
-            Self::NotATuple { head_type, .. }
-            | Self::NotASlotOf { head_type, .. }
-            | Self::NotNatType { head_type }
-            | Self::NotIntType { head_type }
-            | Self::NotByteType { head_type }
-            | Self::NotBoolType { head_type }
-            | Self::NotListType { head_type }
-            | Self::NotBytesType { head_type, .. }
-            | Self::NotAInductType { head_type, .. } => $visit(head_type),
-            Self::NotAFunctionType { expected, .. }
-            | Self::NotATupleType { expected, .. }
-            | Self::PostponedCheck { expected, .. } => $visit(expected),
+            Self::NotASlotOf { head_type, .. } => $visit(head_type),
+            Self::PostponedCheck { expected, .. } => $visit(expected),
             Self::NotAStructType { found }
             | Self::SpreadBaseTypeMismatch { found, .. }
             | Self::WitnessNotAConcept { found, .. }
             | Self::UseParameterNotAConcept { found, .. }
             | Self::ImplicitConceptMemberUnfillable { found } => $visit(found),
-            Self::MatrixStructHead { scrutinee, .. }
-            | Self::MatrixTupleArity { scrutinee, .. }
-            | Self::MatrixLiteralColumn { scrutinee, .. } => $visit(scrutinee),
             Self::MatrixUncovered { refusal, .. } | Self::MatrixGuarded { refusal, .. } => {
                 for term in refusal.$terms() {
                     $visit(term);
@@ -738,8 +762,13 @@ macro_rules! shown_terms {
                 $visit(candidate);
                 $visit(binder);
             }
-            Self::NoWitness { goal, need, .. } => {
+            Self::NoWitness {
+                goal, keyed, need, ..
+            } => {
                 $visit(goal);
+                if let Some(keyed) = keyed {
+                    $visit(keyed);
+                }
                 match need {
                     Some(Need::Embedding(EmbeddingDiagnosis { source, target, .. })) => {
                         $visit(source);
@@ -900,18 +929,22 @@ pub enum Error {
         action: Box<Reported>,
         expected: Box<Reported>,
     },
-    /// A call whose head's type, reduced, is no function type. `head_type` is the type as written and `reduced` what it came to: a reader recognizes the first — `format_type_with(Str, Fmt/parse(s))` — where the second is the unfolded definition stuck on its argument, so the report spells the first and says only that the second is not a function type.
+    /// A call whose head's type, reduced, is no function type. `head_type` is the type as written and `reduced` what it came to, where reducing it took a step: a reader recognizes the first — `format_type_with(Str, Fmt/parse(s))` — where the second may be the unfolded definition stuck on its argument, so the report spells the first, and the second only where it is a former.
     NotAFunction {
         head_type: Box<Reported>,
-        reduced: Box<Reported>,
+        reduced: Option<Box<Reported>>,
     },
     /// A lambda checked against a type that is no function type. Where the lambda was a plain argument and its callee takes a function at a later parameter, `function_typed` names that parameter — the report a reader who swapped two arguments needs; the slot the lambda filled is the wrapper's ([`Error::CheckedAs`]).
     NotAFunctionType {
         expected: Box<Reported>,
+        /// What `expected` came to where the lambda read it.
+        reduced: Box<Reported>,
         function_typed: Option<Box<FunctionTyped>>,
     },
+    /// A projection off a value whose type, reduced, is no tuple and no structure: `head_type` as written, and `reduced` what it came to.
     NotATuple {
         head_type: Box<Reported>,
+        reduced: Box<Reported>,
         /// The label read, where the projection named a field: a field read off a value that has none, which the report names as such rather than as a tuple's position.
         label: Option<String>,
     },
@@ -922,6 +955,8 @@ pub enum Error {
     },
     NotATupleType {
         expected: Box<Reported>,
+        /// What `expected` came to where the tuple read it.
+        reduced: Box<Reported>,
         /// Whether the tuple is `()` standing where a type is expected: the unit value written for the unit type.
         unit_for_a_type: bool,
     },
@@ -957,24 +992,10 @@ pub enum Error {
         expected: String,
         position: usize,
     },
-    NotNatType {
-        head_type: Box<Reported>,
-    },
-    NotIntType {
-        head_type: Box<Reported>,
-    },
-    NotByteType {
-        head_type: Box<Reported>,
-    },
-    NotBoolType {
-        head_type: Box<Reported>,
-    },
+    /// A scrutinee taken apart as a list whose type, reduced, is no list: `head_type` as written, and `reduced` what it came to. A scrutinee of any other carrier is held to it by a comparison, and refused as one.
     NotListType {
         head_type: Box<Reported>,
-    },
-    /// A packed operation's operand is no `Bytes`, which the message spells as the surface does.
-    NotBytesType {
-        head_type: Box<Reported>,
+        reduced: Box<Reported>,
     },
     /// A call, literal or lambda supplies the wrong number of arguments for a telescope whose slots are all written. At a lambda this counts *explicit* slots and *explicit* binders alone, because the hidden ones are inserted rather than written — see [`Error::SurplusFuncBinders`] for why a total would name a number the author may not write.
     WrongNumberOfArguments {
@@ -1063,17 +1084,22 @@ pub enum Error {
     MatrixStructHead {
         head: String,
         scrutinee: Box<Reported>,
+        /// What `scrutinee` came to where the pattern read it.
+        reduced: Box<Reported>,
     },
     /// A tuple pattern of `written` fields over a scrutinee whose type is no tuple of as many: a tuple pattern takes every field of its tuple apart, and `()` is the pattern of `{}`.
     MatrixTupleArity {
         written: usize,
         scrutinee: Box<Reported>,
+        /// What `scrutinee` came to where the pattern read it.
+        reduced: Box<Reported>,
     },
-    /// A literal or a successor pattern over a column whose type takes none of its kind: a numeral without a sign takes a `Nat`, a `Byte` or a `Bool` apart, one with its sign an `Int`, a successor a `Nat`, a character a `Nat`, a `Byte` or a `Char`, and a string a `Str`. `pattern` is the arm as written, `literal` what it writes at the column, `scrutinee` the column's type, and `instead` the signed key an integer's column takes in the place of a numeral or a character without a sign.
+    /// A literal or a successor pattern over a column whose type takes none of its kind: a numeral without a sign takes a `Nat`, a `Byte` or a `Bool` apart, one with its sign an `Int`, a successor a `Nat`, a character a `Nat`, a `Byte` or a `Char`, and a string a `Str`. `pattern` is the arm as written, `literal` what it writes at the column, `scrutinee` the column's type and `reduced` what it came to, and `instead` the signed key an integer's column takes in the place of a numeral or a character without a sign.
     MatrixLiteralColumn {
         pattern: String,
         literal: WrittenLiteral,
         scrutinee: Box<Reported>,
+        reduced: Box<Reported>,
         instead: Option<String>,
     },
     /// A successor pattern over a `Byte`, which a match takes apart by its values and never peels. `successor` is the arm as written.
@@ -1083,6 +1109,8 @@ pub enum Error {
     /// A match over constructors — or, where `no_arms`, one with none, which eliminates only an empty type — whose scrutinee's type is no inductive.
     NotAInductType {
         head_type: Box<Reported>,
+        /// What `head_type` came to where the match read it.
+        reduced: Box<Reported>,
         no_arms: bool,
     },
     /// A strict proposition was eliminated into a relevant (data) result — a large elimination that would observe which inhabitant it was, breaking proof irrelevance. Permitted only for an empty or singleton proposition.
@@ -1329,6 +1357,8 @@ pub enum Error {
     /// A witness goal that resolution could not discharge: no matching local `use` binder, no superclass projection, and no witness-table entry. `callee`/`role` are the insertion provenance: who the goal was inserted for, and what its slot is to the callee where something states it.
     NoWitness {
         goal: Box<Reported>,
+        /// The goal as resolution keys it, each parameter its key reads at its weak head, where it is read: what was looked up, which the goal as written may spell otherwise.
+        keyed: Option<Box<Reported>>,
         /// Boxed for the reason `shape` is: a witness callee's concept and key inline would push this variant, already the roster's largest, past what `result_large_err` admits.
         callee: Box<Callee>,
         /// Boxed for the reason `callee` is.
@@ -1529,12 +1559,7 @@ variants!(Error {
     DuplicateStruct,
     DuplicateConcept,
     TupleFieldNameMismatch,
-    NotNatType,
-    NotIntType,
-    NotByteType,
-    NotBoolType,
     NotListType,
-    NotBytesType,
     WrongNumberOfArguments,
     SurplusFuncBinders,
     BinderPlicityMismatch,
@@ -1842,16 +1867,17 @@ impl Error {
         Self::BangOutsideAFunction
     }
 
-    pub fn not_a_function<U: Into<Term>, V: Into<Term>>(head_type: U, reduced: V) -> Self {
+    pub fn not_a_function<U: Into<Term>, V: Into<Term>>(head_type: U, reduced: Option<V>) -> Self {
         Self::NotAFunction {
             head_type: Box::new(Reported::from(head_type)),
-            reduced: Box::new(Reported::from(reduced)),
+            reduced: reduced.map(|reduced| Box::new(Reported::from(reduced))),
         }
     }
 
-    pub fn not_a_function_type<U: Into<Term>>(expected: U) -> Self {
+    pub fn not_a_function_type<U: Into<Term>, V: Into<Term>>(expected: U, reduced: V) -> Self {
         Self::NotAFunctionType {
             expected: Box::new(Reported::from(expected)),
+            reduced: Box::new(Reported::from(reduced)),
             function_typed: None,
         }
     }
@@ -1861,9 +1887,11 @@ impl Error {
         match self {
             Self::NotAFunctionType {
                 expected,
+                reduced,
                 function_typed: None,
             } => Self::NotAFunctionType {
                 expected,
+                reduced,
                 function_typed: Some(Box::new(hint)),
             },
             Self::Located { extent, error } => Self::Located {
@@ -1885,17 +1913,23 @@ impl Error {
         }
     }
 
-    pub fn not_a_tuple<U: Into<Term>>(head_type: U) -> Self {
+    pub fn not_a_tuple<U: Into<Term>, V: Into<Term>>(head_type: U, reduced: V) -> Self {
         Self::NotATuple {
             head_type: Box::new(Reported::from(head_type)),
+            reduced: Box::new(Reported::from(reduced)),
             label: None,
         }
     }
 
-    /// A field read by `label` off a value of `head_type`, which is no tuple and no structure.
-    pub fn no_field_to_read<U: Into<Term>>(head_type: U, label: String) -> Self {
+    /// A field read by `label` off a value of `head_type`, which came to `reduced`, no tuple and no structure.
+    pub fn no_field_to_read<U: Into<Term>, V: Into<Term>>(
+        head_type: U,
+        reduced: V,
+        label: String,
+    ) -> Self {
         Self::NotATuple {
             head_type: Box::new(Reported::from(head_type)),
+            reduced: Box::new(Reported::from(reduced)),
             label: Some(label),
         }
     }
@@ -1908,9 +1942,14 @@ impl Error {
         }
     }
 
-    pub fn not_a_tuple_type<U: Into<Term>>(expected: U, unit_for_a_type: bool) -> Self {
+    pub fn not_a_tuple_type<U: Into<Term>, V: Into<Term>>(
+        expected: U,
+        reduced: V,
+        unit_for_a_type: bool,
+    ) -> Self {
         Self::NotATupleType {
             expected: Box::new(Reported::from(expected)),
+            reduced: Box::new(Reported::from(reduced)),
             unit_for_a_type,
         }
     }
@@ -1951,39 +1990,10 @@ impl Error {
         }
     }
 
-    pub fn not_nat_type<U: Into<Term>>(head_type: U) -> Self {
-        Self::NotNatType {
-            head_type: Box::new(Reported::from(head_type)),
-        }
-    }
-
-    pub fn not_int_type<U: Into<Term>>(head_type: U) -> Self {
-        Self::NotIntType {
-            head_type: Box::new(Reported::from(head_type)),
-        }
-    }
-
-    pub fn not_byte_type<U: Into<Term>>(head_type: U) -> Self {
-        Self::NotByteType {
-            head_type: Box::new(Reported::from(head_type)),
-        }
-    }
-
-    pub fn not_bool_type<U: Into<Term>>(head_type: U) -> Self {
-        Self::NotBoolType {
-            head_type: Box::new(Reported::from(head_type)),
-        }
-    }
-
-    pub fn not_list_type<U: Into<Term>>(head_type: U) -> Self {
+    pub fn not_list_type<U: Into<Term>, V: Into<Term>>(head_type: U, reduced: V) -> Self {
         Self::NotListType {
             head_type: Box::new(Reported::from(head_type)),
-        }
-    }
-
-    pub fn not_bytes_type<U: Into<Term>>(head_type: U) -> Self {
-        Self::NotBytesType {
-            head_type: Box::new(Reported::from(head_type)),
+            reduced: Box::new(Reported::from(reduced)),
         }
     }
 
@@ -2044,9 +2054,14 @@ impl Error {
         Self::MatchCaseMissing { type_name, tag }
     }
 
-    pub fn not_a_induct_type<U: Into<Term>>(head_type: U, no_arms: bool) -> Self {
+    pub fn not_a_induct_type<U: Into<Term>, V: Into<Term>>(
+        head_type: U,
+        reduced: V,
+        no_arms: bool,
+    ) -> Self {
         Self::NotAInductType {
             head_type: Box::new(Reported::from(head_type)),
+            reduced: Box::new(Reported::from(reduced)),
             no_arms,
         }
     }
@@ -2330,6 +2345,7 @@ impl Error {
 
     pub fn no_witness<T: Into<Term>>(
         goal: T,
+        keyed: Option<Term>,
         callee: Callee,
         role: Option<WitnessRole>,
         need: Option<Need>,
@@ -2338,6 +2354,7 @@ impl Error {
     ) -> Self {
         Self::NoWitness {
             goal: Box::new(Reported::from(goal)),
+            keyed: keyed.map(|keyed| Box::new(Reported::from(keyed))),
             callee: Box::new(callee),
             role: role.map(Box::new),
             need,

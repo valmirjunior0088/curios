@@ -1222,17 +1222,21 @@ pub fn elaborate_func_check(
     let reduced_expected = reduce_with(context, &expectation.type_)?;
     let ft = match Term::unwrap_or_clone(reduced_expected) {
         Subterm::FuncType(ft) => ft,
-        Subterm::Metavar(_) => {
+        reduced @ Subterm::Metavar(_) => {
             return match context.may_park() {
                 true => park_checking(context, term, &expectation),
-                false => Err(Error::not_a_function_type(expectation.type_.clone())
-                    .checked_as(expectation.site.as_ref())
-                    .undecided()),
+                false => Err(
+                    Error::not_a_function_type(expectation.type_.clone(), reduced)
+                        .checked_as(expectation.site.as_ref())
+                        .undecided(),
+                ),
             };
         }
-        _ => {
-            return Err(Error::not_a_function_type(expectation.type_.clone())
-                .checked_as(expectation.site.as_ref()));
+        reduced => {
+            return Err(
+                Error::not_a_function_type(expectation.type_.clone(), reduced)
+                    .checked_as(expectation.site.as_ref()),
+            );
         }
     };
     let expected = expectation.type_;

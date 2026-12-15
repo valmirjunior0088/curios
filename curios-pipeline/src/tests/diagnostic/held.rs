@@ -103,6 +103,60 @@ fn a_pair_names_the_definitions_unfolded_to_reach_it() {
     );
 }
 
+/// A refusal that reads the shape of a type states the type as written and, where the head it read is a former spelled otherwise, what it reduces to: a call, a projection, a match on a tuple and on constructors, and a function and a tuple checked against an alias. A scrutinee held to a carrier is a mismatch of the type as written, with the pair it parts on.
+#[test]
+fn a_type_whose_shape_is_refused_is_stated_as_written_and_as_it_reduces() {
+    let report = refused(
+        r#"
+        use /std/{Nat, Str, List, Io}
+
+        pub let Count() -> Type => Nat;
+        pub let Names() -> Type => List(Str);
+        pub induct Two: pub Type
+        | one()
+        | two()
+        end
+        pub let a(n: Count()) -> Nat => n(3);
+        pub let b(n: Count()) -> Nat => n.0;
+        pub let c(n: Names()) -> Nat => match n | true => 1 | false => 0 end;
+        pub let d(n: Names()) -> Nat => match n | (_, _) => 1 end;
+        pub let e() -> Names() => (x) => x;
+        pub let f() -> Names() => (1, 2);
+        pub let g(n: Count()) -> Nat => match n | one() => 1 | two() => 2 end;
+
+        Io/pure(())
+    "#,
+    );
+    for line in [
+        "applied: a term of type `Count()`, which reduces to `Nat` and takes no argument",
+        "projected from: a term of type `Count()`, which reduces to `Nat`",
+        "inferred: `Names()`",
+        "`List(Str)` and `/std/Bool` differ, with `Names` unfolded",
+        "scrutinee: `Names()`, which reduces to `List(Str)`",
+        "unexpected function\n│  expected: `Names()`, which reduces to `List(Str)`",
+        "unexpected tuple\n│  expected: `Names()`, which reduces to `List(Str)`",
+        "scrutinee: `Count()`, which reduces to `Nat`",
+    ] {
+        assert!(report.contains(line), "no `{line}` in: {report}");
+    }
+
+    let witness = refused(
+        r#"
+        use /std/{Str, Show, Io}
+
+        pub struct Opaque: pub Type { n: Str }
+        pub let Hidden() -> Type => Opaque;
+        pub let say(x: Hidden()) -> Str => Show/show(x);
+
+        Io/pure(())
+    "#,
+    );
+    assert!(
+        witness.contains("wanted: `Show(Hidden())`, which reduces to `Show(Opaque)`"),
+        "unexpected report: {witness}"
+    );
+}
+
 /// A dictionary a `let` names is shown by its name, where it was handed to a `use` member by that name.
 #[test]
 fn a_dictionary_is_shown_by_the_name_it_was_handed_by() {

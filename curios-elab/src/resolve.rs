@@ -112,11 +112,21 @@ pub fn no_witness_error(
             let shape = diagnose_shape(reporting, &goal, module.as_ref());
             let open = diagnose_open(reporting, &goal);
             let wanted = resolved_for_display(reporting, &goal);
-            let wanted = match derived {
-                Some(structure) => fields_by_label(reporting, &structure, &wanted),
-                None => wanted,
+            let keyed =
+                keyed_goal(reporting, &goal).map(|keyed| resolved_for_display(reporting, &keyed));
+            // One variable a label across both, so the two read alike where only the key's reading tells them apart.
+            let (wanted, keyed) = match (derived, keyed) {
+                (Some(structure), Some(keyed)) => {
+                    let [wanted, keyed] = fields_by_label(reporting, &structure, [wanted, keyed]);
+                    (wanted, Some(keyed))
+                }
+                (Some(structure), None) => {
+                    let [wanted] = fields_by_label(reporting, &structure, [wanted]);
+                    (wanted, None)
+                }
+                (None, keyed) => (wanted, keyed),
             };
-            Error::no_witness(wanted, callee, role, need, shape, open)
+            Error::no_witness(wanted, keyed, callee, role, need, shape, open)
         },
     )
 }
@@ -131,13 +141,17 @@ fn derived_struct(func: &CalleeId, role: Option<&WitnessRole>) -> Option<Global>
     }
 }
 
-/// `goal` with each labeled field of `structure` read off a local that nobody named shown as its label, as the declaration writes an earlier field. A derivation reads a struct's fields off its method's parameter, which is such a local and stands in no text of the reader's.
-fn fields_by_label(context: &mut Reporting, structure: &Global, goal: &Term) -> Term {
+/// Each of `goals` with each labeled field of `structure` read off a local that nobody named shown as its label, as the declaration writes an earlier field, by one variable a label across them all. A derivation reads a struct's fields off its method's parameter, which is such a local and stands in no text of the reader's.
+fn fields_by_label<const N: usize>(
+    context: &mut Reporting,
+    structure: &Global,
+    goals: [Term; N],
+) -> [Term; N] {
     let Some(labels) = context.struct_decl(structure).map(|decl| {
         let labels = decl.fields().labels();
         labels.into_iter().map(str::to_string).collect::<Vec<_>>()
     }) else {
-        return goal.clone();
+        return goals;
     };
     let fields = labels
         .iter()
@@ -163,7 +177,7 @@ fn fields_by_label(context: &mut Reporting, structure: &Global, goal: &Term) -> 
             _ => None,
         }),
     );
-    goal.traverse(&mut visit)
+    goals.map(|goal| goal.traverse(&mut visit))
 }
 
 /// When `goal` keys on a *labeled* tuple shape and the same key with every label dropped does have a witness, the shape-specific diagnosis its missing-witness report carries: the two keys, so the reader meets the rule — labels are part of a tuple type's identity — rather than a bare miss. That is the surprise keying on an anonymous shape has; every other way to miss the table is a miss for the ordinary reason. Error-path only; a diagnosis that cannot be computed is simply absent.
@@ -208,6 +222,18 @@ fn diagnose_shape(
         bare,
         declarable,
     )))
+}
+
+/// `goal` as resolution looks it up: its concept at each parameter its key reads, reduced to its weak head as the key reads it, and at the rest as they stand. `None` where `goal` is no concept's application, and where the budget refuses a reduction, which the report then does not state.
+fn keyed_goal(context: &mut Reporting, goal: &Term) -> Option<Term> {
+    let goal = reduce_with(context, goal).ok()?;
+    let (concept, universes, params) = as_concept_app(context, &goal)?;
+    let mut read = params.clone();
+    for (position, param) in keyed(context, &concept, &params) {
+        read[position] = reduce_with(context, param).ok()?;
+    }
+
+    Some(Term::struct_type_at(concept, universes, read))
 }
 
 /// When `goal`'s key holds an argument nothing inferred and a witness of its concept agrees with the key at every argument that is known, the half of its report that names the argument: the reader owes the argument, which would key the witness, and not a witness, which stands already. A key no witness agrees with misses for the ordinary reason. Error-path only; a diagnosis that cannot be computed is simply absent.

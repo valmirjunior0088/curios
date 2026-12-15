@@ -460,6 +460,24 @@ fn member_noun(keyword: RecordKeyword) -> &'static str {
 }
 
 /// Whether `type_`, a reduct, is headed by what a reader writes — a former, a sort, an intrinsic type, a tuple or a function type — rather than stuck on a variable or a match: a reduct a report may show in place of the type it reduces from.
+/// `written`, a type whose shape a refusal read, as the refusal states it: as written, and `` , which reduces to `X` `` where the head it read, `reduced`, is a former spelled otherwise. A head stuck on what a definition computes is that definition's body, which nobody wrote, and says nothing the type as written does not.
+fn reducing(written: &Reported, reduced: &Reported, spelling: &Rc<Spelling>) -> String {
+    match reduct_said(written, reduced, spelling) {
+        Some(read) => format!(
+            "{}, which reduces to {}",
+            Code(written.spelled(spelling)),
+            Code(&read)
+        ),
+        None => Code(written.spelled(spelling)).to_string(),
+    }
+}
+
+/// `reduced`, the head a refusal read of `written`, spelled where it says something `written` does not: where it is a former, spelled otherwise.
+fn reduct_said(written: &Reported, reduced: &Reported, spelling: &Rc<Spelling>) -> Option<String> {
+    let read = reduced.spelled(spelling).to_string();
+    (readable(reduced.held()) && read != written.spelled(spelling).to_string()).then_some(read)
+}
+
 fn readable(type_: &Term) -> bool {
     matches!(
         &**type_,
@@ -1013,14 +1031,6 @@ impl Displayed<'_> {
             }
         };
         // A term of one type where a carrier's was wanted is a type mismatch, said as one.
-        let carried = |f: &mut Said, head_type: &Reported, expected: &str| {
-            f.text("type mismatch");
-            f.stating(format_args!(
-                "inferred: {}",
-                Code(head_type.spelled(spelling))
-            ));
-            f.stating(format_args!("expected: {}", Code(expected)));
-        };
         match self.0 {
             Error::ReduceExhausted { term, refusal } => {
                 f.text("budget spent");
@@ -1236,29 +1246,39 @@ impl Displayed<'_> {
             }
             Error::NotAFunction { head_type, reduced } => {
                 f.text("not a function");
-                // A reduct headed by a former is what the type is, and says why it takes no argument: the format a call ran out of reduces to `Io({})`. One stuck on its argument is the unfolded definition, and the written type is then what the reader can act on.
-                match readable(reduced.held()) {
-                    true => f.stating(format_args!(
-                        "applied: a term of type {}, which takes no argument",
-                        Code(reduced.spelled(spelling))
-                    )),
-                    false => {
-                        let shown = head_type.spelled(spelling).to_string();
-                        f.stating(format_args!("applied: a term of type {}", Code(&shown)));
-                        if reduced.spelled(spelling).to_string() != shown {
-                            f.stating("which does not reduce to a function type");
+                let written = Code(head_type.spelled(spelling));
+                // A head a former stands at is what the type is, and says why it takes no argument: the format a call ran out of reduces to `Io({})`. A reduct stuck on its argument is the unfolded definition, and the written type is then what the reader can act on; one that took no step is the type as written.
+                match reduced.as_deref() {
+                    Some(reduced) if readable(reduced.held()) => {
+                        match reduct_said(head_type, reduced, spelling) {
+                            Some(read) => f.stating(format_args!(
+                                "applied: a term of type {written}, which reduces to {} and takes no argument",
+                                Code(&read)
+                            )),
+                            None => f.stating(format_args!(
+                                "applied: a term of type {written}, which takes no argument"
+                            )),
                         }
                     }
+                    Some(_) => {
+                        f.stating(format_args!("applied: a term of type {written}"));
+                        f.stating("which does not reduce to a function type");
+                    }
+                    None if readable(head_type.held()) => f.stating(format_args!(
+                        "applied: a term of type {written}, which takes no argument"
+                    )),
+                    None => f.stating(format_args!("applied: a term of type {written}")),
                 }
             }
             Error::NotAFunctionType {
                 expected,
+                reduced,
                 function_typed,
             } => {
                 f.text("unexpected function");
                 f.stating(format_args!(
                     "expected: {}",
-                    Code(expected.spelled(spelling))
+                    reducing(expected, reduced, spelling)
                 ));
                 if let Some(hint) = function_typed {
                     let name = match &hint.parameter {
@@ -1275,22 +1295,30 @@ impl Displayed<'_> {
             // A label read off a value that holds no fields names the field it sought: the value is no tuple a position was asked of.
             Error::NotATuple {
                 head_type,
+                reduced,
                 label: Some(label),
             } => {
                 f.text("no such field");
-                f.stating(format_args!(
-                    "`.{label}` reads a field, and a {} has none",
-                    Code(head_type.spelled(spelling))
-                ));
+                let written = Code(head_type.spelled(spelling));
+                match reduct_said(head_type, reduced, spelling) {
+                    Some(read) => f.stating(format_args!(
+                        "`.{label}` reads a field, and a {written}, which reduces to {}, has none",
+                        Code(&read)
+                    )),
+                    None => f.stating(format_args!(
+                        "`.{label}` reads a field, and a {written} has none"
+                    )),
+                }
             }
             Error::NotATuple {
                 head_type,
+                reduced,
                 label: None,
             } => {
                 f.text("not a tuple");
                 f.stating(format_args!(
                     "projected from: a term of type {}",
-                    Code(head_type.spelled(spelling))
+                    reducing(head_type, reduced, spelling)
                 ));
             }
             Error::NotASlotOf { named, head_type } => {
@@ -1313,12 +1341,13 @@ impl Displayed<'_> {
             }
             Error::NotATupleType {
                 expected,
+                reduced,
                 unit_for_a_type,
             } => {
                 f.text("unexpected tuple");
                 f.stating(format_args!(
                     "expected: {}",
-                    Code(expected.spelled(spelling))
+                    reducing(expected, reduced, spelling)
                 ));
                 if *unit_for_a_type {
                     f.stating("`()` is the unit value, and a type stands here");
@@ -1382,12 +1411,15 @@ impl Displayed<'_> {
                     false => f.stating(format_args!("expected: `{expected}`")),
                 }
             }
-            Error::NotNatType { head_type } => carried(f, head_type, "Nat"),
-            Error::NotIntType { head_type } => carried(f, head_type, "Int"),
-            Error::NotByteType { head_type } => carried(f, head_type, "Byte"),
-            Error::NotBoolType { head_type } => carried(f, head_type, "Bool"),
-            Error::NotListType { head_type } => carried(f, head_type, "a List"),
-            Error::NotBytesType { head_type } => carried(f, head_type, "Bytes"),
+            // A term of one type where a list was wanted is a type mismatch, said as one: the list's element is no part of what it was held to.
+            Error::NotListType { head_type, reduced } => {
+                f.text("type mismatch");
+                f.stating(format_args!(
+                    "inferred: {}",
+                    reducing(head_type, reduced, spelling)
+                ));
+                f.stating("expected: a List");
+            }
             Error::WrongNumberOfArguments {
                 expected,
                 got,
@@ -1492,7 +1524,11 @@ impl Displayed<'_> {
                     spelling.symbol(type_name)
                 ));
             }
-            Error::NotAInductType { head_type, no_arms } => {
+            Error::NotAInductType {
+                head_type,
+                reduced,
+                no_arms,
+            } => {
                 f.text("not an inductive type");
                 f.stating(match no_arms {
                     true => "a match with no arms eliminates only a type with no constructors",
@@ -1500,7 +1536,7 @@ impl Displayed<'_> {
                 });
                 f.stating(format_args!(
                     "scrutinee: {}",
-                    Code(head_type.spelled(spelling))
+                    reducing(head_type, reduced, spelling)
                 ));
             }
             Error::SortDecided { prop, at_decider } => {
@@ -2032,20 +2068,24 @@ impl Displayed<'_> {
                     }
                 }
             }
-            Error::MatrixStructHead { head, scrutinee } => {
+            Error::MatrixStructHead {
+                head,
+                scrutinee,
+                reduced,
+            } => {
                 f.text("pattern mismatch");
                 f.stating(format_args!(
                     "a `{head}` pattern matches a value of that structure"
                 ));
                 f.stating(format_args!(
                     "scrutinee: {}",
-                    Code(scrutinee.spelled(spelling))
+                    reducing(scrutinee, reduced, spelling)
                 ));
             }
             // A scrutinee whose type nothing has settled where the pattern reads it is no tuple of another arity: what is missing is its type, which an annotation where the value is bound gives.
-            Error::MatrixTupleArity { written, scrutinee }
-                if matches!(&**scrutinee.held(), Subterm::Metavar(_)) =>
-            {
+            Error::MatrixTupleArity {
+                written, reduced, ..
+            } if matches!(&**reduced.held(), Subterm::Metavar(_)) => {
                 f.text("undetermined type");
                 f.stating(format_args!(
                     "a tuple pattern of {} takes apart a value whose type is not known here",
@@ -2053,7 +2093,11 @@ impl Displayed<'_> {
                 ));
                 f.stating("write the type where the value is bound, `let x: {A, B} = ...;`, and take `x` apart");
             }
-            Error::MatrixTupleArity { written, scrutinee } => {
+            Error::MatrixTupleArity {
+                written,
+                scrutinee,
+                reduced,
+            } => {
                 f.text("pattern mismatch");
                 match written {
                     0 => f.stating("`()` matches the value of `{}`"),
@@ -2064,9 +2108,9 @@ impl Displayed<'_> {
                 }
                 f.stating(format_args!(
                     "scrutinee: {}",
-                    Code(scrutinee.spelled(spelling))
+                    reducing(scrutinee, reduced, spelling)
                 ));
-                if *written > 0 && matches!(&**scrutinee.held(), Subterm::TupleType(_)) {
+                if *written > 0 && matches!(&**reduced.held(), Subterm::TupleType(_)) {
                     f.stating("write a pattern for every field, `_` for one it does not read");
                 }
             }
@@ -2074,6 +2118,7 @@ impl Displayed<'_> {
                 pattern,
                 literal,
                 scrutinee,
+                reduced,
                 instead,
             } => {
                 f.text("no literal pattern");
@@ -2100,7 +2145,7 @@ impl Displayed<'_> {
                 });
                 f.stating(format_args!(
                     "scrutinee: {}",
-                    Code(scrutinee.spelled(spelling))
+                    reducing(scrutinee, reduced, spelling)
                 ));
                 match instead {
                     Some(instead) => f.stating(format_args!(
@@ -2608,6 +2653,7 @@ impl Displayed<'_> {
             }
             Error::NoWitness {
                 goal,
+                keyed,
                 callee,
                 role,
                 need,
@@ -2626,9 +2672,14 @@ impl Displayed<'_> {
                     Some(Need::Embedding(diagnosis)) => diagnosis.goal.as_deref(),
                     _ => None,
                 };
-                let goal = written.unwrap_or(goal).spelled(spelling);
                 f.text("no witness");
-                f.stating(format_args!("wanted: {}", Code(&goal)));
+                // The goal an embedding's report wrote is what its reader wrote, and what was looked up is the goal's own key.
+                let wanted = match (written, keyed) {
+                    (Some(written), _) => Code(written.spelled(spelling)).to_string(),
+                    (None, Some(keyed)) => reducing(goal, keyed, spelling),
+                    (None, None) => Code(goal.spelled(spelling)).to_string(),
+                };
+                f.stating(format_args!("wanted: {wanted}"));
                 if let Some(diagnosis) = shape {
                     // A tuple shape is the only identity a twin can drop, so the sentence names labels and nothing decides between two of them: `diagnose_shape` bares tuple labels alone and answers `None` when that leaves the key unchanged.
                     let ShapeDiagnosis {

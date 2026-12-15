@@ -457,19 +457,26 @@ fn opened_in_step<B: Bound<Lowered>>(
 
 /// A definition's type as `checked`, where a witness's is refused for what its head is: an annotation whose application is refused as applying no function, at a head that names no concept, witnesses nothing — which is what its author is told, at the annotation. A concept that takes no parameter, applied, keeps the refusal its application meets.
 fn witness_head_checked<T>(
-    context: &Context,
+    context: &mut Context,
     def: &Definition<Lowered>,
     checked: Result<T, Error>,
 ) -> Result<T, Error> {
-    checked.map_err(|error| {
-        let concept = written_head(&def.type_).is_some_and(|head| context.concept(&head).is_some());
-        match (context.is_witness_declaration(&def.name), error.raised()) {
-            (true, Error::NotAFunction { .. }) if !concept => {
-                Error::witness_head_not_a_concept(def.type_.clone()).at_opt(def.type_.extent())
-            }
-            _ => error,
+    let error = match checked {
+        Ok(checked) => return Ok(checked),
+        Err(error) => error,
+    };
+    let concept = written_head(&def.type_).is_some_and(|head| context.concept(&head).is_some());
+    if concept || !context.is_witness_declaration(&def.name) {
+        return Err(error);
+    }
+    // What the application was refused as is read off its report, built here where the refusal stands.
+    let error = error.shown(context);
+    match error.raised() {
+        Error::NotAFunction { .. } => {
+            Err(Error::witness_head_not_a_concept(def.type_.clone()).at_opt(def.type_.extent()))
         }
-    })
+        _ => Err(error),
+    }
 }
 
 /// The global a witness's annotation applies past its premises, where it applies one: the name its author wrote where the concept stands, as the lowering left it for elaboration, a reference, or a former that takes nothing. An intrinsic type's former, as `Nat(Nat)` applies, is none.
@@ -929,8 +936,8 @@ pub fn member_applied<'a>(
 fn read_member(error: &Error, members: &[(Global, Free)]) -> Option<Free> {
     let named = |name: &Global| members.iter().find(|(member, _)| member == name);
     let member = match error.raised() {
-        Error::NotAInductType { head_type, .. } | Error::NotATuple { head_type, .. } => {
-            member_applied(members, head_type.held())
+        Error::NotAInductType { reduced, .. } | Error::NotATuple { reduced, .. } => {
+            member_applied(members, reduced.held())
         }
         Error::UnknownDeclaration { name } => named(name),
         Error::UnboundVariable { term, why: None } => match &**term.held() {

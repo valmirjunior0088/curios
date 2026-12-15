@@ -383,12 +383,6 @@ impl fmt::Display for Refusals {
                     pinned_key(key),
                     standing.faithful()
                 )?,
-                curios_elab::Error::NotBoolType { head_type }
-                | curios_elab::Error::NotNatType { head_type }
-                | curios_elab::Error::NotIntType { head_type }
-                | curios_elab::Error::NotByteType { head_type } => {
-                    write!(formatter, "\n  head type: {}", pinned(head_type))?
-                }
                 curios_elab::Error::UnboundVariable { term, .. } => {
                     write!(formatter, "\n  term: {}", pinned(term))?
                 }

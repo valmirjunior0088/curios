@@ -45,7 +45,7 @@ fn an_effectful_scrutinee_is_not_a_value() {
     ])
     .by_elaborator_in(
         "/entry",
-        |error| matches!(error, Error::NotBoolType { head_type } if pinned(head_type) == "Io(Bool)"),
+        |error| matches!(error, Error::TypeMismatch { inferred, expected, .. } if pinned(inferred) == "Io(Bool)" && pinned(expected) == "Bool"),
     );
 }
 
@@ -283,5 +283,7 @@ fn a_description_is_taken_apart_by_no_elimination() {
     .by_elaborator_in("/projected", |error| {
         matches!(error, Error::NotATuple { .. })
     })
-    .by_elaborator_in("/split", |error| matches!(error, Error::NotBoolType { .. }));
+    .by_elaborator_in("/split", |error| {
+        matches!(error, Error::TypeMismatch { .. })
+    });
 }

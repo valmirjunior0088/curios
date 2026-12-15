@@ -134,18 +134,24 @@ pub fn elaborate_tuple(
         _ if stuck_on_metavar(context, &reduced) => {
             return match context.may_park() {
                 true => park_checking(context, term, &expected),
-                false => Err(Error::not_a_tuple_type(expected.type_.clone(), false)
-                    .checked_as(expected.site.as_ref())
-                    .undecided()),
+                false => {
+                    Err(
+                        Error::not_a_tuple_type(expected.type_.clone(), reduced.clone(), false)
+                            .checked_as(expected.site.as_ref())
+                            .undecided(),
+                    )
+                }
             };
         }
         _ => {
             // `()` where a universe is expected is the unit value written for the unit type.
             let unit_for_a_type = fields.is_empty() && matches!(&*reduced, Subterm::Sort(_));
-            return Err(
-                Error::not_a_tuple_type(expected.type_.clone(), unit_for_a_type)
-                    .checked_as(expected.site.as_ref()),
-            );
+            return Err(Error::not_a_tuple_type(
+                expected.type_.clone(),
+                reduced.clone(),
+                unit_for_a_type,
+            )
+            .checked_as(expected.site.as_ref()));
         }
     };
 
@@ -218,18 +224,18 @@ impl Sought<'_> {
 
 /// `head` elaborated and read for what `sought` asks of its type.
 fn projected(context: &mut Context, head: &Lowered, sought: Sought) -> Result<(Term, Term), Error> {
-    let (head, head_type) = elaborate(context, head, Mode::Infer)?;
-    let head_type = reduce_with(context, &head_type)?;
+    let (head, written) = elaborate(context, head, Mode::Infer)?;
+    let head_type = reduce_with(context, &written)?;
 
     // A head whose type is still open is refused as one of any type that is no tuple and no struct is: the term the head is has completed what it awaits, so nothing read later gives it a type.
-    project(context, head, &head_type, sought)
+    project(context, head, [&written, &head_type], sought)
 }
 
-/// Read what `sought` asks off `head`, whose type has reduced to `head_type`: a tuple's field or a struct's, the struct's privacy enforced here.
+/// Read what `sought` asks off `head`, whose type, `written`, has reduced to `head_type`: a tuple's field or a struct's, the struct's privacy enforced here.
 fn project(
     context: &mut Context,
     head: Term,
-    head_type: &Term,
+    [written, head_type]: [&Term; 2],
     sought: Sought,
 ) -> Result<(Term, Term), Error> {
     // Both tuples and structs project, a slot of the field telescope: the tuple type's own, or the struct's as declared, whose one field read is instantiated below. A struct additionally enforces representation privacy here.
@@ -261,12 +267,13 @@ fn project(
             };
             return Err(pending(
                 context,
-                [head_type],
-                move |reporting, [head_type]| {
+                [written, head_type],
+                move |reporting, [written, head_type]| {
+                    let written = resolved_for_display(reporting, &written);
                     let head_type = resolved_for_display(reporting, &head_type);
                     match label {
-                        Some(label) => Error::no_field_to_read(head_type, label),
-                        None => Error::not_a_tuple(head_type),
+                        Some(label) => Error::no_field_to_read(written, head_type, label),
+                        None => Error::not_a_tuple(written, head_type),
                     }
                 },
             ));

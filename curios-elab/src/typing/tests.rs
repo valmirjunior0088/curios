@@ -19,10 +19,7 @@ fn display_unbound_variable() {
 
 #[test]
 fn display_not_a_function() {
-    let err = Error::not_a_function(
-        Subterm::Intrinsic(Intrinsic::NatType),
-        Subterm::Intrinsic(Intrinsic::NatType),
-    );
+    let err = Error::not_a_function(Subterm::Intrinsic(Intrinsic::NatType), None::<Term>);
     assert_eq!(
         err.faithful(&SYNTAX).to_string(),
         "not a function\n  applied: a term of type `Nat`, which takes no argument"

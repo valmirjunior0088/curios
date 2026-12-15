@@ -413,6 +413,12 @@ fn a_witness_applying_no_concept_is_refused_as_naming_none() {
             && intrinsic.contains("`Nat(Nat)` applies a head that is no concept"),
         "{intrinsic}"
     );
+    let defined = refused("let Alias: Type = Nat;\nsatisfy Alias(Nat) { }");
+    assert!(
+        defined.contains("not a concept")
+            && defined.contains("`Alias(Nat)` applies a head that is no concept"),
+        "{defined}"
+    );
     let parameterless =
         refused("concept Flag: Type { on: Bool, }\nsatisfy Flag(Nat) { on = true }");
     assert!(

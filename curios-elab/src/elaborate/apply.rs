@@ -4,8 +4,8 @@ use {
         BoundAt, Context, Entailed, ErasedSite, Error, Expectation, FunctionTyped, HeldFrames,
         Mode, ParkedWork, attempt_witness_goal, blocked_on_metavar, bound_over_a_loop, callee,
         check_as, check_is_sort, dead_guard, elaborate, entail, exhausted_bound, expect_as,
-        is_prop, reduce_with, resolve_witness_goal, stuck_on_metavar, transitively_ground,
-        zonk_solved_term_metas,
+        is_prop, pending, reduce_with, resolve_witness_goal, resolved_for_display,
+        stuck_on_metavar, transitively_ground, zonk_solved_term_metas,
     },
     curios_common::{Plicity, Symbol},
     curios_core::{
@@ -424,7 +424,20 @@ pub fn elaborate_apply(
     // One call fills exactly one parameter list: the head's own. A function returning a function is called once per list — `f(a)(b)` — and a list of hidden parameters alone is no exception, so `Eq()(x, y)` is how an all-implicit list is passed on to the one after it. See documentation/design/theory/a-call-fills-one-parameter-group.md.
     let ft = match &*head_type {
         Subterm::FuncType(ft) => ft.clone(),
-        other => return Err(Error::not_a_function(written_type.clone(), other.clone())),
+        _ => {
+            // Whether reducing the type took a step is read here, on the terms as they stand: shown, a reduct stuck on its argument folds back to the call it unfolded, which is the type as written.
+            let moved = zonk_solved_term_metas(context, &written_type) != head_type;
+            return Err(pending(
+                context,
+                [&written_type, &head_type],
+                move |reporting, [written, reduced]| {
+                    Error::not_a_function(
+                        resolved_for_display(reporting, &written),
+                        moved.then(|| resolved_for_display(reporting, &reduced)),
+                    )
+                },
+            ));
+        }
     };
     let mut positions = SlotPositions::default();
 

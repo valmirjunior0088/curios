@@ -10,8 +10,8 @@ use {
     super::{Expectation, Fill, Misaligned, Mode, align, elaborate, stands_at},
     crate::{
         BinderSite, Context, Error, SortReader, check_as, check_is_sort, dead_guard,
-        decided_sort_of, expect, hold_prop, is_prop, pending, quality_of, reduce_with, refine_head,
-        resolved_for_display, same_uncommitted, solve_case_indices, stuck_on_metavar,
+        decided_sort_of, expect, hold_prop, is_prop, mismatch, pending, quality_of, reduce_with,
+        refine_head, resolved_for_display, same_uncommitted, solve_case_indices, stuck_on_metavar,
         zonk_solved_term_metas,
     },
     curios_analysis::{Invert, catch_all_tests, retyped, scrutinee_solution, wholly_pinned},
@@ -26,9 +26,10 @@ use {
     std::collections::{HashMap, HashSet},
 };
 
-/// A match's scrutinee, elaborated once before any arm is: rebuilt, beside its type reduced — what every eliminator reads its carrier off.
+/// A match's scrutinee, elaborated once before any arm is: rebuilt, beside its type as it was inferred, which a refusal states, and that type reduced — what every eliminator reads its carrier off.
 pub struct Scrutinee {
     term: Term,
+    written: Term,
     type_: Term,
 }
 
@@ -41,6 +42,7 @@ impl Scrutinee {
         Ok(Self {
             term: zonk_solved_term_metas(context, &head),
             type_: reduce_with(context, &head_type)?,
+            written: head_type,
         })
     }
 
@@ -90,13 +92,15 @@ impl Scrutinee {
 
     /// The character as its code point, the field its literal is built with: a dispatch on a `Char`'s literals is a natural's, as a byte's is, so Core and the certifier hold nothing new for it.
     pub fn of_char(self, context: &Context) -> Self {
+        let code = Term::intrinsic(Intrinsic::NatType);
         Self {
             term: Term::proj_struct(
                 self.term,
                 Global::Authored(context.syntax().character.character.qualifier()),
                 0,
             ),
-            type_: Term::intrinsic(Intrinsic::NatType),
+            written: code.clone(),
+            type_: code,
         }
     }
 
@@ -108,9 +112,11 @@ impl Scrutinee {
             expect(context, &embed(&self.term), &self.type_, &text)?;
         }
 
+        let bytes = Term::intrinsic(Intrinsic::BytesType);
         Ok(Self {
             term: Term::proj_struct(self.term, string, 0),
-            type_: Term::intrinsic(Intrinsic::BytesType),
+            written: bytes.clone(),
+            type_: bytes,
         })
     }
 
@@ -119,28 +125,36 @@ impl Scrutinee {
         &self.type_
     }
 
-    /// The rebuilt scrutinee and its type, required to be the given intrinsic type; any other is refused as `eliminator` refuses it. A type nothing has decided yet, stuck on a metavariable — a written goal's stand-in is one — is held to that type, which the arms name, as a checked term's is.
+    /// The type the scrutinee was inferred at, as it was written.
+    pub fn written(&self) -> &Term {
+        &self.written
+    }
+
+    /// The rebuilt scrutinee and its type, required to be the given intrinsic type; any other is refused as a mismatch of the type as written against it. A type nothing has decided yet, stuck on a metavariable — a written goal's stand-in is one — is held to that type, which the arms name, as a checked term's is.
     fn of_intrinsic(
         self,
         context: &mut Context,
-        eliminator: Eliminator,
         expected: IntrinsicHead,
     ) -> Result<(Term, Term), Error> {
-        let Self { term: head, type_ } = self;
+        let Self {
+            term: head,
+            written,
+            type_,
+        } = self;
+        let carrier: Term = Subterm::Intrinsic(match expected {
+            IntrinsicHead::Nat => Intrinsic::NatType,
+            IntrinsicHead::Int => Intrinsic::IntType,
+            IntrinsicHead::Byte => Intrinsic::ByteType,
+            IntrinsicHead::Bool => Intrinsic::BoolType,
+            IntrinsicHead::Bytes => Intrinsic::BytesType,
+        })
+        .into();
         if stuck_on_metavar(context, &type_) {
-            let carrier: Term = Subterm::Intrinsic(match expected {
-                IntrinsicHead::Nat => Intrinsic::NatType,
-                IntrinsicHead::Int => Intrinsic::IntType,
-                IntrinsicHead::Byte => Intrinsic::ByteType,
-                IntrinsicHead::Bool => Intrinsic::BoolType,
-                IntrinsicHead::Bytes => Intrinsic::BytesType,
-            })
-            .into();
             expect(context, &embed(&head), &type_, &carrier)?;
 
             return Ok((head, carrier));
         }
-        let carrier = match expected {
+        let carried = match expected {
             IntrinsicHead::Nat => matches!(&*type_, Subterm::Intrinsic(Intrinsic::NatType)),
             IntrinsicHead::Int => matches!(&*type_, Subterm::Intrinsic(Intrinsic::IntType)),
             IntrinsicHead::Byte => matches!(&*type_, Subterm::Intrinsic(Intrinsic::ByteType)),
@@ -150,45 +164,29 @@ impl Scrutinee {
             }
         };
 
-        match carrier {
+        match carried {
             true => Ok((head, type_)),
-            false => Err(refused_scrutinee(context, eliminator, &type_)),
+            false => Err(mismatch(context, &embed(&head), &written, &carrier, None)),
         }
     }
 }
 
-/// Which eliminator a split is, by what it refuses a scrutinee as.
-#[derive(Debug, Clone, Copy)]
-pub enum Eliminator {
-    Bool,
-    /// The case split of a natural and the dispatch on one alike.
-    Nat,
-    /// The dispatch on an integer.
-    Int,
-    /// The dispatch on a byte.
-    Byte,
-    List,
-    Bytes,
-    /// `vacuous` where the match writes no arm and no default: what it eliminates is then said to be empty.
-    Nominal {
-        vacuous: bool,
-    },
-}
-
-/// The refusal `eliminator` gives a scrutinee of `type_`, which shows the type in its display form: an eliminator holds the reduct, which spells a recursive name as its group.
-fn refused_scrutinee(context: &mut Context, eliminator: Eliminator, type_: &Term) -> Error {
-    pending(context, [type_], move |reporting, [type_]| {
-        let type_ = resolved_for_display(reporting, &type_);
-        match eliminator {
-            Eliminator::Bool => Error::not_bool_type(type_),
-            Eliminator::Nat => Error::not_nat_type(type_),
-            Eliminator::Int => Error::not_int_type(type_),
-            Eliminator::Byte => Error::not_byte_type(type_),
-            Eliminator::List => Error::not_list_type(type_),
-            Eliminator::Bytes => Error::not_bytes_type(type_),
-            Eliminator::Nominal { vacuous } => Error::not_a_induct_type(type_, vacuous),
-        }
-    })
+/// The refusal `refuse` builds of a scrutinee whose type, `written`, came to `reduced`, each shown in its display form: an eliminator holds the reduct, which spells a recursive name as its group.
+fn refused_scrutinee(
+    context: &mut Context,
+    [written, reduced]: [&Term; 2],
+    refuse: impl FnOnce(Term, Term) -> Error + 'static,
+) -> Error {
+    pending(
+        context,
+        [written, reduced],
+        move |reporting, [written, reduced]| {
+            refuse(
+                resolved_for_display(reporting, &written),
+                resolved_for_display(reporting, &reduced),
+            )
+        },
+    )
 }
 
 /// The goal a match's arms inhabit, `written` being the goal lowering minted or a rebuilt match holds: the expected type where the match is checked, which each arm inhabits at its case with the scrutinee standing for it, and where it is inferred the written goal checked as a type, which the arms then solve. A match whose arms answer types that depend on their case is therefore checked, as a `let` or a signature checks it.
@@ -243,7 +241,7 @@ impl NatSplit {
         goal: &Lowered,
         mode: &Mode,
     ) -> Result<Self, Error> {
-        let (head, _) = scrutinee.of_intrinsic(context, Eliminator::Nat, IntrinsicHead::Nat)?;
+        let (head, _) = scrutinee.of_intrinsic(context, IntrinsicHead::Nat)?;
 
         let goal = resolve_goal(context, goal, mode)?;
 
@@ -363,6 +361,7 @@ impl SequenceSplit {
             Sequence::List => {
                 let Scrutinee {
                     term: head,
+                    written,
                     type_: head_type,
                 } = scrutinee;
                 // A type nothing has decided yet is held to a list, as [`Scrutinee::of_intrinsic`] holds one to its carrier, of an element type left to what pins it.
@@ -380,7 +379,11 @@ impl SequenceSplit {
                 let element = match &*head_type {
                     Subterm::Intrinsic(Intrinsic::ListType(element)) => element.clone(),
                     _ => {
-                        return Err(refused_scrutinee(context, Eliminator::List, &head_type));
+                        return Err(refused_scrutinee(
+                            context,
+                            [&written, &head_type],
+                            Error::not_list_type,
+                        ));
                     }
                 };
 
@@ -388,8 +391,7 @@ impl SequenceSplit {
             }
             // `Bytes` is a parameterless carrier (like `Nat`/`Bool`), so the scrutinee's type is just `Bytes` — no element type to read off the head as `List` needs.
             Sequence::Bytes => {
-                let (head, head_type) =
-                    scrutinee.of_intrinsic(context, Eliminator::Bytes, IntrinsicHead::Bytes)?;
+                let (head, head_type) = scrutinee.of_intrinsic(context, IntrinsicHead::Bytes)?;
 
                 (head, head_type, Atoms::Bytes)
             }
@@ -573,14 +575,7 @@ impl SwitchSplit {
         goal: &Lowered,
         mode: &Mode,
     ) -> Result<Self, Error> {
-        let eliminator = match carrier {
-            IntrinsicHead::Nat => Eliminator::Nat,
-            IntrinsicHead::Int => Eliminator::Int,
-            IntrinsicHead::Byte => Eliminator::Byte,
-            IntrinsicHead::Bool => Eliminator::Bool,
-            IntrinsicHead::Bytes => Eliminator::Bytes,
-        };
-        let (head, _) = scrutinee.of_intrinsic(context, eliminator, carrier)?;
+        let (head, _) = scrutinee.of_intrinsic(context, carrier)?;
 
         let goal = resolve_goal(context, goal, mode)?;
 
@@ -800,7 +795,7 @@ impl BoolSplit {
         goal: &Lowered,
         mode: &Mode,
     ) -> Result<Self, Error> {
-        let (head, _) = scrutinee.of_intrinsic(context, Eliminator::Bool, IntrinsicHead::Bool)?;
+        let (head, _) = scrutinee.of_intrinsic(context, IntrinsicHead::Bool)?;
 
         let goal = resolve_goal(context, goal, mode)?;
 
@@ -938,6 +933,7 @@ impl NominalSplit {
     ) -> Result<Self, Error> {
         let Scrutinee {
             term: head,
+            written,
             type_: head_type,
         } = scrutinee;
 
@@ -951,8 +947,8 @@ impl NominalSplit {
             _ => {
                 return Err(refused_scrutinee(
                     context,
-                    Eliminator::Nominal { vacuous },
-                    &head_type,
+                    [&written, &head_type],
+                    move |written, reduced| Error::not_a_induct_type(written, reduced, vacuous),
                 ));
             }
         };
@@ -1510,6 +1506,7 @@ pub fn absurd(
         InductMatchInput {
             scrutinee: Scrutinee {
                 term: proof,
+                written: empty.clone(),
                 type_: empty,
             },
             goal: &goal,

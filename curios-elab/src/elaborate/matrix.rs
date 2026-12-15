@@ -1186,14 +1186,17 @@ impl<'m> Compiler<'m> {
     ) -> Error {
         let pattern = self.written(row);
 
-        pending(context, [scrutinee.type_()], move |reporting, [type_]| {
-            Error::MatrixLiteralColumn {
+        pending(
+            context,
+            [scrutinee.written(), scrutinee.type_()],
+            move |reporting, [written, type_]| Error::MatrixLiteralColumn {
                 pattern,
                 literal,
-                scrutinee: Box::new(resolved_for_display(reporting, &type_).into()),
+                scrutinee: Box::new(resolved_for_display(reporting, &written).into()),
+                reduced: Box::new(resolved_for_display(reporting, &type_).into()),
                 instead,
-            }
-        })
+            },
+        )
         .at_opt(self.row(row).at().0)
     }
 
@@ -3164,34 +3167,40 @@ fn held_to_structure(
         Mention::Local(unbound) => return Err(context.unbound_variable(Term::free_var(unbound))),
     };
 
-    let (_, type_) = elaborate(context, column, Mode::Infer)?;
-    let type_ = reduce_with(context, &type_)?;
+    let (_, written) = elaborate(context, column, Mode::Infer)?;
+    let type_ = reduce_with(context, &written)?;
     match &*type_ {
         Subterm::StructType(StructType { name, .. }) if name == structure => Ok(()),
         _ => {
             let head = head.to_string();
-            Err(pending(context, [&type_], move |reporting, [type_]| {
-                Error::MatrixStructHead {
+            Err(pending(
+                context,
+                [&written, &type_],
+                move |reporting, [written, type_]| Error::MatrixStructHead {
                     head,
-                    scrutinee: Box::new(resolved_for_display(reporting, &type_).into()),
-                }
-            }))
+                    scrutinee: Box::new(resolved_for_display(reporting, &written).into()),
+                    reduced: Box::new(resolved_for_display(reporting, &type_).into()),
+                },
+            ))
         }
     }
 }
 
 /// Hold a tuple pattern of `written` fields to the tuple the type of `column` is, which has as many: a tuple's arity is part of its type, so a pattern narrower than its tuple would drop a field no reader sees dropped, and `()` matches the value of `{}` alone.
 fn held_to_arity(context: &mut Context, column: &Lowered, written: usize) -> Result<(), Error> {
-    let (_, type_) = elaborate(context, column, Mode::Infer)?;
-    let type_ = reduce_with(context, &type_)?;
+    let (_, inferred) = elaborate(context, column, Mode::Infer)?;
+    let type_ = reduce_with(context, &inferred)?;
     match &*type_ {
         Subterm::TupleType(TupleType { telescope }) if telescope.len() == written => Ok(()),
-        _ => Err(pending(context, [&type_], move |reporting, [type_]| {
-            Error::MatrixTupleArity {
+        _ => Err(pending(
+            context,
+            [&inferred, &type_],
+            move |reporting, [inferred, type_]| Error::MatrixTupleArity {
                 written,
-                scrutinee: Box::new(resolved_for_display(reporting, &type_).into()),
-            }
-        })),
+                scrutinee: Box::new(resolved_for_display(reporting, &inferred).into()),
+                reduced: Box::new(resolved_for_display(reporting, &type_).into()),
+            },
+        )),
     }
 }
 
