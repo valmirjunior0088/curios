@@ -278,7 +278,7 @@ impl<'s> Context<'s> {
         &self.underway.imports
     }
 
-    /// Record one settled term and the type it settled at — proof totality's seed, collected where elaboration already knows the answer.
+    /// Record one settled term and the type it settled at — proof totality's seed, and the source of the type each written place settled at that a declaration's record keeps (`Context::keep_settled`) — collected where elaboration already knows the answer.
     ///
     /// Sort-hood is *not* decided here. The type may still carry unsolved metavariables, and deciding would both reduce on the hot path and risk an answer a later solution invalidates; the gate classifies post-zonk, memoized per distinct type.
     pub(crate) fn record_checked(&mut self, term: &Term, type_: &Term) {
