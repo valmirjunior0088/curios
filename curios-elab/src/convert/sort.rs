@@ -5,6 +5,7 @@ mod tests;
 
 use {
     crate::{Binders, Context, Opened, SortReader, reduce, reduce_forced, synth_neutral},
+    curios_common::recurse,
     curios_core::{
         Bound, Build, FuncType, InductType, Instance, Intrinsic, Level, Mention, Produced, Quality,
         ReduceError, Sort, StructType, Subterm, Term, TupleType, instantiate_universes,
@@ -88,7 +89,8 @@ fn read_under(
         return Ok(sort);
     }
 
-    let sort = classify_under(context, binders, opened, type_)?;
+    // With room to recurse: a former's rule reads each of its parts here again, as deep as the type nests.
+    let sort = recurse(|| classify_under(context, binders, opened, type_))?;
     // A sort read while its quality is unsolved is the answer of this reading alone: the next one may meet it solved.
     if remembered && !matches!(sort.quality, Quality::Meta(_)) {
         context.record_sort(type_.clone(), sort.clone());
