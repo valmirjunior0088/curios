@@ -18,18 +18,8 @@ fn readable_now_follows_a_pipe_end_as_its_writer_fills_and_closes_it() {
     reader.read_exact(&mut byte).expect("the byte is there");
     assert!(!readable_now(reader.as_fd(), true));
 
-    // A child another test spawns while this pipe's close-on-exec flag is being set — macOS has no `pipe2`, so `std` sets it after the pipe exists — holds the write end until it exits or is killed, so the end of the stream may arrive late rather than at once.
     drop(writer);
-    let closed = (0..100).any(|_| {
-        let readable = readable_now(reader.as_fd(), true);
-
-        if !readable {
-            std::thread::sleep(std::time::Duration::from_millis(10));
-        }
-
-        readable
-    });
-    assert!(closed);
+    assert!(readable_now(reader.as_fd(), true));
 }
 
 /// The gates tell a descriptor of every kind ready as it is, the null device included, which macOS's poll cannot watch, so its gates wait on it with `select`: the null device reads its end and takes a write at once, so it is ready both ways.

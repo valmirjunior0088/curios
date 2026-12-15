@@ -150,16 +150,7 @@ fn a_drain_that_fails_is_answered_once_and_drops_what_was_held() {
     assert!(awaited(&host, &child, true, false));
     assert_eq!(host.proc_wait(child), Ok(ChildExit::Code(0)));
 
-    // Another test's child may have been forked while the read end was open and hold it until its `exec`, so the broken pipe may arrive a few flushes late as `WouldBlock`.
-    let mut flushed = host.handle_flush(stdin.clone());
-    for _ in 0..100 {
-        if flushed != Err(Failure::WouldBlock) {
-            break;
-        }
-        thread::sleep(Duration::from_millis(10));
-        flushed = host.handle_flush(stdin.clone());
-    }
-    assert_eq!(flushed, Err(Failure::BrokenPipe));
+    assert_eq!(host.handle_flush(stdin.clone()), Err(Failure::BrokenPipe));
     assert_eq!(host.handle_flush(stdin.clone()), Ok(()));
 
     host.handle_close(stdin);
