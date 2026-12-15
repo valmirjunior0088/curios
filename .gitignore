@@ -11,6 +11,7 @@ node_modules/
 /.claude/snapshots
 /.claude/scratchpads
 /.claude/leader
+/.claude/gatherer
 /.antigravitycli
 /.learn
 /editors/zed/grammars
