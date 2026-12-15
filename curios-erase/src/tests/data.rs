@@ -729,30 +729,42 @@ fn an_integers_switch_erases_to_a_switch_keyed_by_integers() {
         (Integer::from(2i32), nat_lit(20)),
     ])
     .expect("ascending keys");
-    let body = curios_core::Term::from(curios_core::Subterm::Match(curios_core::Match {
-        head: curios_core::Term::intrinsic(curios_core::Intrinsic::Int(Integer::from(7i32))),
-        goal: curios_core::Term::intrinsic(curios_core::Intrinsic::NatType),
-        cases: curios_core::Cases::Switch {
-            keys: curios_core::Keys::Int(keys),
-            default: nat_lit(99),
-        },
-    }));
+    // Over a parameter, so no key is refuted by what the head is and each case erases as written.
+    let i = fresh(Some("i"));
+    let int_type = curios_core::Term::intrinsic(curios_core::Intrinsic::IntType);
+    let body = curios_core::Term::func(
+        [(i, int_type.clone())],
+        curios_core::Term::from(curios_core::Subterm::Match(curios_core::Match {
+            head: curios_core::Term::free_var(&i),
+            goal: curios_core::Term::intrinsic(curios_core::Intrinsic::NatType),
+            cases: curios_core::Cases::Switch {
+                keys: curios_core::Keys::Int(keys),
+                default: nat_lit(99),
+            },
+        })),
+    );
     let erased = erase(
         &module(Vec::new(), body),
-        curios_core::Term::intrinsic(curios_core::Intrinsic::NatType),
+        curios_core::Term::func_type(
+            [(i, int_type)],
+            curios_core::Term::intrinsic(curios_core::Intrinsic::NatType),
+        ),
     );
     assert_eq!(
         curios_anf::test_support::shape(&erased),
         "\
 entry
-  Let ~v0 = Switch Int(7)
-    case -1
-      Return Nat(10)
-    case +2
-      Return Nat(20)
-    default
-      Return Nat(99)
-  Return ~v0
+  Functions
+    function ~f0$main/1(~v0$i)
+      Let ~v1 = Switch ~v0$i
+        case -1
+          Return Nat(10)
+        case +2
+          Return Nat(20)
+        default
+          Return Nat(99)
+      Return ~v1
+  Return ~f0$main/1
 "
     );
 }
@@ -761,31 +773,43 @@ entry
 fn a_bytes_switch_erases_to_its_codes_switch() {
     let keys = curios_core::Keyed::new(vec![(0x41u8, nat_lit(10)), (0x42u8, nat_lit(20))])
         .expect("ascending keys");
-    let body = curios_core::Term::from(curios_core::Subterm::Match(curios_core::Match {
-        head: curios_core::Term::intrinsic(curios_core::Intrinsic::Byte(7)),
-        goal: curios_core::Term::intrinsic(curios_core::Intrinsic::NatType),
-        cases: curios_core::Cases::Switch {
-            keys: curios_core::Keys::Byte(keys),
-            default: nat_lit(99),
-        },
-    }));
+    // Over a parameter, so no key is refuted by what the head is and each case erases as written.
+    let b = fresh(Some("b"));
+    let byte_type = curios_core::Term::intrinsic(curios_core::Intrinsic::ByteType);
+    let body = curios_core::Term::func(
+        [(b, byte_type.clone())],
+        curios_core::Term::from(curios_core::Subterm::Match(curios_core::Match {
+            head: curios_core::Term::free_var(&b),
+            goal: curios_core::Term::intrinsic(curios_core::Intrinsic::NatType),
+            cases: curios_core::Cases::Switch {
+                keys: curios_core::Keys::Byte(keys),
+                default: nat_lit(99),
+            },
+        })),
+    );
     let erased = erase(
         &module(Vec::new(), body),
-        curios_core::Term::intrinsic(curios_core::Intrinsic::NatType),
+        curios_core::Term::func_type(
+            [(b, byte_type)],
+            curios_core::Term::intrinsic(curios_core::Intrinsic::NatType),
+        ),
     );
     assert_eq!(
         curios_anf::test_support::shape(&erased),
         "\
 entry
-  Let ~v0$code = Operation ByteToNat [Byte(7)]
-  Let ~v1 = Switch ~v0$code
-    case 65
-      Return Nat(10)
-    case 66
-      Return Nat(20)
-    default
-      Return Nat(99)
-  Return ~v1
+  Functions
+    function ~f0$main/1(~v0$b)
+      Let ~v1$code = Operation ByteToNat [~v0$b]
+      Let ~v2 = Switch ~v1$code
+        case 65
+          Return Nat(10)
+        case 66
+          Return Nat(20)
+        default
+          Return Nat(99)
+      Return ~v2
+  Return ~f0$main/1
 "
     );
 }
