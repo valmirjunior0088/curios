@@ -155,7 +155,7 @@ let using(@A: Type, release: (Ended) -> Io({}), body: Io(A)) -> Io(A) =>
             /sys/Io/suspend(
                 on,
                 tripped,
-                bind(cancel, (()) => release(Ended/cancelled())),
+                using((_) => release(Ended/cancelled()), cancel),
                 using(release, rest)));
 
 --- One read's answer: bytes, or the end of the stream. A read that fails says so in its `Try`.
@@ -273,17 +273,12 @@ let latches(branches: List(Branch)) -> List(Latch) =>
     List/concat_map(branches, (b: Branch) =>
         match b | waiting(_, tripped, _, _) => tripped | fresh(_) => [] end);
 
--- Every waiting branch's cancel, in their order. A branch that never started has nothing to cancel.
+-- Every waiting branch's cancel, in their order, each however the one before it ended: a cancel may wait, as a release may, and one dropped there is still followed by the rest. A branch that never started has nothing to cancel.
 let cancel_all(branches: List(Branch)) -> Io({}) =>
     match branches
     | [] => pure(())
-    | [b, ..more] =>
-        let () =
-            match b
-            | waiting(_, _, cancel, _) => cancel
-            | fresh(_) => pure(())
-            end!;
-        cancel_all(more)
+    | [waiting(_, _, cancel, _), ..more] => using((_) => cancel_all(more), cancel)
+    | [fresh(_), ..more] => cancel_all(more)
     end;
 
 let kept(stepped: Option(Branch), after: List(Branch)) -> List(Branch) =>

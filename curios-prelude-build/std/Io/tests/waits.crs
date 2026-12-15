@@ -116,6 +116,51 @@ test a_scope_cut_while_a_release_waits_runs_the_releases_after_it =>
     Test/assert("the earlier release ran, told the scope was cut", cancelled);
 
 -- Two branches of a body each wait for the scope's children: the child's end wakes both, where a wake one of them took would leave the other waiting for good.
+-- A branch that says it has begun and then waits for good, in a scope whose one release is `release`.
+let holding(begun: Future({}), release: Io({})) -> Io({}) =>
+    Io/scope((s) =>
+        let () = Io/Scope/defer(s, (_) => release)!;
+        let () = Future/fill(begun, ())!;
+        Io/select([]));
+
+-- A release that says it has begun and then waits for good, so that what drops it drops it there.
+let stuck(begun: Future({})) -> Io({}) =>
+    let () = Future/fill(begun, ())!;
+    Io/select([]);
+
+-- A scope that ends cancels its children in their order. The first one's release is dropped where it waits, and the second is cancelled all the same.
+test a_cancel_dropped_where_it_waits_is_followed_by_the_branches_after_it =>
+    let first = Future/new(@{})!;
+    let second = Future/new(@{})!;
+    let releasing = Future/new(@{})!;
+    let released = Box/new(false)!;
+    let () =
+        Io/select([
+            Io/scope((s) =>
+                let _ = Io/Scope/spawn(s, holding(first, stuck(releasing)))!;
+                let _ = Io/Scope/spawn(s, holding(second, Box/set(released, true)))!;
+                let () = Future/wait(first)!;
+                Future/wait(second)),
+            Future/wait(releasing)])!;
+    let done = Box/get(released)!;
+    Test/assert("the second branch's release ran", done);
+
+-- A scope dropped where it waits cancels its body, and then runs its own releases. The body's cancel is itself dropped where it waits, and the scope's release runs all the same.
+test a_scopes_release_runs_where_its_bodys_cancel_is_dropped =>
+    let begun = Future/new(@{})!;
+    let releasing = Future/new(@{})!;
+    let released = Box/new(false)!;
+    let () =
+        Io/select([
+            Io/select([
+                Io/scope((s) =>
+                    let () = Io/Scope/defer(s, (_) => Box/set(released, true))!;
+                    holding(begun, stuck(releasing))),
+                Future/wait(begun)]),
+            Future/wait(releasing)])!;
+    let done = Box/get(released)!;
+    Test/assert("the scope's release ran", done);
+
 test every_join_of_a_scope_answers_once_its_children_have_ended =>
     let joined =
         Io/scope((scope) =>
