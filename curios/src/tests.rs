@@ -23,6 +23,7 @@ mod instrumented;
 mod laws;
 mod map;
 mod matching;
+mod nesting;
 mod numeric;
 mod operators;
 mod packages;

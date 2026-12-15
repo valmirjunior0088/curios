@@ -1,16 +1,12 @@
 # No nesting ends the compiler without a word
 
-**What breaks today.** A program nested some thousands deep ends the compiler by a segmentation fault or an abort, with no report, and in a page the engine's own call stack stops the compiler at about a thousand levels, after which the page compiles on with what the stop left in its memory. [Depth is bought with stack, not with hand-rolled frames](../../design/compilation/depth-is-bought-with-stack-not-with-hand-rolled-frames.md) has every walk over the depth a datum gives recurse inside `curios_common::recurse`, and nothing holds a walk to it: each bracket stands where a crash pointed, so the next walk written without one is found by the next crash. Instead one test takes every place the grammar nests through every stage at a depth no unbracketed walk survives, the optimizer's evaluator stops at a fuel of its own rather than at the stack's end, and a page whose engine stops the compiler says so and compiles the next program from a fresh start.
+**What breaks today.** In a page the engine's own call stack stops the compiler at about a thousand levels, after which the page compiles on with what the stop left in its memory. Natively every walk over the depth a datum gives recurses inside `curios_common::recurse`, as [Depth is bought with stack, not with hand-rolled frames](../../design/compilation/depth-is-bought-with-stack-not-with-hand-rolled-frames.md) has it, and `curios/src/tests/nesting.rs` holds each walk to it by taking every place the grammar nests through every stage at a depth no unbracketed walk survives. Instead a page whose engine stops the compiler says so and compiles the next program from a fresh start.
 
-**Its next step is a delivery, stage 2.**
+**Its next step is a delivery, stage 3.**
 
 ## What is wrong today
 
-- **Five forms end `curios check` at 20,000 levels.** With the compiler built from `00e119608`, tuples, tuple types, `List(…)` types, arrows and lambdas nested 20,000 deep each end in a segmentation fault, where 2,000 levels of each are checked with no lint; tuples end already at 10,000, `List(…)` types and arrows at 15,000. Parentheses, calls of one function, a sum of 20,001 terms, a list of 20,001 elements and a body of 20,000 `let`s are checked at that size, and the first four are run.
-- **Walks take no room**, each traced from a crash: the parser's `parse_func_type` and `parse_result_type`, over an arrow's result (`curios-surface/src/parse/patterns.rs`, `expr.rs`); `read_under` and `classify_under`, over a tuple type through `walk_producing` (`curios-core/src/scope/telescope.rs`) and over a list's element (`curios-elab/src/convert/sort.rs`). A match pattern's derived `Clone`, `shape` (`curios-elab/src/typing.rs`) and the certifier's `check_lambda` (`curios-cert/src/certifier/infer.rs`), traced at `bcfc4fdac`, are not reached at `00e119608`, a walk before them ending first.
 - **The bracket buys nothing in a page.** `recurse` is `stacker::maybe_grow`, which on `wasm32` switches only the stack Rust keeps in linear memory; the engine's own call stack is fixed, differs by engine and by build, and no page can raise it. Under Node 26.4.0 at its default stack the page's compiler ends in "RangeError: Maximum call stack size exceeded" at 1,000 levels of tuples, tuple types, `List(…)` types, parentheses and calls, and at 2,000 of arrows, lambdas and sums, and Node 26.13.1 compiles a top-level literal of 1,000 computed bytes that 26.4.0 does not. The same instance then compiles the next program in memory the engine left mid-step, which nothing shows sound.
-- **Each crate tests the depths its author thought of.** `a_deep_module_verifies_without_native_stack`, `a_level_at_the_bottom_of_a_deep_payload_is_found_on_the_default_stack` and their like each hold one walk, and none takes a form the grammar nests through the stages after the one it was written in.
-- **Nothing catches the fault**, so an editor loses its server to a file a generator wrote.
 
 ## Settled
 
@@ -19,7 +15,7 @@
 - **What holds a walk to it is a test**, `curios/src/tests/nesting.rs`:
   - *Where a node holds another* is one function over the surface tree's node kinds — terms, patterns, a literal's entries, items — matching each with no catch-all and no `..`, and handing back each node a node holds beside the growth of `Growth` (`curios/src/test_support/growth.rs`) that nests a program through that place. A new form or a new field does not compile until its arm says how it nests.
   - *Each growth it names nests there*: every growth's program is parsed at 64 levels and walked by that function, and a growth named at any place the walk meets is held to a chain of 64 through places that name it.
-  - *The sweep* takes every growth so named, which nothing else lists, through `check` and through the module the pipeline emits, Binaryen and Cranelift included, at 20,000 levels, on threads with a test thread's stack. A growth with a time cost that is filed states a lower depth beside its program, with the entry that holds the cost.
+  - *The sweep* takes every growth so named through `check` and through the module the pipeline emits, Binaryen and Cranelift included, at 20,000 levels, on a test thread's stack, each a test of its own and so a process of its own: what one compile holds is given back before the next, and a fault names the growth it ended. The growths are listed once, each with its depth, and a test holds that list to the growths the places name. A growth with a time cost that is filed states a lower depth there, with the entry that holds the cost.
   - An arm naming a growth that nests through another place, or a place no growth's program holds, is caught by review alone.
 - **The room is taken where the sweep stops**, the walks above first; the optimizer's entry takes its first segment through `grown`, as every other stage's does.
 - **The evaluator's call cap is fuel.** `MAX_CALL_DEPTH` counts each top-level value `force_toplevel` forces as it counts a call that waits, and its contract says it bounds what a fold is worth, in the evaluator's own terms; a fold it stops is declined, as one out of fuel is, and its item is left as it was erased. Core's reduction budget is another rung's and is untouched.
@@ -28,13 +24,12 @@
 
 ## What it does not reach
 
-- **Time.** A body of `let`s is read in the square of its length (compilation's findings, filed at `be70bddb0`); two costs of a nesting are filed in this area's findings: a numeral at the centre of a nested literal, and a term whose type nests as deep as it does. The sweep takes such forms at the depth their cost allows, naming the entry.
+- **Time.** A nesting's costs in time are compilation's findings — a body of `let`s, nested modules, matches, patterns and list literals, a chain of local functions, a term whose type nests as deep as it does, a long sum — and the sweep takes each such form at the depth its cost allows, naming the entry.
 - **A page's ceiling** stays its engine's stack, about a thousand levels: what would lift it is engines' stack switching, which `recurse` could take in a page as it takes `stacker` natively, as [A recursion is as deep as the heap allows](../../design/compilation/a-recursion-is-as-deep-as-the-heap-allows.md) waits on it for a program's own recursion.
 - **Memory** exhausted natively ends the process with the allocator's line, as it does for any program.
 
 ## Stages
 
-2. **The sweep, and the room it finds missing.** `Growth` gains the forms the map names, the bench states what its slopes show of them, the test is written, and the bracket is taken at each walk the sweep stops in, the walks above first. **Check.** The sweep passes; none of the five forms ends in a fault at 20,000 levels on the command line.
 3. **A page's stop is reported.** `curios.mjs`, the bundle step that sets it and the flag that has the bindings export the reset. **Check.** A program nested past the engine's stack ends `compile` in the report and the next program compiles to the bytes it compiled to before; a refusal is thrown as before.
 
 ## Verification and retirement

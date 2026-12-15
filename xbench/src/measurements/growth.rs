@@ -106,14 +106,90 @@ const STATED: Stated = Stated {
         // A string literal is one node however long it is.
         (Growth::StringLiteral, "lower"),
         (Growth::StringLiteral, "erase"),
-        // An arrow is a type, and erasure writes none.
+        // An arrow is a type, and erasure writes none; nor does it write a tuple type.
         (Growth::Arrow, "erase"),
+        (Growth::ArrowDomains, "erase"),
+        (Growth::TupleTypeSignatures, "erase"),
+        // A literal spread in a literal is written into it when the text is lowered, and its levels with it.
+        (Growth::ListSpreads, "elaborate"),
+        (Growth::ListSpreads, "certify"),
+        (Growth::ListSpreads, "erase"),
+        (Growth::BytesSpreads, "elaborate"),
+        (Growth::BytesSpreads, "certify"),
+        (Growth::BytesSpreads, "erase"),
+        // A module is a scope and holds no term: what grows is the path of the one value at its centre, which no counted stage reads.
+        (Growth::Modules, "lower"),
+        (Growth::Modules, "elaborate"),
+        (Growth::Modules, "certify"),
+        (Growth::Modules, "erase"),
+        // A test's body is built by the build of its package's tests alone, which this measurement does not take.
+        (Growth::Tests, "lower"),
+        (Growth::Tests, "elaborate"),
+        (Growth::Tests, "certify"),
+        (Growth::Tests, "erase"),
     ],
     past: &[
         (Growth::ProductCommuted, "elaborate", PRODUCTS_COMMUTE),
         (Growth::ProductCommuted, "certify", PRODUCTS_COMMUTE),
         (Growth::CodomainSummed, "elaborate", TURNED_SUPERLINEAR),
         (Growth::CodomainSummed, "certify", TURNED_SUPERLINEAR),
+        (Growth::Lists, "elaborate", LISTS_ELABORATED),
+        (Growth::Projections, "certify", TYPES_NEST),
+        (Growth::StructLiterals, "elaborate", TYPES_NEST),
+        (Growth::StructLiterals, "certify", TYPES_NEST),
+        (Growth::StructLiterals, "erase", TYPES_NEST),
+        (Growth::Bangs, "elaborate", TYPES_NEST),
+        (Growth::Bangs, "certify", TYPES_NEST),
+        (Growth::Bangs, "erase", TYPES_NEST),
+        (Growth::Declarations, "elaborate", TYPES_NEST),
+        (Growth::TuplePatterns, "lower", PATTERNS_NEST),
+        (Growth::TuplePatterns, "elaborate", PATTERNS_TAKEN_APART),
+        (Growth::TuplePatterns, "certify", PATTERNS_TAKEN_APART),
+        (Growth::StructPatterns, "elaborate", PATTERNS_TAKEN_APART),
+        (Growth::StructPatterns, "certify", PATTERNS_TAKEN_APART),
+        (
+            Growth::TupleMatchPatterns,
+            "elaborate",
+            PATTERNS_TAKEN_APART,
+        ),
+        (Growth::TupleMatchPatterns, "certify", PATTERNS_TAKEN_APART),
+        (
+            Growth::StructMatchPatterns,
+            "elaborate",
+            PATTERNS_TAKEN_APART,
+        ),
+        (Growth::StructMatchPatterns, "certify", PATTERNS_TAKEN_APART),
+        (
+            Growth::VariantPatterns,
+            "certify",
+            CONSTRUCTOR_PATTERNS_NEST,
+        ),
+        (Growth::VariantPatterns, "erase", CONSTRUCTOR_PATTERNS_NEST),
+        (
+            Growth::VariantMatchPatterns,
+            "certify",
+            CONSTRUCTOR_PATTERNS_NEST,
+        ),
+        (
+            Growth::VariantMatchPatterns,
+            "erase",
+            CONSTRUCTOR_PATTERNS_NEST,
+        ),
+        (
+            Growth::ListMatchPatterns,
+            "elaborate",
+            CONSTRUCTOR_PATTERNS_NEST,
+        ),
+        (
+            Growth::ListMatchPatterns,
+            "certify",
+            CONSTRUCTOR_PATTERNS_NEST,
+        ),
+        (
+            Growth::ListMatchPatterns,
+            "erase",
+            CONSTRUCTOR_PATTERNS_NEST,
+        ),
     ],
 };
 
@@ -271,7 +347,35 @@ fn base(growth: Growth) -> usize {
         | Growth::AliasReaders
         | Growth::ArrowAliasReaders
         | Growth::Methods => 250,
-        Growth::List | Growth::Parentheses | Growth::Arrow => 1000,
+        Growth::List
+        | Growth::Parentheses
+        | Growth::Arrow
+        | Growth::ArrowDomains
+        | Growth::TupleTypes
+        | Growth::TupleTypeSignatures
+        | Growth::ListSpreads
+        | Growth::BytesSpreads
+        | Growth::ByteAtoms
+        | Growth::Tests => 1000,
+        Growth::Annotations
+        | Growth::MatchHeads
+        | Growth::LetValues
+        | Growth::Spreads
+        | Growth::Guards
+        | Growth::Tuples
+        | Growth::Projections
+        | Growth::Declarations
+        | Growth::StructPatterns
+        | Growth::TupleMatchPatterns
+        | Growth::StructMatchPatterns
+        | Growth::Modules => 250,
+        // These and the next grow as the square of their depth or faster, in a stage compilation's findings hold, so each base is held to what is counted in seconds.
+        Growth::BindGuards | Growth::HeadlessMatches | Growth::Bangs | Growth::TuplePatterns => 100,
+        Growth::LocalFunctions
+        | Growth::StructLiterals
+        | Growth::VariantPatterns
+        | Growth::VariantMatchPatterns
+        | Growth::ListMatchPatterns => 50,
         Growth::StringLiteral => 2000,
         Growth::WitnessChain | Growth::FunctionChain => 8,
         // The elaborator's looks of it are quadratic still, and under the held slope only where the linear term is the larger, as it is here.

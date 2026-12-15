@@ -79,6 +79,62 @@ pub enum Growth {
     Lets,
     /// One curried arrow type of so many parameters.
     Arrow,
+    /// Arrow types, each the domain of the next.
+    ArrowDomains,
+    /// Tuple types, each the first field of the next, typing a top-level function's parameter.
+    TupleTypes,
+    /// Tuple types of one function field, each the type of the next's parameter.
+    TupleTypeSignatures,
+    /// Pairs, each the first field of the next, bound by a local `let` that states their type.
+    Tuples,
+    /// Projections, each of the first field of what the next reads, through [`Growth::Tuples`]'s pairs.
+    Projections,
+    /// Structure literals, each the field of the next, read back through every field.
+    StructLiterals,
+    /// Structure literals, each spreading the next.
+    Spreads,
+    /// List literals, each spreading the next.
+    ListSpreads,
+    /// Byte literals, each spreading the next.
+    BytesSpreads,
+    /// One byte literal whose byte is calls of an identity function, each the argument of the next.
+    ByteAtoms,
+    /// Lambdas, each annotating its parameter by an application of the next.
+    Annotations,
+    /// Matches, each the scrutinee of the next.
+    MatchHeads,
+    /// Matches, each the guard of the next's one guarded arm.
+    Guards,
+    /// Matches, each the value the next's bind guard takes apart.
+    BindGuards,
+    /// Headless matches, each the guarded arm's body or the default of the next, by turns.
+    HeadlessMatches,
+    /// Parenthesized `let`s, each the value the next binds.
+    LetValues,
+    /// Local functions, each defined in the body of the next.
+    LocalFunctions,
+    /// Actions, each the result of the next, each run by a `!`.
+    Bangs,
+    /// Tuple patterns, each the first field of the next, taking apart a parameter in a `let`.
+    TuplePatterns,
+    /// Structure patterns, each the field of the next, as a top-level function's parameter.
+    StructPatterns,
+    /// Constructor patterns, each the argument of the next, taking apart a parameter in a `let`.
+    VariantPatterns,
+    /// Tuple patterns, each the first field of the next, as a match arm's.
+    TupleMatchPatterns,
+    /// Structure patterns, each the field of the next, as a match arm's.
+    StructMatchPatterns,
+    /// Constructor patterns, each the argument of the next, as a bind guard's.
+    VariantMatchPatterns,
+    /// List patterns, each the element of the next, as a match arm's.
+    ListMatchPatterns,
+    /// Modules, each declared in the next.
+    Modules,
+    /// An inductive type, a structure, a concept and its witness, each holding [`Growth::TupleTypes`]'s nest.
+    Declarations,
+    /// A test whose claim is calls of an identity function, each the argument of the next.
+    Tests,
     /// One string literal of so many characters.
     StringLiteral,
     /// Recursive families, each holding the one before it, each spelt by its derived `Spell` witness, the last compared through a definition that spells as it does: the comparison decides two instances of each link's spelling by what its unfolding holds, and reads every link below.
@@ -91,7 +147,7 @@ pub enum Growth {
 
 impl Growth {
     /// Every growth, in the order a table lists them.
-    pub const ALL: [Growth; 39] = [
+    pub const ALL: [Growth; 67] = [
         Growth::LetPlus,
         Growth::LetCall,
         Growth::Statements,
@@ -127,12 +183,75 @@ impl Growth {
         Growth::Lists,
         Growth::Lets,
         Growth::Arrow,
+        Growth::ArrowDomains,
+        Growth::TupleTypes,
+        Growth::TupleTypeSignatures,
+        Growth::Tuples,
+        Growth::Projections,
+        Growth::StructLiterals,
+        Growth::Spreads,
+        Growth::ListSpreads,
+        Growth::BytesSpreads,
+        Growth::ByteAtoms,
+        Growth::Annotations,
+        Growth::MatchHeads,
+        Growth::Guards,
+        Growth::BindGuards,
+        Growth::HeadlessMatches,
+        Growth::LetValues,
+        Growth::LocalFunctions,
+        Growth::Bangs,
+        Growth::TuplePatterns,
+        Growth::StructPatterns,
+        Growth::VariantPatterns,
+        Growth::TupleMatchPatterns,
+        Growth::StructMatchPatterns,
+        Growth::VariantMatchPatterns,
+        Growth::ListMatchPatterns,
+        Growth::Modules,
+        Growth::Declarations,
+        Growth::Tests,
         Growth::StringLiteral,
         Growth::WitnessChain,
         Growth::FunctionChain,
         Growth::GuardChain,
     ];
 }
+
+// The entries of compilation's findings that hold a cost of growths, each by its title, named by the sweep where a growth is compiled below its depth and by the bench where a stage of one grows past its slope.
+
+/// The entry that holds [`Growth::Modules`]' cost.
+pub const MODULES_NEST: &str =
+    "compilation's findings, Modules nested n deep are read in about the square of n";
+
+/// The entry that holds the cost of a nest of arms.
+pub const MATCHES_NEST: &str = "compilation's findings, Matches nested n deep on a local are checked in about the square of n, or the cube on a term over one";
+
+/// The entry that holds the cost of a term whose type nests with it.
+pub const TYPES_NEST: &str = "compilation's findings, Uncertain: a term whose type nests as deep as the term does is checked in about the cube of its depth, and erased in about its square";
+
+/// The entry that holds the cost of a pattern tree, which the lowering reads again at each level, and which the parser copies at each level it tries one, a nest of tuples of names among them.
+pub const PATTERNS_NEST: &str =
+    "compilation's findings, A pattern nested n deep is lowered in about the cube of n";
+
+/// The entry that holds the cost of a structure or tuple pattern taken apart level by level.
+pub const PATTERNS_TAKEN_APART: &str = "compilation's findings, Uncertain: a structure or tuple pattern nested n deep in a match arm or a parameter is checked in about the square of n or worse";
+
+/// The entry that holds the cost of a constructor pattern whose arm solves a variable at each level.
+pub const CONSTRUCTOR_PATTERNS_NEST: &str = "compilation's findings, A pattern of constructors nested n deep, and a pattern `m + k` of step k, are checked and erased in about the cube of n or of k";
+
+/// The entry that holds [`Growth::LocalFunctions`]' cost.
+pub const LOCAL_FUNCTIONS_CHAIN: &str = "compilation's findings, An item whose local functions each call the one before is erased in about the cube of their count";
+
+/// The entry that holds the cost of a nest of list literals in the code generators.
+pub const LISTS_GENERATED: &str = "compilation's findings, A list literal nested n deep takes Binaryen and Cranelift about the square of n";
+
+/// The entry that holds the cost of a nest of list literals in elaboration.
+pub const LISTS_ELABORATED: &str =
+    "compilation's findings, A list literal nested n deep is elaborated in about the square of n";
+
+/// The entry that holds the cost of a sum over a value read at run time, Binaryen's.
+pub const PRODUCTS_ADD: &str = "compilation's findings, One expression adding a few hundred products takes Binaryen minutes, nearly all in one pass";
 
 /// The program `growth` writes at `size`.
 pub fn grown(growth: Growth, size: usize) -> String {
@@ -464,6 +583,249 @@ pub fn grown(growth: Growth, size: usize) -> String {
             &format!("let T: Type = {}Nat;\n", "(Nat) -> ".repeat(size)),
             "a",
         ),
+        Growth::ArrowDomains => program(
+            &format!(
+                "pub let T: Type = {};\n",
+                nest(size, "Nat", |inner, _| format!("({inner}) -> Nat"))
+            ),
+            "a",
+        ),
+        Growth::TupleTypes => program(
+            &format!("pub let g(t: {}) -> Nat => t.1;\n", tuple_type(size)),
+            "a",
+        ),
+        Growth::TupleTypeSignatures => program(
+            &format!(
+                "pub let T: Type = {};\n",
+                nest(size, "Nat", |inner, _| fill!(
+                    "{m(x: ${inner}) -> Nat}",
+                    inner
+                ))
+            ),
+            "a",
+        ),
+        Growth::Tuples => program(
+            &format!(
+                "let f(a: Nat) -> Nat =>\n    let t: {} = {};\n    t.1;\n",
+                tuple_type(size),
+                tuple_value(size, "a")
+            ),
+            "f(a)",
+        ),
+        Growth::Projections => program(
+            &format!(
+                "let f(a: Nat) -> Nat =>\n    let t: {} = {};\n    t{};\n",
+                tuple_type(size),
+                tuple_value(size, "a"),
+                ".0".repeat(size)
+            ),
+            "f(a)",
+        ),
+        Growth::StructLiterals => program(
+            &fill!(
+                "pub struct Box(A: Type): pub Type { value: A }\n\nlet f(a: Nat) -> Nat =>\n    let b: ${type_} = ${value};\n    b${reads};\n",
+                type_ = nest(size, "Nat", |inner, _| format!("Box({inner})")),
+                value = nest(size, "a", |inner, _| fill!(
+                    "Box { value = ${inner} }",
+                    inner
+                )),
+                reads = ".value".repeat(size),
+            ),
+            "f(a)",
+        ),
+        Growth::Spreads => program(
+            &fill!(
+                "pub struct Box: pub Type { value: Nat }\n\nlet f(a: Nat) -> Nat =>\n    let b = ${value};\n    b.value;\n",
+                value = nest(size, "Box { value = a }", |inner, _| fill!(
+                    "Box { ..${inner} }",
+                    inner
+                )),
+            ),
+            "f(a)",
+        ),
+        Growth::ListSpreads => program(
+            &format!(
+                "let f(a: Nat) -> /std/List(Nat) => {};\n",
+                nest(size, "[a]", |inner, _| format!("[..{inner}]"))
+            ),
+            "/std/List/length(f(a))",
+        ),
+        Growth::BytesSpreads => program(
+            &format!(
+                "let f(_: Nat) -> /std/Bytes => {};\n",
+                nest(size, "0x[]", |inner, _| format!("0x[..{inner}]"))
+            ),
+            "/std/Bytes/length(f(a))",
+        ),
+        Growth::ByteAtoms => program(
+            &format!(
+                "let id(b: /std/Byte) -> /std/Byte => b;\n\nlet f(_: Nat) -> /std/Bytes => 0x[{}0{}];\n",
+                "id(".repeat(size),
+                ")".repeat(size)
+            ),
+            "/std/Bytes/length(f(a))",
+        ),
+        Growth::Annotations => program(
+            &format!(
+                "let f(a: Nat) -> Nat => ((x: {}) => x)(a);\n",
+                nest(size, "Nat", |inner, _| format!("((_: {inner}) => Nat)(0)"))
+            ),
+            "f(a)",
+        ),
+        Growth::MatchHeads => program(
+            &format!(
+                "let f(a: Nat) -> Nat => {};\n",
+                nest(size, "a", |inner, index| format!(
+                    "match {inner} | 0 => {index} | _ => 1 end"
+                ))
+            ),
+            "f(a)",
+        ),
+        Growth::Guards => program(
+            &format!(
+                "let f(a: Nat) -> Nat => match a | _, {} => 1 | _ => 0 end;\n",
+                nest(size, "true", |inner, _| format!(
+                    "(match a | _, {inner} => true | _ => false end)"
+                ))
+            ),
+            "f(a)",
+        ),
+        Growth::BindGuards => program(
+            &format!(
+                "let f(a: Nat) -> Nat => {};\n",
+                nest(size, "a", |inner, index| format!(
+                    "match a | _, some(x{index}) = /std/Option/some({inner}) => x{index} | _ => 0 end"
+                ))
+            ),
+            "f(a)",
+        ),
+        Growth::HeadlessMatches => program(
+            &format!(
+                "let f(a: Nat) -> Nat => {};\n",
+                nest(size, "a", |inner, index| match index % 2 {
+                    0 => format!("match | a == {index} => {inner} | _ => 0 end"),
+                    _ => format!("match | a == {index} => 0 | _ => {inner} end"),
+                })
+            ),
+            "f(a)",
+        ),
+        Growth::LetValues => program(
+            &format!(
+                "let f(a: Nat) -> Nat => {};\n",
+                nest(size, "a", |inner, index| format!(
+                    "(() => let x{index} = {inner}; x{index})()"
+                ))
+            ),
+            "f(a)",
+        ),
+        Growth::LocalFunctions => program(
+            &format!(
+                "let f(a: Nat) -> Nat =>\n    {};\n",
+                nest(size, "a", |inner, index| format!(
+                    "let g{index}(_: Nat) -> Nat => {inner}; g{index}(a)"
+                ))
+            ),
+            "f(a)",
+        ),
+        Growth::Bangs => program(
+            &format!(
+                "pub let g(a: Nat) -> /std/Io(Nat) => {}{};\n",
+                nest(size, "/std/Io/pure(a)", |inner, _| format!(
+                    "/std/Io/pure({inner})"
+                )),
+                "!".repeat(size)
+            ),
+            "a",
+        ),
+        Growth::TuplePatterns => program(
+            &format!(
+                "pub let g(t: {}) -> Nat =>\n    let {} = t;\n    x;\n",
+                tuple_type(size),
+                nest(size, "x", |inner, _| format!("({inner}, _)"))
+            ),
+            "a",
+        ),
+        Growth::StructPatterns => program(
+            &fill!(
+                "pub struct Box(A: Type): pub Type { value: A }\n\npub let g(${pattern}: ${type_}) -> Nat => x;\n",
+                pattern = nest(size, "x", |inner, _| fill!(
+                    "Box { value = ${inner} }",
+                    inner
+                )),
+                type_ = nest(size, "Nat", |inner, _| format!("Box({inner})")),
+            ),
+            "a",
+        ),
+        Growth::VariantPatterns => program(
+            &format!(
+                "pub induct Wrap(A: Type): pub Type\n| wrap(A)\nend\n\npub let g(w: {}) -> Nat =>\n    let {} = w;\n    x;\n",
+                nest(size, "Nat", |inner, _| format!("Wrap({inner})")),
+                nest(size, "x", |inner, _| format!("wrap({inner})"))
+            ),
+            "a",
+        ),
+        Growth::TupleMatchPatterns => program(
+            &format!(
+                "pub let g(t: {}) -> Nat =>\n    match t | {} => x end;\n",
+                tuple_type(size),
+                nest(size, "x", |inner, _| format!("({inner}, _)"))
+            ),
+            "a",
+        ),
+        Growth::StructMatchPatterns => program(
+            &fill!(
+                "pub struct Box(A: Type): pub Type { value: A }\n\npub let g(b: ${type_}) -> Nat =>\n    match b | ${pattern} => x end;\n",
+                type_ = nest(size, "Nat", |inner, _| format!("Box({inner})")),
+                pattern = nest(size, "x", |inner, _| fill!(
+                    "Box { value = ${inner} }",
+                    inner
+                )),
+            ),
+            "a",
+        ),
+        Growth::VariantMatchPatterns => program(
+            &format!(
+                "pub let g(a: Nat, o: {}) -> Nat =>\n    match a | _, {} = o => 1 | _ => 0 end;\n",
+                nest(size, "Nat", |inner, _| format!("/std/Option({inner})")),
+                nest(size, "0", |inner, _| format!("some({inner})"))
+            ),
+            "a",
+        ),
+        Growth::ListMatchPatterns => program(
+            &format!(
+                "pub let g(t: {}) -> Nat =>\n    match t | {} => 1 | _ => 0 end;\n",
+                nest(size, "Nat", |inner, _| format!("/std/List({inner})")),
+                nest(size, "0", |inner, _| format!("[{inner}]"))
+            ),
+            "a",
+        ),
+        Growth::Modules => program(
+            &format!(
+                "{}\n",
+                nest(size, "pub let v: /std/Nat = 1;", |inner, index| fill!(
+                    "pub mod m${index} { ${inner} }",
+                    index,
+                    inner,
+                ))
+            ),
+            "a",
+        ),
+        Growth::Declarations => program(
+            &fill!(
+                "pub induct F: pub Type\n| mk(${type_})\nend\n\npub struct S: pub Type { f: ${type_} }\n\npub concept C(A: Type): pub Type { m: ${type_} }\n\nsatisfy C(Nat) { m = ${value} }\n",
+                type_ = tuple_type(size),
+                value = tuple_value(size, "1"),
+            ),
+            "a",
+        ),
+        Growth::Tests => program(
+            &format!(
+                "pub let id(b: /std/Bool) -> /std/Bool => b;\n\ntest deep => /std/Test/assert(\"holds\", {}true{});\n",
+                "id(".repeat(size),
+                ")".repeat(size)
+            ),
+            "a",
+        ),
         Growth::StringLiteral => program(
             &format!("let s: Str = \"{}\";\n", "ab".repeat(size / 2)),
             "Str/length(s) + a",
@@ -534,6 +896,21 @@ fn leaves(size: usize) -> String {
     (1..=size).fold("a".to_string(), |inner, link| {
         format!("T{link}/leaf({inner})")
     })
+}
+
+/// `step` written `size` times around `seed`, each around the last, handed what it is written around and how many stand inside it.
+fn nest(size: usize, seed: &str, step: impl Fn(&str, usize) -> String) -> String {
+    (0..size).fold(seed.to_string(), |inner, index| step(&inner, index))
+}
+
+/// The tuple type `{{Nat, Nat}, Nat}`, nested `size` deep through its first field.
+fn tuple_type(size: usize) -> String {
+    nest(size, "Nat", |inner, _| fill!("{${inner}, Nat}", inner))
+}
+
+/// A value of [`tuple_type`] at `size`, `leaf` at every place.
+fn tuple_value(size: usize, leaf: &str) -> String {
+    nest(size, leaf, |inner, _| format!("({inner}, {leaf})"))
 }
 
 /// A whole program: `definitions`, then an entry printing `result` over `a`, the argument count.

@@ -527,14 +527,6 @@ fn a_nest_of_lambdas_applied_in_turn_at_two_calls_compiles_in_its_size() {
     assert_eq!(compiles(&source), Ok(()));
 }
 
-/// Nesting ten thousand deep compiles on a test thread's stack: parentheses, each a nonterminal the parser re-enters, and an arrow, each parameter a term the lowering lowers inside the one before. The depth is bought with stack where it is spent, so no stage's acceptance follows the thread it runs on.
-#[test]
-fn nesting_ten_thousand_deep_compiles_on_a_test_thread() {
-    for growth in [Growth::Parentheses, Growth::Arrow] {
-        assert_eq!(compiles(&grown(growth, 10_000)), Ok(()), "{growth:?}");
-    }
-}
-
 /// What each checker may spend on one declaration of a chain of recursive definitions sixteen links long: twice what the longest link's comparison costs the certifier, so each link is read once, where read on every path to it the budget runs out within the chain's first six links.
 const CHAIN_BUDGET: u64 = 400_000;
 

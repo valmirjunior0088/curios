@@ -1,7 +1,11 @@
 //! What this crate's suites, `curios-prelude`'s and the bench's measurements share, a module by subject: here, a module compiled and run in this process, where a shipped build runs one from its `.cwasm` alone; in `programs`, a program compiled and run as a fixture states it; in `structural`, the structural fixtures, compiled to raw pre-Binaryen wasm and read as text; and in a module each, the programs a suite and a measurement both build.
 
 mod growth;
-pub use growth::{Growth, grown, joined, program, repeated};
+pub use growth::{
+    CONSTRUCTOR_PATTERNS_NEST, Growth, LISTS_ELABORATED, LISTS_GENERATED, LOCAL_FUNCTIONS_CHAIN,
+    MATCHES_NEST, MODULES_NEST, PATTERNS_NEST, PATTERNS_TAKEN_APART, PRODUCTS_ADD, TYPES_NEST,
+    grown, joined, program, repeated,
+};
 
 mod scans;
 pub use scans::{Scanned, Scans, guard_chain, scanned};
