@@ -583,7 +583,7 @@ fn judged_claim_by_claim(claims: &[(&str, &str, &str)], program: impl Fn(&[&str]
 fn a_fact_is_read_by_the_variables_its_own_arm_refines() {
     // Each claim as it holds, as it does not, and what the second is refused at.
     let proof = ("a", "z", "Holds(f(z, mk(z)))");
-    let number = ("q", "(q + 1)", "Holds(f(a, q + 1))");
+    let number = ("q", "(q + 1)", "Holds(f(a, q + 1 + 0 * z))");
     let under_a_guard = |body: String| {
         typed_by_a_variable(&fill!(
             "match u(c) | true => ${body} | false => 3 end",

@@ -3,9 +3,8 @@ mod tests;
 
 use {
     super::{
-        BirthTelescope, Context, Error, GoalReport, ReaderScope, Suggestions, callee,
-        contract_redexes, reduces_to_false, refold_recs, settle_qualities, suggest_candidates,
-        validate_entry_universes, written,
+        BirthTelescope, Context, Error, GoalReport, ReaderScope, Suggestions, callee, goal_shown,
+        reduces_to_false, settle_qualities, suggest_candidates, validate_entry_universes, written,
     },
     crate::Reported,
     curios_common::recurse,
@@ -1010,7 +1009,7 @@ pub fn goal_sites(
 
 /// Report the goals met at `sites` ([`goal_sites`]) as display-ready reports, in the state they were written in — the only one that knows them — each with the candidates that fit it, drawn from `items`, the unit's items as they elaborated, and a program's entry.
 ///
-/// Each report's scope, type, and solution render through the tolerant [`zonk_solved_term_metas`], so committed substitutions appear while goal-origin and unsolved metavariables stay visible as neutral terms; each is then written as a program writes it where the goal stands ([`written`](fn@crate::written)), standing on the frames the goal was born under, and it is printed with its universe instances left out (`Spelling::with_erased_universes`), so every reported term is spelled the way the source could write it. An unsolved goal additionally carries sandboxed candidate suggestions ([`suggest_candidates`]), displayed through the same pipeline.
+/// Each report's scope, type, and solution are shown as a refusal's sides are ([`goal_shown`]), read through the tolerant [`zonk_solved_term_metas`], so committed substitutions appear while goal-origin and unsolved metavariables stay visible as neutral terms; each is then written as a program writes it where the goal stands ([`written`](fn@crate::written)), standing on the frames the goal was born under, and it is printed with its universe instances left out (`Spelling::with_erased_universes`), so every reported term is spelled the way the source could write it. An unsolved goal additionally carries sandboxed candidate suggestions ([`suggest_candidates`]), displayed through the same pipeline.
 pub fn report_goals(
     context: &mut Context,
     sites: &[GoalSite],
@@ -1049,12 +1048,6 @@ pub fn report_goals(
         ));
     }
 
-    // Materialize committed substitutions tolerantly and contract a lambda applied where it stands, since a solution is a reduct and may hold one no reader could write back (`contract_redexes`); then write each term as a program writes it where the goal stands, standing on the frames it was born under — a `use` argument resolution puts back there left out, a method called as a program calls it — its universe instances left to the printer to leave out (Curios cannot even spell `.{…}`, so a report never shows one — solved or unsolved).
-    let shown = |context: &Context, term: &Term| {
-        let solved = settle_qualities(context, &zonk_solved_term_metas(context, term));
-        contract_redexes(&refold_recs(context, &solved))
-    };
-    let reported = |context: &Context, term: &Term| Reported::from(shown(context, term));
     let mut reports = Vec::with_capacity(sites.len());
     for ((id, owner), suggestions) in sites.iter().zip(all_candidates) {
         // Every goal occurrence in the elaborated module was rebuilt by `elaborate_metavar`, which births on first sight in either mode — so the entry exists.
@@ -1063,32 +1056,42 @@ pub fn report_goals(
             .expect("a collected goal has a birth entry");
         let frames = entry.frames().clone();
         let witnesses = entry.frames().witnesses().map(|(name, _)| *name).collect();
-        let mut scope = entry
-            .telescope()
-            .iter()
-            .map(|(name, type_)| {
-                (
-                    Reported::from(Term::free_var(name)),
-                    reported(context, type_),
-                )
-            })
-            .collect::<Vec<_>>();
-        let mut goal = reported(context, entry.result());
-        let mut solution = context
-            .metavar_solution(*id)
-            .map(|solution| reported(context, solution));
-        // The drain's surrendered conversions this goal holds up, already in display form; the batch's own pipeline re-runs over them harmlessly.
-        let mut obligations = context
+        let telescope = entry.telescope().clone();
+        let result = entry.result().clone();
+        let held_up = context
             .goal_obligations()
             .iter()
             .filter(|obligation| obligation.goals.contains(id))
-            .map(|obligation| {
-                (
-                    reported(context, &obligation.this),
-                    reported(context, &obligation.that),
-                )
-            })
+            .map(|obligation| (obligation.this.clone(), obligation.that.clone()))
             .collect::<Vec<_>>();
+        // Each term is shown as a report shows it, a solution being a reduct that may hold what no reader could write back; then written as a program writes it where the goal stands, standing on the frames it was born under — a `use` argument resolution puts back there left out, a method called as a program calls it — its universe instances left to the printer to leave out (Curios cannot even spell `.{…}`, so a report never shows one — solved or unsolved).
+        let (mut scope, mut goal, mut solution, mut obligations) = context.reporting(|context| {
+            let scope = telescope
+                .iter()
+                .map(|(name, type_)| {
+                    (
+                        Reported::from(Term::free_var(name)),
+                        Reported::from(goal_shown(context, type_)),
+                    )
+                })
+                .collect::<Vec<_>>();
+            let goal = Reported::from(goal_shown(context, &result));
+            let solution = context
+                .metavar_solution(*id)
+                .cloned()
+                .map(|solution| Reported::from(goal_shown(context, &solution)));
+            // The drain's surrendered conversions this goal holds up, already in display form, shown again as every other term is.
+            let obligations = held_up
+                .iter()
+                .map(|(this, that)| {
+                    (
+                        Reported::from(goal_shown(context, this)),
+                        Reported::from(goal_shown(context, that)),
+                    )
+                })
+                .collect::<Vec<_>>();
+            (scope, goal, solution, obligations)
+        });
         let mut answer = suggestions.answer;
 
         // A candidate is written already but for the terms it holds, each read and written as any other term of the report is.
@@ -1108,7 +1111,10 @@ pub fn report_goals(
                     .candidates
                     .iter()
                     .map(|candidate| {
-                        candidate.map_core(|held| written(context, &shown(context, held)))
+                        candidate.map_core(|held| {
+                            let shown = goal_shown(context, held);
+                            written(context, &shown)
+                        })
                     })
                     .collect::<Vec<_>>()
             })

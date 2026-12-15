@@ -1,6 +1,6 @@
-//! Folding an unfolded top-level `rec` back into its definitions' names: for display ([`refold_recs`]), and exactly, for a term the elaborator commits ([`named_members`]). And contracting, for display, a lambda that is applied where it stands ([`contract_redexes`]).
+//! Folding an unfolded top-level `rec` back into its definitions' names: for display ([`refold_recs`]), and exactly, for a term the elaborator commits ([`named_members`]). And contracting, for display, each redex that unfolds no name: a lambda applied where it stands, a `match` on a value and a projection of a literal ([`contract_redexes`], [`contracted_redexes`]).
 //!
-//! A mismatch report normalizes both sides so the disagreement is visible, and normalizing `double(p + 1)` unfolds the global through its structural group, which carries no name: the report would then spell `rec #0: (n: Nat) -> Nat = n => …; #0(p) + 2` where the author wrote `double`. [`refold_recs`] recognizes a `Rec` node whose group is one the context defined and spells its tail with each member as the definition it is: `double(p) + 2`. An instance reduction opened is named at the levels it was opened at, as a committed term names it, so two calls apart in a level alone are two spellings where a report shows universes; any other group is compared up to its levels and sorts, so an instance of a universe-polymorphic group, at any levels and sorts, is the group it instantiates, and its members are named at no instance. This lives here rather than in the printer because the group to recognize is the *elaborated* one, which only the context holds; the lowered module the formatter has is a different structure, and on an error path there is no elaborated module at all.
+//! A report evaluates a term its reader cannot write as it is held, and normalizing `double(p + 1)` unfolds the global through its structural group, which carries no name: the report would then spell `rec #0: (n: Nat) -> Nat = n => …; #0(p) + 2` where the author wrote `double`. [`refold_recs`] recognizes a `Rec` node whose group is one the context defined and spells its tail with each member as the definition it is: `double(p) + 2`. An instance reduction opened is named at the levels it was opened at, as a committed term names it, so two calls apart in a level alone are two spellings where a report shows universes; any other group is compared up to its levels and sorts, so an instance of a universe-polymorphic group, at any levels and sorts, is the group it instantiates, and its members are named at no instance. This lives here rather than in the printer because the group to recognize is the *elaborated* one, which only the context holds; the lowered module the formatter has is a different structure, and on an error path there is no elaborated module at all.
 //!
 //! A witness is not folded here. How one reads — left out where resolution would restore it, a method projected off it spelled as its call or operator — is what resolution answers where the report's reader stands, under the binders and arms between, so it is settled where a report is made, standing there ([`written`](fn@crate::written)).
 
@@ -10,10 +10,15 @@ mod tests;
 use {
     super::Context,
     crate::{DefinedGroup, EveryPosition},
+    curios_analysis::{AsReduced, contracted},
     curios_core::{
-        Apply, Build, Enter, Func, Global, RecGroup, Subterm, Term, Traverse, Universes, Visit,
+        Apply, Build, Enter, Func, Global, Intrinsic, Match, RecGroup, ReduceError, Subterm, Term,
+        Traverse, Universes, Visit, reduce_intrinsic,
     },
-    std::{collections::HashSet, rc::Rc},
+    std::{
+        collections::{HashMap, HashSet},
+        rc::Rc,
+    },
 };
 
 /// Spell every unfolded top-level `rec` in `term` by its definitions' names. Display-only — see the module documentation. The table of groups is gathered only when the term holds a `Rec` node at all, which a mismatch rarely does.
@@ -37,7 +42,56 @@ pub fn refold_recs(context: &Context, term: &Term) -> Term {
     refold_with(&table, term)
 }
 
-/// `term` with every lambda that is applied where it stands contracted: `((a, b) => f(a, b))(x, y)` spelled `f(x, y)`. Display-only.
+/// `term` with every redex that unfolds no name contracted, until none is left ([`contract_redexes`]): the scrutinee of each `match` that is an operation of `/sys` first taken through that operation ([`scrutinees_folded`]), so `p + 1`, which elaboration writes as a sum where a natural's successor arm is taken, is the successor the arms tell apart. Display-only, and what a fold builds is charged to `context`.
+pub fn contracted_redexes(context: &mut Context, term: &Term) -> Result<Term, ReduceError> {
+    let mut term = term.clone();
+    loop {
+        let contracted = contract_redexes(&scrutinees_folded(context, &term)?);
+        if contracted == term {
+            return Ok(term);
+        }
+        term = contracted;
+    }
+}
+
+/// `term` with the scrutinee of each `match` it holds that is an operation of `/sys` taken through that operation's own fold, its operands as they stand ([`AsReduced`]): no name is unfolded, and an operation the fold leaves as it was stays.
+fn scrutinees_folded(context: &mut Context, term: &Term) -> Result<Term, ReduceError> {
+    let mut operations: Vec<(Term, Intrinsic)> = Vec::new();
+    term.walk(
+        &mut HashSet::new(),
+        |seen, node| {
+            if !seen.insert(node.identity()) {
+                return Enter::Skip(());
+            }
+            if let Subterm::Match(Match { head, .. }) = &**node
+                && let Subterm::Intrinsic(operation) = &**head
+            {
+                operations.push((head.clone(), operation.clone()));
+            }
+            Enter::Descend
+        },
+        |_, _, _| (),
+    );
+    let mut folded = HashMap::new();
+    for (head, operation) in operations {
+        let value = Term::from(reduce_intrinsic(&mut AsReduced(&mut *context), &operation)?);
+        if value != head {
+            folded.insert(head.identity(), value);
+        }
+    }
+    if folded.is_empty() {
+        return Ok(term.clone());
+    }
+    // Memoized on node identity, as the contraction is and for its reason.
+    let mut visit = Visit::rewriting_shared(
+        |_, _| None,
+        Box::new(move |_, node: &Term| folded.get(&node.identity()).cloned()),
+    );
+
+    Ok(term.traverse(&mut visit))
+}
+
+/// `term` with every redex that unfolds no name contracted: a lambda that is applied where it stands, `((a, b) => f(a, b))(x, y)` spelled `f(x, y)`, and a `match` on a value or a projection of a literal by the step a reduction takes ([`contracted`]). Display-only.
 ///
 /// A reduct holds such a redex wherever reduction stopped above it. A definition unfolded at an argument that is itself a function leaves that function's value applied under the binders reduction did not enter: `Ord/Trans(Ord/le_by(ord))` unfolds to a bound over `((a, b) => Ordering/is_le(ord(a, b)))(x, y)`. A reader would not have written the redex, and it does not read back: a lambda's parameters take their types from an annotation or from the position it is checked at, and an applied lambda has neither.
 pub fn contract_redexes(term: &Term) -> Term {
@@ -45,6 +99,10 @@ pub fn contract_redexes(term: &Term) -> Term {
     let mut visit = Visit::rewriting_shared(
         |_, _| None,
         Box::new(|_, term| {
+            if let Some(contracted) = contracted(term) {
+                // The arm or the component is walked in turn, since a substituted node is not descended into.
+                return Some(contract_redexes(&contracted));
+            }
             let Subterm::Apply(Apply { head, arguments }) = &**term else {
                 return None;
             };

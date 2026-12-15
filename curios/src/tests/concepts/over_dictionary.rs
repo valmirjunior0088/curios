@@ -299,14 +299,14 @@ fn a_law_does_not_cross_to_another_dictionary() {
     let message = error(one);
     assert!(message.contains("no witness"), "got: {message}");
     assert!(
-        message.contains("wanted: `Lawful(Nat, use Same { (a, b) => true })`"),
+        message.contains("wanted: `Lawful(Nat, use always)`"),
         "got: {message}"
     );
 
     let message = error(another);
     assert!(message.contains("no witness"), "got: {message}");
     assert!(
-        message.contains("wanted: `Lawful(Nat, use Same { (a, b) => true })`"),
+        message.contains("wanted: `Lawful(Nat, use always)`"),
         "got: {message}"
     );
 }

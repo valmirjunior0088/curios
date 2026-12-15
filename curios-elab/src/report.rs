@@ -1,8 +1,8 @@
-//! A report is built where it is reported: an error holds what reading the context gives of the terms it shows, and what reducing them gives — their normal forms, the specialized report the error stands for — is built where the refusal stands.
+//! A report is built where it is reported: an error holds what reading the context gives of the terms it shows, and what reducing them gives — each as its reader can write it, the specialized report the error stands for — is built where the refusal stands.
 //!
-//! **What a raise holds is what reading the context gives.** Substituting the solutions that have landed, giving a waiting numeral its default, settling qualities and giving recursive names back each read the context, and a raise does them ([`pending`]), with the frames it was raised on held (`Context::hold_frames`). Normalizing a side and asking which specialized report a mismatch stands for reduce, which spends a declaration's budget, mints its identities and warms its caches: they are done where a report is made, standing on the frames the raise held ([`Error::shown`]). An error raised under a bracket that rolls back, and thrown away there, costs its declaration nothing past reading.
+//! **What a raise holds is what reading the context gives.** Substituting the solutions that have landed, giving a waiting numeral its default, settling qualities and giving recursive names back each read the context, and a raise does them ([`pending`]), with the frames it was raised on held (`Context::hold_frames`). Showing a side as its reader can write it and asking which specialized report a mismatch stands for reduce, which spends a declaration's budget, mints its identities and warms its caches: they are done where a report is made, standing on the frames the raise held ([`Error::shown`]). An error raised under a bracket that rolls back, and thrown away there, costs its declaration nothing past reading.
 //!
-//! **The two sides of the line are two types.** A display is built in a [`Reporting`], which only this module makes, at the two places a report is made: where a refusal stands, before what its attempt wrote is undone ([`Error::shown`]), and where the drain keeps a conversion for the report a written goal gets ([`obligation_shown`]). A raise holds a `Context` and no `Reporting`, so it holds what it shows and builds nothing.
+//! **The two sides of the line are two types.** A display is built in a [`Reporting`], which only this module makes, at the places a report is made: where a refusal stands, before what its attempt wrote is undone ([`Error::shown`]), where the drain keeps a conversion for the report a written goal gets ([`obligation_shown`]), and where a goal's report is made ([`goal_shown`]). A raise holds a `Context` and no `Reporting`, so it holds what it shows and builds nothing.
 //!
 //! Why, and what the peers do, is the crate README's decision, *A refusal's report is built where the refusal stands*.
 
@@ -12,19 +12,19 @@ mod tests;
 use {
     super::{
         Beside, Context, CycleMember, DeadArm, Error, Escaping, Folded, HeldFrames, Rejected,
-        callee, circuit_through, decided_sort_of, is_monad, monad_shape, normalize,
-        numeral_default, quality_of, reduce_forced, refold_recs, settle_qualities,
-        stuck_on_metavar, watched, zonk_solved_term_metas,
+        callee, circuit_through, contracted_redexes, decided_sort_of, is_monad, monad_shape,
+        normalize, numeral_default, quality_of, reduce_forced, refold_recs, settle_qualities,
+        stuck_on_metavar, watched, writes_operation, written, zonk_solved_term_metas,
     },
     curios_analysis::blocker,
     curios_core::{
-        Apply, ArgumentSite, Bound, Build, Free, Global, Intrinsic, Mention, Metavar,
-        MetavarOrigin, Quality, RecGroup, Sort, Subterm, Term, Totality, Traverse, Universes,
-        Visit,
+        Apply, ArgumentSite, Bound, Build, Cases, Enter, Field, Foreign, Free, Global, Intrinsic,
+        Match, Mention, Metavar, MetavarOrigin, Proj, Quality, RecGroup, Sort, Struct, Subterm,
+        Term, Totality, Traverse, Universes, Variant, Visit,
     },
     curios_surface::{Lowered, Method, Node, Transient},
     std::{
-        collections::{BTreeMap, HashSet, VecDeque},
+        collections::{BTreeMap, HashMap, HashSet, VecDeque},
         fmt,
         ops::{Deref, DerefMut},
     },
@@ -319,6 +319,11 @@ impl Error {
     }
 }
 
+/// `term` as a goal's report shows it, as a refusal's report shows a side ([`resolved_for_display`]): a goal's scope, its type, its solution and a candidate's terms.
+pub fn goal_shown(context: &mut Context, term: &Term) -> Term {
+    resolved_for_display(&mut Reporting(context), term)
+}
+
 /// The two sides of a conversion the drain keeps for the report a written goal gets, in display form: a goal is always reported, so the drain is where its report is made.
 pub fn obligation_shown(context: &mut Context, this: &Term, that: &Term) -> (Term, Term) {
     let mut reporting = Reporting(context);
@@ -341,14 +346,143 @@ fn held(context: &Context, term: &Term) -> Term {
     )
 }
 
-/// Best-effort display form for a report: `term` as reading the context gives it ([`held`]), deep-[`normalize`]d so a stuck concept-method projection standing in an index position collapses to the value it denotes (`Vec(Nat, (sys/witness~0).0(0, 1))` → `Vec(Nat, 1)`) rather than surfacing compiler-internal witness machinery, and its recursive names given back again for whatever normalization exposed. A normalization that exhausts its budget falls back to the held form.
+/// `term` as a report shows it to its reader: as it is held ([`held`]), with every redex that unfolds no name contracted ([`contracted_redexes`]) and each text or character the compiler built written as the literal its value is ([`spelled_texts`]), where the reader writes that ([`reader_writes`]); and evaluated where they do not ([`evaluated`]). A type nobody wrote reads as its reader can write it, a format's built a character at a time, through its texts.
+///
+/// What is held is what a written type stands for, under the name it was written with: an alias as its call, a dictionary by the name a `let` gives it, a region by its constant.
+pub fn resolved_for_display(reporting: &mut Reporting, term: &Term) -> Term {
+    let held = held(reporting, term);
+    // A contraction reduction refuses shows the term as it is held, as an evaluation it refuses does.
+    let contracted = match contracted_redexes(reporting, &held) {
+        Ok(contracted) => contracted,
+        Err(_refused) => held,
+    };
+    let shown = spelled_texts(reporting, &contracted);
+    match reader_writes(reporting, &shown) {
+        true => shown,
+        false => evaluated(reporting, term),
+    }
+}
+
+/// `term` deep-[`normalize`]d, for a report whose reader cannot write it as it is held ([`resolved_for_display`]), so a stuck concept-method projection standing in an index position collapses to the value it denotes (`Vec(Nat, (sys/witness~0).0(0, 1))` → `Vec(Nat, 1)`) rather than surfacing compiler-internal witness machinery, and its recursive names given back again for whatever normalization exposed. A normalization that exhausts its budget shows the term as it is held.
 ///
 /// Normalization is the whole story only while the operand type is concrete. Under a `use Add(A)` parameter the projection is stuck on an abstract witness and no amount of reduction reaches the operator; the report writes it as the operator where its refusal is settled ([`written`](fn@crate::written)), resolution answering there with that binder.
-pub fn resolved_for_display(reporting: &mut Reporting, term: &Term) -> Term {
+fn evaluated(reporting: &mut Reporting, term: &Term) -> Term {
     let held = held(reporting, term);
     let resolved = normalize(reporting, held.clone()).unwrap_or(held);
 
     refold_recs(reporting, &resolved)
+}
+
+/// `term` with each text and character that is no literal written as the literal its value is, where it evaluates to one: the language spells a text one way, and how the compiler built one — a format's parse, a character at a time — is no part of what its reader wrote.
+fn spelled_texts(reporting: &mut Reporting, term: &Term) -> Term {
+    let syntax = reporting.syntax();
+    let texts = [
+        Global::Authored(syntax.string.string.qualifier()),
+        Global::Authored(syntax.character.character.qualifier()),
+    ];
+    let mut built = Vec::new();
+    term.walk(
+        &mut HashSet::new(),
+        |seen, node| {
+            if !seen.insert(node.identity()) {
+                return Enter::Skip(());
+            }
+            match &**node {
+                Subterm::Struct(text)
+                    if texts.contains(&text.name)
+                        && !is_spelled(text)
+                        && node.closed()
+                        && !node.has_metavar() =>
+                {
+                    built.push(node.clone());
+                    Enter::Skip(())
+                }
+                _ => Enter::Descend,
+            }
+        },
+        |_, _, _| (),
+    );
+    let mut values = HashMap::new();
+    for text in built {
+        // A text whose evaluation exhausts the budget stays as it is held.
+        if let Ok(value) = normalize(reporting, text.clone())
+            && let Subterm::Struct(literal) = &*value
+            && is_spelled(literal)
+        {
+            values.insert(text.identity(), value);
+        }
+    }
+    if values.is_empty() {
+        return term.clone();
+    }
+    let mut visit = Visit::rewriting_shared(
+        |_, _| None,
+        Box::new(move |_, node: &Term| values.get(&node.identity()).cloned()),
+    );
+
+    term.traverse(&mut visit)
+}
+
+/// Whether a text or a character is a literal a printer writes as `"…"` or `'…'`: its first field, a text's bytes or a character's code, is a literal itself.
+fn is_spelled(literal: &Struct) -> bool {
+    matches!(
+        literal.fields.first().map(|field| &**field),
+        Some(Subterm::Intrinsic(Intrinsic::Bytes(_) | Intrinsic::Nat(_)))
+    )
+}
+
+/// Whether a program of the reader's writes `term` where they stand ([`written`](fn@crate::written)): every declaration it names, and every row it calls by its declaration, is one they reach ([`Context::reader_writes`]), so is every operation of `/sys` it holds ([`writes_operation`]), and it holds no literal, field read or constructor taken apart of a representation closed where they stand ([`Context::closed_representation`]).
+fn reader_writes(reporting: &mut Reporting, term: &Term) -> bool {
+    let written = written(reporting, term);
+    if !Bound::<Lowered>::mentions(&written)
+        .declarations()
+        .all(|name| reporting.reader_writes(name))
+    {
+        return false;
+    }
+    let mut writes = true;
+    written.each_occurrence(&mut HashSet::new(), &mut |node| {
+        let Node::Core(node) = &**node else {
+            return;
+        };
+        writes &= match node {
+            Subterm::Intrinsic(operation) => writes_operation(reporting, operation),
+            Subterm::Foreign(Foreign { declared, .. }) => reporting.reader_writes(declared),
+            // A literal, a field read and a constructor taken apart are a representation's, so a reader writes them where it is open to them; a declaration the report's scope does not hold is one it cannot say they write.
+            Subterm::Struct(Struct { name, .. })
+            | Subterm::Proj(Proj {
+                field: Field::Struct(name, _),
+                ..
+            }) => reporting
+                .struct_decl(name)
+                .is_some_and(|decl| !reporting.closed_representation(name, decl.rep_public)),
+            Subterm::Variant(Variant { name, .. })
+            | Subterm::Match(Match {
+                cases: Cases::Induct { family: name, .. },
+                ..
+            }) => reporting
+                .induct_decl(name)
+                .is_some_and(|decl| !reporting.closed_representation(name, decl.rep_public())),
+            // A form of the grammar's own, whose names are read above.
+            Subterm::Sort(_)
+            | Subterm::FuncType(_)
+            | Subterm::Func(_)
+            | Subterm::Apply(_)
+            | Subterm::TupleType(_)
+            | Subterm::Tuple(_)
+            | Subterm::InductType(_)
+            | Subterm::StructType(_)
+            | Subterm::Proj(_)
+            | Subterm::Match(_)
+            | Subterm::Let(_)
+            | Subterm::Rec(_)
+            | Subterm::Instance(_)
+            | Subterm::Var(_)
+            | Subterm::Metavar(_) => true,
+        };
+    });
+
+    writes
 }
 
 /// `term` with each metavariable parked numerals wait on shown as the default they would take together. A report can be made before their term completes — a turnaround that fails while a numeral still waits — and would show `Option(?)` for `Option/some(1)`, whose type every reader knows. A side that is such a metavariable itself is left as it stands: the report is then about what that metavariable may be, which the default does not answer.
@@ -394,7 +528,14 @@ fn display_mismatch(
     let this = resolved_for_display(reporting, this);
     let that = resolved_for_display(reporting, that);
 
-    if is_sequencing(reporting, term) && wraps_a_result(&this) && !wraps_a_result(&that) {
+    // Read on each side's weak head, since a side is shown as it is held: `Names()` wraps no result where it stands for `Nat`. A side whose weak head the budget refuses is no side this report can be told of.
+    let wraps = |reporting: &mut Reporting, side: &Term| {
+        reduce_forced(reporting, side.clone()).map(|head| wraps_a_result(&head))
+    };
+    if is_sequencing(reporting, term)
+        && wraps(reporting, &this) == Ok(true)
+        && wraps(reporting, &that) == Ok(false)
+    {
         return Error::stranded_sequencing(required_region_type(reporting, &this), that);
     }
     if let Some(report) = unembedded_action(reporting, &this, &that) {
@@ -433,7 +574,7 @@ fn stated_types(error: &Error) -> Vec<&Term> {
     }
 }
 
-/// The definition kept folded that `side` stands on: the first it names whose record files it `Unfounded`, which no checker unfolds, and short of one the first that the first definition not known to terminate it names reaches, through the bodies of the definitions not known to terminate, each read once. Shown as a mismatch's side is, normalized, a name its unfolding stalled at stands as written, so such a name is one the side stands on, and the reason a reader looking for what the side reduces to is told. A definition that is partial only for calling a host row that diverges reaches none, and is no reason.
+/// The definition kept folded that `side` stands on: the first it names whose record files it `Unfounded`, which no checker unfolds, and short of one the first that the first definition not known to terminate it names reaches, through the bodies of the definitions not known to terminate, each read once. Shown as a mismatch's side is, a name stands in it as written or where its unfolding stalled, so such a name is one the side stands on, and the reason a reader looking for what the side reduces to is told. A definition that is partial only for calling a host row that diverges reaches none, and is no reason.
 fn kept_folded(reporting: &Reporting, side: &Term) -> Option<Folded> {
     let verdict = |name: &Global| reporting.definition_totality(name);
     let unfounded = |name: &Global| verdict(name).is_some_and(Totality::is_unfounded);

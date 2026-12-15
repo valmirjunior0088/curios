@@ -1371,8 +1371,9 @@ fn a_guard_over_two_calls_states_its_fact_in_either_order() {
 fn the_float_round_trip_carried_to_where_it_is_most_fragile_carries_only_true() {
     // The one law conversion takes of a float, proved by `refl` over a symbol, instantiated at the pattern it is most fragile at and carried along the bytes of its two sides: were the fold to compute the sides apart there, what is carried would be `False`. A signaling NaN with a payload of one, positive: decoding what encoding wrote canonicalizes no NaN.
     let signaling = "Flt/of_le_bytes(0x[1, 0, 0, 0, 0, 0, 0xf0, 0x7f])";
-    let source = fill!(
-        r#"
+    let program = |carried: &str| {
+        fill!(
+            r#"
         use /std/{Flt, Bytes, Eq, Io}
         use /std/Bool/{True, False, Holds}
 
@@ -1380,17 +1381,18 @@ fn the_float_round_trip_carried_to_where_it_is_most_fragile_carries_only_true() 
         let law(a: Flt) -> Eq()(left(a), a) => Eq/refl();
 
         let at(f: Flt) -> Prop => Holds(Bytes/eql(Flt/to_le_bytes(f), Flt/to_le_bytes(left(${signaling}))));
-        let _forged: False = Eq/subst(at, law(${signaling}), True/qed());
+        let _carried: ${carried} = Eq/subst(at, law(${signaling}), True/qed());
 
         Io/pure(())
         "#,
-        signaling
-    );
-    let error = typecheck(&source).expect_err("a law carried to a pattern proves `False`");
-    assert!(
-        error.contains("inferred: `True`"),
-        "the round trip at `{signaling}` is refused otherwise than by carrying `True`:\n{error}"
-    );
+            signaling,
+            carried,
+        )
+    };
+    if let Err(error) = typecheck(&program("True")) {
+        panic!("the round trip at `{signaling}` does not carry `True`:\n{error}");
+    }
+    typecheck(&program("False")).expect_err("a law carried to a pattern proves `False`");
 }
 
 /// What the rows over a recursive function are stated under: one whose body multiplies two of its own calls, so two calls that differ unfold to products nothing pairs, whose atoms are the same two calls one step on.

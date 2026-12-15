@@ -234,7 +234,7 @@ fn a_mismatch_over_a_polymorphic_head_spells_no_universe_metas() {
 
 #[test]
 fn a_mismatch_marks_an_implicit_nominal_parameter() {
-    // `Eq(@A : Type) : (A, A) -> pub Prop` has one implicit parameter and two indices, so a use site writes `Eq()(5, 6)`. The mismatch normalizes to `InductType`, which carries no plicities — leaving `Eq(Nat)(5, 5)`, an explicit argument where the surface takes an implicit one. The marks come from the type constructor's own definition, which is where lowering left them.
+    // `Eq(@A : Type) : (A, A) -> pub Prop` has one implicit parameter and two indices, so a use site writes `Eq()(5, 6)`. The type a mismatch shows is held as an `InductType`, which carries no plicities — leaving `Eq(Nat)(2 + 3, 2 + 3)`, an explicit argument where the surface takes an implicit one. The marks come from the type constructor's own definition, which is where lowering left them.
     let source = r#"
         use /std/{Nat, Eq}
         let claim : Eq()(2 + 3, 6) = Eq/refl();
@@ -244,11 +244,11 @@ fn a_mismatch_marks_an_implicit_nominal_parameter() {
     let error = compile(source).unwrap_err();
 
     assert!(
-        error.contains("inferred: `Eq(@Nat)(5, 5)`"),
+        error.contains("inferred: `Eq(@Nat)(2 + 3, 2 + 3)`"),
         "implicit parameter not marked: {error}"
     );
     assert!(
-        error.contains("expected: `Eq(@Nat)(5, 6)`"),
+        error.contains("expected: `Eq(@Nat)(2 + 3, 6)`"),
         "implicit parameter not marked: {error}"
     );
 }
@@ -290,7 +290,7 @@ fn a_mismatch_marks_an_implicit_struct_parameter() {
 
 #[test]
 fn a_stuck_call_under_a_constructor_is_spelled_by_its_name() {
-    // The first induction over a declared type: reducing `add(N/s(k), N/z())` fires the successor arm, and the call the arm built stands in the constructor's payload, headed by the group's projection. It is the call `add(k, N/z())` wherever it stands, where a head normalized alone spelled it as the member's body applied on one side and as that body's stuck `match` on the other, beside the name the author wrote.
+    // The first induction over a declared type: reducing `add(N/s(k), N/z())` fires the successor arm, and the call the arm built stands in the constructor's payload, headed by the group's projection. It is the call `add(k, N/z())` wherever it stands, where a head normalized alone spelled it as the member's body applied on one side and as that body's stuck `match` on the other, beside the name the author wrote; each side is shown as it was written.
     let source = r#"
         use /std/{Eq, Io}
 
@@ -310,8 +310,8 @@ fn a_stuck_call_under_a_constructor_is_spelled_by_its_name() {
     "#;
     let error = compile(source).map(|_| ()).unwrap_err();
     assert!(
-        error.contains("inferred: `Eq(@N)(N/s(add(k, N/z())), N/s(add(k, N/z())))`")
-            && error.contains("expected: `Eq(@N)(N/s(add(k, N/z())), N/s(k))`"),
+        error.contains("inferred: `Eq(@N)(add(N/s(k), N/z()), N/s(add(k, N/z())))`")
+            && error.contains("expected: `Eq(@N)(add(N/s(k), N/z()), N/s(k))`"),
         "unexpected report: {error}"
     );
 }

@@ -1,0 +1,170 @@
+//! What a report shows of a term: as it is held where its reader can write it — under the names it was written with, its redexes that unfold no name contracted, a text the compiler built as the literal it is — and evaluated where they cannot.
+
+use {crate::tests::test_support::*, curios_common::fill};
+
+/// The report of the one refusal `source` is refused with.
+fn refused(source: &str) -> String {
+    compile(source).map(|_| ()).unwrap_err()
+}
+
+/// A type is shown by the names it was written with: a region by its constant, an alias under a type former as its call.
+#[test]
+fn a_type_is_shown_by_the_names_it_was_written_with() {
+    let region = refused(
+        r#"
+        use /std/{Nat, Io}
+
+        pub struct Region: Type { at: Nat }
+        pub let empty() -> Region => Region { 0 };
+        pub induct At(r: Region, A: Type): Type
+        | at(A)
+        end
+        pub let f() -> At(empty(), Nat) => 3;
+
+        Io/pure(())
+    "#,
+    );
+    assert!(
+        region.contains("expected: `At(empty(), Nat)`"),
+        "unexpected report: {region}"
+    );
+
+    let former = refused(
+        r#"
+        use /std/{Nat, Str, List, Io}
+
+        pub let Names() -> Type => List(Str);
+        pub let f() -> List(Names()) => 3;
+
+        Io/pure(())
+    "#,
+    );
+    assert!(
+        former.contains("expected: `List(Names())`"),
+        "unexpected report: {former}"
+    );
+}
+
+/// A dictionary a `let` names is shown by its name, where it was handed to a `use` member by that name.
+#[test]
+fn a_dictionary_is_shown_by_the_name_it_was_handed_by() {
+    let report = refused(
+        r#"
+        use /std/{Nat, Bool, Eq, Io}
+        use /std/ops/{Eql}
+        use /std/Bool/{Holds, True}
+
+        pub concept Same(A: Type): pub Type {
+            same(A, A) -> Bool
+        }
+        pub concept Lawful(A: Type, use Same(A)): pub Type {
+            eq(a: A, b: A, h: Holds(Same/same(a, b))) -> Eq()(a, b)
+        }
+        satisfy Same(Nat) {
+            same(a, b) => a == b
+        }
+        satisfy Lawful(Nat) {
+            eq(a, b, h) => Eql/Lawful/eq(a, b, h)
+        }
+        pub let always: Same(Nat) = Same { same(_, _) => true };
+        pub let forged: Eq()(0, 1) = Lawful/eq(@Nat, use always, 0, 1, True/qed());
+
+        Io/pure(())
+    "#,
+    );
+    assert!(
+        report.contains("wanted: `Lawful(Nat, use always)`"),
+        "unexpected report: {report}"
+    );
+}
+
+/// A motive applied to an arm's case is shown contracted, as the call its reader wrote at that case, and not as the body of the definition it calls.
+#[test]
+fn a_motive_at_a_case_is_shown_as_the_call_at_that_case() {
+    let report = refused(
+        r#"
+        use /std/{Nat, Bool, Eq, Io}
+
+        pub let f(b: Bool) -> Nat => match b | true => 1 | false => 2 end;
+        pub let g(b: Bool) -> Eq()(f(b), 1) => match b | true => Eq/refl() | false => Eq/refl() end;
+
+        Io/pure(())
+    "#,
+    );
+    assert!(
+        report.contains("inferred: `Eq(@Nat)(f(false), f(false))`")
+            && report.contains("expected: `Eq(@Nat)(f(false), 1)`"),
+        "unexpected report: {report}"
+    );
+}
+
+/// A type elaboration computed is shown as held where its reader can write it, each text the computation built a character at a time shown as the literal it is: a format's type, once an argument has been given, in a goal's scope. Given none, the type reads as it was written.
+#[test]
+fn a_text_the_compiler_built_is_shown_as_its_literal() {
+    let goal = refused(
+        r#"
+        use /std/{Io, Fmt}
+
+        pub let f() -> Io({}) =>
+            let g = Fmt/print("% + %\n")(1);
+            ?;
+
+        Io/pure(())
+    "#,
+    );
+    assert!(
+        goal.contains(r#"g : Fmt/format_type_with(Io({}), Fmt/Fmt/lit(" + ", Fmt/Fmt/show(Fmt/Fmt/lit("\n", Fmt/Fmt/nil()))))"#),
+        "unexpected report: {goal}"
+    );
+
+    let written = refused(
+        r#"
+        use /std/{Nat, Fmt, Io}
+
+        pub let f() -> Nat => Fmt/print("% + %\n");
+
+        Io/pure(())
+    "#,
+    );
+    assert!(
+        written.contains(r#"inferred: `Fmt/format_type_with(Io({}), Fmt/parse("% + %\n"))`"#),
+        "unexpected report: {written}"
+    );
+}
+
+/// A type its reader cannot write as it is held is shown evaluated: the codomain of a public alias's body names a declaration private to its module, which a reader outside it writes by no name. The control makes that declaration public, and the type is held.
+#[test]
+fn a_type_its_reader_cannot_write_is_shown_evaluated() {
+    let shown = |hidden: &str| {
+        let (_directory, modules) = written_files(
+            "unwritable-type",
+            &[
+                (
+                    "lib.crs",
+                    "mod inner\n\nuse /std/{Str}\n\npub let y: Str = inner/g(1);\n",
+                ),
+                (
+                    "inner.crs",
+                    &fill!(
+                        r#"
+                        use /std/{Nat}
+
+                        ${hidden} Hidden() -> Type => Nat;
+                        pub let F() -> Type => (Nat) -> Hidden();
+                        pub let g: F() = (n) => n;
+                        "#,
+                        hidden,
+                    ),
+                ),
+            ],
+        );
+        compile_modules(&modules)
+            .map(|_| ())
+            .expect_err("a natural is no text")
+    };
+
+    let private = shown("let");
+    assert!(private.contains("inferred: `/std/Nat`"), "{private}");
+    let public = shown("pub let");
+    assert!(public.contains("inferred: `inner/Hidden()`"), "{public}");
+}

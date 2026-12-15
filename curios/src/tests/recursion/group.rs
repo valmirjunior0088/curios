@@ -325,7 +325,7 @@ fn a_slot_reached_from_its_own_solution_is_judged() {
             and val: T(2) = id(@T(2), m);
             val(m);",
         "outer(3)",
-        "expected: `(Nat) -> Nat`",
+        "expected: `T(2)`",
     );
     refused(
         "let T(n: Nat) -> Type => match n | 0 => (Nat) -> Nat | k + 1 => let _w = val; T(k) end

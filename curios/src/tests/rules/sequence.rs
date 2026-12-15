@@ -32,7 +32,7 @@ fn a_fill_and_its_snoc_spelling_are_never_told_apart() {
     .refused(&[
         (") -> Holds(Bytes/eql(Bytes/replicate(n + 1, a), 0x[..Bytes/replicate(n, a), a])) =>", ") -> False =>"),
     ])
-    .by_elaborator_in("/absurd", |error| matches!(error, curios_elab::Error::TypeMismatch { inferred, .. } if pinned(inferred) == "/sys/Bool/Holds(Bytes/replicate(n + 1, a) == 0x[..Bytes/replicate(n, a), a])"));
+    .by_elaborator_in("/absurd", |error| matches!(error, curios_elab::Error::TypeMismatch { inferred, .. } if pinned(inferred) == "/sys/Bool/Holds(/sys/Bytes/eql(/sys/Bytes/replicate(n + 1, a), 0x[../sys/Bytes/replicate(n, a), a]))"));
 }
 
 // A fill of a count nothing decides may be the empty value, so it is no clash against `0x[]`, as a window of such a count is not (`a_window_that_may_be_empty_does_not_clash_with_the_empty_value`): the word strip reads it as one chunk of unknown length. Read as its leading atom, the arm would be excused and `absurd(0, 7, Eq/refl())` would prove `False`. The control's fill is of a successor, which opens with its atom and clashes.
@@ -137,7 +137,7 @@ fn a_map_by_a_function_that_is_the_identity_almost_everywhere_is_not_its_list() 
         ("List/map(xs, (v: Nat) => v + 1 - 1)", "List/map(xs, (v: Nat) => v - 1 + 1)"),
         ("List/map([0], (v: Nat) => v + 1 - 1)", "List/map([0], (v: Nat) => v - 1 + 1)"),
     ])
-    .by_elaborator_in("/moved", |error| matches!(error, curios_elab::Error::TypeMismatch { expected, .. } if pinned(expected) == "/std/Eq/Eq(List(Nat))(List/map(@?, @?, xs, (v) => v - 1 + 1), xs)"));
+    .by_elaborator_in("/moved", |error| matches!(error, curios_elab::Error::TypeMismatch { expected, .. } if pinned(expected) == "/std/Eq/Eq(List(Nat))(/sys/List/map(@?, @Nat, xs, (v) => v - 1 + 1), xs)"));
 }
 
 // A left fold over a concatenation threads its accumulator through the operands in order, `/std`'s `List/fold/concat`; read in the other order, the fold of `[1] ++ [2]` by a step that does not commute would be `21` where it is `12`. The control states the order the lemma threads.
@@ -160,7 +160,7 @@ fn a_fold_over_a_concatenation_threads_its_operands_in_order() {
     .refused(&[
         ("List/fold(ys, List/fold(xs, 0, step), step)", "List/fold(xs, List/fold(ys, 0, step), step)"),
     ])
-    .by_elaborator_in("/swapped", |error| matches!(error, curios_elab::Error::TypeMismatch { inferred, expected, .. } if pinned(inferred) == "/std/Eq/Eq(Nat)(List/fold(@Nat, @Nat, [..xs, ..ys], 0, (x, acc) => acc * 10 + x), List/fold(@Nat, @Nat, ys, List/fold(@Nat, @Nat, xs, 0, (x2, acc2) => acc2 * 10 + x2), (x3, acc3) => acc3 * 10 + x3))" && pinned(expected) == "/std/Eq/Eq(Nat)(List/fold(@Nat, @Nat, [..xs, ..ys], 0, (x, acc) => acc * 10 + x), List/fold(@Nat, @Nat, xs, List/fold(@Nat, @Nat, ys, 0, (x2, acc2) => acc2 * 10 + x2), (x3, acc3) => acc3 * 10 + x3))"));
+    .by_elaborator_in("/swapped", |error| matches!(error, curios_elab::Error::TypeMismatch { inferred, expected, .. } if pinned(inferred) == "/std/Eq/Eq(Nat)(/sys/List/fold(@?, @?, [..xs, ..ys], 0, /step), /sys/List/fold(@?, @?, ys, /sys/List/fold(@?, @?, xs, 0, /step), /step))" && pinned(expected) == "/std/Eq/Eq(Nat)(/sys/List/fold(@?, @?, [..xs, ..ys], 0, /step), /sys/List/fold(@?, @?, xs, /sys/List/fold(@?, @?, ys, 0, /step), /step))"));
 }
 
 // A pointwise operation reads the bytes its operands' runs spell, wherever the runs past the fusion cap split them: `not` over a 65-byte run beside a 66-byte one flips the first 65 bytes of one value and the next 66 of the other. A fold that placed the seam at 64 would answer `misaligned`; carried along `grouping` to the same bytes grouped otherwise, the claim becomes `not(regrouped) == misaligned`, which the fold over the other grouping refutes, so the closing term would be a proof of `False`. The control claims the bytes the runs spell, flipped.
@@ -247,7 +247,7 @@ fn two_runs_whose_sampled_bytes_agree_are_still_two_values() {
     .refused(&[
         ("+ sum(marked), 1)", "+ sum(marked), 0)"),
     ])
-    .by_elaborator_in("/conflated", |error| matches!(error, curios_elab::Error::TypeMismatch { expected, .. } if pinned(expected) == "/std/Eq/Eq(Nat)(1, 0)"));
+    .by_elaborator_in("/conflated", |error| matches!(error, curios_elab::Error::TypeMismatch { expected, .. } if pinned(expected) == "/std/Eq/Eq(Nat)(/sum(/zeros) + /sum(/marked), 0)"));
 }
 
 // `Str` and `Char` carry their validity as a hidden field the literal fills only where the decision reduces to `True`. UTF-8's `ED A0 80` encodes the surrogate `U+D800`: `ED` admits only `80..=9F` after it, where every other three-byte lead but `E0` admits `80..=BF`, and a scan that let it take that range would hand `Str/Valid/decode_head` a `Char` whose own validity is `False`. The controls are the last values before the surrogates, `ED 9F 80` and `U+D7FF`.

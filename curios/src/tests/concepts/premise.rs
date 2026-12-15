@@ -156,7 +156,7 @@ fn two_dictionaries_make_two_types() {
         "got: {message}"
     );
     assert!(
-        message.contains("expected: `Slot(Nat, use Key { (a, b) => false }, Str)`"),
+        message.contains("expected: `Slot(Nat, use other, Str)`"),
         "got: {message}"
     );
 }
@@ -355,7 +355,7 @@ fn a_dictionary_no_witness_builds_names_no_premise() {
     let message = error(source);
     assert!(message.contains("no witness"), "got: {message}");
     assert!(
-        message.contains("wanted: `Sized(Slot(Option(Nat), use Key { (a, b) => true }))`"),
+        message.contains("wanted: `Sized(Slot(Option(Nat), use flat))`"),
         "got: {message}"
     );
 }
@@ -385,10 +385,7 @@ fn two_dictionaries_in_one_call_are_refused() {
 
     let message = error(source);
     assert!(message.contains("type mismatch"), "got: {message}");
-    assert!(
-        message.contains("use Key { (a, b) => false }"),
-        "got: {message}"
-    );
+    assert!(message.contains("use never"), "got: {message}");
 }
 
 // A premise whose key is a reduction waiting on an implicit waits for the argument that gives it, as one whose key is the implicit itself does: `Pick(b)` is stuck on `b` where the walk reaches the premise, and `at` gives `b` one argument later, whichever of the two is declared first. And a slot left open that long is still resolution's: where an argument's type names another dictionary under a definition that drops its premise, the call runs under the registered one, with its implicit written or left out.
@@ -506,7 +503,7 @@ fn a_superclass_is_the_registered_dictionary_whatever_a_field_names() {
     let message = error(source);
     assert!(message.contains("type mismatch"), "got: {message}");
     assert!(
-        message.contains("inferred: `Slot(Nat, use Hashy { (n) => 0 }, Nat)`"),
+        message.contains("inferred: `Slot(Nat, use other, Nat)`"),
         "got: {message}"
     );
 }

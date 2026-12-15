@@ -571,7 +571,8 @@ fn an_end_that_was_not_piped_is_refused_as_a_stream() {
     ));
 
     assert!(
-        refused.contains("inferred: `{}`") && refused.contains("expected: `Proc/Input`"),
+        refused.contains(r#"inferred: `Proc/Child/End(Proc/new("greet", []).stdout, Proc/Input)`"#)
+            && refused.contains("expected: `Proc/Input`"),
         "{refused}"
     );
 }

@@ -148,14 +148,14 @@ fn a_report_spells_a_row_as_its_declaration_is_reached() {
         .expect("the two calls are not one");
 
     assert!(
-        refusal.contains("expected: `Eq(@Io(Nat))(inner/deep(1), Io/pure(@Nat, 1))`"),
+        refusal.contains("expected: `Eq(@Io(Nat))(inner/deep(1), deep(1))`"),
         "{refusal}"
     );
 }
 
-/// A row no name its reader can write reaches keeps its declaration's whole path: a private row of the standard library, met through the function that calls it.
+/// A row no name its reader can write reaches is shown as the call they wrote that reaches it: a private row of the standard library, met through the function that calls it.
 #[test]
-fn a_report_spells_a_row_its_reader_cannot_reach_by_its_path() {
+fn a_row_its_reader_cannot_reach_is_shown_as_the_call_that_reaches_it() {
     let refusal = typecheck(
         r#"
             use /std/{Eq, Io, Proc}
@@ -165,5 +165,10 @@ fn a_report_spells_a_row_its_reader_cannot_reach_by_its_path() {
     )
     .expect_err("the two descriptions are not one");
 
-    assert!(refusal.contains("/std/Proc/proc_args()"), "{refusal}");
+    assert!(
+        refusal.contains(
+            "expected: `Eq(@Io(/std/List(/std/Bytes)))(Proc/args(), Io/pure(@/std/List(/std/Bytes), []))`"
+        ) && !refusal.contains("proc_args"),
+        "{refusal}"
+    );
 }

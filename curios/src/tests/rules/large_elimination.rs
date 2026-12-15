@@ -414,7 +414,7 @@ fn a_cast_fires_or_stands_alike_in_every_spelling() {
         ),
         (
             "/u_trans",
-            "/std/Eq/Eq(Nat)(/cast((_) => Nat, @?, @?, /std/Eq/trans(@?, @?, @?, @b, p, /std/Eq/Eq/refl(b)), v), v)",
+            "/std/Eq/Eq(Nat)(/cast((_) => Nat, @?, @?, /std/Eq/trans(@?, @?, @?, @?, p, /std/Eq/Eq/refl(@Nat, @b)), v), v)",
         ),
     ] {
         refusals.by_elaborator_in(at, |error| {

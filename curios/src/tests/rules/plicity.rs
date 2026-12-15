@@ -29,7 +29,7 @@ fn a_function_type_is_not_aliased_across_a_mark() {
     ])
     .by_elaborator_in(
         "/g",
-        |error| matches!(error, Error::TypeMismatch { inferred, .. } if pinned(inferred) == "(@x: Nat) -> Nat"),
+        |error| matches!(error, Error::TypeMismatch { inferred, .. } if pinned(inferred) == "/F(true)"),
     );
 }
 
@@ -95,6 +95,6 @@ fn a_hidden_member_reduces_at_its_own_position() {
     ])
     .by_elaborator_in(
         "/lie",
-        |error| matches!(error, Error::TypeMismatch { expected, .. } if pinned(expected) == "/sys/Bool/False"),
+        |error| matches!(error, Error::TypeMismatch { expected, .. } if pinned(expected) == "/sys/Bool/Holds(/f(1, @2, 3) + /read(/Tagged/tag(1, @2, 3)) + /s.2 == 6)"),
     );
 }

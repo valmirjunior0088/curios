@@ -16,7 +16,7 @@ fn returning(result: Term) -> Term {
     Term::func_type([(n, Term::intrinsic(Intrinsic::NatType))], result)
 }
 
-/// A function type whose result is a sum: a report shows it normalized, which reduces the sum and opens the binder, spending the budget and minting an identity.
+/// A function type whose result is a sum: the report of a mismatch over it reads its shape by reduction and writes it under its binder, spending the budget and minting an identity, and shows the sum as it is held.
 fn under_a_binder() -> Term {
     returning(Term::intrinsic(Intrinsic::nat_add(nat(2), nat(3))))
 }
@@ -83,7 +83,7 @@ fn a_mismatch_shown_builds_its_report_where_it_is_shown() {
 
     assert!(context.consumed().units() > spent);
     assert!(next_identity(&mut context) > before.map(|index| index + 1));
-    assert_eq!(*inferred.held(), returning(nat(5)));
+    assert_eq!(*inferred.held(), under_a_binder());
 }
 
 /// Blanking a stranded region's metavariables for its report costs the type's graph, not its tree, and keeps the graph.

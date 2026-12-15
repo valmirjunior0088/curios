@@ -137,7 +137,7 @@ fn a_literals_law_is_stated_over_the_superclass_it_writes() {
     let report = error(source);
     assert!(
         report.contains(
-            "expected: `(a: Nat, b: Nat) -> /std/Eq(@/std/Ordering)(/std/ops/Ord/ord(a, b), /std/Ordering/eq())`"
+            "expected: `(a: Nat, b: Nat) -> /std/Eq(@/std/Ordering)(/std/ops/Ord/ord(a, b), Bytes/ord(Hash/hash(@_, use flat, a), Hash/hash(@_, use flat, b)))`"
         ),
         "{report}"
     );

@@ -92,7 +92,7 @@ fn an_equation_is_crossed_by_the_laws_beside_its_dictionary() {
 /// Laws are of one dictionary, so they prove nothing of another at its type. One that holds every two naturals equal has none to be found, whether a call leaves them out or asks for them by `use _`, so it makes `0` and `1` one by no route, and laws written of it do not check.
 #[test]
 fn the_laws_of_one_dictionary_prove_nothing_of_another() {
-    let wanted = "wanted: `Eql/Lawful(Nat, use Eql { (a, b) => true })`";
+    let wanted = "wanted: `Eql/Lawful(Nat, use loose)`";
     for (declared, expected) in [
         (
             "let _one: Eq()(0, 1) = crossed(@Nat, use loose, 0, 1, True/qed());",

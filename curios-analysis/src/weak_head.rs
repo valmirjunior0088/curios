@@ -406,6 +406,21 @@ fn step_instance(host: &mut impl WeakHeadHost, instance: Instance) -> Result<Ste
     ))
 }
 
+/// `term` with its redex contracted, where it is one no name is unfolded for: a `match` whose scrutinee is a value its arms tell apart, by the step a reduction takes (`step_match`), and a projection of a literal ([`project_literal`]). `None` where `term` is no such redex. Nothing beneath it is reduced, so what a report shows of a term is the term with what no reader would write taken away, and no definition opened.
+pub fn contracted(term: &Term) -> Option<Term> {
+    match &**term {
+        Subterm::Match(Match { head, goal, cases }) => {
+            match step_match(head.clone(), goal.clone(), cases.clone()) {
+                Step::Continue(arm) => Some(arm),
+                Step::Stop(_) => None,
+            }
+        }
+        // A projection stuck on what is no literal is no redex.
+        Subterm::Proj(Proj { head, field }) => project_literal(field, head.clone()).ok(),
+        _ => None,
+    }
+}
+
 /// Iota: dispatch a `match` on the value `forced` its scrutinee reduced to.
 ///
 /// An arm binds that value's payload components directly. They are themselves unreduced — a `Variant` is a weak-head normal form whose sub-terms this strategy never entered — so binding them is call-by-name, not call-by-value.

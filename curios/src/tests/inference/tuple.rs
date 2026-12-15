@@ -342,7 +342,7 @@ fn a_tuple_of_proofs_is_refused_where_a_type_is_declared() {
     assert!(
         report.contains(
             "a proposition was given where the implicit argument `A` of `id` takes a type"
-        ) && report.contains("given: `{True, True}`"),
+        ) && report.contains("given: `{Holds(true), Holds(true)}`"),
         "unexpected report:\n{report}"
     );
 }

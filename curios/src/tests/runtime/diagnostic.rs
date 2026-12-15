@@ -61,9 +61,9 @@ fn shortens_global_names() {
     );
 }
 
-// A mismatch report deep-normalizes both sides: the arithmetic in an index position is elaborated as concept-method dispatch (`+` ≙ `Add/add`), which, once resolution picks the intrinsic `Nat` witness, would otherwise surface as the compiler-internal `(sys/witness~N).0(0, 1)`. Normalizing collapses the literal case to its value (`1`), leaving no witness machinery in the message.
+// A mismatch report shows an index as it is held: the arithmetic in it is elaborated as concept-method dispatch (`+` ≙ `Add/add`), which, once resolution picks the intrinsic `Nat` witness, would otherwise surface as the compiler-internal `(sys/witness~N).0(0, 1)`. The report writes it as the operator its reader writes, leaving no witness machinery in the message.
 #[test]
-fn collapses_witness_dispatch_in_index() {
+fn writes_witness_dispatch_in_index_as_its_operator() {
     let source = r#"
         use /std/{Nat, Vec}
         let bad(@n : Nat) -> Vec(Nat, n) => Vec/cons(0, Vec/nil());
@@ -72,8 +72,8 @@ fn collapses_witness_dispatch_in_index() {
 
     let error = error(source);
     assert!(
-        error.contains("inferred: `Vec(Nat, 1)`"),
-        "witness dispatch not collapsed to its value: {error}"
+        error.contains("inferred: `Vec(Nat, 0 + 1)`"),
+        "witness dispatch not written as its operator: {error}"
     );
     assert!(
         !error.contains("witness"),
@@ -81,7 +81,7 @@ fn collapses_witness_dispatch_in_index() {
     );
 }
 
-// The residual symbolic arithmetic a normalized index keeps is spelled in surface infix form, not the internal `Nat.add`/`Nat.succ` intrinsic spelling: the `n + m` and `n + 1` the source would have written.
+// The symbolic arithmetic an index holds is spelled in surface infix form, not the internal `Nat.add`/`Nat.succ` intrinsic spelling: the `n + m` and `n + 1` the source would have written.
 #[test]
 fn spells_index_arithmetic_infix() {
     let source = r#"
@@ -98,9 +98,9 @@ fn spells_index_arithmetic_infix() {
     );
 }
 
-// Reduction stores `k + 1` as a successor over `k`, which prints infix without being an operator, so the printer parenthesizes it as an operand: spelled bare, a normalized `n - (k + 1)` would read `n - k + 1`, a different term.
+// A sum stands as an operand with its parentheses: spelled bare, `n - (k + 1)` would read `n - k + 1`, a different term. A successor reduction stores, which prints infix without being an operator, takes them as well (`curios-surface`'s `a_symbolic_successor_is_parenthesized_as_an_operand`).
 #[test]
-fn parenthesizes_a_reduced_successor_operand() {
+fn parenthesizes_a_sum_operand() {
     let source = r#"
         use /std/{Nat, Eq}
         let claim(n: Nat, k: Nat) -> Eq()(n - (k + 1), 0) => Eq/refl();
@@ -110,36 +110,31 @@ fn parenthesizes_a_reduced_successor_operand() {
     let error = error(source);
     assert!(
         error.contains("expected: `Eq(@Nat)(n - (k + 1), 0)`"),
-        "successor operand not parenthesized: {error}"
+        "sum operand not parenthesized: {error}"
     );
     assert!(
         !error.contains("n - k + 1"),
-        "successor operand printed bare: {error}"
+        "sum operand printed bare: {error}"
     );
 }
 
-// A name whose unfolding stalls keeps its name. `double` is a `rec`, so unfolding `double(n)` on a variable reaches the folded call's neutral, which the printer can only spell as the whole recursive group — twice, once per reference — with the author's `n` renamed against the binders the body brought in. The head stays as written and only the arguments normalize; the `2 + 3` and witness-collapse fixtures above are what still unfolds.
+// A name whose unfolding stalls keeps its name where a report evaluates a term, as it does the proposition an undischarged bound comes to. `double` is a `rec`, so unfolding `double(n + 0)` on a variable reaches the folded call's neutral, which the printer can only spell as the whole recursive group, with the author's `n` renamed against the binders the body brought in. The head stays as written and only the arguments normalize.
 #[test]
 fn keeps_the_name_of_a_stalled_unfolding() {
     let source = r#"
-        use /std/{Nat, Eq}
+        use /std/{Nat}
+        induct Missing: (Nat) -> pub Prop end
         let double(n: Nat) -> Nat => match n | 0 => 0 | p + 1 => double(p) + 2 end;
-        let claim(n: Nat) -> Eq()(double(n), n * 2) => Eq/refl();
-        claim
+        let Doubled(n: Nat) -> Prop => Missing(double(n + 0));
+        let doubled(n: Nat, @_: Doubled(n)) -> Nat => n;
+        let bad(n: Nat) -> Nat => doubled(n);
+        bad
         "#;
 
     let error = error(source);
     assert!(
-        error.contains("inferred: `Eq(@Nat)(double(n), double(n))`"),
+        error.contains("which reduces to `Missing(double(n))`"),
         "stalled unfolding not kept by name: {error}"
-    );
-    assert!(
-        error.contains("expected: `Eq(@Nat)(double(n), "),
-        "stalled unfolding not kept by name: {error}"
-    );
-    assert!(
-        !error.contains("fold") && !error.contains("rec "),
-        "recursive body leaked into the report: {error}"
     );
 }
 
@@ -147,19 +142,45 @@ fn keeps_the_name_of_a_stalled_unfolding() {
 #[test]
 fn keeps_the_call_of_a_method_whose_unfolding_stalls() {
     let source = r#"
-        use /std/{Nat, Eq, Ordering} use /std/ops/{Ord}
-        let claim(a: Nat, b: Nat) -> Eq()(Ord/ord(a, b), Ordering/eq()) => Eq/refl();
-        claim
+        use /std/{Nat, Ordering} use /std/ops/{Ord}
+        induct Unordered: (Ordering) -> pub Prop end
+        let Ordered(a: Nat, b: Nat) -> Prop => Unordered(Ord/ord(a, b));
+        let ordered(a: Nat, b: Nat, @_: Ordered(a, b)) -> Nat => a;
+        let bad(a: Nat, b: Nat) -> Nat => ordered(a, b);
+        bad
         "#;
 
     let error = error(source);
     assert!(
-        error.contains("expected: `Eq(@Ordering)(Ord/ord(a, b), Ordering/eq())`"),
+        error.contains("which reduces to `Unordered(Ord/ord(a, b))`"),
         "a method's stalled call not kept by its path: {error}"
     );
     assert!(
         !error.contains("a < b"),
         "the method's body leaked into the report: {error}"
+    );
+}
+
+// The witness dispatch an index holds collapses to its value where a report evaluates a term, as it does the proposition an undischarged bound comes to: `0 + 1` is `1`.
+#[test]
+fn collapses_witness_dispatch_in_an_evaluated_index() {
+    let source = r#"
+        use /std/{Nat, Vec}
+        induct Unsized: (Type) -> pub Prop end
+        let Sized() -> Prop => Unsized(Vec(Nat, 0 + 1));
+        let sized(n: Nat, @_: Sized()) -> Nat => n;
+        let bad(n: Nat) -> Nat => sized(n);
+        bad
+        "#;
+
+    let error = error(source);
+    assert!(
+        error.contains("which reduces to `Unsized(Vec(Nat, 1))`"),
+        "witness dispatch not collapsed to its value: {error}"
+    );
+    assert!(
+        !error.contains("witness"),
+        "internal witness name leaked: {error}"
     );
 }
 

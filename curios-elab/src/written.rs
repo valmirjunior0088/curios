@@ -625,7 +625,7 @@ impl Writing {
         })
     }
 
-    /// Whether every proof the operator form of a call of the method at `index` leaves out — what stands after its two operands — is proved again where the walk stands by the procedure that proves a bound from the facts in scope.
+    /// Whether every proof the operator form of a call of the method at `index` leaves out — what stands after its two operands — is proved again where the walk stands by the procedure that proves a bound from the facts in scope, or is a place left to elaboration already ([`left_to_elaboration`]), which the operator leaves out as a program's does.
     fn proved_again(
         &self,
         context: &mut Context,
@@ -649,7 +649,10 @@ impl Writing {
             parameters_of(context, &projection)
         });
 
-        filled[2..].iter().all(|filled| *filled)
+        filled[2..]
+            .iter()
+            .zip(&arguments[2..])
+            .all(|(filled, argument)| *filled || left_to_elaboration(&argument.term))
     }
 
     /// A telescope's entries entered in order, each type walked and its binder entered into the context at that type under its mark, and `payload` walked under every binder.

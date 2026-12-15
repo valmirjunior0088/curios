@@ -548,7 +548,7 @@ impl Within {
 
 /// The opaque atoms under one stuck operation, each once, in the order a walk of its operands meets them, beside the classes `kept` holds — one classification or none for each of [`read_operands`]: empty where the table declares it no operation, and where it is a `Bool` connective, whose fold reads only whether its first operand is a literal.
 ///
-/// **The operation and its operands are taken as they stand.** It is the reduct a reducer has just reached, so forcing it would ask that reducer for the term it is in the middle of reducing, and its operands are as the fold left them (`Standing`). A node the fold left as written — a connective's second operand behind a stuck first — is an atom here as it is spelled.
+/// **The operation and its operands are taken as they stand.** It is the reduct a reducer has just reached, so forcing it would ask that reducer for the term it is in the middle of reducing, and its operands are as the fold left them ([`AsReduced`]). A node the fold left as written — a connective's second operand behind a stuck first — is an atom here as it is spelled.
 ///
 /// **What a classification kept is not walked again** ([`Classification`]): the atoms it handed out are classed already, and only the atoms met past it are handed out, to be classed by the checker ([`Within::class`]).
 pub fn atoms_within(
@@ -566,7 +566,7 @@ pub fn atoms_within(
         return Ok(empty());
     }
     let operands = read_operands(operation);
-    let mut standing = Standing(reducer);
+    let mut standing = AsReduced(reducer);
 
     let mut seed = plan(&operands, kept);
     let mut start = None;
@@ -664,7 +664,7 @@ pub fn refold(
         seed,
         ..
     } = within;
-    let mut standing = Standing(&mut *reducer);
+    let mut standing = AsReduced(&mut *reducer);
 
     let mut results = Vec::with_capacity(operands.len());
     let mut built = 0;
@@ -1268,10 +1268,10 @@ fn collapsed(
     Ok(children(respelled).contains(&folded).then_some(folded))
 }
 
-/// A reducer that takes every term as reduced already, for a walk over a stuck operation a reducer has just left: its operands are as the fold reduced them, and forcing them again is a lookup at least, and a reduction where the memo has none, at every operand of every stuck fold. What the walk builds is still charged to the reducer this one stands before.
-struct Standing<'a, R>(&'a mut R);
+/// A reducer that takes every term as reduced already, for a fold whose operands are as they should be read: a walk over a stuck operation a reducer has just left, whose operands are as the fold reduced them, and forcing them again is a lookup at least, and a reduction where the memo has none, at every operand of every stuck fold; and a report's own fold of an operation it shows, which unfolds no name. What the fold builds is still charged to the reducer this one stands before.
+pub struct AsReduced<'a, R>(pub &'a mut R);
 
-impl<R: Reducer> Reducer for Standing<'_, R> {
+impl<R: Reducer> Reducer for AsReduced<'_, R> {
     fn unfold_kept(&mut self, term: Term) -> Result<Term, ReduceError> {
         Ok(term)
     }

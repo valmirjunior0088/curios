@@ -33,7 +33,7 @@ fn a_colliding_key_witness_is_rejected() {
     let message = error(source);
     assert!(message.contains("type mismatch"), "{message}");
     assert!(
-        message.contains("expected: `Eq(@/std/Ordering)(/std/Ordering/lt(), /std/Ordering/eq())`"),
+        message.contains("expected: `Eq(@/std/Ordering)(Ord/ord(@Side, Side/left(), Side/right()), Bytes/ord(Hash/hash(@Side, Side/left()), Hash/hash(@Side, Side/right())))`"),
         "{message}"
     );
 }
@@ -69,7 +69,7 @@ fn a_key_witness_out_of_its_order_is_rejected() {
     let message = error(source);
     assert!(message.contains("type mismatch"), "{message}");
     assert!(
-        message.contains("expected: `Eq(@/std/Ordering)(/std/Ordering/lt(), /std/Ordering/gt())`"),
+        message.contains("expected: `Eq(@/std/Ordering)(Ord/ord(@Side, Side/left(), Side/right()), Bytes/ord(Hash/hash(@Side, Side/left()), Hash/hash(@Side, Side/right())))`"),
         "{message}"
     );
 }

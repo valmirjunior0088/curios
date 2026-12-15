@@ -14,11 +14,13 @@ fn refused(source: &str) -> String {
 
 /// A statement `Flt/rounded/add` makes at its rounding: its dispatch reaches an addition `/sys` declares at a path no program writes.
 const ROUNDED: &str = r#"
-    use /std/{Flt, Eq}
+    use /std/{Flt}
     use /std/Flt/{Rounding}
 
-    pub let f(a: Flt, b: Flt) -> Eq()(Flt/rounded/add(Rounding/toward_zero(), a, b), a) =>
-        Eq/refl();
+    pub induct Odd: (Flt) -> pub Prop end
+    pub let Rounded(a: Flt, b: Flt) -> Prop => Odd(Flt/rounded/add(Rounding/toward_zero(), a, b));
+    pub let rounded(a: Flt, b: Flt, @_: Rounded(a, b)) -> Flt => a;
+    pub let f(a: Flt, b: Flt) -> Flt => rounded(a, b);
 "#;
 
 #[test]
@@ -61,7 +63,7 @@ fn an_abstract_witness_folds_back_in_a_mismatch_too() {
     );
 }
 
-/// A report writes an operation that holds the proof of its bound as its reader must write it. Where nothing proves the proof again where the reader stands, the report states it: a division is the call of its function, an operator having no place for a proof, and a narrowing takes it after its operand.
+/// A report writes a call that holds the proof of its bound as its reader must write it. Where nothing proves the proof again where the reader stands, the report states it, after the operands the call takes.
 #[test]
 fn an_intrinsic_keeps_the_proof_its_reader_cannot_prove_again() {
     let divided = refused(
@@ -78,7 +80,7 @@ fn an_intrinsic_keeps_the_proof_its_reader_cannot_prove_again() {
     "#,
     );
     assert!(
-        divided.contains("expected: `Eq(@Nat)(Nat/div(n, g(m), @h(m)), 7)`"),
+        divided.contains("expected: `Eq(@Nat)(quot(n, g(m), @h(m)), 7)`"),
         "unexpected report: {divided}"
     );
 
@@ -96,7 +98,7 @@ fn an_intrinsic_keeps_the_proof_its_reader_cannot_prove_again() {
     "#,
     );
     assert!(
-        narrowed.contains("expected: `Eq(@Byte)(Byte/of_nat(g(m), @h(m)), 0x07)`"),
+        narrowed.contains("expected: `Eq(@Byte)(narrow(g(m), @h(m)), Byte/of_nat(7))`"),
         "unexpected report: {narrowed}"
     );
 }
@@ -130,7 +132,7 @@ fn an_intrinsic_leaves_out_the_proof_its_reader_proves_again() {
     "#,
     );
     assert!(
-        narrowed.contains("expected: `Eq(@Byte)(Byte/of_nat(n), 0x07)`"),
+        narrowed.contains("expected: `Eq(@Byte)(Byte/of_nat(n), Byte/of_nat(7))`"),
         "unexpected report: {narrowed}"
     );
 }
@@ -269,13 +271,13 @@ fn every_intrinsic_holding_a_proof_reads_back_with_it() {
     );
 }
 
-/// A side's call whose unfolding reaches an operation of `/sys` its reader writes by no name keeps the call as it was written, and the report says nothing of a term shown as the compiler holds it: in a program, in a library unit, in a library recompiled over a baseline, and in a program put whole as the soundness board puts one, each driver handing the elaborator what the unit's reader writes.
+/// A call whose unfolding reaches an operation of `/sys` its reader writes by no name keeps the call as it was written where a report evaluates a term, as it does the proposition an undischarged bound comes to, and the report says nothing of a term shown as the compiler holds it: in a program, in a library unit, in a library recompiled over a baseline, and in a program put whole as the soundness board puts one, each driver handing the elaborator what the unit's reader writes.
 #[test]
 fn a_call_that_unfolds_to_an_operation_no_reader_writes_keeps_its_name() {
     let kept = |report: &str| {
         assert!(
             report
-                .contains("expected: `Eq(@Flt)(Flt/rounded/add(Rounding/toward_zero(), a, b), a)`"),
+                .contains("which reduces to `Odd(Flt/rounded/add(Rounding/toward_zero(), a, b))`"),
             "unexpected report: {report}"
         );
         assert!(
@@ -284,7 +286,7 @@ fn a_call_that_unfolds_to_an_operation_no_reader_writes_keeps_its_name() {
         );
     };
 
-    let program = format!("{ROUNDED}\nIo/pure(())\n").replace("Eq};", "Eq, Io};");
+    let program = format!("{ROUNDED}\nIo/pure(())\n").replace("{Flt}", "{Flt, Io}");
     kept(&refused(&program));
     kept(
         &compile_modules(&mounted("lib", ROUNDED))

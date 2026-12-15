@@ -45,7 +45,9 @@ use {
         UniverseConstraintOrigin, UniverseParam, Universes, Variance, Variant, accelerable,
         reduce_closed, universe_params, weak_head_value,
     },
-    curios_surface::{IntrinsicForm, Spellable, Spelling, intrinsic_form, intrinsic_global},
+    curios_surface::{
+        IntrinsicForm, IntrinsicOperand, Spellable, Spelling, intrinsic_form, intrinsic_global,
+    },
     curios_tracing::{profile, sample},
     std::{
         cmp::Reverse,
@@ -1818,14 +1820,28 @@ fn unwritten_unfolding(context: &Context, written: &Term, reduced: &Term) -> boo
         return false;
     };
 
+    !writes_operation(context, operation)
+}
+
+/// Whether the report's reader writes `operation` where they stand: by the grammar's own form — an operator, a literal — or by the declaration of `/sys` a printer names it by ([`intrinsic_form`]), where some path the reader may write leads there ([`Context::reader_writes`]). A handle the host minted at run time no source spells.
+pub fn writes_operation<T: IntrinsicOperand>(context: &Context, operation: &Intrinsic<T>) -> bool {
     match intrinsic_form(operation.clone(), |_| false) {
         IntrinsicForm::Named(path) => {
-            !context.reader_writes(&intrinsic_global(context.syntax().roots.sys, path))
+            context.reader_writes(&intrinsic_global(context.syntax().roots.sys, path))
         }
         IntrinsicForm::Call { path, .. } | IntrinsicForm::Proved { path, .. } => {
-            !context.reader_writes(&intrinsic_global(context.syntax().roots.sys, &path))
+            context.reader_writes(&intrinsic_global(context.syntax().roots.sys, &path))
         }
-        _ => false,
+        IntrinsicForm::Infix(..)
+        | IntrinsicForm::Bool(_)
+        | IntrinsicForm::Nat(_)
+        | IntrinsicForm::NatAbove { .. }
+        | IntrinsicForm::Byte(_)
+        | IntrinsicForm::Int(_)
+        | IntrinsicForm::Flt(_)
+        | IntrinsicForm::Bytes(_)
+        | IntrinsicForm::List(_) => true,
+        IntrinsicForm::Handle(_) => false,
     }
 }
 

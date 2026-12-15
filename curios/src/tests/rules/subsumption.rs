@@ -162,7 +162,7 @@ fn what_an_arms_case_makes_a_sort_or_a_function_type_is_subsumed_as_one_there() 
             "let _sort(k: (Nat) -> Bool) -> Nat => match k(0) | true => let _: S(k(0)) = Bool; 0 | false => 0 end;",
             [("= Bool; 0", "= Holds(true); 0")],
             "Prop",
-            "Type",
+            "/S(k(0))",
         ),
         (
             "/_family",
@@ -170,7 +170,7 @@ fn what_an_arms_case_makes_a_sort_or_a_function_type_is_subsumed_as_one_there() 
             let _family(k: (Nat) -> Bool) -> Nat => match k(0) | true => let _: H(k(0)) = is; 0 | false => 0 end;",
             [("let is(_: Nat) -> Type => Bool;", "let is(_: Nat) -> Prop => Holds(true);")],
             "(Nat) -> Prop",
-            "(Nat) -> Type",
+            "/H(k(0))",
         ),
     ] {
         control(&format!("{declarations}\n{declared}\nprint(\"\")"), b"").refused(&edits).by_elaborator_in(at, |error| {
@@ -531,7 +531,7 @@ fn a_type_whose_sort_its_argument_computes_is_a_proposition_only_where_the_argum
         ("let one(x: F(true), y: F(true))", "let two(x: F(false), y: F(false))"),
     ])
     .by_elaborator_in("/two", |error| {
-        matches!(error, Error::TypeMismatch { inferred, expected, .. } if pinned(inferred) == "/std/Eq/Eq(Nat)(x, x)" && pinned(expected) == "/std/Eq/Eq(Nat)(x, y)")
+        matches!(error, Error::TypeMismatch { inferred, expected, .. } if pinned(inferred) == "/std/Eq/Eq(/F(false))(x, x)" && pinned(expected) == "/std/Eq/Eq(/F(false))(x, y)")
     });
 
     control(
