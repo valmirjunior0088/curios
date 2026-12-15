@@ -227,6 +227,22 @@ fn killing_a_child_that_has_ended_signals_nothing() {
     assert_eq!(host.proc_wait(child), Ok(ChildExit::Code(0)));
 }
 
+/// A child's end is signalled by its reaper leaving the pipe a watch waits on, nothing written to it: a read of that pipe, which waits for the reaper, answers the pipe's end. Against a byte written as the signal the read answers the byte, and the reaper holds its end of the pipe past the moment a watch wakes, a descriptor more of a child that has ended.
+#[test]
+fn a_child_s_end_is_signalled_by_its_reaper_leaving_the_pipe() {
+    let argv = [&b"/bin/sh"[..], b"-c", b"exit 0"].map(Box::from);
+    let Spawned { child, .. } = os_child::spawn(
+        &argv,
+        None,
+        &[],
+        (StdioMode::Null, StdioMode::Null, StdioMode::Null),
+    )
+    .unwrap();
+    let mut signalled = [0; 1];
+
+    assert_eq!(rustix::io::read(&child, &mut signalled), Ok(0));
+}
+
 #[test]
 fn killing_a_running_child_ends_it_by_its_signal() {
     let host = OsHost::with_args(vec![]);
