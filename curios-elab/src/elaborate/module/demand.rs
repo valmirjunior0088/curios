@@ -942,7 +942,7 @@ impl<'a> Demand<'a> {
                 .declarations
                 .items(declaration)
                 .iter()
-                .flat_map(|item| definitions.reaches(&definitions.items[*item]))
+                .flat_map(|item| definitions.items[*item].reaches())
                 .collect::<Vec<_>>();
 
             self.owners(reached, declaration)
@@ -978,7 +978,7 @@ impl<'a> Demand<'a> {
             .declarations
             .items(declaration)
             .iter()
-            .any(|item| self.poison.reaches(definitions, &definitions.items[*item]));
+            .any(|item| self.poison.reaches(&definitions.items[*item]));
         let alone = names
             .iter()
             .all(|name| match context.spelled_witness(name) {
@@ -1193,10 +1193,9 @@ impl<'a> Demand<'a> {
         let positions = Rc::clone(self.declarations.items(declaration));
         let names = self.names(declaration);
         if names.iter().any(|name| self.witnesses.contains(name))
-            || positions.iter().any(|position| {
-                self.poison
-                    .reaches(definitions, &definitions.items[*position])
-            })
+            || positions
+                .iter()
+                .any(|position| self.poison.reaches(&definitions.items[*position]))
         {
             return false;
         }
@@ -1373,7 +1372,7 @@ impl<'a> Demand<'a> {
         if let Some(over) = self.over {
             let mut read = items
                 .iter()
-                .flat_map(|item| definitions.reaches(&definitions.items[*item]))
+                .flat_map(|item| definitions.items[*item].reaches())
                 .collect::<Vec<_>>();
             for (question, answered) in over.traces.of(&names[0]).map_or(&[][..], Trace::asked) {
                 read.extend(question.subject().copied());
@@ -1395,7 +1394,7 @@ impl<'a> Demand<'a> {
             let mut poison = self.poison.clone();
             let mut outcomes = Vec::with_capacity(items.len());
             for item in &opened {
-                if poison.reaches(definitions, item) {
+                if poison.reaches(item) {
                     poison.declare(item);
                     outcomes.push(Outcome::Withheld);
                     continue;

@@ -141,7 +141,7 @@ impl Schemes {
     fn among(definitions: &Definitions, places: &Places, items: &[&Item]) -> Self {
         let (mut lets, mut inducts, mut structs) =
             (BTreeMap::new(), BTreeMap::new(), BTreeMap::new());
-        for name in items.iter().flat_map(|item| definitions.reaches(item)) {
+        for name in items.iter().flat_map(|item| item.reaches()) {
             if let Some(place) = places.place(&name) {
                 let count = match place {
                     Place::Made { .. } => {

@@ -550,7 +550,7 @@ fn replays(next: &AtomicUsize) -> Share {
             let own = &lowered_core.items[first];
             let written = own.declared_names()[0];
             let mut again = names.clone();
-            let reach = lowered_core.reaches(own);
+            let reach = own.reaches();
             again.extend(
                 lowered_core
                     .items

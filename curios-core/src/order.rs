@@ -2,7 +2,7 @@
 //!
 //! **An item's place is a facet of what it reaches.** Its key, its depth with its name, is read off the keys of what it reaches, so a unit compiled over a baseline gives the order again from the items it made: each takes the depth what it reaches gives it, and an item whose depth moves passes the change on to the items that reach it, in increasing depth, stopping where a depth comes out as it was ([`Order::revised`]). Only an item whose key moved is placed again; every other stands where the baseline holds it.
 //!
-//! **What an item reaches is taken where it is made**, off its terms and the registry entries it declares ([`Definitions::reaches`]), and kept with the unit ([`Order`]), so no walk reads an item's terms to place it again.
+//! **What an item reaches is taken where it is made**, off its terms and the registry entries it declares ([`Item::reaches`]), and kept with the unit ([`Order`]), so no walk reads an item's terms to place it again.
 //!
 //! **Stored with each name written once.** An item reaches the few names its neighbours do, so the stored form holds a table of the names, each once, and each item holds places in it ([`OrderTable`]), as a unit's traces do.
 //!
@@ -195,8 +195,8 @@ impl Order {
         for (first, index) in &made_first {
             let item = &made[*index];
             let own = item.declared_names();
-            let names = baseline
-                .reaches(item)
+            let names = item
+                .reaches()
                 .into_iter()
                 .filter(|name| holds(name) && !own.contains(name))
                 .collect::<Vec<_>>();
@@ -512,7 +512,7 @@ fn unread(
 }
 
 impl Definitions {
-    /// This module with its items in the order a unit is stored in: each item at its depth, one more than the deepest item it [reaches](Self::reaches), and among items of one depth, the one whose first declared name is least.
+    /// This module with its items in the order a unit is stored in: each item at its depth, one more than the deepest item it [reaches](Item::reaches), and among items of one depth, the one whose first declared name is least.
     ///
     /// The order is a function of what the items declare and name, and of nowhere they were written: a unit holds the same module wherever its declarations sit in its sources, and whether it was compiled whole or over a baseline. It is given once, where a module is made, and every walk after that takes the items as they come: the certifier, which refuses a name an item reaches before it is defined, erasure, and a program's link.
     ///
@@ -538,7 +538,7 @@ impl Definitions {
             .iter()
             .enumerate()
             .map(|(index, item)| {
-                self.reaches(item)
+                item.reaches()
                     .into_iter()
                     .filter(|name| owner.get(name).is_some_and(|held| *held != index))
                     .collect::<Vec<_>>()

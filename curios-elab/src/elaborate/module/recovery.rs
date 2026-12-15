@@ -1,6 +1,6 @@
 //! Per-item recovery: what a refused item leaves in the context and how it is taken back out, which items its refusal withholds, and how an attempt that read something unfinished is undone to be made again.
 //!
-//! **A refused item is undone and poisoned; an item that reaches a poisoned name is withheld, and reports nothing of its own.** Reaching is [`Definitions::reaches`]: by mention, by constructing a nominal type and through a registry entry; and two edges no lowered term shows, each met as it is read and answered [`Error::Poisoned`]: a witness a refused or withheld declaration declares, which resolution meets as a poisoned key, the one its signature is spelled at, whether or not it registered, and a name the elaboration writes that such a declaration declares, a derivation's helper or a lemma a proof applies, which is met unbound ([`Context::unbound_variable`]). The withheld item's report would restate the refusal it depends on, and that is the certifier's precedent: a dependent of a refused declaration says nothing in `curios-cert`'s recheck either.
+//! **A refused item is undone and poisoned; an item that reaches a poisoned name is withheld, and reports nothing of its own.** Reaching is [`Item::reaches`]: by mention, by constructing a nominal type and through a registry entry; and two edges no lowered term shows, each met as it is read and answered [`Error::Poisoned`]: a witness a refused or withheld declaration declares, which resolution meets as a poisoned key, the one its signature is spelled at, whether or not it registered, and a name the elaboration writes that such a declaration declares, a derivation's helper or a lemma a proof applies, which is met unbound ([`Context::unbound_variable`]). The withheld item's report would restate the refusal it depends on, and that is the certifier's precedent: a dependent of a refused declaration says nothing in `curios-cert`'s recheck either.
 //!
 //! **What is undone** is everything another item could read: the item's declarations, its registry entries, its witness-table entries (each key poisoned in its place), the parked work it raised, the terms it recorded for the erasure obligations, its universe constraints, and every speculative scope its unwinding left open; and the written sites it opened, which the record of the attempt that stands reads its binders and their classes off, each opened at a type of its own attempt's state. **What is left** is what nothing reads: term metavariables it minted, which only its own terms mention and no module walk reaches; the universe metas beside them; its totality verdict, which is recorded on the success path alone; and the caches, cleared wholesale as for a redefinition.
 //!
@@ -39,7 +39,7 @@ impl Poison {
     }
 
     /// Whether `item`, as lowered, declares or reaches a poisoned name — the test before it is elaborated. Free when nothing is poisoned, which is every run that refuses nothing.
-    pub fn reaches(&self, definitions: &Definitions<Lowered>, item: &Item<Lowered>) -> bool {
+    pub fn reaches(&self, item: &Item<Lowered>) -> bool {
         if self.names.is_empty() {
             return false;
         }
@@ -47,7 +47,7 @@ impl Poison {
         item.declared_names()
             .into_iter()
             .any(|name| self.names.contains(&name))
-            || self.any(&definitions.reaches(item))
+            || self.any(&item.reaches())
     }
 
     /// Whether `name` itself is poisoned — asked of a test the tail would schedule, by name, because a test a predecessor unit declared is no item of this module to reach.

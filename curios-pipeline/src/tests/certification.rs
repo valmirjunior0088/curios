@@ -188,14 +188,14 @@ fn a_compiled_unit_files_what_judging_each_definition_read() {
     assert!(boxed.signatures.contains(&count) || boxed.bodies.contains(&count));
 }
 
-/// The certifier reads along the graph elaboration built, over the whole prelude. Every name a definition mentions where the certifier types is read — its signature where the name is typed, its body where a type naming it is typed by reducing it first — a group's own members excepted, which it types as the locals it opens, and a nominal value's parameters excepted, which it never types ([`typed_mentions`]); and nothing is read that the definition's item does not [reach](curios_core::Definitions::reaches) transitively — the graph an item-level recompile invalidates along, a declaring item reaching what its registry entry names. The first half is what catches a way of consulting the environment that records nothing, and the second what makes the record no coarser than the graph it refines. An arm no reduction takes is typed by no rule either: a name mentioned there alone is read only as the classification reads it, its signature, and this walk does not tell such an arm from one that is typed, so the arm is left out.
+/// The certifier reads along the graph elaboration built, over the whole prelude. Every name a definition mentions where the certifier types is read — its signature where the name is typed, its body where a type naming it is typed by reducing it first — a group's own members excepted, which it types as the locals it opens, and a nominal value's parameters excepted, which it never types ([`typed_mentions`]); and nothing is read that the definition's item does not [reach](curios_core::Item::reaches) transitively — the graph an item-level recompile invalidates along, a declaring item reaching what its registry entry names. The first half is what catches a way of consulting the environment that records nothing, and the second what makes the record no coarser than the graph it refines. An arm no reduction takes is typed by no rule either: a name mentioned there alone is read only as the classification reads it, its signature, and this walk does not tell such an arm from one that is typed, so the arm is left out.
 #[test]
 fn the_prelude_reads_along_the_graph_its_definitions_reach() {
     with_prelude(|prelude| {
         let mut graph: BTreeMap<Global, BTreeSet<Global>> = BTreeMap::new();
         for unit in prelude {
             for item in &unit.core().items {
-                let reaches = unit.core().reaches(item);
+                let reaches = item.reaches();
                 for name in item.declared_names() {
                     graph.insert(name, reaches.clone());
                 }

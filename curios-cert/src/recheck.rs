@@ -593,7 +593,7 @@ impl<'d> Reaching<'d> {
         let item = &self.definitions.items[place];
         let mut entries = BTreeSet::new();
         item.each_term(|term| entries.extend(entry_reads(term)));
-        let names = self.definitions.reaches(item);
+        let names = item.reaches();
         let places = names
             .iter()
             .filter_map(|name| self.place(name))

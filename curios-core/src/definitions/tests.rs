@@ -360,7 +360,7 @@ fn an_entry_replaced_by_one_under_another_scheme_is_refused() {
 fn a_struct_declaration_reaches_its_field_types() {
     let definitions = over(vec![boxed("Box")]);
 
-    let reached = definitions.reaches(&definitions.items[0]);
+    let reached = definitions.items[0].reaches();
 
     assert!(reached.contains(&authored("Payload")));
 }

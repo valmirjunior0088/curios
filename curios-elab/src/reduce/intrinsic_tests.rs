@@ -299,11 +299,11 @@ fn a_lists_length_reduces_through_a_cons_and_not_past_a_standing_list() {
     );
 
     // `len(append(xs, 9))` is no step.
-    let appended = Term::intrinsic(Intrinsic::list_append(
-        Term::intrinsic(Intrinsic::NatType),
-        xs.clone(),
-        lit(9),
-    ));
+    let appended = Term::intrinsic(Intrinsic::ListAppend {
+        element: Term::intrinsic(Intrinsic::NatType),
+        list: xs.clone(),
+        item: lit(9),
+    });
     assert_ne!(
         reduced(
             &mut context,

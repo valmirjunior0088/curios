@@ -760,7 +760,11 @@ fn every_open_fold_law_preserves_the_value_at_every_closed_instantiation() {
     let chunk = Term::intrinsic(Intrinsic::bytes_append(run_bytes(&[]), c.clone()));
     let elem = symbol(1000, "T");
     let list_append = |base: Term, element: Term| {
-        Term::intrinsic(Intrinsic::list_append(elem.clone(), base, element))
+        Term::intrinsic(Intrinsic::ListAppend {
+            element: elem.clone(),
+            list: base,
+            item: element,
+        })
     };
     let list_len = |base: Term| Term::intrinsic(Intrinsic::list_len(elem.clone(), base));
     let list_get = |base: Term, index: Term| {

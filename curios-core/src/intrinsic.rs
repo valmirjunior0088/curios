@@ -716,20 +716,6 @@ impl Intrinsic {
         }
     }
 
-    /// A `ListAppend` node from term-shaped element type, list, and element.
-    pub fn list_append<T, L, E>(type_: T, list: L, elem: E) -> Self
-    where
-        T: Into<Term>,
-        L: Into<Term>,
-        E: Into<Term>,
-    {
-        Self::ListAppend {
-            element: type_.into(),
-            list: list.into(),
-            item: elem.into(),
-        }
-    }
-
     /// A `ListConcat` node from a term-shaped element type and any iterator of term-shaped operands.
     pub fn list_concat<T, O>(type_: T, operands: O) -> Self
     where

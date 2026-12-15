@@ -224,7 +224,7 @@ fn a_declaration_of_a_pure_module_reaches_no_foreign_declaration() {
                 .definitions()
                 .iter()
                 .any(|definition| holds_a_host_call(&definition.body));
-            let reached = definitions.reaches(item);
+            let reached = item.reaches();
             for name in item.declared_names() {
                 for target in &reached {
                     reached_by.entry(*target).or_default().push(name);

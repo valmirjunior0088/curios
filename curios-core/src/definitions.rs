@@ -1221,7 +1221,7 @@ impl<T: Shaped> Definition<T> {
 
     /// Every top-level name this definition's elaboration consumed: what it [`mentions`](Self::mentions), plus the nominal heads its constructions and type-former normal forms name. Those live in the registry rather than in a reference, so `mentions` cannot see them — and an item that builds a `Struct` or matches a `Variant` depends on that declaration exactly as one that names it does.
     ///
-    /// This is the edge set an invalidation is closed over, a refusal is poisoned along and, with what an item's registry entries reach ([`Definitions::reaches`]), the certifier's order follows. [`mentions`](Self::mentions) is what the totality closure needs, which the reference edges alone serve.
+    /// This is the edge set an invalidation is closed over, a refusal is poisoned along and, with what an item's registry entries reach ([`Item::reaches`]), the certifier's order follows. [`mentions`](Self::mentions) is what the totality closure needs, which the reference edges alone serve.
     pub fn reaches(&self) -> BTreeSet<Global> {
         let mut names = self.type_.reaches();
         names.extend(self.body.reaches());
@@ -1545,7 +1545,7 @@ impl<T: Build> Item<T> {
 
     /// Every term this item holds, offered to `visit`: the positions a module is validated over (`item_positions`), each read as the terms it is made of. What a read of the item as it was written goes over, a term holding where it was written.
     pub fn each_term(&self, mut visit: impl FnMut(&T)) {
-        item_positions(self, &|_| false, &mut |_, carried: &dyn Carried<T>| {
+        item_positions(self, &mut |_, carried: &dyn Carried<T>| {
             carried.terms(&mut visit)
         });
     }
@@ -1816,17 +1816,6 @@ impl<T: Build> Definitions<T> {
         members
     }
 
-    /// Every top-level name `item`'s elaboration consumed: what the item [reaches](Item::reaches) through its definitions, plus what the registry entries it declares reach — a struct's field types, an inductive's constructor payloads and a concept's parameters live only in the entry, and an item whose entry names another declaration depends on it as its body would.
-    pub fn reaches(&self, item: &Item<T>) -> BTreeSet<Global> {
-        let mut names = item.reaches();
-
-        for (_, nominal) in item.nominals() {
-            names.extend(nominal.reaches());
-        }
-
-        names
-    }
-
     /// Every global qualified name in `self`: each definition (`let`/`rec`), each inductive type, each struct type. The universe a global is shortened *against*.
     pub fn symbols(&self) -> Vec<Global> {
         let mut symbols = Vec::new();
@@ -1903,7 +1892,7 @@ impl<T: Shaped> Entrypoint<T> {
     }
 }
 impl<T: Shaped> Item<T> {
-    /// The top-level names this item reaches — [`Definition::reaches`] for a `let`; for a `rec`, its members read under the group's own binders rather than opened, so a member's reference to a sibling is not an edge to itself; for a nominal declaration, its entries'.
+    /// The top-level names this item reaches — [`Definition::reaches`] for a `let`; for a `rec`, its members read under the group's own binders rather than opened, so a member's reference to a sibling is not an edge to itself; for a nominal declaration, what its entries reach: a struct's field types, an inductive's constructor payloads and a concept's parameters live only in the entry, and an item whose entry names another declaration depends on it as its body would.
     pub fn reaches(&self) -> BTreeSet<Global> {
         match self {
             Item::Let(definition) => definition.reaches(),
@@ -2094,30 +2083,22 @@ impl<T: Shaped, B: Bound<T>> Carried<T> for B {
     }
 }
 
-/// Every position of `item` that can hold a bound value, offered to `visit` with the top-level name owning it, skipping whatever `in_scope` already answers for: each definition's type, body and the sort it states its value at, a recursive group's opened against its members' names, then what the entry of each former it declares carries.
+/// Every position of `item` that can hold a bound value, offered to `visit` with the top-level name owning it: each definition's type, body and the sort it states its value at, a recursive group's opened against its members' names, then what the entry of each former it declares carries.
 ///
 /// One list, read by every walk that asks what a module or one item of it carries — the certifier's free-local refusal below it, the storage refusal beside that, and the read of an item's terms as they were written ([`Item::each_term`]). A second copy is how a position quietly stops being covered, which is the failure the enumeration exists to prevent, so a new question about an item's contents is a new `visit` and never a new walk.
 fn item_positions<T: Build>(
     item: &Item<T>,
-    in_scope: &impl Fn(&Global) -> bool,
     visit: &mut impl FnMut(Option<&Global>, &dyn Carried<T>),
 ) {
-    let names = item.declared_names();
-    if names.is_empty() || !names.iter().all(in_scope) {
-        for definition in item.definitions() {
-            visit(Some(&definition.name), &definition.type_);
-            visit(Some(&definition.name), &definition.body);
-            if let Some(sort) = &definition.value_sort {
-                visit(Some(&definition.name), sort);
-            }
+    for definition in item.definitions() {
+        visit(Some(&definition.name), &definition.type_);
+        visit(Some(&definition.name), &definition.body);
+        if let Some(sort) = &definition.value_sort {
+            visit(Some(&definition.name), sort);
         }
     }
 
-    for (name, nominal) in item
-        .nominals()
-        .into_iter()
-        .filter(|(name, _)| !in_scope(name))
-    {
+    for (name, nominal) in item.nominals() {
         if let Some(declaration) = nominal.inductive() {
             visit(Some(name), declaration.arity());
             visit(Some(name), declaration.result_sort());
@@ -2139,7 +2120,7 @@ fn made_positions(
 ) {
     let items = &definitions.items;
     for place in items.places().filter(|place| items.part(*place).is_none()) {
-        item_positions(&items[place], &|_| false, &mut visit);
+        item_positions(&items[place], &mut visit);
     }
 }
 
@@ -2274,7 +2255,7 @@ pub fn free_locals_of<'a>(
         );
     };
     for item in items {
-        item_positions(item, &|_| false, &mut visit);
+        item_positions(item, &mut visit);
     }
 
     found
@@ -2296,7 +2277,7 @@ pub fn open_positions_of<'a>(
         }
     };
     for item in items {
-        item_positions(item, &|_| false, &mut visit);
+        item_positions(item, &mut visit);
     }
 
     found

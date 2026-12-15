@@ -261,12 +261,11 @@ fn list_append_adds_element() {
     assert_eq!(
         reduce(
             &mut context,
-            Subterm::Intrinsic(Intrinsic::list_append(
-                Subterm::Intrinsic(Intrinsic::NatType),
-                list,
-                Subterm::Intrinsic(Intrinsic::Nat(Nat::new(30usize)))
-            ))
-            .into()
+            Term::intrinsic(Intrinsic::ListAppend {
+                element: Term::intrinsic(Intrinsic::NatType),
+                list: list.into(),
+                item: Term::intrinsic(Intrinsic::Nat(Nat::new(30usize))),
+            })
         ),
         Ok(Subterm::Intrinsic(Intrinsic::List {
             element: Term::intrinsic(Intrinsic::NatType),
