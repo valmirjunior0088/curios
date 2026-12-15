@@ -70,7 +70,7 @@ pub use reachability::Reachability;
 use reachability::*;
 
 use {
-    crate::{Compiled, Error, PackageRoot, RootSource, tree_of},
+    crate::{Compiled, Error, PackageRoot, RootSource, Unlowered, tree_of},
     curios_abi::ForeignStore,
     curios_archive::Bytes,
     curios_common::{
@@ -2086,7 +2086,7 @@ pub fn into_core_unit(
     predecessors: &[&PreparedText],
     syntax: &SyntaxRegistry,
     baseline: Option<(&PreparedText, bool)>,
-) -> Result<PreparedText, Error> {
+) -> Result<PreparedText, Unlowered> {
     lower_unit(source, predecessors, syntax, baseline).map(|(unit, _)| unit)
 }
 
@@ -2098,7 +2098,7 @@ pub fn into_core_entry(
     predecessors: &[&PreparedText],
     syntax: &SyntaxRegistry,
     baseline: Option<(&PreparedText, bool)>,
-) -> Result<(PreparedText, curios_core::Entrypoint<Lowered>), Error> {
+) -> Result<(PreparedText, curios_core::Entrypoint<Lowered>), Unlowered> {
     let (unit, entry) = lower_unit(source, predecessors, syntax, baseline)?;
 
     Ok((
@@ -2138,9 +2138,46 @@ fn lower_unit(
     predecessors: &[&PreparedText],
     syntax: &SyntaxRegistry,
     baseline: Option<(&PreparedText, bool)>,
-) -> Result<(PreparedText, Option<curios_core::Entrypoint<Lowered>>), Error> {
+) -> Result<(PreparedText, Option<curios_core::Entrypoint<Lowered>>), Unlowered> {
     profile!(INTO_CORE_UNIT);
-    grown(|| into_core_unit_within(source, predecessors, syntax, baseline))
+    let mut broken = Vec::new();
+    grown(|| into_core_unit_within(source, predecessors, syntax, baseline, &mut broken))
+        .map_err(|error| Unlowered { broken, error })
+}
+
+/// The report of each item under `heads`, the items of the module `prefix`, that the parser could not read, in the order they are written: an inline module's among them, and a file-backed one's where `modules` holds what discovery loaded. A refusal of the lowering is told beside them ([`Unlowered`]), since it ends the walk that would have met them.
+fn broken_in(
+    heads: &[Headed],
+    prefix: &Qualifier,
+    modules: Option<&HashMap<Qualifier, Rc<Loaded>>>,
+    broken: &mut Vec<Report>,
+) {
+    for headed in heads {
+        match &headed.head {
+            Head::Broken { report, .. } => broken.push(report.clone()),
+            Head::Mod { label, inline, .. } => {
+                let module = prefix.with(label);
+                match (inline, modules) {
+                    (Some(heads), _) => broken_in(heads, &module, modules, broken),
+                    // Discovery is exhaustive over this same tree, so every file-backed module is already cached under this qualifier.
+                    (None, Some(loaded)) => {
+                        let file = loaded.get(&module).expect("module loaded during discovery");
+                        broken_in(&file.heads, &module, modules, broken);
+                    }
+                    // Before discovery what a file holds is not known.
+                    (None, None) => {}
+                }
+            }
+            Head::Use(_)
+            | Head::Let(_)
+            | Head::Induct(_)
+            | Head::Struct(_)
+            | Head::Concept(_)
+            | Head::Witness
+            | Head::Foreign(_)
+            | Head::Test(_) => {}
+        }
+    }
 }
 
 fn into_core_unit_within(
@@ -2148,6 +2185,7 @@ fn into_core_unit_within(
     predecessors: &[&PreparedText],
     syntax: &SyntaxRegistry,
     over: Option<(&PreparedText, bool)>,
+    broken: &mut Vec<Report>,
 ) -> Result<(PreparedText, Option<curios_core::Entrypoint<Lowered>>), Error> {
     let baseline = over.map(|(baseline, _)| baseline);
     // Every predecessor, in every reading but one. Per-dependency visibility narrows nothing here: a prefix this unit did not declare stays discoverable and its names stay resolvable, and what refuses is the reference itself — see `Reach::refused`. Hiding the tables instead would turn an undeclared dependency into an unbound name, which is the one diagnostic an undeclared dependency must not produce.
@@ -2190,6 +2228,8 @@ fn into_core_unit_within(
         .entrypoint()
         .map(|entrypoint| Headed::of(&entrypoint.module))
         .unwrap_or_default();
+    // What the parser could not read of the entry's own text, known before any file is loaded: a refusal from here on is told beside it.
+    broken_in(&root, &Qualifier::empty(), None, broken);
     // What the baseline kept of each file. A baseline restored from a cabinet holds its half as bytes until this, the lowering's first read of it.
     let baseline_scans = profile!("into_core_unit::baseline" => baseline.map(PreparedText::scans));
 
@@ -2209,6 +2249,15 @@ fn into_core_unit_within(
         &own,
         baseline.map(|baseline| &baseline.table),
     )?;
+    // And of every file the unit declares, now that discovery has loaded them, in the order the walk meets them.
+    broken.clear();
+    broken_in(&root, &Qualifier::empty(), Some(&modules), broken);
+    for mount in own.iter().filter(|mount| !mount.prefix.is_root()) {
+        let content = modules
+            .get(&mount.prefix)
+            .expect("a mounted prefix was loaded during discovery");
+        broken_in(&content.heads, &mount.prefix, Some(&modules), broken);
+    }
 
     // Every prefix this compilation mounts — the predecessors', then this unit's. Resolution asks the whole set; the lowered module records only `own`, because a module states what its own unit provides.
     let mounts = predecessor_mounts
@@ -3173,7 +3222,7 @@ pub fn prepare_prelude(
     input: &RootSource,
     predecessors: &[&PreparedText],
     syntax: &SyntaxRegistry,
-) -> Result<PreparedText, Error> {
+) -> Result<PreparedText, Unlowered> {
     into_core_unit(&UnitSource::mounted(input), predecessors, syntax, None)
 }
 
@@ -3335,7 +3384,7 @@ pub fn into_core_with_prelude(
     loader: &RootSource,
     predecessors: &[&PreparedText],
     syntax: &SyntaxRegistry,
-) -> Result<LoweredEntry, Error> {
+) -> Result<LoweredEntry, Unlowered> {
     let (unit, entry) = lower_unit(
         &UnitSource::entry(entrypoint, loader),
         predecessors,

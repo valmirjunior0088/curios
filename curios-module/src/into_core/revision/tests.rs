@@ -398,7 +398,7 @@ fn refusals(root: &Path, path: &str, text: &str, baseline: &PreparedText) -> (St
         .err()
         .expect("the edit is refused whole");
 
-    (over.to_string(), whole.to_string())
+    (over.error.to_string(), whole.error.to_string())
 }
 
 /// A declaration lowered now whose signature names what its readers cannot see is refused as a whole lowering refuses it.
@@ -639,9 +639,9 @@ fn a_declaration_made_private_is_reported_where_nothing_reads_it() {
 fn outcomes(root: &Path, path: &str, text: &str, baseline: &PreparedText) -> (String, String) {
     fs::write(root.join(path), text).unwrap();
     let source = library(root);
-    let outcome = |lowered: Result<PreparedText, crate::Error>| match lowered {
+    let outcome = |lowered: Result<PreparedText, crate::Unlowered>| match lowered {
         Ok(_) => "lowered".to_string(),
-        Err(error) => error.to_string(),
+        Err(unlowered) => unlowered.error.to_string(),
     };
 
     (

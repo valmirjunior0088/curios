@@ -408,3 +408,30 @@ impl LoadError {
         self.report().render()
     }
 }
+
+/// What a unit that did not lower is refused with: the lowering's own refusal, and the report of each item the parser could not read, in the order they are written. A reader fixing an item is owed the refusal in the same run, and one fixing the refusal the items, as a unit that lowers hands them on ([`PreparedText::broken`](crate::PreparedText::broken)).
+#[derive(Debug)]
+pub struct Unlowered {
+    pub broken: Vec<Report>,
+    pub error: Error,
+}
+
+impl Unlowered {
+    /// Every report of the refusal: each item the parser could not read, then the lowering's own.
+    pub fn reports(&self) -> Vec<Report> {
+        self.broken
+            .iter()
+            .cloned()
+            .chain([self.error.report()])
+            .collect()
+    }
+
+    /// Renders the refusal for the user: each of its [`reports`](Self::reports) as a block, a blank line between.
+    pub fn format(&self) -> String {
+        self.reports()
+            .iter()
+            .map(Report::render)
+            .collect::<Vec<_>>()
+            .join("\n\n")
+    }
+}

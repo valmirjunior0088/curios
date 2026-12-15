@@ -238,6 +238,34 @@ fn a_broken_declaration_is_reported_beside_a_refusal_after_it() {
     );
 }
 
+/// A refusal of the lowering is told beside each declaration the parser could not read, the parse failure first: a `use` of a module that is not there, a name declared twice, and a broken declaration an inline module holds. The lowering refuses before the walk that would have met those declarations, so its refusal holds them.
+#[test]
+fn a_broken_declaration_is_reported_beside_a_refusal_of_the_lowering() {
+    for (source, refusal) in [
+        (
+            "let _a: /std/Nat = ;\nuse /nope/{a}\n\n/std/print(\"\")\n",
+            "`/nope` names no module",
+        ),
+        (
+            "let _a: /std/Nat = ;\nlet _d: /std/Nat = 1;\nlet _d: /std/Nat = 2;\n\n/std/print(\"\")\n",
+            "duplicate declaration",
+        ),
+        (
+            "mod inner { let _a: /std/Nat = ; }\nuse /nope/{a}\n\n/std/print(\"\")\n",
+            "`/nope` names no module",
+        ),
+    ] {
+        let report = supplied_error(source);
+
+        assert!(report.contains("expected: a term"), "{report}");
+        assert!(report.contains(refusal), "{report}");
+        assert!(
+            report.find("expected: a term") < report.find(refusal),
+            "the parse failure first: {report}"
+        );
+    }
+}
+
 /// A program whose final term a broken declaration took is refused, where a run reads it, by each broken declaration it read: the text never became a program, so the refusal is the reading's own, the one that took the term and each before it.
 #[test]
 fn a_program_that_lost_its_final_term_is_refused_by_each_broken_declaration() {

@@ -873,7 +873,7 @@ where
 
     let text = predecessors.text();
     into_core_with_prelude(entrypoint, loader, &text, syntax)
-        .map_err(|error| CompileError::Failure(vec![error.report()]))
+        .map_err(|unlowered| CompileError::Failure(unlowered.reports()))
 }
 
 /// The elaborating half of the prologue, over an entry already lowered: the lowering's findings, credited with what elaboration's proofs read whatever its verdict, beside that verdict.
@@ -1669,7 +1669,7 @@ pub fn compile_unit(
         syntax,
         over.and_then(|over| Some((over.baseline.text()?, over.settled()))),
     )
-    .map_err(|error| CompileError::Failure(vec![error.report()]))?;
+    .map_err(|unlowered| CompileError::Failure(unlowered.reports()))?;
     told(&lowered);
 
     compile_lowered(judging, predecessors, syntax, lowered, over, None, telling)
@@ -2162,7 +2162,7 @@ fn lower_program(
         // A unit read from Curios/Core offers no lowering to lower over, so a program is lowered whole over one.
         earlier.and_then(|(unit, settled)| unit.text().map(|text| (text, settled))),
     )
-    .map_err(|error| CompileError::Failure(vec![error.report()]))
+    .map_err(|unlowered| CompileError::Failure(unlowered.reports()))
 }
 
 /// `source` lowered over `predecessors` and no further, handed to `then`: the unit's text stage, and beside it the term a program closes with, as the lowering wrote it, where `source` is one. A mounted unit `cache` holds is read as it stands; any other source is lowered over what `cache` holds or offers for it, a declaration whose text and resolutions stand being the earlier unit's.
@@ -2215,7 +2215,7 @@ pub fn lower_subject<T>(
                     )
                 }),
             )
-            .map_err(|error| CompileError::Failure(vec![error.report()]))?,
+            .map_err(|unlowered| CompileError::Failure(unlowered.reports()))?,
             None,
         ),
     })

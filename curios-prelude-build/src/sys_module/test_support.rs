@@ -46,14 +46,14 @@ fn prelude_fixture() -> RootSource {
 pub fn lower_with_prelude(src: &str) -> Result<(), String> {
     let modules = prelude_fixture();
     let prepared = curios_module::prepare_prelude(&modules, &[], &SYNTAX)
-        .map_err(|error| error.to_string())?;
+        .map_err(|unlowered| unlowered.error.to_string())?;
     let lowered = curios_module::into_core_with_prelude(
         &src.parse::<Entrypoint>().unwrap(),
         &RootSource::none().tested(),
         std::slice::from_ref(&&prepared),
         &SYNTAX,
     )
-    .map_err(|error| error.to_string())?;
+    .map_err(|unlowered| unlowered.error.to_string())?;
 
     unresolved(&lowered.minted)
 }
@@ -62,7 +62,7 @@ pub fn lower_with_prelude(src: &str) -> Result<(), String> {
 pub fn lower_declaring(declared: &[&str], src: &str) -> Result<(), String> {
     let modules = prelude_fixture();
     let prepared = curios_module::prepare_prelude(&modules, &[], &SYNTAX)
-        .map_err(|error| error.to_string())?;
+        .map_err(|unlowered| unlowered.error.to_string())?;
     let entrypoint = src.parse::<Entrypoint>().unwrap();
     let loader = RootSource::none().tested();
 
@@ -77,7 +77,7 @@ pub fn lower_declaring(declared: &[&str], src: &str) -> Result<(), String> {
         &SYNTAX,
         None,
     )
-    .map_err(|error| error.to_string())?;
+    .map_err(|unlowered| unlowered.error.to_string())?;
 
     unresolved(unit.minted())
 }
@@ -86,5 +86,5 @@ pub fn lower_declaring(declared: &[&str], src: &str) -> Result<(), String> {
 pub fn prepare_with(extra: &str) -> Result<(), String> {
     curios_module::prepare_prelude(&prelude_with(extra), &[], &SYNTAX)
         .map(|_| ())
-        .map_err(|error| error.to_string())
+        .map_err(|unlowered| unlowered.error.to_string())
 }

@@ -248,7 +248,7 @@ pub fn run_err(src: &str) -> String {
         syntax(),
         None,
     ) {
-        Err(error) => error.to_string(),
+        Err(unlowered) => unlowered.error.to_string(),
         Ok(unit) => unresolved(unit.minted()).expect_err("the source lowers, every name resolved"),
     }
 }
@@ -318,7 +318,8 @@ pub fn into_core(
     loader: &RootSource,
     syntax: &SyntaxRegistry,
 ) -> Result<LoweredFixture, Error> {
-    let (unit, entry) = lower_unit(&UnitSource::entry(entrypoint, loader), &[], syntax, None)?;
+    let (unit, entry) = lower_unit(&UnitSource::entry(entrypoint, loader), &[], syntax, None)
+        .map_err(|unlowered| unlowered.error)?;
     let minted = Rc::clone(unit.minted());
 
     Ok((
