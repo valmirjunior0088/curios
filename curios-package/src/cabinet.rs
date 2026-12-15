@@ -56,15 +56,13 @@ impl Cabinet {
         &self.directory
     }
 
-    /// Where a delivery is staged while the digest that will name it is still being computed, before it is renamed onto that digest.
+    /// Where a delivery is staged while the digest that will name it is still being computed, before what it brought is renamed onto that digest.
     ///
-    /// **The one fetch in this toolchain with no pin to fetch against**, because deriving the pin is what `curios pin` is doing. Every other stages under the key it already has — `curate` uses `source(hash).with_extension("fetching")` — which is exactly what this cannot do.
+    /// Every delivery stages here, `curate`'s and `pin`'s alike, since none has its digest until it has hashed what arrived; `what` names the one claim, the process's id and a count, which the delivery makes by creating the directory.
     ///
-    /// It still lands in the cabinet rather than being hashed and thrown away: the bytes that were just fetched are the bytes the next command wants, and a delivery discarded here would be downloaded a second time by the `curate` that follows. What makes filing it sound is that the digest is computed *from* the delivery, so the entry it is renamed onto holds bytes that hash to its own name by construction. A module is hashed again where it is read; a tree is not, its place in the cabinet being what says it was accepted.
-    ///
-    /// In the cabinet beside the families, so the rename onto a digest is within one filesystem wherever the cabinet stands; `what` carries the process id, so two `pin`s at once stage two paths.
+    /// In the cabinet beside the families, so the rename onto a digest is within one filesystem wherever the cabinet stands. What it brings is filed rather than hashed and thrown away: the bytes that were just fetched are the bytes the next command wants, and filing them is sound because the digest is computed *from* the delivery, so the entry it is renamed onto holds bytes that hash to its own name by construction. A module is hashed again where it is read; a tree is not, its place in the cabinet being what says it was accepted.
     pub fn staging(&self, what: &str) -> PathBuf {
-        self.directory.join(format!("pinning.{what}"))
+        self.directory.join(format!("staging.{what}"))
     }
 
     /// Where a materialized source tree is placed, keyed by the hash it was accepted against.

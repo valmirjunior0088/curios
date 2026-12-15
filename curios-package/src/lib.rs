@@ -19,11 +19,15 @@ pub use compiler::compiler;
 mod curate;
 use curate::*;
 pub use curate::{
-    Acquisition, Curated, Fetch, ModuleAcquisition, Provider, curate, declared_modules,
+    Acquisition, Curated, Fetch, Keeper, ModuleAcquisition, Provider, curate, declared_modules,
 };
 
 mod decode;
 use decode::*;
+
+mod deliver;
+use deliver::*;
+pub use deliver::{Delivering, Probe};
 
 mod format;
 pub use format::FormatSettings;
@@ -54,7 +58,7 @@ mod new;
 pub use new::scaffold;
 
 mod pin;
-pub use pin::{Pinned, Pinning, Probe, Repoint, Subject, Transport, pin};
+pub use pin::{Pinned, Pinning, Repoint, Subject, pin};
 
 mod products;
 pub use products::Products;

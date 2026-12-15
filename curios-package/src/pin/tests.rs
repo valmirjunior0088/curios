@@ -129,17 +129,24 @@ fn a_gateway_is_pinned_into_the_browser_table() {
     );
     let hash = carried(&root, "web/dom.js", b"export const setText = () => {};\n");
 
-    let pinned = pin(
+    let mut described = Vec::new();
+    pin(
         &governing,
         Subject::Foreign(Target::Browser),
         "dom",
         &Repoint::Carried("web/dom.js".into()),
         false,
-        |_| {},
+        |delivering| {
+            if let Delivering::Described(probe) = delivering {
+                described.push(probe.clone());
+            }
+        },
     )
     .expect("the gateway is carried");
 
-    let probe = pinned.probe.expect("a delivery is described");
+    let [probe] = &described[..] else {
+        panic!("a delivery is described once: {described:?}");
+    };
     assert!(probe.kind.contains("JavaScript gateway"), "{}", probe.kind);
     assert!(
         !probe.magic,

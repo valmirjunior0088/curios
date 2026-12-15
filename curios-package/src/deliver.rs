@@ -1,0 +1,592 @@
+//! The one way a delivery comes in: what a manifest names from outside its package, a tree at a revision of a repository or a module at an address, fetched, held to what a delivered tree may hold, hashed, described and filed under the digest it turns out to have — by one owner, which `curate` and `pin` both ask.
+//!
+//! **One owner, so one rule.** Each of the two once had its own way through — its own staging, its own refusals, its own order of hashing and filing — so a rule one kept the other did not. Here a delivery is the same steps whoever asks for it: [`deliver_tree`] and [`deliver_module`] answer the digest, and the asker does what is its own with it: `curate` holds it to the row's pin, and `pin` writes it into the row.
+//!
+//! **Why fetching lives here and nowhere else.** Opacity is a compiler property — it compares a `rev` and never interprets one — and interpretation is exactly what turning a revision into bytes requires. Putting it in the cabinet's tool is a decision rather than a concession, because acceptance is by hash: *any* transport may deliver the bytes, an untrusted one included, and a delivery that fails its hash is refused regardless of who fetched it. A separate fetcher layered above this would double the tooling for zero integrity gain. The compiler itself never fetches.
+//!
+//! That same argument picks the transports: programs already on the developer's machine, shelled out to — `git` for a package tree, `curl` or `wget` for a foreign module. A second implementation of the git protocol vendored into this workspace would buy nothing the hash does not already guarantee, while owning an authentication story — ssh keys, credential helpers, private remotes — that the one already installed handles; an HTTP client would buy no more, against proxy and certificate configuration the installed one already reads. Two fetchers rather than one because neither is universally present and choosing between them would be arbitrary.
+//!
+//! **A delivered tree is the files of its commit, and nothing of how they arrived.** The commit is fetched into a bare repository beside the tree and read from it, each file the blob that was committed, and the repository is dropped with the staging: an object store differs run to run, so hashing it would make the criterion unreproducible and the cabinet key meaningless, and a checkout would make the files what the machine's configuration makes of them. This is not something the scheme could state, because the scheme hashes whatever it is handed; it is a fact about what a delivery hands it.
+//!
+//! **Filed under the digest it has, whatever it was asked for.** The digest is computed from the delivery, so the entry holds bytes that hash to its name by construction, and filing is sound whoever asked and whether or not the delivery is what a row pinned. A delivery is filed before the asker judges it, and one it refuses is an entry nothing reaches, which the cabinet takes away as a filing command ends.
+
+use {
+    crate::{Cabinet, FileHash, Refused, Row, Target, TreeHash, plain},
+    curios_common::{OsError, Report},
+    std::{
+        fs::{self, File},
+        io::{self, BufRead, BufReader, Read, Write},
+        panic,
+        path::{Path, PathBuf},
+        process::{self, Command, Output, Stdio},
+        str, thread,
+    },
+};
+
+/// What whoever narrates a delivery is told of it, in the order it happens: asked, arrived, described, filed. A delivery that stops says nothing more: how far it came says whether its transport failed or a rule refused what it brought.
+#[derive(Debug, Clone, Copy)]
+pub enum Delivering<'a> {
+    /// The transport is about to be asked.
+    Asked,
+    /// It delivered, and nothing has judged what it brought yet.
+    Arrived,
+    /// What a module turned out to be, said before anything believes the digest derived from it. A tree is described by nothing a narrator says.
+    Described(&'a Probe),
+    /// It is in the cabinet, under the digest it has.
+    Filed,
+}
+
+/// Deliver `rev` of the repository at `url`: fetched, read from its commit, hashed and filed under the digest it turns out to have, which is answered. A refusal of the delivery stands at `written`, the row that asked for it, and `told` hears each step.
+pub fn deliver_tree(
+    cabinet: &Cabinet,
+    url: &str,
+    rev: &str,
+    written: &Row,
+    mut told: impl FnMut(Delivering<'_>),
+) -> Result<TreeHash, Box<Report>> {
+    staged(cabinet, |staging| {
+        told(Delivering::Asked);
+        let tree = transport_tree(staging, url, rev, || told(Delivering::Arrived))
+            .map_err(|refused| written.refuse(refused))?;
+        let hash = TreeHash::of(&tree)?;
+        file(&tree, &cabinet.source(&hash))?;
+        told(Delivering::Filed);
+
+        Ok(hash)
+    })
+}
+
+/// Deliver the module at `url`, for `target`: fetched, described, and filed under the digest it turns out to have, which is answered. `subject` names it as a refusal of the fetch says it; a refusal stands at `written`, the row that asked for it, and `told` hears each step.
+pub fn deliver_module(
+    cabinet: &Cabinet,
+    url: &str,
+    target: Target,
+    subject: &str,
+    written: &Row,
+    mut told: impl FnMut(Delivering<'_>),
+) -> Result<FileHash, Box<Report>> {
+    staged(cabinet, |staging| {
+        let module = staging.join("module");
+        told(Delivering::Asked);
+        transport_module(&module, url, subject).map_err(|refused| written.refuse(refused))?;
+        told(Delivering::Arrived);
+
+        let bytes = fs::read(&module).map_err(|error| {
+            written.refuse(
+                Refused::of("unreadable file")
+                    .stating(format_args!(
+                        "what was fetched from `{url}` could not be read"
+                    ))
+                    .stating(OsError(&error)),
+            )
+        })?;
+        let hash = FileHash::of_bytes(&bytes);
+        told(Delivering::Described(&Probe::of(
+            &bytes,
+            true,
+            module.clone(),
+            target,
+        )));
+        file(&module, &cabinet.foreign(&hash))?;
+        told(Delivering::Filed);
+
+        Ok(hash)
+    })
+}
+
+/// Run `delivery` in a directory of the cabinet it claims, and remove that directory however the delivery ends.
+///
+/// **Claimed, never cleared.** The directory is made where none stands, under a name no other delivery holds — this process's id and a count — so two deliveries at once, in two processes or in two threads of one, never stage in one place, and none removes what another is fetching into. A name that stands already, a crashed process's under a reused id among them, is passed over for the next.
+///
+/// A delivery's refusal is the answer where it is refused; where it succeeded, a staging that could not be removed is refused, since it is a directory of the cabinet no filing command takes away.
+fn staged<T>(
+    cabinet: &Cabinet,
+    delivery: impl FnOnce(&Path) -> Result<T, Box<Report>>,
+) -> Result<T, Box<Report>> {
+    let mut claim = 0_u64;
+    let staging = loop {
+        let staging = cabinet.staging(&format!("{}.{claim}", process::id()));
+        if let Some(parent) = staging.parent() {
+            fs::create_dir_all(parent).map_err(|error| unwritable(parent, &error))?;
+        }
+        match fs::create_dir(&staging) {
+            Ok(()) => break staging,
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => claim += 1,
+            Err(error) => return Err(unwritable(&staging, &error)),
+        }
+    };
+
+    let delivered = delivery(&staging);
+    let removed = fs::remove_dir_all(&staging);
+    let delivered = delivered?;
+    removed.map_err(|error| unwritable(&staging, &error))?;
+
+    Ok(delivered)
+}
+
+/// File what was staged at `staged` at `placed`, the place of the digest it was just found to have.
+///
+/// Another delivery may have filed the same digest meanwhile. Content-addressed means they are the same bytes, so losing the race costs nothing but the work, and what was staged goes with the staging.
+fn file(staged: &Path, placed: &Path) -> Result<(), Box<Report>> {
+    if let Some(parent) = placed.parent() {
+        fs::create_dir_all(parent).map_err(|error| unwritable(parent, &error))?;
+    }
+
+    match fs::rename(staged, placed) {
+        Ok(()) => Ok(()),
+        Err(_) if placed.exists() => Ok(()),
+        Err(error) => Err(unwritable(placed, &error)),
+    }
+}
+
+/// What one fetcher's invocation settles: `None` where it is not on `PATH` and the next may be tried, `Some` where it ran and its outcome is the answer.
+///
+/// **Absent and failed are different failures, and only the first is a reason to look further.** A 404 or a refused connection is what this invocation found; asking a second program would either find the same thing or find something else and hide the disagreement.
+fn attempted(
+    program: &str,
+    attempt: io::Result<Output>,
+    subject: &str,
+    url: &str,
+) -> Option<Result<(), Refused>> {
+    match attempt {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => None,
+        Err(error) => Some(Err(Refused::of("fetcher not run")
+            .stating(format_args!("`{program}` could not be run"))
+            .stating(OsError(&error)))),
+        Ok(output) if output.status.success() => Some(Ok(())),
+        Ok(output) => Some(Err(Refused::of("fetch failed")
+            .stating(format_args!(
+                "{subject} could not be fetched from `{url}` with `{program}`"
+            ))
+            .stating(String::from_utf8_lossy(&output.stderr).trim()))),
+    }
+}
+
+/// Ask the first fetcher on `PATH` for `url`, into `scratch`.
+///
+/// The address follows `--`, so it is read as one whatever it begins with, and a `url` that names nothing is refused by the fetcher, as one that cannot be reached is.
+///
+/// Two of them because neither is universally installed and both are ubiquitous enough that demanding a particular one would be arbitrary — the same reasoning that shells out at all rather than vendoring a client.
+///
+/// `subject` names what is being fetched, since the two who ask describe it differently: `curate` knows the package a row was declared by, and `curios pin` is being handed the row that does not exist yet.
+fn transport_module(scratch: &Path, url: &str, subject: &str) -> Result<(), Refused> {
+    let curl = Command::new("curl")
+        .args([
+            "--location",
+            "--fail",
+            "--silent",
+            "--show-error",
+            "--output",
+        ])
+        .arg(scratch)
+        .args(["--", url])
+        .output();
+
+    if let Some(outcome) = attempted("curl", curl, subject, url) {
+        return outcome;
+    }
+
+    // `wget` follows redirects and fails on an HTTP error rather than saving the error page without being asked, so it needs neither of curl's first two flags.
+    let wget = Command::new("wget")
+        .args(["--quiet", "--output-document"])
+        .arg(scratch)
+        .args(["--", url])
+        .output();
+
+    if let Some(outcome) = attempted("wget", wget, subject, url) {
+        return outcome;
+    }
+
+    Err(Refused::of("no fetcher")
+        .stating(format_args!("{subject} is fetched from `{url}`"))
+        .stating("neither `curl` nor `wget` is on `PATH`")
+        .stating("this toolchain reaches the network through whichever of them is installed"))
+}
+
+/// Ask `git` for `rev` of `url`, and write the tree of the commit it names into `scratch`, answering where that tree stands: `scratch`'s `tree`, beside the repository it was fetched into.
+///
+/// **The tree is read from its commit and never checked out.** A checkout follows the configuration of the machine that makes it — its line endings, the filters a repository's attributes name, `core.symlinks` — so one commit would hash otherwise on another machine, and a pin would hold on one alone. Fetched into a bare repository, with no work tree and no index, and read from its object store, each file is the blob that was committed; how the user reaches a remote and signs in to it, which is the rest of their configuration, stays theirs.
+///
+/// **No value reaches `git` as an option.** Every operand follows `--end-of-options`, so a `url` or a `rev` is read as what it is whatever it begins with, and one that names nothing is refused by the fetch, as a revision the remote does not hold is.
+///
+/// `arrived` is called once the commit has been fetched, before its tree is read: what the tree holds is judged of what arrived, and a refusal of it is no failure of the transport.
+fn transport_tree(
+    scratch: &Path,
+    url: &str,
+    rev: &str,
+    arrived: impl FnOnce(),
+) -> Result<PathBuf, Refused> {
+    let git = Git::in_(scratch)?;
+    git.run(&["init", "--quiet", "--bare"])?;
+
+    // A shallow fetch of the one revision is what this wants, and what it brought is `FETCH_HEAD` — which is the pin whether it named an object, a branch or a tag, and the only spelling that is.
+    let commit = match git.run(&[
+        "fetch",
+        "--quiet",
+        "--depth",
+        "1",
+        "--end-of-options",
+        url,
+        rev,
+    ]) {
+        Ok(_) => git.commit("FETCH_HEAD", url)?,
+
+        // A server may decline to serve one revision by object name, and the whole history is the fallback rather than the default because it is the thing worth not transferring. Its branches and tags are fetched under their own names, so the revision is resolved against them *by name*, never through `FETCH_HEAD`: a fetch of several refs points it at whichever came first, so reaching for it here would deliver another revision for any pin the shallow fetch could not serve — including one naming a revision that does not exist, which would report a wrong `rev` as a delivery disagreeing with its `hash`.
+        Err(_) => {
+            git.run(&[
+                "fetch",
+                "--quiet",
+                "--end-of-options",
+                url,
+                "+refs/heads/*:refs/heads/*",
+                "+refs/tags/*:refs/tags/*",
+            ])?;
+            git.commit(rev, url)?
+        }
+    };
+
+    arrived();
+
+    let tree = scratch.join("tree");
+    fs::create_dir(&tree).map_err(|error| {
+        Refused::of("unwritable cabinet")
+            .stating(format_args!("`{}` could not be made", tree.display()))
+            .stating(OsError(&error))
+    })?;
+    let files = git.files(&commit, url, rev)?;
+    git.write(&files, &tree)?;
+
+    Ok(tree)
+}
+
+/// A file of a fetched commit: its path from the tree's root, checked, and the blob it holds.
+struct Committed {
+    path: String,
+    blob: String,
+}
+
+/// The `git` a delivery runs: in the directory it stages in, on the bare repository beside the tree it writes, and without the variables by which whoever started this process tells `git` which repository is its own.
+///
+/// **`git` inherits the environment, and sets `GIT_DIR` for what it runs itself** — a hook of a linked worktree, `git rebase --exec` — so a delivery started there would work on that repository: fetch into it, check out over its index, move its `HEAD`. The variables dropped are the ones `git rev-parse --local-env-vars` names, which is `git`'s own list of what says where a repository is, rather than one kept here by hand, but for the three that carry configuration, which says how the user reaches a remote and signs in to it.
+struct Git {
+    directory: PathBuf,
+    removed: Vec<String>,
+}
+
+impl Git {
+    /// The `git` that runs in `directory`, its repository there under `repository`.
+    fn in_(directory: &Path) -> Result<Self, Refused> {
+        let listed = output(
+            Command::new("git")
+                .current_dir(directory)
+                .args(["rev-parse", "--local-env-vars"]),
+            "rev-parse --local-env-vars",
+        )?;
+        let removed = printed(listed, "rev-parse --local-env-vars")?
+            .lines()
+            .filter(|variable| !CONFIGURATION.contains(variable))
+            .map(str::to_string)
+            .collect();
+
+        Ok(Self {
+            directory: directory.to_path_buf(),
+            removed,
+        })
+    }
+
+    /// `git`, its repository named and its environment cleared, ready for `arguments`.
+    fn command(&self, arguments: &[&str]) -> Command {
+        let mut command = Command::new("git");
+        command
+            .current_dir(&self.directory)
+            .args(["--git-dir", REPOSITORY])
+            .args(arguments);
+        for variable in &self.removed {
+            command.env_remove(variable);
+        }
+
+        command
+    }
+
+    /// Run `git` with `arguments`, answering what it printed.
+    fn run(&self, arguments: &[&str]) -> Result<Vec<u8>, Refused> {
+        output(&mut self.command(arguments), &arguments.join(" "))
+    }
+
+    /// The commit `name` names in the repository, peeled from a tag where it names one.
+    ///
+    /// `--quiet` keeps `git` to its exit status where the name resolves to nothing, so a failure is that miss, in the delivery's words.
+    fn commit(&self, name: &str, url: &str) -> Result<String, Refused> {
+        let peeled = format!("{name}^{{commit}}");
+        let spelled = "rev-parse --verify --quiet";
+        let resolved = self
+            .command(&[
+                "rev-parse",
+                "--verify",
+                "--quiet",
+                "--end-of-options",
+                &peeled,
+            ])
+            .stdin(Stdio::null())
+            .output()
+            .map_err(|error| not_run(spelled, &error))?;
+
+        match resolved.status.success() {
+            true => Ok(printed(resolved.stdout, spelled)?.trim().to_string()),
+            false => Err(Refused::of("fetch failed").stating(format_args!(
+                "`{name}` names no commit fetched from `{url}`"
+            ))),
+        }
+    }
+
+    /// Every file of `commit`'s tree, each refused where it is no file a delivered tree may hold.
+    fn files(&self, commit: &str, url: &str, rev: &str) -> Result<Vec<Committed>, Refused> {
+        let listed = self.run(&[
+            "ls-tree",
+            "-r",
+            "-z",
+            "--full-tree",
+            "--end-of-options",
+            commit,
+        ])?;
+        let holding =
+            |path: &str| format!("the tree fetched from `{url}` at `{rev}` holds `{path}`");
+
+        listed
+            .split(|&byte| byte == 0)
+            .filter(|entry| !entry.is_empty())
+            .map(|entry| {
+                let (head, path) = entry
+                    .iter()
+                    .position(|&byte| byte == b'\t')
+                    .map(|tab| (&entry[..tab], &entry[tab + 1..]))
+                    .ok_or_else(|| unlisted(entry))?;
+                let path = str::from_utf8(path).map_err(|_| {
+                    Refused::of("invalid name")
+                        .stating(format_args!(
+                            "the tree fetched from `{url}` at `{rev}` names a file by bytes that spell no UTF-8, `{}`",
+                            String::from_utf8_lossy(path)
+                        ))
+                        .stating("the hash spells every path in UTF-8 whatever the platform, and a name it cannot spell is one it cannot verify")
+                })?;
+                if let Err(unplain) = plain(path) {
+                    return Err(Refused::of("invalid path")
+                        .stating(holding(path))
+                        .stating(unplain)
+                        .stating("a delivered tree names each file by its path from the tree's root"));
+                }
+
+                match str::from_utf8(head)
+                    .map_err(|_| unlisted(entry))?
+                    .split(' ')
+                    .collect::<Vec<_>>()[..]
+                {
+                    ["100644" | "100755", "blob", blob] => Ok(Committed {
+                        path: path.to_string(),
+                        blob: blob.to_string(),
+                    }),
+                    ["120000", "blob", _] => Err(Refused::of("symbolic link")
+                        .stating(holding(path))
+                        .stating("a delivered tree may hold none")
+                        .stating("following one reaches outside the tree")
+                        .stating("recording one hashes a path whose meaning depends on where it is unpacked")),
+                    ["160000", "commit", _] => Err(Refused::of("submodule")
+                        .stating(holding(path))
+                        .stating("a delivered tree may hold none")
+                        .stating("a submodule's files are another repository's commit, which the tree's hash does not cover")),
+                    _ => Err(unlisted(entry)),
+                }
+            })
+            .collect()
+    }
+
+    /// Write each of `files` into `tree` as the blob it was committed as: no filter, conversion or attribute stands between the two.
+    ///
+    /// Each file is created where nothing stands yet, so a tree that names one path twice is refused rather than written over. Its mode is not written: the hash covers each file's path and contents and nothing else, so a mode the cabinet kept would be whichever delivery of one digest was filed first.
+    fn write(&self, files: &[Committed], tree: &Path) -> Result<(), Refused> {
+        let mut child = self
+            .command(&["cat-file", "--batch"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|error| not_run("cat-file --batch", &error))?;
+        let (Some(mut asked), Some(answered)) = (child.stdin.take(), child.stdout.take()) else {
+            unreachable!("both streams are piped above");
+        };
+        let unwritable = |path: &Path, error: io::Error| {
+            Refused::of("unwritable cabinet")
+                .stating(format_args!("`{}` could not be written", path.display()))
+                .stating(OsError(&error))
+        };
+
+        // `git` answers as it is asked, so the asking runs beside the reading: written whole first, a tree larger than the pipe holds would leave each waiting on the other.
+        let written = thread::scope(|scope| {
+            let asking = scope.spawn(move || {
+                files
+                    .iter()
+                    .try_for_each(|file| writeln!(asked, "{}", file.blob))
+            });
+            let mut answered = BufReader::new(answered);
+
+            for file in files {
+                let mut header = String::new();
+                answered
+                    .read_line(&mut header)
+                    .map_err(|error| unwritable(tree, error))?;
+                let size = match header.trim_end().split(' ').collect::<Vec<_>>()[..] {
+                    [blob, "blob", size] if blob == file.blob => size.parse::<u64>().ok(),
+                    _ => None,
+                }
+                .ok_or_else(|| {
+                    Refused::of("fetch failed").stating(format_args!(
+                        "`git cat-file` answered `{}` for `{}`",
+                        header.trim_end(),
+                        file.path
+                    ))
+                })?;
+
+                let at = tree.join(&file.path);
+                if let Some(parent) = at.parent() {
+                    fs::create_dir_all(parent).map_err(|error| unwritable(parent, error))?;
+                }
+                let mut created = File::create_new(&at).map_err(|error| unwritable(&at, error))?;
+                let copied = io::copy(&mut (&mut answered).take(size), &mut created)
+                    .map_err(|error| unwritable(&at, error))?;
+                let mut newline = [0; 1];
+                answered
+                    .read_exact(&mut newline)
+                    .map_err(|error| unwritable(&at, error))?;
+                if copied != size || newline != *b"\n" {
+                    return Err(Refused::of("fetch failed").stating(format_args!(
+                        "`git cat-file` ended `{}` short of what it announced",
+                        file.path
+                    )));
+                }
+            }
+
+            asking
+                .join()
+                .unwrap_or_else(|payload| panic::resume_unwind(payload))
+                .map_err(|error| unwritable(tree, error))
+        });
+
+        let finished = child
+            .wait_with_output()
+            .map_err(|error| not_run("cat-file --batch", &error))?;
+
+        match (written, finished.status.success()) {
+            (Ok(()), true) => Ok(()),
+            (Ok(()), false) => Err(failed("cat-file --batch", &finished.stderr)),
+            (Err(refused), _) => Err(refused),
+        }
+    }
+}
+
+/// The repository a delivery fetches into, beside the tree it writes.
+const REPOSITORY: &str = "repository";
+
+/// What `git rev-parse --local-env-vars` names that a delivery keeps: the configuration the user's own `git -c` handed down, which says how they reach a remote and not which repository is theirs.
+const CONFIGURATION: [&str; 3] = ["GIT_CONFIG", "GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT"];
+
+/// An entry of `git ls-tree` that is no file, link or submodule, in `git`'s own words.
+fn unlisted(entry: &[u8]) -> Refused {
+    Refused::of("fetch failed").stating(format_args!(
+        "`git ls-tree` listed `{}`, which is no file a tree holds",
+        String::from_utf8_lossy(entry)
+    ))
+}
+
+/// What `command`, spelled `spelled` as its arguments, printed, or its refusal in its own words.
+fn output(command: &mut Command, spelled: &str) -> Result<Vec<u8>, Refused> {
+    let output = command
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|error| not_run(spelled, &error))?;
+
+    match output.status.success() {
+        true => Ok(output.stdout),
+        false => Err(failed(spelled, &output.stderr)),
+    }
+}
+
+/// What `git`, run as `spelled`, printed, as the text it is: a name or a list of names, never bytes a reader has to guess at.
+fn printed(stdout: Vec<u8>, spelled: &str) -> Result<String, Refused> {
+    String::from_utf8(stdout).map_err(|_| {
+        Refused::of("fetch failed").stating(format_args!(
+            "`git {spelled}` printed bytes that spell no UTF-8"
+        ))
+    })
+}
+
+/// The refusal of a `git` that could not be run at all.
+fn not_run(spelled: &str, error: &io::Error) -> Refused {
+    Refused::of("fetcher not run")
+        .stating(format_args!("`git {spelled}` could not be run"))
+        .stating(OsError(error))
+        .stating("a delivery asks the `git` on this machine for a package's tree")
+}
+
+/// The refusal of a `git` that ran and failed, in its own words.
+fn failed(spelled: &str, stderr: &[u8]) -> Refused {
+    Refused::of("fetch failed")
+        .stating(format_args!("`git {spelled}` failed"))
+        .stating(String::from_utf8_lossy(stderr).trim())
+}
+
+/// What a module's delivery turned out to be, for whoever pins it to read before believing the pin derived from it.
+///
+/// **A report rather than a check, and it says so.** Nothing verified these bytes — deriving a pin is exactly the step where there is no pin to verify against — so what this offers is a description of what arrived and, for a fetch, the reminder that a description is all it is.
+///
+/// This crate can read the leading magic and nothing further: naming what a module exports needs a WebAssembly implementation, which lives above here. [`Probe::at`] is how that reader is let in — the delivery is on disk while it is described, so a caller that *has* such an implementation opens it and says more, and one that does not still has everything below.
+#[derive(Debug, Clone)]
+pub struct Probe {
+    /// What arrived, in bytes.
+    pub bytes: u64,
+    /// What the bytes look like: a WebAssembly module by its magic, or what could be said instead.
+    pub kind: String,
+    /// Whether a caller that can read a WebAssembly module's exports should: a native delivery that opens with the magic. Bytes that are not a module at all have already been answered by [`Probe::kind`], and asking a WebAssembly implementation to confirm it earns a byte-by-byte report of the mismatch and no new fact; a browser delivery is a JavaScript gateway, whose exports are held to its rows where the page loads it.
+    pub magic: bool,
+    /// Whether these bytes came over the network, which is what nothing vouched for. A module the package carries is a file already in the project.
+    pub fetched: bool,
+    /// Where the delivery sits while it is described: staged before it is filed when fetched, and where the row names it when carried.
+    pub at: PathBuf,
+}
+
+impl Probe {
+    /// Describe `bytes`, delivered for `target`, by their leading magic, which is as far as this crate can read them.
+    pub(crate) fn of(bytes: &[u8], fetched: bool, at: PathBuf, target: Target) -> Self {
+        // The four bytes every WebAssembly module opens with. Enough to tell a module from an HTML error page a fetcher saved without being asked, which is the mistake worth catching even where nothing can read further.
+        let wasm = bytes.starts_with(b"\0asm");
+        let (kind, magic) = match (target, wasm) {
+            (Target::Native, true) => ("a WebAssembly module".to_string(), true),
+            (Target::Native, false) => (
+                "not a WebAssembly module — its first bytes are not the `\\0asm` magic".to_string(),
+                false,
+            ),
+            (Target::Browser, true) => (
+                "a WebAssembly module, which a browser does not link: a provider's `browser` table names a JavaScript gateway".to_string(),
+                false,
+            ),
+            (Target::Browser, false) => (
+                "a JavaScript gateway, whose exports are held to the row where the page loads it".to_string(),
+                false,
+            ),
+        };
+
+        Self {
+            bytes: bytes.len() as u64,
+            kind,
+            magic,
+            fetched,
+            at,
+        }
+    }
+}
+
+/// The refusal of a place in the cabinet the system would not let be written, in the system's words.
+pub fn unwritable(path: &Path, error: &io::Error) -> Box<Report> {
+    Refused::of("unwritable cabinet")
+        .stating(OsError(error))
+        .about_path(path)
+}

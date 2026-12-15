@@ -7,7 +7,7 @@ use {
     curios_common::{fill, test_support::*},
     std::{
         fs,
-        os::unix,
+        os::{unix, unix::fs::PermissionsExt},
         path::{Path, PathBuf},
         process::{Command, Output},
     },
@@ -203,4 +203,32 @@ fn one_commit_delivers_one_tree_whatever_the_configuration() {
             "{configured}: {said}"
         );
     }
+}
+
+/// A module is described before its pin is written, so a pin whose write is refused has said what it read: here a module the package carries, in a directory the manifest cannot be rewritten in.
+#[test]
+fn a_pin_whose_write_is_refused_has_described_what_it_read() {
+    let root = Temporary::new("cli-curate", "described");
+    let configuration = root.join("gitconfig");
+    write(&root, "gitconfig", "");
+    let app = app(&root);
+    write(&app, "m.wasm", "\0asm\x01\0\0\0");
+    fs::set_permissions(&app, fs::Permissions::from_mode(0o555)).unwrap();
+
+    let refused = curios(
+        &app,
+        &configuration,
+        &[
+            "pin", "foreign", "m", "--target", "native", "--path", "m.wasm",
+        ],
+    );
+    fs::set_permissions(&app, fs::Permissions::from_mode(0o755)).unwrap();
+    let said = String::from_utf8_lossy(&refused.stderr);
+
+    assert_eq!(refused.status.code(), Some(1), "{refused:?}");
+    assert!(
+        said.contains("`m`: 8 bytes, a WebAssembly module"),
+        "{said}"
+    );
+    assert!(said.contains("unwritable file"), "{said}");
 }

@@ -1,7 +1,7 @@
 use {
     super::*,
     curios_common::{fill, test_support::*},
-    std::os::unix,
+    std::{fs, os::unix, path::Path, process::Command, thread},
 };
 
 /// Run `git` in `directory` as a fixture does, answering its own words where it fails.
@@ -33,90 +33,54 @@ fn tree(name: &str, files: &[(&str, &str)]) -> Temporary {
     root
 }
 
-/// A delivery that hashes to what it was pinned to is accepted and placed under that hash.
-#[test]
-fn a_delivery_matching_its_pin_is_placed() {
-    let root = tree(
-        "curate-accept",
-        &[(
-            "curios.toml",
-            concat!(
-                "compiler = \"",
-                env!("CARGO_PKG_VERSION"),
-                "\"\nname = \"app\"\n"
-            ),
-        )],
-    );
-    let scratch = root.join("scratch");
-    fs::create_dir_all(&scratch).unwrap();
-    fs::write(scratch.join("lib.crs"), "pub let x : Type = Type;").unwrap();
-
-    let hash = TreeHash::of(&scratch).unwrap();
-    let acquisition = Acquisition {
-        name: "http".to_string(),
-        url: "https://example/http".to_string(),
-        snapshot: Snapshot {
-            rev: "abc123".to_string(),
-            hash: hash.clone(),
-        },
-        written: Row::of(PathBuf::from("curios.toml"), ["dependencies", "http"]),
-    };
-
-    accept(&scratch, &Cabinet::of(&root, None), &acquisition).expect("a delivery matching its pin");
-
-    let placed = Cabinet::of(&root, None).source(&hash);
-    assert!(placed.join("lib.crs").is_file(), "{}", placed.display());
-    assert!(!scratch.exists(), "the scratch directory is consumed");
-}
-
-/// **The hash.** A delivery that is not what it was pinned to is refused, and the refusal states what actually arrived — because nobody writes a hash by hand, so the only way to fix a wrong one is to be told the right one.
+/// **The hash.** A delivery that is not what it was pinned to is refused, and the refusal states what actually arrived — because nobody writes a hash by hand, so the only way to fix a wrong one is to be told the right one — and names the command that writes the row, where one writes it: a catalog row is written by hand, so its refusal names none.
 #[test]
 fn a_delivery_failing_its_pin_is_refused_stating_what_arrived() {
-    let root = tree(
-        "curate-refuse",
-        &[(
-            "curios.toml",
-            concat!(
-                "compiler = \"",
-                env!("CARGO_PKG_VERSION"),
-                "\"\nname = \"app\"\n"
-            ),
-        )],
-    );
-    let scratch = root.join("scratch");
-    fs::create_dir_all(&scratch).unwrap();
-    fs::write(scratch.join("lib.crs"), "pub let x : Type = Type;").unwrap();
+    let delivered = TreeHash::parse(&format!("c1:{}", "b".repeat(64))).unwrap();
 
-    let delivered = TreeHash::of(&scratch).unwrap();
-    let acquisition = Acquisition {
-        name: "http".to_string(),
-        url: "https://example/http".to_string(),
-        snapshot: Snapshot {
-            rev: "abc123".to_string(),
-            hash: TreeHash::parse(&format!("c1:{}", "a".repeat(64))).unwrap(),
-        },
-        written: Row::of(PathBuf::from("curios.toml"), ["dependencies", "http"]),
-    };
+    for (keeper, written, mended) in [
+        (
+            Keeper::Pin,
+            Row::of(PathBuf::from("curios.toml"), ["dependencies", "http"]),
+            Some("├─ try; curios pin dependency http --refresh"),
+        ),
+        (
+            Keeper::Catalog,
+            Row::of(PathBuf::from("curios.toml"), ["catalog", "http"]),
+            None,
+        ),
+    ] {
+        let acquisition = Acquisition {
+            name: "http".to_string(),
+            url: "https://example/http".to_string(),
+            snapshot: Snapshot {
+                rev: "abc123".to_string(),
+                hash: TreeHash::parse(&format!("c1:{}", "a".repeat(64))).unwrap(),
+            },
+            written,
+            keeper,
+        };
 
-    let refusal = accept(&scratch, &Cabinet::of(&root, None), &acquisition)
-        .expect_err("a tampered delivery")
-        .render();
+        let refusal = accept(&delivered, &acquisition)
+            .expect_err("a tampered delivery")
+            .render();
 
-    assert!(refusal.starts_with("hash mismatch\n"), "{refusal}");
-    assert!(
-        refusal.contains(&format!("obtained: `{delivered}`")),
-        "{refusal}"
-    );
-    assert!(
-        refusal.contains("├─ try; curios pin dependency http --refresh"),
-        "{refusal}"
-    );
-    assert!(
-        !Cabinet::of(&root, None)
-            .source(&acquisition.snapshot.hash)
-            .exists(),
-        "nothing is placed under a hash it does not have"
-    );
+        assert!(refusal.starts_with("hash mismatch\n"), "{refusal}");
+        assert!(
+            refusal.contains(&format!("obtained: `{delivered}`")),
+            "{refusal}"
+        );
+        match mended {
+            Some(mended) => assert!(refusal.contains(mended), "{refusal}"),
+            None => {
+                assert!(!refusal.contains("try;"), "{refusal}");
+                assert!(
+                    refusal.contains("a catalog row is written in the umbrella's manifest by hand"),
+                    "{refusal}"
+                );
+            }
+        }
+    }
 }
 
 /// A project whose every dependency is live has nothing to fetch, so `curate` reaches its fixed point without asking `git` anything.
@@ -296,6 +260,7 @@ fn a_fetched_revision_is_verified_and_placed() {
             hash: expected.clone(),
         },
         written: Row::of(PathBuf::from("curios.toml"), ["dependencies", "http"]),
+        keeper: Keeper::Pin,
     };
 
     fetch(&Cabinet::of(&root, None), &acquisition, || {})
@@ -351,6 +316,7 @@ fn pinned(origin: &Path, rev: &str, hash: &TreeHash) -> Acquisition {
             hash: hash.clone(),
         },
         written: Row::of(PathBuf::from("curios.toml"), ["dependencies", "http"]),
+        keeper: Keeper::Pin,
     }
 }
 
@@ -573,7 +539,7 @@ fn a_fetched_module_matching_its_pin_is_placed() {
     );
 }
 
-/// A fetched module that is not what it was pinned to is refused stating both digests, and nothing is filed — the cabinet never holds bytes under a key they do not have.
+/// A fetched module that is not what it was pinned to is refused stating both digests, and filed under the digest it has, never the one it was pinned to — the cabinet never holds bytes under a key they do not have.
 #[test]
 fn a_fetched_module_failing_its_pin_is_refused_and_files_nothing() {
     let root = tree(
@@ -617,7 +583,16 @@ fn a_fetched_module_failing_its_pin_is_refused_and_files_nothing() {
         refusal.contains("├─ try; curios pin foreign sha2 --target native --refresh"),
         "{refusal}"
     );
-    assert!(!cabinet.foreign(&pinned).exists(), "nothing was filed");
+    assert!(
+        !cabinet.foreign(&pinned).exists(),
+        "nothing is filed under the pin"
+    );
+    assert!(
+        cabinet
+            .foreign(&FileHash::of_bytes(b"\0asm\x01\0\0\0"))
+            .is_file(),
+        "what arrived is filed under its own digest"
+    );
 }
 
 /// What a test serving `files` from a commit names: an acquisition pinned to the hash the same files have with no repository around them, in a project of its own.
@@ -728,23 +703,24 @@ fn a_symbolic_link_or_a_submodule_in_the_tree_is_refused_by_its_path() {
 #[test]
 fn a_url_or_a_rev_that_reads_as_an_option_runs_nothing() {
     let files = &[("lib.crs", "pub let get : Type = Type;\n")];
-    let (_origin, root, acquisition) = served("curate-options", files);
+    let (origin, root, acquisition) = served("curate-options", files);
     let marker = root.join("ran");
     let hostile = format!("--upload-pack=touch {}; git-upload-pack", marker.display());
+    let cabinet = Cabinet::of(&root, None);
 
-    for (url, rev) in [
-        (acquisition.url.as_str(), hostile.as_str()),
-        (hostile.as_str(), "HEAD"),
+    for hostile in [
+        pinned(&origin, &hostile, &acquisition.snapshot.hash),
+        Acquisition {
+            url: hostile.clone(),
+            ..pinned(&origin, "HEAD", &acquisition.snapshot.hash)
+        },
     ] {
-        let scratch = root.join("scratch");
-        fs::create_dir_all(&scratch).unwrap();
-
-        let refused = deliver(&scratch, url, rev, || {}).expect_err("no delivery is named");
-        fs::remove_dir_all(&scratch).unwrap();
+        let refused = fetch(&cabinet, &hostile, || {}).expect_err("no delivery is named");
 
         assert!(
             !marker.exists(),
-            "{url} at {rev} ran what it named: {refused:?}"
+            "{hostile} ran what it named: {}",
+            refused.render()
         );
     }
 }
@@ -754,16 +730,53 @@ fn a_url_or_a_rev_that_reads_as_an_option_runs_nothing() {
 fn a_module_address_that_reads_as_an_option_writes_nothing() {
     let root = tree("curate-module-option", &[]);
     let marker = root.join("written");
+    let acquisition = ModuleAcquisition {
+        package: "app".to_string(),
+        name: "m".to_string(),
+        target: Target::Native,
+        url: format!("--output={}", marker.display()),
+        hash: FileHash::of_bytes(b""),
+        written: Row::of(PathBuf::from("curios.toml"), ["foreign", "m", "native"]),
+    };
 
-    let refused = deliver_module(
-        &root.join("scratch"),
-        &format!("--output={}", marker.display()),
-        "the foreign module `m` of `app`",
-    )
-    .expect_err("no module is named");
+    let refused = fetch_module(&Cabinet::of(&root, None), &acquisition, || {})
+        .expect_err("no module is named");
 
     assert!(
         !marker.exists(),
-        "the address was read as an option: {refused:?}"
+        "the address was read as an option: {}",
+        refused.render()
+    );
+}
+
+/// Two fetches of one tree at once, by two dependents or two invocations sharing a cabinet, are both accepted: each stages where it claimed and none clears another's, and the second to file finds the first's entry, which is the same tree.
+#[test]
+fn two_fetches_of_one_tree_at_once_are_both_accepted() {
+    let files = &[("lib.crs", "pub let get : Type = Type;\n")];
+    let (_origin, root, acquisition) = served("curate-twice", files);
+    let cabinet = Cabinet::of(&root, None);
+
+    let fetched = thread::scope(|scope| {
+        let fetches = [(); 4].map(|()| scope.spawn(|| fetch(&cabinet, &acquisition, || {})));
+
+        fetches.map(|fetch| fetch.join().expect("a fetch panics nowhere"))
+    });
+
+    for outcome in fetched {
+        outcome.unwrap_or_else(|refusal| panic!("one tree, fetched at once: {}", refusal.render()));
+    }
+    assert!(cabinet.source(acquisition.hash()).join("lib.crs").is_file());
+    assert_eq!(
+        fs::read_dir(cabinet.families().sources.parent().unwrap())
+            .unwrap()
+            .filter(|entry| entry
+                .as_ref()
+                .unwrap()
+                .file_name()
+                .to_string_lossy()
+                .starts_with("staging."))
+            .count(),
+        0,
+        "every staging is removed"
     );
 }

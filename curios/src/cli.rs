@@ -263,7 +263,7 @@ pub enum Mode {
         elaboration: Elaboration,
     },
 
-    /// The cabinet's tool, and with `pin` one of the two commands that reach the network, both through the one fetcher `curios-package`'s `curate` holds. Acceptance is by hash, so what transport delivered the bytes does not matter — which is exactly why fetching can live in one place rather than being a capability the compiler carries.
+    /// The cabinet's tool, and with `pin` one of the two commands that reach the network, both through the one way a delivery comes in, `curios-package`'s. Acceptance is by hash, so what transport delivered the bytes does not matter — which is exactly why fetching can live in one place rather than being a capability the compiler carries.
     #[command(about = "Materialize what the manifests reference")]
     Curate {
         #[command(flatten)]

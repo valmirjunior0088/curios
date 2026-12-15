@@ -9,8 +9,8 @@ mod tests;
 
 use {
     crate::{
-        Cabinet, FileHash, MANIFEST, Manifest, Refused, Row, Step, Target, TreeHash, deliver,
-        deliver_module, misshapen, nearest_manifest, plain, umbrella_over, unwritable,
+        Cabinet, Delivering, FileHash, MANIFEST, Manifest, Probe, Refused, Row, Step, Target,
+        deliver_module, deliver_tree, misshapen, nearest_manifest, plain, umbrella_over,
     },
     curios_common::{Code, OsError, Report, Source, identity, rewrite_whole},
     std::{
@@ -71,52 +71,6 @@ impl Pinning {
             directory,
             cabinet: Cabinet::of(&root, cabinet),
         })
-    }
-}
-
-/// Where a delivery lands before the digest that will name it is known, removed however this ends.
-///
-/// The removal is what a failed or interrupted delivery needs: the path is not a digest, so nothing would ever read it, but leaving a half-fetched tree in the cabinet is untidy at best. A delivery that succeeds is *renamed away* from here, so the drop finds nothing.
-struct Staged(PathBuf);
-
-impl Staged {
-    /// Stage a path in `cabinet`, with nothing at it.
-    fn new(cabinet: &Cabinet) -> Result<Self, Box<Report>> {
-        let path = cabinet.staging(&std::process::id().to_string());
-
-        let _ = fs::remove_dir_all(&path);
-        let _ = fs::remove_file(&path);
-        if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent).map_err(|error| unwritable(parent, &error))?;
-        }
-
-        Ok(Self(path))
-    }
-
-    fn path(&self) -> &Path {
-        &self.0
-    }
-}
-
-/// File what was staged at `staged` at `placed`, which is the digest it was just found to have: the staging itself for a module, and the tree a delivery wrote inside it for a package.
-///
-/// Another process may have placed the identical bytes meanwhile. Content-addressed means they are the same bytes, so losing the race costs nothing but the work — the same reading `curate` makes of the same situation.
-fn file(staged: &Path, placed: &Path) -> Result<(), Box<Report>> {
-    if let Some(parent) = placed.parent() {
-        fs::create_dir_all(parent).map_err(|error| unwritable(parent, &error))?;
-    }
-
-    match fs::rename(staged, placed) {
-        Ok(()) => Ok(()),
-        Err(_) if placed.exists() => Ok(()),
-        Err(error) => Err(unwritable(placed, &error)),
-    }
-}
-
-impl Drop for Staged {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-        let _ = fs::remove_file(&self.0);
     }
 }
 
@@ -202,65 +156,6 @@ impl Repoint {
     }
 }
 
-/// What a module's delivery turned out to be, for whoever pins it to read before believing the pin derived from it.
-///
-/// **A report rather than a check, and it says so.** Nothing verified these bytes — deriving a pin is exactly the step where there is no pin to verify against — so what this offers is a description of what arrived and, for a fetch, the reminder that a description is all it is.
-///
-/// This crate can read the leading magic and nothing further: naming what a module exports needs a WebAssembly implementation, which lives above here. [`Probe::at`] is how that reader is let in — the delivery is already on disk under its digest, so a caller that *has* such an implementation opens it and says more, and one that does not still has everything below.
-#[derive(Debug, Clone)]
-pub struct Probe {
-    /// What arrived, in bytes.
-    pub bytes: u64,
-    /// What the bytes look like: a WebAssembly module by its magic, or what could be said instead.
-    pub kind: String,
-    /// Whether a caller that can read a WebAssembly module's exports should: a native delivery that opens with the magic. Bytes that are not a module at all have already been answered by [`Probe::kind`], and asking a WebAssembly implementation to confirm it earns a byte-by-byte report of the mismatch and no new fact; a browser delivery is a JavaScript gateway, whose exports are held to its rows where the page loads it.
-    pub magic: bool,
-    /// Whether these bytes came over the network, which is what nothing vouched for. A module the package carries is a file already in the project.
-    pub fetched: bool,
-    /// Where the delivery now sits — filed under its digest when fetched, and where the row names it when carried.
-    pub at: PathBuf,
-}
-
-impl Probe {
-    /// Describe `bytes`, delivered for `target`, by their leading magic, which is as far as this crate can read them.
-    fn of(bytes: &[u8], fetched: bool, at: PathBuf, target: Target) -> Self {
-        // The four bytes every WebAssembly module opens with. Enough to tell a module from an HTML error page a fetcher saved without being asked, which is the mistake worth catching even where nothing can read further.
-        let wasm = bytes.starts_with(b"\0asm");
-        let (kind, magic) = match (target, wasm) {
-            (Target::Native, true) => ("a WebAssembly module".to_string(), true),
-            (Target::Native, false) => (
-                "not a WebAssembly module — its first bytes are not the `\\0asm` magic".to_string(),
-                false,
-            ),
-            (Target::Browser, true) => (
-                "a WebAssembly module, which a browser does not link: a provider's `browser` table names a JavaScript gateway".to_string(),
-                false,
-            ),
-            (Target::Browser, false) => (
-                "a JavaScript gateway, whose exports are held to the row where the page loads it".to_string(),
-                false,
-            ),
-        };
-
-        Self {
-            bytes: bytes.len() as u64,
-            kind,
-            magic,
-            fetched,
-            at,
-        }
-    }
-}
-
-/// The one part of a pin that waits on something else, the transport a delivery is fetched through, as whoever narrates the pin is told of it. A pin of what the package carries, or of a sibling on disk, fetches nothing and tells nothing.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Transport {
-    /// The transport is about to be asked.
-    Asked,
-    /// It delivered, and nothing has judged what it brought yet.
-    Answered,
-}
-
 /// What one `curios pin` settled.
 #[derive(Debug)]
 pub struct Pinned {
@@ -272,8 +167,6 @@ pub struct Pinned {
     pub fields: Vec<(String, Option<String>, String)>,
     /// Whether the manifest was written. False under `--check`, and false when nothing differed.
     pub wrote: bool,
-    /// What a module's delivery turned out to be, fetched or carried, for a report to print above what was recorded. `None` for a dependency.
-    pub probe: Option<Probe>,
 }
 
 impl Pinned {
@@ -283,7 +176,7 @@ impl Pinned {
     }
 }
 
-/// Write what `repoint` says the row `name` should state, answering what changed, `told` of the delivery it fetches where it fetches one.
+/// Write what `repoint` says the row `name` should state, answering what changed, `told` of the delivery it fetches where it fetches one and of the module it describes, fetched or carried, before anything is written.
 ///
 /// **Nothing is written when nothing differs**, so pinning a row to what it already says is a no-op that reports one, and `check` turns the whole thing into a question — the delivery still happens, because what a row *should* say cannot be known without it, and only the write is withheld.
 ///
@@ -294,7 +187,7 @@ pub fn pin(
     name: &str,
     repoint: &Repoint,
     check: bool,
-    mut told: impl FnMut(Transport),
+    mut told: impl FnMut(Delivering<'_>),
 ) -> Result<Pinned, Box<Report>> {
     let written = subject.written(&pinning.manifest, name);
     let text = fs::read_to_string(&pinning.manifest).map_err(|error| {
@@ -362,7 +255,6 @@ pub fn pin(
         existed,
         fields,
         wrote: false,
-        probe: settled.probe,
     };
 
     for (key, value) in &settled.fields {
@@ -514,61 +406,6 @@ fn carried_path(path: &Path, name: &str) -> Result<String, Refused> {
     }
 }
 
-/// Fetch `url` and file it under the digest it turns out to have, answering that digest and what arrived, described for `target`.
-fn fetched_module(
-    cabinet: &Cabinet,
-    url: &str,
-    subject: &str,
-    target: Target,
-    written: &Row,
-    told: &mut dyn FnMut(Transport),
-) -> Result<(FileHash, Probe), Box<Report>> {
-    let staged = Staged::new(cabinet)?;
-
-    told(Transport::Asked);
-    deliver_module(staged.path(), url, subject).map_err(|refused| written.refuse(refused))?;
-    told(Transport::Answered);
-
-    let bytes = fs::read(staged.path()).map_err(|error| {
-        written.refuse(
-            Refused::of("unreadable file")
-                .stating(format_args!(
-                    "what was fetched from `{url}` could not be read"
-                ))
-                .stating(OsError(&error)),
-        )
-    })?;
-    let hash = FileHash::of_bytes(&bytes);
-
-    let placed = cabinet.foreign(&hash);
-    file(staged.path(), &placed)?;
-
-    Ok((hash, Probe::of(&bytes, true, placed, target)))
-}
-
-/// Fetch `rev` of `url` and file the tree under the digest it turns out to have, answering that digest and the package it declares itself to be.
-fn fetched_tree(
-    cabinet: &Cabinet,
-    url: &str,
-    rev: &str,
-    written: &Row,
-    told: &mut dyn FnMut(Transport),
-) -> Result<(TreeHash, String), Box<Report>> {
-    let staged = Staged::new(cabinet)?;
-
-    fs::create_dir_all(staged.path()).map_err(|error| unwritable(staged.path(), &error))?;
-    told(Transport::Asked);
-    let tree = deliver(staged.path(), url, rev, || told(Transport::Answered))
-        .map_err(|refused| written.refuse(refused))?;
-
-    let hash = TreeHash::of(&tree)?;
-    let declared = declares(&tree, written)?;
-
-    file(&tree, &cabinet.source(&hash))?;
-
-    Ok((hash, declared))
-}
-
 /// The name the package at `directory` declares for itself.
 ///
 /// What makes a dependency's positional name checkable at all: a `[dependencies]` key is the package's mount prefix and the only way anything refers to it, so it is the dependency's to declare and the user's only to state. Reading it here means a disagreement is refused before a row is written, rather than by the resolver once one has been.
@@ -601,13 +438,12 @@ fn present(document: &DocumentMut, subject: Subject, name: &str) -> bool {
         .is_some_and(|table| table.contains_key(name))
 }
 
-/// What a row is to say after this, and what the delivery was.
+/// What a row is to say after this.
 ///
 /// The keys a form does not set are the keys it *clears*: repointing a row from a carried module to a fetched one has to remove the `path` it is leaving behind, or the manifest states two deliveries and is refused for it.
 struct Settled {
     fields: Vec<(String, String)>,
     cleared: Vec<&'static str>,
-    probe: Option<Probe>,
 }
 
 /// What a foreign provider's table of its target is to say.
@@ -618,57 +454,58 @@ fn settled_foreign(
     repoint: &Repoint,
     document: &DocumentMut,
     written: &Row,
-    told: &mut dyn FnMut(Transport),
+    told: &mut dyn FnMut(Delivering<'_>),
 ) -> Result<Settled, Box<Report>> {
     let cabinet = &pinning.cabinet;
-    let carried = |path: &Path| -> Result<Settled, Box<Report>> {
-        let spelled = carried_path(path, name).map_err(|refused| written.refuse(refused))?;
-        let at = pinning.directory.join(path);
-        let bytes = fs::read(&at).map_err(|error| {
-            written.refuse(
-                Refused::of("unreadable file")
-                    .stating(format_args!(
-                        "the foreign module `{name}` is read from {}",
-                        at.display()
-                    ))
-                    .stating(OsError(&error)),
-            )
-        })?;
-
-        Ok(Settled {
-            fields: vec![
-                ("path".to_string(), spelled),
-                ("hash".to_string(), FileHash::of_bytes(&bytes).to_string()),
-            ],
-            cleared: vec!["url"],
+    let carried =
+        |path: &Path, told: &mut dyn FnMut(Delivering<'_>)| -> Result<Settled, Box<Report>> {
+            let spelled = carried_path(path, name).map_err(|refused| written.refuse(refused))?;
+            let at = pinning.directory.join(path);
+            let bytes = fs::read(&at).map_err(|error| {
+                written.refuse(
+                    Refused::of("unreadable file")
+                        .stating(format_args!(
+                            "the foreign module `{name}` is read from {}",
+                            at.display()
+                        ))
+                        .stating(OsError(&error)),
+                )
+            })?;
             // Described like any other delivery — what it exports is worth seeing whichever way it arrived — but not flagged as fetched: a carried module is a file already in the project.
-            probe: Some(Probe::of(&bytes, false, at, target)),
-        })
-    };
+            told(Delivering::Described(&Probe::of(&bytes, false, at, target)));
 
-    let mut fetched = |url: &str| -> Result<Settled, Box<Report>> {
-        let (hash, probe) = fetched_module(
-            cabinet,
-            url,
-            &format!("the foreign module `{name}`"),
-            target,
-            written,
-            told,
-        )?;
+            Ok(Settled {
+                fields: vec![
+                    ("path".to_string(), spelled),
+                    ("hash".to_string(), FileHash::of_bytes(&bytes).to_string()),
+                ],
+                cleared: vec!["url"],
+            })
+        };
 
-        Ok(Settled {
-            fields: vec![
-                ("url".to_string(), url.to_string()),
-                ("hash".to_string(), hash.to_string()),
-            ],
-            cleared: vec!["path"],
-            probe: Some(probe),
-        })
-    };
+    let fetched =
+        |url: &str, told: &mut dyn FnMut(Delivering<'_>)| -> Result<Settled, Box<Report>> {
+            let hash = deliver_module(
+                cabinet,
+                url,
+                target,
+                &format!("the foreign module `{name}`"),
+                written,
+                told,
+            )?;
+
+            Ok(Settled {
+                fields: vec![
+                    ("url".to_string(), url.to_string()),
+                    ("hash".to_string(), hash.to_string()),
+                ],
+                cleared: vec!["path"],
+            })
+        };
 
     match repoint {
-        Repoint::Carried(path) => carried(path),
-        Repoint::Fetched { url, .. } => fetched(url),
+        Repoint::Carried(path) => carried(path, told),
+        Repoint::Fetched { url, .. } => fetched(url, told),
         Repoint::Revised(_) => Err(written.refuse(
             Refused::of("no revision")
                 .stating(format_args!(
@@ -690,8 +527,8 @@ fn settled_foreign(
                 stated(document, Subject::Foreign(target), name, "path"),
                 stated(document, Subject::Foreign(target), name, "url"),
             ) {
-                (Some(path), _) => carried(Path::new(&path)),
-                (None, Some(url)) => fetched(&url),
+                (Some(path), _) => carried(Path::new(&path), told),
+                (None, Some(url)) => fetched(&url, told),
                 (None, None) => Err(written.refuse(
                     Refused::of("missing field")
                         .stating(format_args!(
@@ -713,7 +550,7 @@ fn settled_dependency(
     repoint: &Repoint,
     document: &DocumentMut,
     written: &Row,
-    told: &mut dyn FnMut(Transport),
+    told: &mut dyn FnMut(Delivering<'_>),
 ) -> Result<Settled, Box<Report>> {
     let cabinet = &pinning.cabinet;
     let agreed = |declared: &str, at: &str| -> Result<(), Box<Report>> {
@@ -730,8 +567,11 @@ fn settled_dependency(
     };
 
     let mut fetched = |url: &str, rev: &str| -> Result<Settled, Box<Report>> {
-        let (hash, declared) = fetched_tree(cabinet, url, rev, written, told)?;
-        agreed(&declared, &format!("{url} at {rev}"))?;
+        let hash = deliver_tree(cabinet, url, rev, written, &mut *told)?;
+        agreed(
+            &declares(&cabinet.source(&hash), written)?,
+            &format!("{url} at {rev}"),
+        )?;
 
         Ok(Settled {
             fields: vec![
@@ -740,7 +580,6 @@ fn settled_dependency(
                 ("hash".to_string(), hash.to_string()),
             ],
             cleared: vec!["path", "member", "catalog"],
-            probe: None,
         })
     };
 
@@ -779,7 +618,6 @@ fn settled_dependency(
                 // A live sibling on disk has no pin, deliberately: live code has nothing to be pinned to.
                 fields: vec![("path".to_string(), spelled)],
                 cleared: vec!["git", "rev", "hash", "member", "catalog"],
-                probe: None,
             })
         }
         Repoint::Fetched { url, rev } => {

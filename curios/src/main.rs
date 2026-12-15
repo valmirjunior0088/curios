@@ -34,8 +34,8 @@ use {
     curios_module::SYNTAX,
     curios_native::{Bundle, Compiled, GuestMap, OsHost, Stop, start_engine},
     curios_package::{
-        Entry, Fetch, Pinning, Products, Refused, Repoint, Spelling, Target, Transport, curate,
-        pin, scaffold,
+        Delivering, Entry, Fetch, Pinning, Probe, Products, Refused, Repoint, Spelling, Target,
+        curate, pin, scaffold,
     },
     curios_pipeline::{CompileError, Judgments, Rung},
     curios_profile::{CountingAllocator, Destination, Perfetto, Recorded, install},
@@ -130,6 +130,37 @@ impl From<Box<Report>> for Failure {
 impl From<CompileError> for Failure {
     fn from(error: CompileError) -> Self {
         Failure::Stopped(error)
+    }
+}
+
+/// Say what a module's delivery turned out to be on `tree`: closing the node it arrived on, or as a node of its own where it was carried and nothing was waited for.
+///
+/// What the provider's `answers` table may name as an export is read by compiling the module — which `curios-package` cannot do and this can, since the runtime is here. A module that will not compile reports why instead, and that is the more useful half of the answer. Bytes with no magic are not put to it: the delivery's line answers already, and wasmtime would answer again by printing both magic numbers byte by byte.
+fn described(tree: &mut Tree, probe: &Probe) {
+    let read = |at| module_exports(&fs::read(at).map_err(|error| error.to_string())?);
+    let mut beneath = match probe.magic.then(|| read(&probe.at)) {
+        None => Vec::new(),
+        Some(Ok(exports)) if exports.is_empty() => vec![Piece::from(
+            "exports: none — nothing here can answer a `foreign` declaration",
+        )],
+        Some(Ok(exports)) => vec![Piece::from(format!("exports: {}", exports.join(", ")))],
+        // Onto one line, because a report is one fact per line and an engine's diagnostics are written for a terminal of their own.
+        Some(Err(error)) => vec![Piece::from(format!(
+            "will not compile: {}",
+            error.split_whitespace().collect::<Vec<_>>().join(" ")
+        ))],
+    };
+
+    // Only for a fetch. A module the package carries is a file already in the project; one that came over the wire is vouched for by nothing until this row says what it must hash to.
+    if probe.fetched {
+        beneath.push(Piece::from(
+            "nothing verified this download — the hash below is derived from it, not checked against it",
+        ));
+    }
+    let delivered = format!("{} bytes, {}", grouped(probe.bytes), probe.kind);
+    match tree.is_open() {
+        true => tree.outcome_beneath(delivered, beneath),
+        false => tree.stood(Step::Deliver, false, delivered, beneath),
     }
 }
 
@@ -706,21 +737,25 @@ fn dispatch() -> Result<(), Failure> {
             let foreign = matches!(subject, curios_package::Subject::Foreign(_));
             let mut tree = Tree::of(&Subject::Module(name.clone()), None);
             let mut fetched = false;
-            let pinned = pin(
-                &pinning,
-                subject,
-                &name,
-                &repoint,
-                check,
-                |delivery| match delivery {
-                    // The line stands open while a delivery arrives: a module's on a node of its own, which what arrived then closes, and a dependency's, which nothing describes, on the pin's.
-                    Transport::Asked => match foreign {
-                        true => tree.open(Step::Deliver, false),
-                        false => tree.open(Step::Pin, true),
+            let pinned =
+                pin(
+                    &pinning,
+                    subject,
+                    &name,
+                    &repoint,
+                    check,
+                    |delivering| match delivering {
+                        // The line stands open while a delivery arrives: a module's on a node of its own, which what arrived then closes, and a dependency's, which nothing describes, on the pin's.
+                        Delivering::Asked => match foreign {
+                            true => tree.open(Step::Deliver, false),
+                            false => tree.open(Step::Pin, true),
+                        },
+                        Delivering::Arrived => fetched = true,
+                        // Said as it is described, before the row is written, because the hash there is derived from this delivery and nothing else vouches for it: a pin whose write is refused has said what it fetched.
+                        Delivering::Described(probe) => described(&mut tree, probe),
+                        Delivering::Filed => {}
                     },
-                    Transport::Answered => fetched = true,
-                },
-            );
+                );
             // A pin that stopped with a node open closes it with how: the transport failed where nothing arrived, and a rule refused what did. One refused before any delivery began has no node to close.
             if pinned.is_err() && tree.is_open() {
                 tree.ending(match fetched {
@@ -730,39 +765,6 @@ fn dispatch() -> Result<(), Failure> {
                 apart();
             }
             let pinned = pinned?;
-
-            // Above what was recorded, because the hash there is derived from this delivery and nothing else vouches for it.
-            if let Some(probe) = &pinned.probe {
-                // What the provider's `answers` table may name as an export, read by compiling the module — which `curios-package` cannot do and this can, since the runtime is here. A module that will not compile reports why instead, and that is the more useful half of the answer. Bytes with no magic are not put to it: the delivery's line answers already, and wasmtime would answer again by printing both magic numbers byte by byte.
-                let read = |at| module_exports(&fs::read(at).map_err(|error| error.to_string())?);
-                let mut beneath = match probe.magic.then(|| read(&probe.at)) {
-                    None => Vec::new(),
-                    Some(Ok(exports)) if exports.is_empty() => vec![Piece::from(
-                        "exports: none — nothing here can answer a `foreign` declaration",
-                    )],
-                    Some(Ok(exports)) => {
-                        vec![Piece::from(format!("exports: {}", exports.join(", ")))]
-                    }
-                    // Onto one line, because a report is one fact per line and an engine's diagnostics are written for a terminal of their own.
-                    Some(Err(error)) => vec![Piece::from(format!(
-                        "will not compile: {}",
-                        error.split_whitespace().collect::<Vec<_>>().join(" ")
-                    ))],
-                };
-
-                // Only for a fetch. A module the package carries is a file already in the project; one that came over the wire is vouched for by nothing until this row says what it must hash to.
-                if probe.fetched {
-                    beneath.push(Piece::from(
-                        "nothing verified this download — the hash below is derived from it, not checked against it",
-                    ));
-                }
-                let delivered = format!("{} bytes, {}", grouped(probe.bytes), probe.kind);
-                // A module that arrived closes the node it arrived on; a carried one was read where it lies, with nothing to wait for, and is said at once.
-                match tree.is_open() {
-                    true => tree.outcome_beneath(delivered, beneath),
-                    false => tree.stood(Step::Deliver, false, delivered, beneath),
-                }
-            }
 
             let outcome = match (pinned.fields.is_empty(), pinned.wrote) {
                 // A row already saying what it was asked to say is the ordinary outcome of a second `pin`, and worth saying rather than passing in silence.
