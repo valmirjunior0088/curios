@@ -1,7 +1,22 @@
 use {
     super::*,
     curios_common::{fill, test_support::*},
+    std::os::unix,
 };
+
+/// Run `git` in `directory` as a fixture does, answering its own words where it fails.
+fn git(directory: &Path, arguments: &[&str]) -> Result<(), String> {
+    let output = Command::new("git")
+        .current_dir(directory)
+        .args(arguments)
+        .output()
+        .map_err(|error| error.to_string())?;
+
+    match output.status.success() {
+        true => Ok(()),
+        false => Err(String::from_utf8_lossy(&output.stderr).into_owned()),
+    }
+}
 
 /// A tree of `(relative path, contents)` pairs, in a directory of its own that goes away with the test.
 fn tree(name: &str, files: &[(&str, &str)]) -> Temporary {
@@ -241,7 +256,7 @@ fn a_path_catalog_row_resolves_against_the_umbrella() {
 
 /// A revision this machine is serving, fetched end to end.
 ///
-/// It shells out to `git`, as the fetch it holds does, and the remote is a `file://` URL on this machine, so it needs no network, and it exercises every step the real path takes: init, fetch, checkout, dropping the repository's metadata, hashing what is left, and placing it under that hash.
+/// It shells out to `git`, as the fetch it holds does, and the remote is a `file://` URL on this machine, so it needs no network, and it exercises every step the real path takes: the bare repository, the fetch, the tree read from its commit, hashing it, and placing it under that hash.
 #[test]
 fn a_fetched_revision_is_verified_and_placed() {
     let files = &[
@@ -341,7 +356,7 @@ fn pinned(origin: &Path, rev: &str, hash: &TreeHash) -> Acquisition {
 
 /// A revision the remote does not hold is refused naming the revision, never the hash.
 ///
-/// **The deep fetch never reaches for `FETCH_HEAD`.** A refspec-less fetch points `FETCH_HEAD` at the remote's default branch, so falling back to it would deliver *that* for any pin the shallow fetch could not serve — a wrong `rev` included. The hash would then refuse what arrived, which reads as "your hash is wrong" and sends a reader to correct the one column that is right; correcting it would pin whatever the default branch held that day.
+/// **The deep fetch never reaches for `FETCH_HEAD`.** A fetch of every branch and tag points `FETCH_HEAD` at whichever came first, so falling back to it would deliver *that* for any pin the shallow fetch could not serve — a wrong `rev` included. The hash would then refuse what arrived, which reads as "your hash is wrong" and sends a reader to correct the one column that is right; correcting it would pin whatever the default branch held that day.
 #[test]
 fn a_revision_the_remote_does_not_hold_is_refused_naming_the_revision() {
     let files = &[
@@ -389,7 +404,7 @@ fn a_revision_the_remote_does_not_hold_is_refused_naming_the_revision() {
 
 /// A pin may name a branch or a tag, not only an object, and both still deliver.
 ///
-/// The other side of the refusal above, and the reason it is not simply a deleted fallback: a shallow fetch of a *ref* leaves no local branch of that name, so `FETCH_HEAD` is the only spelling of what it brought. Checking out by name is what the deep fetch does, and only it.
+/// The other side of the refusal above, and the reason it is not simply a deleted fallback: a shallow fetch of a *ref* leaves no local branch of that name, so `FETCH_HEAD` is the only spelling of what it brought. Resolving by name is what the deep fetch does, and only it.
 #[test]
 fn a_pin_naming_a_branch_or_a_tag_is_delivered() {
     let files = &[
@@ -603,4 +618,152 @@ fn a_fetched_module_failing_its_pin_is_refused_and_files_nothing() {
         "{refusal}"
     );
     assert!(!cabinet.foreign(&pinned).exists(), "nothing was filed");
+}
+
+/// What a test serving `files` from a commit names: an acquisition pinned to the hash the same files have with no repository around them, in a project of its own.
+fn served(name: &str, files: &[(&str, &str)]) -> (Temporary, Temporary, Acquisition) {
+    let measured = tree(&format!("{name}-expected"), files);
+    let expected = TreeHash::of(&measured).unwrap();
+    let (origin, revision) = origin(&format!("{name}-origin"), files);
+    let root = tree(
+        name,
+        &[(
+            "curios.toml",
+            concat!(
+                "compiler = \"",
+                env!("CARGO_PKG_VERSION"),
+                "\"\nname = \"app\"\n"
+            ),
+        )],
+    );
+    let acquisition = pinned(&origin, &revision, &expected);
+
+    (origin, root, acquisition)
+}
+
+/// A file is delivered as it was committed, whatever the repository's own attributes ask a checkout to make of it: a tree read from its commit converts no line ending, so a commit has one hash on every machine.
+#[test]
+fn a_tree_is_delivered_as_committed_whatever_its_attributes_ask() {
+    let files = &[
+        (
+            "curios.toml",
+            concat!(
+                "compiler = \"",
+                env!("CARGO_PKG_VERSION"),
+                "\"\nname = \"http\"\n"
+            ),
+        ),
+        (".gitattributes", "*.crs text eol=crlf\n"),
+        ("lib.crs", "pub let get : Type = Type;\n"),
+    ];
+    let (_origin, root, acquisition) = served("curate-attributes", files);
+    let cabinet = Cabinet::of(&root, None);
+
+    fetch(&cabinet, &acquisition, || {})
+        .unwrap_or_else(|refusal| panic!("the commit's own bytes: {}", refusal.render()));
+
+    assert_eq!(
+        fs::read_to_string(cabinet.source(acquisition.hash()).join("lib.crs")).unwrap(),
+        "pub let get : Type = Type;\n"
+    );
+}
+
+/// A symbolic link or a submodule in a commit is refused, named by its path in the tree and with the place it was fetched from, rather than by a path of the staging the refusal leaves behind; nothing is filed.
+#[test]
+fn a_symbolic_link_or_a_submodule_in_the_tree_is_refused_by_its_path() {
+    let files = &[
+        (
+            "curios.toml",
+            concat!(
+                "compiler = \"",
+                env!("CARGO_PKG_VERSION"),
+                "\"\nname = \"http\"\n"
+            ),
+        ),
+        ("lib.crs", "pub let get : Type = Type;\n"),
+    ];
+
+    for (name, held, tag) in [
+        ("curate-link", "alias.crs", "symbolic link"),
+        ("curate-submodule", "vendored", "submodule"),
+    ] {
+        let (origin, root, mut acquisition) = served(name, files);
+        match tag {
+            "symbolic link" => {
+                unix::fs::symlink("lib.crs", origin.join(held)).unwrap();
+                git(&origin, &["add", held]).unwrap();
+            }
+            _ => git(
+                &origin,
+                &[
+                    "update-index",
+                    "--add",
+                    "--cacheinfo",
+                    &format!("160000,{},{held}", acquisition.snapshot.rev),
+                ],
+            )
+            .unwrap(),
+        }
+        git(&origin, &["commit", "--quiet", "-m", "two"]).unwrap();
+        acquisition.snapshot.rev = "HEAD".to_string();
+        let cabinet = Cabinet::of(&root, None);
+
+        let refusal = fetch(&cabinet, &acquisition, || {})
+            .expect_err("a tree may hold no such entry")
+            .render();
+
+        assert!(refusal.starts_with(&format!("{tag}\n")), "{refusal}");
+        assert!(
+            refusal.contains(&format!(
+                "the tree fetched from `{}` at `HEAD` holds `{held}`",
+                acquisition.url
+            )),
+            "{refusal}"
+        );
+        assert!(!cabinet.source(acquisition.hash()).exists(), "{name}");
+    }
+}
+
+/// A `url` or a `rev` is read as what it is, whatever it begins with: one that would read as `git`'s option, and run a command it names, runs nothing and is refused as a place or a revision that names nothing.
+#[test]
+fn a_url_or_a_rev_that_reads_as_an_option_runs_nothing() {
+    let files = &[("lib.crs", "pub let get : Type = Type;\n")];
+    let (_origin, root, acquisition) = served("curate-options", files);
+    let marker = root.join("ran");
+    let hostile = format!("--upload-pack=touch {}; git-upload-pack", marker.display());
+
+    for (url, rev) in [
+        (acquisition.url.as_str(), hostile.as_str()),
+        (hostile.as_str(), "HEAD"),
+    ] {
+        let scratch = root.join("scratch");
+        fs::create_dir_all(&scratch).unwrap();
+
+        let refused = deliver(&scratch, url, rev, || {}).expect_err("no delivery is named");
+        fs::remove_dir_all(&scratch).unwrap();
+
+        assert!(
+            !marker.exists(),
+            "{url} at {rev} ran what it named: {refused:?}"
+        );
+    }
+}
+
+/// A module's address is read as one, whatever it begins with: one that would read as the fetcher's option, and write where it names, writes nothing and is refused.
+#[test]
+fn a_module_address_that_reads_as_an_option_writes_nothing() {
+    let root = tree("curate-module-option", &[]);
+    let marker = root.join("written");
+
+    let refused = deliver_module(
+        &root.join("scratch"),
+        &format!("--output={}", marker.display()),
+        "the foreign module `m` of `app`",
+    )
+    .expect_err("no module is named");
+
+    assert!(
+        !marker.exists(),
+        "the address was read as an option: {refused:?}"
+    );
 }

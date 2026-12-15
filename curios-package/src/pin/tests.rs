@@ -3,7 +3,7 @@
 use {
     super::*,
     curios_common::{fill, test_support::*},
-    std::{collections::BTreeMap, fs, os::unix},
+    std::{collections::BTreeMap, fs, os::unix, process::Command},
 };
 
 /// A package whose manifest holds `manifest`, and where a pin standing in it writes.
@@ -796,5 +796,107 @@ fn a_pin_clears_every_other_source_of_the_row() {
         crate::Dependency::Path {
             path: "../shape".into()
         }
+    );
+}
+
+/// A repository on this machine with one commit, served as a `file://` URL, so a pin that fetches needs no network.
+fn served(root: &Temporary) -> String {
+    let origin = root.join("origin");
+    fs::create_dir_all(&origin).expect("create the repository");
+    fs::write(
+        origin.join(MANIFEST),
+        concat!(
+            "compiler = \"",
+            env!("CARGO_PKG_VERSION"),
+            "\"\nname = \"dep\"\n"
+        ),
+    )
+    .expect("write its manifest");
+    for arguments in [
+        &["init", "--quiet"][..],
+        &["add", "."],
+        &[
+            "-c",
+            "user.name=probe",
+            "-c",
+            "user.email=probe@example",
+            "commit",
+            "--quiet",
+            "-m",
+            "one",
+        ],
+    ] {
+        let status = Command::new("git")
+            .current_dir(&origin)
+            .args(arguments)
+            .status()
+            .expect("run git");
+        assert!(status.success(), "git {arguments:?}");
+    }
+
+    format!("file://{}", origin.display())
+}
+
+/// A pin hands what a row or the command line says to `git` as what it is, whatever it begins with: a `rev` or a `git` that would read as `git`'s option, and run a command it names, runs nothing — under `--refresh`, under `--refresh --check`, and given on the command line — and nothing is written.
+#[test]
+fn a_url_or_a_rev_that_reads_as_an_option_runs_nothing() {
+    let root = Temporary::new("pin", "options");
+    fs::create_dir_all(&root).expect("create the fixture");
+    let url = served(&root);
+    let marker = root.join("ran");
+    let hostile = format!("--upload-pack=touch {}; git-upload-pack", marker.display());
+    let app = root.join("app");
+    fs::create_dir_all(&app).expect("create the package");
+    fs::write(
+        app.join(MANIFEST),
+        fill!(
+            concat!(
+                "compiler = \"",
+                env!("CARGO_PKG_VERSION"),
+                "\"\nname = \"app\"\n\n[dependencies]\ndep = { git = \"${url}\", rev = \"${hostile}\", hash = \"c1:${digest}\" }\n"
+            ),
+            url,
+            hostile,
+            digest = "0".repeat(64)
+        ),
+    )
+    .expect("write the manifest");
+    let pinning = Pinning::found(None, &app, None).expect("the package's own manifest");
+    let before = fs::read_to_string(&pinning.manifest).expect("read the manifest");
+
+    for (repoint, check) in [
+        (Repoint::Refresh, false),
+        (Repoint::Refresh, true),
+        (
+            Repoint::Fetched {
+                url: url.clone(),
+                rev: Some(hostile.clone()),
+            },
+            false,
+        ),
+        (
+            Repoint::Fetched {
+                url: hostile.clone(),
+                rev: Some("HEAD".to_string()),
+            },
+            false,
+        ),
+    ] {
+        let refusal = pin(
+            &pinning,
+            Subject::Dependency,
+            "dep",
+            &repoint,
+            check,
+            |_| {},
+        )
+        .expect_err("no delivery is named")
+        .render();
+
+        assert!(!marker.exists(), "{repoint:?} ran what it named: {refusal}");
+    }
+    assert_eq!(
+        fs::read_to_string(&pinning.manifest).expect("read it back"),
+        before
     );
 }

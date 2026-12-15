@@ -76,30 +76,6 @@ fn a_malformed_hash_is_refused() {
     assert!(refusal.contains("names no hash scheme"), "{refusal}");
 }
 
-/// A `git` URL or a `rev` beginning with `-` is refused where the row is read, because `curate` hands both to `git` and git reads a leading `-` as an option.
-///
-/// **The hash answers for the delivery, not for the invocation that fetched it.** It is checked after `git remote add`, `git fetch` and `git checkout` have already run on these two values, and all three read a dash-leading positional as an option — so a row could reach git's option parser on a machine that had only vouched for a tree's bytes. `curate` walks each fetched dependency's own manifest for further rows, which is what puts the values under somebody else's hand.
-#[test]
-fn a_fetchable_column_that_would_read_as_an_option_is_refused() {
-    for (field, row) in [
-        (
-            "git",
-            r#"{ git = "-some-option", rev = "abc", hash = "c1:x" }"#,
-        ),
-        (
-            "rev",
-            r#"{ git = "https://e", rev = "-some-option", hash = "c1:x" }"#,
-        ),
-    ] {
-        let refusal = refuse(&format!("name = \"json\"\n[dependencies]\nhttp = {row}"));
-        assert!(
-            refusal.contains(&format!("`{field}` begins with `-`")),
-            "{row}: {refusal}"
-        );
-        assert!(refusal.contains("would read it as an option"), "{refusal}");
-    }
-}
-
 /// A dash inside a `git` URL or a `rev` is ordinary, and only the leading one is refused: the rule is about what git's option parser reads, not about the character.
 #[test]
 fn a_dash_inside_a_fetchable_column_is_ordinary() {

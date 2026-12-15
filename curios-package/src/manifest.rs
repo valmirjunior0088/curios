@@ -434,8 +434,8 @@ impl DependencyRow {
 
         Ok(match (git, path) {
             (Some(url), _) => Dependency::Git {
-                url: optionless("git", url)?,
-                rev: optionless("rev", require("rev", rev)?)?,
+                url,
+                rev: require("rev", rev)?,
                 hash: TreeHash::parse(&require("hash", hash)?)
                     .map_err(|said| Refused::saying(said).value(["hash"]))?,
             },
@@ -443,23 +443,6 @@ impl DependencyRow {
             (None, None) if member.is_some() => Dependency::Member,
             (None, None) => Dependency::Catalog,
         })
-    }
-}
-
-/// `value`, refused when it would reach a fetch as an option rather than as itself.
-///
-/// **`curate` hands a repository's `git` and its `rev` to a fetcher as positional arguments, and both `git` and the file fetcher a foreign provider's `url` reaches read a leading `-` as an option wherever it sits.** The hash is what a *delivery* is accepted against, and it is checked after the fetch has already run — so it answers for the bytes and not for the invocation that obtained them. This is the check that answers for the invocation, and it belongs here beside the hash's, because a row is refused where a row is read.
-///
-/// It matters past the manifest somebody wrote: `curate` walks each fetched dependency's own manifest for further rows, so a pinned tree supplies these fields for fetches on its consumer's machine. Vouching for a tree's bytes is not authorizing it to pass options to that consumer's `git`.
-///
-/// A leading `-` and nothing more. Demanding a full object name would forbid pinning by tag or branch, which is a decision about what a pin may be rather than a repair — and `--` is no alternative to either, since `git checkout --detach -- <rev>` reads what follows as a path.
-fn optionless(field: &str, value: String) -> Result<String, Refused> {
-    match value.starts_with('-') {
-        true => Err(Refused::of("invalid value")
-            .stating(format_args!("`{field}` begins with `-`"))
-            .stating("`curios curate` hands it to a fetcher, which would read it as an option")
-            .value([field])),
-        false => Ok(value),
     }
 }
 
@@ -807,7 +790,7 @@ fn delivered(
     // Where the file comes from: one spelling or the other, checked in both directions so neither is quietly ignored nor quietly defaulted — `DependencyRow`'s rule, applied to the other thing a manifest delivers.
     let module = match (path, url) {
         (Some(path), None) => Module::Filed(plain_relative(&path, name)?),
-        (None, Some(url)) => Module::Fetched(optionless("url", url)?),
+        (None, Some(url)) => Module::Fetched(url),
         (Some(_), Some(_)) => {
             return Err(Refused::of("conflicting fields")
                 .stating(format_args!(

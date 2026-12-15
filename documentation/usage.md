@@ -695,7 +695,7 @@ A row's source is the key it states, one of these and no other: a second is refu
 | `member = true` | — | a live member of the governing umbrella, unpinned |
 | `catalog = true` | — | the governing umbrella's `[catalog]` row of this name |
 
-No `git` or `rev` may begin with `-` ([`curios-package`'s README](../curios-package/README.md#a-manifest-is-read-strictly)). A `[catalog]` row may name neither `member` nor `catalog`: umbrellas do not nest. A catalog row on its own fetches nothing: activation lives in the package that names it.
+A `[catalog]` row may name neither `member` nor `catalog`: umbrellas do not nest. A catalog row on its own fetches nothing: activation lives in the package that names it.
 
 ```toml
 compiler = "0.16.9"

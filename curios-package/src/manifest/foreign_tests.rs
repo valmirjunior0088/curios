@@ -114,10 +114,6 @@ fn a_foreign_row_states_one_delivery_and_no_half_of_another() {
             "no plain relative path",
         ),
         (
-            format!("url = \"-oProxyCommand=x\"\n{PIN}"),
-            "would read it as an option",
-        ),
-        (
             "url = \"https://e.com/m.wasm\"\nhash = \"c1:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"".to_string(),
             "names no hash scheme",
         ),

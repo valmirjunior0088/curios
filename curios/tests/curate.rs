@@ -1,0 +1,206 @@
+//! What `curios curate` and `curios pin` do to the machine they fetch on: the repository the command runs in is left as it was, and the user's configuration of `git` decides nothing about what a commit delivers.
+//!
+//! Here rather than beside the fetch, because each case is an environment the command inherits, and a suite sets one only on a process it starts.
+
+use {
+    curios::CABINET,
+    curios_common::{fill, test_support::*},
+    std::{
+        fs,
+        os::unix,
+        path::{Path, PathBuf},
+        process::{Command, Output},
+    },
+};
+
+/// What `git` reads for a repository that is not the one a fixture names, cleared from every command a case starts: a suite run from a hook would otherwise hand its own repository to the fixtures.
+const INHERITED: [&str; 3] = ["GIT_DIR", "GIT_INDEX_FILE", "GIT_WORK_TREE"];
+
+fn write(root: &Path, path: &str, contents: &str) {
+    let path = root.join(path);
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, contents).unwrap();
+}
+
+/// `program` in `directory`, under the configuration at `configuration` and no system's.
+fn command(program: &str, directory: &Path, configuration: &Path) -> Command {
+    let mut command = Command::new(program);
+    command
+        .current_dir(directory)
+        .env_remove(CABINET)
+        .env("GIT_CONFIG_GLOBAL", configuration)
+        .env("GIT_CONFIG_NOSYSTEM", "1");
+    for variable in INHERITED {
+        command.env_remove(variable);
+    }
+
+    command
+}
+
+/// Run `git` with `arguments` in `directory`, a fixture's step that must succeed, answering what it printed.
+fn git(directory: &Path, configuration: &Path, arguments: &[&str]) -> String {
+    let output = command("git", directory, configuration)
+        .args(["-c", "user.name=probe", "-c", "user.email=probe@example"])
+        .args(arguments)
+        .output()
+        .expect("run git");
+    assert!(output.status.success(), "git {arguments:?}: {output:?}");
+
+    String::from_utf8(output.stdout).expect("git prints text")
+}
+
+/// A repository at `root`'s `name`, holding a package of that name and `files` beside its manifest in one commit, served as a `file://` URL.
+fn origin(root: &Path, configuration: &Path, name: &str, files: &[(&str, &str)]) -> String {
+    let origin = root.join(name);
+    write(
+        &origin,
+        "curios.toml",
+        &fill!(
+            concat!(
+                "compiler = \"",
+                env!("CARGO_PKG_VERSION"),
+                "\"\nname = \"${name}\"\n"
+            ),
+            name
+        ),
+    );
+    for (path, contents) in files {
+        write(&origin, path, contents);
+    }
+    git(&origin, configuration, &["init", "--quiet"]);
+    git(&origin, configuration, &["add", "."]);
+    git(&origin, configuration, &["commit", "--quiet", "-m", "one"]);
+
+    format!("file://{}", origin.display())
+}
+
+/// A package named `app` at `root`'s `app`, depending on nothing yet.
+fn app(root: &Path) -> PathBuf {
+    let app = root.join("app");
+    write(
+        &app,
+        "curios.toml",
+        concat!(
+            "compiler = \"",
+            env!("CARGO_PKG_VERSION"),
+            "\"\nname = \"app\"\n"
+        ),
+    );
+
+    app
+}
+
+/// Run `curios` with `arguments` in `directory`, under the configuration at `configuration`.
+fn curios(directory: &Path, configuration: &Path, arguments: &[&str]) -> Output {
+    command(env!("CARGO_BIN_EXE_curios"), directory, configuration)
+        .args(arguments)
+        .output()
+        .expect("run the compiler")
+}
+
+/// A `curate` run where `git` has set `GIT_DIR` and `GIT_INDEX_FILE`, as it does for a hook of a linked worktree and for `git rebase --exec`, fetches into a repository of its own: the one those name keeps its `HEAD`, its index and its remotes.
+#[test]
+fn a_curate_leaves_the_repository_it_runs_in_as_it_was() {
+    let root = Temporary::new("cli-curate", "environment");
+    let configuration = root.join("gitconfig");
+    write(&root, "gitconfig", "");
+    let url = origin(&root, &configuration, "dep", &[("lib.crs", "")]);
+    let app = app(&root);
+
+    let pinned = curios(
+        &app,
+        &configuration,
+        &["pin", "dependency", "dep", "--git", &url, "--rev", "HEAD"],
+    );
+    assert!(pinned.status.success(), "{pinned:?}");
+    fs::remove_dir_all(app.join(".curios")).unwrap();
+    git(&app, &configuration, &["init", "--quiet"]);
+    git(&app, &configuration, &["add", "curios.toml"]);
+    git(&app, &configuration, &["commit", "--quiet", "-m", "app"]);
+    let state = || {
+        (
+            git(&app, &configuration, &["rev-parse", "HEAD"]),
+            git(&app, &configuration, &["symbolic-ref", "HEAD"]),
+            git(&app, &configuration, &["remote"]),
+            fs::read(app.join(".git/index")).unwrap(),
+        )
+    };
+    let before = state();
+
+    let curated = command(env!("CARGO_BIN_EXE_curios"), &app, &configuration)
+        .arg("curate")
+        .env("GIT_DIR", app.join(".git"))
+        .env("GIT_INDEX_FILE", app.join(".git/index"))
+        .output()
+        .expect("run the compiler");
+
+    assert!(curated.status.success(), "{curated:?}");
+    assert_eq!(state(), before);
+}
+
+/// One commit delivers one tree whatever the user's configuration of `git` makes of a checkout — converting line endings, or running a filter the repository's attributes name — so a pin holds on every machine; and a symbolic link is refused whether or not `core.symlinks` would have checked one out as a file.
+#[test]
+fn one_commit_delivers_one_tree_whatever_the_configuration() {
+    let root = Temporary::new("cli-curate", "configuration");
+    let configuration = root.join("gitconfig");
+    write(&root, "gitconfig", "");
+    let url = origin(
+        &root,
+        &configuration,
+        "dep",
+        &[
+            (".gitattributes", "*.crs filter=shout\n"),
+            ("lib.crs", "pub let said = 1;\n"),
+        ],
+    );
+    let app = app(&root);
+    let pinned = curios(
+        &app,
+        &configuration,
+        &["pin", "dependency", "dep", "--git", &url, "--rev", "HEAD"],
+    );
+    assert!(pinned.status.success(), "{pinned:?}");
+
+    for configured in [
+        "[core]\n\tautocrlf = true\n",
+        "[filter \"shout\"]\n\tsmudge = tr a-z A-Z\n\tclean = cat\n",
+    ] {
+        write(&root, "gitconfig", configured);
+        fs::remove_dir_all(app.join(".curios")).unwrap();
+
+        let curated = curios(&app, &configuration, &["curate"]);
+
+        assert!(curated.status.success(), "{configured}: {curated:?}");
+    }
+
+    let link = root.join("link");
+    write(&root, "gitconfig", "");
+    origin(&root, &configuration, "link", &[("lib.crs", "")]);
+    unix::fs::symlink("lib.crs", link.join("alias.crs")).unwrap();
+    git(&link, &configuration, &["add", "alias.crs"]);
+    git(&link, &configuration, &["commit", "--quiet", "-m", "two"]);
+    let link = format!("file://{}", link.display());
+
+    for configured in ["", "[core]\n\tsymlinks = false\n"] {
+        write(&root, "gitconfig", configured);
+
+        let refused = curios(
+            &app,
+            &configuration,
+            &["pin", "dependency", "link", "--git", &link, "--rev", "HEAD"],
+        );
+        let said = String::from_utf8_lossy(&refused.stderr);
+
+        assert_eq!(refused.status.code(), Some(1), "{configured}: {refused:?}");
+        assert!(
+            said.contains("`link`: refused") && said.contains("\nsymbolic link\n"),
+            "{configured}: {said}"
+        );
+        assert!(
+            said.contains(&format!(
+                "the tree fetched from `{link}` at `HEAD` holds `alias.crs`"
+            )),
+            "{configured}: {said}"
+        );
+    }
+}

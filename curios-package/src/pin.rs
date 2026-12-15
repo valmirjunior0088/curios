@@ -96,20 +96,20 @@ impl Staged {
     fn path(&self) -> &Path {
         &self.0
     }
+}
 
-    /// File what was staged at `placed`, which is the digest it was just found to have.
-    ///
-    /// Another process may have placed the identical bytes meanwhile. Content-addressed means they are the same bytes, so losing the race costs nothing but the work — the same reading `curate` makes of the same situation.
-    fn file(&self, placed: &Path) -> Result<(), Box<Report>> {
-        if let Some(parent) = placed.parent() {
-            fs::create_dir_all(parent).map_err(|error| unwritable(parent, &error))?;
-        }
+/// File what was staged at `staged` at `placed`, which is the digest it was just found to have: the staging itself for a module, and the tree a delivery wrote inside it for a package.
+///
+/// Another process may have placed the identical bytes meanwhile. Content-addressed means they are the same bytes, so losing the race costs nothing but the work — the same reading `curate` makes of the same situation.
+fn file(staged: &Path, placed: &Path) -> Result<(), Box<Report>> {
+    if let Some(parent) = placed.parent() {
+        fs::create_dir_all(parent).map_err(|error| unwritable(parent, &error))?;
+    }
 
-        match fs::rename(&self.0, placed) {
-            Ok(()) => Ok(()),
-            Err(_) if placed.exists() => Ok(()),
-            Err(error) => Err(unwritable(placed, &error)),
-        }
+    match fs::rename(staged, placed) {
+        Ok(()) => Ok(()),
+        Err(_) if placed.exists() => Ok(()),
+        Err(error) => Err(unwritable(placed, &error)),
     }
 }
 
@@ -502,9 +502,9 @@ fn carried_path(path: &Path, name: &str) -> Result<String, Refused> {
             path.display()
         ))
     };
-    let spelled = path.to_str().ok_or_else(|| {
-        pinned_at().stating("it spells no UTF-8, and a manifest is UTF-8 text")
-    })?;
+    let spelled = path
+        .to_str()
+        .ok_or_else(|| pinned_at().stating("it spells no UTF-8, and a manifest is UTF-8 text"))?;
 
     match plain(spelled) {
         Ok(_) => Ok(spelled.to_string()),
@@ -541,7 +541,7 @@ fn fetched_module(
     let hash = FileHash::of_bytes(&bytes);
 
     let placed = cabinet.foreign(&hash);
-    staged.file(&placed)?;
+    file(staged.path(), &placed)?;
 
     Ok((hash, Probe::of(&bytes, true, placed, target)))
 }
@@ -558,13 +558,13 @@ fn fetched_tree(
 
     fs::create_dir_all(staged.path()).map_err(|error| unwritable(staged.path(), &error))?;
     told(Transport::Asked);
-    deliver(staged.path(), url, rev).map_err(|refused| written.refuse(refused))?;
-    told(Transport::Answered);
+    let tree = deliver(staged.path(), url, rev, || told(Transport::Answered))
+        .map_err(|refused| written.refuse(refused))?;
 
-    let hash = TreeHash::of(staged.path())?;
-    let declared = declares(staged.path(), written)?;
+    let hash = TreeHash::of(&tree)?;
+    let declared = declares(&tree, written)?;
 
-    staged.file(&cabinet.source(&hash))?;
+    file(&tree, &cabinet.source(&hash))?;
 
     Ok((hash, declared))
 }
