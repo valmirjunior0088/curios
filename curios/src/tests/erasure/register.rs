@@ -1,4 +1,4 @@
-//! A binder whose producer names no carrier — a parameter, a call's result, a payload read — states what its type says of every value it holds, a register or a rope, read at the type the binder is checked at, and a type saying nothing states nothing.
+//! A binder whose producer names no carrier — a parameter, a call's result, a payload read, an elimination's result — states what its type says of every value it holds, a register or a rope, read at the type the binder is checked at, and a type saying nothing states nothing.
 
 use {
     crate::test_support::*,
@@ -12,6 +12,9 @@ const STATING: &str = r#"
     let poly(A : Type, poly_value : A) -> A => poly_value;
     let Held(b : Bool) -> Type => match b | true => Flt | false => Str end;
     let held(b : Bool, held_value : Held(b)) -> Held(b) => held_value;
+    let dependent(b : Bool) -> Held(b) =>
+        let dependent_matched : Held(b) = match b | true => +1.0 | false => "x" end;
+        dependent_matched;
     let pick(o : Option(Flt)) -> Flt => match o | some(payload_flt) => payload_flt | none() => +0.0 end;
     let measure(stated_text : Bytes, stated_list : List(Nat)) -> Nat => Bytes/length(stated_text) + List/length(stated_list);
     let entry() -> /std/Io({}) =>
@@ -19,8 +22,9 @@ const STATING: &str = r#"
         let called_flt = scale(Flt/of_nat(counted_nat), counted_nat % 2 == 0);
         let instantiated_flt = poly(Flt, called_flt);
         let reduced_flt = held(true, instantiated_flt);
-        let measured = measure(Option/unwrap_or(List/first(Proc/args()!), 0x[]), [counted_nat]);
-        /std/print(Flt/to_str(pick(Option/some(reduced_flt + Flt/of_nat(measured)))));
+        let matched_text = match Proc/args()! | [first, ..rest] => first | [] => 0x[] end;
+        let measured = measure(matched_text, [counted_nat]);
+        /std/print(Flt/to_str(pick(Option/some(reduced_flt + dependent(true) + Flt/of_nat(measured)))));
     entry()
     "#;
 
@@ -48,6 +52,9 @@ fn a_binder_states_a_shape_only_where_its_type_names_one() {
         // A call's result is read at the caller's instance, and a computed type at what it reduces to.
         ("instantiated_flt", Some(BinderShape::Flt)),
         ("reduced_flt", Some(BinderShape::Flt)),
+        // A match's result is read at the type the match is checked at, which names nothing where it depends on the scrutinee.
+        ("matched_text", Some(BinderShape::Bytes)),
+        ("dependent_matched", None),
         ("poly_value", None),
         ("held_value", None),
         ("counted_nat", None),

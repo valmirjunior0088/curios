@@ -186,7 +186,7 @@ impl Eraser<'_> {
         false_case: &curios_core::Term,
         true_case: &curios_core::Term,
     ) -> Result<Outcome, Error> {
-        let Site { head, hint, .. } = site;
+        let Site { head, goal, hint } = site;
         // The form states its scrutinee's type, so none is read.
         let head_type = curios_core::Term::intrinsic(curios_core::Intrinsic::BoolType);
         let scrutinee = emitted!(self.walk(context, head, &head_type, Some("scrutinee"))?);
@@ -208,14 +208,16 @@ impl Eraser<'_> {
             true_case,
         )?;
 
-        Ok(self.bind(
+        self.bind_stated(
+            context,
             hint,
             curios_anf::Rhs::SwitchBool {
                 scrutinee,
                 if_false,
                 if_true,
             },
-        ))
+            goal,
+        )
     }
 
     /// A sparse dispatch — `Switch`, keyed by its carrier as Core's is: each case stands at its key, and the default past every one of them.
@@ -226,7 +228,7 @@ impl Eraser<'_> {
         dispatched: &curios_core::Keys,
         default: &curios_core::Term,
     ) -> Result<Outcome, Error> {
-        let Site { head, hint, .. } = site;
+        let Site { head, goal, hint } = site;
         let scrutinee =
             emitted!(self.walk(context, head, &dispatched.carrier(), Some("scrutinee"))?);
 
@@ -264,14 +266,16 @@ impl Eraser<'_> {
 
         let default = self.bare_arm(context, site, Arm::PastKeys(dispatched), default)?;
 
-        Ok(self.bind(
+        self.bind_stated(
+            context,
             hint,
             curios_anf::Rhs::Switch {
                 scrutinee,
                 keys,
                 default,
             },
-        ))
+            goal,
+        )
     }
 
     /// A `Nat` case split: a single-key dispatch whose default computes the predecessor from the erased operand, its successor arm erased under `head = pred + 1`, the refinement it was elaborated under. The predecessor is computed only where the arm reads it — the walk resolves a name through the environment and never walks a reduct, so a predecessor the arm does not mention needs no value.
@@ -321,7 +325,8 @@ impl Eraser<'_> {
         )?;
         let default = self.seal(outcome);
 
-        Ok(self.bind(
+        self.bind_stated(
+            context,
             hint,
             curios_anf::Rhs::Switch {
                 scrutinee,
@@ -331,7 +336,8 @@ impl Eraser<'_> {
                 }]),
                 default,
             },
-        ))
+            goal,
+        )
     }
 
     /// The `List/fold` intrinsic as the loop `/std/Bytes/fold` is written as, `go(z, acc) = match z | [] => acc | [h, ..t] => go(t, f(h, acc))`: a peel and a call in its tail, which the lowering makes a loop whose suffix is a window. The loop is built here rather than spelled by the library, so the type level keeps the intrinsic's laws; it is part of the evaluation of the definition it is erased in, whose verdict marks it ([`curios_anf::Role::Evaluation`]).
@@ -438,13 +444,15 @@ impl Eraser<'_> {
             .define_function(turn, name, vec![rest, accumulator], body);
         self.builder.let_functions(vec![turn]);
 
-        Ok(self.bind(
+        self.bind_stated(
+            context,
             hint,
             curios_anf::Rhs::Apply {
                 callee: curios_anf::Atom::Function(turn),
                 arguments: vec![list, initial],
             },
-        ))
+            result,
+        )
     }
 
     /// A `List`/`Bytes` case split: a first-class `UnconsSequence` binding the element and the suffix. It hands the reads to `curios-anf`'s lowering (`into_cps`'s `emit_peel`) rather than emitting them, which is what keeps a window's operand convention out of this crate.
@@ -498,7 +506,8 @@ impl Eraser<'_> {
         )?;
         let cons_block = self.seal(outcome);
 
-        Ok(self.bind(
+        self.bind_stated(
+            context,
             hint,
             curios_anf::Rhs::UnconsSequence {
                 grain: carrier.grain(),
@@ -510,7 +519,8 @@ impl Eraser<'_> {
                     block: cons_block,
                 },
             },
-        ))
+            goal,
+        )
     }
 
     /// A nominal inductive elimination — a schema-carrying `MatchVariant` whose arms bind the payload positionally. A constructor with no arm is covered by the default or, absent one, trapped by an `Unreachable` arm; an erasable (proof/type) scrutinee has no runtime tag and reduces to its single live arm. A vacuous elimination (no arms, no default) is unreachable code and diverges without erasing the head.
@@ -599,7 +609,8 @@ impl Eraser<'_> {
             .map(|default| self.bare_arm(context, site, Arm::Otherwise, default))
             .transpose()?;
 
-        Ok(self.bind(
+        self.bind_stated(
+            context,
             hint,
             curios_anf::Rhs::MatchVariant {
                 family,
@@ -607,7 +618,8 @@ impl Eraser<'_> {
                 arms,
                 default,
             },
-        ))
+            goal,
+        )
     }
 
     /// One constructor arm: bind its payload (a kept field to a fresh value in payload order, an erased field to the unit constant), refine the scrutinee and indices, and erase the body as a tail at the goal at its case.
