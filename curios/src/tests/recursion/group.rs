@@ -331,7 +331,7 @@ fn a_slot_reached_from_its_own_solution_is_judged() {
         "let T(n: Nat) -> Type => match n | 0 => (Nat) -> Nat | k + 1 => let _w = val; T(k) end
         and val: T(2) = id((x) => x + 1);",
         "val(3)",
-        "is a type position\n│  it does not terminate on every input",
+        "is a type position\n│  it is not known to terminate",
     );
 }
 

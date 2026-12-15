@@ -470,7 +470,7 @@ fn a_declaration_carries_its_certified_totality() {
     assert_eq!(named("pitch").totality, Some(Totality::Total));
 }
 
-/// **A declaration that cannot be partial states no totality.** What the compiler provides has no body an author wrote, and a definition into a sort is refused where it does not terminate, so neither is told total, where a function its author wrote is.
+/// **A declaration that cannot be partial states no totality.** What the compiler provides has no body an author wrote, and a definition into a sort is refused where it is not known to terminate, so neither is told total, where a function its author wrote is.
 #[test]
 fn a_declaration_that_cannot_be_partial_states_no_totality() {
     let documentation = standard_library();

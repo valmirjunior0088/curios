@@ -118,7 +118,7 @@ pub fn elaborate_demand(
     operation: impl FnOnce() -> Lowered,
 ) -> Result<Term, Error> {
     Ok(match demand {
-        // A directly written bound: the same re-report the implicit fill in `apply.rs` makes, since a subject that does not terminate is refused by name either way.
+        // A directly written bound: the same re-report the implicit fill in `apply.rs` makes, since a subject not known to terminate is refused by name either way.
         Operand::At(type_) => {
             elaborate(
                 context,

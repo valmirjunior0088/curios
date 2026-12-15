@@ -597,7 +597,7 @@ impl Declared {
         matches!(self, Declared::Function | Declared::Value | Declared::Type)
     }
 
-    /// Whether a reader is told the name's totality: a written function or value, whose recursion its author wrote and may have left partial. A written type is told none, since its body is a type position and one that does not terminate is refused where it is written, so an accepted type is total and the word says nothing; and so is every name an item makes.
+    /// Whether a reader is told the name's totality: a written function or value, whose recursion its author wrote and may have left partial. A written type is told none, since its body is a type position and one not known to terminate is refused where it is written, so an accepted type is total and the word says nothing; and so is every name an item makes.
     pub fn states_totality(self) -> bool {
         matches!(self, Declared::Function | Declared::Value)
     }

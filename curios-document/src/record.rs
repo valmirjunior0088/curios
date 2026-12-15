@@ -101,7 +101,7 @@ pub struct Declaration {
     pub opaque: bool,
     /// A `satisfy` whose body the compiler writes.
     pub derived: bool,
-    /// What the certifier concluded of the termination of a function or a value its author wrote: none for a written type, which is refused where it does not terminate, for what the compiler provides, which has no body an author wrote, and for what is no definition, an inductive, a structure, a concept or a witness.
+    /// What the certifier concluded of the termination of a function or a value its author wrote: none for a written type, which is refused where it is not known to terminate, for what the compiler provides, which has no body an author wrote, and for what is no definition, an inductive, a structure, a concept or a witness.
     pub totality: Option<Totality>,
     /// The path every [`Mark`] names this declaration by: its own, the path of the module that lists it with its `name`, where that module's page is where a consumer finds it, and the one another page shows it by where it is shown there too, so two entries of one declaration name one path. Never a path inside a root no consumer can name. A witness, which no mark names, carries the path of the module that declares it.
     pub named: Qualifier,

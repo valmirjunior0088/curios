@@ -556,7 +556,7 @@ impl fmt::Display for Displayed<'_> {
                 reached: None,
             } => write!(
                 formatter,
-                "a {erased} position does not terminate: it is a non-descending recursion or an exit",
+                "a {erased} position is not known to terminate: it is a non-descending recursion or an exit",
             ),
             Error::FromNoValue { found } => {
                 let how = match &found.obtaining {

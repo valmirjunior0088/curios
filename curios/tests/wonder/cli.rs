@@ -705,7 +705,7 @@ fn a_block_states_what_a_source_does_not_show_and_holds_the_source() {
             "└─ [declaration] facts.crs:28:5\n",
         )
     );
-    // A type its author wrote states nothing beside its line: the sort its line ends in says it is a type, and one that does not terminate is refused where it is written, so a totality would say nothing.
+    // A type its author wrote states nothing beside its line: the sort its line ends in says it is a type, and one not known to terminate is refused where it is written, so a totality would say nothing.
     assert_eq!(
         named("/Sizes"),
         concat!(

@@ -336,7 +336,7 @@ fn a_recursion_owing_descent_names_the_circuit_that_does_not_descend() {
     );
     assert!(
         pair.contains(
-            "the recursive definitions `Up` and `Down` are type positions\n│  they do not terminate on every input"
+            "the recursive definitions `Up` and `Down` are type positions\n│  they are not known to terminate"
         ),
         "{pair}"
     );

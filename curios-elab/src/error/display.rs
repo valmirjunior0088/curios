@@ -1675,8 +1675,8 @@ impl Displayed<'_> {
                         reached(offender, spelling)
                     )),
                     None => f.stating(format_args!(
-                        "{} on every input",
-                        subject.with("does not terminate", "do not terminate")
+                        "{}",
+                        subject.with("is not known to terminate", "are not known to terminate")
                     )),
                 }
                 if let Some(divergence) = &followed.divergence {
