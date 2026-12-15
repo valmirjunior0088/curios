@@ -298,7 +298,7 @@ fn a_value_is_applied_at_the_arguments_the_type_asked_names() {
     }
 }
 
-// The refusal is the program's own, told in words of its own at the declaration it is about: the recursion, what it answers past its parameters as its reader writes it, the rule, and that a parameter at what it answers would give it one. A recursion written in a term is told as one in the declaration that holds it.
+// The refusal is the program's own, told in words of its own at the declaration it is about: the recursion, what it answers past its parameters as its reader writes it, the rule, and, where what it answers names a local, a parameter of its own or one of the function it is written in, that a parameter at it would give it one. A recursion written in a term is told as one in the declaration that holds it, and one at a type that names no local is told of no parameter, since no caller chooses that type.
 #[test]
 fn a_recursion_with_no_value_is_told_where_it_is_declared() {
     for (source, words) in [
@@ -307,8 +307,12 @@ fn a_recursion_with_no_value_is_told_where_it_is_declared() {
             "no value\n│  `iterate` is not shown to end, and no value of what it answers, `R`, was found\n│  a recursion not shown to end answers a type that has a value, so what a proof concludes of it holds of a function that returns\n│  a parameter at `R` would give it one\n│\n│  3 │ pub let iterate(@S : Type, @R : Type, step : (S) -> Step(S, R), s : S) -> R =>\n│    │         ^^^^^^^\n│\n└─ [error] 3:9",
         ),
         (
+            "use /std/{Nat, print}\npub let f(@A : Type, n : Nat) -> Nat =>\n    let spin(k : Nat) -> A => spin(k);\n    n;\nprint(\"f\")\n",
+            "no value\n│  a recursion in `f` is not shown to end, and no value of what it answers, `A`, was found\n│  a recursion not shown to end answers a type that has a value, so what a proof concludes of it holds of a function that returns\n│  a parameter at `A` would give it one\n│\n│  2 │ pub let f(@A : Type, n : Nat) -> Nat =>\n│    │         ^\n│\n└─ [error] 2:9",
+        ),
+        (
             "use /std/{Nat, print}\ninduct Empty : Type end\npub let f(n : Nat) -> Nat =>\n    let spin(k : Nat) -> Empty => spin(k);\n    n;\nprint(\"f\")\n",
-            "no value\n│  a recursion in `f` is not shown to end, and no value of what it answers, `Empty`, was found\n│  a recursion not shown to end answers a type that has a value, so what a proof concludes of it holds of a function that returns\n│  a parameter at `Empty` would give it one\n│\n│  3 │ pub let f(n : Nat) -> Nat =>\n│    │         ^\n│\n└─ [error] 3:9",
+            "no value\n│  a recursion in `f` is not shown to end, and no value of what it answers, `Empty`, was found\n│  a recursion not shown to end answers a type that has a value, so what a proof concludes of it holds of a function that returns\n│\n│  3 │ pub let f(n : Nat) -> Nat =>\n│    │         ^\n│\n└─ [error] 3:9",
         ),
     ] {
         assert_eq!(error(source), words);

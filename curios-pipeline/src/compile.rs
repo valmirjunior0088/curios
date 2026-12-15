@@ -576,14 +576,16 @@ fn certifier_refused(
     CompileError::Failure(vec![Report::of(at, said)])
 }
 
-/// The compile error that says `recursion`, a recursion not shown to end, answers a type the certifier built no value of ([`curios_cert::Error::NoValue`]): its type, `type_`, written past its parameters by `reader`, and that a parameter at what it answers would give it one, as it would any recursion.
+/// The compile error that says `recursion`, a recursion not shown to end, answers a type the certifier built no value of ([`curios_cert::Error::NoValue`]): its type, `type_`, written past its parameters by `reader`, and, where what it answers names a local, one of those parameters or a binder around the recursion, that a parameter at it would give it one. A type that names none holds nothing a caller chooses, and may be one no caller could hand, so there the line is not said.
 fn no_value(
     recursion: &str,
     type_: &Term,
     reader: &Spelling,
     at: Option<curios_common::Span>,
 ) -> CompileError {
-    let answer = reader.term(&past_parameters(type_));
+    let answer = past_parameters(type_);
+    let chosen = answer.mentions().locals().next().is_some();
+    let answer = reader.term(&answer);
     let mut said = Said::line("no value");
     said.stating(format_args!(
         "{recursion} is not shown to end, and no value of what it answers, `{answer}`, was found"
@@ -591,7 +593,9 @@ fn no_value(
     said.stating(
         "a recursion not shown to end answers a type that has a value, so what a proof concludes of it holds of a function that returns",
     );
-    said.stating(format_args!("a parameter at `{answer}` would give it one"));
+    if chosen {
+        said.stating(format_args!("a parameter at `{answer}` would give it one"));
+    }
 
     CompileError::Failure(vec![Report::of(at, said)])
 }
