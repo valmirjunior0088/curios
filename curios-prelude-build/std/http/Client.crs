@@ -21,7 +21,12 @@ pub let default: Client =
     Client { timeout = Duration/of_secs(30), redirects = 3, limits = Limits/client };
 
 -- The reply to a request of `method`, read through `r` as its framing delimits it: every 1xx reply ahead of the final one is passed over (RFC 9110 §15.2), and the reading stops where the final reply's framing ends.
-let reply(limits: Limits, method: Method, r: Reader(Socket)) -> Io(Result(Error, Response)) =>
+let reply(
+    @o: Io/Scope,
+    limits: Limits,
+    method: Method,
+    r: Reader(Socket(o)),
+) -> Io(Result(Error, Response)) =>
     let first =
         Reader/take(
             r,

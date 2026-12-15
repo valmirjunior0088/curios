@@ -68,7 +68,8 @@ let feed(i: Output, input: Bytes) -> Try(Io, Io/Error, {}) =>
 
 -- The input written while both outputs are read, the first failure among the three answering for them and cancelling the others where they wait. The child is one whose three streams were piped, so each end is there to write or to read.
 let exchange(
-    c: Child(Stdio/piped(), Stdio/piped(), Stdio/piped()),
+    @at: Io/Scope,
+    c: Child(at, Stdio/piped(), Stdio/piped(), Stdio/piped()),
     input: Bytes,
 ) -> Try(Io, Io/Error, {exit: Exit, stdout: Bytes, stderr: Bytes}) =>
     let ((), (stdout, stderr)) =

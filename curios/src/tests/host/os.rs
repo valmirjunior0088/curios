@@ -272,7 +272,7 @@ const PIPED: &str = r#"
     use /std/time/{Duration}
     let grown(b: Bytes, n: Nat) -> Bytes => match n | 0 => b | m + 1 => grown(0x[..b, ..b], m) end;
     let mebibyte: Bytes = grown(0x[0x61], 20);
-    let started(s: Io/Scope, script: Str, stdin: Proc/Stdio, stdout: Proc/Stdio) -> Try(Io, Io/Error, Proc/Child(stdin, stdout, Proc/Stdio/inherit())) =>
+    let started(s: Io/Scope, script: Str, stdin: Proc/Stdio, stdout: Proc/Stdio) -> Try(Io, Io/Error, Proc/Child(s, stdin, stdout, Proc/Stdio/inherit())) =>
         Proc/Child/spawn(s, Proc { ..Proc/new("/bin/sh", ["-c", script]), stdin = stdin, stdout = stdout });
     let cut(@A: Type, timed: Option(A)) -> Str => match timed | none() => "cut" | some(_) => "whole" end;
 "#;

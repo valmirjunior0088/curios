@@ -1,6 +1,6 @@
 //! Descriptions run side by side through `/std/Io`'s public surface: waiting on a handle, a timer or a cell and resuming, a scope and its children, the combinators and the branches they cancel, brackets released on every exit, and the deadlock the host reports.
 
-use {crate::test_support::*, curios_native::test_support::*};
+use {crate::test_support::*, curios_common::fill, curios_native::test_support::*};
 
 /// A host whose monotonic clock climbs one second per reading, so a sleeper's deadline is passed by the scripted ramp rather than by waiting.
 fn ticking() -> (MockHost, MockIo) {
@@ -17,7 +17,7 @@ fn a_read_waits_and_resumes_across_a_chunk_boundary() {
         r#"
         use /std/{Str, Bytes, Show, Try, Io, Proc}
         use /std/tcp/{Socket}
-        let exchange(c: Socket) -> Try(Io, Io/Error, Bytes) =>
+        let exchange(@s: Io/Scope, c: Socket(s)) -> Try(Io, Io/Error, Bytes) =>
             let () = Io/write(c, Str/to_bytes("GET /\r\n\r\n"))!;
             let r = Io/Reader/new(c)!;
             Io/Reader/rest(r);
@@ -587,5 +587,30 @@ fn a_closed_channel_drains_before_it_ends() {
         program()
         "#),
         b"empty full closed 1 2 end ended false"
+    );
+}
+
+// A task is typed by the scope that runs it, so a body that answers with one is refused where it does: joined past its scope, which has cancelled it by then, it would be waited on for ever. The same child joined in the body is accepted.
+#[test]
+fn a_task_is_no_answer_of_the_scope_that_runs_it() {
+    let joined = |body: &str| {
+        typecheck(&fill!(
+            "use /std/{Io, Nat}\nlet entry() -> Io(Nat) =>\n    ${body};\nIo/bind(entry(), (_) => Io/pure(()))",
+            body
+        ))
+    };
+    assert_eq!(
+        joined(
+            "Io/scope((s) => Io/bind(Io/Scope/spawn(s, Io/pure(1)), (t) => Io/Scope/Task/join(t)))"
+        ),
+        Ok(())
+    );
+    let refused = joined(
+        "Io/bind(Io/scope((s) => Io/Scope/spawn(s, Io/pure(1))), (t) => Io/Scope/Task/join(t))",
+    )
+    .expect_err("a task is no answer of its scope");
+    assert!(
+        refused.contains("cannot be `Io/Scope/Task(s, Nat)`"),
+        "{refused}"
     );
 }

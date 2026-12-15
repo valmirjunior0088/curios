@@ -52,7 +52,7 @@ fn an_open_asks_the_host_for_the_configured_speed_and_frame() {
 fn a_command_lands_whole_and_its_reply_line_is_read_across_arrivals() {
     let source = r#"
         use /std/{Str, Bytes, Option, Show, Try, Io, Path, Serial, Proc}
-        let exchange(s: Serial) -> Try(Io, Io/Error, Bytes) =>
+        let exchange(@at: Io/Scope, s: Serial(at)) -> Try(Io, Io/Error, Bytes) =>
             let _ = Io/write(s, Str/to_bytes("AT\r\n"))!;
             let input = Io/Reader/new(s)!;
             let line = Io/Reader/line(input)!;
@@ -81,7 +81,7 @@ fn a_command_lands_whole_and_its_reply_line_is_read_across_arrivals() {
 fn a_scope_closes_its_port_without_a_drain() {
     let source = r#"
         use /std/{Str, Show, Try, Io, Path, Serial}
-        let failing(s: Serial) -> Try(Io, Io/Error, {}) =>
+        let failing(@at: Io/Scope, s: Serial(at)) -> Try(Io, Io/Error, {}) =>
             let _ = Io/write(s, Str/to_bytes("AT\r\n"))!;
             Try/raise(Io/Error/not_found());
         let program() -> Io({}) =>
@@ -107,7 +107,7 @@ fn a_scope_closes_its_port_without_a_drain() {
 fn the_lines_are_driven_in_order_and_a_discard_drops_the_boot_banner() {
     let source = r#"
         use /std/{Bytes, Option, Show, Try, Io, Path, Serial, Proc}
-        let reset(s: Serial) -> Try(Io, Io/Error, Bytes) =>
+        let reset(@at: Io/Scope, s: Serial(at)) -> Try(Io, Io/Error, Bytes) =>
             let _ = Serial/set_dtr(s, false)!;
             let _ = Serial/set_rts(s, true)!;
             let _ = Serial/set_dtr(s, true)!;
@@ -144,8 +144,8 @@ fn opens_are_refused_by_name() {
         let shown(@A: Type, r: Result(Io/Error, A)) -> Str =>
             match r | success(_) => "ok" | failure(e) => Show/show(e) end;
         let program() -> Io({}) =>
-            let missing = Try/run(Try/scope((scope) => Serial/open(scope, elsewhere, Serial/config(9600))))!;
-            let stalled = Try/run(Try/scope((scope) => Serial/open(scope, elsewhere, Serial/config(0))))!;
+            let missing = Try/run(Try/scope((scope) => let _ = Serial/open(scope, elsewhere, Serial/config(9600))!; Try/pure(())))!;
+            let stalled = Try/run(Try/scope((scope) => let _ = Serial/open(scope, elsewhere, Serial/config(0))!; Try/pure(())))!;
             /std/print(Str/join([shown(missing), shown(stalled)], " "));
         program()
         "#;

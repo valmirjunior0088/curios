@@ -15,7 +15,7 @@ use {
 const EXCHANGE: &str = r#"
     use /std/{Str, Bytes, Show, Try, Io, Proc}
     use /std/tcp/{Socket}
-    let exchange(c: Socket) -> Try(Io, Io/Error, Bytes) =>
+    let exchange(@s: Io/Scope, c: Socket(s)) -> Try(Io, Io/Error, Bytes) =>
         let () = Io/write(c, Str/to_bytes("GET /\r\n\r\n"))!;
         let r = Io/Reader/new(c)!;
         Io/Reader/rest(r);
@@ -188,7 +188,7 @@ fn echo_server(listener: &str, prefix: &str) -> String {
         r#"
         use /std/{Str, Bytes, Show, Try, Io}
         use /std/tcp/{Listener, Socket}
-        let handler(c: Socket) -> Io({}) =>
+        let handler(@s: Io/Scope, c: Socket(s)) -> Io({}) =>
             let r = Try/run(Io/read(c, 64))!;
             match r
             | success(bytes(bytes, @_)) =>

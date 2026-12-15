@@ -393,13 +393,15 @@ fn a_cancelled_scope_kills_the_child_spawned_into_it() {
     assert_eq!(io.kills(), vec![b"sleepy".to_vec()]);
 }
 
-// A scope whose body returns without waiting still ends with its child released: a child that has already ended is not signaled, and its handle is closed, so a wait after the scope is told it is closed.
+// A scope whose body returns without waiting still ends with its child released: a child that has already ended is not signaled, and its handle is closed, so a wait the body hands out, run after the scope, is told it is closed.
 #[test]
 fn a_scope_releases_its_child_and_kills_nothing_that_has_ended() {
     let source = child_program(
         r#"
-            let child = Try/scope((inner) => Proc/Child/spawn(inner, Proc/new("done", [])))!;
-            let late = Try/run(Proc/Child/wait(child))!;
+            let waiting = Try/scope((inner) =>
+                let child = Proc/Child/spawn(inner, Proc/new("done", []))!;
+                Try/pure(Proc/Child/wait(child)))!;
+            let late = Try/run(waiting)!;
             Try/pure(match late | success(e) => Show/show(e) | failure(e) => Show/show(e) end)
         "#,
     );
@@ -506,7 +508,7 @@ fn a_wait_answers_though_the_output_never_stops() {
 fn an_output_closed_after_a_wait_answers_nothing_the_wait_held() {
     let source = child_program(
         r#"
-            let greeted(s: Io/Scope) -> Try(Io, Io/Error, Proc/Child(Proc/Stdio/inherit(), Proc/Stdio/piped(), Proc/Stdio/inherit())) =>
+            let greeted(s: Io/Scope) -> Try(Io, Io/Error, Proc/Child(s, Proc/Stdio/inherit(), Proc/Stdio/piped(), Proc/Stdio/inherit())) =>
                 let child = Proc/Child/spawn(s, Proc { ..Proc/new("greet", []), stdout = Proc/Stdio/piped() })!;
                 let _ = Proc/Child/wait(child)!;
                 Try/pure(child);
@@ -521,8 +523,8 @@ fn an_output_closed_after_a_wait_answers_nothing_the_wait_held() {
             let killed = greeted(scope)!;
             let () = Proc/Child/kill(killed)!;
             let by_the_kill = answered(Proc/Child/stdout(killed))!;
-            let left = Try/scope(greeted)!;
-            let by_the_scope = answered(Proc/Child/stdout(left))!;
+            let left = Try/scope((inner) => let child = greeted(inner)!; Try/pure(Proc/Child/stdout(child)))!;
+            let by_the_scope = answered(left)!;
             Try/pure(Str/join([by_the_program, by_the_kill, by_the_scope, read], " "))
         "#,
     );

@@ -233,7 +233,7 @@ const SERVER_CUT: &str = r#"
     use /std/{Nat, List, Io, Proc}
     use /std/tcp/{Listener, Socket}
     use /std/time/{Duration}
-    let handler(c: Socket) -> Io({}) =>
+    let handler(@s: Io/Scope, c: Socket(s)) -> Io({}) =>
         Io/sleep(Duration/of_secs(3600));
     let served() -> Io({}) =>
         Io/bind(Listener/serve("0.0.0.0", /std/tcp/Port/of_nat(8080), handler), (_) => Io/pure(()));

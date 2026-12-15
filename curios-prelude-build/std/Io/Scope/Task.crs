@@ -1,7 +1,7 @@
 use /std/{Io}
-use /std/Io/{Future}
+use /std/Io/{Future, Scope}
 use /std/Io/Scope/{Task}
 
---- The task's answer, waiting until it has one.
-pub let join(@A: Type, t: Task(A)) -> Io(A) =>
+--- The task's answer, waiting until it has one. A child cancelled before it answered, or spawned into a scope that had ended, never has one, so a release does not join a child its scope may have cancelled.
+pub let join(@s: Scope, @A: Type, t: Task(s, A)) -> Io(A) =>
     Future/wait(t.0);

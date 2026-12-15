@@ -69,7 +69,13 @@ let opened(scheme: Url/Scheme, lines: Bytes) -> Result(Unread, Opened) =>
     end;
 
 -- `100 Continue` written to `c` where the request expects it and its body is still to arrive: one whose head already refuses it, or whose content came with its head, is not invited to send it.
-let invite(limits: Limits, c: Socket, r: Reader(Socket), o: Opened) -> Io(Result(Io/Error, {})) =>
+let invite(
+    @at: Io/Scope,
+    limits: Limits,
+    c: Socket(at),
+    r: Reader(Socket(at)),
+    o: Opened,
+) -> Io(Result(Io/Error, {})) =>
     match expects_continue(o.head)
     | false => Io/pure(Result/success(()))
     | true =>
@@ -82,10 +88,11 @@ let invite(limits: Limits, c: Socket, r: Reader(Socket), o: Opened) -> Io(Result
 
 -- The request `c` sends, read through `r` as its framing delimits it: the head, then everything a head alone decides — the address, the framing, whether the peer waits to be told to continue — and only then the body.
 let request(
+    @at: Io/Scope,
     limits: Limits,
     scheme: Url/Scheme,
-    c: Socket,
-    r: Reader(Socket),
+    c: Socket(at),
+    r: Reader(Socket(at)),
 ) -> Io(Result(Unread, Request)) =>
     let first =
         Reader/take(
@@ -137,7 +144,7 @@ let request(
     end;
 
 -- What `c`'s peer still sends, read and dropped until the peer closes, sends nothing for `quiet`, or has sent `left` octets.
-let drain(c: Socket, quiet: Duration, left: Nat) -> Io({}) =>
+let drain(@at: Io/Scope, c: Socket(at), quiet: Duration, left: Nat) -> Io({}) =>
     match left
     | 0 => Io/pure(())
     | _ =>
@@ -171,7 +178,7 @@ let stamped(reply: Response, date: Option(Field/Value)) -> Response =>
     end;
 
 -- `reply` written to `c` in answer to a request of `method` — its head alone where the method is `HEAD`, stating the length its body has — and the connection ended as RFC 9112 §9.6 asks: the sending half first, then what the peer still sends read on, since a close over unread bytes would reset the connection under the reply.
-let send(s: Server, c: Socket, method: Method, reply: Response) -> Io({}) =>
+let send(@at: Io/Scope, s: Server, c: Socket(at), method: Method, reply: Response) -> Io({}) =>
     let stamped = dated(reply)!;
     let bytes =
         match method
@@ -195,8 +202,12 @@ let allowed: Response =
         body = 0x[] };
 
 --- What a server does with one connection of `scheme`: read a request as its framing delimits it, hand it to `handler`, write the reply, and end the connection as HTTP asks — the sending half ended, what the peer still sends read until it closes or falls quiet, and the close left to whoever opened the connection. A request the reader refuses is answered with the status its refusal names, one that has not arrived whole within `s.timeout` 408, and a handler that fails 500; `OPTIONS *`, which asks about the server and no resource, is answered by the server with the methods it reads, and no handler sees it; a peer that sends nothing is told nothing. Every reply carries the `Date` it is sent at, unless its handler dated it. `serve` and `serve_tls` run it over a listener of their own, and a program with a listener of its own hands it each socket it accepts.
-pub let answer(s: Server, scheme: Url/Scheme, handler: Handler) -> (Socket) -> Io({}) =>
-    (c) =>
+pub let answer(
+    s: Server,
+    scheme: Url/Scheme,
+    handler: Handler,
+) -> (@at: Io/Scope, Socket(at)) -> Io({}) =>
+    (@_, c) =>
         let r = Reader/new(c)!;
         let arrived = Io/timeout(s.timeout, request(s.limits, scheme, c, r))!;
         match arrived

@@ -56,18 +56,21 @@ fn read_all_of_a_missing_path_is_not_found() {
     assert_eq!(run(source), b"not found");
 }
 
-/// A file its scope's body answers outlives the scope only as a value: the scope closed it as it ended, and a read of it is told so, never that a path names nothing.
+/// A read of a file its scope's body hands out runs past the scope, its type naming no scope: the scope closed the file as it ended, and the read is told so, never that a path names nothing.
 #[test]
 fn a_file_read_after_its_scope_has_ended_is_closed() {
     let source = r#"
         use /std/{File, Path, Try, Io, Result, Show}
-        let escaped() -> Io(Result(Io/Error, File)) =>
-            Io/scope((s) => Try/run(File/open(s, Path/of_str("data.txt"), File/Mode/read())));
+        let opened(s: Io/Scope) -> Try(Io, Io/Error, Try(Io, Io/Error, Io/Chunk)) =>
+            let f = File/open(s, Path/of_str("data.txt"), File/Mode/read())!;
+            Try/pure(Io/Read/read(f, 8));
+        let escaped() -> Io(Result(Io/Error, Try(Io, Io/Error, Io/Chunk))) =>
+            Io/scope((s) => Try/run(opened(s)));
         let entry() -> Io({}) =>
             match escaped()!
             | failure(e) => /std/print(Show/show(e))
-            | success(f) =>
-                match Try/run(Io/Read/read(f, 8))!
+            | success(read) =>
+                match Try/run(read)!
                 | failure(e) => /std/print(Show/show(e))
                 | success(_) => /std/print("read")
                 end

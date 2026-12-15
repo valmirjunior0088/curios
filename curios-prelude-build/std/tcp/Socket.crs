@@ -3,22 +3,22 @@ use /std/tcp/{Port, Socket, owned}
 use /std/tcp/resolve/{resolve_each}
 use /std/internal/{Handle, Status}
 
-satisfy Io/Read(Socket) {
+satisfy (@s: Io/Scope) -> Io/Read(Socket(s)) {
     read(c, n, @positive) => Io/read(@Handle, c.0, n, @positive),
 }
 
-satisfy Io/Write(Socket) {
+satisfy (@s: Io/Scope) -> Io/Write(Socket(s)) {
     write(c, b) => Io/write(c.0, b),
     flush(c) => Io/flush(c.0),
 }
 
 --- `c`'s sending half ended, with `c` still reading: the peer reads the end of the stream — a TLS peer its closure alert first — and whatever it sends after is still `c`'s to read. It is how a connection says it has finished, where `close` says nothing and resets a connection that holds unread bytes.
-satisfy Io/Finish(Socket) {
+satisfy (@s: Io/Scope) -> Io/Finish(Socket(s)) {
     finish(c) => Io/finish(c.0),
 }
 
 --- Close `c` before its scope ends, saying nothing to the peer. The scope's own release then finds nothing to close.
-satisfy Io/Close(Socket) {
+satisfy (@s: Io/Scope) -> Io/Close(Socket(s)) {
     close(c) => Io/close(c.0),
 }
 
@@ -71,7 +71,7 @@ let upgrade(h: Handle, host: Str, tls: Bool) -> Try(Io, Io/Error, {}) =>
     | false => Try/pure(())
     end;
 
-let connect_addr(s: Io/Scope, host: Str, addr: Bytes, tls: Bool) -> Try(Io, Io/Error, Socket) =>
+let connect_addr(s: Io/Scope, host: Str, addr: Bytes, tls: Bool) -> Try(Io, Io/Error, Socket(s)) =>
     let h = opened(addr)!;
     let () = owned(s, h)!;
     let () = Try/rescue(connected(h, addr), (e) => close_raising(h, e))!;
@@ -85,7 +85,7 @@ let connect_each(
     addr: Bytes,
     rest: List(Bytes),
     tls: Bool,
-) -> Try(Io, Io/Error, Socket) =>
+) -> Try(Io, Io/Error, Socket(s)) =>
     match rest
     | [] => connect_addr(s, host, addr, tls)
     | [next, ..more] =>
@@ -97,11 +97,11 @@ let connect_each(
     end;
 
 --- A connection to `host` at `port`, in the clear, opened into `s`. A name that resolves to several addresses is tried at each in the order the system answers them, and the failure of the last is the answer where none takes the connection. When `s` ends the connection is closed, and where `s` finished, what it holds of the writes it accepted is handed on and its sending half ended first, a courtesy whose failure is no one's: a body that must know its last writes left flushes them itself.
-pub let connect(s: Io/Scope, host: Str, port: Port) -> Try(Io, Io/Error, Socket) =>
+pub let connect(s: Io/Scope, host: Str, port: Port) -> Try(Io, Io/Error, Socket(s)) =>
     let found = resolve_each(host, port)!;
     connect_each(s, host, found.first, found.rest, false);
 
 --- A connection to `host` at `port` under TLS, the certificate checked against `host`, opened into `s` as `connect` opens one.
-pub let connect_tls(s: Io/Scope, host: Str, port: Port) -> Try(Io, Io/Error, Socket) =>
+pub let connect_tls(s: Io/Scope, host: Str, port: Port) -> Try(Io, Io/Error, Socket(s)) =>
     let found = resolve_each(host, port)!;
     connect_each(s, host, found.first, found.rest, true);

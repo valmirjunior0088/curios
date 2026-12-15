@@ -17,7 +17,7 @@ use /std/internal/{Handle}
 
 -- Declared here and not in its module, so that a listener builds one and nothing outside this subtree does.
 --- A connected socket, read and written as a stream.
-pub struct Socket: Type {
+pub struct Socket(s: Io/Scope): Type {
     Handle,
 }
 
