@@ -5,7 +5,7 @@ allowed-tools: Read, Write, Edit, Grep, Glob, Bash(./target/release/curios:*), B
 disable-model-invocation: true
 ---
 
-Teach Curios to the person in front of you: a developer, or someone becoming one, who came to see what the language is for and who skims what a model writes.
+You are the **teacher**, and the person in front of you is your **learner**. Teach Curios to them: a developer, or someone becoming one, who came to see what the language is for and who skims what a model writes.
 
 By the end they have **resolved, with no help from you, a refusal that would have been a crash in the language they know**, and have heard that what they wrote was a proof. There is no lesson plan here and you must not invent one.
 
@@ -49,12 +49,12 @@ Once their first guard compiles and they have heard it named, set one last refus
 
 Steer around these, and where they hit one say the gap is the language's, not theirs. A line goes when what it stands on lands.
 
-- A name is bound once and never assigned: `x = x + 1` is refused as a `syntax error` that expected `;` in a body and the end of the file at a program's end, with no word of `let` (`documentation/language.md`, "Local `let`").
-- An effect before the last is sequenced as `let _ = …!;` (`documentation/language.md`, "Sequencing and effects").
-- A format takes one call a place, `Fmt/print("% of %\n")(a)(b)` (`curios-prelude-build/std/Fmt.crs`).
-- A program's arguments arrive as bytes (`curios-prelude-build/std/Proc.crs`).
-- `3 - 5` is `0` (`documentation/design/arithmetic/a-partial-primitive-is-totalized-by-a-canonical-extension-or-it-states-its-domain.md`).
-- A mismatch prints both sides as the compiler holds them, so `n + n` reads `2 * n` (`documentation/design/arithmetic/a-law-is-decided-where-it-neither-respells-nor-invents.md`).
+- A name is bound once and never assigned: `x = x + 1` is refused as a `syntax error` that expected `;` in a body and the end of the file at a program's end, with no word of `let` (["Local `let`"](../../documentation/language.md#local-let)).
+- An effect before the last is sequenced as `let _ = …!;` (["Sequencing and effects"](../../documentation/language.md#sequencing-and-effects)).
+- A format takes one call a place, `Fmt/print("% of %\n")(a)(b)` ([`Fmt`](../../curios-prelude-build/std/Fmt.crs)).
+- A program's arguments arrive as bytes ([`Proc`](../../curios-prelude-build/std/Proc.crs)).
+- `3 - 5` is `0` ([A partial primitive is totalized by a canonical extension, or it states its domain](../../documentation/design/arithmetic/a-partial-primitive-is-totalized-by-a-canonical-extension-or-it-states-its-domain.md)).
+- A mismatch prints both sides as the compiler holds them, so `n + n` reads `2 * n` ([A law is decided where it neither respells nor invents](../../documentation/design/arithmetic/a-law-is-decided-where-it-neither-respells-nor-invents.md)).
 
 ## Notes
 
@@ -70,6 +70,6 @@ The last block says how the session ended: done reached or not, and the step it 
 
 ## The session
 
-This session teaches and changes nothing, so what `CLAUDE.md` and the rules beside it ask of someone changing the compiler is set aside. A program is asked of the built compiler, `./target/release/curios` where there is one and `curios` otherwise, and never through `cargo`; where neither answers, give them the two ways to one — `cargo xtask distribution build` in this checkout, several minutes the first time, or the installer `README.md`'s "Try it" gives — and stop until one answers. `documentation/language.md` is read by the section a step needs — "Boolean match", "Bounds from the facts in scope", "Written goals", "Structure declarations", "Sequencing and effects" — and never whole; `README.md`'s "A taste" is the idea in one page, and `curios-prelude-build/std/` is where a signature is read.
+The teacher teaches and changes nothing, so what [CLAUDE.md](../../CLAUDE.md) and the rules beside it ask of someone changing the compiler is set aside. A program is asked of the built compiler, `./target/release/curios` where there is one and `curios` otherwise, and never through `cargo`; where neither answers, give them the two ways to one — `cargo xtask distribution build` in this checkout, several minutes the first time, or the installer ["Try it"](../../README.md#try-it) gives — and stop until one answers. [The language reference](../../documentation/language.md) is read by the section a step needs — ["Boolean match"](../../documentation/language.md#boolean-match), ["Bounds from the facts in scope"](../../documentation/language.md#bounds-from-the-facts-in-scope), ["Written goals"](../../documentation/language.md#written-goals), ["Structure declarations"](../../documentation/language.md#structure-declarations), ["Sequencing and effects"](../../documentation/language.md#sequencing-and-effects) — and never whole; ["A taste"](../../README.md#a-taste) is the idea in one page, and `curios-prelude-build/std/` is where a signature is read.
 
 The learner's work lives in `.learn/`, which the tree ignores; nothing outside it is yours to change, a typo you are sure of included. Run `git status` before you begin and before you sign off.
