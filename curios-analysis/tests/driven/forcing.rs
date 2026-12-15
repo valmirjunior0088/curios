@@ -5,8 +5,8 @@ use {
     curios_analysis::{Invert, another_case, invert_indices, solve_indices},
     curios_common::Qualifier,
     curios_core::{
-        Build, Free, Global, Intrinsic, Level, Nat, StructDecl, StructType, Subterm, Telescope,
-        Term, UniverseContext, Universes,
+        Build, Free, Func, FuncType, Global, Intrinsic, Level, Nat, StructDecl, StructType,
+        Subterm, Telescope, Term, UniverseContext, Universes,
     },
     curios_num::Integer,
     std::slice,
@@ -124,6 +124,121 @@ fn a_variable_at_a_sort_keeps_only_a_value_its_sort_holds() {
         match held {
             true => assert_eq!(solutions, vec![(variable, target.clone())], "{label}"),
             false => assert!(solutions.is_empty(), "{label}: {solutions:?}"),
+        }
+    }
+}
+
+/// The function type `(Nat) -> Type level`, and the function `(_: Nat) => Type level`, each binding a parameter of its own.
+fn into_type(level: u32) -> Term {
+    Term::from(Subterm::FuncType(FuncType {
+        telescope: Telescope::build(
+            [(Free::local(801, None), Term::intrinsic(Intrinsic::NatType))],
+            Term::type_at(Level::constant(level)),
+        ),
+    }))
+}
+
+fn constantly_type(level: u32) -> Term {
+    Term::from(Subterm::Func(Func {
+        telescope: Telescope::build(
+            [(Free::local(802, None), Term::intrinsic(Intrinsic::NatType))],
+            Term::type_at(Level::constant(level)),
+        ),
+    }))
+}
+
+/// The bound `fits_its_variable` states of a variable declared at a function into a sort: the value, applied to the function type's parameters, keeps only where what it answers is held below the type's answer, as a variable at a sort keeps a value only where the sort holds it.
+///
+/// The value is `(_: Nat) => Type 4`, whose answer every reader sorts at `Type 5`, met at an index of `(Nat) -> Type 5` by a variable assumed at `(Nat) -> Type 5`, which holds it, and at `(Nat) -> Type 0`, which does not.
+#[test]
+fn a_variable_at_a_function_into_a_sort_keeps_only_a_value_its_answer_holds() {
+    let target = constantly_type(4);
+
+    for (assumed, held) in [(5, true), (0, false)] {
+        let mut certifier = certifier();
+        let variable = Free::local(900, Some("X"));
+        certifier.assume(&variable, &into_type(assumed));
+
+        let Invert::Solved {
+            variables: solutions,
+            ..
+        } = solve_indices(
+            &mut certifier,
+            &indexed([into_type(5)]),
+            &[Term::free_var(&variable)],
+            slice::from_ref(&target),
+            &[],
+        )
+        .expect("the certifier answers")
+        else {
+            panic!("at (Nat) -> Type {assumed}: a reachable case was reported unreachable");
+        };
+        match held {
+            true => assert_eq!(
+                solutions,
+                vec![(variable, target.clone())],
+                "at (Nat) -> Type {assumed}"
+            ),
+            false => assert!(
+                solutions.is_empty(),
+                "at (Nat) -> Type {assumed}: {solutions:?}"
+            ),
+        }
+    }
+}
+
+/// The same bound for a field read, as `field_fits` states it: the value `(_: Nat) => Type 4` met at `a.0` for a record `a` whose one field is declared at `(Nat) -> Type 5`, which holds it, and at `(Nat) -> Type 0`, which does not.
+#[test]
+fn a_field_at_a_function_into_a_sort_keeps_only_a_value_its_answer_holds() {
+    let target = constantly_type(4);
+
+    for (declared, held) in [(5, true), (0, false)] {
+        let mut certifier = certifier();
+        let record = Global::Authored(Qualifier::from(["Any"]));
+        certifier
+            .declare_struct(
+                &record,
+                &StructDecl {
+                    universe_context: UniverseContext::default(),
+                    arity: Telescope::done(Telescope::build(
+                        [(Free::local(1, Some("F")), into_type(declared))],
+                        (),
+                    )),
+                    result_sort: Term::type_at(Level::constant(declared + 1)),
+                    rep_public: true,
+                    polarities: Vec::new(),
+                    variances: Vec::new(),
+                },
+            )
+            .expect("a name is declared once");
+        let a = Free::local(900, Some("a"));
+        certifier.assume(
+            &a,
+            &Term::from(Subterm::StructType(StructType {
+                name: record,
+                universes: Universes::default(),
+                params: Vec::new(),
+            })),
+        );
+        let read = Term::proj_struct(Term::free_var(&a), record, 0);
+
+        let Invert::Solved { fields, .. } = solve_indices(
+            &mut certifier,
+            &indexed([into_type(5)]),
+            slice::from_ref(&read),
+            slice::from_ref(&target),
+            &[],
+        )
+        .expect("the certifier answers") else {
+            panic!("at (Nat) -> Type {declared}: a reachable case was reported unreachable");
+        };
+        match held {
+            true => assert_eq!(
+                fields,
+                vec![(read, target.clone())],
+                "at (Nat) -> Type {declared}"
+            ),
+            false => assert!(fields.is_empty(), "at (Nat) -> Type {declared}: {fields:?}"),
         }
     }
 }

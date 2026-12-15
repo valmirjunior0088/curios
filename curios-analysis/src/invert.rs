@@ -29,9 +29,9 @@ use {
     curios_algebra::Deduction,
     curios_common::recurse,
     curios_core::{
-        Bound, Build, Entry, Field, Free, Global, Names, Nat, Proj, Quality, Sort, StructType,
-        Subterm, Telescope, Term, TupleType, Universes, leading_element, peel_intrinsic,
-        sequence_contents,
+        Bound, Build, Entry, Field, Free, FuncType, Global, Names, Nat, Proj, Quality, Sort,
+        StructType, Subterm, Telescope, Term, TupleType, Universes, leading_element,
+        peel_intrinsic, sequence_contents,
     },
     curios_tracing::profile,
     std::{
@@ -164,28 +164,43 @@ pub fn solve_indices<J: Judge>(
     invert_indices(judge, Some(indices), actuals, targets, &flex)
 }
 
-/// Whether `value` may stand for the variable `name` everywhere `name` stands. The equation is homogeneous, its two sides at one type ([`Unifier::homogeneous`]), and a variable is checked at that type by subsumption, so its own type may sit below it, while the value it would be solved to is typed at it: where the variable's type is a sort, the value is a type whose own sort the variable's may not hold, and the solution is kept only where the judge holds it below. A solution both checkers apply alike, the elaborator through its store and the certifier by binding, is one whose value has the variable's own type, which depends on nothing about where the variable was bound; one left out keeps the variable as it stands, an answer both read alike. Any other variable's type is the equation's by conversion, which the value inhabits. A variable the judge holds no type for is solved to nothing, as a field whose type is not read is ([`field_fits`]): every caller opens a case with its binders assumed, and where one did not, whether the value's sort sits below the variable's is a question nothing answers.
+/// Whether `value` may stand for the variable `name` everywhere `name` stands, held to the variable's own type ([`fits_its_type`]). A solution both checkers apply alike, the elaborator through its store and the certifier by binding, is one whose value has the variable's own type, which depends on nothing about where the variable was bound; one left out keeps the variable as it stands, an answer both read alike. A variable the judge holds no type for is solved to nothing, as a field whose type is not read is ([`field_fits`]): every caller opens a case with its binders assumed, and where one did not, whether the value fits the variable's type is a question nothing answers.
 fn fits_its_variable<J: Judge>(judge: &mut J, name: &Free, value: &Term) -> Result<bool, J::Error> {
     let Some(type_) = judge.assumption(name).cloned() else {
         return Ok(false);
     };
-    let forced = judge.force(&type_)?;
 
-    match &*forced {
-        Subterm::Sort(_) => judge.sort_below(value, &forced),
-        _ => Ok(true),
-    }
+    fits_its_type(judge, &type_, value)
 }
 
-/// Whether `value` may stand for the field read `read` everywhere it stands, as [`fits_its_variable`] holds a variable: where the field's type is a sort, the value is a type whose own sort the field's may not hold, and the solution is kept only where the judge holds it below. The field's type is read off its root's, each projection opening the record or the structure it reads at the projections of the same head before it; a field whose type that reading does not reach is solved to nothing.
+/// Whether `value` may stand for the field read `read` everywhere it stands, held to the field's own type ([`fits_its_type`]) as [`fits_its_variable`] holds a variable to its. The field's type is read off its root's, each projection opening the record or the structure it reads at the projections of the same head before it; a field whose type that reading does not reach is solved to nothing.
 fn field_fits<J: Judge>(judge: &mut J, read: &Term, value: &Term) -> Result<bool, J::Error> {
     let Some(type_) = field_type(judge, read)? else {
         return Ok(false);
     };
-    let forced = judge.force(&type_)?;
+
+    fits_its_type(judge, &type_, value)
+}
+
+/// Whether `value` has `type_`, the type a variable or a field read it would be solved for is declared at, where the equation's own type does not say so. The equation is homogeneous, its two sides at one type ([`Unifier::homogeneous`]), and the variable or the read is checked at that type by subsumption, so its own type may sit below it, while the value is typed at it. Subsumption holds a sort below another by its level, and a function type below another by its answer (`documentation/design/theory/subsumption-is-a-relation-not-a-traversal-order.md`), so: where `type_` is a sort, the value is a type whose own sort `type_` may not hold, and it fits only where the judge holds it below; where `type_` is a function type, the value is applied to its parameters, assumed beneath it ([`Judge::under_parameters`]), and fits where what it answers fits the type's answer there. Any other type is the equation's by conversion, which the value inhabits.
+fn fits_its_type<J: Judge>(judge: &mut J, type_: &Term, value: &Term) -> Result<bool, J::Error> {
+    let forced = judge.force(type_)?;
 
     match &*forced {
         Subterm::Sort(_) => judge.sort_below(value, &forced),
+        Subterm::FuncType(FuncType { telescope }) => {
+            judge.under_parameters(telescope, |judge, arguments, answer| {
+                let applied = Term::apply_marked(
+                    value.clone(),
+                    arguments
+                        .into_iter()
+                        .map(|argument| (argument.plicity, argument.term)),
+                );
+                let applied = judge.force(&applied)?;
+
+                recurse(|| fits_its_type(judge, &answer, &applied))
+            })
+        }
         _ => Ok(true),
     }
 }

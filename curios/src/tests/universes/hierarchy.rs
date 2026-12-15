@@ -494,3 +494,39 @@ fn an_arms_solution_has_its_variables_own_type() {
 
     assert_eq!(run(source), b"solved");
 }
+
+// A variable that is a function into types is checked at `Code`'s index by its answer's level, so it sits at a level of its own as a bare type does, and so does a field: the value an arm solves either to needs its answer held below that level, or the certifier types the solution a level apart from what the elaborator read it at.
+#[test]
+fn a_match_settles_a_variable_and_a_field_that_are_functions_into_types() {
+    let source = r#"
+        use /std/{Nat, Eq}
+
+        induct Code: ((Nat) -> Type) -> Type
+        | big(): ((_) => Type)
+        end
+
+        induct Pair: ((Nat, Nat) -> Type) -> Type
+        | wide(): ((_, _) => Type)
+        end
+
+        induct Same: ((Type) -> Type) -> Type
+        | same(): ((A) => A)
+        end
+
+        struct Fam: Type { F: (Nat) -> Type, v: F(0) }
+
+        let id(@A: Type, a: A) -> A => a;
+        pub let one(X: (Nat) -> Type, c: Code(X), x: X(0)) -> X(0) =>
+            match c | big() => id(@X(0), x) end;
+        pub let two(X: (Nat, Nat) -> Type, c: Pair(X), x: X(0, 0)) -> X(0, 0) =>
+            match c | wide() => id(@X(0, 0), x) end;
+        pub let held(X: (Type) -> Type, c: Same(X), x: X(Nat)) -> Nat => match c | same() => x end;
+        pub let field(a: Fam, e: Eq()(a.F, (_) => Type)) -> a.F(0) =>
+            let refl() = e;
+            Nat;
+
+        /std/print(Nat/to_str(held((A) => A, Same/same(), 3)))
+        "#;
+
+    assert_eq!(run(source), b"3");
+}

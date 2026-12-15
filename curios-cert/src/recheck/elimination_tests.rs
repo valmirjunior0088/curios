@@ -128,6 +128,17 @@ let /read: (V: ${variable}, h: #{node = InductType} /Fixed()(V)) -> {} =
         #{goal = {}, cases = {family = /Fixed}} match h | mk() => (let y: V = #{level = 2} Type; ()) end;
 "#;
 
+/// [`REFINED`] at functions into types: `Fixed` at `(Nat) -> Type 7`, whose case targets `(_) => Type 3`, and `read` at a variable of type `(Nat) -> ${answer}`, read at `0`.
+const REFINED_FUNCTION: &str = r#"
+induct /Fixed: (i: (#NatType) -> #{level = 7} Type) -> pub #{level = 8} Type
+| mk(): ((_: #NatType) => #{level = 3} Type)
+end
+
+let /read: (V: (#NatType) -> ${answer}, h: #{node = InductType} /Fixed()(V)) -> {} =
+    (V: (#NatType) -> ${answer}, h: #{node = InductType} /Fixed()(V)) =>
+        #{goal = {}, cases = {family = /Fixed}} match h | mk() => (let y: V(0) = #{level = 2} Type; ()) end;
+"#;
+
 /// [`REFINED`] with `Fixed` at `Type 10`, `Universe.{u} : Type (u + 2) = Type (u + 1)`, and `read` declared at `u = 8`, its variable at `${variable}`.
 const REFINED_AT: &str = r#"
 induct /Fixed: (i: #{level = 10} Type) -> pub #{level = 11} Type
@@ -579,6 +590,27 @@ fn an_index_refinement_is_kept_only_where_its_target_fits_its_variable() {
             Error::Mismatch { .. }
         )),
         "a `Type 3` was refined into a variable of type `Type 0`: {collapsing:?}",
+    );
+}
+
+/// The same bound at a variable that is a function into types: what its target answers is held below what the variable's type answers, so a `Type 3` is not read for a variable whose answers sit at `Type 0`.
+#[test]
+fn an_index_refinement_of_a_function_into_types_is_kept_only_where_its_answer_fits() {
+    let answer = "#{level = 7} Type";
+    assert_eq!(
+        text_refusals(&fill!(REFINED_FUNCTION, answer)),
+        Vec::new(),
+        "a refinement whose answer inhabits the variable's own was dropped",
+    );
+
+    let answer = "Type";
+    let collapsing = text_refusals(&fill!(REFINED_FUNCTION, answer));
+    assert!(
+        refuses(&collapsing, Some("read"), |error| matches!(
+            error,
+            Error::Mismatch { .. }
+        )),
+        "a function into `Type 3` was refined into a variable into `Type 0`: {collapsing:?}",
     );
 }
 

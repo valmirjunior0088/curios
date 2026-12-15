@@ -419,6 +419,29 @@ impl Judge for Context<'_> {
             _ => Ok(None),
         }
     }
+
+    /// The parameters entered in a frame of their own, as every walk of the elaborator's enters a member it opens, by `Context::enter`.
+    fn under_parameters<R>(
+        &mut self,
+        telescope: &Telescope<Term, Term>,
+        walk: impl FnOnce(&mut Self, Vec<Argument>, Term) -> R,
+    ) -> R {
+        self.with_frame(|context| {
+            let mut cursor = telescope.cursor();
+            let mut arguments = Vec::new();
+            while let Some(Entry { mark, domain, .. }) = cursor.entry() {
+                let parameter = cursor.advance_fresh(|hint| context.fresh(hint));
+                context.enter(&parameter, &domain, mark);
+                arguments.push(Argument {
+                    term: Term::free_var(&parameter),
+                    plicity: mark,
+                });
+            }
+            let answer = cursor.body().expect("a cursor past every entry");
+
+            walk(context, arguments, answer)
+        })
+    }
 }
 
 /// Which parts of a stuck form the elaborator's conversion reads nowhere, for the filter in front of an arm's equation: each part at the type that conversion compares it at (`Context::parts_at_types`) where `is_prop`, asked plainly, holds it a proposition. The certifier's `proof_parts`, by the elaborator's own lookups; a refusal that is no exhaustion of the budget is that no part is known to be a proof.

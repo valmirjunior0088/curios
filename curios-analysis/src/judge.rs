@@ -26,8 +26,8 @@ use {
     crate::HeldHeads,
     curios_common::SyntaxRegistry,
     curios_core::{
-        Applications, Bound, Carrier, Cases, Exhaustion, Free, Global, InductDecl, Obtains,
-        Polarity, RecGroup, StructDecl, Subterm, Term, Variance,
+        Applications, Argument, Bound, Carrier, Cases, Exhaustion, Free, Global, InductDecl,
+        Obtains, Polarity, RecGroup, StructDecl, Subterm, Telescope, Term, Variance,
     },
 };
 
@@ -258,4 +258,11 @@ pub trait Judge: Driver {
     ///
     /// **Proof totality asks it of what may apply a function no checker judged** ([`obtained_from_no_value`](crate::obtained_from_no_value)): such a part answers something only where a total term inhabits its type, and the reading takes the term reduced, by spellings no typing recorded, so it asks the checker of the term in hand. The signature and the declarations are each checker's own, as the type a lookup reads is.
     fn answered_type(&mut self, term: &Term) -> Result<Option<Term>, Self::Error>;
+
+    /// Run `walk` beneath the parameters of a function type's `telescope`, each minted fresh and assumed at its domain in turn: `walk` is handed each as an argument under its mark, and the telescope's answer opened at them, and every parameter is closed again after, however `walk` ends. What a shared analysis asks of a term beneath the parameters a function type binds, as a solution's answer is held to its variable's ([`invert_indices`](crate::invert_indices)); each checker opens them as its own walk over a function type's binders does.
+    fn under_parameters<R>(
+        &mut self,
+        telescope: &Telescope<Term, Term>,
+        walk: impl FnOnce(&mut Self, Vec<Argument>, Term) -> R,
+    ) -> R;
 }

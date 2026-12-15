@@ -76,10 +76,11 @@ use {
     },
     curios_common::{Plicity, SyntaxRegistry, variants},
     curios_core::{
-        Advance, Applications, Atom, Build, Cost, Exhaustion, Free, Global, Hearing, InductDecl,
-        Level, LevelHead, Names, Notation, Obtains, Polarity, Produced, Quality, Reads,
-        ReduceError, Reducer, StructDecl, Subterm, Term, Totality, UniverseConstraint,
-        UniverseContext, UniverseError, Universes, Variance, instantiate_qualities,
+        Advance, Applications, Argument, Atom, Build, Cost, Entry, Exhaustion, Free, Global,
+        Hearing, InductDecl, Level, LevelHead, Names, Notation, Obtains, Polarity, Produced,
+        Quality, Reads, ReduceError, Reducer, StructDecl, Subterm, Telescope, Term, Totality,
+        UniverseConstraint, UniverseContext, UniverseError, Universes, Variance,
+        instantiate_qualities,
     },
     curios_tracing::{FAILED, HOLDS, MISMATCH},
     std::{collections::HashMap, fmt, rc::Rc},
@@ -684,6 +685,28 @@ impl Judge for Certifier<'_> {
             }
             _ => Ok(None),
         }
+    }
+
+    /// The parameters opened as the sort rules open a function type's (`func_sort`): in a bracket of the scope, each minted and assumed at its domain.
+    fn under_parameters<R>(
+        &mut self,
+        telescope: &Telescope<Term, Term>,
+        walk: impl FnOnce(&mut Self, Vec<Argument>, Term) -> R,
+    ) -> R {
+        self.scoped(|certifier| {
+            let mut cursor = telescope.cursor();
+            let mut arguments = Vec::new();
+            while let Some(Entry { mark, domain, .. }) = cursor.entry() {
+                let parameter = certifier.advance_assumed(&mut cursor, &domain);
+                arguments.push(Argument {
+                    term: Term::free_var(&parameter),
+                    plicity: mark,
+                });
+            }
+            let answer = cursor.body().expect("a cursor past every entry");
+
+            walk(certifier, arguments, answer)
+        })
     }
 }
 
