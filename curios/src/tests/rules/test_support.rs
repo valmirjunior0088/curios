@@ -35,9 +35,19 @@ pub fn control(source: &str, prints: &[u8]) -> Control {
 }
 
 impl Control {
-    /// The control with each of `edits` made in turn, put to both checkers as [`refused`] puts a program. Each edit's text stands once in the program as the edits before it left it, so an edit the control has moved away from fails rather than drifting.
+    /// The control with each of `edits` made in turn, put to both checkers as [`refused`] puts a program.
     pub fn refused(&self, edits: &[(&str, &str)]) -> Refusals {
-        let source = edits
+        refused(&self.made(edits))
+    }
+
+    /// The control with each of `edits` made in turn, itself a control that runs and prints `prints`: a neighbour the rule admits as well.
+    pub fn edited(&self, edits: &[(&str, &str)], prints: &[u8]) -> Control {
+        control(&self.made(edits), prints)
+    }
+
+    /// The control's text with each of `edits` made in turn. Each edit's text stands once in the program as the edits before it left it, so an edit the control has moved away from fails rather than drifting.
+    fn made(&self, edits: &[(&str, &str)]) -> String {
+        edits
             .iter()
             .fold(self.source.clone(), |source, (from, to)| {
                 assert_eq!(
@@ -46,9 +56,7 @@ impl Control {
                     "`{from}` stands once in the control as the edits before it left it"
                 );
                 source.replacen(from, to, 1)
-            });
-
-        refused(&source)
+            })
     }
 
     /// The control itself put to both checkers with `budget` to spend, where it runs under the default one: what they refuse it with there, and `None` where both take it. For a rule whose claim stands at a budget's edge, the budget being the one thing the refusal turns on.

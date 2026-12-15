@@ -16,7 +16,7 @@
 //!
 //! # The concession this records
 //!
-//! [`Driver`] is environment queries only — nothing it answers is a judgment, so an analysis needing no more than `Driver` borrows no opinion from its driver. [`Judge`] adds four judgments: whether a type's sort sits below a universe, so an analysis requiring it takes its driver's word on the levels; the judgment's reduction, whose questions its driver's conversion answers; the type a lookup reads for a side, so an analysis taking a literal apart against it takes its driver's word on what that side is; and the type an operation or a call answers. That is a real concession and the split exists to keep it visible in the type system rather than buried in a call graph: [`invert_indices`](crate::invert_indices) asks the first of a variable whose type is a sort before solving it, reads each side of an index equation by the second, so the indices an arm is specialized by are read as the arm's typing reads them, and takes a record literal apart only against a side the third types at the literal's record, as conversion takes the literal's eta; [`another_case`](crate::another_case) asks it of a scrutinee and a case; and [`obtained_from_no_value`](crate::obtained_from_no_value) asks the fourth of what may apply a function no checker judged. If its products are ever emitted as certificates the certifier type-checks instead, `Judge` losing its last implementor is the signal the concession is gone.
+//! [`Driver`] is environment queries only — nothing it answers is a judgment, so an analysis needing no more than `Driver` borrows no opinion from its driver. [`Judge`] adds three judgments: whether a type's sort sits below a universe, so an analysis requiring it takes its driver's word on the levels; the judgment's reduction, whose questions its driver's conversion answers; and the type a lookup reads for a side, so an analysis taking a literal apart against it takes its driver's word on what that side is. That is a real concession and the split exists to keep it visible in the type system rather than buried in a call graph: [`invert_indices`](crate::invert_indices) asks the first of a variable whose type is a sort before solving it, reads each side of an index equation by the second, so the indices an arm is specialized by are read as the arm's typing reads them, and takes a record literal apart only against a side the third types at the literal's record, as conversion takes the literal's eta; and [`another_case`](crate::another_case) asks it of a scrutinee and a case. If its products are ever emitted as certificates the certifier type-checks instead, `Judge` losing its last implementor is the signal the concession is gone.
 //!
 //! # Errors belong to the driver
 //!
@@ -27,7 +27,7 @@ use {
     curios_common::SyntaxRegistry,
     curios_core::{
         Applications, Argument, Bound, Carrier, Cases, Exhaustion, Free, Global, InductDecl,
-        Obtains, Polarity, RecGroup, StructDecl, Subterm, Telescope, Term, Variance,
+        Polarity, RecGroup, StructDecl, Subterm, Telescope, Term, Variance,
     },
 };
 
@@ -216,9 +216,6 @@ pub trait Driver {
     /// Asked of the checker for the reason [`Driver::polarity`] is: the certifier's is the one its own walk filed of the definition, the elaborator's the one its publication filed.
     fn applications(&self, name: &Global) -> Option<Applications>;
 
-    /// What applying the definition `name` is, as the record this checker reads it by files it ([`Obtains`]): `None` where nothing is filed, which a proof's reading takes as a definition obtaining a proposition from every argument. Asked of the checker for the reason [`Driver::applications`] is.
-    fn obtains(&self, name: &Global) -> Option<Obtains>;
-
     /// What the arms in force refine, each as a term naming the locals the refined term names and the value it stands for there: a scrutinee an arm matched on, a projection of one, and in the elaborator a variable. A reader meets a refined term's value in its place as it meets a definition's, so a term reaches every local such a value names wherever it names one of the refined term's ([`invert_indices`](crate::invert_indices)'s occurs check). Empty where no arm is entered.
     fn refined(&self) -> Vec<(Term, Term)>;
 
@@ -253,11 +250,6 @@ pub trait Judge: Driver {
     ///
     /// **Inversion takes a literal apart against such a side alone** ([`invert_indices`](crate::invert_indices)), as conversion takes a literal's eta against it and against no side by its shape. A lookup, as [`Judge::sort_below`]'s classification is, and no inference.
     fn looked_up(&mut self, term: &Term) -> Result<Option<Term>, Self::Error>;
-
-    /// The type `term` answers where it is an operation or a call of a declaration: an operation's off its signature, which states it whatever the operands are, and a call's off the declaration's type opened at the arguments, as a lookup reads a neutral's. `None` for any other term, and where the type does not read.
-    ///
-    /// **Proof totality asks it of what may apply a function no checker judged** ([`obtained_from_no_value`](crate::obtained_from_no_value)): such a part answers something only where a total term inhabits its type, and the reading takes the term reduced, by spellings no typing recorded, so it asks the checker of the term in hand. The signature and the declarations are each checker's own, as the type a lookup reads is.
-    fn answered_type(&mut self, term: &Term) -> Result<Option<Term>, Self::Error>;
 
     /// Run `walk` beneath the parameters of a function type's `telescope`, each minted fresh and assumed at its domain in turn: `walk` is handed each as an argument under its mark, and the telescope's answer opened at them, and every parameter is closed again after, however `walk` ends. What a shared analysis asks of a term beneath the parameters a function type binds, as a solution's answer is held to its variable's ([`invert_indices`](crate::invert_indices)); each checker opens them as its own walk over a function type's binders does.
     fn under_parameters<R>(

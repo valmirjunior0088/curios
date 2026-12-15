@@ -9,8 +9,8 @@ use {
     },
     curios_common::{Candidates, SyntaxRegistry, fill, grown, test_support::*},
     curios_core::{
-        Build, Certification, Definitions, Entry, Entrypoint, Free, Global, Item, Obtains, Places,
-        Subterm, Term, Universes,
+        Build, Certification, Definitions, Entry, Entrypoint, Free, Global, Item, Places, Subterm,
+        Term, Universes,
     },
     curios_surface::{CoreFile, FormScope, ReadError, to_core, to_core_at},
     std::{cell::RefCell, collections::BTreeSet},
@@ -180,7 +180,7 @@ pub fn closing(text: &str) -> Term {
     entry.expect("a term's text closes with it").body
 }
 
-/// Declare in `certifier` what `text` declares, Curios/Core read with nothing in scope, judging none of it: each family's and record's entry, and each definition, a family's constructors among them, at its type with its body, a recursive item's member as its group's projection, as the module's check defines one (`define_as_stated`). What applying a name is is filed where the walk files it with no body read ([`Obtains::Computed`]): of a former, a constructor, and a definition that is no proof. What a suite below the walk reads its declarations from.
+/// Declare in `certifier` what `text` declares, Curios/Core read with nothing in scope, judging none of it: each family's and record's entry, and each definition, a family's constructors among them, at its type with its body, a recursive item's member as its group's projection, as the module's check defines one (`define_as_stated`). What a suite below the walk reads its declarations from.
 ///
 /// # Panics
 ///
@@ -212,9 +212,6 @@ pub fn declared(certifier: &mut Certifier, text: &str) {
                             rec.universe_context(),
                         )
                         .expect("a name is declared once");
-                    if !export.proof {
-                        certifier.file_obtains(&export.name, Obtains::Computed);
-                    }
                 }
             }
             _ => {
@@ -227,9 +224,6 @@ pub fn declared(certifier: &mut Certifier, text: &str) {
                             &definition.universe_context,
                         )
                         .expect("a name is declared once");
-                    if !definition.proof {
-                        certifier.file_obtains(&definition.name, Obtains::Computed);
-                    }
                 }
             }
         }
@@ -237,7 +231,6 @@ pub fn declared(certifier: &mut Certifier, text: &str) {
             certifier
                 .define(&made.name, &made.type_, &made.body, &made.universe_context)
                 .expect("a name is declared once");
-            certifier.file_obtains(&made.name, Obtains::Computed);
         }
     }
 }

@@ -99,11 +99,11 @@ use {
     curios_common::SyntaxRegistry,
     curios_core::{
         Bound, Build, Declarations, DefinitionKind, Extent, Free, Global, Item, MetavarSpine,
-        Nominal, Obtains, Subterm, Term, Universes, WrittenBinder,
+        Nominal, Subterm, Term, Universes, WrittenBinder,
     },
     curios_surface::{Imports, Lowered, Mints},
     std::{
-        collections::{BTreeSet, HashMap, HashSet},
+        collections::{BTreeSet, HashMap},
         mem,
         rc::Rc,
     },
@@ -566,7 +566,6 @@ impl<'s> Context<'s> {
             self.define_published(&name, &made.body, None, false);
             self.set_universe_context(&name, made.universe_context.clone());
             self.record_definition_totality(&name, curios_core::Totality::Total);
-            self.record_definition_obtains(&name, Some(Obtains::Computed));
             self.typing
                 .program
                 .record_definition_value_sort(&name, made.value_sort.as_ref());
@@ -824,18 +823,6 @@ impl<'s> Context<'s> {
         self.underway.needs.finish(names);
     }
 
-    /// Each local assumed since `mark`, with every type it was assumed at, each once: what a head rooted at a local in a term recorded since is typed by, once the scope that bound it is gone. An arm that restates a local's type assumes it again.
-    pub(crate) fn checked_locals(&self, mark: usize) -> HashMap<Free, Vec<Term>> {
-        let mut locals = HashMap::<Free, Vec<Term>>::new();
-        for (_, local, type_) in self.underway.checked.locals_since(mark) {
-            let types = locals.entry(*local).or_default();
-            if !types.contains(type_) {
-                types.push(type_.clone());
-            }
-        }
-        locals
-    }
-
     /// Each local assumed since `mark` with the type it was assumed at, in the order they were assumed, an arm's restatement after its binder's: what a type recorded since is classed under where it is headed by one, once the scope that bound it is gone.
     pub(crate) fn checked_assumptions(&self, mark: usize) -> Vec<(Free, Term)> {
         self.underway
@@ -843,11 +830,6 @@ impl<'s> Context<'s> {
             .locals_since(mark)
             .map(|(_, local, type_)| (*local, type_.clone()))
             .collect()
-    }
-
-    /// Each `use` premise's local assumed since `mark`: what a report about a term recorded since resolves witnesses through, once the scope that bound it is gone.
-    pub(crate) fn checked_premises(&self, mark: usize) -> HashSet<Free> {
-        self.underway.checked.premises_since(mark).collect()
     }
 
     /// Take the terms recorded since `mark`: a published declaration's, or the entry's, which proof totality reads last. The bindings recorded since, and the locals assumed since, go with them.

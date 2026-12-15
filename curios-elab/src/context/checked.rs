@@ -17,10 +17,8 @@ pub struct CheckedTerms {
     site: Option<Global>,
     /// What each local binding the items elaborated so far bound stands for, read where its block ended: a recorded term names a binding by its label, a local that says nothing of what it stands for, and the obligations read it as its value.
     labels: Vec<LabelReading>,
-    /// Each local the items elaborated so far assumed, at the type it was assumed at, beside how many terms were recorded then: what a head rooted at it in a recorded proof is typed by once the scope that bound it is gone. An arm that restates a local's type assumes it again, and both are kept.
+    /// Each local the items elaborated so far assumed, at the type it was assumed at, beside how many terms were recorded then: what a type a recorded term settled at is classed under where it is headed by one, once the scope that bound it is gone. An arm that restates a local's type assumes it again, and both are kept.
     locals: Vec<(usize, Free, Term)>,
-    /// Each of those locals a `use` premise binds, beside how many terms were recorded then: what a report about a recorded proof resolves witnesses through, once the scope that bound it is gone.
-    premises: Vec<(usize, Free)>,
 }
 
 /// What a local binding stands for, as each half of the erased program reads it, read where its block ended.
@@ -68,7 +66,6 @@ impl CheckedTerms {
         self.terms.truncate(mark);
         self.drop_labels(mark);
         self.locals.retain(|(at, ..)| *at <= mark);
-        self.premises.retain(|(at, _)| *at <= mark);
     }
 
     /// Record that `label` stands for `by_value` as a type position reads it, and for `in_proof` as a proof position does, read where the block binding it ends ([`LabelReading`]).
@@ -86,25 +83,12 @@ impl CheckedTerms {
         self.locals.push((self.terms.len(), local, type_));
     }
 
-    /// Record that `local`, assumed here, is a `use` premise's.
-    pub fn record_premise(&mut self, local: Free) {
-        self.premises.push((self.terms.len(), local));
-    }
-
-    /// Each `use` premise's local assumed since `mark`.
-    pub fn premises_since(&self, mark: usize) -> impl Iterator<Item = Free> {
-        self.premises
-            .iter()
-            .filter(move |(at, _)| *at >= mark)
-            .map(|(_, local)| *local)
-    }
-
     /// Each local assumed since `mark`, with the type it was assumed at.
     pub fn locals_since(&self, mark: usize) -> impl Iterator<Item = &(usize, Free, Term)> {
         self.locals.iter().filter(move |(at, ..)| *at >= mark)
     }
 
-    /// Replace the type of each local assumed since `mark` by `settle` of it, forgetting a local whose type does not settle: one a discarded candidate assumed where its mark was taken, at a metavariable the candidate's rollback unwound, which no recorded term names. A head rooted at a local forgotten is found nothing of, which the reading of a proof takes as no value.
+    /// Replace the type of each local assumed since `mark` by `settle` of it, forgetting a local whose type does not settle: one a discarded candidate assumed where its mark was taken, at a metavariable the candidate's rollback unwound, which no recorded term names.
     pub fn restate_locals<E>(
         &mut self,
         mark: usize,
@@ -127,7 +111,6 @@ impl CheckedTerms {
     /// Forget every local assumed since `mark`: a finished item's, whose proofs have been read.
     pub fn drop_locals(&mut self, mark: usize) {
         self.locals.retain(|(at, ..)| *at < mark);
-        self.premises.retain(|(at, _)| *at < mark);
     }
 
     /// Each binding recorded since `mark` that a position of the `erased` half reads as a value, with what it stands for there, in the order the blocks binding them ended.

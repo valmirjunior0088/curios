@@ -6,8 +6,8 @@ use {
     crate::*,
     curios_common::{SyntaxRegistry, test_support::*},
     curios_core::{
-        Applications, Free, Global, InductDecl, Obtains, Polarity, RecGroup, ReduceError,
-        StructDecl, Term, Variance,
+        Applications, Free, Global, InductDecl, Polarity, RecGroup, ReduceError, StructDecl, Term,
+        Variance,
     },
     std::{collections::BTreeMap, convert::Infallible},
 };
@@ -83,10 +83,6 @@ impl Driver for Scope {
     }
 
     fn applications(&self, _: &Global) -> Option<Applications> {
-        None
-    }
-
-    fn obtains(&self, _: &Global) -> Option<Obtains> {
         None
     }
 

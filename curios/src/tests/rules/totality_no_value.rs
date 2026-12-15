@@ -34,10 +34,16 @@ fn refused_for_no_value_alone(refusals: &Refusals, at: &str) {
         .not_by_elaborator(|_| true);
 }
 
-// Each lemma is true of every function that returns, and proves `False` of one at `Never` that does not: the lemma is accepted, as its control shows, and handing it `never`, a recursion that does not end at a type of which no value is built, is refused at `never`. The lemmas are a proof read out of data, out of a part of what a function answers, through an index and through a law, and the shapes a reading of proofs let through: none moves the verdict, which is asked where `never` is declared.
+// Each lemma is true of every function that returns, and proves `False` of one at `Never` that does not: the lemma is accepted, as its control shows, and handing it `never`, a recursion that does not end at a type of which no value is built, is refused at `never`. The lemmas are a proof read out of what a function answers, out of data, out of a part of what a function answers, through an index and through a law: none moves the verdict, which is asked where `never` is declared.
 #[test]
 fn a_recursion_at_a_type_with_no_value_is_refused_whatever_proof_it_is_handed_to() {
     for (lemmas, parameters, proof, handed) in [
+        (
+            "let refute(f : (Nat) -> Never) -> False => f(1).ok;",
+            "g : (Nat) -> Never",
+            "refute(g)",
+            "never",
+        ),
         (
             "let apply(@V : Type, v : V, h : (V) -> False) -> False => h(v);\n\nlet refute(f : (Nat) -> Never) -> False => apply(f(1), (n) => n.ok);",
             "g : (Nat) -> Never",

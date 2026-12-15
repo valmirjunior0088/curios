@@ -12,7 +12,6 @@ mod arm_heads;
 mod circuit;
 mod classification;
 mod forcing;
-mod obtained;
 mod positivity;
 mod reduced;
 mod walk;

@@ -15,8 +15,8 @@ use {
     curios_common::{Digest, digest},
     curios_core::{
         Applications, Certification, Concluded, Definition, DefinitionKind, Definitions, Global,
-        InductDecl, Item, ItemRun, Nominal, Nominals, Obtains, Places, Polarity, Reads,
-        RecDefinition, RecItem, Sharing, StructDecl, Totality, Variance,
+        InductDecl, Item, ItemRun, Nominal, Nominals, Places, Polarity, Reads, RecDefinition,
+        RecItem, Sharing, StructDecl, Totality, Variance,
     },
     curios_tracing::profile,
     std::collections::HashMap,
@@ -63,11 +63,6 @@ impl<'a> Filed<'a> {
         self.certification.applications(name)
     }
 
-    /// What applying the definition `name`, which this unit holds, is, where its record files it.
-    pub fn obtains(&self, name: &Global) -> Option<&'a Obtains> {
-        self.certification.obtains(name)
-    }
-
     /// What a signature read of `name`, a definition this unit holds, reads beside its terms.
     pub fn beside(&self, name: &Global) -> Beside<'a> {
         (
@@ -75,7 +70,6 @@ impl<'a> Filed<'a> {
             self.polarities(name),
             self.variances(name),
             self.applications(name),
-            self.obtains(name),
         )
     }
 
@@ -216,7 +210,7 @@ pub fn held_digest(
     definitions: &Definitions,
     places: &Places,
     name: &Global,
-    (totality, polarities, variances, applications, obtains): Beside<'_>,
+    (totality, polarities, variances, applications): Beside<'_>,
     body: bool,
 ) -> Result<Option<String>, String> {
     let Some(held) = held(definitions, places, name) else {
@@ -231,19 +225,17 @@ pub fn held_digest(
         polarities,
         variances,
         applications,
-        obtains,
     };
 
     read.digest(body).map(Some)
 }
 
-/// What a signature read of a definition reads beside its terms: the certifier's verdict on it, the vectors of the entry it is the former of, how it applies its parameters, and what applying it is.
+/// What a signature read of a definition reads beside its terms: the certifier's verdict on it, the vectors of the entry it is the former of, and how it applies its parameters.
 pub type Beside<'a> = (
     Totality,
     Option<&'a [Polarity]>,
     Option<&'a [Variance]>,
     Option<&'a Applications>,
-    Option<&'a Obtains>,
 );
 
 /// The certifier's digest of what a read reads of `name`, a declaration `unit` holds, under the verdict and vectors its record files for it: of its body where `body`, and otherwise of its signature, as a walk digests a part it read of a unit in scope (`read_digest`). It is what a stage that reads declarations through the certifier records of a read and asks the read again by, so what it compares is the certifier's own digest. `Ok(None)` where the unit holds no such name.
@@ -264,7 +256,6 @@ struct Readable<'a> {
     polarities: Option<&'a [Polarity]>,
     variances: Option<&'a [Variance]>,
     applications: Option<&'a Applications>,
-    obtains: Option<&'a Obtains>,
 }
 
 impl Readable<'_> {
@@ -309,7 +300,6 @@ impl Readable<'_> {
             self.polarities.map(<[Polarity]>::to_vec),
             self.variances.map(<[Variance]>::to_vec),
             self.applications.cloned(),
-            self.obtains.cloned(),
         );
 
         curios_archive::to_bytes(&part).map(|bytes| digest(&bytes))
@@ -379,7 +369,6 @@ impl Completing<'_> {
             bodies,
             totality: certification.totality(name).expect(ANSWERS),
             applications: self.unit.applications(name).cloned().unwrap_or_default(),
-            obtains: self.unit.obtains(name).cloned(),
             vectors: self
                 .unit
                 .polarities(name)

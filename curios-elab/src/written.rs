@@ -13,7 +13,6 @@ use {
         reference, refine_head, resolve_witness, sort_of, subsume_outcome, synth_neutral,
         trivially_inhabited, zonk_solved_term_metas,
     },
-    curios_analysis::local_root,
     curios_common::{InfixOp, Plicity, recurse},
     curios_core::{
         Apply, Argument, Arity, Atom, Bound, Build, CalleeId, Carrier, Cases, Entry, Field, Free,
@@ -1338,6 +1337,18 @@ fn answered_by_the_carrier(context: &mut Context, op: InfixOp, intrinsic: &Intri
             Ok(Resolution::Solved(answer)) if local_root(&answer).is_none()
         )
     })
+}
+
+/// The local a head is rooted at, through the fields projected out of it.
+fn local_root(term: &Term) -> Option<&Free> {
+    let mut head = term;
+    loop {
+        match &**head {
+            Subterm::Var(var) => return var.as_free(),
+            Subterm::Proj(projection) => head = &projection.head,
+            _ => return None,
+        }
+    }
 }
 
 /// Whether elaboration fills an omitted hidden member of type `bound` where the context stands with a proof, as it fills an omitted `@` argument: `bound` is a proposition its reduct's one inhabitant proves, or the procedure that proves a bound from the facts in scope does. Any proof does where one is asked, a proposition being proof-irrelevant.

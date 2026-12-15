@@ -212,12 +212,6 @@ fn each_refusal_kind_reads_as_its_reader_wrote_at_its_place() {
             "type mismatch\n│  inferred: `Eq(@Nat)(a + b, a + b)`\n│  expected: `Eq(@Nat)(a + b, Nat/add(a, b))`\n",
             "Eq/refl();",
         ),
-        // Obtains from no value, what is none written with the operator of a premise no name binds.
-        (
-            "use /std/{Eq}\nuse /std/ops/{Add, Number}\npub concept Unital(A: Type, use Add(A), use Number(A)): Prop { add_zero(x: A) -> Eq()(x + 0, x) }\npub let probe(@A: Type, use Add(A), use Number(A), use Unital(A), x: A, y: A) -> Eq()(x + y + 0, x + y) => Unital/add_zero(x + y);\n/std/print(\"\")\n",
-            "obtains from no value\n│  a proof in `probe` obtains a proposition by handing it to a law from what `x + y` stands for, which is no value\n",
-            "Unital/add_zero(x + y);",
-        ),
         // No witness for a closing function.
         (
             "use /std/{Nat, Fmt}\nFmt/print(\"% and %\\n\")(1)\n",

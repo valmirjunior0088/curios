@@ -190,9 +190,6 @@ pub use call_matrix::{
     ArchivedPartApplications, ArchivedSize, CallMatrix, FieldApplications, PartApplications, Size,
 };
 
-mod obtains;
-pub use obtains::{ArchivedObtains, Obtains};
-
 mod variance;
 pub use variance::{ArchivedVariance, Families, Variance};
 

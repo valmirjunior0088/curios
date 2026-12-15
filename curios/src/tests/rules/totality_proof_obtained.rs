@@ -793,9 +793,9 @@ fn a_match_stuck_on_a_folded_loop_at_an_instance_no_case_builds_is_refused_by_na
     });
 }
 
-/// A proof filed `Unfounded` is read for what it obtains by neither checker, its body unfolding to nothing: `outer` encloses a loop, which a reading of its body would unfold until the declaration's budget is spent. Each checker refuses it within a small part of its budget, alone and as a member of a group, its obligation refusing the loop.
+/// A proof filed `Unfounded` is refused within a small part of each checker's budget, alone and as a member of a group, its obligation refusing the loop it encloses: `outer`'s body unfolds to nothing, where unfolding it would unfold the loop until the declaration's budget is spent.
 #[test]
-fn a_proof_filed_unfounded_is_refused_without_reading_what_it_obtains() {
+fn a_proof_filed_unfounded_is_refused_within_a_small_budget() {
     let alone = "use /std/{Nat}
 use /std/Bool/{True}
 
@@ -839,7 +839,7 @@ and inner(n: Nat) -> True => outer(n);
     }
 }
 
-/// A reading of what a proof obtains meets one unfolding again beneath every arm it opens, over the binders it minted for one origin, and answers it as the one it met: `Small` splits on `less(n).lt(n)`, whose unfolding reaches `order(j).less.lt(n)` beneath each arm, which a reading that minted those binders afresh at each arm unfolded until the declaration's budget was spent. Both checkers accept it within a small part of their budget.
+/// A proof whose arms unfold one group again is read within a small part of each checker's budget: `Small` splits on `less(n).lt(n)`, whose unfolding reaches `order(j).less.lt(n)` beneath each arm, which a reading minting fresh binders at each arm would unfold until the declaration's budget is spent.
 #[test]
 fn a_proof_whose_arms_unfold_one_group_again_is_read_within_a_small_budget() {
     let source = "use /std/{Nat, Bool}
@@ -881,38 +881,4 @@ pub let Small(n: Nat) -> /std/Bool/True =>
         "the certifier spends {} units",
         heaviest.units()
     );
-}
-
-// A proof whose reading of what it obtains runs out of budget is refused for the budget, as one whose size reading does: filed as obtaining from every parameter and accepted, it would refuse `caller`, which hands `Heavy` what `f` returns, for obtaining from no value, a refusal the budget decides and names nowhere. `Heavy`'s reading forces `(count(2000), n).0 == 0`, a scrutinee its typing never reduces, so its typing fits a budget its reading does not; there the elaborator, and the certifier short where the elaborator was not, refuse `Heavy` for the budget.
-#[test]
-fn a_proof_whose_obtains_reading_runs_short_is_refused_for_the_budget() {
-    let program = control(
-        "use /std/{Nat}
-
-pub let count(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => count(k) end;
-
-pub let Heavy(A: Type, _: A, n: Nat) -> /std/Bool/True =>
-    match (count(2000), n).0 == 0 | true => /std/Bool/True/qed() | false => /std/Bool/True/qed() end;
-
-pub let caller(A: Type, f: (Nat) -> A) -> /std/Bool/True => Heavy(A, f(0), 0);
-
-/std/print(\"ok\")
-",
-        b"ok",
-    );
-
-    program
-        .refused_within(20_000)
-        .expect("refused short of the reading's budget")
-        .by_elaborator_in("/Heavy", |error| {
-            matches!(error, curios_elab::Error::ReduceExhausted { .. })
-        });
-    program
-        .certified_within(20_000)
-        .by_certifier_in("/Heavy", |error| {
-            matches!(
-                error,
-                curios_cert::Error::Reduce(curios_core::ReduceError::Exhausted { .. })
-            )
-        });
 }

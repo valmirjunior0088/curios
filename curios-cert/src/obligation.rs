@@ -14,15 +14,12 @@
 
 use {
     super::{ByValue, Certifier, Error, Globals, ItemPositions, declared_into_prop},
-    curios_analysis::{
-        Erased, LocalHead, arm_heads, known_inhabited, local_heads, local_root,
-        obtained_from_no_value, reached_as_reduced,
-    },
+    curios_analysis::{Erased, reached_as_reduced},
     curios_core::{
         Enter, Entry, Foreign, FuncType, Global, Item, Reducer, Sharing, Subterm, Term, Totality,
     },
     curios_tracing::profile,
-    std::collections::{BTreeMap, BTreeSet, HashMap, HashSet},
+    std::collections::{BTreeMap, BTreeSet, HashMap},
 };
 
 /// Whether a term calls a host row that diverges — partial in itself, with no name to blame.
@@ -245,71 +242,10 @@ pub fn check_positions(
         }
     }
 
-    // A proof obtains a proposition only from a value ([`obtained_from_no_value`]), and what is no value starts at a head rooted at a local that the item's typing found a function no checker judged, or found nothing of, which the reading takes as one: a proof naming the local of such a head is read, and a proof naming none is not, since every head it applies is a value's or a law's.
-    let heads = |head: &Term| recorded.heads.get(head).copied().flatten();
-    let proofs = positions
-        .iter()
-        .filter(|position| position.erased == Erased::Proof)
-        .map(|position| &position.term);
-    let suspects = local_heads(proofs)
-        .iter()
-        .filter(|head| matches!(heads(head), Some(LocalHead::Unjudged) | None))
-        .filter_map(|head| local_root(head).copied())
-        .collect::<HashSet<_>>();
-    if suspects.is_empty() {
-        return Ok(());
-    }
-    for position in positions {
-        if position.erased != Erased::Proof
-            || !suspects
-                .iter()
-                .any(|suspect| position.term.mentions_free(suspect))
-        {
-            continue;
-        }
-        if let Some(found) = obtained_from_no_value(certifier, &position.term, &heads)? {
-            return Err(Error::FromNoValue {
-                found: Box::new(found),
-            });
-        }
-    }
-
     Ok(())
 }
 
 impl ByValue<'_, '_> {
-    /// What a head of type `type_` is ([`LocalHead`]): a value's head where it is no function, or a function answering a type, or data a total term is known to inhabit ([`known_inhabited`]); a law where it answers a proposition; and otherwise a function no checker judged.
-    pub(crate) fn local_head(&mut self, type_: &Term) -> Result<LocalHead, Error> {
-        // A type no arm of which is a function is a value's, settled before anything is run ([`arm_heads`]).
-        if arm_heads(&*self, type_).is_some_and(|heads| !heads.function) {
-            return Ok(LocalHead::Value);
-        }
-        let reduced = self.reduce_forced(type_.clone())?;
-        let Subterm::FuncType(FuncType { telescope }) = &*reduced else {
-            return Ok(LocalHead::Value);
-        };
-
-        self.scoped(|certifier| {
-            let mut cursor = telescope.cursor();
-            while let Some(Entry { domain, .. }) = cursor.entry() {
-                certifier.advance_assumed(&mut cursor, &domain);
-            }
-            let codomain = cursor.body().expect("a cursor past every entry");
-            let answered = certifier.reduce_forced(codomain.clone())?;
-            if let Subterm::FuncType(_) = &*answered {
-                return certifier.local_head(&answered);
-            }
-            Ok(match certifier.erased_half(&codomain)? {
-                Some(Erased::Proof) => LocalHead::Law,
-                Some(Erased::Type) => LocalHead::Value,
-                None => match known_inhabited(certifier, &answered)? {
-                    true => LocalHead::Value,
-                    false => LocalHead::Unjudged,
-                },
-            })
-        })
-    }
-
     /// Whether a value of `type_` is a proof: `type_` is a proposition, or a function that ultimately answers one. It is what this certifier states a binder binds where it marks one ([`curios_core::Scope::binds_proof`]), read of the binder's type by its own rules, and never what a module arriving says of it (`certifier::stating`). A sort is neither, so a binder at a type bears no mark: conversion reads a type's reduct, and a type is evaluated before it is bound.
     pub(crate) fn bears_proof(&mut self, type_: &Term) -> Result<bool, Error> {
         if matches!(self.erased_half(type_)?, Some(Erased::Proof)) {

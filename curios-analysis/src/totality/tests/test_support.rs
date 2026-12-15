@@ -4,8 +4,8 @@ use {
     crate::{HeldHeads, totality::*},
     curios_common::{SyntaxRegistry, test_support::*},
     curios_core::{
-        Applications, CallMatrix, Free, Global, InductDecl, Obtains, Polarity, RecGroup, Size,
-        StructDecl, Term, Variance,
+        Applications, CallMatrix, Free, Global, InductDecl, Polarity, RecGroup, Size, StructDecl,
+        Term, Variance,
     },
     std::cell::Cell,
 };
@@ -84,10 +84,6 @@ impl Driver for Unreducing {
             .iter()
             .find(|(filed, _)| filed == name)
             .map(|(_, applications)| applications.clone())
-    }
-
-    fn obtains(&self, _: &Global) -> Option<Obtains> {
-        None
     }
 
     fn refined(&self) -> Vec<(Term, Term)> {

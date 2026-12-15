@@ -12,13 +12,13 @@ mod tests;
 
 use {
     super::{
-        Binders, Cause, Context, Divergence, ErasedSite, Error, Followed, Hop, Opened, Reported,
-        SettledPlace, ZonkPass, declared_quality, local_head, pending, proof_position, reduce,
-        synth_neutral, zonk_solved_term_metas,
+        Binders, Cause, Context, Divergence, ErasedSite, Error, Followed, Hop, Opened,
+        SettledPlace, ZonkPass, declared_quality, pending, proof_position, reduce,
+        zonk_solved_term_metas,
     },
     curios_analysis::{
-        Erased, FromNoValue, LocalHead, Undescended, blocker, group_totality, local_heads,
-        local_root, obtained_from_no_value, reached_as_reduced, undescended, yields_a_sort_where,
+        Erased, Undescended, blocker, group_totality, reached_as_reduced, undescended,
+        yields_a_sort_where,
     },
     curios_core::{
         Bound, Definition, Definitions, Enter, Entrypoint, Extent, Free, Global, Item, MetavarId,
@@ -614,16 +614,14 @@ fn by_value(term: &Term, labels: &[(Free, Term)]) -> Term {
 
 /// **Proof totality**: everything a `Prop`-checked term reaches as the checkers reduce it must be total ([`reached_as_reduced`]).
 ///
-/// A divergent proof proves anything, and erasure deletes it — so an `exit` behind a proposition never fires and the program continues with a forged invariant. Nor may a proof obtain a proposition from what is no value ([`obtained_from_values`]), which the program never computes either. Independent of [`check_type_totality`]: neither obligation subsumes the other. Decided where that one is, over the terms recorded since `mark`, which it takes, with the locals assumed since.
+/// A divergent proof proves anything, and erasure deletes it — so an `exit` behind a proposition never fires and the program continues with a forged invariant. Independent of [`check_type_totality`]: neither obligation subsumes the other. Decided where that one is, over the terms recorded since `mark`, which it takes, with the locals assumed since.
 pub fn check_proof_totality(
     context: &mut Context,
     mark: usize,
     cache: &mut Zonked,
 ) -> Result<(), Error> {
     profile!("check_proof_totality");
-    let locals = context.checked_locals(mark);
-    let premises = context.checked_premises(mark);
-    // Each local the declaration assumed, opened in the order they were assumed, so at the type it was last assumed at, an arm's restatement over its binder's: what a recorded type headed by one is classed by, the scope that bound it gone. Without it a position at a proposition the declaration binds, `p: P` under `@P: Prop`, reads as no proof, and a handed function answering one, `f: (Nat) -> P`, as no law.
+    // Each local the declaration assumed, opened in the order they were assumed, so at the type it was last assumed at, an arm's restatement over its binder's: what a recorded type headed by one is classed by, the scope that bound it gone. Without it a position at a proposition the declaration binds, `p: P` under `@P: Prop`, reads as no proof.
     let mut opened = Opened::default();
     for (local, type_) in context.checked_assumptions(mark) {
         opened.push(local, zonked(context, cache, &type_)?);
@@ -631,22 +629,7 @@ pub fn check_proof_totality(
     let positions = checked_proof_positions(context, mark, &mut opened, cache)?;
     report(context, &positions, Erased::Proof, &|_, totality| {
         !totality.is_total()
-    })?;
-    let Some((site, found, extent)) =
-        obtained_from_values(context, &positions, &locals, &mut opened, cache)?
-    else {
-        return Ok(());
-    };
-    let FromNoValue { obtaining, applied } = found;
-    let scope = context.reader_under(&opened.named_by(&applied), &premises);
-
-    Err(Error::FromNoValue {
-        site,
-        obtaining: Box::new(obtaining),
-        applied: Box::new(Reported::from(applied)),
-    }
-    .at_opt(extent)
-    .in_scope(scope))
+    })
 }
 
 /// Proof totality's seed: every term elaboration settled at a `Prop`-sorted type.
@@ -722,82 +705,6 @@ fn checked_proof_positions(
     sample!("totality::checked_proof_positions", positions.len());
     context.keep_settled(settled);
     Ok(positions)
-}
-
-/// **A proof obtains a proposition only from a value** ([`obtained_from_no_value`]): from what is none — an application of a function no checker judged, answering a type no total term is known to inhabit, a variable bound to a part of one, or a definition's application handed one — a proof proves what the program never computes, since erasure deletes the proof unevaluated and the function may not return there.
-///
-/// A head rooted at a local is found what its type makes it ([`local_head`]), its type read off each type its local was assumed at ([`Context::checked_locals`]), the fields projected out of it typed off that ([`synth_neutral`]), under the locals the declaration assumed, `opened`. What is no value starts at a head found a function no checker judged, or found nothing of, which the reading takes as one: a proof naming the local of such a head is read, and a proof naming none is not, since every head it applies is a value's or a law's. `curios-cert`'s obligation reads a proof the same way, with each head found where its typing met it.
-fn obtained_from_values(
-    context: &mut Context,
-    positions: &[Position],
-    locals: &HashMap<Free, Vec<Term>>,
-    opened: &mut Opened,
-    cache: &mut Zonked,
-) -> Result<Option<(ErasedSite, FromNoValue, Option<Extent>)>, Error> {
-    let mut heads = HashMap::<Term, Option<LocalHead>>::new();
-    let mut suspects = HashSet::<Free>::new();
-    for head in local_heads(positions.iter().map(|position| &position.term)) {
-        let found = head_found(context, &head, locals, opened, cache)?;
-        if matches!(found, Some(LocalHead::Unjudged) | None)
-            && let Some(root) = local_root(&head)
-        {
-            suspects.insert(*root);
-        }
-        heads.insert(head, found);
-    }
-    sample!("totality::obtaining_suspects", suspects.len());
-    if suspects.is_empty() {
-        return Ok(None);
-    }
-    let found = |head: &Term| heads.get(head).copied().flatten();
-    for position in positions {
-        if !suspects
-            .iter()
-            .any(|suspect| position.term.mentions_free(suspect))
-        {
-            continue;
-        }
-        if let Some(obtained) = obtained_from_no_value(context, &position.term, &found)? {
-            let extent = obtained.applied.extent().or_else(|| position.term.extent());
-
-            return Ok(Some((ErasedSite::clone(&position.site), obtained, extent)));
-        }
-    }
-
-    Ok(None)
-}
-
-/// What `head`, rooted at a local, is ([`local_head`]), read at every type its local was assumed at that types it, each opened in turn over the declaration's locals, `opened`, the fields projected out of it typed off each ([`synth_neutral`]): `None` where none does, where a reading fails, or where two readings disagree, which the reading of a proof takes as no value and a law at once.
-fn head_found(
-    context: &mut Context,
-    head: &Term,
-    locals: &HashMap<Free, Vec<Term>>,
-    opened: &mut Opened,
-    cache: &mut Zonked,
-) -> Result<Option<LocalHead>, Error> {
-    let Some(root) = local_root(head) else {
-        return Ok(None);
-    };
-    let Some(types) = locals.get(root) else {
-        return Ok(None);
-    };
-    let mut readings = Vec::with_capacity(types.len());
-    for type_ in types {
-        let mark = opened.len();
-        opened.push(*root, zonked(context, cache, type_)?);
-        // A type the head is no typeable neutral at is one its local stood at where the head is not written — the local's type before an arm restated it, which a projection reads nothing off — and says nothing of the head; a reading that fails says nothing either way, and reads as nothing.
-        match synth_neutral(context, &Binders::default(), opened, head) {
-            Ok(Some(head_type)) => readings.push(local_head(context, opened, &head_type).ok()),
-            Ok(None) => {}
-            Err(_) => readings.push(None),
-        }
-        opened.truncate(mark);
-    }
-
-    Ok(match readings.split_first() {
-        Some((first, rest)) if rest.iter().all(|reading| reading == first) => *first,
-        _ => None,
-    })
 }
 
 fn report(

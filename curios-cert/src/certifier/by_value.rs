@@ -14,14 +14,14 @@ mod test_support;
 use {
     super::{Again, Certifier, Converted, Error, Settled, Sort, kept_spelling, proof_parts},
     curios_analysis::{
-        By, Classification, Driver, Erased, HeldHeads, LocalHead, ReadsProofs, Threshold,
-        Thresholds, canonical_operands, equation_threshold, resolved_spelling, unfold_kept_call,
+        By, Classification, Driver, Erased, HeldHeads, ReadsProofs, Threshold, Thresholds,
+        canonical_operands, equation_threshold, resolved_spelling, unfold_kept_call,
     },
     curios_common::{SyntaxRegistry, recurse},
     curios_core::{
         Advance, Applications, Build, ClosedMemo, Cost, Free, Global, Hearing, InductDecl,
-        Intrinsic, Obtains, Polarity, Probe, RecGroup, ReduceError, Reducer, StructDecl, Subterm,
-        Term, Variance,
+        Intrinsic, Polarity, Probe, RecGroup, ReduceError, Reducer, StructDecl, Subterm, Term,
+        Variance,
     },
     curios_tracing::profile,
     std::{mem, ops::Deref, rc::Rc},
@@ -196,11 +196,6 @@ pub fn binds_a_value(certifier: &mut Certifier, type_: &Term) -> bool {
                 .reduce_forced(type_)
                 .is_ok_and(|reduced| !matches!(&*reduced, Subterm::FuncType(_)))
     })
-}
-
-/// What a head rooted at a local, of type `type_`, is ([`LocalHead`]), `type_` read by value ([`ByValue::local_head`]).
-pub fn local_head(certifier: &mut Certifier, type_: &Term) -> Result<LocalHead, Error> {
-    certifier.read_by_value([type_], |certifier, [type_]| certifier.local_head(&type_))
 }
 
 /// The doors to reduction, for typing and for a shared analysis typing started: each term read by value, then reduced in a reading, by [`ByValue`]'s `Reducer`.
@@ -672,10 +667,6 @@ impl Driver for ByValue<'_, '_> {
         Driver::applications(&**self, name)
     }
 
-    fn obtains(&self, name: &Global) -> Option<Obtains> {
-        Driver::obtains(&**self, name)
-    }
-
     fn refined(&self) -> Vec<(Term, Term)> {
         Driver::refined(&**self)
     }
@@ -784,10 +775,6 @@ impl Driver for Certifier<'_> {
 
     fn applications(&self, name: &Global) -> Option<Applications> {
         Certifier::applications(self, name)
-    }
-
-    fn obtains(&self, name: &Global) -> Option<Obtains> {
-        Certifier::obtains(self, name)
     }
 
     /// The case equations of the arms in force, each keyed by value where it was recorded (`Certifier::refine`) and restated under an arm's solution (`Scope::restate`), so none names a `let`-bound local.

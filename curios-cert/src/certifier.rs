@@ -16,7 +16,7 @@ pub use at::*;
 mod by_value;
 pub use by_value::{
     ByValue, as_sort, bears_proof, binds_a_value, carries_information, convert, erased_half,
-    local_head, looked_up, sort_of_intrinsic, synth_neutral,
+    looked_up, sort_of_intrinsic, synth_neutral,
 };
 
 mod convert;
@@ -74,16 +74,14 @@ mod test_support;
 use {
     crate::Filed,
     curios_analysis::{
-        Classification, DeclaredPart, Driver, Erased, FromNoValue, Judge, MemberLabel, Obtaining,
-        entails, local_root, retyped,
+        Classification, DeclaredPart, Driver, Erased, Judge, MemberLabel, entails, retyped,
     },
     curios_common::{Plicity, SyntaxRegistry, variants},
     curios_core::{
         Advance, Applications, Argument, Atom, Build, Cost, Entry, Exhaustion, Free, Global,
-        Hearing, InductDecl, Level, LevelHead, Names, Notation, Obtains, Polarity, Produced,
-        Quality, Reads, ReduceError, Reducer, StructDecl, Subterm, Telescope, Term, Totality,
-        UniverseConstraint, UniverseContext, UniverseError, Universes, Variance,
-        instantiate_qualities,
+        Hearing, InductDecl, Level, LevelHead, Names, Notation, Polarity, Quality, Reads,
+        ReduceError, Reducer, StructDecl, Telescope, Term, Totality, UniverseConstraint,
+        UniverseContext, UniverseError, Universes, Variance, instantiate_qualities,
     },
     curios_tracing::{FAILED, HOLDS, MISMATCH},
     std::{collections::HashMap, fmt, rc::Rc},
@@ -237,8 +235,6 @@ pub enum Error {
         erased: Erased,
         reached: Option<Global>,
     },
-    /// A proof that obtains a proposition from what is no value, and what the reading `found` of it: how it obtains it, and what is none, the application of a function no checker judged, or of a field of one, answering a type no total term is known to inhabit, or the function where the proof writes no application of it. Erasure deletes the proof unevaluated, so the program never computes what the proof took apart, and a function it handed the proof may not return there.
-    FromNoValue { found: Box<FromNoValue> },
     /// A field of a `Prop`-sorted structure that is not a proof. Irrelevance identifies every inhabitant of a proposition, while projection reads a field back out without meeting any elimination guard, so an informative field hands two convertible values to the same projection — a type-valued field included.
     Informative { field: Box<Term> },
     /// An entrypoint that states no type to judge it at. Elaboration writes the type it judged the body at, so an entry without one did not come through it; inferring one here would accept a program against a contract nobody checked.
@@ -289,7 +285,6 @@ variants!(Error {
     VarianceDenied,
     Oversized,
     NotTotal,
-    FromNoValue,
     Informative,
     UntypedEntry,
     UnclosedUniverses,
@@ -574,21 +569,6 @@ impl fmt::Display for Displayed<'_> {
                 formatter,
                 "a {erased} position is not known to terminate: it is a non-descending recursion or an exit",
             ),
-            Error::FromNoValue { found } => {
-                let how = match &found.obtaining {
-                    Obtaining::NoArm => "a match with no arm".to_string(),
-                    Obtaining::Index => "a match refining an index".to_string(),
-                    Obtaining::Payload => "an arm using a payload that may be a proof".to_string(),
-                    Obtaining::Field => "a projection of a field that may be a proof".to_string(),
-                    Obtaining::Lemma(lemma) => format!("handing it to `{}`", lemma.faithful()),
-                    Obtaining::Law => "handing it to a law".to_string(),
-                };
-                write!(
-                    formatter,
-                    "a proof obtains a proposition by {how} from what `{}` stands for, which is no value: a proof obtains a proposition only from a value",
-                    notation.term(&found.applied),
-                )
-            }
             Error::NotPositive {
                 name,
                 part,
@@ -682,25 +662,6 @@ impl Judge for Certifier<'_> {
     /// Conversion's lookup, by value (`ByValue::looked_up`).
     fn looked_up(&mut self, term: &Term) -> Result<Option<Term>, Self::Error> {
         looked_up(self, term)
-    }
-
-    /// An operation's off its signature, and a call's as a neutral's, by value (`ByValue::synth_neutral`).
-    fn answered_type(&mut self, term: &Term) -> Result<Option<Term>, Self::Error> {
-        match &**term {
-            Subterm::Intrinsic(intrinsic) => {
-                Ok(match intrinsic.signature(&self.syntax()).produced {
-                    Produced::Fixed(produced) => Some(produced),
-                    Produced::Sort => None,
-                })
-            }
-            Subterm::Apply(apply)
-                if matches!(&*apply.head, Subterm::Instance(_))
-                    || apply.head.as_rec_proj().is_some() =>
-            {
-                synth_neutral(self, term)
-            }
-            _ => Ok(None),
-        }
     }
 
     /// The parameters opened as the sort rules open a function type's (`func_sort`): in a bracket of the scope, each minted and assumed at its domain.
@@ -1097,17 +1058,6 @@ impl<'s> Certifier<'s> {
         self.globals.applications(name).cloned()
     }
 
-    /// File what applying the definition `name`, which the walk judged or took, is: what every later proof that calls it reads.
-    pub(crate) fn file_obtains(&mut self, name: &Global, obtains: Obtains) {
-        self.globals.file_obtains(name, obtains);
-    }
-
-    /// What applying the definition `name` is, by what this walk or the walk over its unit filed: a read of its signature, as a read of its verdict is.
-    pub(crate) fn obtains(&self, name: &Global) -> Option<Obtains> {
-        self.reads.signature(name);
-        self.globals.obtains(name).cloned()
-    }
-
     /// A read of the verdict on `name`, which an item or the entry reaches outside itself, before it is judged ([`Totals::outside`](crate::Totals::outside)): a read of its signature, as typing a mention is, and the one read of a name mentioned where no rule types, an arm no reduction takes.
     pub(crate) fn read_verdict(&self, name: &Global) {
         self.reads.signature(name);
@@ -1481,19 +1431,11 @@ impl<'s> Certifier<'s> {
         }
 
         // A position is read for what its term reaches, and a local's name says nothing of what it stands for: the term is recorded by value, with whether a local it names stands for something enclosing a group that does not descend — a `let`'s value, or a member of a group that does not — since the group was typed where the local was opened, not inside this term. A proof reads a local the program computes before it by its name, a value ([`Scope::recorded`]); a type reads it by value, as the checkers reduce it.
-        // A head rooted at a local is found what its type makes it wherever a typing meets it, whatever half its type is, so a proof that applies it is read by every typing of it. Only a term rooted at a local can be recorded as one, so no other is recorded before its half is known.
-        let rooted = local_root(term).map(|_| self.scope.recorded(term));
-        if let Some(recorded) = &rooted
-            && local_root(recorded).is_some()
-        {
-            let found = local_head(self, type_).ok();
-            self.positions.found(recorded.clone(), found);
-        }
         let classified = erased_half(self, type_);
         let erased = self.positions.settle(classified)?;
         let (filed, encloses_partial) = match erased {
             Erased::Proof => (
-                rooted.unwrap_or_else(|| self.scope.recorded(term)),
+                self.scope.recorded(term),
                 self.scope.names_partial_in_proof(term),
             ),
             Erased::Type => (self.scope.by_value(term), self.scope.names_partial(term)),

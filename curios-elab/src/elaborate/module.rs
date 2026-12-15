@@ -24,18 +24,15 @@ use {
         validate_entry_universes, validate_universes, zonk, zonk_arity, zonk_entry, zonk_published,
         zonk_solved_term_metas,
     },
-    curios_analysis::{
-        definition_applications, definition_obtains, group_applications, group_obtains,
-        group_totality,
-    },
+    curios_analysis::{definition_applications, group_applications, group_totality},
     curios_common::{Candidates, Mount, Plicity, Qualifier, grown, recurse},
     curios_core::{
         Advance, Apply, Argument, Bound, Build, Constructors, Declarations, Definition,
         DefinitionKind, Definitions, Entry, Entrypoint, Free, Func, FuncType, Global, HeadKey,
         InductDecl, InductParam, Intrinsic, Item, Items, Level, Made, MetavarId, MetavarOrigin,
-        Names, Nominal, Nominals, Obtains, Order, Places, Quality, RecItem, Revised, Sort,
-        StructDecl, Subterm, Telescope, Term, Totality, UniverseConstraintOrigin, UniverseContext,
-        Universes, Visit, stamp_declaration_instance,
+        Names, Nominal, Nominals, Order, Places, Quality, RecItem, Revised, Sort, StructDecl,
+        Subterm, Telescope, Term, Totality, UniverseConstraintOrigin, UniverseContext, Universes,
+        Visit, stamp_declaration_instance,
     },
     curios_surface::{Lowered, Minted, Node, Transient},
     curios_tracing::profile,
@@ -809,7 +806,6 @@ fn elaborate_module_nominal(
         context.define_made(name, &former.body);
         context.set_universe_context(name, universe_context.clone());
         context.record_definition_totality(name, Totality::Total);
-        context.record_definition_obtains(name, Some(Obtains::Computed));
     }
     // A later item may compare two instances of a declaration this item declares, so each one's variance is settled here, with the formers defined and the entries stamped.
     record_variances(context, &names)?;
@@ -1168,51 +1164,6 @@ fn record_applications(context: &mut Context, rec: &RecItem) {
     for (definition, applications) in rec.exports().iter().zip(applied) {
         context.record_definition_applications(&definition.name, applications);
     }
-}
-
-/// Record what applying each definition of `item` is, as the certifier files it of what it certifies: read once its binders have said whether it is a proof ([`state_proof_binders`]), which the item's elaboration had not, and before its own proof totality reads a member's call by it. An item filed `Unfounded`, whose bodies no reduction reads ([`Context::withhold_unfounded`]), this one included, is read as obtaining a proposition from every parameter, and a reading the budget runs out on refuses the item, as a size reading's does.
-fn record_obtains(context: &mut Context, item: &Item) -> Result<(), Error> {
-    let unfounded = |context: &Context, name: &Global| {
-        context
-            .definition_totality(name)
-            .is_some_and(Totality::is_unfounded)
-    };
-    let obtained = match item {
-        Item::Let(definition) => vec![(
-            definition.name,
-            match definition.proof && !unfounded(context, &definition.name) {
-                true => Obtains::Proof(definition_obtains(context, &definition.body)?),
-                false => Obtains::unread(definition.proof),
-            },
-        )],
-        Item::Rec(rec) => {
-            let proofs = rec
-                .exports()
-                .iter()
-                .map(|definition| definition.proof)
-                .collect::<Vec<_>>();
-            let unread = || proofs.iter().copied().map(Obtains::unread).collect();
-            let obtained = match rec
-                .exports()
-                .iter()
-                .any(|definition| unfounded(context, &definition.name))
-            {
-                true => unread(),
-                false => group_obtains(context, rec.group(), &proofs)?,
-            };
-            rec.exports()
-                .iter()
-                .map(|definition| definition.name)
-                .zip(obtained)
-                .collect()
-        }
-        Item::Nominal(_) => Vec::new(),
-    };
-    for (name, obtains) in obtained {
-        context.record_definition_obtains(&name, Some(obtains));
-    }
-
-    Ok(())
 }
 
 /// How a declaration that closes over its members' locals names them in what it stores outside itself: by their declarations, at its own instance ([`Outside::stored`]).
@@ -1745,8 +1696,6 @@ fn settle_published(
     context.restore_budget();
     classify_totality(context, &published.item)?;
     context.withhold_unfounded(&published.item);
-    context.restore_budget();
-    record_obtains(context, &published.item)?;
 
     context.restore_budget();
     let alone = Definitions {

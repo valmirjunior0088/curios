@@ -14,7 +14,7 @@ use {
     crate::{Answer, Conclusion, Origin, Refusal, ordinal, premise_label},
     curios_analysis::{
         Circuit, CircuitCall, CircuitParam, CircuitPart, DeclaredPart, Erased, MemberLabel,
-        Obtaining, Undescended,
+        Undescended,
     },
     curios_common::{
         Code, InfixOp, Kind, MAX_LINE_WIDTH, Plicity, Qualifier, Report, Said, Style, series,
@@ -1683,30 +1683,6 @@ impl Displayed<'_> {
                     divergence_stated(f, divergence, spelling);
                 }
                 f.stating(advice);
-            }
-            Error::FromNoValue {
-                site,
-                obtaining,
-                applied,
-            } => {
-                f.text("obtains from no value");
-                let subject = erased_subject(f, site, Erased::Proof, spelling);
-                let how = match &**obtaining {
-                    Obtaining::NoArm => "a match with no arm".to_string(),
-                    Obtaining::Index => "a match refining an index".to_string(),
-                    Obtaining::Payload => "an arm using a payload that may be a proof".to_string(),
-                    Obtaining::Field => "a projection of a field that may be a proof".to_string(),
-                    Obtaining::Lemma(lemma) => {
-                        format!("handing it to {}", reached(lemma, spelling))
-                    }
-                    Obtaining::Law => "handing it to a law".to_string(),
-                };
-                f.stating(format_args!(
-                    "{} a proposition by {how} from what {} stands for, which is no value",
-                    subject.with("obtains", "obtain"),
-                    Code(applied.spelled(spelling))
-                ));
-                f.stating("a proof obtains a proposition only from a value, and a function no checker judged may not return where a proof takes apart what it answers");
             }
             Error::NotAStructType { found } => {
                 f.text("not a struct");

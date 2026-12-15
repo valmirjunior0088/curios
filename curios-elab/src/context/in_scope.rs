@@ -7,7 +7,7 @@
 use {
     crate::Cause,
     curios_core::{
-        Applications, FuncType, Global, Obtains, ParameterField, RecGroup, Subterm, Term, Totality,
+        Applications, FuncType, Global, ParameterField, RecGroup, Subterm, Term, Totality,
         UniverseContext, Variance,
     },
 };
@@ -30,8 +30,6 @@ pub struct Defined<'a> {
     pub totality: Totality,
     /// How it applies its parameters, where its publication filed that ([`crate::Classified::applications`]).
     pub applications: Option<&'a Applications>,
-    /// What applying it is, where its publication filed that ([`crate::Classified::obtains`]).
-    pub obtains: Option<&'a Obtains>,
     /// Why it is not total, where its publication filed that ([`crate::Classified::cause`]).
     pub cause: Option<&'a Cause>,
     /// The vector its publication filed, empty where it filed none ([`crate::Vectors::variances`]).

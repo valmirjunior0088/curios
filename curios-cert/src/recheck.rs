@@ -98,15 +98,15 @@ use {
         stated_marks, universe_verdict, unstated_entry,
     },
     curios_analysis::{
-        Declarations, PositivityRefusal, definition_applications, definition_obtains,
-        group_applications, group_obtains, positivity_vectors, variance_vectors,
+        Declarations, PositivityRefusal, definition_applications, group_applications,
+        positivity_vectors, variance_vectors,
     },
     curios_common::{Candidates, Facet, SyntaxRegistry, grown},
     curios_core::{
         Abroad, Applications, Bound, Build, Cases, Certification, Certified, Changes, Concluded,
         Definition, Definitions, Enter, Entrypoint, Field, Global, Hearing, HeldReads, InductDecl,
-        Item, ItemRun, Level, Made, Match, MetavarId, Notation, Obtains, Places, Polarity, Program,
-        Proj, ReadRecord, ReadTable, Reads, Sharing, StructDecl, Subterm, Term, Totality, Variance,
+        Item, ItemRun, Level, Made, Match, MetavarId, Notation, Places, Polarity, Program, Proj,
+        ReadRecord, ReadTable, Reads, Sharing, StructDecl, Subterm, Term, Totality, Variance,
         Visited, free_locals_of, open_positions_of, open_quality, rewrite_universe_levels,
         universe_metas,
     },
@@ -1041,8 +1041,6 @@ pub fn verdicts_visiting<'s>(
     let mut variances: BTreeMap<Global, Vec<Variance>> = BTreeMap::new();
     // How each definition the walk settled applies its parameters, where it applies one every use of which is seen.
     let mut applications: BTreeMap<Global, Applications> = BTreeMap::new();
-    // What applying each definition the walk settled is, where its judgment accepted it.
-    let mut obtains: BTreeMap<Global, Obtains> = BTreeMap::new();
     // The records the walk took a verdict from, of a cabinet, by the name each was filed under.
     let mut taken = BTreeMap::<Global, HeldReads>::new();
     // The names of the declarations the walk has settled, judged or adopted: what a record a cabinet holds may be held to.
@@ -1109,10 +1107,6 @@ pub fn verdicts_visiting<'s>(
                     certifier.file_applications(&name, applied.clone());
                     applications.insert(name, applied.clone());
                 }
-                if let Some(obtained) = adopting.baseline().obtains(&name) {
-                    certifier.file_obtains(&name, obtained.clone());
-                    obtains.insert(name, obtained.clone());
-                }
             }
             adopting.adopted(item);
             // Its families stand as the baseline's walk stated them, as the item does.
@@ -1137,7 +1131,6 @@ pub fn verdicts_visiting<'s>(
                     polarities: &polarities,
                     variances: &variances,
                     applications: &applications,
-                    obtains: &obtains,
                 };
                 stored(candidates, globals, certifier, &now, *place, item)
             }
@@ -1157,10 +1150,6 @@ pub fn verdicts_visiting<'s>(
                     certifier.file_applications(&name, made.applications.clone());
                     applications.insert(name, made.applications.clone());
                 }
-                if let Some(obtained) = made.obtains.clone() {
-                    certifier.file_obtains(&name, obtained.clone());
-                    obtains.insert(name, obtained);
-                }
                 if let Some((vector, variance)) = made.vectors.clone() {
                     certifier.file_polarities(&name, vector.clone());
                     certifier.file_variances(&name, variance.clone());
@@ -1176,7 +1165,6 @@ pub fn verdicts_visiting<'s>(
                         polarities.get(name).map(Vec::as_slice),
                         variances.get(name).map(Vec::as_slice),
                         applications.get(name),
-                        obtains.get(name),
                     )
                 });
             }
@@ -1216,7 +1204,6 @@ pub fn verdicts_visiting<'s>(
                     Certified {
                         totality: totals.totality(certifier, name),
                         applications: Applications::default(),
-                        obtains: None,
                         reads: reads.clone(),
                     },
                 );
@@ -1248,7 +1235,7 @@ pub fn verdicts_visiting<'s>(
                 // Whether the definition encloses a group that does not descend, counted where the group was typed: it is `Unfounded` for it, refused or not, and unfolds to nothing.
                 let unfounded = certifier.partial_groups() > before;
 
-                let (proof, value_sort, applied, obtained) = match outcome {
+                let (proof, value_sort, applied) = match outcome {
                     Ok(Stated { proof, value_sort }) => {
                         // How it applies its parameters, read off the body as checked, within the item's judgment, as a group's members are: a body that states nothing of any, or a budget that runs out, leaves it stating nothing.
                         let applied = match definition_applications(certifier, &definition.body) {
@@ -1259,23 +1246,7 @@ pub fn verdicts_visiting<'s>(
                             }
                             Ok(None) | Err(_) => Applications::default(),
                         };
-                        // What applying it is, read off the body as checked: one `Unfounded`, its body unfolding to nothing, is read as obtaining a proposition from every parameter, and a reading the budget runs out on refuses the definition, as a size reading's does.
-                        let obtained = match proof && !unfounded {
-                            true => match definition_obtains(certifier, &definition.body) {
-                                Ok(obtains) => Obtains::Proof(obtains),
-                                Err(error) => {
-                                    verdicts.push(Refusal {
-                                        name: Some(definition.name),
-                                        error,
-                                    });
-                                    Obtains::unread(proof)
-                                }
-                            },
-                            false => Obtains::unread(proof),
-                        };
-                        certifier.file_obtains(&definition.name, obtained.clone());
-                        obtains.insert(definition.name, obtained.clone());
-                        (proof, value_sort, applied, Some(obtained))
+                        (proof, value_sort, applied)
                     }
                     Err(error) => {
                         verdicts.push(Refusal {
@@ -1298,11 +1269,11 @@ pub fn verdicts_visiting<'s>(
                             });
                         }
 
-                        (false, None, Applications::default(), None)
+                        (false, None, Applications::default())
                     }
                 };
 
-                let applied = vec![(definition.name, applied, obtained)];
+                let applied = vec![(definition.name, applied)];
                 let item = Item::Let(Box::new(Definition {
                     proof,
                     value_sort,
@@ -1319,7 +1290,7 @@ pub fn verdicts_visiting<'s>(
                     .collect::<Vec<_>>();
                 let universes = rec.universe_context().clone();
 
-                let (proofs, applied, unfounded, obtained) =
+                let (proofs, applied, unfounded) =
                     match check_rec_group(certifier, &members, rec.group(), &universes) {
                         Ok(CheckedGroup { proofs, unfounded }) => {
                             // How each member applies its parameters, read off the group as checked, within the item's judgment: what it reads is the item's. A budget that runs out leaves the group summarizing nothing, which grades a call through it as no summary does.
@@ -1331,31 +1302,7 @@ pub fn verdicts_visiting<'s>(
                                     applications.insert(*name, applied.clone());
                                 }
                             }
-                            // What applying each member is, read off the group as checked: a group that does not descend, its members unfolding to nothing, is read as obtaining a proposition from every parameter, and a reading the budget runs out on refuses the group, as a size reading's does.
-                            let unread = || proofs.iter().copied().map(Obtains::unread).collect();
-                            let obtained = match unfounded {
-                                true => unread(),
-                                false => match group_obtains(certifier, rec.group(), &proofs) {
-                                    Ok(obtained) => obtained,
-                                    Err(error) => {
-                                        verdicts.push(Refusal {
-                                            name: item_name,
-                                            error,
-                                        });
-                                        unread()
-                                    }
-                                },
-                            };
-                            for ((name, _), obtained) in members.iter().zip(&obtained) {
-                                certifier.file_obtains(name, obtained.clone());
-                                obtains.insert(*name, obtained.clone());
-                            }
-                            (
-                                proofs,
-                                applied,
-                                unfounded,
-                                obtained.into_iter().map(Some).collect(),
-                            )
+                            (proofs, applied, unfounded)
                         }
                         Err(error) => {
                             verdicts.push(Refusal {
@@ -1385,14 +1332,13 @@ pub fn verdicts_visiting<'s>(
                                 vec![false; members.len()],
                                 vec![Applications::default(); members.len()],
                                 unfounded,
-                                vec![None; members.len()],
                             )
                         }
                     };
                 let applied = members
                     .iter()
-                    .zip(applied.into_iter().zip(obtained))
-                    .map(|((name, _), (applied, obtained))| (*name, applied, obtained))
+                    .zip(applied)
+                    .map(|((name, _), applied)| (*name, applied))
                     .collect::<Vec<_>>();
                 for (definition, proof) in rec.exports_mut().iter_mut().zip(proofs) {
                     definition.proof = proof;
@@ -1407,13 +1353,7 @@ pub fn verdicts_visiting<'s>(
                 let formers = item.formers();
                 verdicts.extend(define_made(certifier, &formers, item_name));
                 for former in formers {
-                    certifier.file_obtains(&former.name, Obtains::Computed);
-                    obtains.insert(former.name, Obtains::Computed);
-                    applied.push((
-                        former.name,
-                        Applications::default(),
-                        Some(Obtains::Computed),
-                    ));
+                    applied.push((former.name, Applications::default()));
                 }
 
                 (item, false, applied)
@@ -1438,17 +1378,11 @@ pub fn verdicts_visiting<'s>(
             &mut variances,
         );
 
-        // A family's constructors are names the item declares beside its definitions, each defined as its family's entry makes it, once the entry it is made of is accepted: nothing judges one apart from that entry. Applying one computes, as applying a former does, and is filed so where a later item reads it, the one answer a proof reads a call of either by.
+        // A family's constructors are names the item declares beside its definitions, each defined as its family's entry makes it, once the entry it is made of is accepted: nothing judges one apart from that entry.
         let constructors = item.constructors();
         verdicts.extend(define_made(certifier, &constructors, item_name));
         for constructor in constructors {
-            certifier.file_obtains(&constructor.name, Obtains::Computed);
-            obtains.insert(constructor.name, Obtains::Computed);
-            applied.push((
-                constructor.name,
-                Applications::default(),
-                Some(Obtains::Computed),
-            ));
+            applied.push((constructor.name, Applications::default()));
         }
 
         // Type totality and proof totality over every position the item's judgment recorded, its entries' typings among them, so each is refused under the item that declares it rather than under the next one judged. An entry's positions reach only names declared before it, each classified by now.
@@ -1478,7 +1412,7 @@ pub fn verdicts_visiting<'s>(
         read.extend(certifier.take_reads());
 
         // Each name's record, of what the item concluded and read: a group is judged as one item, so each of its members read what the group did, and a former read what accepting its entry did besides.
-        for (name, applications, obtains) in applied {
+        for (name, applications) in applied {
             let mut reads = read.clone();
             if carried_inducts.contains_key(&name) || carried_structs.contains_key(&name) {
                 reads.extend(accepted.clone());
@@ -1488,7 +1422,6 @@ pub fn verdicts_visiting<'s>(
                 Certified {
                     totality: totals.totality(certifier, &name),
                     applications,
-                    obtains,
                     reads,
                 },
             );
@@ -1503,7 +1436,6 @@ pub fn verdicts_visiting<'s>(
                     polarities.get(name).map(Vec::as_slice),
                     variances.get(name).map(Vec::as_slice),
                     applications.get(name),
-                    obtains.get(name),
                 )
             });
         }
@@ -1893,7 +1825,6 @@ struct Settled<'w> {
     polarities: &'w BTreeMap<Global, Vec<Polarity>>,
     variances: &'w BTreeMap<Global, Vec<Variance>>,
     applications: &'w BTreeMap<Global, Applications>,
-    obtains: &'w BTreeMap<Global, Obtains>,
 }
 
 /// The records a cabinet holds of a judgment of `item`, at `place`, by the item's identity, one for each name it declares, where every part each read digests now as it did ([`ReadRecord`]): `None` where some name has none that stands.
@@ -1982,7 +1913,6 @@ fn stands(
                     .as_ref()
                     .map(|(_, variances)| variances.as_slice()),
                 Some(&concluded.applications).filter(|applied| !applied.states_nothing()),
-                concluded.obtains.as_ref(),
             );
             return held_digest(now.stated, now.places, read, verdict, body)
                 .ok()
@@ -1995,7 +1925,6 @@ fn stands(
                     now.polarities.get(read).map(Vec::as_slice),
                     now.variances.get(read).map(Vec::as_slice),
                     now.applications.get(read),
-                    now.obtains.get(read),
                 ),
                 (false, true) => now.baseline.beside(read),
                 (false, false) => return None,

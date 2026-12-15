@@ -4,9 +4,8 @@ use {
     super::{Bracket, DefEntry, EntryName, Frames, Height, KeptView, KeptWindow, Withheld},
     crate::DefinedGroup,
     crate::{
-        Context, DeadArm, HeldFrames, KeyHead, Question, ReaderScope, ScrutineeEntry,
-        at_one_instance, hold_at_one_instance, key_spelling, may_be_at_one_instance,
-        zonk_solved_term_metas,
+        Context, DeadArm, HeldFrames, KeyHead, Question, ScrutineeEntry, at_one_instance,
+        hold_at_one_instance, key_spelling, may_be_at_one_instance, zonk_solved_term_metas,
     },
     curios_analysis::{reads_one_of, records_case_equation},
     curios_common::Plicity,
@@ -15,10 +14,7 @@ use {
         Universes,
     },
     curios_surface::WrittenPlace,
-    std::{
-        collections::{HashMap, HashSet},
-        rc::Rc,
-    },
+    std::{collections::HashMap, rc::Rc},
 };
 
 impl<'s> Context<'s> {
@@ -147,7 +143,7 @@ impl<'s> Context<'s> {
         self.typing.frames.open_body();
     }
 
-    /// [`Frames::assume`](super::Frames::assume), stamping the write, and filed with the terms recorded, so a proof's head rooted at the local is typed once its scope is gone ([`Context::checked_locals`]).
+    /// [`Frames::assume`](super::Frames::assume), stamping the write, and filed with the terms recorded, so a type a recorded term settled at is classed where it is headed by the local once its scope is gone ([`Context::checked_assumptions`]).
     pub(crate) fn assume(&mut self, name: &Free, type_: &Term) {
         self.typing.caches.note_write();
         self.underway.checked.record_local(*name, type_.clone());
@@ -182,27 +178,7 @@ impl<'s> Context<'s> {
     /// Assume `label : type_` as a `use`-plicity binder: an ordinary assumption that additionally joins the witness scope, where resolution finds it (innermost-first).
     pub(crate) fn assume_witness(&mut self, name: &Free, type_: &Term) {
         self.assume(name, type_);
-        self.underway.checked.record_premise(*name);
         self.typing.frames.push_witness_binder(name, type_);
-    }
-
-    /// Where a reader stands under `locals`, outermost first, each assumed at its type in a frame made for it and the ones `premises` names in the witness scope: what a report about a declaration whose scopes are closed is settled on. Nothing is filed of them, the declaration's proofs having been read.
-    pub(crate) fn reader_under(
-        &mut self,
-        locals: &[(Free, Term)],
-        premises: &HashSet<Free>,
-    ) -> ReaderScope {
-        self.with_frame(|context| {
-            context.typing.caches.note_write();
-            for (name, type_) in locals {
-                context.typing.frames.assume(name, type_);
-                if premises.contains(name) {
-                    context.typing.frames.push_witness_binder(name, type_);
-                }
-            }
-
-            context.reader_scope()
-        })
     }
 
     /// Enter a telescope's member into scope under its mark: assumed at its type, and, where the mark is `use`, in the witness scope as well, so resolution in what follows finds it.

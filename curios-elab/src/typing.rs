@@ -16,8 +16,8 @@ use {
         sort_of_in, tuple_literal,
     },
     curios_analysis::{
-        Invert, LocalHead, RESOLVED_SPELLING_LAYERS, another_case, arm_heads, known_inhabited,
-        records_case_equation, scrutinee_solution, solve_indices, unfold_kept_call,
+        Invert, RESOLVED_SPELLING_LAYERS, another_case, records_case_equation, scrutinee_solution,
+        solve_indices, unfold_kept_call,
     },
     curios_core::{
         Advance, ArgumentSite, Atom, Bound, Build, CalleeId, Enter, Entry, Extent, Free, Func,
@@ -199,57 +199,6 @@ fn proof_end(context: &mut Context, opened: &mut Opened, type_: &Term) -> Result
             }
             _ => return is_prop_in(context, opened, &type_, SortReader::IsProofIn),
         };
-    }
-}
-
-/// What a head rooted at a local, of `type_`, is ([`LocalHead`]), under the binders a surrounding walk has opened, each with its declared type: a value's head where it is no function, or a function answering a type, or data a total term is known to inhabit ([`known_inhabited`]); a law where it answers a proposition; and otherwise a function no checker judged. What `curios-cert` asks of a head wherever its typing meets one.
-pub fn local_head(
-    context: &mut Context,
-    opened: &mut Opened,
-    type_: &Term,
-) -> Result<LocalHead, Error> {
-    // A type no arm of which is a function is a value's, settled before anything is run ([`arm_heads`]).
-    if arm_heads(&*context, type_).is_some_and(|heads| !heads.function) {
-        return Ok(LocalHead::Value);
-    }
-    let mark = opened.len();
-    let found = answered_by(context, opened, type_);
-    opened.truncate(mark);
-    found
-}
-
-/// [`local_head`]'s walk, a loop past each function's parameters to what it ultimately answers, each opened binder joining `opened`.
-fn answered_by(
-    context: &mut Context,
-    opened: &mut Opened,
-    type_: &Term,
-) -> Result<LocalHead, Error> {
-    let mut type_ = type_.clone();
-    let mut function = false;
-    loop {
-        let reduced = reduce_with(context, &type_)?;
-        type_ = match &*reduced {
-            Subterm::FuncType(FuncType { telescope, .. }) => {
-                let mut cursor = telescope.cursor();
-                while let Some(Entry { domain, .. }) = cursor.entry() {
-                    opened.push(cursor.advance_fresh(|hint| context.fresh(hint)), domain);
-                }
-                cursor.body().expect("a cursor past every entry")
-            }
-            _ if !function || matches!(&*reduced, Subterm::Sort(_)) => {
-                return Ok(LocalHead::Value);
-            }
-            _ if is_prop_in(context, opened, &type_, SortReader::LocalHead)? => {
-                return Ok(LocalHead::Law);
-            }
-            _ => {
-                return Ok(match known_inhabited(context, &reduced)? {
-                    true => LocalHead::Value,
-                    false => LocalHead::Unjudged,
-                });
-            }
-        };
-        function = true;
     }
 }
 

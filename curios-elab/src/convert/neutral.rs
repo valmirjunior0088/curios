@@ -14,10 +14,7 @@ use {
         instantiate_universes,
     },
     curios_tracing::{profile, sample},
-    std::{
-        collections::{HashMap, HashSet},
-        rc::Rc,
-    },
+    std::{collections::HashMap, rc::Rc},
 };
 
 /// Decide a problem whose sides differ only in universe levels by *identifying* the levels: commit every differing pair as the same `Conversion` equality constraint the structural path emits for a type's vectors, and accept — after the commitment the two spellings are one term, which is the license the acceptance stands on. Neither side is reduced, which is the point: two spellings of one computation are identified without running it, so registering the fact does not cost the fact's own subject — a partial definition at two fresh instances, an accumulation under a strict operation.
@@ -355,21 +352,6 @@ impl Opened {
         self.positions.contains_key(name)
     }
 
-    /// The open binders `term` names and those their types name, each at the type it is open at, in the order they were opened.
-    pub fn named_by(&self, term: &Term) -> Vec<(Free, Term)> {
-        let mut named = term.mentions().locals().copied().collect::<HashSet<_>>();
-        let mut found = Vec::new();
-        for (binder, type_, _) in self.binders.iter().rev() {
-            if named.remove(binder) {
-                named.extend(type_.mentions().locals());
-                found.push((*binder, type_.clone()));
-            }
-        }
-        found.reverse();
-
-        found
-    }
-
     /// Whether `term` names an open binder, read off the names it holds or the binders open, whichever are fewer.
     pub fn names_one_in(&self, term: &Term) -> bool {
         if self.binders.is_empty() || !term.has_local_free() {
@@ -615,7 +597,6 @@ pub enum SortReader {
     HoldProp,
     IsProofIn,
     IsProp,
-    LocalHead,
     OneInhabitant,
     ProofPosition,
 }
@@ -638,7 +619,6 @@ impl SortReader {
             SortReader::HoldProp => profile!("open_sort::hold_prop" => ()),
             SortReader::IsProofIn => profile!("open_sort::is_proof_in" => ()),
             SortReader::IsProp => profile!("open_sort::is_prop" => ()),
-            SortReader::LocalHead => profile!("open_sort::local_head" => ()),
             SortReader::OneInhabitant => {
                 profile!("open_sort::one_inhabitant" => ());
             }

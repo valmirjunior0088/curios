@@ -136,7 +136,7 @@ fn a_callback_a_stored_field_lambda_takes_is_applied_at_its_place() {
     }
 }
 
-// An argument a field hands the member it stores is read where the record is answered, which every call of a part the field makes reaches too: a lambda that calls the part, and the holder handed to the member, which the member applies, handing what it answers to `kept`, which obtains nothing from it, since a proof projecting out of it would obtain from what a function it was handed answers. Each control hands a lambda that calls nothing of the group.
+// An argument a field hands the member it stores is read where the record is answered, which every call of a part the field makes reaches too: a lambda that calls the part, and the holder handed to the member, which the member applies, handing what it answers to `kept`. Each control hands a lambda that calls nothing of the group.
 #[test]
 fn an_argument_of_a_stored_member_is_read_where_its_record_is_answered() {
     let by_path = "let spin(n: Nat) -> True => order.less.lt(n);";

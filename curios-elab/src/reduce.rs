@@ -25,9 +25,8 @@ use {
         hold_at_one_instance, levels_clash_to_conversion, zonk_solved_term_metas,
     },
     crate::{
-        Binders, Error, Opened, apply_param_types, asked_of_atoms, classing, is_prop,
-        locals_outside_spines, looked_up, reduce_with, same_uncommitted, sort_of, synth_neutral,
-        unfolded_with,
+        Binders, Error, apply_param_types, asked_of_atoms, classing, is_prop,
+        locals_outside_spines, looked_up, reduce_with, same_uncommitted, sort_of, unfolded_with,
     },
     curios_analysis::{
         Answered, ClassAsked, ClassFound, Classes, Driver, HeldHeads, IntrinsicDriver, Judge,
@@ -40,8 +39,8 @@ use {
     curios_core::{
         Advance, Applications, Apply, Argument, Atom, Bound, Build, ClosedHost, ClosedMemo, Cost,
         Demand, Entry, Free, Func, FuncType, Global, Hearing, InductDecl, InductType, Intrinsic,
-        Metavar, Obtains, Operand, Polarity, Probe, Produced, Proj, Quality, RecGroup, ReduceError,
-        Reducer, Sort, Struct, StructDecl, StructType, Subterm, Telescope, Term, Tuple, TupleType,
+        Metavar, Operand, Polarity, Probe, Proj, Quality, RecGroup, ReduceError, Reducer, Sort,
+        Struct, StructDecl, StructType, Subterm, Telescope, Term, Tuple, TupleType,
         UniverseConstraintOrigin, UniverseParam, Universes, Variance, Variant, accelerable,
         reduce_closed, universe_params, weak_head_value,
     },
@@ -301,10 +300,6 @@ impl Driver for Context<'_> {
         self.definition_applications(name)
     }
 
-    fn obtains(&self, name: &Global) -> Option<Obtains> {
-        self.definition_obtains(name)
-    }
-
     /// What the arms in force refine (`Context::in_force_refinements`), their solved metavariables materialized. A solved one stands over a spine of the locals in scope where it was born and would read as naming them, so a case value holding one, as a proof's does whose type argument was inferred, would reach every local there, and the occurs check would refuse a solution the certifier takes. Nothing else is respelled: a refined variable and a local definition stay the names a reader follows to what they stand for.
     fn refined(&self) -> Vec<(Term, Term)> {
         self.in_force_refinements()
@@ -393,31 +388,6 @@ impl Judge for Context<'_> {
                 Error::reduce_exhausted(term.clone(), refusal)
             })
         })
-    }
-
-    /// An operation's off its signature, and a call's as a neutral's (`synth_neutral`), under no binder.
-    fn answered_type(&mut self, term: &Term) -> Result<Option<Term>, Self::Error> {
-        match &**term {
-            Subterm::Intrinsic(intrinsic) => {
-                Ok(match intrinsic.signature(&self.syntax()).produced {
-                    Produced::Fixed(produced) => Some(produced),
-                    Produced::Sort => None,
-                })
-            }
-            Subterm::Apply(apply)
-                if matches!(&*apply.head, Subterm::Instance(_))
-                    || apply.head.as_rec_proj().is_some() =>
-            {
-                synth_neutral(self, &Binders::default(), &Opened::default(), term).map_err(
-                    |error| {
-                        Error::from_reduce(error, |refusal| {
-                            Error::reduce_exhausted(term.clone(), refusal)
-                        })
-                    },
-                )
-            }
-            _ => Ok(None),
-        }
     }
 
     /// The parameters entered in a frame of their own, as every walk of the elaborator's enters a member it opens, by `Context::enter`.
