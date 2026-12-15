@@ -64,6 +64,54 @@ fn a_result_is_typed_at_a_value_that_computes_to_another_case() {
     assert_eq!(run(&at("false")), b"held");
 }
 
+// The value an arm stands at is read as another case at every carrier a match reads by its value. `f`'s result matches on `c`, and its arm at the first literal holds a proof that `c` is it; under the arm at the second, the match on `k` types that result again, whose first arm no run takes there. An index is ruled out alike, and one at the case's own literal is owed its arm.
+#[test]
+fn a_literal_is_another_case_than_the_one_beside_it_at_every_carrier() {
+    for (carrier, first, second) in [
+        ("Nat", "3", "5"),
+        ("Int", "+3", "+5"),
+        ("Byte", "0x03b", "0x05b"),
+    ] {
+        let typed = fill!(
+            r#"
+        use /std/{Nat, Int, Byte}
+        use /std/Bool/{True, Holds}
+        let g(c: ${carrier}, @_: Holds(c == ${first})) -> Nat => 1;
+        pub let f(c: ${carrier}, k: Nat) -> Holds((match c | ${first} => g(c, @True/qed()) | _ => 0 end) <= 1) =>
+            match c
+            | ${first} => True/qed()
+            | ${second} => match k | 0 => True/qed() | _ + 1 => True/qed() end
+            | _ => True/qed()
+            end;
+        /std/print("held")
+        "#,
+            carrier,
+            first,
+            second,
+        );
+        assert_eq!(run(&typed), b"held", "at {carrier}");
+
+        let indexed = |index: &str| {
+            fill!(
+                r#"
+        use /std/{Nat, Int, Byte}
+        induct At: (${carrier}) -> Type | at(): (${first}) end
+        pub let none(x: At(${index})) -> Nat => match x end;
+        /std/print("held")
+        "#,
+                carrier,
+                first,
+                index,
+            )
+        };
+        assert_eq!(run(&indexed(second)), b"held", "at {carrier}");
+        assert!(
+            error(&indexed(first)).contains("no arm matches"),
+            "at {carrier}"
+        );
+    }
+}
+
 // The same instance wherever the elaborator writes it: as the domain of a lambda checked at an arm's goal, as the goal of a match inside an arm, over a comparison a match on its operand decides, and in a local function elaborated again.
 #[test]
 fn an_arms_goal_is_typed_wherever_it_is_written() {

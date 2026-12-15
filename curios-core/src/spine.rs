@@ -19,6 +19,7 @@ pub fn peel_intrinsic(left: &Intrinsic, right: &Intrinsic) -> Option<Verdict> {
         // Finite scalars are the degenerate (zero-generator) spines: no tail.
         (Intrinsic::Bool(actual), Intrinsic::Bool(target)) => Some(decide(actual == target)),
         (Intrinsic::Int(actual), Intrinsic::Int(target)) => Some(decide(actual == target)),
+        (Intrinsic::Byte(actual), Intrinsic::Byte(target)) => Some(decide(actual == target)),
         _ => peel_spine(left, right),
     }
 }

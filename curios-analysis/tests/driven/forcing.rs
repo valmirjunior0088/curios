@@ -8,6 +8,7 @@ use {
         Build, Free, Global, Intrinsic, Level, Nat, StructDecl, StructType, Subterm, Telescope,
         Term, UniverseContext, Universes,
     },
+    curios_num::Integer,
     std::slice,
 };
 
@@ -434,6 +435,8 @@ fn a_value_is_another_case_only_where_it_names_one_that_clashes() {
 
     let nat = |value: usize| Term::intrinsic(Intrinsic::Nat(Nat::new(value)));
     let bool_ = |value: bool| Term::intrinsic(Intrinsic::Bool(value));
+    let int = |value: i32| Term::intrinsic(Intrinsic::Int(Integer::from(value)));
+    let byte = |value: u8| Term::intrinsic(Intrinsic::Byte(value));
     let successor = |of: &Free| Term::intrinsic(Intrinsic::nat_add(Term::free_var(of), nat(1)));
     let constructed = |family: Global, tag: &str| {
         Term::variant(family, Vec::<Term>::new(), tag, Vec::<Term>::new())
@@ -454,6 +457,22 @@ fn a_value_is_another_case_only_where_it_names_one_that_clashes() {
             Vec::new(),
             false,
         ),
+        (
+            "an integer against another",
+            int(5),
+            int(3),
+            Vec::new(),
+            true,
+        ),
+        (
+            "an integer against itself",
+            int(3),
+            int(3),
+            Vec::new(),
+            false,
+        ),
+        ("a byte against another", byte(5), byte(3), Vec::new(), true),
+        ("a byte against itself", byte(3), byte(3), Vec::new(), false),
         (
             "zero against a successor",
             nat(0),
