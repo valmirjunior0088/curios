@@ -72,7 +72,7 @@ fn writes_witness_dispatch_in_index_as_its_operator() {
 
     let error = error(source);
     assert!(
-        error.contains("inferred: `Vec(Nat, 0 + 1)`"),
+        error.contains("inferred: `Vec(Nat, 0 + 1)`") && error.contains("`1` and `n` differ"),
         "witness dispatch not written as its operator: {error}"
     );
     assert!(

@@ -156,13 +156,14 @@ fn what_an_arms_case_makes_a_sort_or_a_function_type_is_subsumed_as_one_there() 
         "#;
     assert_eq!(run(&format!("{declarations}{admitted}")), b"ok");
 
-    for (at, declared, edits, inferred_as, expected_as) in [
+    for (at, declared, edits, inferred_as, expected_as, parted_as) in [
         (
             "/_sort",
             "let _sort(k: (Nat) -> Bool) -> Nat => match k(0) | true => let _: S(k(0)) = Bool; 0 | false => 0 end;",
             [("= Bool; 0", "= Holds(true); 0")],
             "Prop",
             "/S(k(0))",
+            ["Prop", "Type"],
         ),
         (
             "/_family",
@@ -171,10 +172,11 @@ fn what_an_arms_case_makes_a_sort_or_a_function_type_is_subsumed_as_one_there() 
             [("let is(_: Nat) -> Type => Bool;", "let is(_: Nat) -> Prop => Holds(true);")],
             "(Nat) -> Prop",
             "/H(k(0))",
+            ["Prop", "Type"],
         ),
     ] {
         control(&format!("{declarations}\n{declared}\nprint(\"\")"), b"").refused(&edits).by_elaborator_in(at, |error| {
-            matches!(error, Error::TypeMismatch { inferred, expected, .. } if pinned(inferred) == inferred_as && pinned(expected) == expected_as)
+            matches!(error, Error::TypeMismatch { inferred, expected, parted: Some(parted), .. } if pinned(inferred) == inferred_as && pinned(expected) == expected_as && parted.pair.each_ref().map(pinned) == parted_as)
         });
     }
 }
@@ -531,7 +533,7 @@ fn a_type_whose_sort_its_argument_computes_is_a_proposition_only_where_the_argum
         ("let one(x: F(true), y: F(true))", "let two(x: F(false), y: F(false))"),
     ])
     .by_elaborator_in("/two", |error| {
-        matches!(error, Error::TypeMismatch { inferred, expected, .. } if pinned(inferred) == "/std/Eq/Eq(/F(false))(x, x)" && pinned(expected) == "/std/Eq/Eq(/F(false))(x, y)")
+        matches!(error, Error::TypeMismatch { inferred, expected, parted: Some(parted), .. } if pinned(inferred) == "/std/Eq/Eq(/F(false))(x, x)" && pinned(expected) == "/std/Eq/Eq(/F(false))(x, y)" && parted.pair.each_ref().map(pinned) == ["x", "y"])
     });
 
     control(

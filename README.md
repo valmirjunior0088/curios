@@ -48,6 +48,7 @@ Then ask what it makes of that, with `curios check vector.crs`:
 type mismatch
 │  inferred: `Vec(Nat, 0)`
 │  expected: `Vec(Nat, 1)`
+│  `0` and `1` differ
 │
 │  7 │     empty;
 │    │     ^^^^^

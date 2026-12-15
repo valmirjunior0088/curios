@@ -410,7 +410,10 @@ impl fmt::Display for Refusals {
                 _ => {}
             }
             if let curios_elab::Error::TypeMismatch {
-                inferred, expected, ..
+                inferred,
+                expected,
+                parted,
+                ..
             } = error.raised()
             {
                 for (field, term) in [("inferred", inferred), ("expected", expected)] {
@@ -422,6 +425,10 @@ impl fmt::Display for Refusals {
                             pinned_with_instances(term)
                         )?;
                     }
+                }
+                if let Some(parted) = parted {
+                    let [this, that] = parted.pair.each_ref().map(pinned);
+                    write!(formatter, "\n  parted: {this} and {that}")?;
                 }
             }
             writeln!(formatter)?;

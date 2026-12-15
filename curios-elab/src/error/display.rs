@@ -8,7 +8,7 @@ mod tests;
 use {
     super::{
         BinderSite, Callee, CycleMember, DeadArm, Declined, Divergence, ErasedSite, Error,
-        FieldReading, Followed, GoalReport, Need, PatternShape, RecordKeyword, Reported,
+        FieldReading, Followed, GoalReport, Need, Parted, PatternShape, RecordKeyword, Reported,
         ShapeDiagnosis, Underivable, Watched, WrittenLiteral,
     },
     crate::{Answer, Conclusion, Origin, Refusal, ordinal, premise_label},
@@ -76,6 +76,32 @@ fn sides(f: &mut Said, spelling: &Rc<Spelling>, side: &str, found: &Reported, ex
     let (shown_found, shown_expected) = detailed.unwrap_or(plain);
     f.stating(format_args!("{side}: {}", Code(&shown_found)));
     f.stating(format_args!("expected: {}", Code(&shown_expected)));
+}
+
+/// The line a mismatch states beneath its sides where its comparison parted beneath what was written: `` `A` and `B` differ ``, and the definitions it unfolded on the way there, `` , with `X` unfolded `` or `` , with `X`, `Y` and `Z` unfolded ``. A pair spelled alike, or spelled as the sides are, states nothing the sides do not.
+fn parted_line(f: &mut Said, spelling: &Rc<Spelling>, parted: &Parted, sides: [&Reported; 2]) {
+    let [this, that] = parted
+        .pair
+        .each_ref()
+        .map(|side| side.spelled(spelling).to_string());
+    let sides = sides.map(|side| side.spelled(spelling).to_string());
+    if this == that || [&this, &that] == sides.each_ref() {
+        return;
+    }
+    let names = parted
+        .unfolded
+        .iter()
+        .map(|name| Code(name.spelled(spelling)).to_string())
+        .collect::<Vec<_>>();
+    let unfolded = match names.is_empty() {
+        true => String::new(),
+        false => format!(", with {} unfolded", series(&names, "and")),
+    };
+    f.stating(format_args!(
+        "{} and {} differ{unfolded}",
+        Code(&this),
+        Code(&that)
+    ));
 }
 
 /// What a report on a dead arm adds, a fact each: that the arm is never taken and what says so — its own guard, the guard of an arm around it that its case contradicts, or its scrutinee's indices, which also say it may be left out.
@@ -1036,7 +1062,7 @@ impl Displayed<'_> {
                 inferred,
                 expected,
                 declined,
-                parted: _,
+                parted,
                 terms,
             } => {
                 let (tag, side) = match terms {
@@ -1045,6 +1071,9 @@ impl Displayed<'_> {
                 };
                 f.text(tag);
                 sides(f, spelling, side, inferred, expected);
+                if let Some(parted) = parted {
+                    parted_line(f, spelling, parted, [inferred, expected]);
+                }
                 // The collision every beginner meets once: a type handed over where a value of it belonged — `Eq/cong(f, Eq()(a, b))` with the statement in the proof's seat. The mismatch line already says `Prop` against `Eq()(…)`, but only to a reader who knows a proposition is a type and a proof is its inhabitant, which is the very thing they have not learned yet. One sentence names the level confusion; the `Type` twin is the same mistake with a type where a value belonged.
                 let inferred_is_sort = matches!(&**inferred.held(), Subterm::Sort(_));
                 let expected_is_sort = matches!(&**expected.held(), Subterm::Sort(_));

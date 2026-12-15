@@ -247,7 +247,7 @@ fn two_runs_whose_sampled_bytes_agree_are_still_two_values() {
     .refused(&[
         ("+ sum(marked), 1)", "+ sum(marked), 0)"),
     ])
-    .by_elaborator_in("/conflated", |error| matches!(error, curios_elab::Error::TypeMismatch { expected, .. } if pinned(expected) == "/std/Eq/Eq(Nat)(/sum(/zeros) + /sum(/marked), 0)"));
+    .by_elaborator_in("/conflated", |error| matches!(error, curios_elab::Error::TypeMismatch { expected, parted: Some(parted), .. } if pinned(expected) == "/std/Eq/Eq(Nat)(/sum(/zeros) + /sum(/marked), 0)" && parted.pair.each_ref().map(pinned) == ["1", "0"]));
 }
 
 // `Str` and `Char` carry their validity as a hidden field the literal fills only where the decision reduces to `True`. UTF-8's `ED A0 80` encodes the surrogate `U+D800`: `ED` admits only `80..=9F` after it, where every other three-byte lead but `E0` admits `80..=BF`, and a scan that let it take that range would hand `Str/Valid/decode_head` a `Char` whose own validity is `False`. The controls are the last values before the surrogates, `ED 9F 80` and `U+D7FF`.

@@ -1,4 +1,4 @@
-//! What a report shows of a term: as it is held where its reader can write it — under the names it was written with, its redexes that unfold no name contracted, a text the compiler built as the literal it is — and evaluated where they cannot.
+//! What a report shows of a term: as it is held where its reader can write it — under the names it was written with, its redexes that unfold no name contracted, a text the compiler built as the literal it is — and evaluated where they cannot; and, where two terms part beneath what was written, the pair they part on.
 
 use {crate::tests::test_support::*, curios_common::fill};
 
@@ -42,6 +42,64 @@ fn a_type_is_shown_by_the_names_it_was_written_with() {
     assert!(
         former.contains("expected: `List(Names())`"),
         "unexpected report: {former}"
+    );
+}
+
+/// Where two types part beneath what was written, a report states the pair they part on and each definition unfolded to reach it, beneath the two as written.
+#[test]
+fn a_mismatch_beneath_an_alias_states_the_pair_it_parts_on() {
+    let report = refused(
+        r#"
+        use /std/{Nat, Str, List, Io}
+
+        pub let Names() -> Type => List(Str);
+        pub let Table() -> Type => List(Names());
+        pub let f(t: Table()) -> List(List(Nat)) => t;
+
+        Io/pure(())
+    "#,
+    );
+    assert!(
+        report.contains("inferred: `Table()`")
+            && report.contains("expected: `List(List(Nat))`")
+            && report.contains("`Str` and `Nat` differ, with `Table` and `Names` unfolded"),
+        "unexpected report: {report}"
+    );
+}
+
+/// A definition counts as unfolded beside the pair its unfolding reached: a local one as a declaration does, and not one a step opened only to compare beneath a pair that still calls it.
+#[test]
+fn a_pair_names_the_definitions_unfolded_to_reach_it() {
+    let local = refused(
+        r#"
+        use /std/{Nat, Str, List, Io}
+
+        pub let f() -> Nat =>
+            let Local() -> Type => List(Str);
+            let xs: Local() = [];
+            xs;
+
+        Io/pure(())
+    "#,
+    );
+    assert!(
+        local.contains("`List(Str)` and `Nat` differ, with `Local` unfolded"),
+        "unexpected report: {local}"
+    );
+
+    let opened = refused(
+        r#"
+        use /std/{Nat, Eq, Io}
+
+        pub let double(n: Nat) -> Nat => match n | 0 => 0 | p + 1 => double(p) + 2 end;
+        pub let c(x: Nat) -> Eq()(double(x), x + x) => Eq/refl();
+
+        Io/pure(())
+    "#,
+    );
+    assert!(
+        opened.contains("`double(x)` and `2 * x` differ\n"),
+        "unexpected report: {opened}"
     );
 }
 

@@ -651,7 +651,7 @@ fn a_singleton_carrying_a_type_does_not_eliminate_into_a_type() {
     });
 }
 
-// An arm learns an outer variable from inside an index, as the certifier's arm rule does. `one()` targets `1` and the scrutinee's actual index is `n + 1`, so inside the arm `n` is `0`, and `Eq/refl()` inhabits `Eq()(n, 0)`. Both checkers solve an arm's index equations with the shared `curios_analysis::solve_indices`, which reaches the `n` inside `n + 1` where binding an index only when it is itself a variable would not. The refusal is the same arm claiming `Eq()(n, 1)`, which learning `n := 0` must refuse, its goal stated as it was written.
+// An arm learns an outer variable from inside an index, as the certifier's arm rule does. `one()` targets `1` and the scrutinee's actual index is `n + 1`, so inside the arm `n` is `0`, and `Eq/refl()` inhabits `Eq()(n, 0)`. Both checkers solve an arm's index equations with the shared `curios_analysis::solve_indices`, which reaches the `n` inside `n + 1` where binding an index only when it is itself a variable would not. The refusal is the same arm claiming `Eq()(n, 1)`, which learning `n := 0` must refuse, its goal stated as it was written, and the pair it parts on as the arm sees it, `0` against `1`.
 #[test]
 fn an_arm_learns_an_outer_variable_inside_an_index() {
     control(
@@ -676,7 +676,7 @@ fn an_arm_learns_an_outer_variable_inside_an_index() {
     ])
     .by_elaborator_in(
         "/one_below",
-        |error| matches!(error, Error::TypeMismatch { expected, .. } if pinned(expected) == "/std/Eq/Eq(Nat)(n, 1)"),
+        |error| matches!(error, Error::TypeMismatch { expected, parted: Some(parted), .. } if pinned(expected) == "/std/Eq/Eq(Nat)(n, 1)" && parted.pair.each_ref().map(pinned) == ["0", "1"]),
     );
 }
 

@@ -36,6 +36,10 @@ fn a_colliding_key_witness_is_rejected() {
         message.contains("expected: `Eq(@/std/Ordering)(Ord/ord(@Side, Side/left(), Side/right()), Bytes/ord(Hash/hash(@Side, Side/left()), Hash/hash(@Side, Side/right())))`"),
         "{message}"
     );
+    assert!(
+        message.contains("`/std/Ordering/lt()` and `/std/Ordering/eq()` differ"),
+        "{message}"
+    );
 }
 
 // A walk of the trie is in the order of the encodings, so an encoding out of its type's order does not fail a lookup either — it enumerates a map's keys in an order no reader of the type expects. `Hash/Key/mono` states that obligation: the order of two keys is `Bytes/ord` of their encodings. `left` is below `right` by their declaration and its byte is above `right`'s, and the law is refused at the one pair it is false of.
@@ -70,6 +74,10 @@ fn a_key_witness_out_of_its_order_is_rejected() {
     assert!(message.contains("type mismatch"), "{message}");
     assert!(
         message.contains("expected: `Eq(@/std/Ordering)(Ord/ord(@Side, Side/left(), Side/right()), Bytes/ord(Hash/hash(@Side, Side/left()), Hash/hash(@Side, Side/right())))`"),
+        "{message}"
+    );
+    assert!(
+        message.contains("`/std/Ordering/lt()` and `/std/Ordering/gt()` differ"),
         "{message}"
     );
 }

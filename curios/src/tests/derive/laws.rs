@@ -733,7 +733,8 @@ fn laws_an_order_breaks_are_refused_where_they_are_declared() {
     let report = error(&unflipped);
     assert!(
         report.contains("type mismatch")
-            && report.contains("expected: `Eq(@Ordering)(Ord/ord(@Side, Side/right(), Side/left()), Ordering/flip(Ord/ord(@Side, Side/left(), Side/right())))`"),
+            && report.contains("expected: `Eq(@Ordering)(Ord/ord(@Side, Side/right(), Side/left()), Ordering/flip(Ord/ord(@Side, Side/left(), Side/right())))`")
+            && report.contains("`Ordering/lt()` and `Ordering/gt()` differ, with `Ordering/flip` unfolded"),
         "{report}"
     );
 

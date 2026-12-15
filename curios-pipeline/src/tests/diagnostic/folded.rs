@@ -63,7 +63,7 @@ fn an_abstract_witness_folds_back_in_a_mismatch_too() {
     );
 }
 
-/// A report writes a call that holds the proof of its bound as its reader must write it. Where nothing proves the proof again where the reader stands, the report states it, after the operands the call takes.
+/// A report writes a call that holds the proof of its bound as its reader must write it. Where nothing proves the proof again where the reader stands, the pair a comparison parts on states it, after the operands the call takes.
 #[test]
 fn an_intrinsic_keeps_the_proof_its_reader_cannot_prove_again() {
     let divided = refused(
@@ -80,7 +80,8 @@ fn an_intrinsic_keeps_the_proof_its_reader_cannot_prove_again() {
     "#,
     );
     assert!(
-        divided.contains("expected: `Eq(@Nat)(quot(n, g(m), @h(m)), 7)`"),
+        divided.contains("expected: `Eq(@Nat)(quot(n, g(m), @h(m)), 7)`")
+            && divided.contains("`Nat/div(n, g(m), @h(m))` and `7` differ, with `quot` unfolded"),
         "unexpected report: {divided}"
     );
 
@@ -98,7 +99,9 @@ fn an_intrinsic_keeps_the_proof_its_reader_cannot_prove_again() {
     "#,
     );
     assert!(
-        narrowed.contains("expected: `Eq(@Byte)(narrow(g(m), @h(m)), Byte/of_nat(7))`"),
+        narrowed.contains("expected: `Eq(@Byte)(narrow(g(m), @h(m)), Byte/of_nat(7))`")
+            && narrowed
+                .contains("`Byte/of_nat(g(m), @h(m))` and `0x07` differ, with `narrow` unfolded"),
         "unexpected report: {narrowed}"
     );
 }
