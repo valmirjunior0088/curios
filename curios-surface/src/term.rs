@@ -255,7 +255,7 @@ pub struct Tuple<D: Dialect = Program> {
 }
 
 /// A binder pattern at `let`, lambda-parameter, or function-definition-sugar parameter position: a plain name, a tuple/struct destructuring that desugars — at lowering, in `into_core` — into a fresh synthetic binder plus a chain of ordinary projection `let`s, exactly what a person would hand-write, or a constructor, which holds its value to the one case as a match's lone arm does. Irrefutable by coverage rather than by grammar: a constructor whose value's type has another case is refused as a match missing that arm is. Core binds a variable alone, so every pattern but a binder is a program's sugar.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, PartialEq)]
 pub enum Pattern<D: Dialect = Program> {
     /// A name. A member with no binder at all — a `use` premise — is not a pattern: the site that admits one holds it apart ([`FuncSugarParam::Premise`]).
     Binder(Binder<D>),
@@ -264,6 +264,19 @@ pub enum Pattern<D: Dialect = Program> {
     Tuple(D::Sugar<TuplePattern<D>>),
     Struct(D::Sugar<StructPattern<D>>),
     Variant(D::Sugar<VariantPattern<D>>),
+}
+
+/// Copied inside [`recurse`]: a pattern is a tree as deep as its text nests, and the parser's memo copies each one it holds.
+impl<D: Dialect> Clone for Pattern<D> {
+    fn clone(&self) -> Self {
+        recurse(|| match self {
+            Self::Binder(binder) => Self::Binder(binder.clone()),
+            Self::Wildcard(blank) => Self::Wildcard(blank.clone()),
+            Self::Tuple(tuple) => Self::Tuple(tuple.clone()),
+            Self::Struct(structure) => Self::Struct(structure.clone()),
+            Self::Variant(variant) => Self::Variant(variant.clone()),
+        })
+    }
 }
 
 /// A structure's fields under the name the structure is written by, kept as written for the lowering to resolve: the pattern is held to the structure its binder is. Each field stands under the mark it is written under, a hidden one under `@`, as a literal's entry does.
@@ -549,7 +562,7 @@ impl<D: Dialect> PartialEq for Alternative<D> {
 }
 
 /// A match-arm pattern: genuinely refutable, unlike [`Pattern`] (which is always irrefutable — see its own doc comment). Distinct from `Pattern` on purpose, even though `Tuple`/`Struct` mirror its field grammar exactly: a `let`/lambda/function-sugar binder site never dispatches on shape, but a match arm's whole point is dispatching on shape, so the two must never be conflated.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, PartialEq)]
 pub enum MatchPattern<D: Dialect = Program> {
     /// A plain name — never splits a column by itself: where another row takes the column apart, a row that writes one is under every case of it (see `curios-elab`'s matrix compiler).
     Binder(Binder<D>),
@@ -584,6 +597,33 @@ pub enum MatchPattern<D: Dialect = Program> {
     List(Elements<D>),
     /// A run over a packed sequence: `0x[]`, `0x[a, b]` or `0x[a, b, ..rest]`.
     Bytes(Elements<D>),
+}
+
+/// Copied inside [`recurse`], as a [`Pattern`] is.
+impl<D: Dialect> Clone for MatchPattern<D> {
+    fn clone(&self) -> Self {
+        recurse(|| match self {
+            Self::Binder(binder) => Self::Binder(binder.clone()),
+            Self::Wildcard(blank) => Self::Wildcard(blank.clone()),
+            Self::Variant { tag, args } => Self::Variant {
+                tag: tag.clone(),
+                args: args.clone(),
+            },
+            Self::Tuple(fields) => Self::Tuple(fields.clone()),
+            Self::Struct(structure) => Self::Struct(structure.clone()),
+            Self::Bool(value) => Self::Bool(*value),
+            Self::Char(char) => Self::Char(char.clone()),
+            Self::Str(string) => Self::Str(string.clone()),
+            Self::Numeral(numeral) => Self::Numeral(numeral.clone()),
+            Self::Form(form) => Self::Form(form.clone()),
+            Self::Successor { predecessor, step } => Self::Successor {
+                predecessor: predecessor.clone(),
+                step: step.clone(),
+            },
+            Self::List(elements) => Self::List(elements.clone()),
+            Self::Bytes(elements) => Self::Bytes(elements.clone()),
+        })
+    }
 }
 
 impl<D: Dialect> MatchPattern<D> {

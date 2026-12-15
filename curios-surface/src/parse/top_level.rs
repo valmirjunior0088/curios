@@ -17,7 +17,7 @@ use {
         text_after, word_after,
     },
     curios_abi::{NEVER, WireLeaf, WireResults, WireReturn, WireSignature, WireType},
-    curios_common::{Keyword, Plicity, Span, is_reserved},
+    curios_common::{Keyword, Plicity, Span, is_reserved, recurse},
     curios_parse::{
         Boxed, Mark, Parsed, Parser, ParserError, ParserState, Stated, commit, ended, fail,
         fail_at, fail_from, look_ahead, many0, mark, not_ahead, pure, raise, refusal,
@@ -444,37 +444,40 @@ pub fn parse_foreign_member<'a, D: Grammar>(
 }
 
 pub fn parse_top_mod<'a>(doc: Option<Doc>, vis_pub: bool, start: Mark) -> impl Parser<'a, TopItem> {
+    // With room to recurse: a module's body reads items again, a module among them.
     move |state: ParserState<'a>| {
-        parse_declared_label
-            .flat_map(move |label| {
-                // Named for nothing: a module declares a scope rather than a binding, and a broken item inside its body is the module's, not the binding the body's item named.
-                tagging(
-                    None,
-                    parse_literal("{").and_keep(commit(
-                        many0(|| spanned(parse_top_item))
-                            .and_drop(parse_literal("}"))
-                            .map(|items| {
-                                let (spans, items) = items.into_iter().unzip();
+        recurse(|| {
+            parse_declared_label
+                .flat_map(move |label| {
+                    // Named for nothing: a module declares a scope rather than a binding, and a broken item inside its body is the module's, not the binding the body's item named.
+                    tagging(
+                        None,
+                        parse_literal("{").and_keep(commit(
+                            many0(|| spanned(parse_top_item))
+                                .and_drop(parse_literal("}"))
+                                .map(|items| {
+                                    let (spans, items) = items.into_iter().unzip();
 
-                                Some(Module { items, spans })
-                            }),
-                    )),
-                )
-                // A module whose body is a file ends at its name.
-                .or(pure(None))
-                // The span reaches back to the mark the dispatch took before `pub`, since the head it covers was consumed there.
-                .and(mark)
-                .map(move |(module, end)| {
-                    TopItem::Mod(TopMod {
-                        doc,
-                        span: Some(start.to(&end)),
-                        vis_pub,
-                        label,
-                        module,
+                                    Some(Module { items, spans })
+                                }),
+                        )),
+                    )
+                    // A module whose body is a file ends at its name.
+                    .or(pure(None))
+                    // The span reaches back to the mark the dispatch took before `pub`, since the head it covers was consumed there.
+                    .and(mark)
+                    .map(move |(module, end)| {
+                        TopItem::Mod(TopMod {
+                            doc,
+                            span: Some(start.to(&end)),
+                            vis_pub,
+                            label,
+                            module,
+                        })
                     })
                 })
-            })
-            .parse(state)
+                .parse(state)
+        })
     }
 }
 

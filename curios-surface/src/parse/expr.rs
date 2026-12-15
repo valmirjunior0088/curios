@@ -240,11 +240,14 @@ fn parse_let_member<'a, D: Grammar>(
 //
 // `many1` parses the whole run of `let` statements in a loop, then the tail once, and they become a single flat `Let` block — one node for the whole run, not a right-nested chain — so nothing downstream (clone, lowering) recurses once per binding. The block is placed whole, from its first `let` to where its tail's text ends.
 pub fn parse_let<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Term<D>> {
-    placed(many1(|| parse_let_group).and(parse_body::<D>))
-        .map(|(span, (groups, tail))| {
-            Term::from(Subterm::Let(Let { groups, tail })).with_span(span)
-        })
-        .parse(state)
+    // With room to recurse: a member's body opens a chain again, through no memoized nonterminal.
+    recurse(|| {
+        placed(many1(|| parse_let_group).and(parse_body::<D>))
+            .map(|(span, (groups, tail))| {
+                Term::from(Subterm::Let(Let { groups, tail })).with_span(span)
+            })
+            .parse(state)
+    })
 }
 
 // A glued `.index`/`.label` projection, consuming no whitespace: what [`parse_proj_suffix`] reads before the blank after it.
@@ -669,12 +672,15 @@ fn parse_term_inner<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Term<D
 
 /// A function's stated result, or a function type's: a term short of a lambda, since the `=>` past a result begins the function's body, so `-> (T) => …` reads its result as the type `(T)` and not as a lambda over `T`.
 pub fn parse_result_type<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Term<D>> {
-    with_span(
-        parse_func_type
-            .or(parse_infix_expr(0).and_drop(refuse_juxtaposed_term))
-            .or(refuse_non_term),
-    )
-    .parse(state)
+    // With room to recurse: an arrow's result is read here and reads an arrow again, through no memoized nonterminal.
+    recurse(|| {
+        with_span(
+            parse_func_type
+                .or(parse_infix_expr(0).and_drop(refuse_juxtaposed_term))
+                .or(refuse_non_term),
+        )
+        .parse(state)
+    })
 }
 
 // The last resort, for a position that begins no term at all. Every alternative above declines at the choice point, and [`Parser::or`]'s tie-break then reports the first of them, the keyword `let`, which names the chain's order rather than the reader's mistake. Consuming the offending character puts this failure one past that point, where it outranks them. It stays uncommitted, so a speculative caller still backtracks past it: the trailing comma of `(a, b,)`, whose `parse_term` at the `)` must fail recoverably for the separator to be read as trailing, above all. A word needs none of this — `parse_keyword` consumes the identifier run before refusing it, so a word already fails past the choice point, and the only words that begin no term are the six [`refuse_declaration_head`] names.

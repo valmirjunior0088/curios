@@ -8,7 +8,7 @@ use {
         Matrix, Method, Node, Numeral, StructEntry, Transient, WrittenField, WrittenProj,
         WrittenStruct, WrittenTuple,
     },
-    curios_common::{ConceptField, InfixOp, ProofSyntax, StringSyntax, SyntaxName},
+    curios_common::{ConceptField, InfixOp, ProofSyntax, StringSyntax, SyntaxName, recurse},
     curios_core::{Apply, Build, Declared, Extent, Func, Global, Intrinsic, Subterm},
     curios_num::Binary,
 };
@@ -225,7 +225,7 @@ impl Lowered {
     pub fn has_derive(&self) -> bool {
         match &**self {
             Node::Transient(Transient::Derive) => true,
-            _ => self.any_child_term(&mut |child| child.has_derive()),
+            _ => recurse(|| self.any_child_term(&mut |child| child.has_derive())),
         }
     }
 }
