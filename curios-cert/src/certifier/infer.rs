@@ -905,20 +905,24 @@ fn check_entered(
 }
 
 /// Verify that `term` has type `expected`.
+///
+/// With room to recurse, as [`infer`] takes it: the checked rules descend into a `let`'s values and tail and a lambda's body through `check` alone, so a chain of them nests as deep as the term does without passing `infer`.
 pub fn check(certifier: &mut Certifier, term: &Term, expected: &Term) -> Result<(), Error> {
-    let judged = certifier.hearing().map(|hearing| {
-        judged!(
-            Hearing::TYPING,
-            hearing.checks(&hearing.term(term), expected)
-        )
-        .entered()
-    });
-    let checked = checked(certifier, term, expected);
-    if let Some(judged) = judged {
-        judged.record(OUTCOME, typed(&checked));
-    }
+    recurse(|| {
+        let judged = certifier.hearing().map(|hearing| {
+            judged!(
+                Hearing::TYPING,
+                hearing.checks(&hearing.term(term), expected)
+            )
+            .entered()
+        });
+        let checked = checked(certifier, term, expected);
+        if let Some(judged) = judged {
+            judged.record(OUTCOME, typed(&checked));
+        }
 
-    checked
+        checked
+    })
 }
 
 /// [`check`] past its judgment: the position recorded, and the check remembered or its rules dispatched.
