@@ -310,7 +310,8 @@ impl Context<'_> {
         resolved
     }
 
-    pub(crate) fn lints_in(&mut self, names: &[Global]) -> Vec<Lint> {
+    /// The lints of the declaration `names` names, its attempt over: those the lowering decided, and where every item of it `stands`, those its elaboration decides. What a written binder is read by rests on every proof the declaration holds having been read, so one refused, withheld or held with a goal is told of no binder: it was not read whole, and a binder nothing reads in it may be one its mended text does, as a `_` that binds `{}` in it may bind another type there.
+    pub(crate) fn lints_in(&mut self, names: &[Global], stands: bool) -> Vec<Lint> {
         let classes = self
             .classes_in(names)
             .into_iter()
@@ -338,6 +339,7 @@ impl Context<'_> {
             |binder| classes.get(&(binder.declaration?, binder.ordinal)).copied(),
         )
         .into_iter()
+        .filter(|_| stands)
         .chain(lowered.iter().cloned())
         .collect();
         self.forget_watched_once_decided();

@@ -1443,7 +1443,10 @@ impl<'a> Demand<'a> {
             if needs.is_empty() {
                 // What each written binder was opened at, read before the lints take the sites; then the binder lints, decided before the trace is taken, so what deciding what each written site binds read is the declaration's too.
                 let binders = context.binders_in(&names);
-                let lints = context.lints_in(&names);
+                let stands = outcomes
+                    .iter()
+                    .all(|outcome| matches!(outcome, Outcome::Kept(..)));
+                let lints = context.lints_in(&names, stands);
                 let settled = context.take_settled();
                 let resolved = context.take_resolved();
                 // What the attempt that stands asked of the declarations around it is its declaration's.

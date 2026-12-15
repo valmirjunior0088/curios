@@ -33,7 +33,7 @@ pub let alike(i: Nat, n: Nat, p: Holds(i == n), spare: Nat) -> Holds(i <= n) => 
     );
 }
 
-/// A program checked again over the unit kept of it, refused for `_other`, keeps `_halves` as it was elaborated, and the proof of `/`'s bound that reads `ok` stands in the record kept with it: what the refusal reports reads that proof as the accepted check did, and `_other`'s own `n` is the one binder nothing reads.
+/// A program checked again over the unit kept of it, refused for `_other`, keeps `_halves` as it was elaborated, and the proof of `/`'s bound that reads `ok` stands in the record kept with it: what the refusal reports reads that proof as the accepted check did, and `_other`, which does not stand, is told of no binder.
 #[test]
 fn a_kept_declarations_proof_reads_its_hypothesis_beside_a_refusal() {
     let accepted = "use /std/{Nat, Eq}
@@ -60,8 +60,39 @@ let _other(n: Nat) -> Nat => n;
             .filter(|lint| lint.kind == LintKind::UnusedBinder)
             .map(|lint| lint.report(&[&entry.anchors]).message())
             .collect::<Vec<_>>(),
-        ["unused binder\n  `n` is never used\n  write `_` in its name's place"]
+        Vec::<String>::new()
     );
+}
+
+/// `_user` reads a refused `lemma`, so it is withheld and never elaborated: the `let` that holds the lemma's proof is read by `prove()` once the lemma stands, and no lint says to delete it. Neither is the refused `lemma` told of the binders its body `3` does not read.
+#[test]
+fn a_declaration_that_does_not_stand_is_told_of_no_binder() {
+    let source = "use /std/{Nat, prove}
+use /std/Bool/{Holds}
+
+let lemma(f: (Nat) -> Nat, up: (x: Nat) -> Holds(f(x) < f(x + 1)), x: Nat) -> Holds(f(x) < f(x + 1)) => 3;
+
+let _user(f: (Nat) -> Nat, up: (x: Nat) -> Holds(f(x) < f(x + 1)), x: Nat) -> Holds(f(x) <= f(x + 1)) =>
+    let _ = lemma(f, up, x);
+    prove();
+
+/std/print(\"x\")
+";
+    let mended = source.replace("=> 3;", "=> up(x);");
+
+    for (source, stands) in [(source, false), (mended.as_str(), true)] {
+        let Checked { entry, verdict } = checked_through(source, &Keeping::default());
+
+        assert_eq!(verdict.is_ok(), stands);
+        assert_eq!(
+            entry
+                .lints
+                .iter()
+                .map(|lint| lint.report(&[&entry.anchors]).message())
+                .collect::<Vec<_>>(),
+            Vec::<String>::new()
+        );
+    }
 }
 
 /// A program refused for `_bad` reports what the record of each declaration it filed holds, worded as an accepted check words it: `_one`'s `_` binds `{}`, which its record's class says.
