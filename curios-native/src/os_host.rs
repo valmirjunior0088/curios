@@ -1840,9 +1840,12 @@ impl HostOps for OsHost {
         .map_err(failure_from_error)
     }
 
-    fn dir_list(&self, path: Box<[u8]>) -> Result<Vec<Box<[u8]>>, Failure> {
-        let entries =
-            std::fs::read_dir(std::ffi::OsStr::from_bytes(&path)).map_err(failure_from_error)?;
+    fn dir_list(&self, path: Box<[u8]>, whole: bool) -> Result<Vec<Box<[u8]>>, Failure> {
+        let path = std::ffi::OsStr::from_bytes(&path);
+        if whole {
+            return tree_names(path).map_err(|errno| failure_from_error(errno.into()));
+        }
+        let entries = std::fs::read_dir(path).map_err(failure_from_error)?;
 
         let mut names = Vec::new();
 
@@ -1946,6 +1949,77 @@ fn writable_now(fd: BorrowedFd<'_>, fifo: bool) -> bool {
         fifo,
     })
     .unwrap_or(true)
+}
+
+/// A directory a walk is listing ([`tree_names`]): the descriptor its entries are opened from, its path beneath the walk's root with the separator after it, and its names not yet listed, the next one last.
+struct Listed {
+    directory: OwnedFd,
+    prefix: Vec<u8>,
+    pending: Vec<Vec<u8>>,
+}
+
+/// The names in the directory `directory` is open on, no `.` or `..`, sorted and the next one last. The directory's own order is whatever the filesystem keeps, as a listing of one by its path finds it.
+fn pending_names(directory: &OwnedFd) -> rustix::io::Result<Vec<Vec<u8>>> {
+    let mut names = Vec::new();
+
+    for entry in rustix::fs::Dir::read_from(directory)? {
+        let entry = entry?;
+        let name = entry.file_name().to_bytes();
+        if name != b"." && name != b".." {
+            names.push(name.to_vec());
+        }
+    }
+    names.sort();
+    names.reverse();
+
+    Ok(names)
+}
+
+/// Every path beneath the directory at `path`, relative to it: a directory before what it holds, and each directory's names sorted. Each directory is opened from the one it was found in and never through a symbolic link, and what that opening answers is what says a name is a directory, so a name another process exchanges for a link while the walk runs is listed as a name and nothing it leads to is. A loop over the directories being listed, one descriptor open for each of those above the one at hand, so the depth of a tree is its count of open descriptors and never of native frames.
+fn tree_names(path: &std::ffi::OsStr) -> rustix::io::Result<Vec<Box<[u8]>>> {
+    let directory =
+        rustix::fs::OFlags::RDONLY | rustix::fs::OFlags::DIRECTORY | rustix::fs::OFlags::CLOEXEC;
+    let root = rustix::fs::openat(rustix::fs::CWD, path, directory, rustix::fs::Mode::empty())?;
+    let pending = pending_names(&root)?;
+    let mut listing = vec![Listed {
+        directory: root,
+        prefix: Vec::new(),
+        pending,
+    }];
+    let mut names = Vec::new();
+
+    while let Some(listed) = listing.last_mut() {
+        let Some(name) = listed.pending.pop() else {
+            listing.pop();
+            continue;
+        };
+        let mut relative = [&listed.prefix[..], &name[..]].concat();
+        // Opening it as a directory, without following a link, is the one question asked of a name: a directory answers with its descriptor, and a file, a link or anything else that it is none. Linux says so of a link as it does of a file, and the BSDs with a code of their own.
+        let beneath = match rustix::fs::openat(
+            &listed.directory,
+            &name[..],
+            directory | rustix::fs::OFlags::NOFOLLOW,
+            rustix::fs::Mode::empty(),
+        ) {
+            Ok(beneath) => Some(beneath),
+            Err(rustix::io::Errno::NOTDIR | rustix::io::Errno::LOOP | rustix::io::Errno::MLINK) => {
+                None
+            }
+            Err(errno) => return Err(errno),
+        };
+        names.push(relative.clone().into_boxed_slice());
+        if let Some(beneath) = beneath {
+            let pending = pending_names(&beneath)?;
+            relative.push(b'/');
+            listing.push(Listed {
+                directory: beneath,
+                prefix: relative,
+                pending,
+            });
+        }
+    }
+
+    Ok(names)
 }
 
 /// Whether `fd` is a FIFO, named or a pipe: the descriptors [`ready`] waits on with `select(2)`. Asked once of a standard stream ([`OsHost::standard_fifo`]) and of no other descriptor, whose kind the host knows where it opens or makes one. One whose kind cannot be read is taken to be none, and is polled.

@@ -87,7 +87,7 @@ pub let stat(path: Path) -> Try(Io, Io/Error, Metadata) =>
     let reply = file_stat(Path/to_bytes(path))!;
     metadata_of(reply);
 
---- What is at `path` itself, a symbolic link never followed: a link is a `symlink()` whatever it names, its size and time the link's own. What a program reads before acting on a path it must not act through, as a walk does; POSIX's `lstat(2)`.
+--- What is at `path` itself, a symbolic link never followed: a link is a `symlink()` whatever it names, its size and time the link's own. What a program reads before acting on a path it must not act through, as `remove_all` does of the path it is given; POSIX's `lstat(2)`.
 pub let lstat(path: Path) -> Try(Io, Io/Error, Metadata) =>
     let reply = file_link_stat(Path/to_bytes(path))!;
     metadata_of(reply);
@@ -112,12 +112,12 @@ pub let is_file(path: Path) -> Try(Io, Io/Error, Bool) =>
 pub let is_dir(path: Path) -> Try(Io, Io/Error, Bool) =>
     kind_is(path, (k) => k == Kind/directory());
 
---- The names in the directory at this path: `ok` beside them, or the status of the failure.
-foreign dir_list(Bytes) -> {status: Nat, names: List(Bytes)};
+--- The names in the directory at this path, or where the flag is set every path beneath it, relative to it: `ok` beside them, or the status of the failure.
+foreign dir_list(Bytes, Bool) -> {status: Nat, names: List(Bytes)};
 
 --- The entries' names, each a `Path` that `Path/join` puts back under `path`.
 pub let list(path: Path) -> Try(Io, Io/Error, List(Path)) =>
-    let reply = dir_list(Path/to_bytes(path))!;
+    let reply = dir_list(Path/to_bytes(path), false)!;
     let () = Status/succeeded(reply.status)!;
     Try/pure(List/map(reply.names, Path/of_bytes));
 
@@ -200,22 +200,11 @@ pub let create_dir_all(path: Path) -> Try(Io, Io/Error, {}) =>
     | (failure(failed), _) => Try/raise(failed)
     end;
 
---- Every path beneath the directory at `path`, each joined onto it: a directory before what it holds, and each directory's entries in the order `list` gives them, which sorts them. A symbolic link is listed and never followed, so a walk ends however the links point, and the first failure ends the walk.
+--- Every path beneath the directory at `path`, each joined onto it: a directory before what it holds, and each directory's entries sorted, as `list` sorts them. A symbolic link is listed and never followed, so a walk ends however the links point: the host lists each directory from the one it opened it in, so a name another process exchanges for a link while the walk runs lists nothing outside the tree. The first failure ends the walk.
 pub let walk(path: Path) -> Try(Io, Io/Error, List(Path)) =>
-    let entries = list(path)!;
-    walked(path, entries)
-and walked(directory: Path, entries: List(Path)) -> Try(Io, Io/Error, List(Path)) =>
-    match entries
-    | [] => Try/pure([])
-    | [entry, ..rest] =>
-        let joined = Path/join(directory, entry);
-        let found = lstat(joined)!;
-        let beneath =
-            match found.kind | directory() => walk(joined) | _ => Try/pure([]) end;
-        let inner = beneath!;
-        let after = walked(directory, rest)!;
-        Try/pure([joined, ..inner, ..after])
-    end;
+    let reply = dir_list(Path/to_bytes(path), true)!;
+    let () = Status/succeeded(reply.status)!;
+    Try/pure(List/map(reply.names, (name) => Path/join(path, Path/of_bytes(name))));
 
 --- Remove what is at `path`, a directory with everything it holds. A symbolic link is removed as itself and never followed, so nothing outside the tree at `path` is removed through one, as `rm -r` removes a tree: the host removes a directory's entries from the directory it opened, so a name another process exchanges for a link meanwhile leads nowhere.
 pub let remove_all(path: Path) -> Try(Io, Io/Error, {}) =>

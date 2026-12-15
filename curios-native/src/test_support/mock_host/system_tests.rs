@@ -100,8 +100,14 @@ fn the_root_directory_exists_holds_absolute_paths_and_cannot_be_removed() {
             ..
         })
     ));
-    assert_eq!(host.dir_list(Box::from(*b"/")), Ok(vec![Box::from(*b"x")]));
-    assert_eq!(host.dir_list(Box::from(*b"/x")), Ok(vec![Box::from(*b"f")]));
+    assert_eq!(
+        host.dir_list(Box::from(*b"/"), false),
+        Ok(vec![Box::from(*b"x")])
+    );
+    assert_eq!(
+        host.dir_list(Box::from(*b"/x"), false),
+        Ok(vec![Box::from(*b"f")])
+    );
     assert_eq!(
         host.dir_create(Box::from(*b"/"), false),
         Err(Failure::AlreadyExists)
@@ -141,7 +147,10 @@ fn a_directory_removed_whole_takes_what_is_beneath_it_and_nothing_beside() {
     assert_eq!(host.dir_remove(Box::from(*b"x"), true), Ok(()));
     assert_eq!(host.file_stat(Box::from(*b"x")), Err(Failure::NotFound));
     assert_eq!(host.file_stat(Box::from(*b"x/y/g")), Err(Failure::NotFound));
-    assert_eq!(host.dir_list(Box::from(*b"xx")), Ok(vec![Box::from(*b"h")]));
+    assert_eq!(
+        host.dir_list(Box::from(*b"xx"), false),
+        Ok(vec![Box::from(*b"h")])
+    );
 }
 
 // A reply the script gives later is pending for one look and there on the next, so a call answered later suspends once, as a native one that takes its time does; the token is read back once and names nothing after.
@@ -483,7 +492,7 @@ fn a_rename_refuses_what_the_system_refuses() {
         );
     }
     assert_eq!(
-        host.dir_list(Box::from(*b"e")),
+        host.dir_list(Box::from(*b"e"), false),
         Ok(vec![Box::from(*b"c")]),
         "what stood beneath the directory moved with it"
     );
@@ -513,4 +522,27 @@ fn a_spawn_that_names_no_program_is_refused_as_invalid() {
     assert_eq!(spawn(&[b"greet"], &[b"=x"]), invalid);
     assert_eq!(spawn(&[b"greet"], &[b""]), invalid);
     assert_eq!(spawn(&[b"greet", b"a"], &[b"NAME=x"]), None);
+}
+
+/// A directory listed whole answers every path beneath it relative to it, a directory before what it holds and each directory's names in byte order, and is refused where a listing of it is.
+#[test]
+fn a_directory_listed_whole_answers_every_path_beneath_it() {
+    let host = MockHost::builder()
+        .files([
+            ("data/b.txt", "b"),
+            ("data/a/z.txt", "z"),
+            ("data/a/y/x.txt", "x"),
+            ("other/o.txt", "o"),
+        ])
+        .build()
+        .0;
+    let listed = |path: &[u8]| host.dir_list(Box::from(path), true);
+    let expected: Vec<Box<[u8]>> = [&b"a"[..], b"a/y", b"a/y/x.txt", b"a/z.txt", b"b.txt"]
+        .into_iter()
+        .map(Box::from)
+        .collect();
+
+    assert_eq!(listed(b"data"), Ok(expected));
+    assert_eq!(listed(b"data/b.txt"), Err(Failure::NotDirectory));
+    assert_eq!(listed(b"nowhere"), Err(Failure::NotFound));
 }

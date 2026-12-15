@@ -46,7 +46,7 @@ impl HostFront for Failing {
         FileStat: fn file_stat(path: Box<[u8]>) -> FileStat;
         FileRemove: fn file_remove(path: Box<[u8]>) -> ();
         FileRename: fn file_rename(from: Box<[u8]>, to: Box<[u8]>) -> ();
-        DirList: fn dir_list(path: Box<[u8]>) -> Vec<Box<[u8]>>;
+        DirList: fn dir_list(path: Box<[u8]>, whole: bool) -> Vec<Box<[u8]>>;
         DirCreate: fn dir_create(path: Box<[u8]>, private: bool) -> ();
         DirRemove: fn dir_remove(path: Box<[u8]>, whole: bool) -> ();
         ProcCwd: fn proc_cwd() -> Box<[u8]>;

@@ -169,6 +169,23 @@ fn a_tree_is_removed_with_none_of_it_listed() {
     );
 }
 
+/// A tree is walked by the host, from the directories it opens: the program asks about no name of it, so the walk answers where every such question is refused, and a name exchanged for a link between a question and a listing is no window to list what is outside the tree.
+#[test]
+fn a_tree_is_walked_with_no_name_of_it_asked_about() {
+    let seeded = MockHost::builder()
+        .files([("data/a.txt", "aaa"), ("data/sub/b.txt", "b")])
+        .build()
+        .0;
+
+    assert_eq!(
+        exit_code(
+            r#"Try/bind(fs/walk(Path/of_str("data")), (_) => Try/pure(()))"#,
+            denying(seeded, HostOp::FileStat),
+        ),
+        0
+    );
+}
+
 #[test]
 fn a_device_row_s_failure_is_the_error_it_names() {
     let open = r#"Serial/open(s, Path/of_str("/dev/x"), Serial/config(9600))"#;

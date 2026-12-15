@@ -102,6 +102,32 @@ impl MockDisk {
             .into_iter()
             .collect()
     }
+
+    /// Every path beneath directory `dir`, relative to it: a directory before what it holds, and each directory's names in byte order, as [`children`](Self::children) gives them.
+    fn tree(&self, dir: &[u8]) -> Vec<Vec<u8>> {
+        let root = match dir == ROOT {
+            true => &[][..],
+            false => dir,
+        };
+        let mut paths = Vec::new();
+        // The paths still to list, the next one last: a directory's names are put after it, so they come before its siblings.
+        let mut pending = self.children(dir);
+        pending.reverse();
+        while let Some(relative) = pending.pop() {
+            let whole = [root, b"/", &relative[..]].concat();
+            if self.dirs.contains(&whole[..]) {
+                pending.extend(
+                    self.children(&whole)
+                        .into_iter()
+                        .rev()
+                        .map(|name| [&relative[..], b"/", &name[..]].concat()),
+                );
+            }
+            paths.push(relative);
+        }
+
+        paths
+    }
 }
 
 /// The disk behind a shared lock. A live [`MockHost`] writes it during the run; the [`MockIo`] handle a test holds reads it back afterwards. `clone` shares the one underlying disk.
@@ -257,6 +283,17 @@ impl MockFileSystem {
             () if disk.files.contains_key(path) => Err(Failure::NotDirectory),
             () if !disk.is_dir(path) => Err(Failure::NotFound),
             () => Ok(disk.children(path)),
+        }
+    }
+
+    /// Every path beneath the directory at `path` ([`MockDisk::tree`]), refused where [`list`](Self::list) refuses one.
+    fn walk(&self, path: &[u8]) -> Result<Vec<Vec<u8>>, Failure> {
+        let disk = self.inner.lock().unwrap();
+
+        match () {
+            () if disk.files.contains_key(path) => Err(Failure::NotDirectory),
+            () if !disk.is_dir(path) => Err(Failure::NotFound),
+            () => Ok(disk.tree(path)),
         }
     }
 
@@ -1627,10 +1664,12 @@ impl HostOps for MockHost {
         self.files.rename(&from, &to)
     }
 
-    fn dir_list(&self, path: Box<[u8]>) -> Result<Vec<Box<[u8]>>, Failure> {
-        self.files
-            .list(&path)
-            .map(|names| names.into_iter().map(Vec::into_boxed_slice).collect())
+    fn dir_list(&self, path: Box<[u8]>, whole: bool) -> Result<Vec<Box<[u8]>>, Failure> {
+        match whole {
+            true => self.files.walk(&path),
+            false => self.files.list(&path),
+        }
+        .map(|names| names.into_iter().map(Vec::into_boxed_slice).collect())
     }
 
     fn dir_create(&self, path: Box<[u8]>, _private: bool) -> Result<(), Failure> {

@@ -5,7 +5,7 @@ use {
     curios_abi::ErrnoCodes,
     curios_common::test_support::*,
     rustix::termios::{ControlModes, InputModes, LocalModes},
-    std::io::Read,
+    std::{io::Read, os::unix},
 };
 
 /// A descriptor that is not a terminal refuses a take and a size through the errno lane, which is how a program learns it has none, and one never taken has nothing to give back. Which errno is the platform's own — Linux answers `ENOTTY`, macOS `ENODEV` — so what is under test is the lane rather than the code. `/dev/null` rather than a standard stream, because under an interactive `cargo test` stdin *is* a terminal and a passing `tty_take` would leave it in raw mode.
@@ -327,6 +327,28 @@ fn a_terminal_a_session_leader_opens_is_not_its_controlling_terminal() {
     assert!(ended_within(&mut child, std::time::Duration::from_secs(10)).success());
 }
 
+/// A tree is listed whole from the directory the host opened: every path beneath it relative to it, a directory before what it holds and each directory's names sorted, and a symbolic link as itself, so nothing of the directory it names beside the tree is listed.
+#[test]
+fn a_tree_is_listed_whole_with_a_link_in_it_as_itself() {
+    let host = OsHost::with_args(vec![]);
+    let dir = Temporary::new("runtime-open", "listed-tree");
+    std::fs::create_dir_all(dir.join("tree/sub")).expect("a fresh tree");
+    std::fs::create_dir(dir.join("outside")).expect("a directory beside the tree");
+    std::fs::write(dir.join("outside/secret"), b"x").expect("a file outside the tree");
+    std::fs::write(dir.join("tree/f"), b"x").expect("a file in the tree");
+    std::fs::write(dir.join("tree/sub/g"), b"x").expect("a file beneath a directory of the tree");
+    unix::fs::symlink("../outside", dir.join("tree/link")).expect("a link out of the tree");
+
+    let names = host
+        .dir_list(dir.join("tree").as_os_str().as_bytes().into(), true)
+        .unwrap();
+    let expected: Vec<Box<[u8]>> = [&b"f"[..], b"link", b"sub", b"sub/g"]
+        .into_iter()
+        .map(Box::from)
+        .collect();
+    assert_eq!(names, expected);
+}
+
 /// A path is the bytes the host holds, never decoded on the way: the name `dir_list` hands back opens as the file it names, exactly as `file_stat` finds it. The file is made with the standard library on the raw bytes, so the row under test is the only one asked to read them back. The name is the hardest one the filesystem takes — bytes that are not UTF-8 at all where they are allowed, and a non-ASCII name where they are not, since APFS refuses an undecodable one with `EILSEQ`.
 #[test]
 fn open_takes_a_listed_name_back_as_the_bytes_it_was_given() {
@@ -342,7 +364,9 @@ fn open_takes_a_listed_name_back_as_the_bytes_it_was_given() {
     std::fs::write(dir.join(std::ffi::OsStr::from_bytes(name)), b"x")
         .expect("a file under the raw name");
 
-    let names = host.dir_list(dir.as_os_str().as_bytes().into()).unwrap();
+    let names = host
+        .dir_list(dir.as_os_str().as_bytes().into(), false)
+        .unwrap();
     assert_eq!(names, vec![Box::<[u8]>::from(name)]);
 
     let path = dir.join(std::ffi::OsStr::from_bytes(&names[0]));

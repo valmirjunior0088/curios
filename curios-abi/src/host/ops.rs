@@ -134,8 +134,8 @@ macro_rules! for_each_host_op {
             /// Rename `from` to `to`, file or directory, replacing an existing `to` as `rename(2)` does.
             FileRename: fn file_rename(from: Box<[u8]>, to: Box<[u8]>) -> Result<(), Failure> { module: fs }
 
-            /// The names in directory `path`, as the bytes the directory holds — no `.` or `..`, sorted so two listings agree. `NotDirectory` on a file.
-            DirList: fn dir_list(path: Box<[u8]>) -> Result<Vec<Box<[u8]>>, Failure> { module: fs, yields: names }
+            /// The names in directory `path`, as the bytes the directory holds — no `.` or `..`, sorted so two listings agree; or, where `whole`, every path beneath it, relative to it: a directory before what it holds and each directory's names sorted, each directory opened from the one it was found in and a symbolic link listed as itself, so nothing a link names is listed and no name is asked about before it is opened. `NotDirectory` on a file.
+            DirList: fn dir_list(path: Box<[u8]>, whole: bool) -> Result<Vec<Box<[u8]>>, Failure> { module: fs, yields: names }
 
             /// Create the directory at `path`, its owner's alone where `private`, as a temporary directory is, and with every permission the umask leaves otherwise; its parent must exist. `AlreadyExists` when anything is there.
             DirCreate: fn dir_create(path: Box<[u8]>, private: bool) -> Result<(), Failure> { module: fs }
