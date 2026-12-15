@@ -9,8 +9,8 @@
 use {
     super::{Bail, Budget, Closure, ListWindow, MAX_FOLD_BITS, MAX_FOLD_ELEMENTS, Value, weight},
     crate::{
-        Atom, BlockId, Constant, FoldOutcome, ForeignId, FreeValues, FunctionId, Intrinsic, Keys,
-        Module, Operation, Rhs, Semantics, SequenceGrain, SequenceOp, Statement,
+        Atom, BlockId, Constant, FamilyId, FoldOutcome, ForeignId, FreeValues, FunctionId,
+        Intrinsic, Keys, Module, Operation, Rhs, Semantics, SequenceGrain, SequenceOp, Statement,
         SuspensionOperation, Terminator, UnconsSequenceStep, ValueId, VariantArm,
     },
     curios_num::Natural,
@@ -334,20 +334,26 @@ impl<'m> Evaluator<'m> {
                 Ok(fields) => Outcome::Done(Value::Construct(*constructor, Rc::new(fields))),
                 Err(bail) => Outcome::Bail(bail),
             },
-            Rhs::Project { product, field, .. } => match self.eval_atom(*product, frame) {
-                Ok(Value::Product(_, fields)) => match fields.get(*field as usize) {
-                    Some(held) => Outcome::Done(held.clone()),
-                    None => Outcome::Bail(Bail::Unsupported),
-                },
+            Rhs::Project {
+                schema,
+                product,
+                field,
+            } => match self.eval_atom(*product, frame) {
+                Ok(Value::Product(built, fields)) if built == *schema => {
+                    match fields.get(*field as usize) {
+                        Some(held) => Outcome::Done(held.clone()),
+                        None => Outcome::Bail(Bail::Unsupported),
+                    }
+                }
                 Ok(_) => Outcome::Bail(Bail::Unsupported),
                 Err(bail) => Outcome::Bail(bail),
             },
             Rhs::MatchVariant {
+                family,
                 scrutinee,
                 arms,
                 default,
-                ..
-            } => self.eval_match(*scrutinee, arms, *default, frame, at),
+            } => self.eval_match(*family, *scrutinee, arms, *default, frame, at),
             Rhs::SwitchBool {
                 scrutinee,
                 if_false,
@@ -575,8 +581,10 @@ impl<'m> Evaluator<'m> {
         }
     }
 
+    /// One match of `family`, evaluated: the arm of the constructor that built the scrutinee, or the default for one of the family that no arm names. A value of any other kind is read in an arm no run takes, and is declined rather than answered.
     fn eval_match(
         &mut self,
+        family: FamilyId,
         scrutinee: Atom,
         arms: &[VariantArm],
         default: Option<BlockId>,
@@ -599,7 +607,12 @@ impl<'m> Evaluator<'m> {
             let result = self.eval_block(arm.block, frame, at);
             frame.restore(mark);
             result
-        } else if let Some(default) = default {
+        } else if let Some(default) = default
+            && self
+                .module
+                .constructor(constructor)
+                .is_some_and(|built| built.family == family)
+        {
             self.eval_block(default, frame, at)
         } else {
             Outcome::Bail(Bail::Unsupported)

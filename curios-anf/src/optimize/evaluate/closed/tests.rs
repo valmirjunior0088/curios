@@ -1141,3 +1141,104 @@ fn wide(bits: u32) -> Natural {
         .shl_within(&Natural::from(bits - 1), u64::from(bits))
         .expect("the width is allowed")
 }
+
+/// `read(x) = x.a`, a read at `R`, applied to a `P`: a product of another schema is read only in an arm no run takes, so the call is left to run rather than answered with `P`'s field at that position.
+#[test]
+fn a_product_read_at_another_schema_is_left_to_run() {
+    let (mut module, answer) = applying(|builder| {
+        let p = builder.product(ProductSchema {
+            debug_name: Some("P".into()),
+            fields: ProductFields::Declared(vec![named_opaque("p")]),
+        });
+        let r = builder.product(ProductSchema {
+            debug_name: Some("R".into()),
+            fields: ProductFields::Declared(vec![named_opaque("a")]),
+        });
+        let read = builder.reserve_function();
+        let x = builder.value(Some("x".into()));
+        builder.open_block();
+        let field = builder.let_value(
+            None,
+            Rhs::Project {
+                schema: r,
+                product: Atom::Value(x),
+                field: 0,
+            },
+        );
+        let body = builder.seal_block(Terminator::Return(Atom::Value(field)));
+        builder.define_function(read, Some("read".into()), vec![x], body);
+        builder.item_functions(vec![read]);
+        let one = builder.constant(Constant::Nat(Natural::from(1u32)));
+        let built = builder.item_value(
+            Some("built".into()),
+            Rhs::Product {
+                schema: p,
+                fields: vec![Atom::Constant(one)],
+            },
+        );
+        (read, vec![Atom::Value(built)])
+    });
+
+    assert!(
+        !evaluate_closed_terms(&mut module),
+        "nothing is folded:\n{module}"
+    );
+    assert!(
+        matches!(bound_to(&module, answer), Rhs::Apply { .. }),
+        "the read is left to run:\n{module}"
+    );
+}
+
+/// `pick(x)` matches `x` as a `Right`, naming `named` and leaving `other` to its default, applied to a `Left`: a construction of another family is matched only in an arm no run takes, so the call is left to run rather than answered by the default.
+#[test]
+fn a_construction_of_another_family_takes_no_default() {
+    let (mut module, answer) = applying(|builder| {
+        let left = builder.family(Some("Left".into()));
+        let made = builder.constructor(left, Some("made".into()), vec![]);
+        let right = builder.family(Some("Right".into()));
+        let named = builder.constructor(right, Some("named".into()), vec![]);
+        builder.constructor(right, Some("other".into()), vec![]);
+        let pick = builder.reserve_function();
+        let x = builder.value(Some("x".into()));
+        let one = builder.constant(Constant::Nat(Natural::from(1u32)));
+        let seven = builder.constant(Constant::Nat(Natural::from(7u32)));
+        builder.open_block();
+        let arm = builder.seal_block(Terminator::Return(Atom::Constant(one)));
+        builder.open_block();
+        let default = builder.seal_block(Terminator::Return(Atom::Constant(seven)));
+        builder.open_block();
+        let picked = builder.let_value(
+            None,
+            Rhs::MatchVariant {
+                family: right,
+                scrutinee: Atom::Value(x),
+                arms: vec![VariantArm {
+                    constructor: named,
+                    bindings: vec![],
+                    block: arm,
+                }],
+                default: Some(default),
+            },
+        );
+        let body = builder.seal_block(Terminator::Return(Atom::Value(picked)));
+        builder.define_function(pick, Some("pick".into()), vec![x], body);
+        builder.item_functions(vec![pick]);
+        let built = builder.item_value(
+            Some("built".into()),
+            Rhs::Construct {
+                constructor: made,
+                fields: vec![],
+            },
+        );
+        (pick, vec![Atom::Value(built)])
+    });
+
+    assert!(
+        !evaluate_closed_terms(&mut module),
+        "nothing is folded:\n{module}"
+    );
+    assert!(
+        matches!(bound_to(&module, answer), Rhs::Apply { .. }),
+        "the match is left to run:\n{module}"
+    );
+}
