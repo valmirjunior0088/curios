@@ -9,7 +9,7 @@
 //!
 //! **A goal is attempted only while its slot is open.** The slot is a metavariable like any other, so unification may solve it first — against an expected type or an argument's type that names a dictionary, as a type declared under a `use` premise does — and that solution is the answer: a value built under one dictionary is read under the same one. Resolving the goal anyway would write the table's entry over it, which the elaborator would accept and the certifier refuse, the argument's type no longer converting with the parameter's. Every door that commits a resolution asks first: the first attempt and a parked retry.
 //!
-//! **Rule 1 beating rule 3 is why a concept cannot state a law about the *registered* witness.** A field whose own telescope takes `use C(A)` states its law over an arbitrary `C` rather than the one the program registered, so no witness can discharge it — which rules out checking a copy of a resolved witness from inside the concept that copies it. Removing the copy is the move that remains: a superclass edge, whose slot resolution fills.
+//! **Rule 1 beating rule 3 is why a field's own premise cannot state a law about the *registered* witness.** A field whose own telescope takes `use C(A)` states its law over an arbitrary `C` rather than the one the program registered, so no witness can discharge it. What holds of a dictionary is stated over it instead: the concept takes it as a `use` premise, whose slot resolution fills where the concept is named, and a witness at a type is declared at the dictionary resolution finds there.
 
 use {
     super::{
