@@ -2,7 +2,7 @@
 
 **A wart on a critical path.** Every judgment the checkers record and every type a unit stores goes through `curios-tracing` or `curios-archive`. Each exists so that one crate alone depends on `tracing` and on `rkyv`, and the manifests hold that: each dependency stands in its sealing crate's alone. What the workspace writes does not: whoever instruments a judgment writes `tracing`'s field syntax and names its types through the wrapper, and whoever declares a stored type writes `rkyv`'s clauses inside the wrapper's attribute. A reader of either learns the dependency and the wrapper for one job, a field misspelt in a record is one no recorder writes and nothing refuses, and replacing either dependency is a change of every site and not of one crate.
 
-**Its next step is a delivery, stage 1**, once the user settles the words under *To decide*.
+**Its next step is a delivery, stage 1.**
 
 ## What is wrong today
 
@@ -23,10 +23,9 @@
 - **`curios-archive` offers the adapter**, a path archived as its text. Its re-export of `rkyv` stays for the derive's expansion and nothing else, hidden from the crate's documentation and said to be the expansion's.
 - **The `archived` attribute takes a word for each thing the workspace asks**, and anything else is refused where it is written, the forwarding gone. The attribute's own re-export, `pub use curios_archive_derive::archived;`, is no part of this: a procedural macro is a crate of its own, and the name is the sealing crate's API.
 
-## To decide
+## Decided
 
-- **The attribute's words.** Proposed: `archived(key)` for a type a stored table is keyed by, standing for the whole list of comparisons, the two types that ask less of it taking it whole; and `archived_recursive` on the field that reaches the type, from which the type's bounds follow with no word on the type, but for `recursive(T::Place)`, which names a type no field's marker can.
-- **Whether `curios-tracing` keeps `tracing` beneath** once nothing above it reads one. It is then a change of that crate alone, and is not this file's.
+- **The attribute's words** (decided by the user on 2026-12-15). `archived(key)` for a type a stored table is keyed by, standing for the whole list of comparisons, the two types that ask less of it taking it whole; and `archived_recursive` on the field that reaches the type, from which the type's bounds follow with no word on the type, but for `recursive(T::Place)`, which names a type no field's marker can.
 
 ## Stage 1: what instruments is `curios-tracing`'s
 
