@@ -76,6 +76,10 @@ fn a_delivery_failing_its_pin_is_refused_stating_what_arrived() {
             "{refusal}"
         );
         assert!(refusal.contains(mended), "{refusal}");
+        assert!(
+            refusal.contains("intended too if the pin was derived from a checkout that converted the tree's files"),
+            "a pin read from a converting checkout is mended as one that moved: {refusal}"
+        );
         assert_eq!(refusal.contains("try;"), keeper == Keeper::Pin, "{refusal}");
     }
 }

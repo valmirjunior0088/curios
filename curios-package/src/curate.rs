@@ -470,7 +470,8 @@ fn accept(delivered: &TreeHash, acquisition: &Acquisition) -> Result<(), Box<Rep
         ))
         .stating("intended if this row pins a branch or a tag, and it has moved")
         .stating("pay close attention if this row pins a commit, which should not move")
-        .stating("a tree that changed under one means its history was rewritten");
+        .stating("a tree that changed under one means its history was rewritten")
+        .stating("intended too if the pin was derived from a checkout that converted the tree's files, by their line endings or a filter, since a delivery reads them as committed");
 
     Err(acquisition
         .written
