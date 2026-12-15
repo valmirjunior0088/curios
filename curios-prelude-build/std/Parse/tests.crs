@@ -117,6 +117,28 @@ test or_reports_the_first_refusal_on_a_tie =>
             (()) => "ok"),
         "expected \"a\" at byte 0");
 
+-- A character a predicate refuses is refused where it stands, as `expect` refuses one: of two alternatives that both refuse the first character, the one the choice led with is reported, its label kept.
+test a_refused_character_is_refused_where_it_stands =>
+    Test/all([
+        Test/equal(
+            shown(Parse/run(Parse/str/char_if(Char/is_ascii_digit), "x"), (c) => Str/of_list([c])),
+            "unexpected character at byte 0"),
+        Test/equal(
+            shown(
+                Parse/run(
+                    Parse/or(
+                        Parse/label(Parse/str/expect('1'), "a one"),
+                        Parse/str/char_if(Char/is_ascii_digit)),
+                    "x"),
+                (c) => Str/of_list([c])),
+            "a one at byte 0")]);
+
+-- A byte a predicate refuses is refused where it stands, as `expect` refuses one.
+test a_refused_byte_is_refused_where_it_stands =>
+    Test/equal(
+        shown(Parse/run(Parse/bytes/byte_if((b) => Byte/to_nat(b) == '1'), 0x['x']), (_) => "ok"),
+        "unexpected byte at byte 0");
+
 let cut(lit: Str) -> Parse(Str, {Str, Str}) =>
     let before = Parse/str/until(lit)!;
     let rest = Parse/str/rest()!;

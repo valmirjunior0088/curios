@@ -1,5 +1,5 @@
 -- The JSON codec: escapes, the refusals the grammar names, the numbers RFC 8259 spells and the ones it does not, and that a number is finite.
-use /std/{Json, Str, Flt, Bool, List, Int, Nat, Option, Test}
+use /std/{Json, Parse, Str, Flt, Bool, List, Int, Nat, Option, Test}
 use /std/Bool/{True, Holds}
 
 -- The document decoded and re-encoded, or the refusal that stopped it.
@@ -28,6 +28,18 @@ test unicode_escapes_require_well_formed_surrogate_pairs =>
                 decoded_str("\"a\\qb\"")],
             "|"),
         "😀|expected low surrogate|invalid low surrogate|invalid Unicode scalar|unknown escape");
+
+-- An escape that names nothing is refused at the character after the backslash, and one cut short at the end of the input.
+test an_unknown_escape_is_refused_where_it_stands =>
+    Test/equal(
+        List/map(
+            ["\"a\\qb\"", "\"a\\"],
+            (input) =>
+                match Json/decode(input)
+                | success(_) => "accept"
+                | failure(e) => Parse/Error/to_str(e)
+                end),
+        ["unknown escape at byte 3", "unexpected end of input at byte 3"]);
 
 -- A string is read as the text it is: characters of two, three and four bytes stand between the quotes as written, and the pieces on either side of an escape join with the character it names.
 test a_string_holds_multi_byte_characters_as_written =>

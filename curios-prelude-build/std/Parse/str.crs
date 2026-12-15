@@ -39,29 +39,26 @@ pub let char() -> Parse(Str, Char) =>
             | some(n) => Result/success((back(at, n.past), n.char))
             end };
 
---- The next character when `pred` accepts it; declines otherwise, consuming nothing.
-pub let char_if(pred: (Char) -> Bool) -> Parse(Str, Char) =>
-    Parse/bind(
-        char(),
-        (c) =>
-            match pred(c)
-            | true => Parse/pure(c)
-            | false => Parse/fail("unexpected character")
-            end);
-
---- The character `expected`; declines on any other.
-pub let expect(expected: Char) -> Parse(Str, Char) =>
-    let message = Fmt/render("expected '%'")(expected);
+-- The next character when `pred` accepts it, and otherwise `message`, at the character refused rather than past it, so `or` weighs it against a sibling that stopped there too.
+let char_where(pred: (Char) -> Bool, message: Str) -> Parse(Str, Char) =>
     Of {
         run(_, at) =>
             match Str/At/try_next(text(at), position(at))
             | none() => Result/failure(Parse/declined("unexpected end of input", at.offset))
             | some(n) =>
-                match n.char == expected
+                match pred(n.char)
                 | true => Result/success((back(at, n.past), n.char))
                 | false => Result/failure(Parse/declined(message, at.offset))
                 end
             end };
+
+--- The next character when `pred` accepts it; declines otherwise, consuming nothing.
+pub let char_if(pred: (Char) -> Bool) -> Parse(Str, Char) =>
+    char_where(pred, "unexpected character");
+
+--- The character `expected`; declines on any other.
+pub let expect(expected: Char) -> Parse(Str, Char) =>
+    char_where((c) => c == expected, Fmt/render("expected '%'")(expected));
 
 --- The characters of `lit`, exactly; declines on anything else.
 pub let literal(lit: Str) -> Parse(Str, {}) =>

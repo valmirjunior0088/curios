@@ -201,11 +201,13 @@ test a_refusal_names_where_it_stopped =>
         [
             located("i = 1__2"),
             located("x = \"unterminated"),
+            located("x = \"\\q\""),
             located("a = 1\na = 2"),
             located("[t]\nx = 1\n[t]\n"),
             located("[a.b]\nc = 1\n[a]\nb.c = 2\n")],
         ["malformed underscore at byte 6", "unterminated string at byte 17",
-            "duplicate key at key a", "table defined more than once at key t",
+            "unknown escape at byte 6", "duplicate key at key a",
+            "table defined more than once at key t",
             "cannot extend a table defined elsewhere with dotted keys at key b.c"]);
 
 -- Table construction: a key or table defined twice, a table opened over a dotted key or an inline table, a table dotted keys made named again by a header, and arrays of tables against tables, against those allowed: a table or an array of tables a header opens below a table dotted keys made, as TOML 1.0's own example has it, and a dotted key through a table only the path of a header implied, which no header opens after it.

@@ -7,29 +7,36 @@ let scalar(code: Nat) -> Parse(Str, Str) =>
     | none() => Parse/fail("invalid Unicode scalar in escape")
     end;
 
---- What follows a backslash: the character the escape names.
+-- The character `c` names after a backslash, or `none` where it names none by itself.
+let escaped(c: Char) -> Option(Str) =>
+    match c
+    | 'b' => Option/some("\u{8}")
+    | 't' => Option/some("\t")
+    | 'n' => Option/some("\n")
+    | 'f' => Option/some("\u{C}")
+    | 'r' => Option/some("\r")
+    | '"' => Option/some("\"")
+    | '\\' => Option/some("\\")
+    | _ => Option/none()
+    end;
+
+--- What follows a backslash: the character the escape names. The character after the backslash is looked at before it is taken, so one that names nothing is refused where it stands.
 let escape() -> Parse(Str, Str) =>
     let next = Parse/str/peek()!;
     match next
     | none() => Parse/fail("unterminated escape")
-    | some(c) =>
+    | some('u') =>
         let _ = Parse/str/char()!;
-        match c
-        | 'b' => Parse/pure("\u{8}")
-        | 't' => Parse/pure("\t")
-        | 'n' => Parse/pure("\n")
-        | 'f' => Parse/pure("\u{C}")
-        | 'r' => Parse/pure("\r")
-        | '"' => Parse/pure("\"")
-        | '\\' => Parse/pure("\\")
-        | 'u' =>
-            let code = Parse/str/hex_digits(4)!;
-            scalar(code)
-        | 'U' =>
-            let code = Parse/str/hex_digits(8)!;
-            scalar(code)
-        | _ => Parse/fail("unknown escape")
-        end
+        let code = Parse/str/hex_digits(4)!;
+        scalar(code)
+    | some('U') =>
+        let _ = Parse/str/char()!;
+        let code = Parse/str/hex_digits(8)!;
+        scalar(code)
+    | some(c), some(text) = escaped(c) =>
+        let _ = Parse/str/char()!;
+        Parse/pure(text)
+    | _ => Parse/fail("unknown escape")
     end;
 
 let crlf() -> Parse(Str, Option({Char, Char})) =>

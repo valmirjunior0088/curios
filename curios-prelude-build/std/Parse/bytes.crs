@@ -26,15 +26,23 @@ pub let byte() -> Parse(Bytes, Byte) =>
             | some(ok) => Result/success((step(at, ok), Bytes/get(input, at.offset, @ok)))
             end };
 
+-- The next byte when `pred` accepts it, and otherwise `message`, at the byte refused rather than past it, so `or` weighs it against a sibling that stopped there too.
+let byte_where(pred: (Byte) -> Bool, message: Str) -> Parse(Bytes, Byte) =>
+    Of {
+        run(input, at) =>
+            match Bool/holds(at.offset < Bytes/length(input))
+            | none() => Result/failure(Parse/declined("unexpected end of input", at.offset))
+            | some(ok) =>
+                let got = Bytes/get(input, at.offset, @ok);
+                match pred(got)
+                | true => Result/success((step(at, ok), got))
+                | false => Result/failure(Parse/declined(message, at.offset))
+                end
+            end };
+
 --- The next byte when `pred` accepts it; declines otherwise, consuming nothing.
 pub let byte_if(pred: (Byte) -> Bool) -> Parse(Bytes, Byte) =>
-    Parse/bind(
-        byte(),
-        (b) =>
-            match pred(b)
-            | true => Parse/pure(b)
-            | false => Parse/fail("unexpected byte")
-            end);
+    byte_where(pred, "unexpected byte");
 
 --- The next byte without consuming it; declines at the end of the input.
 pub let peek_byte() -> Parse(Bytes, Byte) =>
@@ -58,18 +66,7 @@ let byte_spelling(b: Byte) -> Str =>
 
 --- The byte `expected`; declines on any other.
 pub let expect(expected: Byte) -> Parse(Bytes, Byte) =>
-    let message = Str/concat("expected ", byte_spelling(expected));
-    Of {
-        run(input, at) =>
-            match Bool/holds(at.offset < Bytes/length(input))
-            | none() => Result/failure(Parse/declined("unexpected end of input", at.offset))
-            | some(ok) =>
-                let got = Bytes/get(input, at.offset, @ok);
-                match got == expected
-                | true => Result/success((step(at, ok), got))
-                | false => Result/failure(Parse/declined(message, at.offset))
-                end
-            end };
+    byte_where((b) => b == expected, Str/concat("expected ", byte_spelling(expected)));
 
 --- The position past `lit` read from `at`, byte by byte, or `none` where the input is not it.
 let literal_past(@input: Bytes, lit: Bytes, at: Pos(Bytes, input)) -> Option(Pos(Bytes, input)) =>

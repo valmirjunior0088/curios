@@ -1,4 +1,4 @@
-use /std/{Str, Bool, Char, Nat, Int, Parse, List, Result, Json}
+use /std/{Str, Bool, Char, Nat, Int, Parse, List, Option, Result, Json}
 
 let null_value() -> Parse(Str, Json) =>
     Parse/map(Parse/str/literal("null"), (()) => Json/null());
@@ -109,18 +109,31 @@ let unicode_escape() -> Parse(Str, Str) =>
         end
     end;
 
-let escape_fields() -> Parse(Str, Str) =>
-    let c = Parse/str/char()!;
+-- The character `c` names after a backslash, or `none` where it names none by itself.
+let escaped(c: Char) -> Option(Str) =>
     match c
-    | '"' => Parse/pure("\"")
-    | '\\' => Parse/pure("\\")
-    | '/' => Parse/pure("/")
-    | 'b' => Parse/pure("\u{8}")
-    | 'f' => Parse/pure("\u{C}")
-    | 'n' => Parse/pure("\n")
-    | 'r' => Parse/pure("\r")
-    | 't' => Parse/pure("\t")
-    | 'u' => unicode_escape()
+    | '"' => Option/some("\"")
+    | '\\' => Option/some("\\")
+    | '/' => Option/some("/")
+    | 'b' => Option/some("\u{8}")
+    | 'f' => Option/some("\u{C}")
+    | 'n' => Option/some("\n")
+    | 'r' => Option/some("\r")
+    | 't' => Option/some("\t")
+    | _ => Option/none()
+    end;
+
+-- What follows a backslash. The character is looked at before it is taken, so one that names nothing is refused where it stands.
+let escape_fields() -> Parse(Str, Str) =>
+    let next = Parse/str/peek()!;
+    match next
+    | none() => Parse/fail("unexpected end of input")
+    | some('u') =>
+        let _ = Parse/str/char()!;
+        unicode_escape()
+    | some(c), some(text) = escaped(c) =>
+        let _ = Parse/str/char()!;
+        Parse/pure(text)
     | _ => Parse/fail("unknown escape")
     end;
 
