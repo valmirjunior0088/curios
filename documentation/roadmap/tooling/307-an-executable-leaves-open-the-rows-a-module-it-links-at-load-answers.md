@@ -13,7 +13,7 @@ An executable built with named rows left open links, when it starts, a module an
 
 ## Settled
 
-- A product states the rows it leaves open, typed by the rows it carries, and the later link holds each answer to them, as the Component Model keeps the imports a composition's dependencies do not satisfy as imports of the composed component ([composing](https://component-model.bytecodealliance.org/composing-and-distributing/composing.html)) and wasm-ld lets only the symbols `--allow-undefined-file` names stay undefined ([lld](https://lld.llvm.org/_sources/WebAssembly.rst.txt)).
+- A product states the rows it leaves open, typed by the rows it carries, and the later link holds each answer to them, as the Component Model keeps the imports a composition's dependencies do not satisfy as imports of the composed component ([composing](https://component-model.bytecodealliance.org/composing-and-distributing/composing.html)) and wasm-ld lets only the symbols `--allow-undefined-file` names stay undefined ([lld](https://lld.llvm.org/WebAssembly.html)).
 - Never a blanket: macOS's `-undefined dynamic_lookup` ([CPython #97524](https://github.com/python/cpython/issues/97524)) and Emscripten's `ERROR_ON_UNDEFINED_SYMBOLS=0` ([#21104](https://github.com/emscripten-core/emscripten/issues/21104)) move every refusal to the first call.
 
 ## Open

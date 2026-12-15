@@ -16,9 +16,9 @@
 
 ## How peers answer it
 
-- **Idris** names the path, in the words of what its check knows: `` mult is not total, possibly not terminating due to recursive path Main.mult -> Main.mult -> Main.mult `` ([a question quoting it](https://kiwix.lema.org/stackoverflow.com_en_all_2023-11/questions/73523536/idris-totality-check)).
+- **Idris** names the path, in the words of what its check knows: `` mult is not total, possibly not terminating due to recursive path Main.mult -> Main.mult -> Main.mult `` ([Idris 2's source](https://github.com/idris-lang/Idris2/blob/7727b3047a6fdb14df02b8076e0f264301204afd/src/Core/TT.idr#L295)).
 - **Agda** names every function its check failed for and lists the calls it could not show to decrease, each at its place ([a thread quoting it](https://lists.chalmers.se/pipermail/agda/2020/012092.html)).
-- **Lean** states what it tried and could not show, a reason for each parameter structural recursion was tried on, and the way out, `termination_by` ([its reference](https://lean-lang.org/doc/reference/latest/Recursive-Definitions/Structural-Recursion)).
+- **Lean** states what it tried and could not show, a reason for each parameter structural recursion was tried on, and the way out, `termination_by` ([its reference](https://lean-lang.org/doc/reference/latest/Definitions/Recursive-Definitions/#structural-recursion)).
 - **To adopt:** one account whoever asks, as each of the three has one message for a failed check; Idris's path, from the name written to what does not return; Agda's places, a step a note, which [A diagnostic spells what its reader can write](../../design/tooling/a-diagnostic-spells-what-its-reader-can-write.md) states already; and every peer's wording, the check's failure and never the program's.
 
 ## The design
