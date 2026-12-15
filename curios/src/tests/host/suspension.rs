@@ -296,6 +296,53 @@ fn the_first_exit_asked_is_the_code_the_run_ends_with() {
     assert_eq!((code, output.as_slice()), (3, b"".as_slice()));
 }
 
+// A release that exits while an exit is carried out waits on nothing once it has asked, so nothing could wake it: it is dropped where it waits, and the release deferred before it still runs, told its scope was cancelled. The first code asked stands.
+#[test]
+fn a_release_that_exits_during_an_exit_lets_the_release_before_it_run() {
+    let (code, output, _) = ended(
+        r#"
+        use /std/{Io, Proc, Str}
+        let told(name: Str, how: Io/Scope/Ended) -> Io({}) =>
+            /std/print(Str/concat(name, match how | finished() => " finished|" | cancelled() => " cancelled|" end));
+        let entry() -> /std/Io({}) =>
+            let _ = Io/scope((scope) =>
+                let () = Io/Scope/defer(scope, (how: Io/Scope/Ended) => told("first", how))!;
+                let () = Io/Scope/defer(scope, (how: Io/Scope/Ended) => Io/bind(told("second", how), (_) => Proc/exit(@{}, 8)))!;
+                Proc/exit(@{}, 7))!;
+            /std/print("after|");
+        entry()
+        "#,
+    );
+
+    assert_eq!(
+        (code, output.as_slice()),
+        (7, b"second cancelled|first cancelled|".as_slice())
+    );
+}
+
+// In a deadlock's cancel too, a release that waits on nothing is dropped where it waits, and the release deferred before it runs before the deadlock is reported.
+#[test]
+fn a_release_that_waits_on_nothing_in_a_deadlock_lets_the_release_before_it_run() {
+    let (code, output, _) = ended(
+        r#"
+        use /std/{Io}
+        let entry() -> /std/Io({}) =>
+            let _ = Io/scope((scope) =>
+                let () = Io/Scope/defer(scope, (_) => /std/print("first|"))!;
+                let () = Io/Scope/defer(scope, (_) => Io/bind(/std/print("second|"), (_) => Io/select(@{}, [])))!;
+                Io/select(@{}, []))!;
+            /std/print("after|");
+        entry()
+        "#,
+    );
+
+    assert_eq!(code, 1);
+    assert_eq!(
+        output,
+        [b"second|first|".as_slice(), curios_abi::DEADLOCK.as_bytes()].concat()
+    );
+}
+
 // The real host sleeps in the certifier until the timer's instant; the program reads the clock on both sides of the wait and reports through a file, since the real host's standard output cannot be captured.
 #[test]
 fn the_real_host_sleeps_a_suspension_on_a_timer_until_its_instant() {

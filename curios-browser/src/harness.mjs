@@ -800,7 +800,7 @@ export async function run(config) {
     }
   };
 
-  // Run a cancel to its end, waiting where it suspends — but not where it suspends on no handle in turn, since nothing could wake it either.
+  // Run a cancel to its end, waiting where it suspends. Where it suspends on no handle in turn — a release that exits, or waits on nothing — nothing could wake it, so it is dropped where it waits: its own cancel runs, and so do the releases deferred before it.
   const finished = async (advance, cancel) => {
     let turn = advance(cancel);
 
@@ -808,11 +808,11 @@ export async function run(config) {
       const on = waits(turn[2]);
 
       if (on.length === 0) {
-        return;
+        turn = advance(turn[3]);
+      } else {
+        await waited(on);
+        turn = advance(turn[4]);
       }
-
-      await waited(on);
-      turn = advance(turn[4]);
     }
   };
 

@@ -91,7 +91,7 @@ fn step(
     took(&mut scope, turn)
 }
 
-/// Run `cancel` to its end, waiting where it suspends. One that suspends on no handle in turn is left where it stands, since nothing could wake it either.
+/// Run `cancel` to its end, waiting where it suspends. Where it suspends on no handle in turn — a release that exits, or waits on nothing — nothing could wake it, so it is dropped where it waits, as a driver drops a branch: its own cancel runs, and so do the releases deferred before it.
 fn finish(
     store: &mut Store<Guest>,
     advance: &Advance,
@@ -106,7 +106,8 @@ fn finish(
                 waited(host, on)?;
                 step(store, advance, rest)?
             }
-            Turned::Yielded(_) | Turned::Suspended { .. } => return Ok(()),
+            Turned::Suspended { cancel, .. } => step(store, advance, cancel)?,
+            Turned::Yielded(_) => return Ok(()),
         };
     }
 }
