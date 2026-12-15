@@ -523,9 +523,9 @@ pub let try_to_decimal(f: Flt) -> Option({negative: Bool, digits: Nat, exponent:
 pub let pow10(n: Nat) -> Flt =>
     match n | 0 => +1.0 | k + 1 => pow10(k) * +10.0 end;
 
---- The float nearest to `d` times ten to the `e`, correctly rounded with ties to even, negated when `negative`. `digits` is how many decimal digits spelled `d`, leading zeros included.
-pub let of_decimal(negative: Bool, d: Nat, e: Int, digits: Nat) -> Flt =>
-    of_decimal_in(Rounding/ties_to_even(), negative, d, e, digits);
+--- The float nearest to `d` times ten to the `e`, correctly rounded with ties to even, negated when `negative`.
+pub let of_decimal(negative: Bool, d: Nat, e: Int) -> Flt =>
+    of_decimal_in(Rounding/ties_to_even(), negative, d, e);
 
 --- The float a decimal or hex text spells, correctly rounded: an optional sign, then digits with an optional point and an optional `e` exponent, or `0x` and hex digits with an optional point and an optional `p` exponent. An optional sign before `inf`, `infinity`, `nan` or `snan`, in any case, reads as that value of that sign, and a NaN may carry a payload as `nan(0x5)`: every spelling `to_str` and `to_hex_str` write, and what IEEE 754 §5.12.1 requires a reader to accept. `none` for any other text.
 pub let try_of_str(s: Str) -> Option(Flt) =>

@@ -88,7 +88,7 @@ let magnitude(n: Number) -> Nat =>
 
 --- The float nearest `n`, correctly rounded as `Flt/of_decimal` rounds: an infinity past binary64's range and a zero of its sign below it.
 pub let to_flt(n: Number) -> Flt =>
-    Flt/of_decimal(n.negative, magnitude(n), n.exponent, Nat/max(1, Str/length(n.digits)));
+    Flt/of_decimal(n.negative, magnitude(n), n.exponent);
 
 --- `n` as an integer: `none` where it has a fraction, and where it would have more than 4,300 digits, the bound Python 3.11 puts on converting a decimal to an integer (CVE-2020-10735), since `1e1000000000` is small to hold and enormous to multiply out.
 pub let try_to_int(n: Number) -> Option(Int) =>

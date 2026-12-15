@@ -141,8 +141,8 @@ pub let try_of_hex_str(r: Rounding, s: Str) -> Option(Flt) =>
     try_of_hex_str_in(r, s);
 
 --- `Flt/of_decimal` in the direction `r` names: `d · 10^e`, of the sign `negative` gives, rounded once.
-pub let of_decimal(r: Rounding, negative: Bool, d: Nat, e: Int, digits: Nat) -> Flt =>
-    of_decimal_in(r, negative, d, e, digits);
+pub let of_decimal(r: Rounding, negative: Bool, d: Nat, e: Int) -> Flt =>
+    of_decimal_in(r, negative, d, e);
 
 --- `Flt/to_str_significant` in the direction `r` names: exactly `n` significant digits (§5.12.2).
 pub let to_str_significant(r: Rounding, f: Flt, n: Nat, @ok: Holds(0 < n)) -> Str =>

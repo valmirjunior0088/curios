@@ -124,30 +124,18 @@ pub let int_value() -> Parse(Str, Toml) =>
     | _ => Parse/pure(Toml/int(Int/of_nat(mag)))
     end;
 
-let flt_digits_stop(
-    sig: Nat,
-    count: Nat,
-    shift: Nat,
-    seen: Bool,
-    pend: Bool,
-) -> Parse(Str, {Nat, Nat, Nat}) =>
+let flt_digits_stop(sig: Nat, shift: Nat, seen: Bool, pend: Bool) -> Parse(Str, {Nat, Nat}) =>
     match
     | pend => Parse/commit(Parse/fail("malformed underscore"))
-    | seen => Parse/pure((sig, count, shift))
+    | seen => Parse/pure((sig, shift))
     | _ => Parse/fail("expected digit")
     end;
 
-let flt_digits(sig0: Nat, count0: Nat, frac: Bool) -> Parse(Str, {Nat, Nat, Nat}) =>
-    let go(
-        sig: Nat,
-        count: Nat,
-        shift: Nat,
-        seen: Bool,
-        pend: Bool,
-    ) -> Parse(Str, {Nat, Nat, Nat}) =>
+let flt_digits(sig0: Nat, frac: Bool) -> Parse(Str, {Nat, Nat}) =>
+    let go(sig: Nat, shift: Nat, seen: Bool, pend: Bool) -> Parse(Str, {Nat, Nat}) =>
         let next = Parse/str/peek()!;
         match next
-        | none() => flt_digits_stop(sig, count, shift, seen, pend)
+        | none() => flt_digits_stop(sig, shift, seen, pend)
         | some(c) =>
             let n = Char/to_nat(c);
             match
@@ -155,17 +143,17 @@ let flt_digits(sig0: Nat, count0: Nat, frac: Bool) -> Parse(Str, {Nat, Nat, Nat}
                 match seen && Bool/not(pend)
                 | true =>
                     let _ = Parse/str/char()!;
-                    go(sig, count, shift, seen, true)
+                    go(sig, shift, seen, true)
                 | false => Parse/commit(Parse/fail("malformed underscore"))
                 end
             | Nat/in_range(n, '0', '9') =>
                 let _ = Parse/str/char()!;
                 let shift2 = match frac | true => shift + 1 | false => shift end;
-                go(sig * 10 + (n - '0'), count + 1, shift2, true, false)
-            | _ => flt_digits_stop(sig, count, shift, seen, pend)
+                go(sig * 10 + (n - '0'), shift2, true, false)
+            | _ => flt_digits_stop(sig, shift, seen, pend)
             end
         end;
-    go(sig0, count0, 0, false, false);
+    go(sig0, 0, false, false);
 
 let exp_stop(acc: Nat, seen: Bool, pend: Bool) -> Parse(Str, Nat) =>
     match
@@ -208,15 +196,15 @@ pub let flt_special() -> Parse(Str, Toml) =>
             Parse/str/literal("nan"),
             (()) => Toml/flt(match negative | true => -nan.0 | false => +nan.0 end)));
 
-let frac_fields(sig0: Nat, count0: Nat) -> Parse(Str, {Nat, Nat, Nat, Bool}) =>
-    let (sig, count, down) = flt_digits(sig0, count0, true)!;
-    Parse/pure((sig, count, down, true));
+let frac_fields(sig0: Nat) -> Parse(Str, {Nat, Nat, Bool}) =>
+    let (sig, down) = flt_digits(sig0, true)!;
+    Parse/pure((sig, down, true));
 
-let frac_part(sig0: Nat, count0: Nat) -> Parse(Str, {Nat, Nat, Nat, Bool}) =>
+let frac_part(sig0: Nat) -> Parse(Str, {Nat, Nat, Bool}) =>
     let dot = Parse/optional(Parse/str/expect('.'))!;
     match dot
-    | none() => Parse/pure((sig0, count0, 0, false))
-    | some(_) => Parse/commit(frac_fields(sig0, count0))
+    | none() => Parse/pure((sig0, 0, false))
+    | some(_) => Parse/commit(frac_fields(sig0))
     end;
 
 let exp_fields() -> Parse(Str, {Nat, Bool, Bool}) =>
@@ -238,8 +226,8 @@ pub let flt_number() -> Parse(Str, Toml) =>
     match leading
     | true => Parse/commit(refuse_leading_zero())
     | false =>
-        let (sig1, count1, _) = flt_digits(0, 0, false)!;
-        let (sig2, count2, down2, has_frac) = frac_part(sig1, count1)!;
+        let (sig1, _) = flt_digits(0, false)!;
+        let (sig2, down2, has_frac) = frac_part(sig1)!;
         let (emag, eneg, has_exp) = exp_part()!;
         match has_frac || has_exp
         | true =>
@@ -249,7 +237,7 @@ pub let flt_number() -> Parse(Str, Toml) =>
                 | false => Int/of_nat(emag)
                 end;
             let scale = exponent - Int/of_nat(down2);
-            Parse/pure(Toml/flt(Flt/of_decimal(negative, sig2, scale, count2)))
+            Parse/pure(Toml/flt(Flt/of_decimal(negative, sig2, scale)))
         | false => Parse/fail("expected float")
         end
     end;

@@ -2,6 +2,7 @@
 use /std/{Flt, Nat, Int, Ordering, List, Str, Option, Eq, Test, State, Spell, Toml, Map, Result,
     Bool, Vec}
 use /std/Bool/{True}
+use /std/time/{Duration}
 use /std/Flt/{Rounding, rounded, signals, Exceptions, Env, Class}
 
 -- What a type can already compute: the shortest decimal, the total order, and the special spellings read back.
@@ -262,6 +263,21 @@ test try_of_str_reads_back_what_to_str_writes =>
             read("infx"),
             read("2.5e-3")],
         ["+inf", "-inf", "+nan", "+inf", "-inf", "+nan", "none", "+0.0025"]);
+
+-- A number below half the least subnormal is the zero of its sign however many zeros write it, and is told so before a power of ten is built: at a hundred thousand zeros that power alone took twenty seconds and more. The least subnormal and what rounds to it read the same written out as with an exponent.
+test a_number_written_with_many_zeros_reads_at_once =>
+    let written(zeros: Nat, digits: Str) -> Str =>
+        Str/flatten(["0.", Str/repeat("0", zeros), digits]);
+    let read(s: Str) -> Option(Str) => Option/map(Flt/try_of_str(s), Flt/to_str);
+    Test/timeout(
+        Duration/of_secs(10),
+        () =>
+            Test/all([
+                Test/equal(read(written(100000, "1")), Option/some("+0")),
+                Test/equal(read(Str/concat("-", written(100000, "1"))), Option/some("-0")),
+                Test/equal(read(written(323, "5")), read("5e-324")),
+                Test/equal(read(written(323, "24703282292062328")), read("5e-324")),
+                Test/equal(read(written(323, "24703282292062327")), Option/some("+0"))]));
 
 -- A finite float is the number `to_str` writes: its shortest digits and the power of ten that scales them, a zero no digits under its sign, and an infinity and a NaN no decimal.
 test try_to_decimal_answers_the_number_to_str_writes =>

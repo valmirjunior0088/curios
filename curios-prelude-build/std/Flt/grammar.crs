@@ -19,12 +19,12 @@ pub let clamped(r: Rounding, negative: Bool, below: Bool) -> Flt =>
 pub let Ratio: Type =
     {numerator: Nat, denominator: Nat, positive: Holds(0 < denominator)};
 
---- `of_decimal` in the direction `r`. The sign goes into the rounding rather than after it, since a directed rounding reads it.
-pub let of_decimal_in(r: Rounding, negative: Bool, d: Nat, e: Int, digits: Nat) -> Flt =>
+--- `of_decimal` in the direction `r`. The sign goes into the rounding rather than after it, since a directed rounding reads it. A number of `b` bits is below ten to the `b`, so one under half the least subnormal is told from `d` and `e` before any power of ten is built.
+pub let of_decimal_in(r: Rounding, negative: Bool, d: Nat, e: Int) -> Flt =>
     match
     | d == 0 => match negative | true => -0.0 | false => +0.0 end
     | e >= +0 && (Nat/bit_length(d) >= 1025 || e >= +309) => clamped(r, negative, false)
-    | e < +0 && Int/of_nat(digits) + e <= -324 => clamped(r, negative, true)
+    | e < +0 && Int/of_nat(Nat/bit_length(d)) + e <= -324 => clamped(r, negative, true)
     | _ =>
         let spelled: Ratio =
             match e >= +0
@@ -188,8 +188,7 @@ pub let decimal(r: Rounding, negative: Bool) -> Parse(Str, Flt) =>
                 r,
                 negative,
                 decimal_value(spelled),
-                exponent - Int/of_nat(Str/length(fraction)),
-                Str/length(spelled)))
+                exponent - Int/of_nat(Str/length(fraction))))
     end;
 
 --- A whole number text, read to its end: a sign, then a special name, hex text, or — where `decimals` — decimal text.
