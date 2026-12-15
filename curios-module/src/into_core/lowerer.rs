@@ -2058,7 +2058,7 @@ fn param_labels(params: &[FuncParam]) -> Vec<(Option<String>, Option<Span>)> {
 
 /// Every leaf in `pattern`, a binder by its name and `_` by none, with its span, recursing through nested tuple/struct fields in field order.
 fn pattern_labels(pattern: &Pattern) -> Vec<(Option<String>, Option<Span>)> {
-    match pattern {
+    recurse(|| match pattern {
         Pattern::Binder(name) => vec![(Some(name.to_string()), name.span().cloned())],
         Pattern::Wildcard(blank) => vec![(None, blank.span.clone())],
         Pattern::Tuple(TuplePattern { fields, .. }) => fields
@@ -2073,7 +2073,7 @@ fn pattern_labels(pattern: &Pattern) -> Vec<(Option<String>, Option<Span>)> {
             .iter()
             .flat_map(|(_, arg)| pattern_labels(arg))
             .collect(),
-    }
+    })
 }
 
 /// A pattern that takes its value apart, told from a binder once: a tuple, whose fields a chain projects, or a structure or a constructor, whose shape the arm holding it holds, beside where its head is written.
@@ -2119,7 +2119,7 @@ fn pattern_span(pattern: &Pattern) -> Option<Span> {
 
 /// Whether `pattern` holds a constructor anywhere, which reads the value it takes apart.
 fn holds_constructor(pattern: &Pattern) -> bool {
-    match pattern {
+    recurse(|| match pattern {
         Pattern::Binder(_) | Pattern::Wildcard(_) => false,
         Pattern::Tuple(TuplePattern { fields, .. }) => {
             fields.iter().any(|field| holds_constructor(&field.value))
@@ -2128,7 +2128,7 @@ fn holds_constructor(pattern: &Pattern) -> bool {
             .iter()
             .any(|(_, field)| holds_constructor(&field.value)),
         Pattern::Variant { .. } => true,
-    }
+    })
 }
 
 /// The term a resolved name lowers to: a declaration as it is written, whose instance elaboration chooses, or the binder it is.
