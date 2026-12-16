@@ -40,35 +40,27 @@ fn put(history: &History, proof: &str) -> Vec<Refusal> {
         .expect("the history builds")
 }
 
-/// Whether `verdicts` refuse the closing term as reaching what is not known to terminate.
-fn refused_as_partial(verdicts: &[Refusal]) -> bool {
-    verdicts
-        .iter()
-        .any(|verdict| verdict.name.is_none() && matches!(verdict.error, Error::NotTotal { .. }))
-}
-
-/// `loop` is a group generic in a sort that answers a `Box`, data at every assignment, so it may loop and its walk files it partial under its own spelling; read at `Prop` at `False`, its value's field is a proof.
+/// `loop` is a group generic in a sort that answers a `Box` of `(A) -> A`, data at every assignment and a type a value is built of at each, so it may loop and its walk files it partial under its own spelling; read at `Prop`, its value's field is a proof. A `Box` of `A` itself is no such type: at `Prop` it holds a proof of whatever `A` is.
 const PARTIAL_AT_A_SORT_LEFT_TO_A_CALLER: &str = "\
 use /std/{Nat}
 
 pub struct Box(A: Sort): pub Type {
-    a: A,
+    a: (A) -> A,
 }
 
 pub let loop(@A: Sort, n: Nat) -> Box(A) => loop(n);
 ";
 
-/// A proof position reaching `/lib/loop` at `Prop`, at `False`.
+/// A unit whose proof `/app/t` reaches `/lib/loop` at `Prop`, at `True`, Curios/Core the certifier alone judges.
 const PROJECTED_AT_PROP: &str = r"
-#{field = Struct(/lib/Box, 0)}
-(
-    (
-        #{universes = {levels = [0], qualities = [Prop]}}
-        /lib/loop)(@/sys/Bool/False, 0)
-).0
+let /app/t: (#{node = InductType} /sys/Bool/True()) -> #{node = InductType} /sys/Bool/True() =
+    #{field = Struct(/lib/Box, 0)}
+    (#{universes = {levels = [0], qualities = [Prop]}} /lib/loop)(
+        @#{node = InductType} /sys/Bool/True(),
+        0).0;
 ";
 
-/// A group that leaves a sort to its caller is filed under its own spelling with what every assignment reached, so a later walk reading it at `Prop`, where its field is a proof, reads it partial over its unit's record.
+/// A group that leaves a sort to its caller is filed under its own spelling with what every assignment reached, so a later unit reading it at `Prop`, where its field is a proof, reads it partial over its unit's record.
 #[test]
 fn a_group_generic_in_a_sort_filed_partial_is_read_partial_at_prop() {
     let mut history = History::new();
@@ -80,9 +72,16 @@ fn a_group_generic_in_a_sort_filed_partial_is_read_partial_at_prop() {
         )
         .expect("the library builds");
 
-    let verdicts = put(&history, PROJECTED_AT_PROP);
+    let stepped = history.step("app", WrittenIn::CoreText, PROJECTED_AT_PROP);
 
-    assert!(refused_as_partial(&verdicts), "{verdicts:?}");
+    assert!(
+        matches!(
+            &stepped,
+            Err(Stopped { why: Unbuilt::Unmade(Unmade::Certifier(verdict)), .. })
+                if verdict.name == Some(named("app/t")) && matches!(verdict.error, Error::NotTotal { .. })
+        ),
+        "{stepped:?}"
+    );
 }
 
 /// A family holding a type of its own level, which `/down` takes a level lower: `Big` compares invariantly over its record as filed, so the instance is refused.
@@ -214,11 +213,10 @@ let /app/p :
     );
 }
 
-/// The unit of `t`, which unpacks `w(0)` at `Q`: `w` total and `Q` true, or `w` looping at the same type and `Q` false. `t`'s terms are the same in both, and it reads `w` and `Q` by their signatures alone.
+/// The unit of `t`, which unpacks `w(0)` at `Q`, which is true: `w` total, or `w` looping at the same type, which a value is built of. `t`'s terms are the same in both, and it reads `w` by its signature alone.
 fn verdict_moved(looping: bool) -> String {
-    let (q, w) = match looping {
-        false => (
-            "/sys/Bool/True()",
+    let w = match looping {
+        false => {
             r"let /lib/w : (n: #NatType) ->
     #{node = InductType, universes = {levels = [0]}}
     /lib/Box(/lib/Q) =
@@ -231,17 +229,16 @@ fn verdict_moved(looping: bool) -> String {
                 /sys/Bool/True(),
             /sys/Bool/True/qed()
         );
-",
-        ),
-        true => (
-            "/sys/Bool/False()",
+"
+        }
+        true => {
             r"#{node = Rec}
 let /lib/w : (n: #NatType) ->
     #{node = InductType, universes = {levels = [0]}}
     /lib/Box(/lib/Q) =
     (n: #NatType) => /lib/w(n);
-",
-        ),
+"
+        }
     };
 
     fill!(
@@ -257,7 +254,7 @@ induct /lib/Box(
 end
 let /lib/Q : Prop =
     #{node = InductType}
-    ${q};
+    /sys/Bool/True();
 #{universe_context = {parameter_count = 1}}
 let /lib/unbox : (
     @P:
@@ -285,12 +282,11 @@ ${w}let /lib/t : /lib/Q =
         #{universes = {levels = [0]}}
         /lib/unbox)(@/lib/Q, /lib/w(0));
 ",
-        q,
         w,
     )
 }
 
-/// The edit moves `w`'s verdict and `Q`'s body and nothing `t` reads but `w`'s verdict, which a signature's digest holds.
+/// The edit moves `w`'s verdict and nothing else `t` reads, a verdict a signature's digest holds.
 #[test]
 fn a_proof_reaching_a_definition_whose_verdict_alone_moved_is_judged_again() {
     let mut history = History::new();
