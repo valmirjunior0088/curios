@@ -19,12 +19,14 @@ const STATING: &str = r#"
     let measure(stated_text : Bytes, stated_list : List(Nat)) -> Nat => Bytes/length(stated_text) + List/length(stated_list);
     let entry() -> /std/Io({}) =>
         let counted_nat = List/length(Proc/args()!);
+        let matched_flt = match counted_nat % 2 == 0 | true => +1.0 | false => +2.0 end;
+        let matched_flag = match List/first(Proc/args()!) | some(_) => true | none() => false end;
         let called_flt = scale(Flt/of_nat(counted_nat), counted_nat % 2 == 0);
         let instantiated_flt = poly(Flt, called_flt);
         let reduced_flt = held(true, instantiated_flt);
         let matched_text = match Proc/args()! | [first, ..rest] => first | [] => 0x[] end;
         let measured = measure(matched_text, [counted_nat]);
-        /std/print(Flt/to_str(pick(Option/some(reduced_flt + dependent(true) + Flt/of_nat(measured)))));
+        /std/print(Flt/to_str(pick(Option/some(reduced_flt + dependent(true) + Flt/of_nat(measured) + scale(matched_flt, matched_flag)))));
     entry()
     "#;
 
@@ -52,7 +54,9 @@ fn a_binder_states_a_shape_only_where_its_type_names_one() {
         // A call's result is read at the caller's instance, and a computed type at what it reduces to.
         ("instantiated_flt", Some(BinderShape::Flt)),
         ("reduced_flt", Some(BinderShape::Flt)),
-        // A match's result is read at the type the match is checked at, which names nothing where it depends on the scrutinee.
+        // A match's result is read at the type the match is checked at, which names nothing where it depends on the scrutinee: a switch on a flag, a match on a family and a match on a list each state theirs.
+        ("matched_flt", Some(BinderShape::Flt)),
+        ("matched_flag", Some(BinderShape::Immediate)),
         ("matched_text", Some(BinderShape::Bytes)),
         ("dependent_matched", None),
         ("poly_value", None),
