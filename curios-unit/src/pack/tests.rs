@@ -41,6 +41,15 @@ fn what_a_pack_holds_is_read_off_its_end() {
     assert_eq!(pack_names(&mut Cursor::new(&bytes[..8])), None);
 }
 
+/// An end counting more entries than a table and its end can hold in a `usize` closes on no table: the count `u64::MAX / ENTRY` is a width the product holds and the end's bytes added to it do not.
+#[test]
+fn an_end_counting_past_what_a_table_can_hold_closes_on_no_table() {
+    let count = u64::MAX / u64::try_from(ENTRY).expect("an entry's width is small");
+    let end = [count.to_le_bytes().as_slice(), MAGIC].concat();
+
+    assert_eq!(pack_names(&mut Cursor::new(&end)), None);
+}
+
 /// A pack is a function of what it holds: the same blobs in another order, or one handed twice, pack to the same bytes and so the same name.
 #[test]
 fn the_same_blobs_pack_to_the_same_name() {

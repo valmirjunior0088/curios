@@ -86,13 +86,14 @@ pub fn pack_names(reader: &mut (impl Read + Seek)) -> Option<Vec<Digest>> {
     reader.seek(SeekFrom::End(-(END as i64))).ok()?;
     reader.read_exact(&mut end).ok()?;
     let width = table_width(&end)?;
-    if u64::try_from(width + END).ok()? > length {
+    let closing = width.checked_add(END)?;
+    if u64::try_from(closing).ok()? > length {
         return None;
     }
 
     let mut table = vec![0; width];
     reader
-        .seek(SeekFrom::End(-i64::try_from(width + END).ok()?))
+        .seek(SeekFrom::End(-i64::try_from(closing).ok()?))
         .ok()?;
     reader.read_exact(&mut table).ok()?;
 
