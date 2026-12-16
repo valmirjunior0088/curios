@@ -485,10 +485,14 @@ fn a_branch_ticks_while_an_embedder_s_row_is_answered_later() {
         move |n: u64| {
             let io = std::sync::Arc::clone(&io);
 
-            blocking(move || match came(|| io.output().starts_with(b"tick ")) {
-                true => n * 2,
-                false => 0,
-            })
+            async move {
+                blocking(move || match came(|| io.output().starts_with(b"tick ")) {
+                    true => n * 2,
+                    false => 0,
+                })
+                .await
+                .expect("the pool runs the work")
+            }
         }
     });
 
@@ -536,10 +540,14 @@ fn the_real_host_runs_a_branch_while_another_waits_on_a_row_answered_later() {
     bindings.define_async("/fetch", move |n: u64| {
         let marker = marker.clone();
 
-        blocking(move || match came(|| marker.exists()) {
-            true => n * 2,
-            false => 0,
-        })
+        async move {
+            blocking(move || match came(|| marker.exists()) {
+                true => n * 2,
+                false => 0,
+            })
+            .await
+            .expect("the pool runs the work")
+        }
     });
 
     assert_eq!(ran(program, OsHost::with_args(vec![]), bindings), 0);

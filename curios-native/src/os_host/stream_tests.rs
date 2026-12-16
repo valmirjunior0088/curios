@@ -95,7 +95,9 @@ fn a_reply_to_come_wakes_the_wait_once_it_has_come() {
     });
 
     let token = host
-        .later(Box::pin(async move { Box::new(work.await) as Settled }))
+        .later(Box::pin(async move {
+            Box::new(work.await.expect("the pool runs the work")) as Settled
+        }))
         .expect_err("the work waits for its signal");
     assert!(host.handle_ready(vec![token.clone()]).is_empty());
     assert!(host.settled(token.clone()).unwrap().is_none());

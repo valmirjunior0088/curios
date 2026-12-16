@@ -207,7 +207,9 @@ fn a_wait_on_a_reply_to_come_sleeps_until_it_wakes() {
     });
 
     let token = host
-        .later(Box::pin(async move { Box::new(work.await) as Settled }))
+        .later(Box::pin(async move {
+            Box::new(work.await.expect("the pool runs the work")) as Settled
+        }))
         .expect_err("the work waits for its signal");
     signal.send(()).unwrap();
     host.wait(vec![token.clone()]).unwrap();
@@ -451,7 +453,9 @@ fn a_wait_ends_on_a_reply_to_come_listed_twice() {
 
         3u64
     });
-    let Err(token) = host.later(Box::pin(async move { Box::new(work.await) as Settled })) else {
+    let Err(token) = host.later(Box::pin(async move {
+        Box::new(work.await.expect("the pool runs the work")) as Settled
+    })) else {
         panic!("the work waits for its signal");
     };
 

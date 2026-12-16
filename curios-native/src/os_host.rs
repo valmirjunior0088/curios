@@ -1199,10 +1199,13 @@ impl HostOps for OsHost {
     fn dns_lookup(&self, host: Box<[u8]>, port: u64) -> Later<Result<Vec<Box<[u8]>>, Failure>> {
         match lookup_address(&host, port) {
             // The blocking `getaddrinfo`, run on the pool rather than the host's thread.
-            Ok(lookup) => Later::new(blocking(move || {
-                resolved(&lookup.host, lookup.port)
+            Ok(lookup) => Later::new(async move {
+                blocking(move || resolved(&lookup.host, lookup.port))
+                    .await
+                    .map_err(failure_from_error)
+                    .flatten()
                     .map(|found| found.into_iter().map(Vec::into_boxed_slice).collect())
-            })),
+            }),
             Err(failure) => Later::new(future::ready(Err(failure))),
         }
     }
@@ -1808,11 +1811,9 @@ impl HostOps for OsHost {
 
         match drain {
             // `tcdrain`, run on the pool rather than the host's thread.
-            Ok(drain) => Later::new(async move {
-                blocking(drain).await;
-
-                Ok(())
-            }),
+            Ok(drain) => {
+                Later::new(async move { blocking(drain).await.map_err(failure_from_error) })
+            }
             Err(failure) => Later::new(future::ready(Err(failure))),
         }
     }
