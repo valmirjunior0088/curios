@@ -2,10 +2,11 @@
 
 use crate::{
     ALPHABETIC, CANONICAL_DECOMPOSITION, CASE_IGNORABLE, CASED, COMBINING_CLASS,
-    COMPATIBILITY_DECOMPOSITION, COMPOSITION, EAST_ASIAN_WIDTH, EAST_ASIAN_WIDTH_MISSING,
-    EMOJI_PRESENTATION, EXTENDED_PICTOGRAPHIC, EastAsianWidth, FOLD, GRAPHEME_BREAK,
-    GRAPHEME_BREAK_MISSING, GraphemeBreak, INDIC_CONJUNCT_BREAK, INDIC_CONJUNCT_BREAK_MISSING,
-    IndicConjunctBreak, LOWER, LOWERCASE, UPPER, UPPERCASE, WHITE_SPACE,
+    COMPATIBILITY_DECOMPOSITION, COMPOSITION, CONTROL, DEFAULT_IGNORABLE, EAST_ASIAN_WIDTH,
+    EAST_ASIAN_WIDTH_MISSING, EMOJI_PRESENTATION, EXTENDED_PICTOGRAPHIC, EastAsianWidth, FOLD,
+    GRAPHEME_BREAK, GRAPHEME_BREAK_MISSING, GraphemeBreak, INDIC_CONJUNCT_BREAK,
+    INDIC_CONJUNCT_BREAK_MISSING, IndicConjunctBreak, LOWER, LOWERCASE, UPPER, UPPERCASE,
+    WHITE_SPACE,
 };
 
 /// How many bytes a run takes packed: its first scalar and its last, three bytes each, least significant first, then its class's code.
@@ -126,6 +127,14 @@ pub fn packed_tables() -> Vec<PackedTable> {
         PackedTable {
             name: "white_space",
             bytes: binary(WHITE_SPACE),
+        },
+        PackedTable {
+            name: "control",
+            bytes: binary(CONTROL),
+        },
+        PackedTable {
+            name: "default_ignorable",
+            bytes: binary(DEFAULT_IGNORABLE),
         },
     ]
 }

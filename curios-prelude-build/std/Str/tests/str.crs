@@ -1,5 +1,5 @@
 -- The `Str` surface: stepping, cutting and trimming at character boundaries.
-use /std/{Str, Char, Nat, Bool, Option, Show, Test}
+use /std/{Str, Char, Nat, Bool, Option, Show, Spell, Test}
 
 -- A position steps over one character of any width: `a€😀` is a 1-byte, a 3-byte and a 4-byte scalar, so `next` reads U+0061, U+20AC and U+1F600, lands at offset 8, and there is nothing past it. Each step's bound — that there is a character at the position — discharges by reduction at a literal.
 test next_steps_over_codepoints_of_every_width =>
@@ -144,3 +144,7 @@ test repeat_writes_its_text_n_times =>
             Str/repeat("ab", 5),
             Nat/to_str(Str/length(Str/repeat("a", 1000000)))],
         ["", "ab", "ababababab", "1000000"]);
+
+-- A text is spelled as a literal that reads back as it, each character as `Char/in_literal` writes it: a NUL and a zero-width space by their scalar values, the quote that closes a string literal and the backslash escaped, and the quote that closes none and the space as they are.
+test a_spelled_text_writes_what_no_reader_could_see_by_its_scalar_value =>
+    Test/equal(Spell/spell("a\u{0}\u{200B}\"'\\ b"), "\"a\\u{0000}\\u{200B}\\\"'\\\\ b\"");

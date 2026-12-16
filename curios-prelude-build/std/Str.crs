@@ -752,21 +752,10 @@ satisfy Show(Str) {
     show(s) => s,
 }
 
---- A string literal, escaped where the literal grammar needs it.
+--- A string literal that reads back as `s`, each character written as `Char/in_literal` writes it.
 satisfy Spell(Str) {
     spell(s) =>
-        let body =
-            fold(s, "", (c, acc) =>
-                concat(
-                    acc,
-                    match c
-                    | '\n' => "\\n"
-                    | '\t' => "\\t"
-                    | '\r' => "\\r"
-                    | '\\' => "\\\\"
-                    | '"' => "\\\""
-                    | _ => of_char(c)
-                    end));
+        let body = fold(s, "", (c, acc) => concat(acc, Char/in_literal(c, '"')));
         concat("\"", concat(body, "\"")),
 }
 

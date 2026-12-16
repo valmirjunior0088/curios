@@ -1,5 +1,5 @@
 -- The `Char` surface past its scalar boundaries: the case conversions, ASCII's and the database's full mappings, the case predicates, the hexadecimal digit, the combining class, the decompositions and the primary composite, each of which builds its character with the proof that its code is a scalar value.
-use /std/{Str, Char, List, Bool, Option, Test}
+use /std/{Str, Char, List, Bool, Option, Spell, Test}
 
 -- Each conversion flips a letter at either end of the alphabet, and leaves the characters just outside it, the other case and a letter past ASCII as they are.
 test ascii_case_flips_letters_and_nothing_beside_them =>
@@ -121,3 +121,15 @@ test primary_composite_is_the_composite_no_exclusion_keeps_out =>
         Test/equal(spelled(Char/primary_composite('\u{AC00}', '\u{11A8}')), "\u{AC01}"),
         Test/equal(spelled(Char/primary_composite('\u{915}', '\u{93C}')), "none"),
         Test/equal(spelled(Char/primary_composite('a', 'b')), "none")]);
+
+-- A character no reader could see is spelled by its scalar value, in four upper-case hexadecimal digits or as many more as it takes, as a report spells it: an escape, a no-break space, a zero-width space and a tag past the basic plane. A tab keeps its escape, a space and the quote that closes no character literal stand as they are, and the one that closes it is escaped.
+test a_character_no_reader_could_see_is_spelled_by_its_scalar_value =>
+    Test/all([
+        Test/equal(Spell/spell('\u{1B}'), "'\\u{001B}'"),
+        Test/equal(Spell/spell('\u{A0}'), "'\\u{00A0}'"),
+        Test/equal(Spell/spell('\u{200B}'), "'\\u{200B}'"),
+        Test/equal(Spell/spell('\u{E0041}'), "'\\u{E0041}'"),
+        Test/equal(Spell/spell('\t'), "'\\t'"),
+        Test/equal(Spell/spell(' '), "' '"),
+        Test/equal(Spell/spell('"'), "'\"'"),
+        Test/equal(Spell/spell('\''), "'\\''")]);

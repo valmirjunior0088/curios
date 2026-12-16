@@ -230,6 +230,69 @@ pub let is_alpha(c: Char) -> Bool =>
 pub let is_whitespace(c: Char) -> Bool =>
     unicode/held(/sys/unicode/white_space, c);
 
+--- Whether `c` is a control character, of the general category `Cc` as the database states: `U+0000` to `U+001F`, and `U+007F` to `U+009F`.
+pub let is_control(c: Char) -> Bool =>
+    unicode/held(/sys/unicode/control, c);
+
+--- Whether `c` is `Default_Ignorable_Code_Point`, as the database states: one a renderer shows nothing of where it does not support it, a zero-width space or joiner, a direction mark or override, a variation selector, a tag.
+pub let is_default_ignorable(c: Char) -> Bool =>
+    unicode/held(/sys/unicode/default_ignorable, c);
+
+--- Whether `c` prints as nothing, or as a blank no reader takes for a space: white space other than the space, the tab, the line feed and the carriage return, a control character, or a default-ignorable one. What the reference keeps out of a program outside a literal, and what a report spells by its code point, `U+200B`.
+pub let is_unseen(c: Char) -> Bool =>
+    match c
+    | ' ' => false
+    | '\t' => false
+    | '\n' => false
+    | '\r' => false
+    | _ =>
+        match
+        | is_whitespace(c) => true
+        | is_control(c) => true
+        | _ => is_default_ignorable(c)
+        end
+    end;
+
+-- Its low four bits are below sixteen by Euclid's facts of them.
+-- The upper-case hexadecimal digit of `n`'s lowest four bits.
+let low_hex_digit(n: Nat) -> Char =>
+    let _ = Nat/DivMod/of(n, 0x10);
+    to_ascii_upper(of_hex_digit(n % 0x10));
+
+-- A scalar value is below `0x110000`, so it takes six digits at most.
+-- `code` in upper-case hexadecimal, four digits at least, as a report spells a code point.
+let scalar_digits(code: Nat) -> Str =>
+    let four =
+        [
+            low_hex_digit(code / 0x1000),
+            low_hex_digit(code / 0x100),
+            low_hex_digit(code / 0x10),
+            low_hex_digit(code)];
+    Str/of_list(
+        match
+        | code < 0x10000 => four
+        | code < 0x100000 => [low_hex_digit(code / 0x10000), ..four]
+        | _ => [low_hex_digit(code / 0x100000), low_hex_digit(code / 0x10000), ..four]
+        end);
+
+--- `c` as a literal closed by `quote` writes it: the line feed, the tab, the carriage return, the backslash and `quote` by their escapes, a character `is_unseen` answers for by its scalar value, `\u{…}` in four upper-case hexadecimal digits or as many more as it takes, and every other character as it is.
+pub let in_literal(c: Char, quote: Char) -> Str =>
+    match
+    | eql(c, quote) => Str/concat("\\", Str/of_char(quote))
+    | _ =>
+        match c
+        | '\n' => "\\n"
+        | '\t' => "\\t"
+        | '\r' => "\\r"
+        | '\\' => "\\\\"
+        | _ =>
+            match is_unseen(c)
+            | true => Fmt/render("\\u{%}")(scalar_digits(c.code))
+            | false => Str/of_char(c)
+            end
+        end
+    end;
+
 --- Whether `c` is `Cased`: a letter with case, or one the database counts among them.
 pub let is_cased(c: Char) -> Bool =>
     unicode/held(/sys/unicode/cased, c);
@@ -320,19 +383,9 @@ satisfy Show(Char) {
     show(c) => Str/of_char(c),
 }
 
---- A character literal, escaped where the literal grammar needs it.
+--- A character literal that reads back as `c`, written as `in_literal` writes it.
 satisfy Spell(Char) {
-    spell(c) =>
-        let body =
-            match to_nat(c)
-            | '\n' => "\\n"
-            | '\t' => "\\t"
-            | '\r' => "\\r"
-            | '\\' => "\\\\"
-            | '\'' => "\\'"
-            | _ => Str/of_char(c)
-            end;
-        Fmt/render("'%'")(body),
+    spell(c) => Fmt/render("'%'")(in_literal(c, '\'')),
 }
 
 satisfy Cmp(Char) {
