@@ -50,8 +50,8 @@ struct Building<'c, 'a> {
     opened: Vec<(Plicity, Free, Term)>,
     /// Each carrier of an effect stated, as the local standing for it and its type.
     stated: Vec<(Free, Term)>,
-    /// The families and structures being built: one met again inside itself has no value, data that never ends being none.
-    entered: Vec<Global>,
+    /// The families and structures being built, each by its name and the instance asked, forced at its head, entered where [`enters`] lets it be.
+    entered: Vec<(Global, Term)>,
     /// The givens being applied, each set aside while the arguments it is applied to are built.
     applying: Vec<Term>,
 }
@@ -120,7 +120,7 @@ impl Building<'_, '_> {
                     .induct_decl(&family.name)
                     .cloned()
                     .ok_or(Error::Undeclared(family.name))?;
-                self.entering(family.name, |building| {
+                self.entering(family.name, type_, |building| {
                     building.constructed(&declaration, family, type_)
                 })
             }
@@ -134,8 +134,9 @@ impl Building<'_, '_> {
                     .at(&record.universes)
                     .fields_at(&record.params)?;
                 let read = vec![None; fields.len()];
-                let Some(fields) =
-                    self.entering(record.name, |building| building.entries(fields, read))?
+                let Some(fields) = self.entering(record.name, type_, |building| {
+                    building.entries(fields, read)
+                })?
                 else {
                     return Ok(None);
                 };
@@ -202,16 +203,17 @@ impl Building<'_, '_> {
         self.tested(value, carrier)
     }
 
-    /// Whatever `within` builds of the family or structure `name`, which has no value where it is met again inside itself.
+    /// Whatever `within` builds of `instance`, the family or structure `former` forced at its head, which has no value where [`enters`] does not let it be entered.
     fn entering<T>(
         &mut self,
-        name: Global,
+        former: Global,
+        instance: &Term,
         within: impl FnOnce(&mut Self) -> Result<Option<T>, Error>,
     ) -> Result<Option<T>, Error> {
-        if self.entered.contains(&name) {
+        if !enters(&self.entered, former, instance) {
             return Ok(None);
         }
-        self.entered.push(name);
+        self.entered.push((former, instance.clone()));
         let built = within(self);
         self.entered.pop();
         built
@@ -331,13 +333,13 @@ impl Building<'_, '_> {
         Ok(None)
     }
 
-    /// A value of `type_` made of `part`, the given `root` or a part of one: itself, a field or a component of it, or it applied to arguments read off `type_` and values built for the rest of its parameters. `opened` holds the structures whose fields are being read, so a structure met again inside itself is read no further.
+    /// A value of `type_` made of `part`, the given `root` or a part of one: itself, a field or a component of it, or it applied to arguments read off `type_` and values built for the rest of its parameters. `opened` holds the structures whose fields are being read, each by its name and the instance it is read at, read further where [`enters`] lets it be.
     fn made_of(
         &mut self,
         root: &Term,
         part: Term,
         type_: &Term,
-        opened: &mut Vec<Global>,
+        opened: &mut Vec<(Global, Term)>,
     ) -> Result<Option<Term>, Error> {
         recurse(|| {
             if let Some(value) = self.tested(part.clone(), type_)? {
@@ -354,13 +356,13 @@ impl Building<'_, '_> {
                 return Ok(None);
             };
             match &*own {
-                Subterm::StructType(record) if !opened.contains(&record.name) => {
+                Subterm::StructType(record) if enters(opened, record.name, &own) => {
                     let count = self
                         .certifier
                         .struct_decl(&record.name)
                         .ok_or(Error::Undeclared(record.name))?
                         .field_count();
-                    opened.push(record.name);
+                    opened.push((record.name, own.clone()));
                     let mut found = None;
                     for index in 0..count {
                         let field = Term::proj_struct(part.clone(), record.name, index);
@@ -447,4 +449,13 @@ fn read_at(answer: &Term, asked: &Term, parameters: &[Free], read: &mut [Option<
             read_at(answer, asked, parameters, read);
         }
     });
+}
+
+/// Whether the family or structure `former` may be entered at `instance` inside those `entered`, innermost last: where it is not among them, or at a proper part of the instance it was last entered at, `Twice(Nat)` inside `Twice(Twice(Nat))`. Anywhere else it has no value: met again at the same instance it is data that never ends, and at one that is no part of the last, `Nest(List(A))` inside `Nest(A)` or `Acc(R)(y)` at each fresh `y`, the search would go on without end. Each former's instances on a path shrink, so the search ends, as Haskell 98's instance resolution does by holding an instance's context to the variables of its head.
+fn enters(entered: &[(Global, Term)], former: Global, instance: &Term) -> bool {
+    entered
+        .iter()
+        .rev()
+        .find(|(name, _)| *name == former)
+        .is_none_or(|(_, outer)| outer != instance && outer.mentions_term(instance))
 }

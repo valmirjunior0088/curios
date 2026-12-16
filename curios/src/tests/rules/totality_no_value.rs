@@ -298,6 +298,32 @@ fn a_value_is_applied_at_the_arguments_the_type_asked_names() {
     }
 }
 
+// A family or a structure met inside itself at a proper part of its instance is built again, and a given's parts are read the same way: `Twice(Nat)` inside `Twice(Twice(Nat))`, and `t.one.one` for an `A` out of `t : Twice(Twice(A))`. Met again at an instance that is no part of the last, `Nest(List(A))` inside `Nest(A)`, it is not built there, so the search ends and the group is refused for no value at once; its control has a constructor that ends.
+#[test]
+fn a_family_met_inside_itself_at_a_part_of_its_instance_is_built_again() {
+    control(
+        r#"
+        use /std/{Nat}
+
+        struct Twice(A : Type) : Type { one : A, two : A }
+
+        pub let nested(k : Nat) -> Twice(Twice(Nat)) => nested(k);
+        pub let read(@A : Type, t : Twice(Twice(A)), k : Nat) -> A => read(t, k);
+
+        /std/print("built")
+        "#,
+        b"built",
+    );
+    control(
+        "use /std/{Nat, List}\ninduct Nest(A : Type) : Type | leaf(x : A) | mk(x : A, rest : Nest(List(A))) end\npub let spin(k : Nat) -> Nest(Nat) => spin(k);\n/std/print(\"spin\")\n",
+        b"spin",
+    )
+    .refused(&[("| leaf(x : A) ", "")])
+    .by_certifier_in("/spin", |error| {
+        matches!(error, curios_cert::Error::NoValue { .. })
+    });
+}
+
 // The refusal is the program's own, told in words of its own at the declaration it is about: the recursion, what it answers past its parameters as its reader writes it, the rule, and, where what it answers names a local, a parameter of its own or one of the function it is written in, that a parameter at it would give it one. A recursion written in a term is told as one in the declaration that holds it, and one at a type that names no local is told of no parameter, since no caller chooses that type.
 #[test]
 fn a_recursion_with_no_value_is_told_where_it_is_declared() {
