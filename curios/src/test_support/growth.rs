@@ -237,8 +237,9 @@ pub const PATTERNS_NEST: &str =
 /// The entry that holds the cost of a structure or tuple pattern taken apart level by level.
 pub const PATTERNS_TAKEN_APART: &str = "compilation's findings, Uncertain: a structure or tuple pattern nested n deep in a match arm or a parameter is checked in about the square of n or worse";
 
-/// The entry that holds the cost of a constructor pattern whose arm solves a variable at each level.
-pub const CONSTRUCTOR_PATTERNS_NEST: &str = "compilation's findings, A pattern of constructors nested n deep, and a pattern `m + k` of step k, are checked and erased in about the cube of n or of k";
+/// The specification that holds the cost of a constructor pattern whose arm solves a variable at each level.
+pub const CONSTRUCTOR_PATTERNS_NEST: &str =
+    "compilation/204, A binder opened again moves only what reads it";
 
 /// The entry that holds [`Growth::LocalFunctions`]' cost.
 pub const LOCAL_FUNCTIONS_CHAIN: &str = "compilation's findings, An item whose local functions each call the one before is erased in about the cube of their count";
