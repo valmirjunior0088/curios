@@ -231,6 +231,41 @@ fn an_unused_dependency_is_reported_for_the_package_entire() {
     assert!(one.stdout.is_empty());
 }
 
+/// A dependency only an executable's closing term names is used: the term is a reference the package wrote, as a declaration's is, and the program needs the row to name its module.
+#[test]
+fn a_dependency_only_a_closing_term_names_is_used() {
+    let root = temporary("closing");
+    write(
+        &root,
+        "dep/curios.toml",
+        concat!(
+            "compiler = \"",
+            env!("CARGO_PKG_VERSION"),
+            "\"\nname = \"dep\"\n"
+        ),
+    );
+    write(&root, "dep/lib.crs", "pub let answer : /std/Nat = 42;\n");
+    write(
+        &root,
+        "app/curios.toml",
+        concat!(
+            "compiler = \"",
+            env!("CARGO_PKG_VERSION"),
+            "\"\nname = \"app\"\n\n[dependencies]\ndep = { path = \"../dep\" }\n"
+        ),
+    );
+    write(
+        &root,
+        "app/exe.crs",
+        "/std/print(/std/Show/show(/dep/answer))\n",
+    );
+
+    let checked = curios(&root.join("app"), &["check"], "");
+    let text = stdout(&checked);
+    assert!(checked.status.success(), "{text}");
+    assert!(!text.contains("unused dependency"), "{text}");
+}
+
 /// A dependency is reached by the path a reference writes, never by the package it resolves into: `use /shape/m/{x}`, where `shape` re-exports `json`'s module, reaches `shape`, whose row the package needs, and leaves `json` unused, whose row it does not, `json` staying mounted through `shape`.
 #[test]
 fn a_dependency_is_reached_by_the_path_written_and_not_by_what_it_resolves_into() {

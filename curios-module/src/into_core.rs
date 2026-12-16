@@ -2588,20 +2588,6 @@ fn into_core_unit_within(
         )
     });
 
-    // The mounts a name was written under: what the walk reached, and, over a baseline, each a declaration or a body's `use` declarations it passed read.
-    let reached = {
-        let mut reached = shared.reached.take();
-        if let Some(lookups) = &lookups {
-            reached.extend(
-                mounts
-                    .iter()
-                    .map(|mount| mount.prefix)
-                    .filter(|prefix| lookups.reaches_mount(*prefix)),
-            );
-        }
-        reached
-    };
-
     // The entrypoint, for the one unit that has one. Its tail closes the root body, so the imports in scope there are the last the root saw.
     context.record_import_scope(None);
     // Every scope is recorded: the members of the modules they import are the interfaces' to state, once for the unit. Over a baseline, each module a body walked or taken away imported then or imports now, and each whose interface changed, is offered again, or withdrawn where no body imports it any longer.
@@ -2686,6 +2672,20 @@ fn into_core_unit_within(
         }
     };
     let entry_mints = context.mints();
+
+    // The mounts a name was written under: what the walk and the entry reached, and, over a baseline, each a declaration or a body's `use` declarations it passed read. Taken once the entry is lowered, since the closing term is a reference the package wrote as much as a declaration is.
+    let reached = {
+        let mut reached = shared.reached.take();
+        if let Some(lookups) = &lookups {
+            reached.extend(
+                mounts
+                    .iter()
+                    .map(|mount| mount.prefix)
+                    .filter(|prefix| lookups.reaches_mount(*prefix)),
+            );
+        }
+        reached
+    };
 
     // Decided above, of the unit's own layers, and kept with the unit: the audit below and every report after read the one answer.
     let in_scope = AudienceScope::over(&audiences, &own, &visible_mounts, predecessors);
