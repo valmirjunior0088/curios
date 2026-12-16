@@ -1,5 +1,5 @@
 -- The messages a program makes: the method, the fields, the status, and the bytes a request and a reply are written as.
-use /std/{Str, Bytes, Int, List, Option, Result, Parse, Show, Test, Html}
+use /std/{Str, Bytes, Int, List, Option, Result, Parse, Show, Test}
 use /std/time/{Timestamp}
 use /std/http/{Method, Url, Field, Status, Request, Response, Limits}
 
@@ -130,9 +130,6 @@ test a_made_reply_reads_back =>
                     Option/some(Field/Value/of_str("text/plain; charset=utf-8")))))),
         Test/assert("the response is ok", Response/ok(r)),
         Test/equal(Response/not_found.status.code, 404),
-        Test/equal(
-            Response/header(Response/of_html(200, Html/text("x")), "Content-Type"),
-            Option/some(Field/Value/of_str("text/html; charset=utf-8"))),
         Test/equal(
             Response/header(Response/redirect(Url/of_str("http://h/next")), "Location"),
             Option/some(Field/Value/of_str("http://h/next")))]);

@@ -145,7 +145,6 @@ const PURITY: &[(&str, Purity)] = &[
     ("tcp", Purity::Performs),
     ("Json", Purity::Pure),
     ("Toml", Purity::Pure),
-    ("Html", Purity::Pure),
     ("http", Purity::Performs),
     ("Cli", Purity::Performs),
     ("Tui", Purity::Performs),

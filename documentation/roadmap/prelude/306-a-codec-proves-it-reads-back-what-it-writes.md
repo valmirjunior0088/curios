@@ -4,7 +4,7 @@
 
 ## What is missing today
 
-- `Json`, `Toml`, `Html`, `http/Url`, `time/rfc3339` and `time/iso8601`, and `Flt`'s decimal and hex text each say in prose that `decode` reads back what `encode` writes, and each holds it by examples in its `tests` module; none states `decode(encode(v)) = success(v)` as a theorem. `time/Date`'s `of_days` and `to_days` are inverse by prose alone too.
+- `Json`, `Toml`, `http/Url`, `time/rfc3339` and `time/iso8601`, and `Flt`'s decimal and hex text each say in prose that `decode` reads back what `encode` writes, and each holds it by examples in its `tests` module; none states `decode(encode(v)) = success(v)` as a theorem. `time/Date`'s `of_days` and `to_days` are inverse by prose alone too.
 - A closed instance is a theorem already: `Result/map(Parse/run(rfc3339/date(), "2024-02-29"), iso8601/write_date)` is `Result/success("2024-02-29")` by `Eq/refl()`, the checker running the parser over the literal, and `Parse/run(Parse/pure(a), s)` is `Result/success(a)` by `Eq/refl()` for every `a` and `s` (both checked on standard input at `1fb7b00e9`), so each example a codec's `tests` module holds could be an equation the build checks.
 - No lemma of `/std` states a parser's `run` or the round trip of a number's text. A parser is a function from a position to a position and a value (`Parse/Of`), so `bind`, `map` and `pure` unfold, and the text primitives read `Str/At/try_next` at a position whose evidence is erased: the general theorem needs a statement of each primitive over those positions, and one of `Parse/str/digits` over the text `iso8601`'s `padded` writes, neither written.
 

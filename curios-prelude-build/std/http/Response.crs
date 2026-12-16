@@ -1,4 +1,4 @@
-use /std/{Bytes, Str, Nat, Bool, List, Option, Result, Parse, Json, Html, Spell, Fmt}
+use /std/{Bytes, Str, Nat, Bool, List, Option, Result, Parse, Json, Spell, Fmt}
 use /std/ops/{Eql}
 use /std/http/{Method, Url, Field, Status, Version, Limits, Refusal, Framing, read, syntax}
 use /std/Bool/{True, Holds}
@@ -125,18 +125,6 @@ pub let of_json(
 ) -> Response =>
     match Status/carries_content(code)
     | true => of(code, "application/json", Str/to_bytes(Json/encode(j)))
-    | false => match content end
-    end;
-
---- HTML, rendered as `Html/encode` writes it, under a status that carries content.
-pub let of_html(
-    code: Nat,
-    h: Html,
-    @_: Holds(100 <= code && code <= 999),
-    @content: Holds(Status/carries_content(code)),
-) -> Response =>
-    match Status/carries_content(code)
-    | true => of(code, "text/html; charset=utf-8", Str/to_bytes(Html/encode(h)))
     | false => match content end
     end;
 

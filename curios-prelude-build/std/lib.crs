@@ -218,10 +218,6 @@ pub use Json/{let Json}
 pub mod Toml
 pub use Toml/{let Toml}
 
---- An HTML tree, rendered escaped and read back as its renderer writes it.
-pub mod Html
-pub use Html/{let Html}
-
 -- Applications: protocols and frameworks.
 --- HTTP/1.1 over `tcp`: the vocabulary of an exchange as data, a client that performs one and a server that answers one.
 ---

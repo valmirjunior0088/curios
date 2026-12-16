@@ -837,13 +837,10 @@ pub let is_space(c: Char) -> Bool =>
 Every alternative binds the same names, and the body reads each as the alternative that matched binds it. A name may stand at a different place in each alternative, and its type may differ. A name one alternative binds and another does not is refused.
 
 ```crs
-use /std/{Bool, Html, Str}
+use /std/{Result, Str}
 
-pub let named(h: Html, name: Str) -> Bool =>
-    match h
-    | element(tag, _, _) | void(tag, _) => Html/Name/is(tag, name)
-    | _ => false
-    end;
+pub let said(r: Result(Str, Str)) -> Str =>
+    match r | success(text) | failure(text) => text end;
 ```
 
 The alternatives of one arm match no value in common: an alternative that is a case of another is refused, and two that meet are refused, naming the value they share, so `(true, _) | (_, true)` is written `(true, _) | (false, true)`. Against the other arms, each alternative is held to the rules of [Binders beside patterns](#binders-beside-patterns).

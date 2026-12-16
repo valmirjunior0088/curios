@@ -44,7 +44,6 @@ claims! {
     uuid => ["Uuid"],
     json => ["Json"],
     toml => ["Toml"],
-    html => ["Html"],
     parse => ["Parse"],
     map => ["Map"],
     set => ["Set"],

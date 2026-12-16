@@ -220,7 +220,7 @@ pub fn walk_mirror_attribution_measurements() {
 
 /// One decoder over an input its second line of standard input sizes, so nothing about the document is closed and no evaluation folds the walk away.
 const DECODER_DOUBLING: &str = r#"
-use /std/{Str, Nat, Byte, Bytes, Parse, Result, List, Option, Json, Html}
+use /std/{Str, Nat, Byte, Bytes, Parse, Result, List, Option, Json}
 
 let token_walk: Parse(Bytes, List(Bytes)) =
     Parse/sep_by0(Parse/bytes/take_while((b) => Byte/to_nat(b) != ','), Parse/bytes/expect(','));
@@ -232,8 +232,6 @@ let work(mode: Str, n: Nat) -> Nat =>
         | success(value) => match value | arr(items) => List/length(items) | _ => 0 end
         | failure(_) => 0
         end
-    | Str/eql(mode, "html") =>
-        match Html/decode(Str/repeat("<p>x</p>", n)) | success(_) => n | failure(_) => 0 end
     | Str/eql(mode, "tokens") =>
         match Parse/run(token_walk, Str/to_bytes(Str/repeat("abcdefgh,", n)))
         | success(runs) => List/length(runs)
@@ -267,12 +265,12 @@ let entry() -> /std/Io({}) =>
 entry()
 "#;
 
-/// What a decoder's time does when its document doubles: `Json/decode` over `[1, 1, …]`, `Html/decode` over `<p>x</p>…` and a `take_while` and `expect` token walk over `abcdefgh,…`, each at three sizes that double, timed in process over the Binaryen path. A decoder that costs what it reads doubles; one whose walk reads what is left of its input at every token quadruples.
+/// What a decoder's time does when its document doubles: `Json/decode` over `[1, 1, …]` and a `take_while` and `expect` token walk over `abcdefgh,…`, each at three sizes that double, timed in process over the Binaryen path. A decoder that costs what it reads doubles; one whose walk reads what is left of its input at every token quadruples.
 ///
 /// `cargo xbench measure decoder_doubling_slope` takes it: `<decoder> at <size>`, a run's time, every decoder at every size turned round-robin five times after an untimed round. It asserts nothing about time, which a busy machine moves: the ratio of a size's median to its smaller neighbour's is the reading, and a size is only read against its neighbours in the same sitting.
 pub fn decoder_doubling_slope() {
     const SIZES: [u64; 3] = [20_000, 40_000, 80_000];
-    const DECODERS: [&str; 3] = ["json", "html", "tokens"];
+    const DECODERS: [&str; 2] = ["json", "tokens"];
 
     let (module, foreigns) = compile_raw_program(DECODER_DOUBLING);
     let compiled = to_compiled(&module, foreigns).expect("binaryen path compiles");
