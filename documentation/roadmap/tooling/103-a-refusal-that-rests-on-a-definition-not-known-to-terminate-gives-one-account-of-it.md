@@ -2,7 +2,7 @@
 
 **A bug.** What a program is told of a definition that is not known to terminate depends on which refusal met it. A proof or a type that reaches one is told of it with a step for each definition on the way (`Error::PartialInErasedPosition`, its `Followed` read off the cause each definition's verdict recorded); a comparison stuck on a member of a group still being elaborated is told of the member and its circuit (`Error::MemberNotKnownToTerminate`); a mismatch of a type that stands on one is told in a line of its own that the definition `is kept folded`; and a bound no proof discharged is told a value it fails at. Each finds the definition, and why it does not descend, by a search of its own (`curios-elab/src/totality.rs`, `report.rs` and `error/display.rs`), and each search starts, stops and words itself apart from the others: the steps start at a name the program did not write, a line blames a function for the recursion of a local in it, a bound names a value where its term stands for nothing, and a search whose budget is spent names another cause or none.
 
-**Its next step is a delivery**, stage 1, over `report.rs` and `error/display.rs` as the rule that [a recursion not shown to end answers a type that has a value](../../design/soundness/totality-of-the-erased-program.md) left them. [A check that only refuses is the certifier's alone](../soundness/102-a-check-that-only-refuses-is-the-certifiers-alone.md) leaves the elaborator this and nothing else of totality, the words of a refusal the certifier makes, so what is stated here is what stays.
+**Its next step is a delivery**, stage 1, over `report.rs` and `error/display.rs` as the rule that [a recursion not shown to end answers a type that has a value](../../design/soundness/totality-of-the-erased-program.md) left them. [A check that only refuses is the certifier's alone](../soundness/102-a-check-that-only-refuses-is-the-certifiers-alone.md) moves the two checks of totality that only refuse to the certifier and leaves the elaborator their words, beside the classing reduction reads, so what is stated here is what stays. [A report reads a value as its reader wrote it](102-a-report-reads-a-value-as-its-reader-wrote-it.md) rewords the same report of a refused bound: whichever of the two lands second states its checks over the other's words.
 
 ## What is wrong today
 
@@ -47,9 +47,9 @@ The bound's refusal and the comparison's ask the one question, through a stuck o
 
 ## Stage 3: a search that runs out says so
 
-The account's search stops at the first step whose budget ran out, and says so in a line of its own.
+The account's search stops at the first step whose budget ran out, and says so in a line of its own, and so do the searches that word a refused bound and a dead arm's note: `confirmed`, `literal` (`entailment/report.rs`) and the guard a refused bound states (`entailment.rs`), and `refuted_guard` and `contradicted_guard` (`typing.rs`), each of which reads a spent budget as nothing found today.
 
-**Check.** A refusal whose account is searched under a budget too small for it states that, shown by a program under `--budget`, and names no host row; with the default budget each report of stages 1 and 2 reads as it did.
+**Check.** A refusal whose account is searched under a budget too small for it states that, shown by a program under `--budget`, and names no host row, and so do a refused bound's counterexample and a dead arm's note searched under one; with the default budget each report of stages 1 and 2 reads as it did.
 
 ## Retirement
 
