@@ -18,7 +18,7 @@ use {
     curios_abi::{ForeignStore, TEST_REPORT},
     curios_common::{About, Digest, Report, Said},
     serde::Serialize,
-    std::collections::{BTreeMap, btree_map::Entry},
+    std::collections::BTreeMap,
 };
 
 /// The page itself.
@@ -70,7 +70,7 @@ pub struct Program<'a> {
     pub foreigns: &'a ForeignStore,
 }
 
-/// The page that runs `program`, linking `linked`, as every file it holds by its path — or why no page holds them: a path two files claim.
+/// The page that runs `program`, linking `linked`, as every file it holds by its path — or why no page holds them: a path two files claim, or a file claimed at a path another claim stands beneath.
 pub fn page(
     program: Program<'_>,
     linked: Vec<Linked>,
@@ -168,27 +168,50 @@ impl Claims {
             .insert(path.to_string(), ("the page itself".to_string(), None));
     }
 
+    /// Claim `path` for `claimant`, refused where it is claimed already, or where it and a claimed path are a file and a path beneath it, which no directory of files holds both of.
     fn claim(&mut self, path: &str, claimant: String, bytes: Vec<u8>) -> Result<(), Box<Report>> {
-        match self.0.entry(path.to_string()) {
-            Entry::Vacant(vacant) => {
-                vacant.insert((claimant, Some(bytes)));
+        let mut said = Said::line("path claimed twice");
+        match self.beside(path) {
+            None => {
+                self.0.insert(path.to_string(), (claimant, Some(bytes)));
 
-                Ok(())
+                return Ok(());
             }
-            Entry::Occupied(occupied) => {
-                let mut said = Said::line("path claimed twice");
+            Some((held, holder)) if held == path => {
                 said.stating(format_args!(
-                    "the page path `{path}` is claimed by {} and by {claimant}",
-                    occupied.get().0
+                    "the page path `{path}` is claimed by {holder} and by {claimant}"
                 ));
                 said.stating("a page holds one file at a path");
-
-                Err(Box::new(Report::about(
-                    About::Named(path.to_string()),
-                    said,
-                )))
+            }
+            Some((held, holder)) => {
+                said.stating(format_args!(
+                    "the page path `{path}` is claimed by {claimant}, and `{held}` by {holder}"
+                ));
+                said.stating("a page holds a file at a path or files beneath it, not both");
             }
         }
+
+        Err(Box::new(Report::about(
+            About::Named(path.to_string()),
+            said,
+        )))
+    }
+
+    /// The claimed path `path` cannot stand beside, with what claims it: `path` itself, a path `path` stands beneath, or one that stands beneath `path`.
+    fn beside(&self, path: &str) -> Option<(&str, &str)> {
+        let beneath = format!("{path}/");
+        let above = path.match_indices('/').map(|(at, _)| &path[..at]);
+
+        above
+            .chain([path])
+            .find_map(|held| self.0.get_key_value(held))
+            .or_else(|| {
+                self.0
+                    .range(beneath.clone()..)
+                    .next()
+                    .filter(|(held, _)| held.starts_with(&beneath))
+            })
+            .map(|(held, (holder, _))| (held.as_str(), holder.as_str()))
     }
 
     /// Every claimed file, the page's own left out.

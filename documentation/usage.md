@@ -256,7 +256,7 @@ The page's root is the program's package's root. A gateway the package carries s
 
 An `import` the gateway writes resolves that way already; a URL it builds itself — for `fetch`, an image's `src`, a stylesheet — resolves against the document unless it is resolved against `import.meta.url`: from `web/dom.js`, `new URL("../art/pixel.png", import.meta.url)` reaches the entry `art`'s `pixel.png` in the package's own page and in every page that depends on it, where a bare `art/pixel.png` reaches it only in the first.
 
-The path is the page's: a `static` entry's files stand at its key, whatever directory of the package the entry reads them from, and `run --target browser` serves the same layout the written directory holds. A page path two files claim is refused naming both, and nothing written is root-absolute, so the page works under any path.
+The path is the page's: a `static` entry's files stand at its key, whatever directory of the package the entry reads them from, and `run --target browser` serves the same layout the written directory holds. A page path two files claim, or a file and a path beneath it, is refused naming both, and nothing written is root-absolute, so the page works under any path.
 
 The program and every JavaScript file the page loads are held to the build: the loader fetches `index.wasm` against its integrity, `index.html` states the loader's, and the import map states every other `.js` and `.mjs` file's, each the `sha256-` form of its SHA-256, so one changed after the build fails to load. A browser that predates import-map integrity loads the gateways unchecked.
 

@@ -89,6 +89,40 @@ fn a_path_claimed_twice_is_refused_naming_both_claimants() {
     );
 }
 
+/// A file and a path beneath it are refused naming both, in either order, as a static beneath the page's own file is: no directory holds a file and files beneath it at one path.
+#[test]
+fn a_file_and_a_path_beneath_it_are_refused_naming_both() {
+    let refusal = page_of(vec![linked(
+        "app",
+        "dom",
+        "dom.js",
+        &[("art", "art"), ("art", "art/logo.png")],
+    )])
+    .unwrap_err();
+    assert_eq!(
+        refusal,
+        "path claimed twice\n│  the page path `art/logo.png` is claimed by the static entry `art` of the foreign row `dom` of `/app`, and `art` by the static entry `art` of the foreign row `dom` of `/app`\n│  a page holds a file at a path or files beneath it, not both\n└─ [error] art/logo.png"
+    );
+
+    let refusal = page_of(vec![linked(
+        "app",
+        "dom",
+        "dom.js",
+        &[("art", "art/logo.png"), ("art", "art")],
+    )])
+    .unwrap_err();
+    assert!(
+        refusal.contains("the page path `art` is claimed by the static entry `art` of the foreign row `dom` of `/app`, and `art/logo.png` by"),
+        "{refusal}"
+    );
+
+    let refusal = page_of(vec![linked("app", "dom", "index.html/dom.js", &[])]).unwrap_err();
+    assert!(
+        refusal.contains("and `index.html` by the page itself"),
+        "{refusal}"
+    );
+}
+
 /// `curios-package` refuses each of the page's own names where a manifest is read, so this is the page holding to its own layout whatever it is handed.
 #[test]
 fn a_file_at_one_of_the_pages_own_names_is_refused_as_the_pages() {
