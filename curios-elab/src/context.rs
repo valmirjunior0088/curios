@@ -329,10 +329,10 @@ impl<'s> Context<'s> {
         self.underway.checked.replace_since(mark, restated);
         let mut labels = mem::take(&mut self.underway.checked);
         let restated = labels.restate_labels(mark, |value| restate(self, value));
-        labels.restate_locals(mark, |type_| restate(self, type_));
+        let locals = labels.restate_locals(mark, |type_| restate(self, type_));
         self.underway.checked = labels;
 
-        restated
+        restated.and(locals)
     }
 
     /// Record what `label`, a binding of a block that is ending, stands for: `by_value` as a type position reads it, and `in_proof` as a proof position does, nothing where the program computes it before the proof, which reads it by its name. A term recorded in the block names a binding by its label, and the erasure obligations read it as that ([`Context::checked_labels`]).
@@ -801,7 +801,7 @@ impl<'s> Context<'s> {
             Some(done) => Ok(done.clone()),
             None => pass.zonk(self, value),
         });
-        labels.restate_locals(mark, |type_| {
+        let locals = labels.restate_locals(mark, |type_| {
             if !type_.has_metavar() && !type_.has_universe_meta() {
                 return Ok(type_.clone());
             }
@@ -812,7 +812,7 @@ impl<'s> Context<'s> {
         });
         self.underway.checked = labels;
 
-        settled
+        settled.and(locals)
     }
 
     /// The declaration declaring `names` has finished — kept, refused or withheld — and nothing waits on it any more: a witness among them is the table's to answer for, or no one's.

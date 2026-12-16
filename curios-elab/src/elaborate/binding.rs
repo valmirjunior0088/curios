@@ -72,7 +72,7 @@ pub fn elaborate_let(
             // Define the binding with the *rebuilt* body so the tail's type-level evaluation does not reduce through the lowered (under-applied) original, its committed solutions substituted: a solved metavariable left in it stands over a spine of every binding before it, which each reduction through the definition would read again, a chain of definitions paying its length at every link. The type stays as written, since what a tail's unification solves from it is spelled as it is.
             let body_elaborated = zonk_solved_term_metas(context, &body_elaborated);
             // A value the program computes before the tail is one wherever a proof reads it, a later binding's value among them, so it is marked where it is bound, as the certifier marks it. A `let` inside a proof is read with the proof it stands in, whose position holds the binding itself.
-            let computed = binds_a_value(context, &type_elaborated);
+            let computed = binds_a_value(context, &type_elaborated)?;
             match computed {
                 true => context.define_computed(&label, &type_elaborated, &body_elaborated),
                 false => context.define_assuming(&label, &type_elaborated, &body_elaborated),
@@ -118,18 +118,18 @@ pub fn elaborate_let(
     })
 }
 
-/// Whether a `let` at `type_` binds a value the program computes before its tail: neither a proof nor a type, which erasure deletes, nor a function, whose applications may not return. A type reduction refuses, or one not yet solved, answers no, and the local is read by value.
-fn binds_a_value(context: &mut Context, type_: &Term) -> bool {
-    let Ok(reduced) = reduce_with(context, type_) else {
-        return false;
+/// Whether a `let` at `type_` binds a value the program computes before its tail: neither a proof nor a type, which erasure deletes, nor a function, whose applications may not return. A type reduction refuses, or one not yet solved, answers no, and the local is read by value; a budget that runs out refuses the declaration for it.
+fn binds_a_value(context: &mut Context, type_: &Term) -> Result<bool, Error> {
+    let Some(reduced) = reduce_with(context, type_).probed()? else {
+        return Ok(false);
     };
-    !matches!(
+    if matches!(
         &*reduced,
         Subterm::FuncType(_) | Subterm::Sort(_) | Subterm::Metavar(_)
-    ) && matches!(
-        is_proof_in(context, &mut Opened::default(), type_),
-        Ok(false)
-    )
+    ) {
+        return Ok(false);
+    }
+    Ok(is_proof_in(context, &mut Opened::default(), type_).probed()? == Some(false))
 }
 
 /// Elaborate a local `rec` group and its tail. The group's mutually-recursive bindings are one node, so this handles them at once; the tail recurses through one ordinary `elaborate`, bounded by `let`/`rec` alternation.

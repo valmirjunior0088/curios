@@ -501,12 +501,15 @@ impl<'a> Reader<'a> {
         }
         // What the bound's own sides name states its fields too: a value a `let` would name is one the bound reads in place.
         for term in target.map_or_else(Vec::new, |target| named([&target.left, &target.right])) {
-            let Ok(Some(type_)) = synth_neutral(
+            let Some(Some(type_)) = synth_neutral(
                 context,
                 &Binders::default(),
                 &crate::Opened::default(),
                 &term,
-            ) else {
+            )
+            .probed()
+            .map_err(|refusal| Error::reduce_exhausted(term.clone(), refusal))?
+            else {
                 continue;
             };
             for Statement {

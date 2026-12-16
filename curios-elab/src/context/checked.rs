@@ -4,7 +4,7 @@
 
 use {
     curios_analysis::Erased,
-    curios_core::{Free, Global, Term},
+    curios_core::{Exhaustion, Free, Global, Probe, Term},
     std::mem,
 };
 
@@ -88,24 +88,30 @@ impl CheckedTerms {
         self.locals.iter().filter(move |(at, ..)| *at >= mark)
     }
 
-    /// Replace the type of each local assumed since `mark` by `settle` of it, forgetting a local whose type does not settle: one a discarded candidate assumed where its mark was taken, at a metavariable the candidate's rollback unwound, which no recorded term names.
-    pub fn restate_locals<E>(
+    /// Replace the type of each local assumed since `mark` by `settle` of it, forgetting a local whose type does not settle: one a discarded candidate assumed where its mark was taken, at a metavariable the candidate's rollback unwound, which no recorded term names. A budget that runs out is no type that fails to settle, and is handed back, the locals after it kept as they stood.
+    pub fn restate_locals<E: Exhaustion>(
         &mut self,
         mark: usize,
         mut settle: impl FnMut(&Term) -> Result<Term, E>,
-    ) {
+    ) -> Result<(), E> {
+        let mut spent = None;
         self.locals.retain_mut(|(at, _, type_)| {
-            if *at < mark {
+            if *at < mark || spent.is_some() {
                 return true;
             }
-            match settle(type_) {
-                Ok(settled) => {
+            match settle(type_).probed() {
+                Ok(Some(settled)) => {
                     *type_ = settled;
                     true
                 }
-                Err(_) => false,
+                Ok(None) => false,
+                Err(error) => {
+                    spent = Some(error);
+                    true
+                }
             }
         });
+        spent.map_or(Ok(()), Err)
     }
 
     /// Forget every local assumed since `mark`: a finished item's, whose proofs have been read.

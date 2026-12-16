@@ -29,7 +29,7 @@ impl std::fmt::Display for Erased {
 ///
 /// A part under no binder is forced through [`Driver::force`] and read again as it reduces, so a definition reduction discards is no reach, and a reduct headed by one, which no checker unfolds or whose unfolding stalled, is. A part that reads a binder `term` writes is read by the names it writes: forced, a recursion that descends on the binder would unfold once for every arm the walk opened, without end. A match's scrutinee is read as a part of its own before the match is reduced, so the step that reads past a proposition's closed scrutinee passes over none that loops. A reduct that keeps a host row that diverges reaches the first definition the part that reduced to it names.
 ///
-/// The budget's refusal is handed back, for the caller to read the term by the names it writes; any other failure to reduce a part reads it so here.
+/// The budget's refusal is handed back, which refuses the declaration for the budget; any other failure to reduce a part reads it by the names it writes here.
 pub fn reached_as_reduced<D: Driver>(
     driver: &mut D,
     term: &Term,

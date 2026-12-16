@@ -105,8 +105,8 @@ use {
     curios_core::{
         Abroad, Applications, Bound, Build, Cases, Certification, Certified, Changes, Concluded,
         Definition, Definitions, Enter, Entrypoint, Field, Global, Hearing, HeldReads, InductDecl,
-        Item, ItemRun, Level, Made, Match, MetavarId, Notation, Places, Polarity, Program, Proj,
-        ReadRecord, ReadTable, Reads, Sharing, StructDecl, Subterm, Term, Totality, Variance,
+        Item, ItemRun, Level, Made, Match, MetavarId, Notation, Places, Polarity, Probe, Program,
+        Proj, ReadRecord, ReadTable, Reads, Sharing, StructDecl, Subterm, Term, Totality, Variance,
         Visited, free_locals_of, open_positions_of, open_quality, rewrite_universe_levels,
         universe_metas,
     },
@@ -1237,15 +1237,23 @@ pub fn verdicts_visiting<'s>(
 
                 let (proof, value_sort, applied) = match outcome {
                     Ok(Stated { proof, value_sort }) => {
-                        // How it applies its parameters, read off the body as checked, within the item's judgment, as a group's members are: a body that states nothing of any, or a budget that runs out, leaves it stating nothing.
-                        let applied = match definition_applications(certifier, &definition.body) {
-                            Ok(Some(applied)) => {
-                                certifier.file_applications(&definition.name, applied.clone());
-                                applications.insert(definition.name, applied.clone());
-                                applied
-                            }
-                            Ok(None) | Err(_) => Applications::default(),
-                        };
+                        // How it applies its parameters, read off the body as checked, within the item's judgment, as a group's members are: a body that states nothing of any, or a reading that fails, leaves it stating nothing, and a budget that runs out refuses the definition for it.
+                        let applied =
+                            match definition_applications(certifier, &definition.body).probed() {
+                                Ok(Some(Some(applied))) => {
+                                    certifier.file_applications(&definition.name, applied.clone());
+                                    applications.insert(definition.name, applied.clone());
+                                    applied
+                                }
+                                Ok(Some(None) | None) => Applications::default(),
+                                Err(error) => {
+                                    verdicts.push(Refusal {
+                                        name: Some(definition.name),
+                                        error,
+                                    });
+                                    Applications::default()
+                                }
+                            };
                         (proof, value_sort, applied)
                     }
                     Err(error) => {
@@ -1293,9 +1301,19 @@ pub fn verdicts_visiting<'s>(
                 let (proofs, applied, unfounded) =
                     match check_rec_group(certifier, &members, rec.group(), &universes) {
                         Ok(CheckedGroup { proofs, unfounded }) => {
-                            // How each member applies its parameters, read off the group as checked, within the item's judgment: what it reads is the item's. A budget that runs out leaves the group summarizing nothing, which grades a call through it as no summary does.
-                            let applied = group_applications(certifier, rec.group())
-                                .unwrap_or_else(|_| vec![Applications::default(); members.len()]);
+                            // How each member applies its parameters, read off the group as checked, within the item's judgment: what it reads is the item's. A reading that fails leaves the group summarizing nothing, which grades a call through it as no summary does, and a budget that runs out refuses the group for it.
+                            let applied = match group_applications(certifier, rec.group()).probed()
+                            {
+                                Ok(Some(applied)) => applied,
+                                Ok(None) => vec![Applications::default(); members.len()],
+                                Err(error) => {
+                                    verdicts.push(Refusal {
+                                        name: item_name,
+                                        error,
+                                    });
+                                    vec![Applications::default(); members.len()]
+                                }
+                            };
                             for ((name, _), applied) in members.iter().zip(&applied) {
                                 if !applied.states_nothing() {
                                     certifier.file_applications(name, applied.clone());

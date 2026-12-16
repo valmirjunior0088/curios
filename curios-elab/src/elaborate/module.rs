@@ -30,9 +30,9 @@ use {
         Advance, Apply, Argument, Bound, Build, Constructors, Declarations, Definition,
         DefinitionKind, Definitions, Entry, Entrypoint, Free, Func, FuncType, Global, HeadKey,
         InductDecl, InductParam, Intrinsic, Item, Items, Level, Made, MetavarId, MetavarOrigin,
-        Names, Nominal, Nominals, Order, Places, Quality, RecItem, Revised, Sort, StructDecl,
-        Subterm, Telescope, Term, Totality, UniverseConstraintOrigin, UniverseContext, Universes,
-        Visit, stamp_declaration_instance,
+        Names, Nominal, Nominals, Order, Places, Probe, Quality, RecItem, Revised, Sort,
+        StructDecl, Subterm, Telescope, Term, Totality, UniverseConstraintOrigin, UniverseContext,
+        Universes, Visit, stamp_declaration_instance,
     },
     curios_surface::{Lowered, Minted, Node, Transient},
     curios_tracing::profile,
@@ -603,7 +603,7 @@ fn elaborate_module_let(
         for definition in rec.definitions() {
             record_definition_totality(context, &definition, verdict)?;
         }
-        record_applications(context, &rec);
+        record_applications(context, &rec)?;
 
         let vectors = member_vectors(context, &rec, verdict)?;
         return Ok((Item::Rec(rec), vectors));
@@ -637,8 +637,8 @@ fn elaborate_module_let(
 
     // Classify now, so a later item's *written* type can be refused before it is reduced. A `let` is its own group, hence total as far as the group verdict is concerned.
     record_definition_totality(context, &definition, Totality::Total)?;
-    // How it applies its parameters, as a group's member files it, so a call through it is graded where it applies them; a budget that runs out leaves it summarizing nothing, as a group's does.
-    if let Ok(Some(applications)) = definition_applications(context, &definition.body) {
+    // How it applies its parameters, as a group's member files it, so a call through it is graded where it applies them; a reading that fails leaves it summarizing nothing, as a group's does, and a budget that runs out refuses the declaration for it.
+    if let Some(Some(applications)) = definition_applications(context, &definition.body).probed()? {
         context.record_definition_applications(&definition.name, applications);
     }
     Ok((Item::Let(Box::new(definition)), vec![(def.name, vectors)]))
@@ -1112,7 +1112,7 @@ fn elaborate_module_rec(
     for definition in rec.definitions() {
         record_definition_totality(context, &definition, group)?;
     }
-    record_applications(context, &rec);
+    record_applications(context, &rec)?;
 
     let vectors = member_vectors(context, &rec, group)?;
     Ok((rec, vectors))
@@ -1156,14 +1156,15 @@ fn member_vectors(
         .collect()
 }
 
-/// Record how each member of `rec` applies its parameters, as the certifier files it of the group it certifies. A budget that runs out leaves the group summarizing nothing, which grades a call through it as no summary does.
-fn record_applications(context: &mut Context, rec: &RecItem) {
-    let Ok(applied) = group_applications(context, rec.group()) else {
-        return;
+/// Record how each member of `rec` applies its parameters, as the certifier files it of the group it certifies. A reading that fails leaves the group summarizing nothing, which grades a call through it as no summary does, and a budget that runs out refuses the group for it.
+fn record_applications(context: &mut Context, rec: &RecItem) -> Result<(), Error> {
+    let Some(applied) = group_applications(context, rec.group()).probed()? else {
+        return Ok(());
     };
     for (definition, applications) in rec.exports().iter().zip(applied) {
         context.record_definition_applications(&definition.name, applications);
     }
+    Ok(())
 }
 
 /// How a declaration that closes over its members' locals names them in what it stores outside itself: by their declarations, at its own instance ([`Outside::stored`]).

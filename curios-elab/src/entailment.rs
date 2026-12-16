@@ -695,7 +695,7 @@ fn linear(
             target.as_ref(),
             &negated,
             &certificate,
-        ),
+        )?,
     ) {
         (Goal::Disjunction(tree), Written::Proof(last)) => {
             Written::Proof(disjoined(context, tree, last, &respelling))

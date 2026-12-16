@@ -221,10 +221,10 @@ pub fn check_positions(
             });
         let partial_in_itself = position.encloses_partial
             || calls_a_diverging_row(&memo.keys.share(&position.term), &mut memo.verdicts);
-        // A proof is read as the checkers reduce it, where it names a definition not known to terminate, and by the first it names where it is partial in itself, a group it encloses that does not descend unfolding without end, or where the budget is spent reading it.
+        // A proof is read as the checkers reduce it, where it names a definition not known to terminate, and by the first it names where it is partial in itself, a group it encloses that does not descend unfolding without end; a budget spent reading it refuses the item for the budget.
         let reached = match (position.erased, written) {
-            (Erased::Proof, Some(written)) if !partial_in_itself => {
-                reached_as_reduced(certifier, &position.term, &partial).unwrap_or(Some(written))
+            (Erased::Proof, Some(_)) if !partial_in_itself => {
+                reached_as_reduced(certifier, &position.term, &partial)?
             }
             (_, written) => written,
         };

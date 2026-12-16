@@ -346,6 +346,7 @@ pub fn check_rec_group(
         })?;
 
         for (index, proof) in proofs.iter_mut().enumerate() {
+            // A type not read within the budget states the member no proof: it then reduces through its body, which costs a reduction where it is read and changes no reduct, as a mark stated so does (`certifier/stating.rs`).
             *proof = *proof && bears_proof(certifier, &group.member_type(index)).unwrap_or(false);
         }
 
@@ -384,6 +385,7 @@ pub fn state_rec_group(
     at_every_sort(certifier, universes, |certifier, sorts| {
         let at = group.map_members(|body| at_sorts(body, sorts));
         for (index, proof) in proofs.iter_mut().enumerate() {
+            // A type not read within the budget states the member no proof: it then reduces through its body, which costs a reduction where it is read and changes no reduct, as a mark stated so does (`certifier/stating.rs`).
             *proof = *proof && bears_proof(certifier, &at.member_type(index)).unwrap_or(false);
         }
 

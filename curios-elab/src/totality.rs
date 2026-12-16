@@ -22,7 +22,7 @@ use {
     },
     curios_core::{
         Bound, Definition, Definitions, Enter, Entrypoint, Extent, Free, Global, Item, MetavarId,
-        Quality, RecGroup, RecMember, Sharing, Subterm, Term, Totality,
+        Probe, Quality, RecGroup, RecMember, Sharing, Subterm, Term, Totality,
     },
     curios_tracing::{profile, sample},
     std::{
@@ -455,7 +455,7 @@ fn faults(
                     named.push((found, index));
                 }
             }
-            // A proof partial in itself is read by the first definition it names, as one whose reading as reduced spent the budget is: a group it holds that does not descend would unfold without end.
+            // A proof partial in itself is read by the first definition it names: a group it holds that does not descend would unfold without end. A budget spent reading one as reduced refuses the declaration for it.
             Erased::Proof => {
                 let Some(written) = position
                     .term
@@ -465,9 +465,7 @@ fn faults(
                 };
                 let kept = match partial_in_itself[index] {
                     true => Some(written),
-                    false => {
-                        reached_as_reduced(context, &position.term, &held).unwrap_or(Some(written))
-                    }
+                    false => reached_as_reduced(context, &position.term, &held)?,
                 };
                 if let Some(kept) = kept
                     && !named.iter().any(|(seen, _)| *seen == kept)
@@ -564,7 +562,7 @@ fn checked_type_positions(
         // Once per distinct recorded type rather than once per recorded term — see `checked_proof_positions`, which memoizes the same call for the same reason. This walk reads `checked` rather than draining it, because proof totality's seeding still needs it.
         let type_ = zonked(context, cache, &type_)?;
         // The term *is* a type exactly when its own type is a sort. An instance head is a variable or a projection, never a sort, so a wrapped type is not one.
-        let sort = reduces_to_a_sort(context, cache, &type_);
+        let sort = reduces_to_a_sort(context, cache, &type_)?;
         if sort {
             positions.push(Position {
                 term: by_value(&zonked(context, cache, &term)?, &labels),
@@ -584,24 +582,31 @@ fn checked_type_positions(
     Ok(positions)
 }
 
-/// Whether `type_` is a sort, as written or once it reduces: a type a definition computes, `U(j + 1)` where `U` matches on its argument, is one the certifier reads as a sort, which reading the written form alone misses. A type that does not reduce within the budget is read as none, and the certifier, which reduces it again, refuses what it then finds.
-fn reduces_to_a_sort(context: &mut Context, cache: &mut Zonked, type_: &Term) -> bool {
+/// Whether `type_` is a sort, as written or once it reduces: a type a definition computes, `U(j + 1)` where `U` matches on its argument, is one the certifier reads as a sort, which reading the written form alone misses. A type that does not reduce is read as none, and a budget that runs out refuses the declaration for it.
+fn reduces_to_a_sort(
+    context: &mut Context,
+    cache: &mut Zonked,
+    type_: &Term,
+) -> Result<bool, Error> {
     if matches!(&**type_, Subterm::Sort(_)) {
-        return true;
+        return Ok(true);
     }
     if let Some(&sort) = cache.sorts.get(type_) {
-        return sort;
+        return Ok(sort);
     }
+    let spent = |refusal| Error::reduce_exhausted(type_.clone(), refusal);
     // A type its head's declaration lands in `Prop` is a proposition, and no proposition is a sort: read as written ([`declared_quality`]), so the type of a lemma a walk decides is not run to learn that the lemma is no type.
-    let proposition = matches!(
-        declared_quality(context, &Binders::default(), &Opened::default(), type_),
-        Ok(Some(Quality::Prop))
-    );
+    let proposition = declared_quality(context, &Binders::default(), &Opened::default(), type_)
+        .probed()
+        .map_err(spent)?
+        == Some(Some(Quality::Prop));
     let sort = !proposition
         && reduce(context, type_.clone())
-            .is_ok_and(|reduced| matches!(&*reduced, Subterm::Sort(_)));
+            .probed()
+            .map_err(spent)?
+            .is_some_and(|reduced| matches!(&*reduced, Subterm::Sort(_)));
     cache.sorts.insert(type_.clone(), sort);
-    sort
+    Ok(sort)
 }
 
 /// `term` with each local binding it names read as what the binding stands for: what a position reaches is what the certifier reads it by, which a label hides — a member of a local group stands for the group, and a `let`'s binding for whatever its value reaches. The values name no binding the list holds, each read through the bindings of the blocks enclosing its own ([`Context::checked_labels`]), so one substitution reads them all.

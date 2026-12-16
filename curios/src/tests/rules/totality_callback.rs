@@ -1,6 +1,6 @@
 //! The size-change obligation through a callback: a call in a lambda handed to a definition is graded where the definition applies the parameter the lambda stands for, as the summary `curios_analysis::group_applications` files states, and a parameter the definition uses any other way publishes nothing.
 
-use {super::test_support::*, curios_analysis::Erased};
+use {super::test_support::*, crate::test_support::typecheck_within, curios_analysis::Erased};
 
 // A summary holds every application of its parameter however the body reaches it, or holds nothing: `h` applies `f` below `n` and nowhere else, so `spin`'s recursion through the lambda it hands `h` descends, and each refusal has `h`'s `0` arm apply `f` once more, at `n + 1`, by one route the walk summarizing `h` must follow or count as a use it does not see — directly, through a `let` alias, a closure a `let` binds, a local function, a local recursive definition, a guard, a tuple's projection, a constructor's payload, and a witness's method. Read as unseen, any one of them leaves the summary holding `f(j)` alone, below `n`, and `spin(1)`, which is `h(1, …)`, which is `h(0, …)` applying the lambda at `1`, is `spin(1)` again.
 #[test]
@@ -787,4 +787,35 @@ fn a_callback_applied_through_an_applied_lambda_or_a_match_publishes_nothing() {
                 matches!(error, curios_cert::Error::NotTotal { .. })
             });
     }
+}
+
+// A budget spent reading how a definition applies its callback refuses the declaration for the budget where it is spent, and is not read as a callback applied by no known route: `f` takes apart `count(2000)` beside the call of `g`, so under a budget too small to count, reading `f` stops there, and `walk`, which hands itself to `f`, would be graded by a summary that says nothing. Under one that counts, `f`'s summary grades `walk` below `n`, and the proof that runs it stands.
+#[test]
+fn a_budget_spent_reading_a_callback_refuses_for_the_budget_where_it_is_spent() {
+    let program = r#"
+        use /std/{Nat}
+        use /std/Bool/{True}
+
+        pub let count(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => count(k) end;
+
+        pub let f(g: (Nat) -> Nat, n: Nat) -> Nat =>
+            match (count(2000), n).0
+            | 0 => match n | 0 => 0 | k + 1 => g(k) end
+            | _ => match n | 0 => 0 | k + 1 => g(k) end
+            end;
+
+        pub let walk(n: Nat) -> Nat => match n | 0 => 0 | _ + 1 => f(walk, n) end;
+
+        pub let lemma(n: Nat) -> True =>
+            let _ = walk(n);
+            True/qed();
+
+        /std/print("counted")
+        "#;
+
+    let spent = typecheck_within(20_000, program).expect_err("the budget cannot count");
+    assert!(spent.contains("budget spent"), "{spent}");
+    assert!(!spent.contains("not known to terminate"), "{spent}");
+
+    typecheck_within(300_000, program).expect("the count is read and `walk` descends");
 }

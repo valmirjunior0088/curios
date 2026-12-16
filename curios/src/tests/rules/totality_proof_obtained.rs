@@ -793,6 +793,35 @@ fn a_match_stuck_on_a_folded_loop_at_an_instance_no_case_builds_is_refused_by_na
     });
 }
 
+/// A budget spent reading a proof as reduced refuses the declaration for the budget where it is spent, and is not read as the proof reaching the first partial definition it names: `lemma` takes apart `count(2000)` ahead of the arm naming `spin`, so under a budget too small to count, the reading stops at the count. Under the default budget it is read whole, and reaches `spin` through that arm.
+#[test]
+fn a_budget_spent_reading_a_proof_refuses_for_the_budget_where_it_is_spent() {
+    let program = "use /std/{Nat}
+use /std/Bool/{True}
+
+pub let count(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => count(k) end;
+
+pub let spin(n: Nat) -> Nat => spin(n);
+
+pub let lemma(n: Nat) -> True =>
+    match count(2000)
+    | 0 =>
+        let _ = spin(n);
+        True/qed()
+    | _ => True/qed()
+    end;
+
+/std/print(\"read\")
+";
+
+    let spent = typecheck_within(20_000, program).expect_err("the budget cannot count");
+    assert!(spent.contains("budget spent"), "{spent}");
+    assert!(!spent.contains("reaches `spin`"), "{spent}");
+
+    let whole = typecheck(program).expect_err("the proof names `spin`");
+    assert!(whole.contains("reaches `spin`"), "{whole}");
+}
+
 /// A proof filed `Unfounded` is refused within a small part of each checker's budget, alone and as a member of a group, its obligation refusing the loop it encloses: `outer`'s body unfolds to nothing, where unfolding it would unfold the loop until the declaration's budget is spent.
 #[test]
 fn a_proof_filed_unfounded_is_refused_within_a_small_budget() {

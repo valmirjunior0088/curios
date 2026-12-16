@@ -24,10 +24,10 @@ use {
         add, case_of, cited, cited_at, citing, eliminate, global, in_scope, literal, multiply, qed,
         solved, split,
     },
-    crate::{Context, answers_guard},
+    crate::{Context, Error, answers_guard},
     curios_algebra::{Carrier, Operation},
     curios_common::{Plicity, recurse},
-    curios_core::{Build, Free, Global, Intrinsic, Subterm, Term},
+    curios_core::{Build, Free, Global, Intrinsic, Probe, Subterm, Term},
     curios_num::{Integer, Natural},
     curios_surface::{Lowered, embed},
 };
@@ -128,12 +128,14 @@ pub fn write(
     goal: Option<&Target>,
     negated: &[Fact],
     certificate: &Certificate,
-) -> Written {
-    let asked = goal
-        .and_then(|goal| solved(context, &goal.decision).ok())
-        .filter(|asked| {
-            matches!(&**asked, Subterm::Intrinsic(operation) if !matches!(operation, Intrinsic::Bool(_)))
-        });
+) -> Result<Written, Error> {
+    let asked = match goal {
+        Some(goal) => solved(context, &goal.decision).probed()?,
+        None => None,
+    }
+    .filter(|asked| {
+        matches!(&**asked, Subterm::Intrinsic(operation) if !matches!(operation, Intrinsic::Bool(_)))
+    });
     let case = Case {
         statement,
         goal,
@@ -143,16 +145,18 @@ pub fn write(
         respelling,
     };
     let mut arms = Vec::new();
-    match case.write(
-        context,
-        facts.facts().to_vec(),
-        facts.splits(),
-        certificate,
-        &mut arms,
-    ) {
-        Some(proof) => Written::Proof(proof),
-        None => Written::Unwritten,
-    }
+    Ok(
+        match case.write(
+            context,
+            facts.facts().to_vec(),
+            facts.splits(),
+            certificate,
+            &mut arms,
+        )? {
+            Some(proof) => Written::Proof(proof),
+            None => Written::Unwritten,
+        },
+    )
 }
 
 /// What every case of a certificate is written against.
@@ -178,7 +182,7 @@ impl Case<'_> {
         splits: &[Split],
         certificate: &Certificate,
         arms: &mut Vec<Arm>,
-    ) -> Option<Lowered> {
+    ) -> Result<Option<Lowered>, Error> {
         match certificate {
             Certificate::Leaf(multipliers) => self.leaf(context, &facts, multipliers, arms),
             Certificate::Common(multipliers) => {
@@ -186,27 +190,48 @@ impl Case<'_> {
                 self.leaf(context, &facts.collect::<Vec<_>>(), multipliers, arms)
             }
             Certificate::Split { holds, fails } => {
-                let (opened, later) = splits.split_first()?;
+                let Some((opened, later)) = splits.split_first() else {
+                    return Ok(None);
+                };
                 let with = |extra: &[Fact]| facts.iter().chain(extra).cloned().collect::<Vec<_>>();
                 let depth = arms.len();
                 arms.extend(Arm::of(opened, true));
-                let holds = self.write(context, with(opened.holds()), later, holds, arms)?;
+                let Some(holds) = self.write(context, with(opened.holds()), later, holds, arms)?
+                else {
+                    return Ok(None);
+                };
                 arms.truncate(depth);
                 arms.extend(Arm::of(opened, false));
-                let fails = self.write(context, with(opened.fails()), later, fails, arms)?;
+                let Some(fails) = self.write(context, with(opened.fails()), later, fails, arms)?
+                else {
+                    return Ok(None);
+                };
                 arms.truncate(depth);
-                Some(opened.proof(context, self.respelling, self.statement, fails, holds))
+                Ok(Some(opened.proof(
+                    context,
+                    self.respelling,
+                    self.statement,
+                    fails,
+                    holds,
+                )))
             }
         }
     }
 
-    /// What an arm the leaf stands in says of the goal's decision, and the variable that proves it there: where one's guard is the goal's comparison, the arm's case is the goal's, and a split on it there would have a case no value reaches.
-    fn decided(&self, context: &mut Context, arms: &[Arm]) -> Option<(bool, Free)> {
-        let asked = self.asked.as_ref()?;
-        arms.iter().find_map(|arm| {
-            let answered = answers_guard(context, asked, &arm.asked).ok()?;
-            answered.then_some((arm.taken, arm.case))
-        })
+    /// What an arm the leaf stands in says of the goal's decision, and the variable that proves it there: where one's guard is the goal's comparison, the arm's case is the goal's, and a split on it there would have a case no value reaches. A guard whose reading fails answers nothing of the goal, and a budget that runs out reading one refuses the declaration for it.
+    fn decided(&self, context: &mut Context, arms: &[Arm]) -> Result<Option<(bool, Free)>, Error> {
+        let Some(asked) = self.asked.as_ref() else {
+            return Ok(None);
+        };
+        for arm in arms {
+            let answered = answers_guard(context, asked, &arm.asked)
+                .probed()
+                .map_err(|refusal| Error::reduce_exhausted(asked.clone(), refusal))?;
+            if answered == Some(true) {
+                return Ok(Some((arm.taken, arm.case)));
+            }
+        }
+        Ok(None)
     }
 
     /// The proof one combination stands for: `multipliers` over `facts`, the negation's last, under the splits `arms` says its path opened.
@@ -216,7 +241,7 @@ impl Case<'_> {
         facts: &[Fact],
         multipliers: &[Natural],
         arms: &[Arm],
-    ) -> Option<Lowered> {
+    ) -> Result<Option<Lowered>, Error> {
         let (weights, goal_weights) = multipliers.split_at(facts.len());
         let used = weighted(facts, weights);
         let negations = weighted(self.negated, goal_weights);
@@ -236,26 +261,37 @@ impl Case<'_> {
 
         let Some(goal) = self.goal else {
             // The goal is empty, and the facts' sum refutes: a proof of a proposition that computes to it.
-            return proved(context, carrier, &used, none, None, self.respelling);
+            return Ok(proved(context, carrier, &used, none, None, self.respelling));
         };
         // The facts refute each other without the goal.
         if negations.is_empty() && !through_goal {
-            return proved(context, carrier, &used, none, None, self.respelling)
-                .map(|refuted| eliminate(context, refuted));
+            return Ok(proved(context, carrier, &used, none, None, self.respelling)
+                .map(|refuted| eliminate(context, refuted)));
         }
         let direct = goal.relation == Operation::AtMost
             && matches!(negations.as_slice(), [(_, weight)] if **weight == Natural::from(1u32))
             && !through_goal;
         if direct {
             let slack = slack(&used, goal);
-            return proved(context, carrier, &used, slack, Some(goal), self.respelling);
+            return Ok(proved(
+                context,
+                carrier,
+                &used,
+                slack,
+                Some(goal),
+                self.respelling,
+            ));
         }
         let with_goal = used.into_iter().chain(negations).collect::<Vec<_>>();
-        match self.decided(context, arms) {
+        Ok(match self.decided(context, arms)? {
             // An enclosing arm decides the goal: its case proves it, or the negation the facts cite the goal's variable for.
             Some((true, case)) => summable(context).then(|| Lowered::free_var(&case)),
             Some((false, case)) => {
-                let refuted = proved(context, carrier, &with_goal, none, None, self.respelling)?;
+                let Some(refuted) =
+                    proved(context, carrier, &with_goal, none, None, self.respelling)
+                else {
+                    return Ok(None);
+                };
                 let fails = eliminate(context, refuted);
                 let guard = embed(&self.respelling.write(&goal.guard));
                 let stated = case_of(context, guard, goal.negates);
@@ -267,7 +303,11 @@ impl Case<'_> {
                 ))
             }
             None => {
-                let refuted = proved(context, carrier, &with_goal, none, None, self.respelling)?;
+                let Some(refuted) =
+                    proved(context, carrier, &with_goal, none, None, self.respelling)
+                else {
+                    return Ok(None);
+                };
                 let refuted = eliminate(context, refuted);
                 let shown = Lowered::free_var(&goal.case);
                 let guard = self.respelling.write(&goal.guard);
@@ -284,7 +324,7 @@ impl Case<'_> {
                     holds,
                 ))
             }
-        }
+        })
     }
 }
 
