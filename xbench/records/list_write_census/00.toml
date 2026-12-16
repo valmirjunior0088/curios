@@ -1,0 +1,74 @@
+taken = 2026-12-16
+subject = "curios 0.17.1"
+built = "debug"
+
+[platform]
+machine = "AMD Ryzen 7 5800X3D 8-Core Processor, x86_64, 16 cpus, 31.2 GiB"
+state = "governor performance, boost on, smt on"
+software = "kernel 7.3.6-ogc3.1.fc45.x86_64, microcode 0xa201213"
+
+[[pinned]]
+tool = "rustc"
+version = "1.99.1"
+
+[[pinned]]
+tool = "wasmtime"
+version = "50.0.0"
+
+[[pinned]]
+tool = "wasmtime in Curios"
+version = "50.0.0"
+
+[[pinned]]
+tool = "binaryen"
+version = "version_133"
+
+[[figures]]
+name = "computed element/set"
+measure = "count"
+readings = [[0], [0]]
+
+[[figures]]
+name = "computed element/overwrite"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "element a step binds/set"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "element a step binds/overwrite"
+measure = "count"
+readings = [[0], [0]]
+
+[[figures]]
+name = "constant element/set"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "constant element/overwrite"
+measure = "count"
+readings = [[0], [0]]
+
+[[figures]]
+name = "loop in Io/set"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "loop in Io/overwrite"
+measure = "count"
+readings = [[0], [0]]
+
+[[figures]]
+name = "mapped list/set"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "mapped list/overwrite"
+measure = "count"
+readings = [[0], [0]]

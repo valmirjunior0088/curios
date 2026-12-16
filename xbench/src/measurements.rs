@@ -32,6 +32,9 @@ use ladder::*;
 mod census;
 use census::*;
 
+mod list_writes;
+use list_writes::*;
+
 mod fixpoint;
 use fixpoint::*;
 
@@ -358,6 +361,11 @@ const MEASUREMENTS: &[Measurement] = &[
         name: "printed_tree_measurements",
         spread: Spread::Repeats,
         take: printed_tree_measurements,
+    },
+    Measurement {
+        name: "list_write_census",
+        spread: Spread::Repeats,
+        take: list_write_census,
     },
     Measurement {
         name: "stored_prelude_measurements",

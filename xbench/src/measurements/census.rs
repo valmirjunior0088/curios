@@ -123,8 +123,10 @@ const CORPUS: [(&str, &str); 14] = [
 ];
 
 /// The optimized CPS `source` compiles to, captured at the `cps-optm` stage.
-fn cps_optm_module(source: &str) -> Module {
-    let entrypoint = source.parse::<Entrypoint>().expect("corpus program parses");
+pub fn cps_optm_module(source: &str) -> Module {
+    let entrypoint = source
+        .parse::<Entrypoint>()
+        .expect("a measured program parses");
 
     let mut captured = None;
     compile_with_prelude(
@@ -137,7 +139,7 @@ fn cps_optm_module(source: &str) -> Module {
             }
         },
     )
-    .expect("corpus program compiles");
+    .expect("a measured program compiles");
 
     captured.expect("the pipeline observes cps-optm")
 }
