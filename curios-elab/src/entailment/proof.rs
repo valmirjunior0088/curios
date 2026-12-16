@@ -189,8 +189,12 @@ impl Case<'_> {
                 self.leaf(context, &facts.collect::<Vec<_>>(), multipliers, arms)
             }
             Certificate::Split { holds, fails } => {
+                // The search opens a split only where its path has one left, so a certificate that opens more is the search's own fault, and no name out of scope.
                 let Some((opened, later)) = splits.split_first() else {
-                    return Ok(None);
+                    panic!(
+                        "a certificate opens a split its path has none left of: {certificate:?}, over the forms {:?}",
+                        facts.iter().map(|fact| &fact.form).collect::<Vec<_>>()
+                    );
                 };
                 let with = |extra: &[Fact]| facts.iter().chain(extra).cloned().collect::<Vec<_>>();
                 let depth = arms.len();
