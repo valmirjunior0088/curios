@@ -106,5 +106,5 @@ mod strongly_connected;
 pub use strongly_connected::strongly_connected;
 
 // A namespace rather than a root export, for `curios-native`'s `test_support` reason: `curios_common::test_support::Temporary` says at its use site that the caller reached for scaffolding rather than product API.
-#[cfg(feature = "test-support")]
+#[cfg(any(test, feature = "test-support"))]
 pub mod test_support;
