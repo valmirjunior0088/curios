@@ -1,6 +1,8 @@
 # A panic is a broken invariant, and nothing a user brings about is one
 
-**The project adopts it**, decided by the user on 2026-12-16: a panic catches an invariant the code itself established, and a user meets one only where something is truly wrong in the compiler. What it buys: a panic a user sees is always the compiler's own defect and says so, and everything a program, a file, the machine or an editor brings about is answered where it is met, as an error its reader can act on. Today the rule is one line of `.claude/rules/rust.md`, "a miss is answered as a miss: `None`, an error, or a panic naming what was missing", which no lint holds and no decision states; the code keeps it nearly everywhere, and not everywhere.
+**A wart on a critical path.** Every compilation, run and editor session crosses it: what goes wrong reaches the user as a panic that names nothing or as an error tagged `compiler fault`, whether a defect of ours or their own program, file, machine or editor brought it about, and a panic on the command line names no defect and exits with a code no document states. The fix: a panic catches an invariant the code itself established, and a user meets one only where something is truly wrong in the compiler. What it buys: a panic a user sees is always the compiler's own defect and says so, and everything a program, a file, the machine or an editor brings about is answered where it is met, as an error its reader can act on. Today the rule is one line of `.claude/rules/rust.md`, "a miss is answered as a miss: `None`, an error, or a panic naming what was missing", which no lint holds and no decision states; the code keeps it nearly everywhere, and not everywhere.
+
+**Its next step is a decision**: the first two points under *Open*, which stage 1 rests on; the rest settle stages 2 and 3.
 
 ## What is wrong today
 
