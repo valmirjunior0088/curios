@@ -635,7 +635,7 @@ impl Report {
         self.drawn(kind, style, entries)
     }
 
-    /// The block [`Report::rendered`] and [`Report::listing`] draw.
+    /// The block [`Report::rendered`] and [`Report::listing`] draw. Every text it writes is drawn as a pane draws its line ([`drawn`]), what it quotes of a program, a manifest or the system among it, so no quoted character is obeyed by the terminal that shows the block, nor read back as one of its own codes by what paints it.
     fn drawn(&self, kind: Kind, style: &Style, entries: &[String]) -> String {
         let trunk = style.dim("│");
         let badge = format!("[{}]", kind.word());
@@ -677,20 +677,20 @@ impl Report {
             ]
         };
 
-        let mut lines = vec![style.bold(&self.headline)];
+        let mut lines = vec![style.bold(drawn(&self.headline))];
         lines.extend(
             self.facts
                 .iter()
                 .flat_map(|fact| fact.split('\n'))
-                .map(|line| format!("{trunk}  {line}")),
+                .map(|line| format!("{trunk}  {}", drawn(line))),
         );
         for note in &self.notes {
             lines.extend(pane(&note.span));
             lines.push(format!(
                 "{} {}; {}",
                 style.dim("├─"),
-                note.message,
-                note.span.place(style)
+                drawn(&note.message),
+                drawn(&note.span.place(style))
             ));
         }
         // The report's own code stands under everything said of it, and each way out between that code and the line that closes the block, so the last thing above the place is what to run.
@@ -704,20 +704,24 @@ impl Report {
             lines.push(format!(
                 "{} {}",
                 style.dim("├─"),
-                written.next().unwrap_or_default()
+                drawn(written.next().unwrap_or_default())
             ));
-            lines.extend(written.map(|line| format!("{trunk}  {line}")));
+            lines.extend(written.map(|line| format!("{trunk}  {}", drawn(line))));
         }
         lines.extend(
             self.tries
                 .iter()
-                .map(|command| format!("{} try; {command}", style.dim("├─"))),
+                .map(|command| format!("{} try; {}", style.dim("├─"), drawn(command))),
         );
         let closing = style.dim("└─");
         lines.push(match &self.about {
-            Some(About::Place(span)) => format!("{closing} {badge} {}", span.place(style)),
-            Some(About::Path(path)) => format!("{closing} {badge} {}", style.spelled(path)),
-            Some(About::Named(name)) => format!("{closing} {badge} {name}"),
+            Some(About::Place(span)) => {
+                format!("{closing} {badge} {}", drawn(&span.place(style)))
+            }
+            Some(About::Path(path)) => {
+                format!("{closing} {badge} {}", drawn(&style.spelled(path)))
+            }
+            Some(About::Named(name)) => format!("{closing} {badge} {}", drawn(name)),
             None => format!("{closing} {badge}"),
         });
 

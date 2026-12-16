@@ -272,6 +272,24 @@ fn a_report_about_a_file_or_a_name_closes_on_it_under_its_ways_out() {
     );
 }
 
+/// What a report quotes is drawn as a pane's line is, in every part of its block: a manifest's URL quoted in a fact, a note, a way out and the name it closes on each show the escape they hold as its picture, and the block holds no escape a terminal would obey.
+#[test]
+fn a_report_draws_what_it_quotes_as_a_pane_draws_its_line() {
+    let quoted = "file:///x/\u{1B}[2J";
+    let shown = "file:///x/␛[2J";
+    let source = Source::inline("a\n");
+    let mut said = Said::line(format!("fetch of {quoted} failed"));
+    said.stating(format!("`git fetch {quoted}` failed"));
+
+    let rendered = Report::about(About::Named(quoted.into()), said)
+        .noting(Span::new(source, 0, 1), format!("fetched from {quoted}"))
+        .trying(format!("git clone {quoted}"))
+        .rendered(Kind::Error, &Style::plain());
+
+    assert!(!rendered.contains('\u{1B}'), "{rendered:?}");
+    assert_eq!(rendered.matches(shown).count(), 5, "{rendered}");
+}
+
 /// A report about no place closes on its word alone, and one about text no file holds on the line and the column.
 #[test]
 fn a_report_closes_on_what_it_has_of_a_place() {
