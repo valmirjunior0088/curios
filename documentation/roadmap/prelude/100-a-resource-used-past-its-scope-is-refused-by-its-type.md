@@ -6,7 +6,7 @@
 
 ## What is missing
 
-Read at `def036d58`.
+Read at `543699edc`.
 
 `Io/scope` and `Try/scope` hand their body a scope, `body: (Io/Scope) -> Io(A)`, and fix `A` at the call, outside the body. A body answering a value whose type names its scope asks for `A := File(s)`, which names a variable `A` cannot see, and is refused: "`s` is bound inside the argument, where `A` is not" (`curios-elab/src/error/display.rs`). That check refuses a file, a reader over it, a record whose type names it, and a box made outside the scope to hold it. It does not see a use whose type names no scope. `Io(A)` does not name the scope it runs in, and `Io/Read(File(s))` is satisfied at every `s`. So a read asks nothing of its scope but its type.
 
