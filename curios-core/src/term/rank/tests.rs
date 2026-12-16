@@ -2,9 +2,9 @@
 
 use {
     crate::*,
-    curios_algebra::Rank,
+    curios_algebra::{Rank, Tie},
     curios_common::Qualifier,
-    std::{cmp::Ordering, collections::BTreeMap},
+    std::{any::Any, cmp::Ordering, collections::BTreeMap, rc::Rc},
 };
 
 fn local(index: u64) -> Term {
@@ -67,6 +67,30 @@ fn a_tie_is_read_to_the_first_entry_held_apart() {
     let that = call([x, y, w]);
     assert_eq!(this.rank().key(), that.rank().key());
     assert_eq!(ordering(&this, &that), Ordering::Less);
+}
+
+/// A tie no term's rank holds: another caller's, of which a term's tie can read nothing.
+#[derive(Debug)]
+struct Foreign;
+
+impl Tie for Foreign {
+    fn tie(&self, _: &dyn Tie) -> Ordering {
+        unreachable!("the test asks the term's tie of this one, and never this one's")
+    }
+
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
+}
+
+#[test]
+#[should_panic(expected = "a tie of another caller")]
+fn a_terms_tie_against_another_callers_is_a_panic() {
+    let term = call([local(0)]);
+    let Rank::Tied(key, _) = term.rank() else {
+        panic!("a term holding a local is ranked by its tie");
+    };
+    let _ = term.rank().cmp(&Rank::Tied(key, Rc::new(Foreign)));
 }
 
 #[test]

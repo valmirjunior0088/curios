@@ -7,7 +7,7 @@ use std::{any::Any, cmp::Ordering, fmt, hash, rc::Rc};
 
 /// What breaks a tie between two ranks of one key, in the caller's hands: the caller states what orders two of its atoms whose keys are one, and this crate asks it nothing else.
 pub trait Tie: fmt::Debug {
-    /// This against `other`, which the caller reads back as one of its own through [`Tie::as_any`]; `Equal` where it is none, which costs the order two atoms are put in and never a merge.
+    /// This against `other`, which the caller reads back as one of its own through [`Tie::as_any`]: a tie of another caller orders nothing against it, and is a panic naming it.
     fn tie(&self, other: &dyn Tie) -> Ordering;
 
     fn as_any(&self) -> &dyn Any;

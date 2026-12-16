@@ -291,7 +291,9 @@ impl SpineRanked {
 impl Tie for Ranked {
     fn tie(&self, other: &dyn Tie) -> Ordering {
         let Some(other) = other.as_any().downcast_ref::<Ranked>() else {
-            return Ordering::Equal;
+            panic!(
+                "a tie of another caller, {other:?}, is no term's: it orders nothing against a term's rank"
+            );
         };
         let mut this = self.positions.iter();
         let mut that = other.positions.iter();
