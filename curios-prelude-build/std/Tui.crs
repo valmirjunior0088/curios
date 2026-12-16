@@ -192,23 +192,23 @@ let performed(
             Io/bind(Io/Scope/Task/join(task), (e) => Channel/push(answers, e)))!;
     Io/pure(task);
 
---- Each of `rs` run with the terminal of `s` given back, in order, its answer queued for the loop in `answers`.
+-- The loop runs these itself, so their answers never wait on the loop's own queue: a push there waits while it is full, and only the loop takes from it.
+--- Each of `rs` run with the terminal of `s` given back, in order, answering what each answered.
 let released(
     @at: Io/Scope,
     @E: Type,
     s: Session(at),
-    answers: Channel(E),
     rs: List(Io(E)),
-) -> Try(Io, Io/Error, {}) =>
+) -> Try(Io, Io/Error, List(E)) =>
     match rs
-    | [] => Try/pure(())
+    | [] => Try/pure([])
     | [r, ..more] =>
         let e = Session/release(s, r)!;
-        let _ = Channel/push(answers, e)!;
-        released(s, answers, more)
+        let rest = released(s, more)!;
+        Try/pure([e, ..rest])
     end;
 
---- What `d` asks for done: its work started in `children`, what it runs with the terminal of `s` given back run now, and the screen forgotten where it asks for a whole frame. Answers the work it started and whether it quits.
+--- What `d` asks for done: its work started in `children`, what it runs with the terminal of `s` given back run now, and the screen forgotten where it asks for a whole frame. Answers the work it started, what the work it ran now answered, in its order, and whether it quits.
 let issue(
     @at: Io/Scope,
     @E: Type,
@@ -216,18 +216,18 @@ let issue(
     children: Io/Scope,
     answers: Channel(E),
     d: Directive(E),
-) -> Try(Io, Io/Error, {tasks: List(Io/Scope/Task(children, E)), quit: Bool}) =>
+) -> Try(Io, Io/Error, {tasks: List(Io/Scope/Task(children, E)), answered: List(E), quit: Bool}) =>
     let a = asked(d);
     let tasks = Io/all(List/map(a.work, (w) => performed(children, answers, w)))!;
-    let () = released(s, answers, a.released)!;
+    let answered = released(s, a.released)!;
     let () =
         match a.redraw
         | true => Session/forget(s)
         | false => Try/pure(())
         end!;
-    Try/pure((tasks = tasks.list, quit = a.quit));
+    Try/pure((tasks = tasks.list, answered = answered, quit = a.quit));
 
---- `events` through `app`'s `update` from `m`, a size the terminal of `s` reported kept as it passes; stopping at the first quit, with the work its update asked for.
+--- `events` through `app`'s `update` from `m`, a size the terminal of `s` reported kept as it passes, and each answer of the work an update ran with the terminal given back after the events before it; stopping at the first quit, with the work its update asked for.
 let fold(
     @at: Io/Scope,
     @M: Type,
@@ -251,7 +251,10 @@ let fold(
         let issued = issue(s, children, answers, next.1)!;
         match issued.quit
         | true => Try/pure((model = next.0, tasks = issued.tasks, quit = true))
-        | false => fold(app, s, children, answers, next.0, more)
+        | false =>
+            fold(app, s, children, answers, next.0, [
+                ..more,
+                ..List/map(issued.answered, Event/custom)])
         end
     end;
 
@@ -368,7 +371,6 @@ let running(
     match first.quit
     | true => quitting(app.init.0, first.tasks)
     | false =>
-        let () = draw(app, s, app.init.0)!;
         let due = deadline(s, children)!;
-        step(app.init.0, true, due)
+        after(app.init.0, List/map(first.answered, Event/custom), true, due)
     end;

@@ -499,6 +499,41 @@ fn a_release_gives_the_terminal_back_around_its_action() {
     assert_eq!(io.raw_modes(), vec![true, false, true, false]);
 }
 
+// A directive may release more actions than the loop's queue of answers holds: the loop runs each itself, and their answers reach `update` in their order, past the queue, so the run ends on the last.
+#[test]
+fn every_answer_of_three_hundred_released_actions_reaches_update_in_order() {
+    let (host, io) = MockHost::builder()
+        .tty_size(4, 2)
+        .stdin_chunks(vec![SYNCHRONIZED.to_vec()])
+        .build();
+    run_text(
+        r#"
+        use /std/{Nat, List, Try, Tui, Io, print}
+        use /std/Tui/{View, Directive}
+        let count: Nat = 300;
+        let app: Tui(Nat, Nat) = Tui {
+            init = (0, Directive/batch(List/map(List/range(0, count), (i) => Directive/release(Io/pure(i))))),
+            update(model, event) => match event
+                | custom(n) => match n == model
+                    | true => (model + 1, match model + 1 == count | true => Directive/quit() | false => Directive/none() end)
+                    | false => (model, Directive/quit())
+                    end
+                | _ => (model, Directive/none())
+                end,
+            view(model) => (w, h) => View/fit(View/blank(w, h), w, h),
+        };
+        let program() -> Io({}) =>
+            let result = Try/run(Tui/main(app))!;
+            print(match result | success(n) => Nat/to_str(n) | failure(_) => "failed" end);
+        program()
+    "#,
+        host,
+    )
+    .expect("the run ends");
+    let output = String::from_utf8_lossy(&io.output()).into_owned();
+    assert!(output.ends_with("\x1b[?1049l300"), "{output:?}");
+}
+
 // A terminal that reports its size in band is never asked it: the report is an input, and the run ends on it with no clock to tick.
 #[test]
 fn a_size_the_terminal_reports_reaches_update_as_an_input() {
