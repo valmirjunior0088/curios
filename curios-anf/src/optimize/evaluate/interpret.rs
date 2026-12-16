@@ -712,7 +712,7 @@ fn outcome(result: Result<Value, Bail>) -> Outcome {
 fn fold(outcome: FoldOutcome) -> Outcome {
     match outcome {
         FoldOutcome::Value(constant) => Outcome::Done(Value::from_constant(&constant)),
-        FoldOutcome::WouldTrap(_) => Outcome::Bail(Bail::Trap),
+        FoldOutcome::WouldTrap => Outcome::Bail(Bail::Trap),
         FoldOutcome::Unknown => Outcome::Bail(Bail::Unsupported),
     }
 }

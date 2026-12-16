@@ -20,12 +20,7 @@ fn traps_and_effects_classify_by_operation() {
     assert!(!Semantics::operation(Operation::BoolXor).is_observable());
     assert!(Semantics::sequence(SequenceOp::ListGet).observable.may_trap);
     assert!(!Semantics::sequence(SequenceOp::ListLen).is_observable());
-    assert!(
-        Semantics::sequence(SequenceOp::ListAppend)
-            .operational
-            .allocation
-            == Allocation::Immutable
-    );
+    assert!(!Semantics::sequence(SequenceOp::ListAppend).is_observable());
     assert!(Semantics::cell(CellOperation::New).is_observable());
     assert!(
         Semantics::cell(CellOperation::Poll {
@@ -40,13 +35,13 @@ fn traps_and_effects_classify_by_operation() {
 
 #[test]
 fn a_decode_that_folds_to_a_trap_is_classified_as_one() {
-    // The classifier and the folder have to name the same set, and `FltOfLeBytes` is where they can disagree: `TrapKind::MalformedInput` exists for this operation alone, and a classifier reporting it pure would let the inversion run it later than it is written.
+    // The classifier and the folder have to name the same set, and `FltOfLeBytes` is where they can disagree: `ScalarTrap::Malformed` is this operation's alone, and a classifier reporting it pure would let the inversion run it later than it is written.
     let eight = Constant::Bytes(Binary::from_bytes(vec![0, 0, 0, 0, 0, 0, 0xf0, 0x3f]));
     let four = Constant::Bytes(Binary::from_bytes(vec![0, 0, 0x80, 0x3f]));
 
     assert!(matches!(
         Semantics::fold_operation(Operation::FltOfLeBytes, &[four], u64::MAX),
-        FoldOutcome::WouldTrap(TrapKind::MalformedInput)
+        FoldOutcome::WouldTrap
     ));
     assert!(matches!(
         Semantics::fold_operation(Operation::FltOfLeBytes, &[eight], u64::MAX),
@@ -61,14 +56,12 @@ fn a_decode_that_folds_to_a_trap_is_classified_as_one() {
 
 #[test]
 fn constructing_functions_is_dormant_and_aggregates_are_discardable() {
-    // Dormancy: binding a function performs nothing. Immutable allocation is operational but not observable — an unused product is deletable.
+    // Dormancy: binding a function performs nothing. A product's allocation is no program's to observe — an unused product is deletable.
     let product = Rhs::Product {
         schema: ProductId(0),
         fields: vec![],
     };
-    let behavior = Semantics::local_behavior(&product);
-    assert_eq!(behavior.operational.allocation, Allocation::Immutable);
-    assert!(!behavior.is_observable());
+    assert!(!Semantics::local_behavior(&product).is_observable());
 }
 
 #[test]

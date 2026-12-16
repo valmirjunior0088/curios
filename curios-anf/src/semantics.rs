@@ -15,13 +15,11 @@ use {
     curios_num::{Binary, Floating, Integer, Natural, ScalarTrap},
 };
 
-/// What allocating a value commits a pass to. Immutable allocation is not language-observable and may be discarded or duplicated; mutable allocation (a cell, a box) may not. Ordered by severity so [`join`](Allocation::join) is `max`.
+/// What allocating a value commits a pass to. A value whose identity is not observable (a tuple, a variant, a slice view, a list) commits it to nothing, and may be discarded or duplicated; a mutable allocation (a cell, a box) may not. Ordered by severity so [`join`](Allocation::join) is `max`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default)]
 pub enum Allocation {
     #[default]
     None,
-    /// A value whose identity is not observable (a tuple, a variant, a slice view, a list).
-    Immutable,
     /// A mutable allocation whose identity a program observes (a cell, a box).
     Mutable,
 }
@@ -117,7 +115,7 @@ pub struct LocalBehavior {
 }
 
 impl LocalBehavior {
-    /// A total, allocation-free, effect-free computation.
+    /// A total, effect-free computation that allocates nothing a program observes.
     pub fn pure() -> Self {
         Self::default()
     }
@@ -181,11 +179,6 @@ impl LocalBehavior {
         }
     }
 
-    fn with_alloc(mut self, allocation: Allocation) -> Self {
-        self.operational.allocation = self.operational.allocation.join(allocation);
-        self
-    }
-
     /// Whether evaluating this computation is observable, by an event it may cause or by the mutable allocation it makes: part of what decides whether a statement at the top level is computed where the program first reads it ([`Rhs::computes`]).
     pub fn is_observable(self) -> bool {
         self.observable.is_effectful() || self.operational.allocation.is_observable()
@@ -220,27 +213,27 @@ impl Semantics {
             Rhs::Box { operation, .. } => Self::box_(*operation),
             Rhs::Foreign { .. } => LocalBehavior::host(),
             Rhs::Intrinsic { intrinsic, .. } => Self::intrinsic(*intrinsic),
-            // A suspension is data: building one allocates an immutable value, and the test and the reads are total and allocation-free. `Later` applies its `again` twice, and `again` only makes the descriptions it answers, performing nothing.
+            // A suspension is data: building one allocates an immutable value, which commits a pass to nothing, and the test and the reads are total and allocation-free. `Later` applies its `again` twice, and `again` only makes the descriptions it answers, performing nothing.
             Rhs::Suspension { operation, .. } => match operation {
                 SuspensionOperation::New
                 | SuspensionOperation::Later
                 | SuspensionOperation::Carry
-                | SuspensionOperation::Build => LocalBehavior::alloc(Allocation::Immutable),
-                SuspensionOperation::Is
+                | SuspensionOperation::Build
+                | SuspensionOperation::Is
                 | SuspensionOperation::On
                 | SuspensionOperation::Filled
                 | SuspensionOperation::Cancel
                 | SuspensionOperation::Next
                 | SuspensionOperation::Frames => LocalBehavior::pure(),
             },
-            // Building an aggregate allocates an immutable value; a peel materializes its suffix's view.
+            // Building an aggregate allocates an immutable value, which commits a pass to nothing; a peel materializes its suffix's view.
             Rhs::Product { .. } | Rhs::Construct { .. } | Rhs::UnconsSequence { .. } => {
-                LocalBehavior::alloc(Allocation::Immutable)
+                LocalBehavior::pure()
             }
         }
     }
 
-    /// The behavior of a scalar operation. The float-to-integer conversions may trap on non-finite or out-of-range input, and `FltOfLeBytes` may trap on a binary that is not exactly eight bytes — the [`TrapKind::MalformedInput`] its own fold reports, and the reason this arm must cover every operation whose fold reports a *language-partial* trap. No size is refused among them: `Nat` and `Int` grow past the i31 fast path into a boxed magnitude, so add, multiply and left shift are total here, as `curios-cps`'s `Intrinsic::effect` states them from the other side. Every other scalar operation is total and allocation-free.
+    /// The behavior of a scalar operation. The float-to-integer conversions may trap on non-finite or out-of-range input, and `FltOfLeBytes` may trap on a binary that is not exactly eight bytes — the trap its own fold reports, and the reason this arm must cover every operation whose fold reports a *language-partial* trap. No size is refused among them: `Nat` and `Int` grow past the i31 fast path into a boxed magnitude, so add, multiply and left shift are total here, as `curios-cps`'s `Intrinsic::effect` states them from the other side. Every other scalar operation is total and allocation-free.
     ///
     /// The divisions do not trap either: `/sys`'s division takes a proof that its divisor is nonzero, so a term reaching here has already been refused if it could not supply one, and `IntDiv`'s signed overflow — a *range* fact the precondition says nothing about — is a quotient past the i31, which grows into a boxed magnitude. What the classification decides is whether a statement may run later than it is written and whether one at the top level is bound where it stands, each safe for a division whatever its divisor; a guard keeps its proof by position, and nothing here moves an operation above one.
     pub fn operation(operation: Operation) -> LocalBehavior {
@@ -312,10 +305,11 @@ impl Semantics {
     /// The pointwise rows do not trap. Their one bound is that the operands share a length, and that is stated in the type and discharged before erasure — nothing survives to this stage that could fail it, so treating them as fallible would keep a dead-result elimination from removing one whose result nothing reads.
     pub fn sequence(operation: SequenceOp) -> LocalBehavior {
         match operation {
-            SequenceOp::BytesGet | SequenceOp::ListGet => LocalBehavior::trap(),
-            SequenceOp::BytesSlice | SequenceOp::ListSlice | SequenceOp::ListSet => {
-                LocalBehavior::trap().with_alloc(Allocation::Immutable)
-            }
+            SequenceOp::BytesGet
+            | SequenceOp::ListGet
+            | SequenceOp::BytesSlice
+            | SequenceOp::ListSlice
+            | SequenceOp::ListSet => LocalBehavior::trap(),
             SequenceOp::BytesAppend
             | SequenceOp::BytesConcat
             | SequenceOp::BytesReplicate
@@ -324,10 +318,10 @@ impl Semantics {
             | SequenceOp::BytesXor
             | SequenceOp::ListAppend
             | SequenceOp::ListConcat
-            | SequenceOp::ListBuild => LocalBehavior::alloc(Allocation::Immutable),
-            SequenceOp::BytesLen | SequenceOp::ListLen | SequenceOp::BytesEql => {
-                LocalBehavior::pure()
-            }
+            | SequenceOp::ListBuild
+            | SequenceOp::BytesLen
+            | SequenceOp::ListLen
+            | SequenceOp::BytesEql => LocalBehavior::pure(),
         }
     }
 
@@ -352,7 +346,7 @@ impl Semantics {
     /// The node-local behavior of an intrinsic. `ListMap` allocates its result list; the mapper's own behavior is composed by the effect summary.
     pub fn intrinsic(intrinsic: Intrinsic) -> LocalBehavior {
         match intrinsic {
-            Intrinsic::ListMap => LocalBehavior::alloc(Allocation::Immutable),
+            Intrinsic::ListMap => LocalBehavior::pure(),
         }
     }
 
@@ -389,24 +383,9 @@ pub enum FoldOutcome {
     /// The operation evaluates to this constant.
     Value(Constant),
     /// The operation is known to trap at runtime; the optimizer must keep it as an explicit residual computation.
-    WouldTrap(TrapKind),
+    WouldTrap,
     /// Nothing is known: an operand is not a constant, the operation has no constant carrier (a list operation), or the fold deliberately declines (a numeral or a run past the allowance it is given).
     Unknown,
-}
-
-/// Why a folded operation would trap.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum TrapKind {
-    /// Integer division or remainder by a zero divisor.
-    DivisionByZero,
-    /// A float-to-integer conversion of a non-finite or out-of-range value.
-    ConversionRange,
-    /// A sequence index outside its bounds.
-    IndexOutOfBounds,
-    /// A sequence slice outside its bounds.
-    SliceOutOfBounds,
-    /// A packed-binary decode of the wrong length (`FltOfLeBytes`).
-    MalformedInput,
 }
 
 impl Semantics {
@@ -441,8 +420,8 @@ impl Semantics {
             _ => None,
         };
 
-        let compute = || -> Option<Result<Constant, TrapKind>> {
-            Some(Ok(match operation {
+        let compute = || -> Option<FoldOutcome> {
+            Some(FoldOutcome::Value(match operation {
                 Operation::BoolAnd => Constant::Bool(bool_(0)? & bool_(1)?),
                 Operation::BoolOr => Constant::Bool(bool_(0)? | bool_(1)?),
                 Operation::BoolXor => Constant::Bool(bool_(0)? ^ bool_(1)?),
@@ -554,7 +533,7 @@ impl Semantics {
                 }
             }))
         };
-        fold_outcome(compute())
+        compute().unwrap_or(FoldOutcome::Unknown)
     }
 
     /// Constant-fold a sequence operation. Only packed-binary operations can fold — the constant domain has no list carrier, so list operations are always [`FoldOutcome::Unknown`] here (the evaluator interprets them over its own value domain instead). An element is a `Byte`, and a run that would pass `allowance` bits, a byte being eight, is declined rather than built: a replicate's count, a concatenation's sum, an append's one more.
@@ -576,14 +555,14 @@ impl Semantics {
             _ => None,
         };
 
-        let compute = || -> Option<Result<Constant, TrapKind>> {
-            Some(Ok(match operation {
+        let compute = || -> Option<FoldOutcome> {
+            Some(FoldOutcome::Value(match operation {
                 SequenceOp::BytesLen => Constant::Nat(Natural::from(bytes(0)?.len())),
                 SequenceOp::BytesEql => Constant::Bool(bytes(0)? == bytes(1)?),
                 SequenceOp::BytesGet => {
                     return Some(match bytes(0)?.byte(usize::try_from(nat(1)?).ok()?) {
-                        Some(byte) => Ok(Constant::Byte(byte)),
-                        None => Err(TrapKind::IndexOutOfBounds),
+                        Some(byte) => FoldOutcome::Value(Constant::Byte(byte)),
+                        None => FoldOutcome::WouldTrap,
                     });
                 }
                 // A window is `(start, length)`; the packed view takes a half-open range, so the end is computed here and an end past `usize` is the out-of-bounds it would have been anyway.
@@ -596,8 +575,8 @@ impl Semantics {
                             .checked_add(count)
                             .and_then(|end| value.slice(start, end))
                         {
-                            Some(value) => Ok(Constant::Bytes(value)),
-                            None => Err(TrapKind::SliceOutOfBounds),
+                            Some(value) => FoldOutcome::Value(Constant::Bytes(value)),
+                            None => FoldOutcome::WouldTrap,
                         },
                     );
                 }
@@ -640,7 +619,7 @@ impl Semantics {
                 | SequenceOp::ListBuild => return None,
             }))
         };
-        fold_outcome(compute())
+        compute().unwrap_or(FoldOutcome::Unknown)
     }
 }
 
@@ -764,25 +743,14 @@ fn run_within(length: Option<usize>, allowance: u64) -> Option<usize> {
         .then_some(length)
 }
 
-fn fold_outcome(result: Option<Result<Constant, TrapKind>>) -> FoldOutcome {
-    match result {
-        Some(Ok(value)) => FoldOutcome::Value(value),
-        Some(Err(trap)) => FoldOutcome::WouldTrap(trap),
-        None => FoldOutcome::Unknown,
-    }
-}
-
 /// Map a shared-semantics outcome ([`ScalarTrap`]) into the fold's constant/trap split.
 ///
-/// `Err` is a *proven* trap and not a decline: the operation has no answer its carrier holds — a zero divisor, a conversion out of range, a decode of the wrong length — so the program traps wherever it runs, and recording that lets the trap stand at its execution point instead of surviving as an operation nobody can fold. Declining — leaving the term alone — is the outer `None`, and the two must not be confused.
-fn scalar_result<T>(
-    result: Result<T, ScalarTrap>,
-    wrap: fn(T) -> Constant,
-) -> Result<Constant, TrapKind> {
+/// `Err` is a *proven* trap and not a decline: the operation has no answer its carrier holds — a zero divisor, a conversion out of range, a decode of the wrong length — so the program traps wherever it runs, and recording that lets the trap stand at its execution point instead of surviving as an operation nobody can fold. Declining — leaving the term alone — is the fold's `None`, and the two must not be confused.
+fn scalar_result<T>(result: Result<T, ScalarTrap>, wrap: fn(T) -> Constant) -> FoldOutcome {
     match result {
-        Ok(value) => Ok(wrap(value)),
-        Err(ScalarTrap::DivisionByZero) => Err(TrapKind::DivisionByZero),
-        Err(ScalarTrap::ConversionRange) => Err(TrapKind::ConversionRange),
-        Err(ScalarTrap::Malformed) => Err(TrapKind::MalformedInput),
+        Ok(value) => FoldOutcome::Value(wrap(value)),
+        Err(ScalarTrap::DivisionByZero | ScalarTrap::ConversionRange | ScalarTrap::Malformed) => {
+            FoldOutcome::WouldTrap
+        }
     }
 }

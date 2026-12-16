@@ -2,6 +2,13 @@
 
 use {super::*, crate::*, curios_num::Natural};
 
+/// Whether [`eliminate_reconstruction`] changes `module`, read off the module it leaves.
+fn reconstructs(module: &mut Module) -> bool {
+    let before = module.to_string();
+    eliminate_reconstruction(module);
+    module.to_string() != before
+}
+
 fn finish(module: &mut Module) {
     super::super::prune_unreachable(module);
     module.compact();
@@ -48,7 +55,7 @@ fn product_fixture(order: &[u32], depth: usize) -> Module {
 #[test]
 fn a_complete_product_is_its_base() {
     let mut module = product_fixture(&[0, 1], 1);
-    assert!(eliminate_reconstruction(&mut module));
+    assert!(reconstructs(&mut module));
     finish(&mut module);
     let function = module.functions().iter().flatten().next().unwrap();
     let body = module.block(function.body).unwrap();
@@ -56,24 +63,24 @@ fn a_complete_product_is_its_base() {
     assert!(
         matches!(body.terminator, Terminator::Return(Atom::Value(value)) if value == function.params[0])
     );
-    assert!(!eliminate_reconstruction(&mut module));
+    assert!(!reconstructs(&mut module));
 }
 
 #[test]
 fn reordered_fields_still_build_a_product() {
     let mut module = product_fixture(&[1, 0], 1);
-    assert!(!eliminate_reconstruction(&mut module));
+    assert!(!reconstructs(&mut module));
     module.verify().unwrap();
 }
 
 #[test]
 fn shared_reconstruction_chains_settle_in_one_invocation() {
     let mut module = product_fixture(&[0, 1], 1000);
-    assert!(eliminate_reconstruction(&mut module));
+    assert!(reconstructs(&mut module));
     finish(&mut module);
     let function = module.functions().iter().flatten().next().unwrap();
     assert!(module.block(function.body).unwrap().statements.is_empty());
-    assert!(!eliminate_reconstruction(&mut module));
+    assert!(!reconstructs(&mut module));
 }
 
 fn variant_fixture(wrapper: bool, effect: bool, default: bool) -> Module {
@@ -184,7 +191,7 @@ fn variant_fixture(wrapper: bool, effect: bool, default: bool) -> Module {
 fn exhaustive_constructor_reconstruction_is_its_scrutinee() {
     for wrapper in [false, true] {
         let mut module = variant_fixture(wrapper, false, false);
-        assert!(eliminate_reconstruction(&mut module));
+        assert!(reconstructs(&mut module));
         finish(&mut module);
         assert!(!module.statements().iter().flatten().any(|s| matches!(
             s,
@@ -193,21 +200,21 @@ fn exhaustive_constructor_reconstruction_is_its_scrutinee() {
                 ..
             }
         )));
-        assert!(!eliminate_reconstruction(&mut module));
+        assert!(!reconstructs(&mut module));
     }
 }
 
 #[test]
 fn a_default_returning_the_scrutinee_is_an_identity() {
     let mut module = variant_fixture(true, false, true);
-    assert!(eliminate_reconstruction(&mut module));
+    assert!(reconstructs(&mut module));
     finish(&mut module);
 }
 
 #[test]
 fn an_arm_performing_state_work_is_preserved() {
     let mut module = variant_fixture(true, true, false);
-    assert!(!eliminate_reconstruction(&mut module));
+    assert!(!reconstructs(&mut module));
     module.verify().unwrap();
 }
 
@@ -239,7 +246,7 @@ fn a_retained_unit_is_not_assumed_to_equal_an_opaque_field() {
         fields[1] = unit;
     }
     module.set_statement(id, statement);
-    assert!(!eliminate_reconstruction(&mut module));
+    assert!(!reconstructs(&mut module));
     module.verify().unwrap();
 }
 
@@ -318,7 +325,7 @@ fn recursive_unit_fixture(mixed: bool) -> Module {
 #[test]
 fn a_recursive_return_establishes_its_retained_unit_field() {
     let mut module = recursive_unit_fixture(false);
-    assert!(eliminate_reconstruction(&mut module));
+    assert!(reconstructs(&mut module));
     finish(&mut module);
     let recursive = module
         .statements()
@@ -338,13 +345,13 @@ fn a_recursive_return_establishes_its_retained_unit_field() {
     assert!(
         matches!(last, Statement::Let { result, rhs: Rhs::Apply { .. } } if matches!(recursive.terminator, Terminator::Return(Atom::Value(returned)) if returned == *result))
     );
-    assert!(!eliminate_reconstruction(&mut module));
+    assert!(!reconstructs(&mut module));
 }
 
 #[test]
 fn one_nonunit_return_prevents_the_unit_rewrite() {
     let mut module = recursive_unit_fixture(true);
-    assert!(!eliminate_reconstruction(&mut module));
+    assert!(!reconstructs(&mut module));
     module.verify().unwrap();
 }
 
@@ -401,7 +408,7 @@ fn state_work_in_a_producer_survives_forwarding_its_answer() {
     let entry = builder.seal_block(Terminator::Return(Atom::Value(result)));
     builder.set_entry(entry);
     let mut module = builder.finalize().unwrap();
-    assert!(eliminate_reconstruction(&mut module));
+    assert!(reconstructs(&mut module));
     finish(&mut module);
     assert!(module.statements().iter().flatten().any(|s| matches!(
         s,
@@ -471,7 +478,7 @@ fn a_computed_member_keeps_its_force_even_when_its_initializer_builds_unit() {
         let entry = builder.seal_block(Terminator::Return(Atom::Value(result)));
         builder.set_entry(entry);
         let mut module = builder.finalize().unwrap();
-        assert!(!eliminate_reconstruction(&mut module));
+        assert!(!reconstructs(&mut module));
         module.verify().unwrap();
     }
 }
@@ -551,10 +558,10 @@ fn many_returns(count: usize) -> Module {
 #[test]
 fn an_origin_set_widens_conservatively_at_its_precision_limit() {
     let mut admitted = many_returns(super::facts::ORIGIN_LIMIT);
-    assert!(eliminate_reconstruction(&mut admitted));
+    assert!(reconstructs(&mut admitted));
     finish(&mut admitted);
     let mut declined = many_returns(super::facts::ORIGIN_LIMIT + 1);
-    assert!(!eliminate_reconstruction(&mut declined));
+    assert!(!reconstructs(&mut declined));
     declined.verify().unwrap();
 }
 
@@ -595,7 +602,7 @@ fn a_prefix_or_another_schema_is_not_the_original_product() {
         }
         module.set_statement(id, statement);
         module.verify().unwrap();
-        assert!(!eliminate_reconstruction(&mut module));
+        assert!(!reconstructs(&mut module));
     }
 }
 
@@ -632,7 +639,7 @@ fn fields_from_two_bases_are_not_an_identity() {
     }
     module.set_statement(id, statement);
     module.verify().unwrap();
-    assert!(!eliminate_reconstruction(&mut module));
+    assert!(!reconstructs(&mut module));
 }
 
 #[test]
@@ -663,7 +670,7 @@ fn changing_a_constructor_payload_is_not_an_identity() {
         module.set_statement(id, statement);
     }
     module.verify().unwrap();
-    assert!(!eliminate_reconstruction(&mut module));
+    assert!(!reconstructs(&mut module));
 }
 
 #[test]
@@ -692,7 +699,7 @@ fn a_nonidentity_or_trapping_default_is_preserved() {
             },
         );
         module.verify().unwrap();
-        assert!(!eliminate_reconstruction(&mut module));
+        assert!(!reconstructs(&mut module));
     }
 }
 
@@ -724,7 +731,7 @@ fn a_trap_before_constructor_reconstruction_is_preserved() {
     statements.extend(&module.block(arm).unwrap().statements);
     module.set_block_statements(arm, statements);
     module.verify().unwrap();
-    assert!(!eliminate_reconstruction(&mut module));
+    assert!(!reconstructs(&mut module));
 }
 
 #[test]
@@ -756,7 +763,7 @@ fn an_unknown_callback_does_not_establish_a_unit_field() {
     }
     module.set_statement(id, statement);
     module.verify().unwrap();
-    assert!(!eliminate_reconstruction(&mut module));
+    assert!(!reconstructs(&mut module));
 }
 
 #[test]
@@ -781,5 +788,5 @@ fn cyclic_constructor_forwarding_is_not_a_builder() {
         },
     );
     module.verify().unwrap();
-    assert!(!eliminate_reconstruction(&mut module));
+    assert!(!reconstructs(&mut module));
 }

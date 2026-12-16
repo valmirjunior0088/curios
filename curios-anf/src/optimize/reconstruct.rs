@@ -214,8 +214,8 @@ impl<'m> Reconstruction<'m> {
     }
 }
 
-/// Shrink all reconstruction identities, including identities exposed by another one, and say whether any were found. Verification follows the driver's prune: removed arms still own arena slots until then.
-pub fn eliminate_reconstruction(module: &mut Module) -> bool {
+/// Shrink all reconstruction identities, including identities exposed by another one. Verification follows the driver's prune: removed arms still own arena slots until then.
+pub fn eliminate_reconstruction(module: &mut Module) {
     profile!("eliminate_reconstruction");
     let mut snapshot = Reconstruction::new(module);
     let mut users = BTreeMap::<ValueId, BTreeSet<StatementId>>::new();
@@ -273,7 +273,7 @@ pub fn eliminate_reconstruction(module: &mut Module) -> bool {
         }
     }
     if identities.is_empty() {
-        return false;
+        return;
     }
     let replacements = snapshot
         .definitions
@@ -295,7 +295,6 @@ pub fn eliminate_reconstruction(module: &mut Module) -> bool {
     drop(snapshot);
     substitute(module, &replacements);
     remove_stranded(module, &replacements, &removable, &old_uses);
-    true
 }
 
 fn substitute(module: &mut Module, substitution: &BTreeMap<ValueId, Atom>) {
