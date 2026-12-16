@@ -18,6 +18,14 @@ The Curios compiler in the browser: the wasm-bindgen export of the pure compile 
 
 **Rejected.** The run harness here, which the native compiler could not reach without linking this crate's exports; a `raw_module` import of a harness another crate holds, with the bundle step copying the file in beside the bindings.
 
+### A module carries its names where its caller asks for them
+
+**Decision.** `compile` takes, after the source, an options object whose one option is `names`: `true` writes the module's name and its functions' into its name section, which a browser's developer tools read in a stack trace, a profile or the debugger, and `false`, or the option left out, writes no name section. Options of another kind, and an option the entry does not know, are thrown as a `TypeError` before anything is compiled.
+
+**Rationale.** A page's own report of a run quotes no stack, so the names serve whoever opens the developer tools, and any other compile would carry bytes nothing reads: the caller who wants them says so. The options are read in the bundle's entry, since a mistake in them is the caller's and no verdict on a program, and the entry tells a refusal from a stop by what is thrown; the bindings' `compile` takes the one boolean.
+
+**Rejected.** Names written always, as the native product writes them; a choice for each kind of name, which no consumer of the browser's modules asks for.
+
 ### The bundle's entry starts a fresh instance after a stop, in a worker
 
 **Decision.** The bundle's entry is `src/curios.mjs`, which `cargo xtask bundle build` sets beside the bindings, leaving `wasm-bindgen`'s files as it writes them; it exports what they export, and it runs in a worker. A refusal passes through its `compile` as thrown. Anything else thrown out of `compile` has stopped the compiler mid-step, and the entry replaces the instance in place by a fresh one of the same module, `__wbg_reset_state`, which the bindings export under `--experimental-reset-state-function`, so the stopped one is no longer held. It then throws, from the fresh instance, the report `faulted` renders where the compiler's panic hook threw `{ panicked }` before its trap, and otherwise the one `stopped` renders, quoting what the engine threw. A fresh instance the engine refuses is rethrown as raised, and the next `compile` asks for one again, so the stopped instance is never called again. On a page's main thread Chromium refuses to instantiate a module this size synchronously, so there the first stop rethrows that refusal, which is the engine's and no report of the compiler's, and every compile after it does too, until the page is reloaded. What a page meets and why it is answered so is [Depth is bought with stack, not with hand-rolled frames](../documentation/design/compilation/depth-is-bought-with-stack-not-with-hand-rolled-frames.md)'s.

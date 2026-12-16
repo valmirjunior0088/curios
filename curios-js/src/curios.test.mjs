@@ -59,3 +59,27 @@ test("a refusal is thrown as its report's runs", () => {
   assert.doesNotMatch(report, /compiler stopped/);
   assert.match(report, /\[error\]/);
 });
+
+/** How many name sections the module `program` holds. */
+const nameSections = (program) =>
+  WebAssembly.Module.customSections(new WebAssembly.Module(program), "name")
+    .length;
+
+test("a module carries its names where they are asked for, and none where they are not", () => {
+  assert.equal(nameSections(compile(program).program), 0);
+  assert.equal(nameSections(compile(program, { names: false }).program), 0);
+  assert.equal(nameSections(compile(program, { names: true }).program), 1);
+});
+
+test("options the entry does not know are thrown as a TypeError, before anything is compiled", () => {
+  for (const options of [
+    { names: "no" },
+    { names: null },
+    { nmaes: true },
+    null,
+    "names",
+    [],
+  ]) {
+    assert.throws(() => compile(program, options), TypeError);
+  }
+});
