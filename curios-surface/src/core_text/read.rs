@@ -137,7 +137,7 @@ pub struct Reader<'s> {
     bound: Vec<(String, Free)>,
     free: HashMap<String, Free>,
     minted: u64,
-    /// Each node the text named under `#{share = k}`, by its key: what `#{shared = k} _` reads as.
+    /// Each node the text named under `#{share = k}`, by its key: what `#{share = k} _` reads as.
     shared: HashMap<u64, curios_core::Term>,
     /// Whether a group item's members are being read, and each instance of a member read among them, held under a local of its own until the group has bound its members ([`Reader::grouped`]).
     grouping: Option<Vec<(Free, curios_core::Term)>>,
@@ -537,11 +537,11 @@ pub fn core_read(
         Subterm::Form(CoreForm::Decorated(Decorated { fields, operand })) => {
             let span = term.span();
             let mut fields = Fields::of(fields, span)?;
-            if let Some(key) = fields.take("shared") {
-                fields.finish()?;
-                return shared_read(key, operand, reader, span);
-            }
             let share = fields.take("share");
+            if let (Some(key), Operand::Placeholder) = (share, operand) {
+                fields.finish()?;
+                return shared_read(key, reader);
+            }
             let read = match operand {
                 Operand::Term(operand) => match fields.take("node") {
                     Some(node) => node_read(node, operand, &mut fields, reader)?,
@@ -560,19 +560,8 @@ pub fn core_read(
     })
 }
 
-/// The node `#{shared = key} _` stands for: the one the text named `key` before it.
-fn shared_read(
-    key: &CoreValue,
-    operand: &Operand,
-    reader: &Reader<'_>,
-    span: Option<&Span>,
-) -> Result<curios_core::Term, ReadError> {
-    if !matches!(operand, Operand::Placeholder) {
-        return Err(ReadError::at(
-            Refusal::Malformed("a shared node, `#{shared = k} _`, and no field beside its key"),
-            span,
-        ));
-    }
+/// The node `#{share = key} _` stands for: the one the text named `key` before it.
+fn shared_read(key: &CoreValue, reader: &Reader<'_>) -> Result<curios_core::Term, ReadError> {
     reader
         .shared
         .get(&value_number(key)?)
@@ -580,7 +569,7 @@ fn shared_read(
         .ok_or_else(|| malformed("a key a `share` before it names", key))
 }
 
-/// Name `read` `key`, for each `#{shared = key} _` after it.
+/// Name `read` `key`, for each `#{share = key} _` after it.
 fn share_read(
     key: &CoreValue,
     read: &curios_core::Term,

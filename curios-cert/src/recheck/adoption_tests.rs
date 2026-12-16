@@ -589,12 +589,12 @@ let /carrier:
                 t:
                     #{share = 0}
                     ((s: (s2: X) -> #{level = u} Type) -> #{level = u} Type)) -> X) ->
-            #{shared = 0}
+            #{share = 0}
             _,
         (
             S: #{level = v} Type,
             F: (p: #{share = 1} ((s3: S) -> #{level = u} Type)) -> #{level = u} Type) =>
-            (p2: #{shared = 1} _) -> F(p2),
+            (p2: #{share = 1} _) -> F(p2),
         (S2: #{level = v} Type, F2: (x: S2) -> #{level = u} Type) => (x2: S2) -> F2(x2));
 "#;
 
@@ -620,18 +620,18 @@ let /paradox: #{node = InductType} /False() =
                     s:
                         #{share = 2}
                         ((X: Type, f: (t: #{share = 3} ((s2: (s3: X) -> Type) -> Type)) -> X) ->
-                            #{shared = 3}
+                            #{share = 3}
                             _)) -> Type),
-            h1: (x: #{shared = 2} _) -> (
+            h1: (x: #{share = 2} _) -> (
                 h: (
                     #{share = 4}
-                    ((s4: #{shared = 2} _) =>
+                    ((s4: #{share = 2} _) =>
                         s4(
                             (#{universes = {levels = [0, 1, 0, 2]}} /carrier).1,
-                            (t2: #{share = 5} ((s5: #{shared = 1} _) -> Type)) =>
+                            (t2: #{share = 5} ((s5: #{share = 1} _) -> Type)) =>
                                 (
                                     #{share = 6}
-                                    ((t3: #{shared = 5} _) =>
+                                    ((t3: #{share = 5} _) =>
                                         (
                                             X2: Type,
                                             f2: (
@@ -639,48 +639,48 @@ let /paradox: #{node = InductType} /False() =
                                                     s6:
                                                         #{share = 7}
                                                         ((s7: X2) -> Type)) -> Type) -> X2) =>
-                                            (p2: #{shared = 7} _) =>
-                                                t3((x2: #{shared = 2} _) => p2(f2(x2(X2, f2))))))(
+                                            (p2: #{share = 7} _) =>
+                                                t3((x2: #{share = 2} _) => p2(f2(x2(X2, f2))))))(
                                     t2))))(x)(p)) -> p(x)) =>
             h1(
                 #{share = 8}
-                (#{shared = 6} _)((p3: #{shared = 1} _) =>
+                (#{share = 6} _)((p3: #{share = 1} _) =>
                     (#{universes = {levels = [0, 1, 0, 2]}} /carrier).3(
-                        #{shared = 2} _,
-                        (x3: #{shared = 2} _) => (h2: (#{shared = 4} _)(x3)(p3)) -> p3(x3))))(
-                (x4: #{shared = 2} _) =>
+                        #{share = 2} _,
+                        (x3: #{share = 2} _) => (h2: (#{share = 4} _)(x3)(p3)) -> p3(x3))))(
+                (x4: #{share = 2} _) =>
                     (
-                        h22: (#{share = 9} (#{shared = 4} _)(x4))((y: #{shared = 2} _) =>
-                            p((#{shared = 6} _)((#{shared = 4} _)(y))))) =>
-                        h1((#{shared = 6} _)(#{shared = 9} _))(h22))))(
+                        h22: (#{share = 9} (#{share = 4} _)(x4))((y: #{share = 2} _) =>
+                            p((#{share = 6} _)((#{share = 4} _)(y))))) =>
+                        h1((#{share = 6} _)(#{share = 9} _))(h22))))(
         #{share = 10}
-        ((y2: #{shared = 2} _) =>
+        ((y2: #{share = 2} _) =>
             (
                 h3: (#{share = 11} (#{universes = {levels = [0, 1, 0, 2]}} /carrier).2)(
-                    #{shared = 2} _,
-                    (p4: #{shared = 1} _) =>
-                        (h4: (#{share = 12} (#{shared = 4} _)(y2))(p4)) -> p4(
-                            (#{shared = 6} _)(#{shared = 12} _)))) -> (
+                    #{share = 2} _,
+                    (p4: #{share = 1} _) =>
+                        (h4: (#{share = 12} (#{share = 4} _)(y2))(p4)) -> p4(
+                            (#{share = 6} _)(#{share = 12} _)))) -> (
                 #{universes = {levels = [0, 1, 0, 2]}}
                 /carrier).0),
-        (x5: #{shared = 2} _) =>
-            (h23: (#{share = 13} (#{shared = 4} _)(x5))(#{shared = 10} _)) =>
+        (x5: #{share = 2} _) =>
+            (h23: (#{share = 13} (#{share = 4} _)(x5))(#{share = 10} _)) =>
                 (
-                    h32: (#{shared = 11} _)(
-                        #{shared = 2} _,
-                        (p5: #{shared = 1} _) =>
-                            (h5: (#{shared = 13} _)(p5)) -> p5(
-                                #{share = 14} (#{shared = 6} _)(#{shared = 13} _)))) =>
-                    h32(#{shared = 10} _)(
+                    h32: (#{share = 11} _)(
+                        #{share = 2} _,
+                        (p5: #{share = 1} _) =>
+                            (h5: (#{share = 13} _)(p5)) -> p5(
+                                #{share = 14} (#{share = 6} _)(#{share = 13} _)))) =>
+                    h32(#{share = 10} _)(
                         h23)(
-                        (p6: #{shared = 1} _) =>
-                            (h42: (#{shared = 4} _)(#{shared = 14} _)(p6)) =>
-                                h32((y3: #{shared = 2} _) =>
-                                    p6((#{shared = 6} _)((#{shared = 4} _)(y3))))(
-                                    h42)))((p7: #{shared = 1} _) =>
-        (h6: (#{shared = 4} _)(#{shared = 8} _)(p7)) =>
-            (#{shared = 0} _)(
-                (y4: #{shared = 2} _) => p7((#{shared = 6} _)((#{shared = 4} _)(y4))),
+                        (p6: #{share = 1} _) =>
+                            (h42: (#{share = 4} _)(#{share = 14} _)(p6)) =>
+                                h32((y3: #{share = 2} _) =>
+                                    p6((#{share = 6} _)((#{share = 4} _)(y3))))(
+                                    h42)))((p7: #{share = 1} _) =>
+        (h6: (#{share = 4} _)(#{share = 8} _)(p7)) =>
+            (#{share = 0} _)(
+                (y4: #{share = 2} _) => p7((#{share = 6} _)((#{share = 4} _)(y4))),
                 h6))(#{node = StructType} /Boxed()).0;
 
 /paradox

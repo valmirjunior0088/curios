@@ -309,7 +309,7 @@ pub fn doubled(node: &str, base: &str, depth: usize, keys: usize) -> String {
         fill!(
             node,
             below = fill!("#{share = ${key}} (${operand})", key, operand),
-            again = fill!("#{shared = ${key}} _", key)
+            again = fill!("#{share = ${key}} _", key)
         )
     })
 }

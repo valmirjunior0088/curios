@@ -444,17 +444,13 @@ fn written_whole(
     (scope, Rc::new(spelling))
 }
 
-/// Every unit of the prelude reads back, under the whole spelling or the one that shares (`sharing`) and from the tree or the text (`from`), as the unit it is, item for item and by Core's equality, each read over the units before it, from the tree of Curios/Core it is written whole as and from the text that tree prints as, and as again where each node met again is named: the writer is the reader's inverse, and the printer and the parser hold one another to every form the prelude's terms take. What it reads back is written whole as the text it was read from, so each binder's label, which Core's equality does not read, is read as the text states it.
+/// Every unit of the prelude reads back from the tree or the text (`from`) as the unit it is, item for item and by Core's equality, each read over the units before it, from the tree of Curios/Core it is written whole as and from the text that tree prints as: the writer is the reader's inverse, and the printer and the parser hold one another to every form the prelude's terms take. What it reads back is written whole as the text it was read from, so each binder's label, which Core's equality does not read, is read as the text states it.
 ///
-/// The four ways are four tests ([`every_unit_of_the_prelude_reads_back_from_its_core_tree`] and its three siblings), each a walk of the whole prelude, so they run side by side.
-fn every_unit_reads_back(sharing: bool, from: ReadFrom) {
+/// The two ways are two tests ([`every_unit_of_the_prelude_reads_back_from_its_core_tree`] and its sibling), each a walk of the whole prelude, so they run side by side.
+fn every_unit_reads_back(from: ReadFrom) {
     with_prelude(|prelude| {
         for (index, unit) in prelude.iter().enumerate() {
-            let (scope, whole) = written_whole(prelude, index);
-            let spelling = match sharing {
-                true => Rc::new((*whole).clone().with_sharing()),
-                false => whole,
-            };
+            let (scope, spelling) = written_whole(prelude, index);
             let written = unit.core();
             let text = written.spelled(&spelling).to_string();
             let (from, file) = match from {
@@ -511,28 +507,16 @@ enum ReadFrom {
     Text,
 }
 
-/// [`every_unit_reads_back`] from the tree, under the whole spelling.
+/// [`every_unit_reads_back`] from the tree.
 #[test]
 fn every_unit_of_the_prelude_reads_back_from_its_core_tree() {
-    every_unit_reads_back(false, ReadFrom::Tree);
+    every_unit_reads_back(ReadFrom::Tree);
 }
 
-/// [`every_unit_reads_back`] from the text, under the whole spelling.
+/// [`every_unit_reads_back`] from the text.
 #[test]
 fn every_unit_of_the_prelude_reads_back_from_its_core_text() {
-    every_unit_reads_back(false, ReadFrom::Text);
-}
-
-/// [`every_unit_reads_back`] from the tree, every node met again named.
-#[test]
-fn every_unit_of_the_prelude_reads_back_from_its_shared_core_tree() {
-    every_unit_reads_back(true, ReadFrom::Tree);
-}
-
-/// [`every_unit_reads_back`] from the text, every node met again named.
-#[test]
-fn every_unit_of_the_prelude_reads_back_from_its_shared_core_text() {
-    every_unit_reads_back(true, ReadFrom::Text);
+    every_unit_reads_back(ReadFrom::Text);
 }
 
 /// **Every unit of the prelude is written whole as `curios format` writes it**: a dump and a formatted `.crsc` are laid out by one printer, so formatting what Core prints changes nothing.

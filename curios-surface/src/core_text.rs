@@ -4,7 +4,7 @@
 //!
 //! **A decorator attaches to the next whole operand.** A primary — a name, a literal, a call — takes it as it stands; a larger form is parenthesized under it, and so is a decorated call's head, so `(#{universes = {levels = [0]}} /f)(@Nat, 2)` sets the instance of the name and not of the call.
 //!
-//! **A node met again may be named.** Under [`Spelling::with_sharing`](crate::Spelling::with_sharing) a whole write writes a node with children that it meets more than once in full where it first meets it, under `#{share = k}`, and as `#{shared = k} _` everywhere after, so a term whose tree outgrows its graph is written in its graph's size. A reader hands back that one node for each, and refuses a key it has not read or reads twice. Nothing else writes the form, so every other print is what it was.
+//! **A text may name a node it stands at again.** `#{share = k}` before a form names the node it builds `k`, and `#{share = k} _` is that node at each later place, so a text a test writes builds a term whose tree outgrows its graph in its graph's size. A reader refuses a key named twice or met before it is named, and no writer writes the mark.
 //!
 //! **Every name is written as the spelling handed in spells it.** Curios/Core proper — a dump, a certifier's refusal, the round-trip — is written under a spelling that says so ([`Spelling::core_text`](crate::Spelling::core_text)), every global by its absolute path or by the shortening that spelling sets.
 //!
@@ -61,16 +61,13 @@ use tuple::*;
 
 use {
     crate::{IntrinsicOperand, Lowered, Node, Rendered, Transient, embed},
-    curios_core::{Build, Free, Sharing, Subterm, Term},
+    curios_core::{Build, Free, Subterm, Term},
 };
 
 /// A term a print writes: Core's, or the lowered one. One writer writes both, each node by the form of its shape, so a Core term is written as the term it is, no copy made of it, and a lowered term beside it, a form only lowering writes where the tree written is a shown one.
 pub trait Printable: Build + IntrinsicOperand {
     /// The node taken out of its handle where no other occurrence holds it, and copied otherwise: one of Core's shapes over the term, or, of a lowered term alone, the form only lowering writes that it is.
     fn into_shape(self) -> Result<Subterm<Self>, Transient>;
-
-    /// The node's identity: one for every occurrence of one node, and for no other node while this term lives.
-    fn identity(&self) -> usize;
 
     /// How many distinct nodes the term's graph holds.
     fn distinct_nodes(&self) -> usize;
@@ -80,9 +77,6 @@ pub trait Printable: Build + IntrinsicOperand {
 
     /// Whether `name` occurs free in the term.
     fn mentions_free(&self, name: &Free) -> bool;
-
-    /// The identity of the node `sharing` holds equal to this one, this one where it held none: how a whole write knows a node it met before, a child a binder's opening copied being the node it copies. A lowered term is written whole nowhere, and is known by its own node.
-    fn canonical(&self, sharing: &Sharing) -> usize;
 
     /// Whether the term is a hole lowering wrote, which a lowered term alone is: a place left to elaboration, as an unsolved metavariable is one in either term.
     fn is_lowered_hole(&self) -> bool;
@@ -99,10 +93,6 @@ impl Printable for Term {
         Ok(Term::unwrap_or_clone(self))
     }
 
-    fn identity(&self) -> usize {
-        Term::identity(self)
-    }
-
     fn distinct_nodes(&self) -> usize {
         Term::distinct_nodes(self)
     }
@@ -113,10 +103,6 @@ impl Printable for Term {
 
     fn mentions_free(&self, name: &Free) -> bool {
         Term::mentions_free(self, name)
-    }
-
-    fn canonical(&self, sharing: &Sharing) -> usize {
-        sharing.share(self).identity()
     }
 
     fn is_lowered_hole(&self) -> bool {
@@ -140,10 +126,6 @@ impl Printable for Lowered {
         }
     }
 
-    fn identity(&self) -> usize {
-        Lowered::identity(self)
-    }
-
     fn distinct_nodes(&self) -> usize {
         Lowered::distinct_nodes(self)
     }
@@ -154,10 +136,6 @@ impl Printable for Lowered {
 
     fn mentions_free(&self, name: &Free) -> bool {
         Lowered::mentions_free(self, name)
-    }
-
-    fn canonical(&self, _: &Sharing) -> usize {
-        Lowered::identity(self)
     }
 
     fn is_lowered_hole(&self) -> bool {

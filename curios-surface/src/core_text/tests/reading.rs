@@ -216,49 +216,26 @@ fn a_local_no_binder_binds_reads_back_as_itself() {
     assert_eq!(written(&term), "(x: #NatType) => stray");
 }
 
-/// A node met again is written once under sharing and read back as that one node: a tower of sixty pairs, each over one pair below twice, is a graph of sixty-one nodes whose tree has 2⁶⁰ leaves, and it is written and read in its graph's size. A term with no node met twice is written as a whole write without sharing writes it.
+/// A text names a node once, `#{share = k}` before its form, and stands it again as `#{share = k} _`, which reads back as that one node: a tuple type whose two fields are one pair type holds four nodes, its own, the pair's and the pair's two fields', where seven would stand had each field been written out.
 #[test]
-fn a_node_met_again_is_written_once_and_read_back_as_that_node() {
-    let tower = (0..60u64).fold(nat_type(), |below, level| {
-        let first = Free::local(2 * level + 100, Some("first"));
-        let second = Free::local(2 * level + 101, Some("second"));
+fn a_node_a_text_names_is_that_one_node_wherever_it_stands_again() {
+    let text = "{first: #{share = 0} ({a: #NatType, b: #NatType}), second: #{share = 0} _}";
+    let parsed = parse_whole_term::<CoreText>(&Source::inline(text))
+        .unwrap_or_else(|error| panic!("{}", error.format()));
+    let read = term_to_core(&parsed).unwrap_or_else(|error| panic!("{error}"));
+    let pair = Term::tuple_type([
+        (Free::local(0, Some("a")), nat_type()),
+        (Free::local(1, Some("b")), nat_type()),
+    ]);
 
-        Term::tuple_type([(first, below.clone()), (second, below)])
-    });
-    let definitions = Definitions {
-        items: vec![Item::Let(Box::new(Definition {
-            name: global(&["tower"]),
-            kind: DefinitionKind::Authored,
-            universe_context: UniverseContext::empty(),
-            proof: false,
-            value_sort: None,
-            type_: Term::type_ground(),
-            body: tower,
-        }))]
-        .into(),
-    };
-    let sharing = Rc::new(Spelling::core_text(&SYNTAX).written_whole().with_sharing());
-    let text = definitions.spelled(&sharing).to_string();
-    let file = text
-        .parse::<CoreFile>()
-        .unwrap_or_else(|error| panic!("{text}\n{}", error.format()));
-    let (read, _) = to_core(&file, &FormScope::over(SYNTAX, []))
-        .unwrap_or_else(|error| panic!("{text}\n{error}"));
-
-    assert_eq!(read, definitions, "{text}");
-    let Item::Let(definition) = &read.items[0] else {
-        panic!("a definition reads back as one: {text}");
-    };
-    // Sixty pairs, and the `Nat` beneath them at each of the two places it stands: a node with no child is written where it stands rather than named.
-    assert_eq!(definition.body.distinct_nodes(), 62, "{text}");
-    assert_eq!(text.matches("share =").count(), 59, "{text}");
-
-    let small = Term::tuple_type([(Free::local(0, Some("x")), nat_type())]);
-    let whole = Rc::new(Spelling::core_text(&SYNTAX).written_whole());
     assert_eq!(
-        small.spelled(&sharing).to_string(),
-        small.spelled(&whole).to_string()
+        read,
+        Term::tuple_type([
+            (Free::local(2, Some("first")), pair.clone()),
+            (Free::local(3, Some("second")), pair),
+        ])
     );
+    assert_eq!(read.distinct_nodes(), 4);
 }
 
 /// A family's match names the family it takes apart, `#{cases = {family = /F}}`, which a reading with no types reads its arms' payloads off: one naming none is refused where it stands, and so is a split of a boolean naming one, since it takes no family apart.
