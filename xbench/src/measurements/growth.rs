@@ -129,10 +129,10 @@ const STATED: Stated = Stated {
         (Growth::Tests, "erase"),
     ],
     past: &[
-        (Growth::ProductCommuted, "elaborate", PRODUCTS_COMMUTE),
-        (Growth::ProductCommuted, "certify", PRODUCTS_COMMUTE),
-        (Growth::CodomainSummed, "elaborate", TURNED_SUPERLINEAR),
-        (Growth::CodomainSummed, "certify", TURNED_SUPERLINEAR),
+        (Growth::ProductCommuted, "elaborate", RING_IN_CONVERSION),
+        (Growth::ProductCommuted, "certify", RING_IN_CONVERSION),
+        (Growth::CodomainSummed, "elaborate", RING_IN_CONVERSION),
+        (Growth::CodomainSummed, "certify", RING_IN_CONVERSION),
         (Growth::Lists, "elaborate", LISTS_ELABORATED),
         (Growth::Projections, "certify", TYPES_NEST),
         (Growth::StructLiterals, "elaborate", TYPES_NEST),
@@ -193,12 +193,8 @@ const STATED: Stated = Stated {
     ],
 };
 
-/// The specification that holds `ProductCommuted`'s cost.
-const PRODUCTS_COMMUTE: &str =
-    "compilation/204, Checking that two products commute costs near their size";
-
-/// The specification that holds `CodomainSummed`'s cost.
-const TURNED_SUPERLINEAR: &str =
+/// The specification that holds `ProductCommuted`'s and `CodomainSummed`'s costs, both met where conversion decides the ring's equations.
+const RING_IN_CONVERSION: &str =
     "arithmetic/104, The ring's equations and the theory leave the trusted base";
 
 /// Why a growth fails the measurement at a stage that counts its work, by the stage's label.
