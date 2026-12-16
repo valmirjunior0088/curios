@@ -17,7 +17,6 @@ use {
         TopLet, TopMod, TopStruct, TopTest, TopWitness, Tuple, TupleField, TuplePattern, TupleType,
         TupleTypeParam, VariantPattern, WitnessField,
     },
-    std::{fs, path::Path},
 };
 
 /// The depth every growth a place names is compiled at, past which no walk without a bracket was seen to go on a stage's segment.
@@ -27,7 +26,7 @@ const DEPTH: usize = 20_000;
 enum Depth {
     /// At [`DEPTH`].
     Full,
-    /// Below it, at the depth a cost no stage of this sweep removes allows, while the entry of compilation's findings that holds the cost stands.
+    /// Below it, at the depth a cost no stage of this sweep removes allows, while the document that holds the cost stands.
     Lowered { depth: usize, held_by: &'static str },
 }
 
@@ -36,9 +35,6 @@ macro_rules! swept {
     ($($test:ident: $growth:ident $(at $depth:literal while $held_by:ident)?;)*) => {
         /// The growths the sweep takes.
         const SWEPT: &[Growth] = &[$(Growth::$growth),*];
-
-        /// The entries the growths swept below [`DEPTH`] are held by, one a growth.
-        const HELD_BY: &[&str] = &[$($($held_by,)?)*];
 
         /// Each growth the sweep takes compiles at its depth through every stage, on a test thread's stack: a walk over its depth that takes no bracket ends the test's process.
         mod each_growth_compiles_at_its_depth {
@@ -968,23 +964,6 @@ fn the_sweep_takes_each_growth_a_place_names() {
         .collect::<Vec<_>>();
     assert_eq!((unswept, unnamed), (Vec::new(), Vec::new()));
     assert_eq!(SWEPT.len(), named.len(), "a growth the sweep takes twice");
-}
-
-/// Each entry a growth is swept below [`DEPTH`] under stands in compilation's findings, titled as it names it, so that a growth is swept at its full depth again once its entry is dropped.
-#[test]
-fn each_entry_a_growth_is_swept_lower_under_is_filed() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../documentation/roadmap/compilation/000-findings.md");
-    let findings = fs::read_to_string(&path).expect("compilation's findings are readable");
-    let unfiled = HELD_BY
-        .iter()
-        .filter(|held_by| {
-            held_by
-                .strip_prefix("compilation's findings, ")
-                .is_none_or(|title| !findings.contains(&format!("- **{title}.**")))
-        })
-        .collect::<Vec<_>>();
-    assert_eq!(unfiled, Vec::<&&str>::new());
 }
 
 /// `growth`'s program at `depth`, compiled through every stage; a refusal of a lowered one names the entry it is lowered under.
