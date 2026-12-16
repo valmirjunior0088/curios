@@ -2,6 +2,7 @@
 
 use {
     crate::test_support::*,
+    curios_binaryen::{NameSection, optimize},
     curios_native::{Compiled, ForeignBindings, test_support::*},
     curios_wasm::{Names, to_bytes},
 };
@@ -41,7 +42,7 @@ fn small_suspension_programs_do_not_expand_into_callback_families() {
             raw.len()
         );
         start_test_engine();
-        for bytes in [raw.clone(), curios_binaryen::optimize(raw)] {
+        for bytes in [raw.clone(), optimize(raw, NameSection::Kept)] {
             let code = curios_cranelift::compile(&bytes).expect("module validates and compiles");
             let compiled = Compiled::of(code, foreigns.clone());
             let (host, io) = MockHost::builder().build();

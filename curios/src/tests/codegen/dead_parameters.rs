@@ -1,6 +1,7 @@
 //! Unused arguments preserve ordering, effects and captures across suspension through both Wasm paths, and a parameter read only to build its own next value is no use.
 use {
     crate::test_support::*,
+    curios_binaryen::{NameSection, optimize},
     curios_module::RootSource,
     curios_native::{Compiled, ForeignBindings, test_support::*},
     curios_pipeline::{Judging, Stage, compile_with_prelude},
@@ -58,7 +59,7 @@ fn answers(source: &str, expected: [&str; 4]) {
     let raw =
         to_bytes(&module, &Names::default()).expect("the module keeps to its engines' limits");
     start_test_engine();
-    for bytes in [raw.clone(), curios_binaryen::optimize(raw)] {
+    for bytes in [raw.clone(), optimize(raw, NameSection::Kept)] {
         let code = curios_cranelift::compile(&bytes).expect("the module validates and compiles");
         let compiled = Compiled::of(code, foreigns.clone());
         for (n, expected) in [0, 1, 4, 8].into_iter().zip(expected) {

@@ -1,5 +1,5 @@
 use {
-    curios_binaryen::optimize,
+    curios_binaryen::{NameSection, optimize},
     curios_module::RootSource,
     curios_pipeline::{Judging, compile_with_prelude},
     curios_surface::Entrypoint,
@@ -34,7 +34,7 @@ fn optimizes_to_a_smaller_valid_module() {
     let bytes =
         to_bytes(&module, &Names::default()).expect("the module keeps to its engines' limits");
     // `optimize` validates the result internally (asserting on an invalid module).
-    let optimized = optimize(bytes.clone());
+    let optimized = optimize(bytes.clone(), NameSection::Kept);
 
     assert!(optimized.starts_with(b"\0asm"));
     assert!(
@@ -44,9 +44,11 @@ fn optimizes_to_a_smaller_valid_module() {
         bytes.len()
     );
 
-    // Binaryen keeps a name section exactly where it is handed one: the names a module carries are its writer's to decide (`Names`), so a module written with none is optimized to one with none, and one written with its functions' names keeps a section a sampler reads them off.
-    let unnamed =
-        optimize(to_bytes(&module, &Names::NONE).expect("the module keeps to its engines' limits"));
+    // What Binaryen writes of the names is its caller's to say: a module written with its functions' names and kept keeps a section a sampler reads them off, and one written with none and dropped is optimized to one with none.
+    let unnamed = optimize(
+        to_bytes(&module, &Names::NONE).expect("the module keeps to its engines' limits"),
+        NameSection::Dropped,
+    );
 
     assert!(unnamed.starts_with(b"\0asm"));
     assert!(
@@ -58,6 +60,18 @@ fn optimizes_to_a_smaller_valid_module() {
     assert!(
         !unnamed.windows(5).any(|window| window == b"\x04name"),
         "an unnamed module is optimized to one with no name section"
+    );
+    assert!(
+        optimized.windows(5).any(|window| window == b"\x04name"),
+        "a named module kept is optimized to one with a name section"
+    );
+
+    // Dropped, a named module's names go with the section that held them.
+    let stripped = optimize(bytes, NameSection::Dropped);
+
+    assert!(
+        !stripped.windows(5).any(|window| window == b"\x04name"),
+        "a named module dropped is optimized to one with no name section"
     );
 }
 
@@ -139,6 +153,7 @@ fn passes_the_full_memory_and_table_surface_through() {
         let module = source.parse::<Module>().expect("expected a module");
         let optimized = optimize(
             to_bytes(&module, &Names::default()).expect("the module keeps to its engines' limits"),
+            NameSection::Kept,
         );
 
         assert!(

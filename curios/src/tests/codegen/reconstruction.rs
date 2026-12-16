@@ -3,6 +3,7 @@
 use {
     crate::test_support::*,
     curios_abi::ForeignStore,
+    curios_binaryen::{NameSection, optimize},
     curios_common::fill,
     curios_module::RootSource,
     curios_native::{Compiled, ForeignBindings, test_support::*},
@@ -170,7 +171,7 @@ fn run_both(fixture: &Fixture, cases: &[(&[&str], &str)]) {
     let raw = to_bytes(&fixture.wasm, &Names::default())
         .expect("the module keeps to its engines' limits");
     start_test_engine();
-    for bytes in [raw.clone(), curios_binaryen::optimize(raw)] {
+    for bytes in [raw.clone(), optimize(raw, NameSection::Kept)] {
         let code = curios_cranelift::compile(&bytes).expect("raw and optimized modules validate");
         let compiled = Compiled::of(code, fixture.foreigns.clone());
         for &(args, expected) in cases {

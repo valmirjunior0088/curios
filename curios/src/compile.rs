@@ -5,6 +5,7 @@
 //! No wasmtime operation below is spelled here. `curios_native::validate`, `curios_cranelift::precompile` and `curios_cranelift::compile` are, because they belong with the engine whose configuration decides what a valid module is and what a `.cwasm` is compatible with; this crate names no wasmtime type at all.
 
 use {
+    curios_binaryen::NameSection,
     curios_common::{Fingerprint, Report},
     curios_package::Refused,
     std::{fmt, sync::LazyLock},
@@ -35,13 +36,13 @@ fn validate(bytes: &[u8]) {
     }
 }
 
-/// Optimize `module` with Binaryen and return its bytes, carrying the names every product carries ([`curios_wasm::Names`]'s default, the module's and its functions'): what a sampler, a browser's stacks and a debugger read the emitted code by. A module past a limit of the engines it may run on is refused before it.
+/// Optimize `module` with Binaryen and return its bytes, carrying the names every product carries ([`curios_wasm::Names`]'s default, the module's and its functions'): what a sampler, a browser's stacks and a debugger read the emitted code by, kept through Binaryen. A module past a limit of the engines it may run on is refused before it.
 pub fn optimize(module: &curios_wasm::Module) -> Result<Vec<u8>, Box<Report>> {
     let raw = curios_wasm::to_bytes(module, &curios_wasm::Names::default())
         .map_err(|exceeded| exceeded.report())?;
     validate(&raw);
 
-    Ok(curios_binaryen::optimize(raw))
+    Ok(curios_binaryen::optimize(raw, NameSection::Kept))
 }
 
 /// Optimize (Binaryen) and AOT-compile (Cranelift) a module to the `.cwasm` payload a bundled executable carries and a cabinet files, which leaves this process and is read back by [`Compiled::deserialize`](curios_native::Compiled::deserialize). Uses `curios-native`'s shared engine so the precompiled artifact matches the configuration it is deserialized against.

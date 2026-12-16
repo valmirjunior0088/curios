@@ -13,12 +13,19 @@ use {
 /// The span [`optimize`] opens.
 pub const BINARYEN_OPTIMIZE: &str = "binaryen_optimize";
 
+/// What [`optimize`] writes of a module's names: Binaryen keeps or drops them all by one flag.
+pub enum NameSection {
+    /// The names survive as far as the optimizer keeps what they name, in a name section written whether or not the module carried one: an empty one where it carried none.
+    Kept,
+    /// No name section is written, whatever the module carried.
+    Dropped,
+}
+
 /// Run Binaryen's whole-module optimizer over serialized module bytes (optimize level 2, shrink level 1, closed world) and return the re-encoded binary. The feature set is pinned to the part of what Wasmtime's engine enables that `curios-wasm` models, so the optimizer can never introduce a proposal the runtime rejects. Safe to call concurrently — Binaryen's settings are process-global and its optimizer is not thread-safe, so calls serialize behind an internal lock — but `bytes` must be a well-formed module: Binaryen aborts the process on malformed input instead of returning an error, which is acceptable only because the input always comes from `curios_wasm::to_bytes`.
 ///
-/// A name section in `bytes` is kept, as far as the optimizer keeps what it names, and none is written where `bytes` has none: which names an artifact carries is decided where it is written (`curios_wasm::Names`).
-pub fn optimize(mut bytes: Vec<u8>) -> Vec<u8> {
+/// What becomes of the module's names is `names`, its caller's to say: the caller wrote `bytes`, and decided there which names they carry (`curios_wasm::Names`).
+pub fn optimize(mut bytes: Vec<u8>, names: NameSection) -> Vec<u8> {
     profile!(BINARYEN_OPTIMIZE);
-    let names = has_name_section(&bytes);
     static LOCK: Mutex<()> = Mutex::new(());
     let _guard = LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
 
@@ -45,8 +52,11 @@ pub fn optimize(mut bytes: Vec<u8>) -> Vec<u8> {
         BinaryenSetClosedWorld(true);
         BinaryenSetOptimizeLevel(2);
         BinaryenSetShrinkLevel(1);
-        // Binaryen writes names only under its debug flag, and writes an empty section under it where it was handed none, so the flag follows the input.
-        BinaryenSetDebugInfo(names);
+        // Binaryen writes names only under its debug flag.
+        BinaryenSetDebugInfo(match names {
+            NameSection::Kept => true,
+            NameSection::Dropped => false,
+        });
 
         BinaryenModuleOptimize(module);
 
@@ -68,37 +78,4 @@ pub fn optimize(mut bytes: Vec<u8>) -> Vec<u8> {
 
         optimized
     }
-}
-
-/// Whether `bytes`, a well-formed module, holds a custom section named `name`: read off the section headers, each its id and its length.
-fn has_name_section(bytes: &[u8]) -> bool {
-    fn leb(bytes: &[u8], mut at: usize) -> Option<(usize, usize)> {
-        let (mut value, mut shift) = (0usize, 0);
-        loop {
-            let byte = *bytes.get(at)?;
-            at += 1;
-            value |= usize::from(byte & 0x7f) << shift;
-            shift += 7;
-            if byte < 0x80 {
-                return Some((value, at));
-            }
-        }
-    }
-
-    let mut at = 8;
-    while at < bytes.len() {
-        let id = bytes[at];
-        let Some((size, start)) = leb(bytes, at + 1) else {
-            return false;
-        };
-        if id == 0
-            && let Some((length, name)) = leb(bytes, start)
-            && bytes.get(name..name + length) == Some(b"name".as_slice())
-        {
-            return true;
-        }
-        at = start + size;
-    }
-
-    false
 }
