@@ -1,12 +1,11 @@
 //! Canonical compiler-known names, owned by the `/sys` and `/std` declarations this crate supplies, and by `/test`, the runner's half of a test program.
 
 use curios_common::{
-    CharacterSyntax, CmpDerivation, ConceptField, ConjunctionSyntax, DerivationSyntax,
+    BoundLaws, CharacterSyntax, CmpDerivation, ConceptField, ConjunctionSyntax, DerivationSyntax,
     EntailmentSyntax, EqlLaws, EqlSyntax, EqualitySyntax, HashDerivation, IntegerSyntax,
-    KeyDerivation, LiftSyntax, LinearSyntax, MonadSyntax, NumberSyntax, OperatorSyntax,
-    OptionSyntax, OrdDerivation, OrdLaws, OrderedSemiringSyntax, ProgramSyntax, ProofSyntax,
-    ReportSyntax, RootSyntax, SpellDerivation, StringSyntax, SyntaxName, SyntaxRegistry,
-    TestSyntax,
+    KeyDerivation, LiftSyntax, LinearSyntax, MonadSyntax, NaturalSyntax, NumberSyntax,
+    OperatorSyntax, OptionSyntax, OrdDerivation, OrdLaws, ProgramSyntax, ProofSyntax, ReportSyntax,
+    RootSyntax, SpellDerivation, StringSyntax, SyntaxName, SyntaxRegistry, TestSyntax,
 };
 
 /// Each target is stated as its module segments, so no stage has to split a path back apart to learn where the name lives.
@@ -148,7 +147,26 @@ pub const SYNTAX: SyntaxRegistry = SyntaxRegistry {
         or_first: name(&[STD, "Bool", "or", "of_first"]),
         or_second: name(&[STD, "Bool", "or", "of_second"]),
         prove: name(&[STD, "prove"]),
+        natural: NaturalSyntax {
+            bound: BoundLaws {
+                le_mul: name(&[STD, "Nat", "linear", "le_mul"]),
+                le_of_eq: name(&[STD, "Nat", "linear", "le_of_eq"]),
+                le_of_not: name(&[STD, "Nat", "linear", "le_of_not"]),
+                lt_of_le_ne: name(&[STD, "Nat", "linear", "lt_of_le_ne"]),
+            },
+            le_of_lt: name(&[STD, "Nat", "linear", "le_of_lt"]),
+            le_add_r: name(&[STD, "Nat", "linear", "le_add_r"]),
+            add_back: name(&[STD, "Nat", "sub", "add_back"]),
+            le_add_sub: name(&[STD, "Nat", "linear", "le_add_sub"]),
+            sub_le: name(&[STD, "Nat", "linear", "sub_le"]),
+        },
         integer: IntegerSyntax {
+            bound: BoundLaws {
+                le_mul: name(&[STD, "Int", "linear", "le_mul"]),
+                le_of_eq: name(&[STD, "Int", "linear", "le_of_eq"]),
+                le_of_not: name(&[STD, "Int", "linear", "le_of_not"]),
+                lt_of_le_ne: name(&[STD, "Int", "linear", "lt_of_le_ne"]),
+            },
             abs_of_non_neg: name(&[STD, "Int", "abs", "of_non_neg"]),
             abs_of_neg: name(&[STD, "Int", "abs", "of_neg"]),
             abs_at_least: name(&[STD, "Int", "abs", "at_least"]),
@@ -163,44 +181,6 @@ pub const SYNTAX: SyntaxRegistry = SyntaxRegistry {
             mul: name(&[STD, "Int", "linear", "Poly", "mul"]),
             leaf: name(&[STD, "Int", "linear", "Env", "leaf"]),
             branch: name(&[STD, "Int", "linear", "Env", "branch"]),
-        },
-        ordered_semiring: OrderedSemiringSyntax {
-            le_mul: field(
-                &[STD, "ops", "OrderedSemiring", "OrderedSemiring"],
-                "le_mul",
-            ),
-            le_of_eq: field(
-                &[STD, "ops", "OrderedSemiring", "OrderedSemiring"],
-                "le_of_eq",
-            ),
-            le_of_not: field(
-                &[STD, "ops", "OrderedSemiring", "OrderedSemiring"],
-                "le_of_not",
-            ),
-            lt_of_le_ne: field(
-                &[STD, "ops", "OrderedSemiring", "OrderedSemiring"],
-                "lt_of_le_ne",
-            ),
-            le_of_lt: field(
-                &[STD, "ops", "OrderedSemiring", "OrderedSemiring"],
-                "le_of_lt",
-            ),
-            le_add_r: field(
-                &[STD, "ops", "OrderedSemiring", "OrderedSemiring"],
-                "le_add_r",
-            ),
-            sub_cancel: field(
-                &[STD, "ops", "OrderedSemiring", "OrderedSemiring"],
-                "sub_cancel",
-            ),
-            le_add_sub: field(
-                &[STD, "ops", "OrderedSemiring", "OrderedSemiring"],
-                "le_add_sub",
-            ),
-            sub_le: field(
-                &[STD, "ops", "OrderedSemiring", "OrderedSemiring"],
-                "sub_le",
-            ),
         },
     },
 };

@@ -1,5 +1,5 @@
 use /std/{Nat, Byte, Bytes, Bool, Eq, Ordering, prove}
-use /std/ops/{Ord, OrderedSemiring}
+use /std/ops/{Ord}
 use /std/Bool/{True, False, Holds}
 
 -- A byte's high nibble.
@@ -102,7 +102,7 @@ let onward(
     j: Nat,
     over: Holds(4 <= j),
 ) -> Eq()(digit(0x[h, ..t], j), digit(t, j - 4)) =>
-    let refl() = OrderedSemiring/sub_cancel(4, j, over);
+    let refl() = Nat/sub/add_back(4, j, over);
     Eq/refl();
 
 -- A position below four is its place in the first byte.
@@ -160,7 +160,7 @@ let lowered(
         differs =
             Eq/subst(
                 (v: Nat) => Holds(digit(0x[h, ..t], v) != digit(0x[h, ..r], v)),
-                Eq/sym(OrderedSemiring/sub_cancel(4, c, over)),
+                Eq/sym(Nat/sub/add_back(4, c, over)),
                 apart.differs) };
 
 let ended(k: Byte, r: Bytes) -> Apart(0x[], 0x[k, ..r], 0) =>

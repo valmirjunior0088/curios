@@ -1,12 +1,11 @@
 //! The registry of compiler-known names a suite beneath `curios-prelude` builds a checker or a lowering with, standing in for the one `curios-module` fills: that crate is above the checkers, which is why each is handed its registry.
 
 use crate::{
-    CharacterSyntax, CmpDerivation, ConceptField, ConjunctionSyntax, DerivationSyntax,
+    BoundLaws, CharacterSyntax, CmpDerivation, ConceptField, ConjunctionSyntax, DerivationSyntax,
     EntailmentSyntax, EqlLaws, EqlSyntax, EqualitySyntax, HashDerivation, IntegerSyntax,
-    KeyDerivation, LiftSyntax, LinearSyntax, MonadSyntax, NumberSyntax, OperatorSyntax,
-    OptionSyntax, OrdDerivation, OrdLaws, OrderedSemiringSyntax, ProgramSyntax, ProofSyntax,
-    ReportSyntax, RootSyntax, SpellDerivation, StringSyntax, SyntaxName, SyntaxRegistry,
-    TestSyntax,
+    KeyDerivation, LiftSyntax, LinearSyntax, MonadSyntax, NaturalSyntax, NumberSyntax,
+    OperatorSyntax, OptionSyntax, OrdDerivation, OrdLaws, ProgramSyntax, ProofSyntax, ReportSyntax,
+    RootSyntax, SpellDerivation, StringSyntax, SyntaxName, SyntaxRegistry, TestSyntax,
 };
 
 const fn name(segments: &'static [&'static str]) -> SyntaxName {
@@ -143,7 +142,26 @@ pub const SYNTAX: SyntaxRegistry = SyntaxRegistry {
         or_first: name(&["std", "Bool", "or", "of_first"]),
         or_second: name(&["std", "Bool", "or", "of_second"]),
         prove: name(&["std", "prove"]),
+        natural: NaturalSyntax {
+            bound: BoundLaws {
+                le_mul: name(&["std", "Nat", "linear", "le_mul"]),
+                le_of_eq: name(&["std", "Nat", "linear", "le_of_eq"]),
+                le_of_not: name(&["std", "Nat", "linear", "le_of_not"]),
+                lt_of_le_ne: name(&["std", "Nat", "linear", "lt_of_le_ne"]),
+            },
+            le_of_lt: name(&["std", "Nat", "linear", "le_of_lt"]),
+            le_add_r: name(&["std", "Nat", "linear", "le_add_r"]),
+            add_back: name(&["std", "Nat", "sub", "add_back"]),
+            le_add_sub: name(&["std", "Nat", "linear", "le_add_sub"]),
+            sub_le: name(&["std", "Nat", "linear", "sub_le"]),
+        },
         integer: IntegerSyntax {
+            bound: BoundLaws {
+                le_mul: name(&["std", "Int", "linear", "le_mul"]),
+                le_of_eq: name(&["std", "Int", "linear", "le_of_eq"]),
+                le_of_not: name(&["std", "Int", "linear", "le_of_not"]),
+                lt_of_le_ne: name(&["std", "Int", "linear", "lt_of_le_ne"]),
+            },
             abs_of_non_neg: name(&["std", "Int", "abs", "of_non_neg"]),
             abs_of_neg: name(&["std", "Int", "abs", "of_neg"]),
             abs_at_least: name(&["std", "Int", "abs", "at_least"]),
@@ -158,17 +176,6 @@ pub const SYNTAX: SyntaxRegistry = SyntaxRegistry {
             mul: name(&["std", "Int", "linear", "Poly", "mul"]),
             leaf: name(&["std", "Int", "linear", "Env", "leaf"]),
             branch: name(&["std", "Int", "linear", "Env", "branch"]),
-        },
-        ordered_semiring: OrderedSemiringSyntax {
-            le_mul: field(&["std", "OrderedSemiring"], "le_mul"),
-            le_of_eq: field(&["std", "OrderedSemiring"], "le_of_eq"),
-            le_of_not: field(&["std", "OrderedSemiring"], "le_of_not"),
-            lt_of_le_ne: field(&["std", "OrderedSemiring"], "lt_of_le_ne"),
-            le_of_lt: field(&["std", "OrderedSemiring"], "le_of_lt"),
-            le_add_r: field(&["std", "OrderedSemiring"], "le_add_r"),
-            sub_cancel: field(&["std", "OrderedSemiring"], "sub_cancel"),
-            le_add_sub: field(&["std", "OrderedSemiring"], "le_add_sub"),
-            sub_le: field(&["std", "OrderedSemiring"], "sub_le"),
         },
     },
 };

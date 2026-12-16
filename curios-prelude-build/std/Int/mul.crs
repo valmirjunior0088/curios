@@ -1,7 +1,7 @@
 pub use /sys/Int/{mul}
 
 use /std/{Nat, Int, Eq, prove}
-use /std/ops/{Ord, Semiring}
+use /std/ops/{Ord}
 use /std/Bool/{True, Holds}
 
 -- `*` is defined on the two forms [`Int/view`] names, each pair a product of naturals and its sign: `-1 - of_nat(n)` stands for minus `n + 1`. These four are its definition: both checkers take each as a step, and the build certifying them holds both to it.
@@ -94,9 +94,7 @@ pub let of_nats(
     | 0 =>
         Eq/trans(
             of_nats_nonneg(a, b, c),
-            Eq/cong(
-                (x: Nat) => Int/of_nat(a * c) - Int/of_nat(x),
-                Eq/sym(Semiring/add_zero_l(b * c))))
+            Eq/cong((x: Nat) => Int/of_nat(a * c) - Int/of_nat(x), Eq/sym(Nat/add/zero_l(b * c))))
     | ep + 1 =>
         match c
         | 0 =>
@@ -104,7 +102,7 @@ pub let of_nats(
                 of_nats_neg(a, b, ep),
                 Eq/cong(
                     (x: Nat) => Int/of_nat(x) - Int/of_nat(a * (ep + 1)),
-                    Eq/sym(Semiring/add_zero_l(b * (ep + 1)))))
+                    Eq/sym(Nat/add/zero_l(b * (ep + 1)))))
         | cp + 1 =>
             let gathered =
                 Eq/cong2(

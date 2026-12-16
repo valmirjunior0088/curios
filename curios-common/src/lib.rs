@@ -73,12 +73,12 @@ pub use infix_op::{ArchivedInfixOp, InfixOp, InfixOpResolver};
 
 mod syntax;
 pub use syntax::{
-    CharacterSyntax, CmpDerivation, ConceptField, ConjunctionSyntax, Derivation, DerivationSyntax,
-    EntailmentSyntax, EqlLaws, EqlSyntax, EqualitySyntax, HashDerivation, IntegerSyntax,
-    KeyDerivation, LiftSyntax, LinearSyntax, MethodForm, MonadSyntax, NumberSyntax, OperatorMethod,
-    OperatorSyntax, OptionSyntax, OrdDerivation, OrdLaws, OrderedSemiringSyntax, ProgramSyntax,
-    ProofSyntax, ReportSyntax, RootSyntax, SpellDerivation, StringSyntax, SyntaxName,
-    SyntaxRegistry, TestSyntax,
+    BoundLaws, CharacterSyntax, CmpDerivation, ConceptField, ConjunctionSyntax, Derivation,
+    DerivationSyntax, EntailmentSyntax, EqlLaws, EqlSyntax, EqualitySyntax, HashDerivation,
+    IntegerSyntax, KeyDerivation, LiftSyntax, LinearSyntax, MethodForm, MonadSyntax, NaturalSyntax,
+    NumberSyntax, OperatorMethod, OperatorSyntax, OptionSyntax, OrdDerivation, OrdLaws,
+    ProgramSyntax, ProofSyntax, ReportSyntax, RootSyntax, SpellDerivation, StringSyntax,
+    SyntaxName, SyntaxRegistry, TestSyntax,
 };
 
 mod recurse;

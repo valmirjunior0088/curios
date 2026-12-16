@@ -74,3 +74,15 @@ pub let antisym(a: Nat, b: Nat, p: Holds(a <= b), q: Holds(b <= a)) -> Eq()(a, b
         | bp + 1 => Eq/cong((x) => x + 1, antisym(ap, bp, p, q))
         end
     end;
+
+-- The successor case is one step of `Nat/linear/le_add_mono_l`: `(a + 1) * k` is `k + a * k`, which is what that step has to produce.
+--- Multiplying on the right keeps a bound: `a <= b` gives `a * k <= b * k`.
+pub let mul_mono_r(@a: Nat, @b: Nat, k: Nat, p: Holds(a <= b)) -> Holds(a * k <= b * k) =>
+    match a
+    | 0 => True/qed()
+    | ap + 1 =>
+        match b
+        | 0 => match p end
+        | bp + 1 => Nat/linear/le_add_mono_l(k, mul_mono_r(@ap, @bp, k, p))
+        end
+    end;

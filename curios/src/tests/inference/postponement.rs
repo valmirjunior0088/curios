@@ -309,16 +309,32 @@ fn two_stuck_calls_wait_for_the_witness_one_is_stuck_on() {
 fn two_calls_wait_for_the_witnesses_an_argument_is_stuck_on() {
     let held = r#"
         use /std/{Int, Eq}
-        use /std/ops/{Semiring}
+        use /std/ops/{Add}
+        concept Sums(A: Type, use Add(A)): Prop {
+            add_assoc(x: A, y: A, z: A) -> Eq()(x + y + z, x + (y + z)),
+            add_left_comm(x: A, y: A, z: A) -> Eq()(x + (y + z), y + (x + z)),
+        }
+        satisfy Sums(Int) {
+            add_assoc(_, _, _) => Eq/refl(),
+            add_left_comm(_, _, _) => Eq/refl(),
+        }
         let _held(x0: Int, x1: Int) -> Eq()(x0 + (x1 + +2), x1 + (x0 + +2)) =>
-            Eq/trans(Semiring/add_left_comm(@Int, x0, x1, +2), Semiring/add_assoc(@Int, x1, x0, +2));
+            Eq/trans(Sums/add_left_comm(@Int, x0, x1, +2), Sums/add_assoc(@Int, x1, x0, +2));
         /std/print("ok")
         "#;
     let apart = r#"
         use /std/{Int, Eq}
-        use /std/ops/{Semiring}
+        use /std/ops/{Add}
+        concept Sums(A: Type, use Add(A)): Prop {
+            add_assoc(x: A, y: A, z: A) -> Eq()(x + y + z, x + (y + z)),
+            add_left_comm(x: A, y: A, z: A) -> Eq()(x + (y + z), y + (x + z)),
+        }
+        satisfy Sums(Int) {
+            add_assoc(_, _, _) => Eq/refl(),
+            add_left_comm(_, _, _) => Eq/refl(),
+        }
         let _apart(x0: Int, x1: Int) -> Eq()(x0 + (x1 + +2), x1 + (x0 + +3)) =>
-            Eq/trans(Semiring/add_left_comm(@Int, x0, x1, +2), Semiring/add_assoc(@Int, x1, x0, +3));
+            Eq/trans(Sums/add_left_comm(@Int, x0, x1, +2), Sums/add_assoc(@Int, x1, x0, +3));
         /std/print("ok")
         "#;
 

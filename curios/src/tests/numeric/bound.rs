@@ -403,3 +403,30 @@ fn a_member_bound_discharges_through_a_row_the_module_declares() {
         b"ok"
     );
 }
+
+// The procedure's facts are over a carrier's own operations, so a law it cites is a declaration of the carrier, stated over those operations: a dictionary a premise brings into scope at `Nat` or at `Int` is another's, and answers for nothing of a citation, at the carrier of the bound or at `Int`, where every sum is closed.
+#[test]
+fn a_bound_under_a_dictionary_premise_is_proved_by_the_carriers_own_laws() {
+    let source = r#"
+        use /std/{Nat, Int, prove, print}
+        use /std/Bool/{Holds}
+        use /std/ops/{Add, Cmp, Eql}
+        pub let below(use Add(Nat), i: Nat, n: Nat, p: Holds(i < n)) -> Holds(i <= n) =>
+            prove();
+        pub let chained(
+            use Eql(Nat),
+            use Cmp(Nat),
+            i: Nat,
+            n: Nat,
+            m: Nat,
+            p: Holds(Nat/le(i, n)),
+            q: Holds(Nat/le(n, m)),
+        ) -> Holds(Nat/le(i, m)) =>
+            prove();
+        pub let widened(use Add(Int), i: Nat, n: Nat, p: Holds(Nat/lt(i, n))) -> Holds(Nat/le(i, n)) =>
+            prove();
+        print("ok")
+        "#;
+
+    assert_eq!(run(source), b"ok");
+}

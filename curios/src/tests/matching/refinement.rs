@@ -30,7 +30,7 @@ fn a_boolean_refinement_reaches_an_occurrence_spelled_differently_on_its_right()
     assert_eq!(run(source), b"refined");
 }
 
-// The false arm of `n < m` is the fact `m <= n`, read the other way. The arm records its equation on the guard as written and neither checker reads the dual off it: the prover writes it, `OrderedSemiring/le_of_not` over the arm's own fact.
+// The false arm of `n < m` is the fact `m <= n`, read the other way. The arm records its equation on the guard as written and neither checker reads the dual off it: the prover writes it, `/std/Nat/linear/le_of_not` over the arm's own fact.
 #[test]
 fn the_false_arm_of_a_comparison_proves_its_dual() {
     let source = r#"

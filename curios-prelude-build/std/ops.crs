@@ -16,22 +16,6 @@ pub use Monad/{let Monad}
 pub mod Number
 pub use Number/{let Number}
 
---- Commutative semirings: the laws of `+`, `*` and the numerals.
-pub mod Semiring
-pub use Semiring/{let Semiring}
-
---- Rings: the law of a `-` that takes off what `+` put on.
-pub mod Ring
-pub use Ring/{let Ring}
-
---- Ordered semirings: the laws of a discrete order over a semiring.
-pub mod OrderedSemiring
-pub use OrderedSemiring/{let OrderedSemiring}
-
---- Ordered rings: the law of an order over a ring's subtraction.
-pub mod OrderedRing
-pub use OrderedRing/{let OrderedRing}
-
 use /std/{Bool}
 
 --- The comparisons `<` and `<=` dispatch through, and `>` and `>=` through them with their operands swapped.

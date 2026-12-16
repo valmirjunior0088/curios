@@ -6,11 +6,10 @@ use {crate::test_support::*, curios_common::fill};
 #[test]
 fn proof_bound_as_a_statement_does_not_run_its_certificate() {
     let source = r#"
-        use /std/{Nat, Eq}
-        use /std/ops/{OrderedSemiring}
+        use /std/{Nat, Eq, prove}
         let a : Nat = 6;
         let b : Nat = 7;
-        let p : Eq()(a + (b - a), b) = OrderedSemiring/sub_cancel(a, b, OrderedSemiring/le_add_r(a, 1));
+        let p : Eq()(a + (b - a), b) = Nat/sub/add_back(a, b, prove());
         /std/print("ok")
         "#;
     assert_eq!(run(source), b"ok");
@@ -135,12 +134,11 @@ fn an_unused_partial_value_is_still_computed() {
 #[test]
 fn proof_in_an_erased_position_is_not_evaluated() {
     let source = r#"
-        use /std/{Nat, Eq}
-        use /std/ops/{OrderedSemiring}
+        use /std/{Nat, Eq, prove}
         let a : Nat = 6;
         let b : Nat = 7;
         let consume(x : Nat, y : Nat, p : Eq()(x + (y - x), y)) -> Nat => 42;
-        /std/print(Nat/to_str(consume(a, b, OrderedSemiring/sub_cancel(a, b, OrderedSemiring/le_add_r(a, 1)))))
+        /std/print(Nat/to_str(consume(a, b, Nat/sub/add_back(a, b, prove()))))
         "#;
     assert_eq!(run(source), b"42");
 }

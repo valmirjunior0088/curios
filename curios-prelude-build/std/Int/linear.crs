@@ -1,6 +1,6 @@
 use /std/{Nat, Int, Bool, List, Option, Ordering, Eq}
 use /std/Bool/{True, Holds}
-use /std/ops/{Eql}
+use /std/ops/{Eql, Ord}
 
 --- A polynomial over atoms, each named by its place in an [`Env`].
 pub induct Poly: pub Type
@@ -379,6 +379,35 @@ let flush_value(
             Eq/cong((t: Int) => stacked(env, rest) + t, merge_value(env, sum, newer)))
     end;
 
+-- A bound is its difference no less than nought: `le(x, y)` is `le(+0, y - x)`, over the naturals each side is a difference of.
+let le_sub_nonneg(x: Int, y: Int) -> Eq()(Int/le(x, y), Int/le(+0, y - x)) =>
+    Int/sub/by_nats(
+        @(x: Int) => Eq()(Int/le(x, y), Int/le(+0, y - x)),
+        (a: Nat, b: Nat) =>
+            Int/sub/by_nats(
+                @(y: Int) =>
+                    Eq()(
+                        Int/le(Int/of_nat(a) - Int/of_nat(b), y),
+                        Int/le(+0, y - (Int/of_nat(a) - Int/of_nat(b)))),
+                (c: Nat, e: Nat) =>
+                    let across =
+                        Eq/trans(
+                            Eq/cong((t: Int) => Int/le(+0, t), Int/sub/of_nats(c, e, a, b)),
+                            Eq/trans(
+                                of_nats_zero(c + b, e + a),
+                                Eq/cong((t: Nat) => t <= c + b, Nat/add/comm(e, a))));
+                    Eq/trans(Int/le/of_nats(a, b, c, e), Eq/sym(across)),
+                y),
+        x);
+
+-- A difference of naturals is no less than nought where its subtrahend is at most its minuend.
+let of_nats_zero(a: Nat, b: Nat) -> Eq()(Int/le(+0, Int/of_nat(a) - Int/of_nat(b)), b <= a) =>
+    match b
+    | 0 => Eq/refl()
+    | bp + 1 =>
+        match a | 0 => Eq/refl() | ap + 1 => of_nats_zero(ap, bp) end
+    end;
+
 -- That every fact's bound holds in `env`.
 let holding(env: Env, facts: List(Fact)) -> Bool =>
     match facts
@@ -396,7 +425,7 @@ let weighed_least(
     let difference: Holds(+0 <= denote(env, fact.right) - denote(env, fact.left)) =
         Eq/subst(
             (b: Bool) => Holds(b),
-            Int/ordered_ring/le_sub_nonneg(denote(env, fact.left), denote(env, fact.right)),
+            le_sub_nonneg(denote(env, fact.left), denote(env, fact.right)),
             p);
     let weighted: Holds(+0 <= weight) =
         Eq/subst((b: Bool) => Holds(b), Eq/sym(Int/le/nonneg_nonneg(0, fact.weight)), True/qed());
@@ -493,7 +522,7 @@ let concluded(
                     scaled_value(env, -1, sum))));
     Eq/subst(
         (b: Bool) => Holds(b),
-        Eq/sym(Int/ordered_ring/le_sub_nonneg(denote(env, left), denote(env, right))),
+        Eq/sym(le_sub_nonneg(denote(env, left), denote(env, right))),
         Eq/subst((t: Int) => Holds(+0 <= t), parted, both));
 
 -- `given` taken a fact's proof at a time.
@@ -529,3 +558,94 @@ pub let whole(
         facts,
         Holds(denote(env, left) <= denote(env, right)),
         (all: Holds(holding(env, facts))) => concluded(env, facts, left, right, check, all));
+
+-- A bound is its difference no less than nought, which is all a move of a term across one reads: where two bounds have one difference, each is the other's proof.
+let moved(
+    a: Int,
+    b: Int,
+    c: Int,
+    d: Int,
+    same: Eq()(b - a, d - c),
+    p: Holds(a <= b),
+) -> Holds(c <= d) =>
+    Eq/subst(
+        (x: Bool) => Holds(x),
+        Eq/trans(
+            le_sub_nonneg(a, b),
+            Eq/trans(Eq/cong((x: Int) => Int/le(+0, x), same), Eq/sym(le_sub_nonneg(c, d)))),
+        p);
+
+-- On the forms of the two, both widened naturals under their bounds, whose product is `Nat`'s widened.
+let product_nonneg(x: Int, y: Int, p: Holds(+0 <= x), q: Holds(+0 <= y)) -> Holds(+0 <= x * y) =>
+    match (Int/view(x), Int/view(y))
+    | (nonneg(_), nonneg(_)) => True/qed()
+    | (neg(_), _) => match p end
+    | (nonneg(_), neg(_)) => match q end
+    end;
+
+-- `a <= b` gives `a * k <= b * k` for a `k` no smaller than nought.
+let le_scale(
+    @a: Int,
+    @b: Int,
+    k: Int,
+    p: Holds(a <= b),
+    q: Holds(+0 <= k),
+) -> Holds(a * k <= b * k) =>
+    moved(
+        +0,
+        (b - a) * k,
+        a * k,
+        b * k,
+        Eq/refl(),
+        product_nonneg(b - a, k, Eq/subst((x: Bool) => Holds(x), le_sub_nonneg(a, b), p), q));
+
+-- The step a proof the elaborator writes multiplies two facts by, where a multiplier is no literal. It is `le_scale` by `d - c`, which `q` shows is not negative, and the two bounds have one difference.
+--- `a <= b` and `c <= d` give `a * d + b * c <= a * c + b * d`: the product of two bounds' differences is not negative.
+pub let le_mul(
+    @a: Int,
+    @b: Int,
+    @c: Int,
+    @d: Int,
+    p: Holds(a <= b),
+    q: Holds(c <= d),
+) -> Holds(a * d + b * c <= a * c + b * d) =>
+    moved(
+        a * (d - c),
+        b * (d - c),
+        a * d + b * c,
+        a * c + b * d,
+        Eq/refl(),
+        le_scale(@a, @b, d - c, p, Eq/subst((x: Bool) => Holds(x), le_sub_nonneg(c, d), q)));
+
+-- How a proof the elaborator writes from the facts in scope reads an equation: as this bound and the one [`Eq/sym`] turns it into.
+--- Equal integers are each no greater than the other: `a = b` gives `a <= b`.
+pub let le_of_eq(@a: Int, @b: Int, e: Eq()(a, b)) -> Holds(a <= b) =>
+    let refl() = e;
+    Int/le/refl(a);
+
+-- By what `ord` answers: `lt` and `eq` are refuted by `Ord/Lawful/is_le`, and `gt` is `b < a`, which `Int/lt` states as `b + +1 <= a`.
+--- A bound that fails holds the other way, strictly: `not(a <= b)` gives `b + +1 <= a`.
+pub let le_of_not(a: Int, b: Int, h: Holds(Bool/not(Int/le(a, b)))) -> Holds(Int/le(b + +1, a)) =>
+    match Ord/ord(a, b)
+    | lt() | eq() =>
+        match Eq/subst((x: Bool) => Holds(Bool/not(x)), Ord/Lawful/is_le(a, b), h)
+        end
+    | gt() => Ord/above(a, b, Eq/refl())
+    end;
+
+--- A bound whose two sides differ is strict: `a <= b` and `a == b` failing give `a < b`.
+---
+--- The case of a disequality its loose bound holds in.
+pub let lt_of_le_ne(a: Int, b: Int, p: Holds(a <= b), q: Holds(Bool/not(a == b))) -> Holds(a < b) =>
+    match a < b
+    | true => True/qed()
+    | false =>
+        let over: Holds(b + 1 <= a + 1) = le_of_not(a + 1, b, True/qed());
+        let same = Int/le/antisym(a, b, p, moved(b + 1, a + 1, b, a, Eq/refl(), over));
+        let absurd: Holds(Bool/not(a == a)) =
+            match Eq/sym(same) | refl() => q end;
+        match a == a
+        | true => match absurd end
+        | false => match Eql/Lawful/refl(a) end
+        end
+    end;

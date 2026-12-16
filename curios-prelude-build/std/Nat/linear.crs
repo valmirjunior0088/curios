@@ -1,37 +1,7 @@
 use /std/{Nat, Bool, Eq}
 use /std/Bool/{True, Holds}
-use /std/ops/{OrderedSemiring}
 
--- `n + a + 1` is `n + (a + 1)` by `+`'s own equation, so the strict bound is [`le_add_mono_l`]'s at `a + 1`.
---- Adding on the left keeps a strict bound: `a < b` gives `n + a < n + b`.
-pub let lt_add_mono_l(n: Nat, @a: Nat, @b: Nat, p: Holds(a < b)) -> Holds(n + a < n + b) =>
-    le_add_mono_l(n, p);
-
--- The step a proof the elaborator writes from the facts in scope is summed with, one fact at a time.
---- `a <= b` and `c <= d` give `a + c <= b + d`: two bounds added side by side.
-pub let le_add(
-    @a: Nat,
-    @b: Nat,
-    @c: Nat,
-    @d: Nat,
-    p: Holds(a <= b),
-    q: Holds(c <= d),
-) -> Holds(a + c <= b + d) =>
-    Nat/le/trans(@a + c, @b + c, @b + d, le_add_mono_l(c, p), le_add_mono_l(b, q));
-
--- The successor case is one application of [`le_add_mono_l`]: `(a + 1) * k` is `k + a * k`, which is what that step has to produce.
---- Multiplying on the right keeps a bound: `a <= b` gives `a * k <= b * k`.
-pub let le_mul_mono_r(@a: Nat, @b: Nat, k: Nat, p: Holds(a <= b)) -> Holds(a * k <= b * k) =>
-    match a
-    | 0 => True/qed()
-    | ap + 1 =>
-        match b
-        | 0 => match p end
-        | bp + 1 => le_add_mono_l(k, le_mul_mono_r(@ap, @bp, k, p))
-        end
-    end;
-
--- The step a proof the elaborator writes multiplies two facts by, where a multiplier is no literal. With `d` read as `c + (d - c)`, which [`le_add_sub_cancel`] states under `q`, it is [`le_mul_mono_r`] by `d - c` with `a * c + b * c` added to each side, once conversion distributes the products.
+-- The step a proof the elaborator writes multiplies two facts by, where a multiplier is no literal. With `d` read as `c + (d - c)`, which [`Nat/sub/add_back`] states under `q`, it is [`Nat/le/mul_mono_r`] by `d - c` with `a * c + b * c` added to each side, once conversion distributes the products.
 --- `a <= b` and `c <= d` give `a * d + b * c <= a * c + b * d`: the product of two bounds' differences is not negative.
 pub let le_mul(
     @a: Nat,
@@ -41,8 +11,8 @@ pub let le_mul(
     p: Holds(a <= b),
     q: Holds(c <= d),
 ) -> Holds(a * d + b * c <= a * c + b * d) =>
-    let refl() = le_add_sub_cancel(c, d, q);
-    le_add_mono_l(a * c + b * c, le_mul_mono_r(@a, @b, d - c, p));
+    let refl() = Nat/sub/add_back(c, d, q);
+    le_add_mono_l(a * c + b * c, Nat/le/mul_mono_r(@a, @b, d - c, p));
 
 -- How a proof the elaborator writes from the facts in scope reads an equation: as this bound and the one [`Eq/sym`] turns it into.
 --- Equal naturals are each no greater than the other: `a = b` gives `a <= b`.
@@ -94,17 +64,6 @@ pub let le_add_r(a: Nat, k: Nat) -> Holds(a <= a + k) =>
 pub let le_add_mono_l(n: Nat, @a: Nat, @b: Nat, p: Holds(a <= b)) -> Holds(n + a <= n + b) =>
     match n | 0 => p | np + 1 => le_add_mono_l(np, @a, @b, p) end;
 
---- `a + (b - a) = b` under `a <= b`, which is what makes it true, since `Nat` subtraction truncates.
-pub let le_add_sub_cancel(a: Nat, b: Nat, p: Holds(a <= b)) -> Eq()(a + (b - a), b) =>
-    match a
-    | 0 => Eq/refl()
-    | ap + 1 =>
-        match b
-        | 0 => match p end
-        | bp + 1 => Eq/cong((x) => x + 1, le_add_sub_cancel(ap, bp, p))
-        end
-    end;
-
 --- `a <= b + (a - b)`: adding back what a subtraction took off reaches at least the minuend, whatever `a` and `b` are. It is the half of `a - b <= c` iff `a <= b + c` that needs no hypothesis.
 pub let le_add_sub(a: Nat, b: Nat) -> Holds(a <= b + (a - b)) =>
     match b
@@ -121,19 +80,3 @@ pub let sub_le(a: Nat, b: Nat, c: Nat, p: Holds(a <= b + c)) -> Holds(a - b <= c
     | bp + 1 =>
         match a | 0 => True/qed() | ap + 1 => sub_le(ap, bp, c, p) end
     end;
-
-satisfy OrderedSemiring(Nat) {
-    le_add = le_add,
-    le_scale(k, p, _) => le_mul_mono_r(k, p),
-    le_mul = le_mul,
-    le_of_eq = le_of_eq,
-    le_of_not = le_of_not,
-    lt_of_le_ne = lt_of_le_ne,
-    le_of_lt = le_of_lt,
-    le_add_r = le_add_r,
-    le_add_mono_l = le_add_mono_l,
-    lt_add_mono_l = lt_add_mono_l,
-    sub_cancel = le_add_sub_cancel,
-    le_add_sub = le_add_sub,
-    sub_le = sub_le,
-}

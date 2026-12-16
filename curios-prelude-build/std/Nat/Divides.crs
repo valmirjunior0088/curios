@@ -1,5 +1,4 @@
 use /std/{Nat, Eq, prove}
-use /std/ops/{OrderedSemiring}
 use /std/Bool/{True, Holds}
 
 --- That `d` divides `n`: some multiple of `d` is `n`.
@@ -54,13 +53,12 @@ pub let sub(@d: Nat, @a: Nat, @b: Nat, p: Divides(d, a + b), q: Divides(d, a)) -
             let sum: Eq()(m * d + b, k * d) = Eq/trans(Eq/cong((x: Nat) => x + b, Eq/sym(f)), e);
             match m <= k
             | true =>
-                let split: Eq()(m + (k - m), k) = OrderedSemiring/sub_cancel(m, k, True/qed());
+                let split: Eq()(m + (k - m), k) = Nat/sub/add_back(m, k, True/qed());
                 let spread: Eq()(m * d + b, (m + (k - m)) * d) =
                     match Eq/sym(split) | refl() => sum end;
                 Divides/intro(k - m, Eq/cong((x: Nat) => x - m * d, spread))
             | false =>
-                let grown: Holds((k + 1) * d <= m * d) =
-                    OrderedSemiring/le_scale(d, prove(), True/qed());
+                let grown: Holds((k + 1) * d <= m * d) = Nat/le/mul_mono_r(d, prove());
                 Divides/intro(0, Nat/le/antisym(b, 0, prove(), True/qed()))
             end
         end

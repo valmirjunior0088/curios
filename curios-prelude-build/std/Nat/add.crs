@@ -13,14 +13,33 @@ pub let succ_l(n: Nat, k: Nat) -> Eq()(n + 1 + k, n + k + 1) =>
     | j + 1 => Eq/cong((x: Nat) => x + 1, succ_l(n, j))
     end;
 
+--- Nought on the left: `0 + n` is `n`.
+pub let zero_l(n: Nat) -> Eq()(0 + n, n) =>
+    match n
+    | 0 => Eq/refl()
+    | k + 1 => Eq/cong((x: Nat) => x + 1, zero_l(k))
+    end;
+
+--- Associativity: `(a + b) + c` is `a + (b + c)`.
+pub let assoc(a: Nat, b: Nat, c: Nat) -> Eq()(a + b + c, a + (b + c)) =>
+    match c
+    | 0 => Eq/refl()
+    | k + 1 => Eq/cong((x: Nat) => x + 1, assoc(a, b, k))
+    end;
+
+--- Commutativity: `n + k` is `k + n`.
+pub let comm(n: Nat, k: Nat) -> Eq()(n + k, k + n) =>
+    match k
+    | 0 => Eq/sym(zero_l(n))
+    | j + 1 => Eq/trans(Eq/cong((x: Nat) => x + 1, comm(n, j)), Eq/sym(succ_l(j, n)))
+    end;
+
 --- The middle summands of two sums trade places: `(w + x) + (y + z)` is `(w + y) + (x + z)`.
 pub let interchange(w: Nat, x: Nat, y: Nat, z: Nat) -> Eq()(w + x + (y + z), w + y + (x + z)) =>
     let inner =
         Eq/trans(
-            Eq/sym(Nat/semiring/add_assoc(x, y, z)),
-            Eq/trans(
-                Eq/cong((t: Nat) => t + z, Nat/semiring/add_comm(x, y)),
-                Nat/semiring/add_assoc(y, x, z)));
+            Eq/sym(assoc(x, y, z)),
+            Eq/trans(Eq/cong((t: Nat) => t + z, comm(x, y)), assoc(y, x, z)));
     Eq/trans(
-        Nat/semiring/add_assoc(w, x, y + z),
-        Eq/trans(Eq/cong((t: Nat) => w + t, inner), Eq/sym(Nat/semiring/add_assoc(w, y, x + z))));
+        assoc(w, x, y + z),
+        Eq/trans(Eq/cong((t: Nat) => w + t, inner), Eq/sym(assoc(w, y, x + z))));

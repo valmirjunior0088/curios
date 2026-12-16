@@ -1,7 +1,6 @@
 pub use /sys/Int/{shl}
 
 use /std/{Nat, Int, Eq, prove}
-use /std/ops/{OrderedSemiring}
 use /std/Bool/{Holds}
 
 -- `shl` is its value times a power of two, at every count: the equation is its definition, both checkers take it as a step, and the build certifying it holds both to it.
@@ -17,7 +16,7 @@ pub let split(
     fits: Holds(j <= i),
 ) -> Eq()(shl(x, i), shl(shl(x, i - j), j)) =>
     Eq/trans(
-        Eq/cong((count: Nat) => shl(x, count), Eq/sym(OrderedSemiring/sub_cancel(j, i, fits))),
+        Eq/cong((count: Nat) => shl(x, count), Eq/sym(Nat/sub/add_back(j, i, fits))),
         Eq/cong((t: Nat) => x * Int/of_nat(t), Nat/pow/of_add(2, j, i - j)));
 
 -- A shift multiplies by a power of two, which is at least one, so it keeps its operand's sign.

@@ -88,7 +88,7 @@ fn slice_proof_aligns_with_byte_walk() {
     assert_eq!(run(source), b"ok");
 }
 
-// The UTF-8 decode lemmas. Their bodies are checked when the prelude is built; naming them here pins that each is still exported under its name. `count_scalars`/`decode_head` are the cursor-free decode core: `count_scalars` is the codepoint count `len` is built on, and `decode_head` walks the bytes its decided validity says follow the head, each continuation byte's range check being `step`'s own guard, and ends the character at a scalar value because the lead byte's range can only end at one — which the elaborator proves byte by byte from the range checks in scope, reading each through `of_in_range`, scaling with `OrderedSemiring/le_scale` and summing with `OrderedSemiring/le_add`, the laws it cites through `Nat`'s witness.
+// The UTF-8 decode lemmas. Their bodies are checked when the prelude is built; naming them here pins that each is still exported under its name. `count_scalars`/`decode_head` are the cursor-free decode core: `count_scalars` is the codepoint count `len` is built on, and `decode_head` walks the bytes its decided validity says follow the head, each continuation byte's range check being `step`'s own guard, and ends the character at a scalar value because the lead byte's range can only end at one — which the elaborator proves byte by byte from the range checks in scope, reading each through `of_in_range` and summing them in one certificate, which `/std/Int/linear`'s theorem checks.
 #[test]
 fn decode_lemmas_type_check() {
     let source = r#"

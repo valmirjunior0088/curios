@@ -1,5 +1,4 @@
 use /std/{List, Nat, Eq}
-use /std/ops/{Semiring}
 
 -- `[..a, ..b]` recurses on `a`, so `empty` and `cons` are its definition: both checkers take each as a step, and the build certifying them holds both to it. Every other law here is proved from them by induction on `a`.
 --- Nothing before a list: `[..[], ..b]` is `b`.
@@ -36,7 +35,7 @@ pub let length(
     b: List(T),
 ) -> Eq()(List/length([..a, ..b]), List/length(a) + List/length(b)) =>
     match a
-    | [] => Eq/sym(Semiring/add_zero_l(List/length(b)))
+    | [] => Eq/sym(Nat/add/zero_l(List/length(b)))
     | [_, ..t] =>
         Eq/trans(
             Eq/cong((n: Nat) => n + 1, length(t, b)),

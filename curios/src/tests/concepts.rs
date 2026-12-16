@@ -1,6 +1,5 @@
 //! Concepts and witnesses, end to end.
 
-mod algebra;
 mod dictionary;
 mod erasure;
 mod field;

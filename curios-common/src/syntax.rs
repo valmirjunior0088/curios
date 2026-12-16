@@ -121,7 +121,7 @@ impl SyntaxRegistry {
 
     /// Every registered concept method, for the prelude build's field check. A concept can exist under the registered name and still not declare the field the compiler projects, which is the drift a presence check alone cannot see.
     ///
-    /// Only eight groups hold concept methods; the other nine are bound and discarded rather than elided with `..`, so a group added with methods of its own cannot quietly miss this check.
+    /// Only seven groups hold concept methods; the other ten are bound and discarded rather than elided with `..`, so a group added with methods of its own cannot quietly miss this check.
     pub fn concept_fields(self) -> impl Iterator<Item = ConceptField> {
         let rows = self
             .derivation_rows()
@@ -144,7 +144,7 @@ impl SyntaxRegistry {
             program,
             report: _,
             derivations: _,
-            entailment,
+            entailment: _,
         } = self;
 
         operator
@@ -155,7 +155,6 @@ impl SyntaxRegistry {
             .chain([lift.lift])
             .chain([program.execute])
             .chain(rows)
-            .chain(entailment.concept_fields())
     }
 
     /// The method `op` dispatches through, and how it reads it: `!=` is the negation of `Eql`'s `eql`, so a witness states equality once and `a != b` cannot disagree with `a == b`; and `a > b` and `a >= b` are `b < a` and `b <= a`, so an order states `lt` and `le` alone.
@@ -458,7 +457,7 @@ impl ConjunctionSyntax {
     }
 }
 
-/// The names the procedure that proves a bound from the facts in scope writes into its proofs — `curios-elab`'s `entailment`. A sum of facts is closed by a theorem of `/std/Int/linear`'s, which checks it by computation ([`LinearSyntax`]); a law of the order by which a fact is read is a field of `/std/ops/OrderedSemiring`, cited at the carrier the bound is at as a field of the witness the table holds there, as an equality the carrier's own `==` decides is crossed through `Eql/Lawful`'s ([`SyntaxRegistry::eql`]); and the one carrier's theorems left by path besides are the four cases of `abs` ([`IntegerSyntax`]). A proof form is written only where every name it applies is assumed in the context. Inside `/std`, where the vocabulary is elaborated beside its users, `curios-elab`'s walk elaborates the vocabulary first — these names and `OrderedSemiring`'s witnesses at `Nat` and `Int` — with every declaration it reads, and offers it to the rest of the unit from then on ([`EntailmentSyntax::targets`]), since any item may omit a bound and no item says so ahead of elaboration.
+/// The names the procedure that proves a bound from the facts in scope writes into its proofs — `curios-elab`'s `entailment`. A sum of facts is closed by a theorem of `/std/Int/linear`'s, which checks it by computation ([`LinearSyntax`]); a law by which a fact is read is a declaration of the carrier the bound is at, `/std/Nat/linear`'s ([`NaturalSyntax`]) or `/std/Int/linear`'s ([`IntegerSyntax`]), applied by its name, while an equality the carrier's own `==` decides is crossed through `Eql/Lawful`'s law at the witness the table holds there ([`SyntaxRegistry::eql`]). A proof form is written only where every name it applies is assumed in the context. Inside `/std`, where the vocabulary is elaborated beside its users, `curios-elab`'s walk elaborates the vocabulary first — these names — with every declaration it reads, and offers it to the rest of the unit from then on ([`EntailmentSyntax::targets`]), since any item may omit a bound and no item says so ahead of elaboration.
 #[derive(Debug, Clone, Copy)]
 pub struct EntailmentSyntax {
     /// A disjunction from its first side, which a bound that is a disjunction is proved by in the case the side holds.
@@ -467,16 +466,16 @@ pub struct EntailmentSyntax {
     pub or_second: SyntaxName,
     /// The library's door to the procedure, `/std/prove`: what a written goal's report offers where the bound it stands for holds, the call that asks the procedure again where it is pasted, in place of the proof the procedure wrote.
     pub prove: SyntaxName,
-    /// What `Int` alone needs: its `abs`, read through the cases its operand's sign makes.
+    /// The laws cited at `Nat`: those of a bound, and what a truncated subtraction is read through.
+    pub natural: NaturalSyntax,
+    /// The laws cited at `Int`: those of a bound, and what its `abs` is read through, the cases its operand's sign makes.
     pub integer: IntegerSyntax,
     /// `/std/Int/linear`'s theorem, which a sum of facts is closed by, and the formers of what it is applied over.
     pub linear: LinearSyntax,
-    /// The laws of the order over `+` and `*`: how facts are multiplied, and what a negated bound, a quotient, a remainder and a truncated subtraction are read through.
-    pub ordered_semiring: OrderedSemiringSyntax,
 }
 
 impl EntailmentSyntax {
-    /// Every declaration the procedure writes or reads by name: its vocabulary, with the witnesses of `OrderedSemiring` at `Nat` and `Int`, which no path names and `curios-elab`'s walk finds by their keys. `eql` is [`SyntaxRegistry::eql`]: the procedure crosses a decided equality to an equation by `Eql/Lawful`'s law, and asks whether that concept is in scope before it writes the crossing, so the concept is of the vocabulary, where its witness at a type resolves as any witness does, where a proof names it. `equality` is [`SyntaxRegistry::equality`]: a hypothesis states an equation in the family, the procedure reads one the other way round for its second bound, and two sides that are one by computation are equated by `refl`. `conjunction` is [`SyntaxRegistry::conjunction`]: a conjunction's guard is read a conjunct at a time, where a split on the first conjunct would leave the second unread, and a conjunction that is a bound is proved conjunct by conjunct and joined.
+    /// Every declaration the procedure writes or reads by name: its vocabulary. `eql` is [`SyntaxRegistry::eql`]: the procedure crosses a decided equality to an equation by `Eql/Lawful`'s law, and asks whether that concept is in scope before it writes the crossing, so the concept is of the vocabulary, where its witness at a type resolves as any witness does, where a proof names it. `equality` is [`SyntaxRegistry::equality`]: a hypothesis states an equation in the family, the procedure reads one the other way round for its second bound, and two sides that are one by computation are equated by `refl`. `conjunction` is [`SyntaxRegistry::conjunction`]: a conjunction's guard is read a conjunct at a time, where a split on the first conjunct would leave the second unread, and a conjunction that is a bound is proved conjunct by conjunct and joined.
     pub fn targets(
         self,
         equality: EqualitySyntax,
@@ -487,9 +486,9 @@ impl EntailmentSyntax {
             or_first,
             or_second,
             prove,
+            natural,
             integer,
             linear,
-            ordered_semiring,
         } = self;
 
         [
@@ -500,32 +499,80 @@ impl EntailmentSyntax {
             or_first,
             or_second,
             prove,
-            ordered_semiring.concept(),
         ]
         .into_iter()
         .chain(conjunction.targets())
+        .chain(natural.targets())
         .chain(integer.targets())
         .chain(linear.targets())
     }
+}
 
-    /// Every law the procedure cites, each a field of its concept.
-    fn concept_fields(self) -> impl Iterator<Item = ConceptField> {
+/// The laws of a bound the procedure cites at each carrier, as it applies them: each takes its operands as arguments, and the procedure passes them all, so nothing is left to inference.
+#[derive(Debug, Clone, Copy)]
+pub struct BoundLaws {
+    /// Two bounds multiplied, `a * d + b * c <= a * c + b * d` from `a <= b` and `c <= d`: a product of two facts, for a multiplier that is no literal.
+    pub le_mul: SyntaxName,
+    /// An equation's bound: `a = b` gives `a <= b`, the equation a decided equality is by `Eql/Lawful`'s law ([`SyntaxRegistry::eql`]) among them.
+    pub le_of_eq: SyntaxName,
+    /// `Bool/not(a <= b)` gives `b + 1 <= a`: the bound a `<=` that came back `false` gives, in a guard's false arm and in the negated goal's.
+    pub le_of_not: SyntaxName,
+    /// `a <= b` and `a == b` failing give `a < b`: the case of a disequality its loose bound holds in.
+    pub lt_of_le_ne: SyntaxName,
+}
+
+impl BoundLaws {
+    fn targets(self) -> impl Iterator<Item = SyntaxName> {
         let Self {
-            or_first: _,
-            or_second: _,
-            prove: _,
-            integer: _,
-            linear: _,
-            ordered_semiring,
+            le_mul,
+            le_of_eq,
+            le_of_not,
+            lt_of_le_ne,
         } = self;
 
-        ordered_semiring.concept_fields()
+        [le_mul, le_of_eq, le_of_not, lt_of_le_ne].into_iter()
     }
 }
 
-/// The lemmas only `Int` needs, each stated over its operand as an argument: the cases of its `abs`.
+/// The laws the procedure cites at `Nat`: `/std/Nat/linear`'s, and the one the library cites too, `/std/Nat/sub/add_back`.
+#[derive(Debug, Clone, Copy)]
+pub struct NaturalSyntax {
+    /// Those of a bound.
+    pub bound: BoundLaws,
+    /// `a < b` gives `a <= b`: the case of a truncated subtraction that truncates, its guard loosened to the bound its difference's zero is.
+    pub le_of_lt: SyntaxName,
+    /// `a <= a + k`: the bound on a minuend that `sub_le` takes to `a - b <= a`, what both cases of a truncated subtraction state of it from above.
+    pub le_add_r: SyntaxName,
+    /// `a <= b` gives `a + (b - a) = b`: the case of a truncated subtraction that does not truncate.
+    pub add_back: SyntaxName,
+    /// `a <= b + (a - b)`: the half of the adjunction both cases of a truncated subtraction state, read beside `a - b <= a` before any case is opened.
+    pub le_add_sub: SyntaxName,
+    /// `a <= b + c` gives `a - b <= c`: the other half, by which a truncated subtraction is at most its minuend and, where it truncates, nought.
+    pub sub_le: SyntaxName,
+}
+
+impl NaturalSyntax {
+    fn targets(self) -> impl Iterator<Item = SyntaxName> {
+        let Self {
+            bound,
+            le_of_lt,
+            le_add_r,
+            add_back,
+            le_add_sub,
+            sub_le,
+        } = self;
+
+        bound
+            .targets()
+            .chain([le_of_lt, le_add_r, add_back, le_add_sub, sub_le])
+    }
+}
+
+/// The laws the procedure cites at `Int`, each stated over its operands as arguments: those of a bound, and the cases of its `abs`.
 #[derive(Debug, Clone, Copy)]
 pub struct IntegerSyntax {
+    /// Those of a bound.
+    pub bound: BoundLaws,
     /// `+0 <= a` gives `Int/of_nat(abs(a)) = a`: the case of a magnitude its operand is.
     pub abs_of_non_neg: SyntaxName,
     /// `a < +0` gives `Int/of_nat(abs(a)) = +0 - a`: the case it is the operand negated.
@@ -539,19 +586,19 @@ pub struct IntegerSyntax {
 impl IntegerSyntax {
     fn targets(self) -> impl Iterator<Item = SyntaxName> {
         let Self {
+            bound,
             abs_of_non_neg,
             abs_of_neg,
             abs_at_least,
             abs_at_least_negated,
         } = self;
 
-        [
+        bound.targets().chain([
             abs_of_non_neg,
             abs_of_neg,
             abs_at_least,
             abs_at_least_negated,
-        ]
-        .into_iter()
+        ])
     }
 }
 
@@ -590,63 +637,6 @@ impl LinearSyntax {
         } = self;
 
         [whole, atom, literal, add, sub, mul, leaf, branch].into_iter()
-    }
-}
-
-/// The laws of `/std/ops/OrderedSemiring` the procedure cites, as it applies them: each takes its operands as arguments, and the procedure passes them all, so nothing is left to inference.
-#[derive(Debug, Clone, Copy)]
-pub struct OrderedSemiringSyntax {
-    /// Two bounds multiplied, `a * d + b * c <= a * c + b * d` from `a <= b` and `c <= d`: a product of two facts, for a multiplier that is no literal.
-    pub le_mul: ConceptField,
-    /// An equation's bound: `a = b` gives `a <= b`, the equation a decided equality is by `Eql/Lawful`'s law ([`SyntaxRegistry::eql`]) among them.
-    pub le_of_eq: ConceptField,
-    /// `Bool/not(a <= b)` gives `b + 1 <= a`: the bound a `<=` that came back `false` gives, in a guard's false arm and in the negated goal's.
-    pub le_of_not: ConceptField,
-    /// `a <= b` and `a == b` failing give `a < b`: the case of a disequality its loose bound holds in.
-    pub lt_of_le_ne: ConceptField,
-    /// `a < b` gives `a <= b`: the case of a truncated subtraction that truncates, its guard loosened to the bound its difference's zero is.
-    pub le_of_lt: ConceptField,
-    /// `a <= a + number(k)`: the bound on a minuend that `sub_le` takes to `a - b <= a`, what both cases of a truncated subtraction state of it from above.
-    pub le_add_r: ConceptField,
-    /// `a <= b` gives `a + (b - a) = b`: the case of a truncated subtraction that does not truncate.
-    pub sub_cancel: ConceptField,
-    /// `a <= b + (a - b)`: the half of the adjunction both cases of a truncated subtraction state, read beside `a - b <= a` before any case is opened.
-    pub le_add_sub: ConceptField,
-    /// `a <= b + c` gives `a - b <= c`: the other half, by which a truncated subtraction is at most its minuend and, where it truncates, nought.
-    pub sub_le: ConceptField,
-}
-
-impl OrderedSemiringSyntax {
-    /// The concept the fields are of.
-    pub fn concept(self) -> SyntaxName {
-        self.le_mul.concept
-    }
-
-    fn concept_fields(self) -> impl Iterator<Item = ConceptField> {
-        let Self {
-            le_mul,
-            le_of_eq,
-            le_of_not,
-            lt_of_le_ne,
-            le_of_lt,
-            le_add_r,
-            sub_cancel,
-            le_add_sub,
-            sub_le,
-        } = self;
-
-        [
-            le_mul,
-            le_of_eq,
-            le_of_not,
-            lt_of_le_ne,
-            le_of_lt,
-            le_add_r,
-            sub_cancel,
-            le_add_sub,
-            sub_le,
-        ]
-        .into_iter()
     }
 }
 
