@@ -244,7 +244,7 @@ fn path(name: &Global, tag: Option<&str>) -> String {
 fn list(context: &mut Context, items: Vec<Lowered>) -> Lowered {
     Lowered::intrinsic(Intrinsic::List {
         element: Lowered::hole(context.mint_metavar()),
-        items,
+        items: items.into(),
     })
 }
 

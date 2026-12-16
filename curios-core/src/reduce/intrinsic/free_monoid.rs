@@ -193,7 +193,7 @@ pub fn list_piece(element: &Term, piece: Piece<'_>) -> Term {
             Subterm::Intrinsic(Intrinsic::List { element: _, items }) => {
                 Term::intrinsic(Intrinsic::List {
                     element: element.clone(),
-                    items: items[lo..hi].to_vec(),
+                    items: items[lo..hi].to_vec().into(),
                 })
             }
             _ => unreachable!("a located window's segments are literal runs"),

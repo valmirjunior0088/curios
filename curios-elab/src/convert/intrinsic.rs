@@ -251,7 +251,7 @@ impl Led<'_> {
         match intrinsic {
             Intrinsic::List { element, items } => Some(Led {
                 element,
-                leading: items.clone(),
+                leading: items.to_vec(),
                 rest: Vec::new(),
             }),
             Intrinsic::ListConcat { element, operands } => {
@@ -287,7 +287,7 @@ impl Led<'_> {
         let literal = |items: Vec<Term>| {
             Term::intrinsic(Intrinsic::List {
                 element: self.element.clone(),
-                items,
+                items: items.into(),
             })
         };
         let leading = self.leading[paired..].to_vec();

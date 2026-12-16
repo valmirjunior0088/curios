@@ -91,7 +91,7 @@ impl Building<'_, '_> {
                     Intrinsic::BytesType => Intrinsic::Bytes(Binary::empty()),
                     Intrinsic::ListType(element) => Intrinsic::List {
                         element: element.clone(),
-                        items: Vec::new(),
+                        items: Vec::new().into(),
                     },
                     Intrinsic::IoType(_)
                     | Intrinsic::BoxType(_)

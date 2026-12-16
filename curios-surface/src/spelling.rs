@@ -1798,7 +1798,7 @@ fn operated_form<T: IntrinsicOperand>(
         Intrinsic::List {
             element: _,
             items: elems,
-        } => IntrinsicForm::List(elems.into_iter().map(LiteralEntry::Item).collect()),
+        } => IntrinsicForm::List(elems.iter().cloned().map(LiteralEntry::Item).collect()),
         Intrinsic::ListLen { element: ty, list } => IntrinsicForm::Call {
             path: "List/length".into(),
             implicits: vec![ty],

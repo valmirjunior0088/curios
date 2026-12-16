@@ -23,7 +23,7 @@ pub fn test_program_tail(context: &mut Context, tests: &[Global]) -> Lowered {
         syntax.test.main,
         [Lowered::intrinsic(Intrinsic::List {
             element: Lowered::hole(element_hole),
-            items,
+            items: items.into(),
         })],
     )
 }

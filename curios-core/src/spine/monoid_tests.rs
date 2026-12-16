@@ -164,7 +164,7 @@ fn two_concatenations_opening_with_standing_operands_are_compared_operand_by_ope
     };
     let single = Term::intrinsic(Intrinsic::List {
         element: elem.clone(),
-        items: vec![e],
+        items: vec![e].into(),
     });
 
     let this = cat(vec![xs.clone(), single.clone()]);

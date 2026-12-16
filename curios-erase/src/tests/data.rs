@@ -403,7 +403,7 @@ fn a_list_match_erases_to_one_peel() {
         list_ty,
         curios_core::Term::intrinsic(curios_core::Intrinsic::List {
             element: curios_core::Term::intrinsic(curios_core::Intrinsic::NatType),
-            items: vec![nat_lit(1)],
+            items: vec![nat_lit(1)].into(),
         }),
     )];
     let body = curios_core::Term::list_match(

@@ -22,7 +22,7 @@ fn deep_list(depth: usize) -> Term {
     let leaf = |index: u64| {
         Term::from(Subterm::Intrinsic(Intrinsic::List {
             element: elem.clone(),
-            items: vec![Term::free_var(&crate::Free::local(index, Some("e")))],
+            items: vec![Term::free_var(&crate::Free::local(index, Some("e")))].into(),
         }))
     };
 

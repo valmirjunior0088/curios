@@ -95,6 +95,77 @@ fn a_spine_whose_types_name_a_local_has_its_sorts_read_once() {
     );
 }
 
+/// A list literal of `length` numerals counted by a match in a type, the count stated as `claimed`.
+fn literal_counted(length: usize, claimed: usize) -> String {
+    let items = (0..length)
+        .map(|item| item.to_string())
+        .collect::<Vec<_>>()
+        .join(", ");
+
+    fill!(
+        r#"
+        use /std/{Nat, List, print}
+        use /std/Bool/{Holds, True}
+        let count(xs: List(Nat)) -> Nat =>
+            match xs
+            | [] => 0
+            | [_, ..rest] => count(rest) + 1
+            end;
+        let counted: Holds(count([${items}]) == ${claimed}) = True/qed();
+        print("ok")
+        "#,
+        items,
+        claimed
+    )
+}
+
+/// Each rest a match peels off a literal is a window of the literal's items, and a literal of numerals is its own reduct, so neither checker copies or reduces again what a peel leaves: a count costs looks that grow with the literal rather than with its square.
+#[test]
+fn a_list_literal_is_taken_apart_in_looks_that_grow_with_it() {
+    assert!(
+        typecheck_within(DEFAULT_BUDGET, &literal_counted(8, 9)).is_err(),
+        "a count one too many is refused"
+    );
+    let (elaborator_short, certifier_short) = declaration_cost(&literal_counted(256, 256));
+    let (elaborator_long, certifier_long) = declaration_cost(&literal_counted(512, 512));
+
+    for (checker, short, long) in [
+        ("the elaborator", elaborator_short, elaborator_long),
+        ("the certifier", certifier_short, certifier_long),
+    ] {
+        assert!(
+            long.units() < short.units() * 3,
+            "{checker} spends {} units on 256 items and {} on 512",
+            short.units(),
+            long.units()
+        );
+    }
+}
+
+/// A literal is call-by-value in its items: one whose items are not each their own weak-head form is reduced where it is met, so a sum among them is a numeral to whatever reads it.
+#[test]
+fn a_list_literal_with_an_item_to_reduce_is_reduced() {
+    let claim = |claim: &str| {
+        fill!(
+            "use /std/{Nat, List, print}\nuse /std/Bool/{Holds, True}\n\nlet claimed: Holds(${claim}) = True/qed();\n\nprint(\"ok\")\n",
+            claim
+        )
+    };
+
+    for held in [
+        "[1 + 1, 3] == [2, 3]",
+        "List/get([1 + 1, 3], 0) == 2",
+        "List/map([1, 2 * 2], (x: Nat) => x + 1) == [2, 5]",
+    ] {
+        typecheck_within(DEFAULT_BUDGET, &claim(held))
+            .unwrap_or_else(|error| panic!("`{held}` holds: {error}"));
+    }
+    assert!(
+        typecheck_within(DEFAULT_BUDGET, &claim("[1 + 1, 3] == [2, 4]")).is_err(),
+        "a literal is not equal to one it differs from in an item"
+    );
+}
+
 /// An item's verdict is the same compiled alone and after its neighbours. Item `_a` states one type-level claim over a literal; item `_b` states the same claim and a second one, so a reduct `_a` left behind would answer half of `_b`'s work for nothing. `_b` is the heaviest declaration either way; each checker spends the same on it in both programs, and one unit short of that, each refuses it in both.
 ///
 /// **A guard on this tree rather than a regression test.** Every item's finalization rewrites its universe levels and clears the reducts with them, so `_b` meets a cold table after `_a` whether or not the table outlives a declaration. What keeps it from outliving one is held where it is kept: `curios-elab`'s `a_closed_reduct_does_not_outlive_its_declaration`, and in each checker `what_a_declaration_spends_does_not_depend_on_what_was_reduced_before_it`.

@@ -19,6 +19,9 @@ pub use scope::{
     stamp_declaration_instance, substitute_universe_metas, universe_metas, universe_params,
 };
 
+mod list_items;
+pub use list_items::{Folded, InItemsAlone, ItemsAlone, ListItems, settled};
+
 mod concept;
 pub use concept::{ArchivedConceptDecl, ConceptDecl, method_labels, method_spelling};
 

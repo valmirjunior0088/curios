@@ -391,7 +391,10 @@ pub fn intrinsic_written<T: Printable, D: Rendered>(
         Intrinsic::ListType(operand0) => called("ListType", vec![value(sub(operand0, frame))]),
         Intrinsic::List { element, items } => called(
             "List",
-            vec![value(sub(element, frame)), listed_terms(items, frame)],
+            vec![
+                value(sub(element, frame)),
+                listed_terms(items.to_vec(), frame),
+            ],
         ),
         Intrinsic::ListLen { element, list } => called(
             "ListLen",
@@ -1078,7 +1081,7 @@ pub fn intrinsic_read(
             let [element, items] = operands(intrinsic, span)?;
             Intrinsic::List {
                 element: term(element, reader)?,
-                items: terms(items, reader)?,
+                items: terms(items, reader)?.into(),
             }
         }
         "ListLen" => {

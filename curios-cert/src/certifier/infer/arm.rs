@@ -58,7 +58,7 @@ fn empty(carrier: &Carrier) -> Term {
         Carrier::Nat { .. } => Intrinsic::Nat(Nat::new(0usize)),
         Carrier::List { elem, .. } => Intrinsic::List {
             element: elem.clone(),
-            items: Vec::new(),
+            items: Vec::new().into(),
         },
         Carrier::Bytes { .. } => Intrinsic::Bytes(Binary::empty()),
     })
@@ -76,7 +76,7 @@ fn generated(carrier: &Carrier, payload: &[Term]) -> Term {
             operands: vec![
                 Term::intrinsic(Intrinsic::List {
                     element: elem.clone(),
-                    items: vec![first.clone()],
+                    items: vec![first.clone()].into(),
                 }),
                 rest.clone(),
             ],

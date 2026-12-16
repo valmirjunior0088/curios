@@ -415,7 +415,7 @@ impl SequenceSplit {
         let value: Term = Subterm::Intrinsic(match &self.atoms {
             Atoms::List { element } => Intrinsic::List {
                 element: element.clone(),
-                items: vec![],
+                items: vec![].into(),
             },
             Atoms::Bytes => Intrinsic::Bytes(Binary::empty()),
         })
@@ -440,7 +440,7 @@ impl SequenceSplit {
                         operands: vec![
                             Subterm::Intrinsic(Intrinsic::List {
                                 element: element.clone(),
-                                items: vec![Term::free_var(atom)],
+                                items: vec![Term::free_var(atom)].into(),
                             })
                             .into(),
                             Term::free_var(tail),

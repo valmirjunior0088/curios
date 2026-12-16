@@ -35,7 +35,7 @@ use {
         Apply, Argument, Atom, Bound, Carrier, Cases, Cost, Exhaustion, Field, Free, FreeMonoid,
         Func, Global, Hearing, Intrinsic, Layer, LetBinding, Many, Match, Mention, Proj, Rec,
         RecGroup, ReduceError, Reducer, Scope, Subterm, Telescope, Term, Universes, eta_head,
-        instantiate_universes, project_literal, reduce_intrinsic, switch_arm,
+        instantiate_universes, project_literal, reduce_intrinsic, settled, switch_arm,
     },
     crate::{Build, Foreign},
     curios_common::Plicity,
@@ -205,11 +205,13 @@ pub fn accelerable(term: &Term) -> bool {
     term.closed() && !term.has_local_free() && !term.has_metavar()
 }
 
-/// Whether `term` is its own weak-head value in the machine's domain ([`accelerable`]): a former reduction leaves as it is — a sort, a function, tuple, structure or inductive type, a tuple, a structure or a variant — however it is demanded.
+/// Whether `term` is its own weak-head value in the machine's domain ([`accelerable`]): a former reduction leaves as it is — a sort, a function, tuple, structure or inductive type, a tuple, a structure or a variant — however it is demanded, or a list literal whose element type and items are each one by their shape ([`settled`]).
 ///
-/// **Its answer is the node.** The machine hands one back as the node it was given, and so does every host's reducer at its door, before any table is asked of it: a table would file it under itself, and asking conses it as a key, which walks a node a declaration has not met however shared it is. Lean 4's kernel stands the same easy cases outside its table (`whnf`'s "Do not cache easy cases"). A lambda is not one, its table entry recording its η probe, and nor is an intrinsic, which reduction may fold.
+/// **Its answer is the node.** The machine hands one back as the node it was given, and so does every host's reducer at its door, before any table is asked of it: a table would file it under itself, and asking conses it as a key, which walks a node a declaration has not met however shared it is. Lean 4's kernel stands the same easy cases outside its table (`whnf`'s "Do not cache easy cases"). A lambda is not one, its table entry recording its η probe, and nor is any other intrinsic, which reduction may fold.
 pub fn weak_head_value(term: &Term) -> bool {
-    accelerable(term) && value_former(term)
+    accelerable(term)
+        && (value_former(term)
+            || matches!(&**term, Subterm::Intrinsic(Intrinsic::List { .. })) && settled(term))
 }
 
 /// Whether `term` is a former reduction leaves as it is, whatever it mentions: a sort, a function, tuple, structure or inductive type, a tuple, a structure literal or a constructor applied. Its case is read off it, so no arm's equation is recorded under it (`curios-analysis`'s `records_case_equation`).

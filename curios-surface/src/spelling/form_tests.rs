@@ -339,7 +339,7 @@ fn an_empty_operand_of_a_concatenation_is_printed() {
     let no_items = || {
         Term::intrinsic(Intrinsic::List {
             element: nat(),
-            items: Vec::new(),
+            items: Vec::new().into(),
         })
     };
     let no_bytes = || Term::intrinsic(Intrinsic::Bytes(Binary::empty()));
@@ -602,7 +602,7 @@ fn a_nesting_is_spliced_only_where_the_literal_reads_back_as_it() {
         a(),
         Term::intrinsic(Intrinsic::List {
             element: nat(),
-            items: vec![var(3, "x")],
+            items: vec![var(3, "x")].into(),
         }),
         b(),
     ]);

@@ -120,7 +120,8 @@ fn intrinsic_list_compares_element_wise() {
         items: vec![
             Subterm::Intrinsic(Intrinsic::Nat(Nat::new(1usize))).into(),
             Subterm::Intrinsic(Intrinsic::Nat(Nat::new(2usize))).into(),
-        ],
+        ]
+        .into(),
     })
     .into();
 
@@ -129,7 +130,8 @@ fn intrinsic_list_compares_element_wise() {
         items: vec![
             Subterm::Intrinsic(Intrinsic::Nat(Nat::new(1usize))).into(),
             Subterm::Intrinsic(Intrinsic::Nat(Nat::new(2usize))).into(),
-        ],
+        ]
+        .into(),
     })
     .into();
 
@@ -142,7 +144,7 @@ fn intrinsic_list_rejects_different_lengths() {
 
     let this = Subterm::Intrinsic(Intrinsic::List {
         element: Term::intrinsic(Intrinsic::NatType),
-        items: vec![Subterm::Intrinsic(Intrinsic::Nat(Nat::new(1usize))).into()],
+        items: vec![Subterm::Intrinsic(Intrinsic::Nat(Nat::new(1usize))).into()].into(),
     })
     .into();
 
@@ -151,7 +153,8 @@ fn intrinsic_list_rejects_different_lengths() {
         items: vec![
             Subterm::Intrinsic(Intrinsic::Nat(Nat::new(1usize))).into(),
             Subterm::Intrinsic(Intrinsic::Nat(Nat::new(2usize))).into(),
-        ],
+        ]
+        .into(),
     })
     .into();
 
@@ -298,7 +301,7 @@ fn a_concatenation_standing_last_converts_with_its_flat_spelling_past_unlike_hea
     };
     let single = Term::intrinsic(Intrinsic::List {
         element: nat_type(),
-        items: vec![Term::free_var(&h)],
+        items: vec![Term::free_var(&h)].into(),
     });
     let cat = |operands: Vec<Term>| Term::intrinsic(Intrinsic::list_concat(nat_type(), operands));
 
@@ -447,7 +450,7 @@ fn a_lists_unknown_tail_is_solved_to_what_a_longer_literal_has_left() {
     let literal = |items: Vec<Term>| {
         Term::intrinsic(Intrinsic::List {
             element: nat_type(),
-            items,
+            items: items.into(),
         })
     };
     let cons = Term::intrinsic(Intrinsic::list_concat(
@@ -483,7 +486,7 @@ fn a_lists_unknown_tail_is_solved_past_a_longer_prefix_and_a_concatenation() {
     let literal = |items: Vec<Term>| {
         Term::intrinsic(Intrinsic::List {
             element: nat_type(),
-            items,
+            items: items.into(),
         })
     };
     let cat = |operands: Vec<Term>| Term::intrinsic(Intrinsic::list_concat(nat_type(), operands));

@@ -7,7 +7,7 @@ pub use signature::*;
 use {
     super::{Free, Nat, Shaped, Subterm, Term, Universes, Visitor},
     crate::Sort,
-    crate::{Build, Global, int_sum, int_terms},
+    crate::{Build, Global, InItemsAlone, ListItems, int_sum, int_terms},
     curios_abi::{ForeignFunction, ResultShape, WireResults, WireReturn, WireType},
     curios_common::SyntaxRegistry,
     curios_num::{Binary, Floating, Integer, Natural, Rounding},
@@ -310,7 +310,8 @@ pub enum Intrinsic<T = Term> {
     /// A list literal, carrying its element type: the one value form whose elements alone cannot name it — `[]` has nothing to read a type from.
     List {
         element: T,
-        items: Vec<T>,
+        #[archived_with(InItemsAlone)]
+        items: ListItems<T>,
     },
     ListLen {
         element: T,
@@ -1161,8 +1162,11 @@ impl<T: Shaped> Intrinsic<T> {
             Intrinsic::List {
                 element: ty,
                 items: terms,
+            } => {
+                visit(ty);
+                terms.iter().for_each(&mut *visit);
             }
-            | Intrinsic::ListConcat {
+            Intrinsic::ListConcat {
                 element: ty,
                 operands: terms,
             } => {

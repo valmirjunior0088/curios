@@ -166,7 +166,7 @@ fn list_cons_seven(xs: &Term) -> Term {
         [
             Term::intrinsic(Intrinsic::List {
                 element: Term::intrinsic(Intrinsic::NatType),
-                items: vec![lit(7)],
+                items: vec![lit(7)].into(),
             }),
             xs.clone(),
         ],
@@ -228,7 +228,7 @@ fn list_slice_peels_symbolic_cons() {
         ),
         Subterm::Intrinsic(Intrinsic::List {
             element: Term::intrinsic(Intrinsic::NatType),
-            items: vec![lit(7)]
+            items: vec![lit(7)].into()
         }),
     );
 
@@ -246,7 +246,7 @@ fn list_slice_peels_symbolic_cons() {
         ),
         Subterm::Intrinsic(Intrinsic::List {
             element: Term::intrinsic(Intrinsic::NatType),
-            items: Vec::new()
+            items: Vec::new().into()
         }),
     );
 }
@@ -279,7 +279,7 @@ fn a_lists_length_reduces_through_a_cons_and_not_past_a_standing_list() {
                 Term::intrinsic(Intrinsic::NatType),
                 Term::intrinsic(Intrinsic::List {
                     element: Term::intrinsic(Intrinsic::NatType),
-                    items: vec![lit(1), lit(2), lit(3)]
+                    items: vec![lit(1), lit(2), lit(3)].into()
                 })
             )),
         ),

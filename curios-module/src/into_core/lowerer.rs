@@ -1845,7 +1845,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
             }
             _ => operands.push(Lowered::intrinsic(curios_core::Intrinsic::List {
                 element: element(),
-                items: std::mem::take(run),
+                items: std::mem::take(run).into(),
             })),
         }
     }
@@ -1875,7 +1875,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
         if operands.is_empty() {
             return Ok(curios_core::Intrinsic::List {
                 element: element(),
-                items: run,
+                items: run.into(),
             });
         }
 

@@ -490,7 +490,7 @@ fn every_list_peel_verdict_holds_at_every_closed_instantiation() {
     let one = |element: Term| {
         Term::intrinsic(Intrinsic::List {
             element: elem.clone(),
-            items: vec![element],
+            items: vec![element].into(),
         })
     };
 
@@ -778,7 +778,7 @@ fn every_open_fold_law_preserves_the_value_at_every_closed_instantiation() {
     let one_of = |item: Term| {
         Term::intrinsic(Intrinsic::List {
             element: elem.clone(),
-            items: vec![item],
+            items: vec![item].into(),
         })
     };
     let list_fold = |base: Term, init: Term| {

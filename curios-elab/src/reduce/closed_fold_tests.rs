@@ -164,7 +164,8 @@ fn list_get_returns_element_at_index() {
             Subterm::Intrinsic(Intrinsic::Nat(Nat::new(10usize))).into(),
             Subterm::Intrinsic(Intrinsic::Nat(Nat::new(20usize))).into(),
             Subterm::Intrinsic(Intrinsic::Nat(Nat::new(30usize))).into(),
-        ],
+        ]
+        .into(),
     });
 
     assert_eq!(
@@ -202,7 +203,7 @@ fn list_get_past_the_end_stays_stuck() {
 
     let list = Subterm::Intrinsic(Intrinsic::List {
         element: Term::intrinsic(Intrinsic::NatType),
-        items: vec![Subterm::Intrinsic(Intrinsic::Nat(Nat::new(1usize))).into()],
+        items: vec![Subterm::Intrinsic(Intrinsic::Nat(Nat::new(1usize))).into()].into(),
     });
     let past = Term::from(Subterm::Intrinsic(Intrinsic::list_get(
         Subterm::Intrinsic(Intrinsic::NatType),
@@ -255,7 +256,8 @@ fn list_append_adds_element() {
         items: vec![
             Subterm::Intrinsic(Intrinsic::Nat(Nat::new(10usize))).into(),
             Subterm::Intrinsic(Intrinsic::Nat(Nat::new(20usize))).into(),
-        ],
+        ]
+        .into(),
     });
 
     assert_eq!(
@@ -274,6 +276,7 @@ fn list_append_adds_element() {
                 Subterm::Intrinsic(Intrinsic::Nat(Nat::new(20usize))).into(),
                 Subterm::Intrinsic(Intrinsic::Nat(Nat::new(30usize))).into(),
             ]
+            .into()
         })
         .into())
     );

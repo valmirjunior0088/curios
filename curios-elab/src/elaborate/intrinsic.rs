@@ -176,7 +176,7 @@ pub fn elaborate_intrinsic(
         return Ok((
             Term::intrinsic(Intrinsic::List {
                 element: elem_type.clone(),
-                items: elaborated,
+                items: elaborated.into(),
             }),
             expected.type_.clone(),
         ));

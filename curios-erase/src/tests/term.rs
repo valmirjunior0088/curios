@@ -229,7 +229,7 @@ fn sequences_transcribe_without_carrier_choices() {
         )),
         curios_core::Term::intrinsic(curios_core::Intrinsic::List {
             element: curios_core::Term::intrinsic(curios_core::Intrinsic::NatType),
-            items: vec![nat_lit(1), nat_lit(2)],
+            items: vec![nat_lit(1), nat_lit(2)].into(),
         }),
         curios_core::Term::intrinsic(curios_core::Intrinsic::ListLen {
             element: curios_core::Term::intrinsic(curios_core::Intrinsic::NatType),

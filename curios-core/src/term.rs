@@ -117,6 +117,13 @@ impl Term {
                     term.inner.scalars.fill(Scalars::of(term.look()));
                     return Enter::Skip(());
                 }
+                // A list literal whose buffer's suffixes are folded reads its items' facts off the fold, its items unvisited, as a metavariable reads its spine's.
+                if let Subterm::Intrinsic(Intrinsic::List { items, .. }) = term.look()
+                    && items.is_folded()
+                {
+                    term.inner.scalars.fill(Scalars::of(term.look()));
+                    return Enter::Skip(());
+                }
                 Enter::Descend
             },
             |_, term, _| term.inner.scalars.fill(Scalars::of(term.look())),

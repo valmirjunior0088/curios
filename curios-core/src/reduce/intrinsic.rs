@@ -26,9 +26,9 @@ use scalar::*;
 use {
     super::{ReduceError, Reducer},
     crate::{
-        Build, Cost, FUSION_CAP, FreeMonoid, Fronts, Intrinsic, Nat, Sequence, Subterm, Term,
-        fronts, int_distributes, int_footprint, int_multiply, int_negate, int_of_nat, int_preimage,
-        int_sum, int_terms, normalize_concat, peel_first_atom, peel_first_elem,
+        Build, Cost, FUSION_CAP, FreeMonoid, Fronts, Intrinsic, ListItems, Nat, Sequence, Subterm,
+        Term, fronts, int_distributes, int_footprint, int_multiply, int_negate, int_of_nat,
+        int_preimage, int_sum, int_terms, normalize_concat, peel_first_atom, peel_first_elem,
     },
     curios_algebra::Half,
     curios_num::{Binary, Floating, Integer, Natural},
@@ -1029,6 +1029,14 @@ pub fn reduce_intrinsic(
             items: elems,
         } => {
             let elem = reducer.reduce(elem.clone())?;
+            // Items each their own weak-head form by their shape are what reducing them hands back, so the window is kept and nothing is built.
+            if elems.is_settled() {
+                reducer.spend(Cost::NOTHING)?;
+                return Ok(Subterm::Intrinsic(Intrinsic::List {
+                    element: elem,
+                    items: elems.clone(),
+                }));
+            }
             reducer.spend(Cost::collection(elems.len() as u64))?;
             let elems = elems
                 .iter()
@@ -1036,7 +1044,7 @@ pub fn reduce_intrinsic(
                 .collect::<Result<Vec<_>, _>>()?;
             Ok(Subterm::Intrinsic(Intrinsic::List {
                 element: elem,
-                items: elems,
+                items: elems.into(),
             }))
         }
         Intrinsic::ListLen {
@@ -1163,12 +1171,12 @@ pub fn reduce_intrinsic(
                 if i < elems.len() {
                     // A rebuilt run is charged whole, as an append's is.
                     reducer.spend(Cost::collection(elems.len() as u64))?;
-                    let mut elems = elems.clone();
+                    let mut elems = elems.to_vec();
                     elems[i] = item.clone();
                     return reducer
                         .reduce(Term::intrinsic(Intrinsic::List {
                             element: list_elem.clone(),
-                            items: elems,
+                            items: elems.into(),
                         }))
                         .map(Term::unwrap_or_clone);
                 }
@@ -1227,7 +1235,7 @@ pub fn reduce_intrinsic(
                         [
                             Term::intrinsic(Intrinsic::List {
                                 element: type_.clone(),
-                                items: vec![item.clone()],
+                                items: vec![item.clone()].into(),
                             }),
                             tail,
                         ],
@@ -1240,7 +1248,7 @@ pub fn reduce_intrinsic(
                             [
                                 Term::intrinsic(Intrinsic::List {
                                     element: type_.clone(),
-                                    items: vec![head],
+                                    items: vec![head].into(),
                                 }),
                                 Term::intrinsic(Intrinsic::list_set(
                                     type_.clone(),
@@ -1283,7 +1291,7 @@ pub fn reduce_intrinsic(
             if Nat::is_zero(&length_reduced) {
                 return Ok(Subterm::Intrinsic(Intrinsic::List {
                     element: type_.clone(),
-                    items: Vec::new(),
+                    items: Vec::new().into(),
                 }));
             }
             let s = as_index(&start_reduced);
@@ -1304,7 +1312,7 @@ pub fn reduce_intrinsic(
 
                         Ok(Subterm::Intrinsic(Intrinsic::List {
                             element: type_.clone(),
-                            items: slice.to_vec(),
+                            items: slice.to_vec().into(),
                         }))
                     }
                     // Past its end, stuck, as `BytesSlice`'s is.
@@ -1362,7 +1370,7 @@ pub fn reduce_intrinsic(
                         ));
                         let head_singleton: Term = Subterm::Intrinsic(Intrinsic::List {
                             element: type_.clone(),
-                            items: vec![head],
+                            items: vec![head].into(),
                         })
                         .into();
                         let consed =
@@ -1401,22 +1409,23 @@ pub fn reduce_intrinsic(
             match Term::unwrap_or_clone(list) {
                 Subterm::Intrinsic(Intrinsic::List {
                     element: list_elem,
-                    items: mut elems,
+                    items: elems,
                 }) => {
                     // Growing a vector reallocates it, so the whole extended run is charged rather than the one slot appended — the same reason `BytesAppend` charges its whole rebuilt value.
                     reducer.spend(Cost::collection(elems.len() as u64 + 1))?;
-                    elems.push(elem);
+                    let mut grown = elems.to_vec();
+                    grown.push(elem);
 
                     Ok(Subterm::Intrinsic(Intrinsic::List {
                         element: list_elem,
-                        items: elems,
+                        items: grown.into(),
                     }))
                 }
                 // `append(l, x)` is `l` before the one element `x`, by its definition, so an append over anything but a literal is that concatenation.
                 list => {
                     let one = Term::intrinsic(Intrinsic::List {
                         element: type_.clone(),
-                        items: vec![elem],
+                        items: vec![elem].into(),
                     });
                     reducer
                         .reduce(Term::intrinsic(Intrinsic::list_concat(
@@ -1438,7 +1447,7 @@ pub fn reduce_intrinsic(
                 .collect::<Result<_, _>>()?;
             // The `List` twin of `BytesConcat` normalisation: read away the empty lists the definition on the first operand reads away, fuse an all-literal survivor set into one flattened literal, collapse a lone operand; see `normalize_concat`.
             // A run past `FUSION_CAP` declines to lend itself, exactly as on the `Bytes` side, so a growing accumulation stops flattening its element vector into a longer one every step.
-            fn literal(operand: &Term) -> Option<&Vec<Term>> {
+            fn literal(operand: &Term) -> Option<&ListItems<Term>> {
                 match &**operand {
                     Subterm::Intrinsic(Intrinsic::List {
                         element: _,
@@ -1491,7 +1500,7 @@ pub fn reduce_intrinsic(
             };
             if let Subterm::Intrinsic(Intrinsic::List { items, .. }) = &*list {
                 return reducer
-                    .reduce(image(items.clone()))
+                    .reduce(image(items.to_vec()))
                     .map(Term::unwrap_or_clone);
             }
             match Sequence::List(a.clone()).items(&list) {

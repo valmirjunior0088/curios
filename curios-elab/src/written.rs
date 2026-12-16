@@ -955,7 +955,7 @@ impl Writing {
                 let sequence = Term::intrinsic(Intrinsic::ListType(element.clone()));
                 let empty = Term::intrinsic(Intrinsic::List {
                     element: element.clone(),
-                    items: vec![],
+                    items: vec![].into(),
                 });
                 let (empty_case, cons_case) = self.sequence(
                     context,
@@ -967,7 +967,7 @@ impl Writing {
                             operands: vec![
                                 Term::intrinsic(Intrinsic::List {
                                     element: element.clone(),
-                                    items: vec![atom.clone()],
+                                    items: vec![atom.clone()].into(),
                                 }),
                                 tail.clone(),
                             ],

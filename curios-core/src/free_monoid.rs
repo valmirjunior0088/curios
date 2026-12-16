@@ -7,7 +7,7 @@
 //! **No law of the free monoid is read here.** Associativity, the right unit and a length's sum over a concatenation are lemmas of `/std`'s `List` and `Bytes` subjects, proved by induction from the equations these readers compute, and a reader that took one would hold two values one that no step of a definition does.
 
 use {
-    super::{Build, Intrinsic, Nat, Subterm, Term},
+    super::{Build, Intrinsic, ListItems, Nat, Subterm, Term},
     curios_algebra::{Concatenated, Joining, Span, join, locate, total},
     curios_num::Binary,
 };
@@ -277,7 +277,7 @@ impl Run for Binary {
     }
 }
 
-impl Run for Vec<Term> {
+impl Run for ListItems<Term> {
     fn is_empty(&self) -> bool {
         self.as_slice().is_empty()
     }
@@ -410,7 +410,7 @@ impl Sequence {
             Sequence::Bytes => Term::intrinsic(Intrinsic::Bytes(Binary::empty())),
             Sequence::List(element) => Term::intrinsic(Intrinsic::List {
                 element: element.clone(),
-                items: Vec::new(),
+                items: Vec::new().into(),
             }),
         }
     }
@@ -448,9 +448,9 @@ impl Sequence {
     pub fn items(&self, value: &Term) -> Option<(Vec<Term>, Term)> {
         let mut reading = Reading::of(value);
         let mut items = Vec::new();
-        while let Some(Stretch::Items(run)) = &reading.stretch {
-            let length = run.len();
-            items.extend(run.iter().cloned());
+        while let Some(Stretch::Items(run, at)) = &reading.stretch {
+            let length = run.len() - at;
+            items.extend(run[*at..].iter().cloned());
             reading.skip(length);
         }
 
@@ -466,7 +466,7 @@ impl Sequence {
             let length = stretch.len();
             match stretch {
                 Stretch::Bytes(..) => {}
-                Stretch::Items(run) => elements.extend(run.iter().cloned()),
+                Stretch::Items(run, at) => elements.extend(run[*at..].iter().cloned()),
                 Stretch::Atom(atom) => elements.push((*atom).clone()),
             }
             spelled = true;
@@ -483,8 +483,8 @@ impl Sequence {
 enum Stretch<'a> {
     /// A literal run of bytes, from an offset inside it.
     Bytes(&'a Binary, usize),
-    /// A literal run of elements, those still to read.
-    Items(&'a [Term]),
+    /// A literal run of elements, from an offset inside it.
+    Items(&'a ListItems<Term>, usize),
     /// One symbolic byte, a one-generator value's.
     Atom(&'a Term),
 }
@@ -494,7 +494,7 @@ impl Stretch<'_> {
     fn len(&self) -> usize {
         match self {
             Stretch::Bytes(run, at) => run.len() - at,
-            Stretch::Items(items) => items.len(),
+            Stretch::Items(items, at) => items.len() - at,
             Stretch::Atom(_) => 1,
         }
     }
@@ -539,7 +539,7 @@ impl<'a> Reading<'a> {
                 }
                 Subterm::Intrinsic(Intrinsic::List { items, .. }) => {
                     if !items.is_empty() {
-                        self.stretch = Some(Stretch::Items(items));
+                        self.stretch = Some(Stretch::Items(items, 0));
                         return;
                     }
                 }
@@ -596,10 +596,9 @@ impl<'a> Reading<'a> {
                 *at += count;
                 *at == run.len()
             }
-            Some(Stretch::Items(items)) => {
-                let run: &'a [Term] = items;
-                *items = &run[count..];
-                items.is_empty()
+            Some(Stretch::Items(items, at)) => {
+                *at += count;
+                *at == items.len()
             }
             Some(Stretch::Atom(_)) => true,
             None => return,
@@ -618,10 +617,10 @@ impl<'a> Reading<'a> {
             (Some(Stretch::Bytes(run, at)), _) => Some(Term::intrinsic(Intrinsic::Bytes(
                 run.slice(*at, run.len()).expect("an offset inside its run"),
             ))),
-            (Some(Stretch::Items(items)), _) => Some(match sequence {
+            (Some(Stretch::Items(items, at)), _) => Some(match sequence {
                 Sequence::List(element) => Term::intrinsic(Intrinsic::List {
                     element: element.clone(),
-                    items: items.to_vec(),
+                    items: items.from_start(*at),
                 }),
                 Sequence::Bytes => unreachable!("a run of elements is a list's"),
             }),
@@ -683,7 +682,7 @@ impl<'a> Reading<'a> {
     fn head(&self, sequence: &Sequence) -> Option<(Term, Term)> {
         let head = match &self.stretch {
             Some(Stretch::Bytes(run, at)) => Term::intrinsic(Intrinsic::Byte(run.byte(*at)?)),
-            Some(Stretch::Items(items)) => items.first()?.clone(),
+            Some(Stretch::Items(items, at)) => items.get(*at)?.clone(),
             Some(Stretch::Atom(atom)) => (*atom).clone(),
             None => return self.fill(sequence),
         };
@@ -705,9 +704,10 @@ fn shared(this: &Stretch<'_>, that: &Stretch<'_>, symbols: bool) -> (usize, bool
 
             (agreed, agreed < length)
         }
-        (Stretch::Items(one), Stretch::Items(other)) if symbols => (
-            one.iter()
-                .zip(other.iter())
+        (Stretch::Items(one, here), Stretch::Items(other, there)) if symbols => (
+            one[*here..]
+                .iter()
+                .zip(other[*there..].iter())
                 .take_while(|(this, that)| this == that)
                 .count(),
             false,
