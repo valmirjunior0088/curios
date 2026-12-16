@@ -46,6 +46,55 @@ fn a_literal_mentioned_in_several_types_is_folded_once() {
     );
 }
 
+/// A proof applied along a curried family `levels` deep, each level's type naming the declaration's own local `x`, and with `missing` of its arguments left out.
+fn spine_naming_a_local(levels: usize, missing: usize) -> String {
+    let cells = (0..levels)
+        .rev()
+        .fold("Cells/empty()".to_string(), |rest, at| {
+            format!("Cells/cell({at}, {rest})")
+        });
+    let proofs = "(True/qed())".repeat(levels - missing);
+
+    fill!(
+        r#"
+        use /std/{Nat, print}
+        use /std/Bool/{Holds, True}
+        induct Cells: Type
+        | empty()
+        | cell(x: Nat, rest: Cells)
+        end
+        let Imp(xs: Cells, goal: Prop) -> Prop =>
+            match xs
+            | empty() => goal
+            | cell(_, rest) => (h: Holds(true)) -> Imp(rest, goal)
+            end;
+        let Whole() -> Prop => (xs: Cells, g: Prop) -> Imp(xs, g);
+        let spine(whole: Whole(), x: Nat) -> Holds(x == x) => whole(${cells}, Holds(x == x))${proofs};
+        print("ok")
+        "#,
+        cells,
+        proofs
+    )
+}
+
+/// Each partial application of a spine has its sort read, and the type left at each names the declaration's local, which the reading opens: what one reading learns of the levels beneath is what the next asks, so the spine is read in looks that grow with it rather than with its square.
+#[test]
+fn a_spine_whose_types_name_a_local_has_its_sorts_read_once() {
+    assert!(
+        typecheck_within(DEFAULT_BUDGET, &spine_naming_a_local(8, 1)).is_err(),
+        "a spine short of one proof is refused"
+    );
+    let (short, ..) = declaration_cost(&spine_naming_a_local(64, 0));
+    let (long, ..) = declaration_cost(&spine_naming_a_local(128, 0));
+
+    assert!(
+        long.units() < short.units() * 3,
+        "64 levels cost {} units and 128 cost {}",
+        short.units(),
+        long.units()
+    );
+}
+
 /// An item's verdict is the same compiled alone and after its neighbours. Item `_a` states one type-level claim over a literal; item `_b` states the same claim and a second one, so a reduct `_a` left behind would answer half of `_b`'s work for nothing. `_b` is the heaviest declaration either way; each checker spends the same on it in both programs, and one unit short of that, each refuses it in both.
 ///
 /// **A guard on this tree rather than a regression test.** Every item's finalization rewrites its universe levels and clears the reducts with them, so `_b` meets a cold table after `_a` whether or not the table outlives a declaration. What keeps it from outliving one is held where it is kept: `curios-elab`'s `a_closed_reduct_does_not_outlive_its_declaration`, and in each checker `what_a_declaration_spends_does_not_depend_on_what_was_reduced_before_it`.

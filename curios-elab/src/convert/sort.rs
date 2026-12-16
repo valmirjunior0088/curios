@@ -75,17 +75,20 @@ impl From<ReduceError> for NoSort {
 
 /// [`sort_of_under`], a type no sort is read of a failure of its own, so each former hands it up from the part it was met in.
 ///
-/// Remembered per type while the context stands as it did (`Caches::sorts`), for a type with no loose index that names none of `opened` and none of `binders`: such a type's sort is a function of the context alone, and probing here, at every field and domain the rules below ask about, is what makes a record of two fields at one type cost one classification. A type that names a problem's binder is classified each time, and a miss is never remembered: read where the binders are not in hand no sort is read of it, and that answer remembered would be served to a reading that has them, a verdict following the order of questions.
+/// Remembered per type while the context stands as it did (`Caches::sorts`), for a type with no loose index that names none of `opened` and none of `binders`: such a type's sort is a function of the context alone, and probing here, at every field and domain the rules below ask about, is what makes a record of two fields at one type cost one classification. One that names a binder of `opened` and none of `binders` is remembered by `opened`, for as long as the binders it names stand. A type that names a problem's binder is classified each time, and a miss is never remembered: read where the binders are not in hand no sort is read of it, and that answer remembered would be served to a reading that has them, a verdict following the order of questions.
 fn read_under(
     context: &mut Context,
     binders: &Binders,
     opened: &mut Opened,
     type_: &Term,
 ) -> Result<Sort, NoSort> {
-    let remembered = type_.reach() == 0
-        && (!type_.has_local_free()
-            || (!opened.names_one_in(type_) && !binders.names_one_in(type_)));
+    let unbound = type_.reach() == 0 && (!type_.has_local_free() || !binders.names_one_in(type_));
+    let under_opened = unbound && opened.names_one_in(type_);
+    let remembered = unbound && !under_opened;
     if remembered && let Some(sort) = context.cached_sort(type_) {
+        return Ok(sort);
+    }
+    if under_opened && let Some(sort) = context.opened_sort(opened, type_) {
         return Ok(sort);
     }
 
@@ -94,6 +97,9 @@ fn read_under(
     // A sort read while its quality is unsolved is the answer of this reading alone: the next one may meet it solved.
     if remembered && !matches!(sort.quality, Quality::Meta(_)) {
         context.record_sort(type_.clone(), sort.clone());
+    }
+    if under_opened && !matches!(sort.quality, Quality::Meta(_)) {
+        context.record_opened_sort(opened, type_.clone(), sort.clone());
     }
 
     Ok(sort)

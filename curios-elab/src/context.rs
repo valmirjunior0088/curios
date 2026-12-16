@@ -10,7 +10,7 @@ pub use attempt::{Attempted, GoalObligation};
 
 mod caches;
 use caches::*;
-pub use caches::{Conversion, Converted};
+pub use caches::{Conversion, Converted, ElaborationStamp};
 
 mod checked;
 use checked::*;

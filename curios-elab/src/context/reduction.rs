@@ -5,7 +5,10 @@ use {
         ElabProbe, ElaborationStamp, EntryName, Footing, Height, Probes, SpelledAgain, Spelling,
         Stuck,
     },
-    crate::{AskedAt, Context, Conversion, Converted, ScrutineeEntry, Settled, UniverseStateToken},
+    crate::{
+        AskedAt, Context, Conversion, Converted, Opened, ScrutineeEntry, Settled,
+        UniverseStateToken,
+    },
     curios_analysis::{Classification, HeldHeads},
     curios_core::{Bound, ClosedMemo, Free, Level, RecGroup, ReduceError, Sort, Term},
     curios_surface::Lowered,
@@ -121,6 +124,25 @@ impl<'s> Context<'s> {
         self.typing
             .caches
             .sort_get(type_, self.typing.asking.plain())
+    }
+
+    /// The sort `opened` remembers of `type_`, which names a binder it opened, where the context stands as it did when it was read ([`Opened`]).
+    pub(crate) fn opened_sort(&self, opened: &Opened, type_: &Term) -> Option<Sort> {
+        opened.remembered_sort(
+            type_,
+            self.typing.asking.plain(),
+            &self.typing.caches.stamps(),
+        )
+    }
+
+    /// Remember in `opened` the sort of `type_`, which names a binder it opened.
+    pub(crate) fn record_opened_sort(&self, opened: &mut Opened, type_: Term, sort: Sort) {
+        opened.remember_sort(
+            type_,
+            self.typing.asking.plain(),
+            sort,
+            self.typing.caches.stamps(),
+        );
     }
 
     /// Remember `type_`'s sort. Stored for nothing, as a reduct is.

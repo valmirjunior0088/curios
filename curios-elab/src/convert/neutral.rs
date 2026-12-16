@@ -6,11 +6,11 @@
 mod tests;
 
 use {
-    crate::{Context, EveryPosition, Structural, reduce_forced},
+    crate::{Context, ElaborationStamp, EveryPosition, Structural, reduce_forced},
     curios_analysis::{held_pairs, unfold_rec},
     curios_core::{
         Argument, Families, Field, Free, FuncType, Instance, Level, Match, Proj, Quality,
-        ReduceError, Shaped, StructType, Subterm, Term, TupleType, UniverseConstraintOrigin,
+        ReduceError, Shaped, Sort, StructType, Subterm, Term, TupleType, UniverseConstraintOrigin,
         instantiate_universes,
     },
     curios_tracing::{profile, sample},
@@ -304,11 +304,24 @@ pub enum Curried {
 /// These deliberately do *not* go into the [`Context`]. `sort_of` runs on every conversion problem (through `is_prop`), and `Context::assume` bumps `mutation_stamp`, which is what validates the memoization caches — assuming here would invalidate them continuously and starve a comparison of its budget. Keeping the binders local also keeps `sort_of` observationally read-only: a label minted here is among no problem's `Binders`, so it must never reach one. It cannot, because `sort_of` returns a `Sort`.
 ///
 /// **A binder is found by its name, and a type asked which it names by the names it holds.** A record's fields are each opened beside the ones before it, and each field's type is asked whether it names any of them: read off a list, field by field, that is the square of the fields.
+///
+/// **A sort read under an opened binder is kept while that binder stands.** A walk down a telescope asks the sort of what is left at each binder, and a type whose reduct is headed by a member of its own recursive family is read by descending the levels beneath it, which the [`Context`] keeps no sort of where they name a binder opened here: a spine of `k` levels would be read `k` times over. Such a sort is filed beside the innermost binder its type names, and dropped where that binder closes; and it answers only where nothing was written to the context since, as plain reduction or a judgment read it. A binder opened under a name already open forgets what was filed at the binder it shadows or within it, the only sorts whose types can name it, so every name in a remembered type stands for the binder it stood for when the sort was read.
 #[derive(Debug, Clone, Default)]
 pub struct Opened {
     /// Each binder at its type, innermost last, beside the position the name stood at before it where it shadows one.
     binders: Vec<(Free, Term, Option<usize>)>,
     positions: HashMap<Free, usize>,
+    /// The sort read of each type that names an open binder, by the type and whether plain reduction read it.
+    sorts: HashMap<(Term, bool), RememberedSort>,
+    /// The keys of `sorts` filed at each binder, by its position: what closing it forgets.
+    filed: Vec<Vec<(Term, bool)>>,
+}
+
+/// A sort [`Opened`] remembers, beside the context's write stamps when it was read.
+#[derive(Debug, Clone)]
+struct RememberedSort {
+    sort: Sort,
+    stamp: ElaborationStamp,
 }
 
 impl Opened {
@@ -317,15 +330,27 @@ impl Opened {
         self.binders.len()
     }
 
-    /// Open `binder` at `type_`, innermost.
+    /// Open `binder` at `type_`, innermost. Where it shadows an open binder, what was filed at that binder or within it is forgotten: a type naming the name now names this one.
     pub fn push(&mut self, binder: Free, type_: Term) {
         let shadowed = self.positions.insert(binder, self.binders.len());
+        if let Some(position) = shadowed {
+            for key in self.filed[position..]
+                .iter_mut()
+                .flat_map(|filed| filed.drain(..))
+            {
+                self.sorts.remove(&key);
+            }
+        }
         self.binders.push((binder, type_, shadowed));
+        self.filed.push(Vec::new());
     }
 
     /// Close the innermost binder.
     pub fn pop(&mut self) {
         if let Some((binder, _, shadowed)) = self.binders.pop() {
+            for key in self.filed.pop().into_iter().flatten() {
+                self.sorts.remove(&key);
+            }
             match shadowed {
                 Some(position) => self.positions.insert(binder, position),
                 None => self.positions.remove(&binder),
@@ -350,6 +375,45 @@ impl Opened {
     /// Whether `name` is open.
     pub fn binds(&self, name: &Free) -> bool {
         self.positions.contains_key(name)
+    }
+
+    /// The position of the innermost open binder `term` names, where it names one.
+    fn innermost_in(&self, term: &Term) -> Option<usize> {
+        if self.binders.is_empty() || !term.has_local_free() {
+            return None;
+        }
+        term.mentions()
+            .locals()
+            .filter_map(|name| self.positions.get(name).copied())
+            .max()
+    }
+
+    /// The sort remembered of `type_`, read as `plain` says, where the context's write stamps are still `stamp`.
+    pub fn remembered_sort(
+        &self,
+        type_: &Term,
+        plain: bool,
+        stamp: &ElaborationStamp,
+    ) -> Option<Sort> {
+        let remembered = self.sorts.get(&(type_.clone(), plain))?;
+
+        (remembered.stamp == *stamp).then(|| remembered.sort.clone())
+    }
+
+    /// Remember `type_`'s sort, read as `plain` says at the context's write stamps `stamp`, beside the innermost open binder it names. A type that names none is the context's to remember, and is not filed here.
+    pub fn remember_sort(&mut self, type_: Term, plain: bool, sort: Sort, stamp: ElaborationStamp) {
+        let Some(at) = self.innermost_in(&type_) else {
+            return;
+        };
+        let key = (type_, plain);
+        // An entry this replaces was filed at this binder too: while it stands, every name in its type stands for the binder it did.
+        if self
+            .sorts
+            .insert(key.clone(), RememberedSort { sort, stamp })
+            .is_none()
+        {
+            self.filed[at].push(key);
+        }
     }
 
     /// Whether `term` names an open binder, read off the names it holds or the binders open, whichever are fewer.
