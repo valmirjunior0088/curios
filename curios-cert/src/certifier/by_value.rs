@@ -173,7 +173,7 @@ pub fn erased_half(certifier: &mut Certifier, type_: &Term) -> Result<Option<Era
             return Ok(erased);
         }
         let erased = certifier.erased_half(&type_)?;
-        let prefix = certifier.scope.prefix();
+        let prefix = certifier.scope.sort_prefix(&type_);
         certifier
             .certifier
             .memos
@@ -547,15 +547,16 @@ impl ByValue<'_, '_> {
             .store_whnf(term, forced, self.plain, reduct);
     }
 
-    /// Remember `type_`'s sort, beside the binders in scope now.
+    /// Remember `type_`'s sort, beside the binders it rests on ([`Scope::sort_prefix`](super::scope::Scope::sort_prefix)).
     pub(crate) fn sort_store(&mut self, type_: Term, sort: Sort) {
         let plain = self.plain;
         let certifier = &mut *self.certifier;
+        let prefix = certifier.scope.sort_prefix(&type_);
         certifier.memos.store_sort(
             type_,
             certifier.scope.has_refinements(),
             plain,
-            certifier.scope.prefix(),
+            prefix,
             sort,
         );
     }

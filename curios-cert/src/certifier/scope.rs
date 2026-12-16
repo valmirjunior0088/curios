@@ -402,6 +402,29 @@ impl Scope {
         }
     }
 
+    /// The binders a sort of `type_` read now rests on, for [`Scope::stands`] to be asked about later: under an equation, every binder in scope; and where none is in force, the binders `type_` names, as far as the innermost of them, or none where it names none (`Memos`).
+    pub fn sort_prefix(&self, type_: &Term) -> Prefix {
+        if self.has_refinements() {
+            return self.prefix();
+        }
+        let innermost = type_
+            .mentions()
+            .locals()
+            .filter_map(|name| self.innermost.get(name).copied())
+            .max();
+
+        match innermost {
+            Some(at) => Prefix {
+                depth: at + 1,
+                opening: self.locals[at].opening,
+            },
+            None => Prefix {
+                depth: 0,
+                opening: 0,
+            },
+        }
+    }
+
     /// Whether every binder `prefix` held is still in scope, as the opening it was.
     pub fn stands(&self, prefix: Prefix) -> bool {
         match prefix.depth.checked_sub(1) {

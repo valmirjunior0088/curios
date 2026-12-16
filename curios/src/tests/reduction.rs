@@ -3,8 +3,14 @@
 //! `Bytes/slice` states `10 <= Bytes/length(b)`, a decided proposition, so its subject stands in a type and the obligation is discharged by reducing that subject. Writing `Bytes/slice(built, 0, 10)` over a computed accumulator therefore runs the whole accumulation at elaboration time. `curios-core`'s `FUSION_CAP` keeps `normalize_concat` from fusing an all-literal concatenation into one packed value — which would recopy everything accumulated so far on every step, a quadratic — and its measure keeps a length over the resulting spine a single fold.
 
 use {
-    crate::test_support::*, curios_common::fill, curios_core::Cost, curios_elab::DEFAULT_BUDGET,
-    curios_module::RootSource, curios_pipeline::Judging, curios_pipeline::test_support::*,
+    crate::{LOOKS, TALLIES, test_support::*},
+    curios_common::fill,
+    curios_core::Cost,
+    curios_elab::DEFAULT_BUDGET,
+    curios_erase::ERASE_UNIT,
+    curios_module::RootSource,
+    curios_pipeline::{Judging, compile_with_prelude, test_support::*},
+    curios_profile::{Recorded, test_support::*, trace},
     curios_surface::Entrypoint,
 };
 
@@ -92,6 +98,47 @@ fn a_spine_whose_types_name_a_local_has_its_sorts_read_once() {
         "64 levels cost {} units and 128 cost {}",
         short.units(),
         long.units()
+    );
+}
+
+/// What erasing `source` looks at: the nodes the walks of the pipeline's erasure look at, the checks before it and the stages after it left out.
+fn erasure_looks(source: &str) -> u64 {
+    let entrypoint = source.parse::<Entrypoint>().expect("the program parses");
+    let capture = Capture::default();
+    let compiled = trace(capture.clone(), Recorded::Costs(TALLIES), || {
+        compile_with_prelude(
+            &Judging::default(),
+            &entrypoint,
+            &RootSource::none(),
+            |_| {},
+        )
+    });
+    assert!(
+        compiled.is_ok(),
+        "the program compiles: {:?}",
+        compiled.err()
+    );
+
+    capture
+        .timeline()
+        .named(ERASE_UNIT)
+        .map(|erased| {
+            erased
+                .added(LOOKS)
+                .expect("an erasure ends inside the recording, its looks counted")
+        })
+        .sum()
+}
+
+/// Erasure reads the sort of each partial application of a spine as the checkers do, under a scope of its own each time: what one reading learns of the levels beneath answers the next, so the spine is erased in looks that grow with it rather than with its square. Read at sizes where a square would outweigh what erasure does in the spine's size besides.
+#[test]
+fn a_spine_whose_types_name_a_local_is_erased_with_its_sorts_read_once() {
+    let short = erasure_looks(&spine_naming_a_local(256, 0));
+    let long = erasure_looks(&spine_naming_a_local(512, 0));
+
+    assert!(
+        long < short * 3,
+        "erasing 256 levels looked at {short} nodes and 512 at {long}"
     );
 }
 
