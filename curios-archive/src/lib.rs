@@ -37,7 +37,7 @@ mod pooled;
 pub use pooled::Pooled;
 
 mod proxy;
-pub use proxy::{Proxy, Shared, Sharing, Via};
+pub use proxy::{Proxy, Shared, Sharing, Via, rising};
 
 mod spelled;
 pub use spelled::{BySpelling, ByText, Segments, Spelled, SpelledText};

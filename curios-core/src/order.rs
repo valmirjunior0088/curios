@@ -443,7 +443,7 @@ impl curios_archive::Proxy<Sorted<Global, Rc<Reach>>> for OrderTabling {
                 .copied()
                 .ok_or_else(|| "a stored order holds a name its table does not".to_string())
         };
-        let mut items = Sorted::new();
+        let mut entries = Vec::with_capacity(table.items.len());
         for TabledReach {
             first,
             depth,
@@ -454,13 +454,17 @@ impl curios_archive::Proxy<Sorted<Global, Rc<Reach>>> for OrderTabling {
                 .iter()
                 .map(|place| placed(*place))
                 .collect::<Result<Vec<_>, _>>()?;
-            items.insert(
+            entries.push((
                 placed(*first)?,
                 Rc::new(Reach {
                     depth: *depth,
                     names,
                 }),
-            );
+            ));
+        }
+        let mut items = Sorted::new();
+        for (first, reach) in curios_archive::rising(entries)? {
+            items.insert(first, reach);
         }
 
         Ok(items)

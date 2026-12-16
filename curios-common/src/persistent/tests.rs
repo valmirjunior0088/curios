@@ -249,6 +249,19 @@ struct StoredShared {
     map: Sorted<u32, Rc<String>>,
 }
 
+/// Entries whose keys do not rise, which no map writes, are refused rather than read as the map their later entries make, whether its values are held alone or shared.
+#[test]
+fn a_sorted_map_whose_stored_keys_do_not_rise_is_refused() {
+    use curios_archive::Proxy;
+
+    for entries in [vec![(1, "a"), (1, "b")], vec![(2, "b"), (1, "a")]] {
+        assert!(<KeyOrder as Proxy<Sorted<u32, &str>>>::from_archivable(entries.clone()).is_err());
+        assert!(
+            <SharedKeyOrder as Proxy<Sorted<u32, Rc<&str>>>>::from_archivable(entries).is_err()
+        );
+    }
+}
+
 /// A value two keys share is archived once for each and restored as a value of each.
 #[test]
 fn a_sorted_map_of_shared_values_is_restored_from_its_values() {

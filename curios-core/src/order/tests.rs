@@ -398,3 +398,25 @@ fn a_module_made_anew_is_placed_from_the_start() {
     let revised = Held::whole(&then).revised(&then, &now);
     assert_eq!(names(&revised.definitions), ["/a", "/b"]);
 }
+
+/// A stored order whose items' first names do not rise, which no order writes, is refused rather than read as the order its later items make: two places naming one name, and two names out of order.
+#[test]
+fn a_stored_order_whose_first_names_do_not_rise_is_refused() {
+    let item = |first: u32| TabledReach {
+        first,
+        depth: 0,
+        names: Vec::new(),
+    };
+    let read = |names: Vec<Global>| {
+        <OrderTabling as curios_archive::Proxy<Sorted<Global, Rc<Reach>>>>::from_archivable(
+            OrderTable {
+                names,
+                items: vec![item(0), item(1)],
+            },
+        )
+    };
+
+    assert!(read(vec![authored("a"), authored("b")]).is_ok());
+    assert!(read(vec![authored("a"), authored("a")]).is_err());
+    assert!(read(vec![authored("b"), authored("a")]).is_err());
+}

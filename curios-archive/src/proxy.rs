@@ -29,6 +29,17 @@ pub trait Proxy<Value> {
     fn from_archivable(archivable: Self::Archivable) -> Result<Value, String>;
 }
 
+/// `entries` as a map stored in key order is read back from them: each key past the one before it, as every writer of one writes them. `Err` where a key repeats or falls, which only bytes changed after they were written can hold, and which a map read back by inserting each entry would take for a smaller map; rkyv's check of a stored vector reads each element alone.
+pub fn rising<K: Ord, V>(entries: Vec<(K, V)>) -> Result<Vec<(K, V)>, String> {
+    match entries
+        .windows(2)
+        .any(|pair| matches!(pair, [(earlier, _), (later, _)] if earlier >= later))
+    {
+        true => Err("a stored map names a key that does not rise past the one before it".into()),
+        false => Ok(entries),
+    }
+}
+
 /// The field adapter a [`Proxy`] induces: write `#[archived_with(Via<MyProxy>)]`, or name it through a type alias where the proxy is an implementation detail.
 pub struct Via<P>(PhantomData<P>);
 

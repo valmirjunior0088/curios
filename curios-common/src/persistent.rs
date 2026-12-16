@@ -911,7 +911,7 @@ impl<K: std::fmt::Debug, V: std::fmt::Debug> std::fmt::Debug for Sorted<K, V> {
     }
 }
 
-/// How a [`Sorted`] map is archived: as its entries, the least key first, so a map is stored as the order it is read back in and restored by inserting each.
+/// How a [`Sorted`] map is archived: as its entries, the least key first, so a map is stored as the order it is read back in and restored by inserting each, refused where a key does not rise ([`curios_archive::rising`]).
 pub struct KeyOrder;
 
 /// The field adapter: `#[archived_with(InKeyOrder)]`.
@@ -928,7 +928,7 @@ impl<K: Ord + Hash + Clone, V: Clone> curios_archive::Proxy<Sorted<K, V>> for Ke
 
     fn from_archivable(entries: Vec<(K, V)>) -> Result<Sorted<K, V>, String> {
         let mut map = Sorted::new();
-        for (key, value) in entries {
+        for (key, value) in curios_archive::rising(entries)? {
             map.insert(key, value);
         }
 
@@ -953,7 +953,7 @@ impl<K: Ord + Hash + Clone, V: Clone> curios_archive::Proxy<Sorted<K, Rc<V>>> fo
 
     fn from_archivable(entries: Vec<(K, V)>) -> Result<Sorted<K, Rc<V>>, String> {
         let mut map = Sorted::new();
-        for (key, value) in entries {
+        for (key, value) in curios_archive::rising(entries)? {
             map.insert(key, Rc::new(value));
         }
 

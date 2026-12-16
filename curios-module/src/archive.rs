@@ -26,10 +26,13 @@ where
         entries
     }
 
-    /// Infallible, and deliberately not checking for duplicate keys: the entries came from a map, so there are none, and a duplicate would mean the archive was corrupt in a way bytecheck already refuses.
+    /// Refused where a key does not rise past the one before it ([`curios_archive::rising`]): the entries were written sorted from a map, so a repeated key is bytes changed since.
     fn from_archivable(entries: Vec<(K, V)>) -> Result<HashMap<K, V>, String> {
-        Ok(entries.into_iter().collect())
+        Ok(curios_archive::rising(entries)?.into_iter().collect())
     }
 }
 
 pub type OrderedMap = Via<SortedEntries>;
+
+#[cfg(test)]
+mod tests;
