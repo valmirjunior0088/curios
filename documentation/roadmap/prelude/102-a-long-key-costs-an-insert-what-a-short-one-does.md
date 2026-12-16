@@ -2,7 +2,7 @@
 
 **What breaks today.** A map keyed by text, as `/std/Toml`'s tables are, takes 918 and 1,900 ns an insert at keys of five and ten bytes against 161 at three, the building of each key and 4 and 12 collections included (`spines_key_width_measurements`, its record 00): a key whose encoding leaves the `i31` is read through the heap at every branch and encoded again at every leaf.
 
-**Not refined yet.** It waits on the choice among three routes, each timed over the map, which also tells the map's share of those figures from the building of each key.
+**Not refined yet.** Its next step is a bounded investigation, stage 1: the three routes timed over the map, which also tells the map's share of those figures from the building of each key, and the figures put to the user under *Open*.
 
 ## What is wrong today
 
@@ -11,12 +11,12 @@
 
 ## Open
 
-- Which route: a key read through a prepared form `Hash/Key` supplies, a digit reader with a law to `Hash/hash`, which changes a public concept; the emitter keeping a recursion's unchanged `Bytes` argument resolved, as a loop keeps the run it last resolved; or `Hash/hash` of a number building one flat run, which leaves a text key as it is.
+- Which route: a key read through a prepared form `Hash/Key` supplies, a digit reader with a law to `Hash/hash`, which changes a public concept; the emitter keeping a recursion's unchanged `Bytes` argument resolved, as a loop keeps the run it last resolved; or `Hash/hash` of a number building one flat run, which leaves a text key as it is, and which the entry "A number is hashed, and written as bytes, in the square of its length" rewrites as well.
 
 ## Stages
 
-1. **The cost divided, then the routes timed.** `spines_key_width_measurements` is given a control that builds each key and inserts nothing, and its collections are read beside its times, so what is the map's is told from the key's own building and the collector's. Each route is then prototyped in a copy of the tree and read by it; the one that costs the fewest declarations is taken, and its stages stated here.
+1. **The cost divided, then the routes timed.** `spines_key_width_measurements` is given a control that builds each key and inserts nothing, and its collections are read beside its times, so what is the map's is told from the key's own building and the collector's. Each route is then prototyped in a copy of the tree and read by it, and the user chooses among those that bring a ten-byte key's insert to a three-byte key's, the fewest declarations recommended; the route's stages are then stated here.
 
 ## Verification and retirement
 
-Verified by that measurement reading a long key's insert against a short key's; retired with the route's owner stating it.
+Verified by that measurement reading a ten-byte key's insert at a three-byte key's, the building of each key told apart by stage 1's control; retired with the route's owner stating it.

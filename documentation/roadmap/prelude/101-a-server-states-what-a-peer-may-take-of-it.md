@@ -2,7 +2,7 @@
 
 **What breaks today.** A peer that does nothing but connect stops a server for good, and one that connects and waits holds its connection without end. A server of `/std` states how large a request may be and how long one may take to arrive, and nothing else: not how many connections it holds at once, nor how long a peer may hold one once its request is in. Instead a server holds as many connections as it states and each for as long as it states, so what a peer can take of it is written where the server is.
 
-**Its next step is a decision**: the first point under *Open*, which is the user's.
+**Its next step is a decision**: the points under *Open*, which are the user's: the third and fifth settle stage 2, and the first, second and fourth stage 3. Stage 1 rests on *Settled* alone.
 
 ## What is wrong today
 
@@ -16,7 +16,7 @@
 
 - **How many connections.** Some state a bound and stop accepting at it, leaving the rest to the system's queue: [Ranch](https://ninenines.eu/docs/en/ranch/2.5/guide/listeners/) at 1,024 unless told otherwise, [Tomcat](https://tomcat.apache.org/tomcat-10.1-doc/config/http.html) by `maxConnections`, nginx by `worker_connections`, and Go where a program wraps its listener in [`netutil.LimitListener`](https://pkg.go.dev/golang.org/x/net/netutil). uvicorn accepts past its bound and answers 503. Go's `net/http`, hyper and axum, Node and Kestrel state none unless asked.
 - **A failed accept.** Those that state no bound wait and accept again: Go for a wait that doubles from 5 ms to a second ([issue 66208](https://golang.org/issue/66208)), hyper and [axum](https://docs.rs/axum/0.8.9/src/axum/serve/listener.rs.html) for one second. The async-std book's [accept loop](https://book.async.rs/patterns/accept-loop) names what that leaves, connections that fail to open files while the listener sleeps, and bounds the connections as well.
-- **How long.** Every one bounds the request's head. For what follows there are three shapes: a bound on the whole, as Go's `ReadTimeout` and `WriteTimeout` and Node's `requestTimeout`; one between two pieces, as nginx's [`client_body_timeout` and `send_timeout`](https://nginx.org/en/docs/http/ngx_http_core_module.html), which a peer sending a byte at a time outlasts; and a least pace, as Apache's [`RequestReadTimeout`](https://httpd.apache.org/docs/mod/mod_reqtimeout.html) with `MinRate` and Kestrel's [`MinRequestBodyDataRate` and `MinResponseDataRate`](https://learn.microsoft.com/aspnet/core/fundamentals/servers/kestrel/options), which lets a slow peer finish and ends one that trickles. Apache counts a TLS handshake within the head's bound.
+- **How long.** Every one bounds the request's head. For what follows there are three shapes: a bound on the whole, as Go's `ReadTimeout` and `WriteTimeout` and Node's `requestTimeout`; one between two pieces, as nginx's [`client_body_timeout` and `send_timeout`](https://nginx.org/en/docs/http/ngx_http_core_module.html), which a peer sending a byte at a time outlasts; and a least pace, as Apache's [`RequestReadTimeout`](https://httpd.apache.org/docs/mod/mod_reqtimeout.html) with `MinRate` and Kestrel's [`MinRequestBodyDataRate` and `MinResponseDataRate`](https://learn.microsoft.com/aspnet/core/fundamentals/servers/kestrel/options), which lets a slow peer finish and ends one that trickles. Apache bounds a TLS handshake by a stage of its own, `handshake=`, off unless set, since 2.4.39, and within the head's before it.
 
 ## Settled
 
@@ -37,7 +37,7 @@
 
 ## What it does not reach
 
-A handler's own time, which a program bounds with `Io/timeout`. The work one request costs: the entry "One long number in a JSON document holds a server for as long as the square of its digits" stands. A second request on a connection, which a server of `/std` does not read. A word to whoever runs the server when it is full, `/std` having nothing to say it with.
+A handler's own time, which a program bounds with `Io/timeout`. The work one request costs: the entry "A long decimal read into a number, or a large number written out, costs the square of its digits" stands for what a handler reads. A second request on a connection, which a server of `/std` does not read. A word to whoever runs the server when it is full, `/std` having nothing to say it with.
 
 ## Stages
 
