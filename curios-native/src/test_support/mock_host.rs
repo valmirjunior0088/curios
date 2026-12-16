@@ -1077,8 +1077,11 @@ impl HostOps for MockHost {
             hosts
                 .iter()
                 .map(|host| {
-                    lookup_address(host, port)
-                        .map(|endpoint| endpoint.into_bytes().into_boxed_slice())
+                    lookup_address(host, port).map(|lookup| {
+                        format!("{}:{}", lookup.host, lookup.port)
+                            .into_bytes()
+                            .into_boxed_slice()
+                    })
                 })
                 .collect(),
         )

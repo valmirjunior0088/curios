@@ -27,6 +27,8 @@ wasmtime = { workspace = true, features = ["runtime", "gc", "gc-copying", "std"]
 log = { version = "0.4.33", optional = true }
 getrandom = { version = "0.4.3" }
 socket2 = { version = "0.6.4" }
+# The system's resolver, asked through `getaddrinfo` with the kind of a failure kept, which `std`'s lookup keeps only as text: a name that names nothing apart from a resolver that could not be reached. The crate holds the foreign call and the freeing of its answer, so the host holds no `unsafe` for it.
+dns-lookup = { version = "4.0.2" }
 rustix = { version = "1.1.4", features = ["event", "fs", "pipe", "process", "stdio", "termios"] }
 # The thread that gives back every terminal a program took when a terminating signal arrives, then lets the signal end the process: the one place the native host handles a signal, through the crate's safe registration of a pipe its handler writes rather than a handler of ours.
 signal-hook = { version = "0.4.5", default-features = false }

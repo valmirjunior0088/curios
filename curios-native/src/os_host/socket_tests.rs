@@ -310,7 +310,7 @@ fn a_finished_tls_stream_sends_its_closure_alert_before_it_ends() {
     host.handle_close(listener);
 }
 
-/// A lookup is refused before it starts when it names nothing a resolver could find — a host that is not UTF-8 — or a port past the sixteen bits a port is.
+/// A lookup is refused before it starts when it names nothing a resolver could find — a host that is not UTF-8, or holds a NUL — or a port past the sixteen bits a port is.
 #[test]
 fn a_lookup_of_no_host_or_no_port_is_refused_before_it_starts() {
     const EINVAL: u32 = 22;
@@ -322,8 +322,42 @@ fn a_lookup_of_no_host_or_no_port_is_refused_before_it_starts() {
         Err(Failure::NotFound)
     );
     assert_eq!(
+        come(&host, host.dns_lookup(Box::from(*b"local\0host"), 80)),
+        Err(Failure::NotFound)
+    );
+    assert_eq!(
         come(&host, host.dns_lookup(Box::from(*b"localhost"), 65_536)),
         Err(Failure::Other(EINVAL))
+    );
+}
+
+/// A lookup the resolver could not finish is no name that names nothing: a resolver that could not be reached answers `Unnumbered`, a failure of the system its errno, and only no such name, or no address for it, `NotFound`.
+#[test]
+fn a_lookup_to_try_again_is_told_from_a_name_that_names_nothing() {
+    let unread = || std::io::Error::other("failed to lookup address information");
+    let exhausted = std::io::Error::from(rustix::io::Errno::MFILE);
+
+    assert_eq!(
+        lookup_failure(LookupErrorKind::Again, unread()),
+        Failure::Unnumbered
+    );
+    assert_eq!(
+        lookup_failure(LookupErrorKind::Fail, unread()),
+        Failure::Unnumbered
+    );
+    assert_eq!(
+        lookup_failure(LookupErrorKind::NoName, unread()),
+        Failure::NotFound
+    );
+    assert_eq!(
+        lookup_failure(LookupErrorKind::NoData, unread()),
+        Failure::NotFound
+    );
+    assert_eq!(
+        lookup_failure(LookupErrorKind::System, exhausted),
+        Failure::Other(
+            u32::try_from(rustix::io::Errno::MFILE.raw_os_error()).expect("an errno is positive")
+        )
     );
 }
 

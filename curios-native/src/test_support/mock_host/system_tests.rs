@@ -314,13 +314,17 @@ fn a_wait_sleeps_to_its_soonest_deadline_and_one_nothing_can_end_is_refused() {
     assert!(host.wait(vec![watch]).is_err());
 }
 
-/// The scripted host refuses what the native host refuses before asking anything: a lookup of a host that is not UTF-8 or of a port past sixteen bits, and a variable whose name no variable can have.
+/// The scripted host refuses what the native host refuses before asking anything: a lookup of a host that is not UTF-8 or holds a NUL, or of a port past sixteen bits, and a variable whose name no variable can have.
 #[test]
 fn a_lookup_and_a_variable_are_refused_as_the_native_host_refuses_them() {
     let (host, _io) = MockHost::builder().env([("A", "1")]).build();
 
     assert_eq!(
         come(&host, host.dns_lookup(Box::from(*b"\xff"), 80)),
+        Err(Failure::NotFound)
+    );
+    assert_eq!(
+        come(&host, host.dns_lookup(Box::from(*b"local\0host"), 80)),
         Err(Failure::NotFound)
     );
     assert_eq!(

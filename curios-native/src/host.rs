@@ -52,13 +52,25 @@ pub enum Direction {
     Write,
 }
 
-/// The `host:port` a lookup asks for, or the failure that refuses it before any lookup starts: a host that is not UTF-8 names nothing a resolver can find, which is `NotFound`, and a port past 65535 is no port, which is `EINVAL`. Both hosts ask it, so a lookup the native host refuses is one the scripted host refuses too.
-pub fn lookup_address(host: &[u8], port: u64) -> Result<String, Failure> {
+/// The host and port a lookup asks for.
+pub struct Lookup {
+    pub host: String,
+    pub port: u16,
+}
+
+/// The host and port a lookup asks for, or the failure that refuses it before any lookup starts: a host that is not UTF-8, or holds the NUL that ends a C string, names nothing a resolver can find, which is `NotFound`, and a port past 65535 is no port, which is `EINVAL`. Both hosts ask it, so a lookup the native host refuses is one the scripted host refuses too.
+pub fn lookup_address(host: &[u8], port: u64) -> Result<Lookup, Failure> {
     let host = str::from_utf8(host).map_err(|_| Failure::NotFound)?;
+    if host.contains('\0') {
+        return Err(Failure::NotFound);
+    }
     let port = u16::try_from(port)
         .map_err(|_| failure_from_error(std::io::Error::from(rustix::io::Errno::INVAL)))?;
 
-    Ok(format!("{host}:{port}"))
+    Ok(Lookup {
+        host: host.to_owned(),
+        port,
+    })
 }
 
 /// Whether `name` can name an environment variable at all: an empty name cannot, nor one holding the `=` that ends a name in `NAME=VALUE` or the NUL that ends a C string. Both hosts ask it, so such a name is absent from either.
@@ -83,7 +95,7 @@ pub fn names_a_program(argv: &[Box<[u8]>], cwd: Option<&[u8]>, env: &[Box<[u8]>]
             .all(|entry| no_nul(entry) && !entry.is_empty() && entry[0] != b'=')
 }
 
-/// Map an `io::Error` to its [`Failure`]. The named kinds map to named failures; anything else with an errno surfaces raw through `Other(errno)`, and anything else without one is `Unnumbered`, which callers that can name it (e.g. a failed `dns_lookup` → `NotFound`) map at the call site.
+/// Map an `io::Error` to its [`Failure`]. The named kinds map to named failures; anything else with an errno surfaces raw through `Other(errno)`, and anything else without one is `Unnumbered`, which a caller that can name it maps at the call site.
 pub fn failure_from_error(error: std::io::Error) -> Failure {
     match error.kind() {
         std::io::ErrorKind::NotFound => Failure::NotFound,

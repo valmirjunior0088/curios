@@ -9,6 +9,7 @@ use {
         FileStat, Handle, HostOps, Later, Mode, Refusal, SerialFlow, SerialOp, SerialParity,
         Settled, StdioMode, TtySize,
     },
+    dns_lookup::{AddrInfoHints, LookupErrorKind, SockType, getaddrinfo},
     rustix::{
         event::{
             FdSetElement, FdSetIter, PollFd, PollFlags, Timespec, fd_set_insert,
@@ -32,7 +33,6 @@ use {
         env, future,
         io::{Read, Write},
         mem,
-        net::ToSocketAddrs,
         ops::{Deref, DerefMut},
         os::{
             fd::{AsFd, AsRawFd, BorrowedFd, OwnedFd, RawFd},
@@ -402,12 +402,33 @@ impl Wake for Nudge {
     }
 }
 
-/// Every address `address` resolves to, each the canonical `ip:port` blob `socket_open` reads its family off. A lookup that fails is `NotFound`: the `host:port` named nothing the resolver could find.
-fn resolved(address: &str) -> Result<Vec<Vec<u8>>, Failure> {
-    address
-        .to_socket_addrs()
-        .map(|found| found.map(|found| found.to_string().into_bytes()).collect())
-        .map_err(|_| Failure::NotFound)
+/// Every address the system's resolver finds for `host` at `port`, asked for stream sockets as `std` asks, each the canonical `ip:port` blob `socket_open` reads its family off; a lookup the resolver refuses is the failure it says it is ([`lookup_failure`]).
+fn resolved(host: &str, port: u16) -> Result<Vec<Vec<u8>>, Failure> {
+    let hints = AddrInfoHints {
+        socktype: SockType::Stream.into(),
+        ..AddrInfoHints::default()
+    };
+    getaddrinfo(Some(host), Some(&port.to_string()), Some(hints))
+        .map_err(|error| lookup_failure(error.kind(), std::io::Error::from(error)))?
+        .map(|found| found.map(|found| found.sockaddr.to_string().into_bytes()))
+        .collect::<std::io::Result<_>>()
+        .map_err(failure_from_error)
+}
+
+/// The failure a lookup the resolver refused is: a name it finds nothing for, no such name or no address, is `NotFound`; one the system failed with an errno is that errno's ([`failure_from_error`]), as is one the answer could not be read in; any other, a resolver that could not be reached among them, is `Unnumbered`, so a lookup to try again is never read as a name that names nothing.
+fn lookup_failure(kind: LookupErrorKind, error: std::io::Error) -> Failure {
+    match kind {
+        LookupErrorKind::NoName | LookupErrorKind::NoData => Failure::NotFound,
+        LookupErrorKind::System | LookupErrorKind::IO => failure_from_error(error),
+        LookupErrorKind::Again
+        | LookupErrorKind::Badflags
+        | LookupErrorKind::Fail
+        | LookupErrorKind::Family
+        | LookupErrorKind::Socktype
+        | LookupErrorKind::Service
+        | LookupErrorKind::Memory
+        | LookupErrorKind::Unknown => Failure::Unnumbered,
+    }
 }
 
 /// Poll `answer` once, waking `nudge` when it can move again.
@@ -1178,8 +1199,8 @@ impl HostOps for OsHost {
     fn dns_lookup(&self, host: Box<[u8]>, port: u64) -> Later<Result<Vec<Box<[u8]>>, Failure>> {
         match lookup_address(&host, port) {
             // The blocking `getaddrinfo`, run on the pool rather than the host's thread.
-            Ok(address) => Later::new(blocking(move || {
-                resolved(&address)
+            Ok(lookup) => Later::new(blocking(move || {
+                resolved(&lookup.host, lookup.port)
                     .map(|found| found.into_iter().map(Vec::into_boxed_slice).collect())
             })),
             Err(failure) => Later::new(future::ready(Err(failure))),
