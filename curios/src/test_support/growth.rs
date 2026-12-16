@@ -251,7 +251,7 @@ pub const LISTS_ELABORATED: &str =
     "compilation's findings, A list literal nested n deep is elaborated in about the square of n";
 
 /// The entry that holds the cost of a sum over a value read at run time, Binaryen's.
-pub const PRODUCTS_ADD: &str = "compilation's findings, Uncertain: one expression adding a few hundred products may take Binaryen a time that grows faster than its length, nearly all in one pass";
+pub const PRODUCTS_ADD: &str = "compilation's findings, One expression adding a few hundred products takes Binaryen a time that grows faster than its length, nearly all in one pass";
 
 /// The program `growth` writes at `size`.
 pub fn grown(growth: Growth, size: usize) -> String {
