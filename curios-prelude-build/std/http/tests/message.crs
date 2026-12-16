@@ -27,7 +27,7 @@ test a_method_spells_and_reads =>
 let wire(b: Bytes) -> Option(Str) =>
     Result/to_option(Str/try_of_bytes(b));
 
--- A request is written with its target, `host`, `connection: close`, and a length only where it has a body or its method always states one; what is written reads back as the request, the fields its renderer wrote beside its own.
+-- A request is written with its target, `host`, `connection: close`, and a length only where it has a body or its method always states one; what is written reads back as the request, the fields its renderer wrote beside its own; and a field the renderer writes, in a request written whole, is not sent.
 test a_request_is_written_and_reads_back =>
     let r =
         Request/with_header(
@@ -63,18 +63,16 @@ test a_request_is_written_and_reads_back =>
         Test/equal(
             wire(
                 Request/render(
-                    Request/with_header(
-                        Request/with_header(
-                            Request/post(Url/of_str("http://h/"), Str/to_bytes("hi")),
-                            "content-length",
-                            "99"),
-                        "host",
-                        "elsewhere"))),
+                    Request {
+                        ..Request/post(Url/of_str("http://h/"), Str/to_bytes("hi")),
+                        headers =
+                            [Field/of("content-length", "99"), Field/of("host", "elsewhere")] })),
             Option/some(
                 "POST / HTTP/1.1\r\nhost: h\r\nconnection: close\r\ncontent-length: 2\r\n\r\nhi"))]);
 
--- A reply is written as HTTP/1.1 and says `close`; it states its length unless its status is 1xx, 204 or 304, a 205's being zero; and a caller's own framing field is not sent.
+-- A reply is written as HTTP/1.1 and says `close`; it states its length unless its status is 1xx, 204 or 304, a 205's being zero; and a framing field of a reply written whole is not sent.
 test a_reply_is_written_with_its_own_framing =>
+    let hi = Response/of_text(200, "hi");
     Test/all([
         Test/equal(
             wire(Response/render(Response/of_text(200, "hello"))),
@@ -93,16 +91,15 @@ test a_reply_is_written_with_its_own_framing =>
         Test/equal(
             wire(
                 Response/render(
-                    Response/with_header(
-                        Response/with_header(
-                            Response/with_header(
-                                Response/of_text(200, "hi"),
-                                "content-length",
-                                "99"),
-                            "transfer-encoding",
-                            "chunked"),
-                        "x-a",
-                        "one"))),
+                    Response {
+                        ..hi,
+                        headers =
+                            [
+                                ..hi.headers,
+                                Field/of("content-length", "99"),
+                                Field/of("transfer-encoding", "chunked"),
+                                Field/of("x-a", "one")],
+                        @bodied = hi.bodied })),
             Option/some(
                 "HTTP/1.1 200 OK\r\nconnection: close\r\ncontent-length: 2\r\ncontent-type: text/plain; charset=utf-8\r\nx-a: one\r\n\r\nhi")),
         Test/equal(

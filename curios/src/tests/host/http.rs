@@ -60,6 +60,32 @@ fn a_message_no_wire_carries_is_refused_where_it_is_written() {
     }
 }
 
+// A field the renderer writes itself, a request's `host` and either message's framing fields and `connection`, is refused where `with_header` is asked for it, since it would not be sent; any other field is taken.
+#[test]
+fn a_field_the_renderer_writes_itself_is_refused_where_it_is_written() {
+    let get = r#"Request/get(Url/of_str("http://h/"))"#;
+    let reply = r#"Response/of_text(200, "hello")"#;
+
+    for accepted in [
+        format!(r#"Request/with_header({get}, "accept", "text/plain")"#),
+        format!(r#"Response/with_header({reply}, "content-type", "text/html")"#),
+    ] {
+        assert_eq!(typecheck(&making(&accepted)), Ok(()), "{accepted}");
+    }
+
+    for refused in [
+        format!(r#"Request/with_header({get}, "host", "virtual.example")"#),
+        format!(r#"Request/with_header({get}, "content-length", "5")"#),
+        format!(r#"Response/with_header({reply}, "connection", "keep-alive")"#),
+    ] {
+        let report = refusal(&refused);
+        assert!(
+            report.contains("nothing discharged") && report.contains("owned("),
+            "{refused}: {report}"
+        );
+    }
+}
+
 /// A server over one connection: it accepts it, answers it as `http/Server/answer` does under the default bounds, and closes it. Its handler answers the method, the path and how many octets of content arrived, fails where the path is `/fail`, and dates its own reply where it is `/dated`. `Listener/serve` is not what runs it: the scripted host's accept fails once its connections are spent, which ends that loop under a connection still parked.
 const SERVER: &str = r#"
     use /std/{Str, Bytes, Nat, Show, Try, Io}
