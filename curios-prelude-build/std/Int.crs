@@ -82,6 +82,9 @@ mod ordered_semiring
 --- `Int`'s witness of `OrderedRing`, private as [`semiring`] is.
 mod ordered_ring
 
+--- What a proof the elaborator writes from the facts in scope rests on: a polynomial's normal form, and the certificate that a sum of facts, each weighed, leaves a bound's difference no less than nought.
+mod linear
+
 use /std/{Nat, Bool, Str, Option, Show, Spell, Hash, Eq}
 use /std/ops/{Eql, Add, Sub, Mul, Div, Rem}
 use /std/Bool/{True, Holds}

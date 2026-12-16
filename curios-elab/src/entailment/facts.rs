@@ -145,7 +145,7 @@ pub struct Fact {
     pub carrier: Carrier,
     pub left: Term,
     pub right: Term,
-    /// `left` and `right` as the search read them ([`reading`]), a strict fact's left as its successor's: what the step writer spells a sum of facts by.
+    /// `left` and `right` as the search read them ([`reading`]), a strict fact's left as its successor's: what a certificate writes as the fact's two polynomials.
     pub read: [Term; 2],
     /// `left - right`, aligned to `<=`.
     pub form: LinearForm,
@@ -292,7 +292,7 @@ impl Facts {
 
 /// Reducts, each beside the operand stated in its place, in the order they are written back: an outer reduct before one inside it. A reduct spelled twice takes its first spelling: two equal reducts would each hold the other, and every reduct inside them, unreplaced. Ordered once, for every term written through it.
 ///
-/// **A proof is written in one spelling.** The operands a proof names come from the bound and the hypotheses as stated, where an operator's witness may still stand as the metavariable its resolution solved, and from the reducts the facts were read through, where it is the witness. A fold merges like monomials by identity, so a proof naming one call both ways would hold two monomials where its view reads one, and would not check. A reading is written through it where the proof names one: a leaf and a fact's proof, which the proof's function is applied to ([`Leaves`](super::Leaves)), a split's guard and the goal's decision, and nothing beneath a binder the proof writes, which is over the leaves' variables.
+/// **A proof is written in one spelling.** The operands a proof names come from the bound and the hypotheses as stated, where an operator's witness may still stand as the metavariable its resolution solved, and from the reducts the facts were read through, where it is the witness. A fold merges like monomials by identity, so a proof naming one call both ways would hold two monomials where its view reads one, and would not check. A reading is written through it where the proof names one: an atom's value and a fact's proof, which the theorem a certificate is checked by is applied over ([`write`](super::write)), and a split's guard and the goal's decision; the polynomials the theorem reads name none.
 ///
 /// **A constant is no reduct it holds.** A numeral or a truth value is named by its value, and conversion computes every operand that reduces to it, so none is written back: a constant written back as the one operand read through it would be written so wherever it stands, whatever it was read from.
 pub struct Respelling<'a>(Vec<&'a (Term, Term)>);
@@ -1393,7 +1393,7 @@ impl<'a> Reader<'a> {
         Ok(())
     }
 
-    /// The form of `left ⋈ right` at `carrier`, aligned to `<=`, beside the two operands' readings: its operands read reduced — in the fold's normal form, a local definition unfolded, a refined variable read as what its arm refined it to, an atom as the one conversion holds it one with ([`reading`]), a product of two sums distributed ([`distributed_reading`]) — so its view is the one conversion computes, and each reduct recorded beside the spelling it was read from ([`spell`]). The readings are handed back before their products are distributed, which the step writer does by its own moves. `None` where the view does not read it.
+    /// The form of `left ⋈ right` at `carrier`, aligned to `<=`, beside the two operands' readings: its operands read reduced — in the fold's normal form, a local definition unfolded, a refined variable read as what its arm refined it to, an atom as the one conversion holds it one with ([`reading`]), a product of two sums distributed ([`distributed_reading`]) — so its view is the one conversion computes, and each reduct recorded beside the spelling it was read from ([`spell`]). The readings are handed back before their products are distributed, which a certificate's normal form does as the theorem computes it. `None` where the view does not read it.
     fn form(
         &mut self,
         context: &mut Context,
@@ -1437,7 +1437,7 @@ fn distributed_reading(
     })
 }
 
-/// `term` as the view reads it: reduced, the reduct with the metavariables elaboration has solved substituted, and each of its atoms spelled as the first atom read that the elaborator's conversion holds it one with, among `classes`, as a classing asks it (`asked_of_atoms`): nothing committed, and classes an open level or sort stood between joined in groups, whole or not at all. What the reader hands the view, and keeps beside a fact's sides and the goal's for the step writer to spell a sum by ([`Moves`](super::Moves)).
+/// `term` as the view reads it: reduced, the reduct with the metavariables elaboration has solved substituted, and each of its atoms spelled as the first atom read that the elaborator's conversion holds it one with, among `classes`, as a classing asks it (`asked_of_atoms`): nothing committed, and classes an open level or sort stood between joined in groups, whole or not at all. What the reader hands the view, and keeps beside a fact's sides and the goal's for the proof writer to read the certificate's polynomials by ([`write`](super::write)).
 ///
 /// The view pairs atoms by identity, and which atoms are one is conversion's to say (`documentation/design/arithmetic/a-term-is-one-where-conversion-says-so.md`): a call whose argument one statement writes as a sum and another reads as the successor an arm refined a variable to is one number, and reduction opens neither inside the stuck call. So the atoms of every operand are classed among those read before it, and the operand is handed to the view one spelling to a class, as the conversion chain hands a pair's to its readers. The substitution comes first, as the chain prepares a pair: an operator's witness stands in a signature as the metavariable its resolution solved and in a bound as the witness itself, and a recursive member's slot stands where its name does, which is a spelling and no question. A comparison with no value at the type level is that the two are not known to be one.
 fn reading(context: &mut Context, classes: &mut Classes, term: &Term) -> Result<Term, Error> {
@@ -1461,7 +1461,7 @@ fn reading(context: &mut Context, classes: &mut Classes, term: &Term) -> Result<
 
 /// Each leaf of `stated` — what is no intrinsic, walked to through the intrinsics around it — recorded in `spelled` beside its reduct where the two differ, for [`Respelling::write`] to write what is built from the reduct over the leaf.
 ///
-/// A leaf that is an application reducing to an intrinsic, as an operator's call through its concept does, has its explicit arguments spelled in turn: the view reads the reduct's operands, and the step writer applies its moves to each atom among them ([`Moves`](super::Moves)), so an atom inside the reduct is written as the argument it was read from, and never as its own reduct, which may be any size.
+/// A leaf that is an application reducing to an intrinsic, as an operator's call through its concept does, has its explicit arguments spelled in turn: the view reads the reduct's operands, and the proof writer puts each atom among them at a place of the certificate's environment ([`write`](super::write)), so an atom inside the reduct is written as the argument it was read from, and never as its own reduct, which may be any size.
 ///
 /// Each term is read once, however many times `stated` names it: a side read by value over a chain of `let`s is a graph whose tree doubles at every line.
 fn spell(
@@ -2392,7 +2392,12 @@ fn of_failed(
 }
 
 /// `left ⋈ right` at `carrier`, `⋈` being `<`, `==` or `!=`, and `<=` otherwise. A strict order is the bound of its left side's successor with no constant the two sides share taken off, which is how a law over the two states it: at `Int` taking one off is a law, and no step.
-fn comparison_of(carrier: Carrier, relation: Operation, left: &Term, right: &Term) -> Intrinsic {
+pub fn comparison_of(
+    carrier: Carrier,
+    relation: Operation,
+    left: &Term,
+    right: &Term,
+) -> Intrinsic {
     let (left, right) = (left.clone(), right.clone());
     match (carrier, relation) {
         (Carrier::Natural, Operation::Less) => Intrinsic::NatLe(successor(carrier, left), right),
@@ -2436,6 +2441,7 @@ pub fn literal(carrier: Carrier, value: impl Into<Natural>) -> Term {
     })
 }
 
+/// The type of `carrier`'s values.
 fn carrier_type(carrier: Carrier) -> Term {
     Term::intrinsic(match carrier {
         Carrier::Natural => Intrinsic::NatType,

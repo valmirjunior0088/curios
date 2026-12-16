@@ -26,6 +26,8 @@ pub struct Reachability {
     open: Rc<BTreeSet<Qualifier>>,
     /// The names the entry's terms name, each a root.
     entry: Rc<BTreeSet<curios_core::Global>>,
+    /// The names the procedure that proves a bound may write into a proof, each a root ([`prover_roots`](super::prover_roots)).
+    prover: Rc<BTreeSet<curios_core::Global>>,
     /// How many reportable definitions each module declares, by the module.
     reportable: Sorted<Qualifier, usize>,
 }
@@ -38,13 +40,14 @@ pub struct Items<'u> {
     pub records: &'u Records,
 }
 
-/// What one edit changed of what an item's liveness reads ([`Reachability::revised`]): `gone` holds the baseline's declarations the walk did not keep, with the names they declared, `made` the places of the items lowered now, `renamed` each kept witness named otherwise, `exported` every name whose exports may have changed, and `entry` what the entry's terms name now.
+/// What one edit changed of what an item's liveness reads ([`Reachability::revised`]): `gone` holds the baseline's declarations the walk did not keep, with the names they declared, `made` the places of the items lowered now, `renamed` each kept witness named otherwise, `exported` every name whose exports may have changed, `entry` what the entry's terms name now, and `prover` what the procedure that proves a bound may write now.
 pub struct Edit<'e> {
     pub gone: &'e [Gone<'e>],
     pub made: &'e [usize],
     pub renamed: &'e [(curios_core::Global, curios_core::Global)],
     pub exported: &'e BTreeSet<Qualifier>,
     pub entry: BTreeSet<curios_core::Global>,
+    pub prover: BTreeSet<curios_core::Global>,
 }
 
 impl<'u> Items<'u> {
@@ -148,12 +151,13 @@ fn module_of(name: &curios_core::Global) -> Option<Qualifier> {
 }
 
 impl Reachability {
-    /// What reaches each item of `items`, the items of a unit whose export view is `public`, which claims `own`, and whose entry's terms name `entry`: every item's edges read backwards, and the items its roots reach.
+    /// What reaches each item of `items`, the items of a unit whose export view is `public`, which claims `own`, whose entry's terms name `entry`, and in which the procedure that proves a bound may write `prover`: every item's edges read backwards, and the items its roots reach.
     pub(super) fn of(
         items: Items<'_>,
         public: &Table<PublicInterface>,
         own: &[Mount],
         entry: BTreeSet<curios_core::Global>,
+        prover: BTreeSet<curios_core::Global>,
     ) -> Self {
         profile!("reachability::of");
         let open = open_modules(public, own);
@@ -181,7 +185,12 @@ impl Reachability {
                 }
             }
         }
-        pending.extend(entry.iter().filter_map(|name| items.place(name)));
+        pending.extend(
+            entry
+                .iter()
+                .chain(&prover)
+                .filter_map(|name| items.place(name)),
+        );
         let mut reached = HashSet::new();
         while let Some(place) = pending.pop() {
             if !reached.insert(place) {
@@ -199,6 +208,7 @@ impl Reachability {
         let mut state = Self {
             open: Rc::new(open),
             entry: Rc::new(entry),
+            prover: Rc::new(prover),
             ..Self::default()
         };
         for place in items.items.places() {
@@ -239,6 +249,7 @@ impl Reachability {
             renamed,
             exported,
             entry,
+            prover,
         } = edit;
         let mut state = self.clone();
         let mut candidates = Vec::<curios_core::Global>::new();
@@ -298,12 +309,21 @@ impl Reachability {
                 .collect::<Vec<_>>(),
         );
         state.entry = Rc::new(entry);
+        candidates.extend(
+            state
+                .prover
+                .symmetric_difference(&prover)
+                .copied()
+                .collect::<Vec<_>>(),
+        );
+        state.prover = Rc::new(prover);
 
         // Each candidate decided, and what its liveness moved decided after it.
         let root = |place: usize, state: &Self| {
             now.rooted(place)
                 || now.items.names(place).iter().any(|name| {
                     state.entry.contains(name)
+                        || state.prover.contains(name)
                         || name.qualifier().is_some_and(|path| {
                             audiences(path)
                                 .iter()

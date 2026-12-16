@@ -3,10 +3,10 @@
 use curios_common::{
     CharacterSyntax, CmpDerivation, ConceptField, ConjunctionSyntax, DerivationSyntax,
     EntailmentSyntax, EqlLaws, EqlSyntax, EqualitySyntax, HashDerivation, IntegerSyntax,
-    KeyDerivation, LiftSyntax, MonadSyntax, NumberSyntax, OperatorSyntax, OptionSyntax,
-    OrdDerivation, OrdLaws, OrderedRingSyntax, OrderedSemiringSyntax, ProgramSyntax, ProofSyntax,
-    ReportSyntax, RingSyntax, RootSyntax, SemiringSyntax, SpellDerivation, StringSyntax,
-    SyntaxName, SyntaxRegistry, TestSyntax,
+    KeyDerivation, LiftSyntax, LinearSyntax, MonadSyntax, NumberSyntax, OperatorSyntax,
+    OptionSyntax, OrdDerivation, OrdLaws, OrderedSemiringSyntax, ProgramSyntax, ProofSyntax,
+    ReportSyntax, RootSyntax, SpellDerivation, StringSyntax, SyntaxName, SyntaxRegistry,
+    TestSyntax,
 };
 
 /// Each target is stated as its module segments, so no stage has to split a path back apart to learn where the name lives.
@@ -81,10 +81,6 @@ pub const SYNTAX: SyntaxRegistry = SyntaxRegistry {
         family: name(&[STD, "Eq", "Eq"]),
         refl: name(&[STD, "Eq", "Eq", "refl"]),
         sym: name(&[STD, "Eq", "sym"]),
-        trans: name(&[STD, "Eq", "trans"]),
-        cong: name(&[STD, "Eq", "cong"]),
-        cong2: name(&[STD, "Eq", "cong2"]),
-        subst: name(&[STD, "Eq", "subst"]),
     },
     conjunction: ConjunctionSyntax {
         first: name(&[STD, "Bool", "and", "first"]),
@@ -158,32 +154,17 @@ pub const SYNTAX: SyntaxRegistry = SyntaxRegistry {
             abs_at_least: name(&[STD, "Int", "abs", "at_least"]),
             abs_at_least_negated: name(&[STD, "Int", "abs", "at_least_negated"]),
         },
-        semiring: SemiringSyntax {
-            add_assoc: field(&[STD, "ops", "Semiring", "Semiring"], "add_assoc"),
-            add_left_comm: field(&[STD, "ops", "Semiring", "Semiring"], "add_left_comm"),
-            add_zero: field(&[STD, "ops", "Semiring", "Semiring"], "add_zero"),
-            add_zero_l: field(&[STD, "ops", "Semiring", "Semiring"], "add_zero_l"),
-            mul_assoc: field(&[STD, "ops", "Semiring", "Semiring"], "mul_assoc"),
-            mul_comm: field(&[STD, "ops", "Semiring", "Semiring"], "mul_comm"),
-            mul_left_comm: field(&[STD, "ops", "Semiring", "Semiring"], "mul_left_comm"),
-            mul_one: field(&[STD, "ops", "Semiring", "Semiring"], "mul_one"),
-            mul_zero: field(&[STD, "ops", "Semiring", "Semiring"], "mul_zero"),
-            distrib_l: field(&[STD, "ops", "Semiring", "Semiring"], "distrib_l"),
-            distrib_r: field(&[STD, "ops", "Semiring", "Semiring"], "distrib_r"),
-            interchange: field(&[STD, "ops", "Semiring", "Semiring"], "interchange"),
-        },
-        ring: RingSyntax {
-            sub_eq: field(&[STD, "ops", "Ring", "Ring"], "sub_eq"),
+        linear: LinearSyntax {
+            whole: name(&[STD, "Int", "linear", "whole"]),
+            atom: name(&[STD, "Int", "linear", "Poly", "atom"]),
+            literal: name(&[STD, "Int", "linear", "Poly", "literal"]),
+            add: name(&[STD, "Int", "linear", "Poly", "add"]),
+            sub: name(&[STD, "Int", "linear", "Poly", "sub"]),
+            mul: name(&[STD, "Int", "linear", "Poly", "mul"]),
+            leaf: name(&[STD, "Int", "linear", "Env", "leaf"]),
+            branch: name(&[STD, "Int", "linear", "Env", "branch"]),
         },
         ordered_semiring: OrderedSemiringSyntax {
-            le_add: field(
-                &[STD, "ops", "OrderedSemiring", "OrderedSemiring"],
-                "le_add",
-            ),
-            le_scale: field(
-                &[STD, "ops", "OrderedSemiring", "OrderedSemiring"],
-                "le_scale",
-            ),
             le_mul: field(
                 &[STD, "ops", "OrderedSemiring", "OrderedSemiring"],
                 "le_mul",
@@ -220,9 +201,6 @@ pub const SYNTAX: SyntaxRegistry = SyntaxRegistry {
                 &[STD, "ops", "OrderedSemiring", "OrderedSemiring"],
                 "sub_le",
             ),
-        },
-        ordered_ring: OrderedRingSyntax {
-            le_sub_nonneg: field(&[STD, "ops", "OrderedRing", "OrderedRing"], "le_sub_nonneg"),
         },
     },
 };

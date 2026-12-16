@@ -1733,20 +1733,17 @@ fn alone(context: &Context, item: &Item) -> Definitions {
     }
 }
 
-/// The prover's vocabulary, as far as the unit declares it: the names its proofs write or read ([`EntailmentSyntax::targets`](curios_common::EntailmentSyntax::targets)), and the witnesses at `Nat` and `Int` of the structure concepts it cites a law through, which no path names and the key each one's name states finds ([`Global::witness_key`]). A witness of one at another carrier is no part of it: the procedure cites at those two alone, and its proofs are as free to ask the procedure as any other declaration's.
+/// The prover's vocabulary, as far as the unit declares it: the names its proofs write or read ([`EntailmentSyntax::targets`](curios_common::EntailmentSyntax::targets)), and the witnesses at `Nat` and `Int` of the concept it cites a law of the order through, which no path names and the key each one's name states finds ([`Global::witness_key`]). A witness of it at another carrier is no part of it: the procedure cites at those two alone, and its proofs are as free to ask the procedure as any other declaration's.
 fn vocabulary(
     context: &Context,
     definitions: &Definitions<Lowered>,
     declarations: &Declarations,
 ) -> BTreeSet<Global> {
     let syntax = context.syntax();
-    let concepts = syntax
-        .entailment
-        .concepts()
-        .map(|concept| Global::Authored(concept.qualifier()));
+    let cited = Global::Authored(syntax.entailment.ordered_semiring.concept().qualifier());
     let witnesses = definitions.witnesses().into_iter().filter(|name| {
         name.witness_key().is_some_and(|(concept, key)| {
-            concepts.contains(&concept) && matches!(key.heads(), [HeadKey::Nat | HeadKey::Int, ..])
+            concept == cited && matches!(key.heads(), [HeadKey::Nat | HeadKey::Int, ..])
         })
     });
     syntax

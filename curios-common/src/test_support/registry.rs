@@ -3,10 +3,10 @@
 use crate::{
     CharacterSyntax, CmpDerivation, ConceptField, ConjunctionSyntax, DerivationSyntax,
     EntailmentSyntax, EqlLaws, EqlSyntax, EqualitySyntax, HashDerivation, IntegerSyntax,
-    KeyDerivation, LiftSyntax, MonadSyntax, NumberSyntax, OperatorSyntax, OptionSyntax,
-    OrdDerivation, OrdLaws, OrderedRingSyntax, OrderedSemiringSyntax, ProgramSyntax, ProofSyntax,
-    ReportSyntax, RingSyntax, RootSyntax, SemiringSyntax, SpellDerivation, StringSyntax,
-    SyntaxName, SyntaxRegistry, TestSyntax,
+    KeyDerivation, LiftSyntax, LinearSyntax, MonadSyntax, NumberSyntax, OperatorSyntax,
+    OptionSyntax, OrdDerivation, OrdLaws, OrderedSemiringSyntax, ProgramSyntax, ProofSyntax,
+    ReportSyntax, RootSyntax, SpellDerivation, StringSyntax, SyntaxName, SyntaxRegistry,
+    TestSyntax,
 };
 
 const fn name(segments: &'static [&'static str]) -> SyntaxName {
@@ -75,10 +75,6 @@ pub const SYNTAX: SyntaxRegistry = SyntaxRegistry {
         family: name(&["std", "Eq", "Eq"]),
         refl: name(&["std", "Eq", "Eq", "refl"]),
         sym: name(&["std", "Eq", "sym"]),
-        trans: name(&["std", "Eq", "trans"]),
-        cong: name(&["std", "Eq", "cong"]),
-        cong2: name(&["std", "Eq", "cong2"]),
-        subst: name(&["std", "Eq", "subst"]),
     },
     conjunction: ConjunctionSyntax {
         first: name(&["std", "Bool", "and", "first"]),
@@ -153,26 +149,17 @@ pub const SYNTAX: SyntaxRegistry = SyntaxRegistry {
             abs_at_least: name(&["std", "Int", "abs", "at_least"]),
             abs_at_least_negated: name(&["std", "Int", "abs", "at_least_negated"]),
         },
-        semiring: SemiringSyntax {
-            add_assoc: field(&["std", "Semiring"], "add_assoc"),
-            add_left_comm: field(&["std", "Semiring"], "add_left_comm"),
-            add_zero: field(&["std", "Semiring"], "add_zero"),
-            add_zero_l: field(&["std", "Semiring"], "add_zero_l"),
-            mul_assoc: field(&["std", "Semiring"], "mul_assoc"),
-            mul_comm: field(&["std", "Semiring"], "mul_comm"),
-            mul_left_comm: field(&["std", "Semiring"], "mul_left_comm"),
-            mul_one: field(&["std", "Semiring"], "mul_one"),
-            mul_zero: field(&["std", "Semiring"], "mul_zero"),
-            distrib_l: field(&["std", "Semiring"], "distrib_l"),
-            distrib_r: field(&["std", "Semiring"], "distrib_r"),
-            interchange: field(&["std", "Semiring"], "interchange"),
-        },
-        ring: RingSyntax {
-            sub_eq: field(&["std", "Ring"], "sub_eq"),
+        linear: LinearSyntax {
+            whole: name(&["std", "Int", "linear", "whole"]),
+            atom: name(&["std", "Int", "linear", "Poly", "atom"]),
+            literal: name(&["std", "Int", "linear", "Poly", "literal"]),
+            add: name(&["std", "Int", "linear", "Poly", "add"]),
+            sub: name(&["std", "Int", "linear", "Poly", "sub"]),
+            mul: name(&["std", "Int", "linear", "Poly", "mul"]),
+            leaf: name(&["std", "Int", "linear", "Env", "leaf"]),
+            branch: name(&["std", "Int", "linear", "Env", "branch"]),
         },
         ordered_semiring: OrderedSemiringSyntax {
-            le_add: field(&["std", "OrderedSemiring"], "le_add"),
-            le_scale: field(&["std", "OrderedSemiring"], "le_scale"),
             le_mul: field(&["std", "OrderedSemiring"], "le_mul"),
             le_of_eq: field(&["std", "OrderedSemiring"], "le_of_eq"),
             le_of_not: field(&["std", "OrderedSemiring"], "le_of_not"),
@@ -182,9 +169,6 @@ pub const SYNTAX: SyntaxRegistry = SyntaxRegistry {
             sub_cancel: field(&["std", "OrderedSemiring"], "sub_cancel"),
             le_add_sub: field(&["std", "OrderedSemiring"], "le_add_sub"),
             sub_le: field(&["std", "OrderedSemiring"], "sub_le"),
-        },
-        ordered_ring: OrderedRingSyntax {
-            le_sub_nonneg: field(&["std", "OrderedRing"], "le_sub_nonneg"),
         },
     },
 };

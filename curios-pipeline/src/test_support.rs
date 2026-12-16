@@ -14,11 +14,12 @@ pub use stored::{
 
 use {
     crate::{
-        Earlier, EntryTail, Examined, Judging, Obligation, Over, Read, Refused, Unmade,
-        elaborate_entry, examine_entrypoint, globals, globals_after, lower_entry,
+        CompileError, Earlier, EnteredText, EntryTail, Examined, Judging, Obligation, Over, Read,
+        Refused, Unmade, elaborate_entry, enter_core_text, examine_entrypoint, globals,
+        globals_after, lower_entry,
     },
     curios_cert::{Refusal, certify_definitions, certify_program},
-    curios_common::{Mount, SyntaxRegistry},
+    curios_common::{Mount, Qualifier, Source, SyntaxRegistry},
     curios_core::{Places, Program},
     curios_elab::{Context, Established},
     curios_module::RootSource,
@@ -26,6 +27,7 @@ use {
     curios_prelude::with_prelude,
     curios_surface::Entrypoint,
     curios_surface::FormScope,
+    curios_surface::Lowered,
     curios_unit::{Predecessors, Unit},
 };
 
@@ -93,20 +95,24 @@ pub struct Typechecked {
 /// The elaborated program comes back even when this stage's own type and proof totality refuse it, which is what lets one program be put to *both* checkers: `curios-cert` decides the same two obligations independently, and a program only this side refuses would otherwise yield no module for the certifier to judge — leaving the most consequential disagreement, the trusted base resting on an elaborator-only analysis, unobservable. What the program's tail is checked against is the compile path's, the entry's `Io({})` contract, which both read off `state`; what differs is that the program is elaborated whole here, its declarations and its final term as one module, where a compilation takes the declarations as the unit they are.
 ///
 /// Each refusal carries the elaborator's error as it raised it beside the diagnostic a compilation prints, since rendering is where a consumer that matches the error's variant would lose it. A caller that wants the certifier's opinion on the result puts it to [`recheck`], which supplies the same environment `compile_entrypoint` does rather than re-walking the standard library.
+///
+/// `edit` is made to the program as it was lowered, before it is elaborated: what a test puts in a declaration's place that no program could write ([`typecheck_edited_with_prelude`]).
 pub fn typecheck_entrypoint(
     judging: &Judging,
     predecessors: Predecessors<'_>,
     syntax: &SyntaxRegistry,
     entrypoint: &Entrypoint,
     loader: &RootSource,
+    edit: impl FnOnce(&mut Program<Lowered>),
 ) -> Result<Typechecked, Refused> {
-    let lowered =
+    let mut lowered =
         lower_entry(predecessors, syntax, entrypoint, loader, &mut |_| {}).map_err(|reported| {
             Refused {
                 error: None,
                 reported,
             }
         })?;
+    edit(&mut lowered.program);
 
     let established = Established::placed(&predecessors.placed());
     let mut context = Context::new(judging.budget, *syntax);
@@ -131,6 +137,24 @@ pub fn prelude_form_scope() -> FormScope {
     with_prelude(|prelude| FormScope::over(SYNTAX, prelude.iter().map(|unit| unit.core())))
 }
 
+/// The Curios/Core `text` entered over the fixed prelude as `check` enters a `.crsc` ([`enter_core_text`]): read, compiled as a unit, and the term it closes with judged at the program contract, all by the certifier.
+pub fn enter_core_text_with_prelude(
+    judging: &Judging,
+    text: &str,
+) -> Result<EnteredText, CompileError> {
+    with_prelude(|prelude| {
+        enter_core_text(
+            judging,
+            Predecessors::over(prelude),
+            &SYNTAX,
+            &Source::inline(text),
+            Qualifier::from(["module"]),
+            &mut |_| {},
+            &mut |_| {},
+        )
+    })
+}
+
 /// Lower and type-check `entrypoint` against the fixed prelude, stopping short of the certifier. See [`typecheck_entrypoint`].
 pub fn typecheck_with_prelude(
     judging: &Judging,
@@ -144,6 +168,25 @@ pub fn typecheck_with_prelude(
             &SYNTAX,
             entrypoint,
             loader,
+            |_| {},
+        )
+    })
+}
+
+/// [`typecheck_with_prelude`] with `edit` made to the program as it was lowered, before it is elaborated: a term in a declaration's place that no program could write, as one naming a declaration its module keeps private, which the procedure that proves a bound writes and resolution refuses written.
+pub fn typecheck_edited_with_prelude(
+    judging: &Judging,
+    entrypoint: &curios_surface::Entrypoint,
+    edit: impl FnOnce(&mut Program<Lowered>),
+) -> Result<Typechecked, Refused> {
+    with_prelude(|prelude| {
+        typecheck_entrypoint(
+            judging,
+            Predecessors::over(prelude),
+            &SYNTAX,
+            entrypoint,
+            &RootSource::none(),
+            edit,
         )
     })
 }

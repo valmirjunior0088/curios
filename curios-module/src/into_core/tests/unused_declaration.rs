@@ -239,6 +239,29 @@ fn an_underscore_prefixed_module_keeps_nothing() {
     );
 }
 
+/// A declaration the procedure that proves a bound may write into a proof is used, wherever it stands and whatever its visibility: elaboration writes the proof after the lint is decided, and no declaration names it. The fixture registry places the theorem a certificate is checked by in a private module; a declaration beside it is reported still.
+#[test]
+fn a_declaration_the_prover_writes_into_a_proof_is_used() {
+    assert_eq!(
+        unused(
+            r#"
+        pub mod std {
+            pub mod Int {
+                mod linear {
+                    let whole : Type = Type;
+                    let beside : Type = Type;
+                }
+            }
+        }
+        Type
+    "#
+        ),
+        [
+            "unused-declaration: unused declaration\n  `beside` is never used\n  delete it, make it `pub`, or name it `_beside` to keep it unused"
+        ]
+    );
+}
+
 /// The declarations the lints of `src` report unused.
 fn unused(src: &str) -> Vec<String> {
     lints(src)

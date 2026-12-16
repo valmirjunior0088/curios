@@ -1,12 +1,12 @@
 //! `unused-declaration`, decided and worded here: each declaration nothing reaches from the unit's roots, a fact resolution alone establishes.
 //!
-//! Reachability rather than a reference count, so a private definition used only by itself, or only by another dead one, is dead. The roots are what the unit hands out, runs or keeps: every binding of a module reachable through `pub` children from a mount the unit claims — read off the public interfaces, so a re-export out of a private child counts as the facade it is — every test, every witness, every declaration its author keeps unused by a `_` prefix on its name, and the entrypoint tail. The edges are what was taken of each item where it was lowered ([`LoweredItem::reaches`]): a definition's free names, plus what its registry entry mentions. A constructor is a name its family's item declares, so a use of one reaches the family, and a method is reached through its concept; neither is reported, and neither is a root of its own.
+//! Reachability rather than a reference count, so a private definition used only by itself, or only by another dead one, is dead. The roots are what the unit hands out, runs or keeps: every binding of a module reachable through `pub` children from a mount the unit claims — read off the public interfaces, so a re-export out of a private child counts as the facade it is — every test, every witness, every declaration its author keeps unused by a `_` prefix on its name, every declaration the procedure that proves a bound may write into a proof, which elaboration writes after this walk and no declaration names ([`EntailmentSyntax::targets`](curios_common::EntailmentSyntax::targets)), and the entrypoint tail. The edges are what was taken of each item where it was lowered ([`LoweredItem::reaches`]): a definition's free names, plus what its registry entry mentions. A constructor is a name its family's item declares, so a use of one reaches the family, and a method is reached through its concept; neither is reported, and neither is a root of its own.
 //!
 //! A private module none of whose declarations is reachable is reported once, at the `mod`, and its members are not: the fix is one deletion, and one line says so.
 
 use {
     super::{FlatItem, LoweredItem, ModuleInfo, PublicInterface, Scoped, owner_of},
-    curios_common::{Mount, Qualifier, Span},
+    curios_common::{Mount, Qualifier, Span, SyntaxRegistry},
     curios_surface::{Lint, LintKind, Lowered},
     curios_tracing::profile,
     std::collections::{BTreeSet, HashMap, HashSet},
@@ -26,6 +26,8 @@ pub struct Declarations<'a> {
     pub mod_spans: &'a HashMap<Qualifier, Span>,
     /// Where in its parent's namespace a module's lint stands.
     pub place_module: &'a dyn Fn(&Qualifier) -> Option<curios_core::Extent>,
+    /// The names the compiler writes, of which the prover's are roots.
+    pub syntax: &'a SyntaxRegistry,
 }
 
 /// Every `unused-declaration` lint of the unit, in item order.
@@ -40,6 +42,7 @@ pub fn unused_declarations(declarations: &Declarations<'_>) -> Vec<Lint> {
         own,
         mod_spans,
         place_module,
+        syntax,
     } = declarations;
 
     let nodes = (0..items.len()).collect::<Vec<_>>();
@@ -65,6 +68,9 @@ pub fn unused_declarations(declarations: &Declarations<'_>) -> Vec<Lint> {
         }) {
             pending.push(node);
         }
+    }
+    for name in prover_roots(syntax) {
+        root(&name, &mut pending);
     }
     if let Some(entry) = entry {
         for global in entry.reaches() {
@@ -160,6 +166,15 @@ pub fn unused_module(module: &Qualifier, at: Option<curios_core::Extent>) -> Lin
         module.last(),
         "delete it or make it `pub`",
     )
+}
+
+/// Every declaration the procedure that proves a bound may write into a proof, which elaboration writes after the lowering and no declaration names ([`EntailmentSyntax::targets`](curios_common::EntailmentSyntax::targets)): each a root wherever it stands, of the walk here and of a unit's [`Reachability`](super::Reachability).
+pub fn prover_roots(syntax: &SyntaxRegistry) -> BTreeSet<curios_core::Global> {
+    syntax
+        .entailment
+        .targets(syntax.equality, syntax.conjunction, syntax.eql)
+        .map(|name| curios_core::Global::Authored(name.qualifier()))
+        .collect()
 }
 
 /// Whether a `_` prefix on its own name keeps the declaration at `name` unused on purpose, which makes it a root, so what it reads is used. A module's name keeps nothing.

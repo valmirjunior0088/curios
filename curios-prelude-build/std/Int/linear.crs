@@ -1,0 +1,531 @@
+use /std/{Nat, Int, Bool, List, Option, Ordering, Eq}
+use /std/Bool/{True, Holds}
+use /std/ops/{Eql}
+
+--- A polynomial over atoms, each named by its place in an [`Env`].
+pub induct Poly: pub Type
+--- The atom at `place`.
+| atom(place: Nat)
+--- An integer.
+| literal(value: Int)
+--- A sum.
+| add(left: Poly, right: Poly)
+--- A difference.
+| sub(left: Poly, right: Poly)
+--- A product.
+| mul(left: Poly, right: Poly)
+end
+
+--- The atoms' values, searched by place: a place has the value of the leaf its comparisons with the pivots reach.
+pub induct Env: pub Type
+--- The value of every place that reaches it.
+| leaf(value: Int)
+--- The places below `pivot` are answered by `low`, and the rest by `high`.
+| branch(pivot: Nat, low: Env, high: Env)
+end
+
+--- The value `env` holds at `place`.
+pub let value_at(env: Env, place: Nat) -> Int =>
+    match env
+    | leaf(value) => value
+    | branch(pivot, low, high) =>
+        match place < pivot
+        | true => value_at(low, place)
+        | false => value_at(high, place)
+        end
+    end;
+
+--- What `p` stands for, its atoms read in `env`.
+pub let denote(env: Env, p: Poly) -> Int =>
+    match p
+    | atom(place) => value_at(env, place)
+    | literal(value) => value
+    | add(left, right) => denote(env, left) + denote(env, right)
+    | sub(left, right) => denote(env, left) - denote(env, right)
+    | mul(left, right) => denote(env, left) * denote(env, right)
+    end;
+
+--- A bound a certificate weighs: `left <= right`, taken `weight` times.
+pub let Fact: Type =
+    {weight: Nat, left: Poly, right: Poly};
+
+--- The facts, each a bound between its sides in `env`, implying `goal`: what a certificate states, taken a fact's proof at a time.
+pub let Imp(env: Env, facts: List(Fact), goal: Prop) -> Prop =>
+    match facts
+    | [] => goal
+    | [fact, ..rest] =>
+        (Holds(denote(env, fact.left) <= denote(env, fact.right))) -> Imp(env, rest, goal)
+    end;
+
+--- A product of atoms, by their places in order, and its coefficient: a term of a normal form, which lists its terms by key, each key once, and none whose coefficient is nought.
+pub let Monomial: Type =
+    {key: List(Nat), coefficient: Int};
+
+-- Keys in the order a normal form keeps them: one that begins the other first, and otherwise by the first place where they part.
+let compare(a: List(Nat), b: List(Nat)) -> Ordering =>
+    match (a, b)
+    | ([], []) => Ordering/eq()
+    | ([], [_, .._]) => Ordering/lt()
+    | ([_, .._], []) => Ordering/gt()
+    | ([x, ..xs], [y, ..ys]) =>
+        match x == y
+        | true => compare(xs, ys)
+        | false =>
+            match x < y | true => Ordering/lt() | false => Ordering/gt() end
+        end
+    end;
+
+-- Keys [`compare`] holds equal are one.
+let same(a: List(Nat), b: List(Nat), h: Eq()(compare(a, b), Ordering/eq())) -> Eq()(a, b) =>
+    match (a, b)
+    | ([], []) => Eq/refl()
+    | ([], [_, .._]) => match h end
+    | ([_, .._], []) => match h end
+    | ([x, ..xs], [y, ..ys]) =>
+        match x == y
+        | true =>
+            Eq/cong2(
+                (head: Nat, tail: List(Nat)) => [head, ..tail],
+                Eql/Lawful/eq(x, y, True/qed()),
+                same(xs, ys, h))
+        | false =>
+            match x < y
+            | true => match h end
+            | false => match h end
+            end
+        end
+    end;
+
+-- The product of the atoms `key` lists, in `env`.
+let product(env: Env, key: List(Nat)) -> Int =>
+    match key
+    | [] => +1
+    | [place, ..rest] => value_at(env, place) * product(env, rest)
+    end;
+
+-- What a normal form stands for in `env`.
+let value(env: Env, f: List(Monomial)) -> Int =>
+    match f
+    | [] => +0
+    | [m, ..rest] => product(env, m.key) * m.coefficient + value(env, rest)
+    end;
+
+-- A term put before a normal form whose keys all follow its own, unless its coefficient is nought.
+let collected(key: List(Nat), coefficient: Int, rest: List(Monomial)) -> List(Monomial) =>
+    match coefficient == +0
+    | true => rest
+    | false => [(key = key, coefficient = coefficient), ..rest]
+    end;
+
+let collected_value(
+    env: Env,
+    key: List(Nat),
+    coefficient: Int,
+    rest: List(Monomial),
+) -> Eq()(
+    value(env, collected(key, coefficient, rest)),
+    product(env, key) * coefficient + value(env, rest)) =>
+    match coefficient == +0
+    | true =>
+        Eq/subst(
+            (c: Int) => Eq()(value(env, rest), product(env, key) * c + value(env, rest)),
+            Eq/sym(Eql/Lawful/eq(coefficient, +0, True/qed())),
+            Eq/refl())
+    | false => Eq/refl()
+    end;
+
+-- Two normal forms summed into one: a key both hold takes the sum of its two coefficients.
+let merge(f: List(Monomial), g: List(Monomial)) -> List(Monomial) =>
+    match (f, g)
+    | ([], _) => g
+    | ([_, .._], []) => f
+    | ([m, ..ms], [n, ..ns]) =>
+        match compare(m.key, n.key)
+        | lt() => [m, ..merge(ms, g)]
+        | gt() => [n, ..merge(f, ns)]
+        | eq() => collected(m.key, m.coefficient + n.coefficient, merge(ms, ns))
+        end
+    end;
+
+let merge_value(
+    env: Env,
+    f: List(Monomial),
+    g: List(Monomial),
+) -> Eq()(value(env, merge(f, g)), value(env, f) + value(env, g)) =>
+    match (f, g)
+    | ([], _) => Eq/refl()
+    | ([_, .._], []) => Eq/refl()
+    | ([m, ..ms], [n, ..ns]) =>
+        match compare(m.key, n.key)
+        | lt() =>
+            Eq/cong((t: Int) => product(env, m.key) * m.coefficient + t, merge_value(env, ms, g))
+        | gt() =>
+            Eq/cong((t: Int) => product(env, n.key) * n.coefficient + t, merge_value(env, f, ns))
+        | eq() =>
+            Eq/trans(
+                collected_value(env, m.key, m.coefficient + n.coefficient, merge(ms, ns)),
+                Eq/cong2(
+                    (key: List(Nat), t: Int) =>
+                        product(env, m.key) * m.coefficient + product(env, key) * n.coefficient + t,
+                    same(m.key, n.key, Eq/refl()),
+                    merge_value(env, ms, ns)))
+        end
+    end;
+
+-- A normal form times `by`.
+let scaled(by: Int, f: List(Monomial)) -> List(Monomial) =>
+    match f
+    | [] => []
+    | [m, ..rest] => collected(m.key, m.coefficient * by, scaled(by, rest))
+    end;
+
+let scaled_value(
+    env: Env,
+    by: Int,
+    f: List(Monomial),
+) -> Eq()(value(env, scaled(by, f)), value(env, f) * by) =>
+    match f
+    | [] => Eq/refl()
+    | [m, ..rest] =>
+        Eq/trans(
+            collected_value(env, m.key, m.coefficient * by, scaled(by, rest)),
+            Eq/cong(
+                (t: Int) => product(env, m.key) * (m.coefficient * by) + t,
+                scaled_value(env, by, rest)))
+    end;
+
+-- Two keys' places in one key, in order: the key of the product of their terms.
+let joined(a: List(Nat), b: List(Nat)) -> List(Nat) =>
+    match (a, b)
+    | ([], _) => b
+    | ([_, .._], []) => a
+    | ([x, ..xs], [y, ..ys]) =>
+        match x <= y
+        | true => [x, ..joined(xs, b)]
+        | false => [y, ..joined(a, ys)]
+        end
+    end;
+
+let joined_product(
+    env: Env,
+    a: List(Nat),
+    b: List(Nat),
+) -> Eq()(product(env, joined(a, b)), product(env, a) * product(env, b)) =>
+    match (a, b)
+    | ([], _) => Eq/refl()
+    | ([_, .._], []) => Eq/refl()
+    | ([x, ..xs], [y, ..ys]) =>
+        match x <= y
+        | true => Eq/cong((t: Int) => value_at(env, x) * t, joined_product(env, xs, b))
+        | false => Eq/cong((t: Int) => value_at(env, y) * t, joined_product(env, a, ys))
+        end
+    end;
+
+-- A normal form times one term, each product merged in where its key goes.
+let times_term(key: List(Nat), coefficient: Int, g: List(Monomial)) -> List(Monomial) =>
+    match g
+    | [] => []
+    | [n, ..rest] =>
+        merge(
+            collected(joined(key, n.key), coefficient * n.coefficient, []),
+            times_term(key, coefficient, rest))
+    end;
+
+let times_term_value(
+    env: Env,
+    key: List(Nat),
+    coefficient: Int,
+    g: List(Monomial),
+) -> Eq()(
+    value(env, times_term(key, coefficient, g)),
+    product(env, key) * coefficient * value(env, g)) =>
+    match g
+    | [] => Eq/refl()
+    | [n, ..rest] =>
+        Eq/trans(
+            merge_value(
+                env,
+                collected(joined(key, n.key), coefficient * n.coefficient, []),
+                times_term(key, coefficient, rest)),
+            Eq/cong2(
+                (s: Int, t: Int) => s + t,
+                Eq/trans(
+                    collected_value(env, joined(key, n.key), coefficient * n.coefficient, []),
+                    Eq/cong(
+                        (p: Int) => p * (coefficient * n.coefficient) + +0,
+                        joined_product(env, key, n.key))),
+                times_term_value(env, key, coefficient, rest)))
+    end;
+
+-- Two normal forms multiplied.
+let times(f: List(Monomial), g: List(Monomial)) -> List(Monomial) =>
+    match f
+    | [] => []
+    | [m, ..rest] => merge(times_term(m.key, m.coefficient, g), times(rest, g))
+    end;
+
+let times_value(
+    env: Env,
+    f: List(Monomial),
+    g: List(Monomial),
+) -> Eq()(value(env, times(f, g)), value(env, f) * value(env, g)) =>
+    match f
+    | [] => Eq/refl()
+    | [m, ..rest] =>
+        Eq/trans(
+            merge_value(env, times_term(m.key, m.coefficient, g), times(rest, g)),
+            Eq/cong2(
+                (s: Int, t: Int) => s + t,
+                times_term_value(env, m.key, m.coefficient, g),
+                times_value(env, rest, g)))
+    end;
+
+-- `p`'s normal form.
+let form(p: Poly) -> List(Monomial) =>
+    match p
+    | atom(place) => [(key = [place], coefficient = +1)]
+    | literal(value) => collected([], value, [])
+    | add(left, right) => merge(form(left), form(right))
+    | sub(left, right) => merge(form(left), scaled(-1, form(right)))
+    | mul(left, right) => times(form(left), form(right))
+    end;
+
+let form_value(env: Env, p: Poly) -> Eq()(value(env, form(p)), denote(env, p)) =>
+    match p
+    | atom(_) => Eq/refl()
+    | literal(value) => collected_value(env, [], value, [])
+    | add(left, right) =>
+        Eq/trans(
+            merge_value(env, form(left), form(right)),
+            Eq/cong2((s: Int, t: Int) => s + t, form_value(env, left), form_value(env, right)))
+    | sub(left, right) =>
+        Eq/trans(
+            merge_value(env, form(left), scaled(-1, form(right))),
+            Eq/cong2(
+                (s: Int, t: Int) => s + t,
+                form_value(env, left),
+                Eq/trans(
+                    scaled_value(env, -1, form(right)),
+                    Eq/cong((t: Int) => t * -1, form_value(env, right)))))
+    | mul(left, right) =>
+        Eq/trans(
+            times_value(env, form(left), form(right)),
+            Eq/cong2((s: Int, t: Int) => s * t, form_value(env, left), form_value(env, right)))
+    end;
+
+-- What a fact adds to a certificate's sum: its difference, times its weight.
+let weighed(fact: Fact) -> List(Monomial) =>
+    scaled(Int/of_nat(fact.weight), form(Poly/sub(fact.right, fact.left)));
+
+-- A sum pushed onto a stack of sums, the newest on top. A level holds one sum or none, as a binary counter holds a digit: a sum that meets one of its own level merges with it and carries to the next, so `n` facts are summed in `log n` rounds of merges, as `List/sort_by` sorts.
+let push(
+    stack: List(Option(List(Monomial))),
+    sum: List(Monomial),
+) -> List(Option(List(Monomial))) =>
+    match stack
+    | [] => [Option/some(sum)]
+    | [none(), ..rest] => [Option/some(sum), ..rest]
+    | [some(older), ..rest] => [Option/none(), ..push(rest, merge(older, sum))]
+    end;
+
+-- Every sum left on the stack merged into `newer`.
+let flush(stack: List(Option(List(Monomial))), newer: List(Monomial)) -> List(Monomial) =>
+    match stack
+    | [] => newer
+    | [none(), ..rest] => flush(rest, newer)
+    | [some(sum), ..rest] => flush(rest, merge(sum, newer))
+    end;
+
+-- Each fact weighed and pushed, and the stack flushed at the end.
+let summed(stack: List(Option(List(Monomial))), facts: List(Fact)) -> List(Monomial) =>
+    match facts
+    | [] => flush(stack, [])
+    | [fact, ..rest] => summed(push(stack, weighed(fact)), rest)
+    end;
+
+-- What the sums on a stack stand for in `env`, together.
+let stacked(env: Env, stack: List(Option(List(Monomial)))) -> Int =>
+    match stack
+    | [] => +0
+    | [none(), ..rest] => stacked(env, rest)
+    | [some(sum), ..rest] => value(env, sum) + stacked(env, rest)
+    end;
+
+let push_value(
+    env: Env,
+    stack: List(Option(List(Monomial))),
+    sum: List(Monomial),
+) -> Eq()(stacked(env, push(stack, sum)), stacked(env, stack) + value(env, sum)) =>
+    match stack
+    | [] => Eq/refl()
+    | [none(), .._] => Eq/refl()
+    | [some(older), ..rest] =>
+        Eq/trans(
+            push_value(env, rest, merge(older, sum)),
+            Eq/cong((t: Int) => stacked(env, rest) + t, merge_value(env, older, sum)))
+    end;
+
+let flush_value(
+    env: Env,
+    stack: List(Option(List(Monomial))),
+    newer: List(Monomial),
+) -> Eq()(value(env, flush(stack, newer)), stacked(env, stack) + value(env, newer)) =>
+    match stack
+    | [] => Eq/refl()
+    | [none(), ..rest] => flush_value(env, rest, newer)
+    | [some(sum), ..rest] =>
+        Eq/trans(
+            flush_value(env, rest, merge(sum, newer)),
+            Eq/cong((t: Int) => stacked(env, rest) + t, merge_value(env, sum, newer)))
+    end;
+
+-- That every fact's bound holds in `env`.
+let holding(env: Env, facts: List(Fact)) -> Bool =>
+    match facts
+    | [] => true
+    | [fact, ..rest] => denote(env, fact.left) <= denote(env, fact.right) && holding(env, rest)
+    end;
+
+-- A fact that holds adds nought or more.
+let weighed_least(
+    env: Env,
+    fact: Fact,
+    p: Holds(denote(env, fact.left) <= denote(env, fact.right)),
+) -> Holds(+0 <= value(env, weighed(fact))) =>
+    let weight = Int/of_nat(fact.weight);
+    let difference: Holds(+0 <= denote(env, fact.right) - denote(env, fact.left)) =
+        Eq/subst(
+            (b: Bool) => Holds(b),
+            Int/ordered_ring/le_sub_nonneg(denote(env, fact.left), denote(env, fact.right)),
+            p);
+    let weighted: Holds(+0 <= weight) =
+        Eq/subst((b: Bool) => Holds(b), Eq/sym(Int/le/nonneg_nonneg(0, fact.weight)), True/qed());
+    Eq/subst(
+        (t: Int) => Holds(+0 <= t),
+        Eq/sym(
+            Eq/trans(
+                scaled_value(env, weight, form(Poly/sub(fact.right, fact.left))),
+                Eq/cong((t: Int) => t * weight, form_value(env, Poly/sub(fact.right, fact.left))))),
+        Int/mul/nonneg(
+            denote(env, fact.right) - denote(env, fact.left),
+            weight,
+            difference,
+            weighted));
+
+-- Facts that hold, summed onto a stack whose sums add nought or more, add nought or more.
+let summed_least(
+    env: Env,
+    stack: List(Option(List(Monomial))),
+    facts: List(Fact),
+    s: Holds(+0 <= stacked(env, stack)),
+    all: Holds(holding(env, facts)),
+) -> Holds(+0 <= value(env, summed(stack, facts))) =>
+    match facts
+    | [] => Eq/subst((t: Int) => Holds(+0 <= t), Eq/sym(flush_value(env, stack, [])), s)
+    | [fact, ..rest] =>
+        let bound = denote(env, fact.left) <= denote(env, fact.right);
+        let pushed: Holds(+0 <= stacked(env, push(stack, weighed(fact)))) =
+            Eq/subst(
+                (t: Int) => Holds(+0 <= t),
+                Eq/sym(push_value(env, stack, weighed(fact))),
+                Int/add/nonneg(
+                    stacked(env, stack),
+                    value(env, weighed(fact)),
+                    s,
+                    weighed_least(env, fact, Bool/and/first(bound, holding(env, rest), all))));
+        summed_least(
+            env,
+            push(stack, weighed(fact)),
+            rest,
+            pushed,
+            Bool/and/second(bound, holding(env, rest), all))
+    end;
+
+--- Whether a normal form is a constant no less than nought, which is what it is where no atom is left.
+pub let least(f: List(Monomial)) -> Bool =>
+    match f
+    | [] => true
+    | [m] =>
+        match m.key | [] => +0 <= m.coefficient | [_, .._] => false end
+    | [_, _, .._] => false
+    end;
+
+let least_value(env: Env, f: List(Monomial), p: Holds(least(f))) -> Holds(+0 <= value(env, f)) =>
+    match f
+    | [] => True/qed()
+    | [m] =>
+        match m.key
+        | [] => p
+        | [_, .._] => match p end
+        end
+    | [_, _, .._] => match p end
+    end;
+
+--- The normal form of what is left of `right - left` once the facts' sum, each weighed, is taken from it.
+pub let left_over(facts: List(Fact), left: Poly, right: Poly) -> List(Monomial) =>
+    merge(form(Poly/sub(right, left)), scaled(-1, summed([], facts)));
+
+-- The bound the facts give, read off what is left over.
+let concluded(
+    env: Env,
+    facts: List(Fact),
+    left: Poly,
+    right: Poly,
+    check: Holds(least(left_over(facts, left, right))),
+    all: Holds(holding(env, facts)),
+) -> Holds(denote(env, left) <= denote(env, right)) =>
+    let sum = summed([], facts);
+    let over = left_over(facts, left, right);
+    let both: Holds(+0 <= value(env, over) + value(env, sum)) =
+        Int/add/nonneg(
+            value(env, over),
+            value(env, sum),
+            least_value(env, over, check),
+            summed_least(env, [], facts, True/qed(), all));
+    let parted: Eq()(value(env, over) + value(env, sum), denote(env, right) - denote(env, left)) =
+        Eq/cong(
+            (t: Int) => t + value(env, sum),
+            Eq/trans(
+                merge_value(env, form(Poly/sub(right, left)), scaled(-1, sum)),
+                Eq/cong2(
+                    (s: Int, t: Int) => s + t,
+                    form_value(env, Poly/sub(right, left)),
+                    scaled_value(env, -1, sum))));
+    Eq/subst(
+        (b: Bool) => Holds(b),
+        Eq/sym(Int/ordered_ring/le_sub_nonneg(denote(env, left), denote(env, right))),
+        Eq/subst((t: Int) => Holds(+0 <= t), parted, both));
+
+-- `given` taken a fact's proof at a time.
+let curried(
+    env: Env,
+    facts: List(Fact),
+    goal: Prop,
+    given: (Holds(holding(env, facts))) -> goal,
+) -> Imp(env, facts, goal) =>
+    match facts
+    | [] => given(True/qed())
+    | [fact, ..rest] =>
+        (p: Holds(denote(env, fact.left) <= denote(env, fact.right))) =>
+            curried(env, rest, goal, (q: Holds(holding(env, rest))) =>
+                given(
+                    Bool/and/both(
+                        denote(env, fact.left) <= denote(env, fact.right),
+                        holding(env, rest),
+                        p,
+                        q)))
+    end;
+
+--- A certificate: where the facts' sum, each weighed, takes `right - left` to a constant no less than nought, the facts imply `left <= right`, which `check` decides by computation alone.
+pub let whole(
+    env: Env,
+    facts: List(Fact),
+    left: Poly,
+    right: Poly,
+    check: Holds(least(left_over(facts, left, right))),
+) -> Imp(env, facts, Holds(denote(env, left) <= denote(env, right))) =>
+    curried(
+        env,
+        facts,
+        Holds(denote(env, left) <= denote(env, right)),
+        (all: Holds(holding(env, facts))) => concluded(env, facts, left, right, check, all));

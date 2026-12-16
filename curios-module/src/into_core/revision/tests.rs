@@ -609,6 +609,39 @@ fn what_a_declaration_kept_unused_reads_follows_its_prefix() {
     );
 }
 
+/// A declaration the procedure that proves a bound may write into a proof is used over a baseline as in a whole lowering, wherever it stands and with nothing naming it: the fixture registry places the theorem a certificate is checked by in a private module of `/std`, which the edit leaves as it was, so only what the baseline's lowering kept decides it.
+#[test]
+fn a_declaration_the_prover_writes_into_a_proof_is_used_over_a_baseline() {
+    let root = files(
+        "lint-prover",
+        &[("lib.crs", "pub mod Int\n"), ("Int.crs", "mod linear\n")],
+    );
+    let dir: &Path = &root;
+    fs::create_dir_all(dir.join("Int")).unwrap();
+    fs::write(dir.join("Int/linear.crs"), "let whole: Type = Type;\n").unwrap();
+    let source = RootSource::mounted("std", RootKind::Ordinary, dir.join("lib.crs"), dir);
+    let baseline = into_core_unit(&UnitSource::mounted(&source), &[], syntax(), None).unwrap();
+    assert_eq!(zeros_of(&baseline), Vec::<String>::new());
+
+    fs::write(
+        dir.join("Int.crs"),
+        "mod linear\n\nlet beside: Type = Type;\n",
+    )
+    .unwrap();
+    baseline.paths();
+    let over = into_core_unit(
+        &UnitSource::mounted(&source),
+        &[],
+        syntax(),
+        Some((&baseline, true)),
+    )
+    .unwrap();
+    let whole = into_core_unit(&UnitSource::mounted(&source), &[], syntax(), None).unwrap();
+
+    assert_eq!(zeros_of(&whole).len(), 1, "{:?}", zeros_of(&whole));
+    assert_eq!(zeros_of(&over), zeros_of(&whole));
+}
+
 /// A private module every declaration of which goes unused is reported once, at the module, and a declaration added that reads one of them lifts the fold.
 #[test]
 fn a_private_module_whose_declarations_go_unused_is_folded() {

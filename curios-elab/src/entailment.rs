@@ -27,9 +27,6 @@ mod facts;
 pub use facts::Origin;
 use facts::*;
 
-mod identity;
-use identity::*;
-
 mod proof;
 use proof::*;
 

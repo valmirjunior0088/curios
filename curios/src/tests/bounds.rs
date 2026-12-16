@@ -4,7 +4,14 @@
 //!
 //! **Every row compiles, and every control is refused for its bound and nothing else** — a control refused for a misspelling would pass as refused, so the refusal must name what nothing discharged. A control states what the procedure's fragment leaves out. Why the procedure is what it is is `documentation/design/arithmetic/a-bound-that-follows-from-the-facts-in-scope-is-proved-by-the-elaborator.md`, and its contract is `curios-elab`'s `entailment` documentation.
 
-use {crate::test_support::*, curios_common::fill};
+use {
+    crate::test_support::*,
+    curios_common::{Qualifier, Source, fill},
+    curios_core::{Build, Global, Intrinsic, Item, Term},
+    curios_module::SYNTAX,
+    curios_pipeline::{Judging, read_core_text, test_support::*},
+    curios_surface::{Entrypoint, embed},
+};
 
 /// The imports every program opens with.
 const HEADER: &str = "use /std/{Nat, Int, Bool, Byte, Bytes, Char, List, Option, Str, Eq, Io, prove} use /std/Bool/{True, False, Holds}";
@@ -640,6 +647,12 @@ const ROWS: &[Row] = &[
         "Holds(Int/abs(a + b) <= Int/abs(a) + Int/abs(b))",
     ),
     claim("a: Int, p: Holds(a < +0)", "Holds(0 < Int/abs(a))"),
+    // A natural an arm narrows from an integer, whose widening computes back to the integer: a bound over it at `Nat` is met at `Nat`, where the fact's proof proves it, and not over the widened atom, which is no widened natural.
+    body(
+        "ds: List(Nat), k: Int",
+        "Nat",
+        "match k >= +0 | false => 0 | true => let kn = Int/to_nat(k); match Bool/holds(kn < List/length(ds)) | some(inside) => List/length(List/take(ds, kn)) | none() => 0 end end",
+    ),
     // An index a caller clamps by a `min`, which is `/std`'s definition and no operation the procedure reads: what it is at most is the lemma's, cited where the index is read.
     body(
         "xs: List(Nat), i: Nat, n: Nat, p: Holds(n <= List/length(xs)), q: Holds(i < Nat/min(n, 10))",
@@ -1272,9 +1285,10 @@ let byte(a: Nat, b: Nat, p: Holds(a < 16), q: Holds(b < 16)) -> Holds(a * 16 + b
 Io/pure(())";
     let first = core_elab(omitted);
     assert_eq!(core_elab(omitted), first);
+    let whole = SYNTAX.entailment.linear.whole.symbol();
     assert!(
-        first.contains("Struct(/std/ops/OrderedSemiring/OrderedSemiring, 1)"),
-        "the byte row is proved by a sum over a scaled fact, `OrderedSemiring/le_scale`, the concept's second field:\n{first}"
+        first.contains(&whole),
+        "the byte row is proved by the theorem a certificate is checked by:\n{first}"
     );
 }
 
@@ -1302,22 +1316,79 @@ Io/pure(())";
     );
 }
 
+/// The byte row's proof as the procedure writes it, and the same with the weight its scaled fact is summed by moved off sixteen: a wrong certificate is a term neither checker takes. Each is the elaborated program's Curios/Core, the theorem found in it by its registry slot and the weight moved in its text. The certifier judges the text as it is written, and the elaborator the byte row's body read back from it, put in the place of the one the program wrote, as no program could write a term naming a declaration its module keeps private.
 #[test]
-fn a_certificate_corrupted_by_one_multiplier_is_refused_by_both_checkers() {
-    // The byte row's proof in the shape the procedure writes it, `16 · (a + 1) <= 16 · 16` summed with `b + 1 <= 16`, then with the multiplier moved off 16 and the two facts swapped: a wrong certificate is a term that does not check.
-    let proof = |k: u32, first: &str, second: &str| {
-        format!(
-            "/std/ops/OrderedSemiring/le_add(@Nat, /std/ops/OrderedSemiring/le_scale(@Nat, {k}, {first}, /std/Bool/True/qed()), {second})"
-        )
-    };
-    let program = |proof: String| BYTE.replace("PROOF", &proof);
-    assert_eq!(typecheck(&program(proof(16, "p", "q"))), Ok(()));
-    for (k, first, second) in [(15, "p", "q"), (17, "p", "q"), (16, "q", "p")] {
+fn a_certificate_corrupted_by_one_weight_is_refused_by_both_checkers() {
+    let written = BYTE.replace("PROOF", "/std/prove()");
+    let dump = core_elab(&written);
+    let whole = SYNTAX.entailment.linear.whole.symbol();
+    assert!(dump.contains(&whole), "{dump}");
+    let checked = |text: &str| (certified(text), elaborated(&written, text));
+    assert_eq!(checked(&dump), (Ok(()), Ok(())), "{dump}");
+    for weight in [15, 17] {
+        let (certifier, elaborator) = checked(&weighed(&dump, weight));
         assert!(
-            typecheck(&program(proof(k, first, second))).is_err(),
-            "a certificate scaled by {k} over {first} and {second} checked"
+            certifier.is_err(),
+            "the certifier took a certificate weighed by {weight}"
+        );
+        assert!(
+            elaborator.is_err(),
+            "the elaborator took a certificate weighed by {weight}"
         );
     }
+}
+
+/// `dump` with the byte row's scaled fact, the first its certificate lists, weighed by `weight` and not by sixteen.
+fn weighed(dump: &str, weight: u32) -> String {
+    let facts = dump
+        .find("#List(")
+        .expect("the certificate lists its facts");
+    let at = facts
+        + dump[facts..]
+            .find("16,")
+            .expect("the scaled fact is weighed by sixteen");
+    format!("{}{weight},{}", &dump[..at], &dump[at + "16,".len()..])
+}
+
+/// The Curios/Core `text` judged by the certifier as `check` judges a `.crsc`.
+fn certified(text: &str) -> Result<(), String> {
+    enter_core_text_with_prelude(&Judging::default(), text)
+        .map(|_| ())
+        .map_err(|error| format!("{error:?}"))
+}
+
+/// The program `source` elaborated with the byte row's body the one the Curios/Core `text` writes.
+fn elaborated(source: &str, text: &str) -> Result<(), String> {
+    let contract = Term::intrinsic(Intrinsic::io_type(Term::tuple_type_unit()));
+    let read = read_core_text(&Source::inline(text), &prelude_form_scope(), &contract)
+        .expect("the text reads");
+    let byte = Global::Authored(Qualifier::from(["byte"]));
+    let body = read
+        .definitions
+        .items
+        .iter()
+        .find_map(|item| match item {
+            Item::Let(definition) if definition.name == byte => Some(definition.body.clone()),
+            _ => None,
+        })
+        .expect("the text writes the byte row");
+    let entrypoint = source.parse::<Entrypoint>().expect("the program parses");
+    let mut placed = false;
+    let typechecked = typecheck_edited_with_prelude(&Judging::default(), &entrypoint, |program| {
+        for item in program.definitions.items.iter_mut() {
+            if let Item::Let(definition) = item
+                && definition.name == byte
+            {
+                definition.body = embed(&body);
+                placed = true;
+            }
+        }
+    });
+    assert!(placed, "the program declares the byte row");
+
+    typechecked
+        .map(|_| ())
+        .map_err(|refused| format!("{refused:?}"))
 }
 
 #[test]

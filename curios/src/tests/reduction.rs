@@ -213,6 +213,78 @@ fn a_list_literal_with_an_item_to_reduce_is_reduced() {
     );
 }
 
+/// How the facts of [`bounded`] stand to one another.
+#[derive(Clone, Copy, Debug)]
+enum Facts {
+    /// Each fact's right side the next one's left, and the bound from the first left to the last right.
+    Chain,
+    /// No two facts sharing an atom, and the bound their sum.
+    Fan,
+}
+
+/// A program whose one declaration states a bound at `Int` that follows from `count` facts standing as `facts` say, `stronger` past what they give, and leaves its proof to the elaborator.
+fn bounded(facts: Facts, count: usize, stronger: u32) -> String {
+    let (binders, goal) = match facts {
+        Facts::Chain => {
+            let atoms = (0..=count).map(|at| format!("x{at}: Int"));
+            let proofs = (0..count).map(|at| format!("p{at}: Holds(x{at} <= x{})", at + 1));
+            let goal = format!("x0 + +{stronger} <= x{count}");
+            (atoms.chain(proofs).collect::<Vec<_>>(), goal)
+        }
+        Facts::Fan => {
+            let atoms = (0..count).flat_map(|at| [format!("a{at}: Int"), format!("b{at}: Int")]);
+            let proofs = (0..count).map(|at| format!("p{at}: Holds(a{at} <= b{at})"));
+            let sum = |side: &str| {
+                (0..count)
+                    .map(|at| format!("{side}{at}"))
+                    .collect::<Vec<_>>()
+                    .join(" + ")
+            };
+            let goal = format!("{} + +{stronger} <= {}", sum("a"), sum("b"));
+            (atoms.chain(proofs).collect::<Vec<_>>(), goal)
+        }
+    };
+    let binders = binders.join(", ");
+
+    fill!(
+        r#"
+        use /std/{Int, print, prove}
+        use /std/Bool/{Holds}
+        let bound(${binders}) -> Holds(${goal}) => prove();
+        print("ok")
+        "#,
+        binders,
+        goal
+    )
+}
+
+/// A bound's proof is the size of its facts: a chain of them, each a step to the next, and a fan of them, no two sharing an atom, are proved by one certificate whose facts both checkers sum by computation, in work that grows with the facts and not with their square, as a sum restated at each of its steps did. Held in budget units, which repeat from run to run: looks move with the keys the compiler's maps hash with, and a test asserts only a figure that repeats.
+#[test]
+fn a_bound_from_a_chain_or_a_fan_of_facts_is_checked_in_their_number() {
+    for facts in [Facts::Chain, Facts::Fan] {
+        assert!(
+            typecheck_within(DEFAULT_BUDGET, &bounded(facts, 4, 1)).is_err(),
+            "a {facts:?} of facts proves no bound past what they give"
+        );
+        let costs = [2, 4, 8, 16].map(|count| declaration_cost(&bounded(facts, count, 0)));
+        let [
+            ..,
+            (elaborator_eight, certifier_eight),
+            (elaborator_sixteen, certifier_sixteen),
+        ] = &costs;
+        let read = costs
+            .iter()
+            .map(|(elaborator, certifier)| (elaborator.units(), certifier.units()))
+            .collect::<Vec<_>>();
+
+        assert!(
+            elaborator_sixteen.units() < elaborator_eight.units() * 3
+                && certifier_sixteen.units() < certifier_eight.units() * 3,
+            "a {facts:?} of 2, 4, 8 and 16 facts cost the elaborator and the certifier {read:?} units"
+        );
+    }
+}
+
 /// An item's verdict is the same compiled alone and after its neighbours. Item `_a` states one type-level claim over a literal; item `_b` states the same claim and a second one, so a reduct `_a` left behind would answer half of `_b`'s work for nothing. `_b` is the heaviest declaration either way; each checker spends the same on it in both programs, and one unit short of that, each refuses it in both.
 ///
 /// **A guard on this tree rather than a regression test.** Every item's finalization rewrites its universe levels and clears the reducts with them, so `_b` meets a cold table after `_a` whether or not the table outlives a declaration. What keeps it from outliving one is held where it is kept: `curios-elab`'s `a_closed_reduct_does_not_outlive_its_declaration`, and in each checker `what_a_declaration_spends_does_not_depend_on_what_was_reduced_before_it`.

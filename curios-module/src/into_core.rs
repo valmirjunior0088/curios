@@ -1225,8 +1225,8 @@ impl PreparedText {
         })
     }
 
-    /// What the lint's roots reach of the unit's items. See the field. `None` for an entry restored, whose entry's terms no unit holds.
-    fn reachability(&self) -> Option<&Rc<Reachability>> {
+    /// What the lint's roots reach of the unit's items, `prover` the names the procedure that proves a bound may write among them. See the field. `None` for an entry restored, whose entry's terms no unit holds.
+    fn reachability(&self, prover: &BTreeSet<curios_core::Global>) -> Option<&Rc<Reachability>> {
         if let Some(held) = self.reachability.get() {
             return Some(held);
         }
@@ -1244,11 +1244,15 @@ impl PreparedText {
             records: self.lowerings(),
         };
 
-        Some(
-            self.reachability.get_or_init(|| {
-                Rc::new(Reachability::of(items, &self.public, &self.mounts, entry))
-            }),
-        )
+        Some(self.reachability.get_or_init(|| {
+            Rc::new(Reachability::of(
+                items,
+                &self.public,
+                &self.mounts,
+                entry,
+                prover.clone(),
+            ))
+        }))
     }
 
     /// The unit's aliases. See the field.
@@ -2823,6 +2827,7 @@ fn into_core_unit_within(
             public: &public,
             own: &own,
             mod_spans: &mod_spans,
+            syntax,
             place_module: &|module| {
                 let written = mod_spans.get(module)?;
                 shared
@@ -3029,7 +3034,8 @@ fn into_core_unit_within(
                 .iter()
                 .filter_map(|name| now.places.place(name).map(|place| place.item()))
                 .collect::<Vec<_>>();
-            let state = match (earlier.reachability(), &reread) {
+            let prover = prover_roots(syntax);
+            let state = match (earlier.reachability(&prover), &reread) {
                 (Some(state), Some(exported)) => state.revised(
                     reachability::Items {
                         items: &earlier.core().items,
@@ -3043,10 +3049,11 @@ fn into_core_unit_within(
                         renamed: &renamed,
                         exported,
                         entry: entry_roots.clone(),
+                        prover,
                     },
                     &|name| audiences.exported_at(name),
                 ),
-                _ => Reachability::of(now, public.own(), &own, entry_roots.clone()),
+                _ => Reachability::of(now, public.own(), &own, entry_roots.clone(), prover),
             };
             let dead = state.lints(
                 now,

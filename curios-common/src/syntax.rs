@@ -419,32 +419,20 @@ impl ProofSyntax {
     }
 }
 
-/// Propositional equality, `/std/Eq`: the family, its one constructor, and what an equation is used by: turned round, chained, carried under a function of one or two arguments, and a proposition carried along one.
+/// Propositional equality, `/std/Eq`: the family, its one constructor, and an equation turned round.
 ///
-/// A group of its own because more than one feature writes these names: the procedure that proves a bound reads an equation and turns one round, and proves the equation it closes its sum by a step at a time; and a derived witness's laws conclude one and close on its constructor. Each reads this group, so the names are filled once.
+/// A group of its own because more than one feature writes these names: the procedure that proves a bound reads an equation and turns one round, and a derived witness's laws conclude one and close on its constructor. Each reads this group, so the names are filled once.
 #[derive(Debug, Clone, Copy)]
 pub struct EqualitySyntax {
     pub family: SyntaxName,
     pub refl: SyntaxName,
     pub sym: SyntaxName,
-    pub trans: SyntaxName,
-    pub cong: SyntaxName,
-    pub cong2: SyntaxName,
-    pub subst: SyntaxName,
 }
 
 impl EqualitySyntax {
     fn targets(self) -> impl Iterator<Item = SyntaxName> {
-        let Self {
-            family,
-            refl,
-            sym,
-            trans,
-            cong,
-            cong2,
-            subst,
-        } = self;
-        [family, refl, sym, trans, cong, cong2, subst].into_iter()
+        let Self { family, refl, sym } = self;
+        [family, refl, sym].into_iter()
     }
 }
 
@@ -470,7 +458,7 @@ impl ConjunctionSyntax {
     }
 }
 
-/// The names the procedure that proves a bound from the facts in scope writes into its proofs — `curios-elab`'s `entailment`. A law of `+`, `*`, `-` or the order is a field of the structure concept that states it, cited at the carrier the bound is at as a field of the witness the table holds there, as an equality the carrier's own `==` decides is crossed through `Eql/Lawful`'s ([`SyntaxRegistry::eql`]): the one carrier's theorems left by path are the four cases of `abs` ([`IntegerSyntax`]). A proof form is written only where every name it applies is assumed in the context. Inside `/std`, where the vocabulary is elaborated beside its users, `curios-elab`'s walk elaborates the vocabulary first — these names and the structure concepts' witnesses at `Nat` and `Int` — with every declaration it reads, and offers it to the rest of the unit from then on ([`EntailmentSyntax::targets`]), since any item may omit a bound and no item says so ahead of elaboration.
+/// The names the procedure that proves a bound from the facts in scope writes into its proofs — `curios-elab`'s `entailment`. A sum of facts is closed by a theorem of `/std/Int/linear`'s, which checks it by computation ([`LinearSyntax`]); a law of the order by which a fact is read is a field of `/std/ops/OrderedSemiring`, cited at the carrier the bound is at as a field of the witness the table holds there, as an equality the carrier's own `==` decides is crossed through `Eql/Lawful`'s ([`SyntaxRegistry::eql`]); and the one carrier's theorems left by path besides are the four cases of `abs` ([`IntegerSyntax`]). A proof form is written only where every name it applies is assumed in the context. Inside `/std`, where the vocabulary is elaborated beside its users, `curios-elab`'s walk elaborates the vocabulary first — these names and `OrderedSemiring`'s witnesses at `Nat` and `Int` — with every declaration it reads, and offers it to the rest of the unit from then on ([`EntailmentSyntax::targets`]), since any item may omit a bound and no item says so ahead of elaboration.
 #[derive(Debug, Clone, Copy)]
 pub struct EntailmentSyntax {
     /// A disjunction from its first side, which a bound that is a disjunction is proved by in the case the side holds.
@@ -481,18 +469,14 @@ pub struct EntailmentSyntax {
     pub prove: SyntaxName,
     /// What `Int` alone needs: its `abs`, read through the cases its operand's sign makes.
     pub integer: IntegerSyntax,
-    /// The laws of `+` and `*`, by which the equation a sum is closed by is proved.
-    pub semiring: SemiringSyntax,
-    /// The law of `-` beside them.
-    pub ring: RingSyntax,
-    /// The laws of the order over `+` and `*`: how facts are summed, scaled and multiplied, and what a quotient, a remainder and a truncated subtraction are read through.
+    /// `/std/Int/linear`'s theorem, which a sum of facts is closed by, and the formers of what it is applied over.
+    pub linear: LinearSyntax,
+    /// The laws of the order over `+` and `*`: how facts are multiplied, and what a negated bound, a quotient, a remainder and a truncated subtraction are read through.
     pub ordered_semiring: OrderedSemiringSyntax,
-    /// The bound a difference carries.
-    pub ordered_ring: OrderedRingSyntax,
 }
 
 impl EntailmentSyntax {
-    /// Every declaration the procedure writes or reads by name: its vocabulary, with the witnesses of the four structure concepts at `Nat` and `Int`, which no path names and `curios-elab`'s walk finds by their keys. `eql` is [`SyntaxRegistry::eql`]: the procedure crosses a decided equality to an equation by `Eql/Lawful`'s law, and asks whether that concept is in scope before it writes the crossing, so the concept is of the vocabulary, where its witness at a type resolves as any witness does, where a proof names it. `equality` is [`SyntaxRegistry::equality`]: a hypothesis states an equation in the family, the procedure reads one the other way round for its second bound, two sides that are one by computation are equated by `refl`, and the equation a sum is closed by is chained, carried and applied by `trans`, `cong`, `cong2` and `subst`. `conjunction` is [`SyntaxRegistry::conjunction`]: a conjunction's guard is read a conjunct at a time, where a split on the first conjunct would leave the second unread, and a conjunction that is a bound is proved conjunct by conjunct and joined.
+    /// Every declaration the procedure writes or reads by name: its vocabulary, with the witnesses of `OrderedSemiring` at `Nat` and `Int`, which no path names and `curios-elab`'s walk finds by their keys. `eql` is [`SyntaxRegistry::eql`]: the procedure crosses a decided equality to an equation by `Eql/Lawful`'s law, and asks whether that concept is in scope before it writes the crossing, so the concept is of the vocabulary, where its witness at a type resolves as any witness does, where a proof names it. `equality` is [`SyntaxRegistry::equality`]: a hypothesis states an equation in the family, the procedure reads one the other way round for its second bound, and two sides that are one by computation are equated by `refl`. `conjunction` is [`SyntaxRegistry::conjunction`]: a conjunction's guard is read a conjunct at a time, where a split on the first conjunct would leave the second unread, and a conjunction that is a bound is proved conjunct by conjunct and joined.
     pub fn targets(
         self,
         equality: EqualitySyntax,
@@ -504,10 +488,8 @@ impl EntailmentSyntax {
             or_second,
             prove,
             integer,
-            semiring,
-            ring,
+            linear,
             ordered_semiring,
-            ordered_ring,
         } = self;
 
         [
@@ -515,31 +497,15 @@ impl EntailmentSyntax {
             equality.family,
             equality.refl,
             equality.sym,
-            equality.trans,
-            equality.cong,
-            equality.cong2,
-            equality.subst,
             or_first,
             or_second,
             prove,
-            semiring.concept(),
-            ring.concept(),
             ordered_semiring.concept(),
-            ordered_ring.concept(),
         ]
         .into_iter()
         .chain(conjunction.targets())
         .chain(integer.targets())
-    }
-
-    /// The structure concepts whose witnesses at `Nat` and `Int` the procedure cites through.
-    pub fn concepts(self) -> [SyntaxName; 4] {
-        [
-            self.semiring.concept(),
-            self.ring.concept(),
-            self.ordered_semiring.concept(),
-            self.ordered_ring.concept(),
-        ]
+        .chain(linear.targets())
     }
 
     /// Every law the procedure cites, each a field of its concept.
@@ -549,17 +515,11 @@ impl EntailmentSyntax {
             or_second: _,
             prove: _,
             integer: _,
-            semiring,
-            ring,
+            linear: _,
             ordered_semiring,
-            ordered_ring,
         } = self;
 
-        semiring
-            .concept_fields()
-            .chain(ring.concept_fields())
-            .chain(ordered_semiring.concept_fields())
-            .chain(ordered_ring.concept_fields())
+        ordered_semiring.concept_fields()
     }
 }
 
@@ -595,102 +555,47 @@ impl IntegerSyntax {
     }
 }
 
-/// The laws of `/std/ops/Semiring` the procedure cites, each stated over its operands as arguments: the moves by which the elaborator takes the two sides of an equation to one spelling — `curios-elab`'s `identity`.
+/// `/std/Int/linear`, which a sum of facts the procedure weighs is proved by: the theorem, and the formers of the polynomials and of the environment it is applied over.
 #[derive(Debug, Clone, Copy)]
-pub struct SemiringSyntax {
-    /// `x + y + z = x + (y + z)`.
-    pub add_assoc: ConceptField,
-    /// `x + (y + z) = y + (x + z)`.
-    pub add_left_comm: ConceptField,
-    /// `x + 0 = x`.
-    pub add_zero: ConceptField,
-    /// `0 + x = x`.
-    pub add_zero_l: ConceptField,
-    /// `x * y * z = x * (y * z)`.
-    pub mul_assoc: ConceptField,
-    /// `x * y = y * x`.
-    pub mul_comm: ConceptField,
-    /// `x * (y * z) = y * (x * z)`.
-    pub mul_left_comm: ConceptField,
-    /// `x * 1 = x`.
-    pub mul_one: ConceptField,
-    /// `x * 0 = 0`.
-    pub mul_zero: ConceptField,
-    /// `x * (y + z) = x * y + x * z`.
-    pub distrib_l: ConceptField,
-    /// `(x + y) * z = x * z + y * z`.
-    pub distrib_r: ConceptField,
-    /// `(w * x) * (y * z) = (w * y) * (x * z)`.
-    pub interchange: ConceptField,
+pub struct LinearSyntax {
+    /// `whole(env, facts, left, right, check)`: where the facts' sum, each weighed, leaves `right - left` a constant no less than nought, which `check` decides by computation, the facts imply `left <= right`, taken a fact's proof at a time.
+    pub whole: SyntaxName,
+    /// `Poly/atom(place)`: the atom at a place of the environment.
+    pub atom: SyntaxName,
+    /// `Poly/literal(value)`: an integer.
+    pub literal: SyntaxName,
+    /// `Poly/add(left, right)`.
+    pub add: SyntaxName,
+    /// `Poly/sub(left, right)`.
+    pub sub: SyntaxName,
+    /// `Poly/mul(left, right)`.
+    pub mul: SyntaxName,
+    /// `Env/leaf(value)`: the value of every place that reaches it.
+    pub leaf: SyntaxName,
+    /// `Env/branch(pivot, low, high)`: the places below `pivot` answered by `low`, and the rest by `high`.
+    pub branch: SyntaxName,
 }
 
-impl SemiringSyntax {
-    /// The concept the fields are of.
-    pub fn concept(self) -> SyntaxName {
-        self.add_assoc.concept
-    }
-
-    fn concept_fields(self) -> impl Iterator<Item = ConceptField> {
+impl LinearSyntax {
+    fn targets(self) -> impl Iterator<Item = SyntaxName> {
         let Self {
-            add_assoc,
-            add_left_comm,
-            add_zero,
-            add_zero_l,
-            mul_assoc,
-            mul_comm,
-            mul_left_comm,
-            mul_one,
-            mul_zero,
-            distrib_l,
-            distrib_r,
-            interchange,
+            whole,
+            atom,
+            literal,
+            add,
+            sub,
+            mul,
+            leaf,
+            branch,
         } = self;
 
-        [
-            add_assoc,
-            add_left_comm,
-            add_zero,
-            add_zero_l,
-            mul_assoc,
-            mul_comm,
-            mul_left_comm,
-            mul_one,
-            mul_zero,
-            distrib_l,
-            distrib_r,
-            interchange,
-        ]
-        .into_iter()
-    }
-}
-
-/// The law of `/std/ops/Ring` the procedure cites, by which a difference is spelled as a sum.
-#[derive(Debug, Clone, Copy)]
-pub struct RingSyntax {
-    /// `x - y = x + (0 - 1) * y`.
-    pub sub_eq: ConceptField,
-}
-
-impl RingSyntax {
-    /// The concept the fields are of.
-    pub fn concept(self) -> SyntaxName {
-        self.sub_eq.concept
-    }
-
-    fn concept_fields(self) -> impl Iterator<Item = ConceptField> {
-        let Self { sub_eq } = self;
-
-        [sub_eq].into_iter()
+        [whole, atom, literal, add, sub, mul, leaf, branch].into_iter()
     }
 }
 
 /// The laws of `/std/ops/OrderedSemiring` the procedure cites, as it applies them: each takes its operands as arguments, and the procedure passes them all, so nothing is left to inference.
 #[derive(Debug, Clone, Copy)]
 pub struct OrderedSemiringSyntax {
-    /// `a <= b` and `c <= d` give `a + c <= b + d`: how a certificate's facts are summed.
-    pub le_add: ConceptField,
-    /// A bound scaled by a factor no less than nought, `a * k <= b * k`: how a fact enters a certificate with a multiplier, a literal, of which conversion decides the premise.
-    pub le_scale: ConceptField,
     /// Two bounds multiplied, `a * d + b * c <= a * c + b * d` from `a <= b` and `c <= d`: a product of two facts, for a multiplier that is no literal.
     pub le_mul: ConceptField,
     /// An equation's bound: `a = b` gives `a <= b`, the equation a decided equality is by `Eql/Lawful`'s law ([`SyntaxRegistry::eql`]) among them.
@@ -714,13 +619,11 @@ pub struct OrderedSemiringSyntax {
 impl OrderedSemiringSyntax {
     /// The concept the fields are of.
     pub fn concept(self) -> SyntaxName {
-        self.le_add.concept
+        self.le_mul.concept
     }
 
     fn concept_fields(self) -> impl Iterator<Item = ConceptField> {
         let Self {
-            le_add,
-            le_scale,
             le_mul,
             le_of_eq,
             le_of_not,
@@ -733,8 +636,6 @@ impl OrderedSemiringSyntax {
         } = self;
 
         [
-            le_add,
-            le_scale,
             le_mul,
             le_of_eq,
             le_of_not,
@@ -746,26 +647,6 @@ impl OrderedSemiringSyntax {
             sub_le,
         ]
         .into_iter()
-    }
-}
-
-/// The law of `/std/ops/OrderedRing` the procedure cites.
-#[derive(Debug, Clone, Copy)]
-pub struct OrderedRingSyntax {
-    /// `(x <= y) = (0 <= y - x)`: a bound is its difference no less than nought, which a certificate's sum is carried across the equation of its difference by.
-    pub le_sub_nonneg: ConceptField,
-}
-
-impl OrderedRingSyntax {
-    /// The concept the fields are of.
-    pub fn concept(self) -> SyntaxName {
-        self.le_sub_nonneg.concept
-    }
-
-    fn concept_fields(self) -> impl Iterator<Item = ConceptField> {
-        let Self { le_sub_nonneg } = self;
-
-        [le_sub_nonneg].into_iter()
     }
 }
 

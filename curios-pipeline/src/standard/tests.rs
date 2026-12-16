@@ -312,12 +312,27 @@ fn clipped(said: &str) -> String {
 }
 
 /// The `let`s of the library the translation declines, each holding a form its module cannot write, under their reason and in the order of their names. A report raised in one shows the term as the compiler holds it.
-const DECLINED: [&str; 4] = [
+const DECLINED: [&str; 18] = [
     // Each holds a string past the length a report prints one whole.
     "/std/Cli/described",
     "/std/Cli/parse/switch_word",
     "/std/http/Url/part",
     "/std/http/syntax/status_line",
+    // Each shows a proof the procedure that proves a bound wrote — the refutation of an arm its source leaves out, as `/std/Char/Valid/scalars/within`'s — whose certificate names `/std/Int/linear`, which a reader outside `/std/Int` reaches by no name: `documentation/roadmap/tooling/000-findings.md`'s "A report shows an arm its program left out".
+    "/std/Char/Valid/scalars/within",
+    "/std/Flt/total_key_inj",
+    "/std/Hash/delimited/apart",
+    "/std/Map/internal/Node/canonical_in",
+    "/std/Map/internal/Node/emptied_removed",
+    "/std/Nat/hash/first_ranks",
+    "/std/Nat/hash/first_same",
+    "/std/Nat/hash/first_tops",
+    "/std/Nat/hash/tails",
+    "/std/Str/Valid/decode_head",
+    "/std/Str/Valid/encoded",
+    "/std/Str/fold",
+    "/std/Str/leading",
+    "/std/time/Weekday/of_days_from_monday",
 ];
 
 /// The `let`s of the library that are refused as a report prints them, under their reason: none.
