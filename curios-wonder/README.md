@@ -60,6 +60,14 @@ What the compiler knows about a program, handed out as records: the `wonder` eng
 
 **Rejected.** The union of what every open document says of a file: an error that is mended stays until the last document that said it is checked again, and one said by two is shown twice.
 
+### A check the compiler panics in costs that check alone
+
+**Decision.** A panic inside a check is caught on the analyst's thread, at the document it was checking (`caught`, `src/server.rs`). The document is shown one error saying that the compiler stopped on a defect of its own, with the panic's message, in place of all its subject said; the progress the check began is ended; the session's kept units are made anew; and the next document is checked. Where the check stopped is the server's log's, where the panic hook writes it. A stack overflow or an exhausted memory still ends the process.
+
+**Rationale.** A panic is the compiler's defect and not the program's, so it costs the one check it struck: the session goes on, and the editor is told that the reports it held no longer stand, rather than shown them as the current text's. What the thread keeps across the unwind is whole: the restored prelude is never written, a cache of the compiler's holds only entries finished before the panic, every lock passes over a poison, and the session, whose units a check writes as it goes, is made anew.
+
+**Rejected.** A process per check, as Lean's server runs a worker per file, which also outlives a stack overflow and an exhausted memory: a place is answered from memory the analyst shares with the protocol thread, and a process apart would need a protocol between the two. Publishing nothing for a check that stopped, as rust-analyzer does for a file whose analysis panicked: the editor then shows the file clean.
+
 ## Measuring a question's latency
 
 The bench takes the figures its records hold, `reopen_measurements` and `keystroke_measurements` (`xbench/src/measurements/reopen.rs`), each session a server in the bench's process over a pipe each way. A session by hand speaks the same protocol to the binary:

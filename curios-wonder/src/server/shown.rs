@@ -104,6 +104,30 @@ impl Shown {
         sent
     }
 
+    /// What to send where the check of `document` stopped before it said anything: `stopped` at `at`, the document's address, said by the subject the document's last check was of, or by the document alone where none was. So all that subject said goes, since none of it answers for the text the check stopped on.
+    pub fn stopped(
+        &mut self,
+        document: &Path,
+        at: Uri,
+        stopped: Diagnostic,
+    ) -> Vec<(Uri, Vec<Diagnostic>)> {
+        let by = self
+            .open
+            .get(document)
+            .cloned()
+            .unwrap_or_else(|| SubjectName::alone(document));
+        let said = BTreeMap::from([(
+            document.to_path_buf(),
+            Spoken {
+                of: by.clone(),
+                at,
+                diagnostics: vec![stopped],
+            },
+        )]);
+
+        self.check(document, by, said)
+    }
+
     /// Where each list of a subject no open document is of was sent, each to be sent an empty one: asked once the open documents were checked again, so that a subject still open has spoken of it where it does.
     pub fn forget(&mut self) -> Vec<Uri> {
         let open = self.open.values().cloned().collect::<Vec<_>>();

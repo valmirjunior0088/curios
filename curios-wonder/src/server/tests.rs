@@ -6,3 +6,4 @@ mod batch;
 mod document;
 mod place;
 mod shown;
+mod stopped;

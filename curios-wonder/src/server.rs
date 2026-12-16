@@ -12,6 +12,8 @@
 //!
 //! **What is shown is kept by the subject whose check said it** ([`Shown`]): the library, the program or the loose file a document is placed in, each of which answers for its own files. So a check replaces what its subject last said and nothing another did, and what a subject said goes when no document of it is open.
 //!
+//! **A check the compiler panics in costs that check alone.** A panic is the compiler's own defect and not the program's, so the analyst catches it at the document it was checking ([`caught`]) and answers it there: the document is shown one error saying the compiler stopped, with the panic's message, in place of all its subject said, which no longer answers for the text; the progress the check began is ended as its narration unwinds; and the session is made anew, a unit kept mid-check being one that may be half-written. Then the next document is checked. `curios-wonder`'s README says why the catch is the thread's and not a process's.
+//!
 //! **A change on disk the editor watched is answered as a save.** A checkout, a rebase, another editor or a formatter run from a terminal moves the disk with no save, so where the client watches files on request the server registers, before it reads a notification, for every module and every manifest under the workspace, and a change the client reports is answered as a save is: one check of every open document against the overlay as it stands. A client that does not watch on request is asked for nothing, and the save stays its gesture. `curios-wonder`'s README says why the watching is the client's and why every open document is checked rather than the readers of the paths that changed.
 //!
 //! **The analyst warms when it has nothing else to do.** On `initialize` it is handed a check of the package governing the workspace root, whose answer is thrown away: nothing is open yet, so there is no document to publish about, and what the check leaves behind is the point — on this thread the restored archive, the compiler's identity settled against the cabinet, and every module the package declares in the parse memo; and in the cabinet every unit it compiled from the disk, a dependency above all, which the first document's check and the next session's then start from. It is an ordinary check rather than a list of steps so that it cannot drift from what a real one warms.
@@ -73,6 +75,7 @@ use {
     std::{
         collections::BTreeMap,
         io::{self, BufReader, Read, Write},
+        panic::{AssertUnwindSafe, catch_unwind},
         path::{Path, PathBuf},
         str::FromStr,
         sync::{Arc, Mutex, PoisonError, mpsc},
@@ -278,11 +281,18 @@ struct Reporting<'a> {
     sender: &'a (dyn Fn(Message) -> Result<(), String> + Send),
     /// How many progresses the session has told, the last one's token among them.
     told: &'a mut u64,
+    /// Whether the last progress this told is begun and not yet ended.
+    open: bool,
 }
 
 impl Reporting<'_> {
     fn token(&self) -> NumberOrString {
         NumberOrString::String(format!("curios/check/{}", self.told))
+    }
+
+    fn end(&mut self) {
+        self.open = false;
+        self.tell(WorkDoneProgress::End(WorkDoneProgressEnd { message: None }));
     }
 
     fn tell(&self, value: WorkDoneProgress) {
@@ -300,6 +310,7 @@ impl Reporting<'_> {
 impl Telling for Reporting<'_> {
     fn asked(&mut self, named: &Named, _: Option<&Path>) {
         *self.told += 1;
+        self.open = true;
         let _ = (self.sender)(Message::Request(lsp_server::Request::new(
             RequestId::from(format!("curios/check/{}", self.told)),
             WorkDoneProgressCreate::METHOD.to_string(),
@@ -334,13 +345,22 @@ impl Telling for Reporting<'_> {
     }
 
     fn ended(&mut self, _: Ended) {
-        self.tell(WorkDoneProgress::End(WorkDoneProgressEnd { message: None }));
+        self.end();
     }
 
     fn answering(&mut self) {}
 
     fn reader(&self) -> Style {
         Style::plain()
+    }
+}
+
+// A check the compiler panics in unwinds past `ended`, so the progress it began is ended as its narration is dropped: no editor is left showing a check that nothing runs.
+impl Drop for Reporting<'_> {
+    fn drop(&mut self) {
+        if self.open {
+            self.end();
+        }
     }
 }
 
@@ -1327,6 +1347,44 @@ fn refreshes(params: &InitializeParams) -> Vec<&'static str> {
     .collect()
 }
 
+/// A check the compiler panicked in: the panic's message, where the panic carried one as text. Where it stopped is the panic hook's to write, which the server's log holds.
+struct Stopped(Option<String>);
+
+impl Stopped {
+    /// What the editor is shown of the document whose check stopped: one error, at its start, since it is about no place in the text.
+    fn diagnostic(&self) -> Diagnostic {
+        let said = match &self.0 {
+            Some(message) => format!("its panic: {message}"),
+            None => "its panic carried no message".to_string(),
+        };
+
+        Diagnostic {
+            range: Range::default(),
+            severity: Some(DiagnosticSeverity::ERROR),
+            message: format!(
+                "the compiler stopped on a defect of its own while checking this file\n{said}\nwhere it stopped is in the server's log, a bug of the compiler's to report"
+            ),
+            ..Diagnostic::default()
+        }
+    }
+}
+
+/// `check` run to its end, or how it stopped where the compiler panicked in it.
+///
+/// Unwind safety is the caller's to restore, and the analyst restores it: it makes anew the session a unit kept mid-check may be half-written in, and the rest of what the thread holds was whole when the panic struck: the restored prelude is never written, a cache of the compiler's holds only entries finished before it, and every lock passes over a poison.
+fn caught<T>(check: impl FnOnce() -> T) -> Result<T, Stopped> {
+    catch_unwind(AssertUnwindSafe(check)).map_err(|panicked| {
+        let said = match panicked.downcast::<String>() {
+            Ok(message) => Some(*message),
+            Err(panicked) => panicked
+                .downcast_ref::<&str>()
+                .map(|message| message.to_string()),
+        };
+
+        Stopped(said)
+    })
+}
+
 /// The analysis thread's state: the compiler's inputs, what it last published, what it leaves for a place to be answered from, and the way back to the editor.
 struct Analyst {
     answers: Answers,
@@ -1354,7 +1412,7 @@ impl Analyst {
     /// Check until the channel closes, which is the protocol thread finishing.
     fn run(&mut self, inbox: &mpsc::Receiver<Job>) -> Result<(), String> {
         // Made here rather than held on the analyst, because a kept unit holds the compiler's `Rc` spans: it can neither be made before the spawn nor handed across it, and this thread is the only one that ever reads it.
-        let session = Session::default();
+        let mut session = Session::default();
 
         while let Ok(first) = inbox.recv() {
             // A closed channel ends the batch exactly as a timeout does, and the outer `recv` is what reports it.
@@ -1379,7 +1437,13 @@ impl Analyst {
             let overlay = Overlay::of(documents);
             let started = Instant::now();
             for (document, raised) in &dirty {
-                self.check(document, *raised, &overlay, &session)?;
+                match caught(|| self.check(document, *raised, &overlay, &session)) {
+                    Ok(checked) => checked?,
+                    Err(stopped) => {
+                        session = Session::default();
+                        self.stopped(document, *raised, &stopped)?;
+                    }
+                }
             }
 
             for at in self.shown.forget() {
@@ -1472,6 +1536,7 @@ impl Analyst {
                                 &mut Reporting {
                                     sender: &*self.sender,
                                     told,
+                                    open: false,
                                 },
                             ),
                             None => asked.checked(judging, overlay, document, &mut Silent),
@@ -1540,6 +1605,25 @@ impl Analyst {
                 document.to_path_buf(),
                 Arc::new(written.flatten().unwrap_or_default()),
             );
+
+        Ok(())
+    }
+
+    /// Answer the check of `document` that `stopped`: a document's is shown at the document as [`Stopped::diagnostic`] says, in place of all its subject last said, and a warming check's is the log's alone, since a warming check publishes nothing.
+    fn stopped(
+        &mut self,
+        document: &Path,
+        raised: Raised,
+        stopped: &Stopped,
+    ) -> Result<(), String> {
+        // A file the editor is sent nothing at is published nothing, as a check publishes nothing of it.
+        let (Raised::Document, Some(at)) = (raised, self.address(document)) else {
+            return Ok(());
+        };
+
+        for (at, diagnostics) in self.shown.stopped(document, at, stopped.diagnostic()) {
+            publish(self.sender.as_ref(), at, diagnostics)?;
+        }
 
         Ok(())
     }

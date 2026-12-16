@@ -176,3 +176,27 @@ fn a_list_is_cleared_at_the_address_it_was_sent_to() {
         [list("util", ""), list("link/util", "word")]
     );
 }
+
+/// A check that stopped takes back all its subject said, the subject the document was last checked as, and tells the document alone that it stopped; a document no check has finished on is told so by itself.
+#[test]
+fn a_stopped_check_takes_back_what_its_subject_said() {
+    let mut shown = Shown::default();
+    let stop = || Diagnostic {
+        message: "stopped".to_string(),
+        ..Diagnostic::default()
+    };
+    shown.check(
+        Path::new("util"),
+        subject("lib"),
+        said(&[("util", "lib", "word"), ("other", "lib", "a lint")]),
+    );
+
+    assert_eq!(
+        sent(shown.stopped(Path::new("util"), at("util"), stop())),
+        [list("other", ""), list("util", "stopped")]
+    );
+    assert_eq!(
+        sent(shown.stopped(Path::new("new"), at("new"), stop())),
+        [list("new", "stopped")]
+    );
+}

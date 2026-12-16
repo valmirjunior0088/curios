@@ -9,8 +9,62 @@ use {
         collections::BTreeMap,
         path::{Path, PathBuf},
         str::FromStr,
+        sync::{Arc, Mutex},
     },
 };
+
+/// Where the server sends what it tells the editor, the analyst's own kind, beside what it keeps of each message.
+pub struct Keeping {
+    pub sent: Arc<Mutex<Vec<Message>>>,
+    pub sender: Box<dyn Fn(Message) -> Result<(), String> + Send>,
+}
+
+impl Keeping {
+    /// What the messages kept tell, a line each: a request by its method, and a progress by its kind and message.
+    pub fn heard(&self) -> Vec<String> {
+        self.sent
+            .lock()
+            .expect("the test holds the lock alone")
+            .iter()
+            .map(|message| match message {
+                Message::Request(request) => request.method.clone(),
+                Message::Notification(notification) => {
+                    match serde_json::from_value::<ProgressParams>(notification.params.clone())
+                        .expect("a progress")
+                        .value
+                    {
+                        ProgressParamsValue::WorkDone(WorkDoneProgress::Begin(begun)) => {
+                            format!("begin {}", begun.message.unwrap_or_default())
+                        }
+                        ProgressParamsValue::WorkDone(WorkDoneProgress::Report(report)) => {
+                            format!("report {}", report.message.unwrap_or_default())
+                        }
+                        ProgressParamsValue::WorkDone(WorkDoneProgress::End(_)) => {
+                            "end".to_string()
+                        }
+                    }
+                }
+                Message::Response(_) => "response".to_string(),
+            })
+            .collect()
+    }
+}
+
+/// A sender that keeps every message it is handed.
+pub fn keeping() -> Keeping {
+    let sent = Arc::new(Mutex::new(Vec::new()));
+    let sender: Box<dyn Fn(Message) -> Result<(), String> + Send> = {
+        let sent = Arc::clone(&sent);
+        Box::new(move |message| {
+            sent.lock()
+                .expect("the test holds the lock alone")
+                .push(message);
+            Ok(())
+        })
+    };
+
+    Keeping { sent, sender }
+}
 
 /// The document every job here is raised for.
 pub fn scratch() -> PathBuf {
