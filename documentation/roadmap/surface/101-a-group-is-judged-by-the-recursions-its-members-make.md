@@ -12,6 +12,7 @@ Each case was seen with the compiler built from `main` on 2026-12-16.
 - **A top-level group that is no cycle is refused.** At the top level, `pub let f(n: Nat) -> Nat => match n | 0 => 0 | m + 1 => f(m) end and g(n: Nat) -> Nat => f(n) + 1;` is refused, "needless group", "declare each part on its own: `f` alone and `g` alone". A group of types is refused the same way: `Tree` over a `Leaf` that never names it. Control: the same `f` and `g` as a group in a block compile. `elaborate_module_rec` (`curios-elab/src/elaborate/module.rs`) elaborates the group, finds its parts and refuses (`Error::GroupApart`), an item being elaborated into one item. [A declaration is a function of what it reads](../../design/compilation/a-declaration-is-a-function-of-what-it-reads.md) states the refusal, "A top-level group is a cycle and nothing else", for what a needless member would be held to: the group's universe levels and its descent. Taking the group apart holds it to neither, and the user revoked the decision's rejection of that on 2026-12-13.
 - **A local recursion nothing outside it reads raises no lint.** In `pub let f(n: Nat) -> Nat => let go(k: Nat) -> Nat => match k | 0 => 0 | m + 1 => go(m) end; n;` nothing reads `go`, and `curios check` reports nothing. The same holds of an `even` and an `odd` that call only each other, and of `let d: Nat = d;`. Control: with `go`'s call of itself taken out, `go` is an `unused let`. The lowering takes a binder as used wherever a written name resolves to it (`used`, `curios-module/src/into_core/lowerer.rs`), the recursion's own body among them, and the lint reports only what the lowering found unread (`binder_lints`, `curios-elab/src/lints.rs`). At the top level a function only it calls is an unused declaration, since `unused_declarations` walks from the roots.
 - **Two searches find which members reach which.** The lowering finds a local group's recursions by `strongly_connected` (`curios-common`), whose module states it is "the one search every stage that asks which nodes reach each other calls". The elaborator finds a top-level group's parts and a nominal group's by `cycles` (`curios-elab/src/elaborate/module.rs`), a search of its own that gathers the whole reach of each member.
+- **A declaration's place is answered under two names.** Read in the code: `Declarations::item` and `declaration` (`curios-core/src/declarations.rs`) have one body, the place of the item declaring a name, and `items` answers a list of the one place it is asked of. A declaration holds several items again once stage 2 takes a needless group apart, which may make a declaration's place and its item's two answers again.
 
 ## How peers answer it
 
@@ -56,6 +57,12 @@ The lint reads the recursions stage 1 finds, as **The design** states.
 
 **Check.** The three programs of the third case each told `unused let`; a local recursion called from outside stays quiet.
 
+## Stage 4: a declaration's place is asked by one method
+
+Where stage 2 leaves `item` and `declaration` answering alike, one method answers a declaration's place and its callers ask it; where stage 2 makes them answer apart, both stay. `items` stays.
+
+**Check.** `curios-core`'s suite and the incremental suites of `curios-elab` and `curios-pipeline` pass.
+
 ## Verification and retirement
 
-The suites of `curios-module`, `curios-elab`, `curios-pipeline` and `curios` pass, and `/std` elaborates as it does. The surface entry on a value that names itself outside a lambda stays an entry: its cause is where the evaluation cycle is refused, which no stage moves, and its second way is stage 3's lint. When stage 3 lands, this file is deleted in its commit.
+The suites of `curios-core`, `curios-module`, `curios-elab`, `curios-pipeline` and `curios` pass, and `/std` elaborates as it does. The surface entry on a value that names itself outside a lambda stays an entry: its cause is where the evaluation cycle is refused, which no stage moves, and its second way is stage 3's lint. When stage 4 lands, this file is deleted in its commit.

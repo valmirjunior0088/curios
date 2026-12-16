@@ -58,7 +58,7 @@ The question, and the route asking it at each step: a pair with a side written w
 
 ## Stage 3: the facts of a refusal are its reader's
 
-No field is read off a text or a character, a key that failed is named by its arm, and a valuation assigns what is written.
+No field is read off a text or a character, a key that failed is named by its arm, and a valuation assigns what is written. The entry on a report spelling a recursive call as its unfolded group, in [arithmetic's findings](../arithmetic/000-findings.md), lands first and shows a valuation's atoms by `resolved_for_display` (`curios-elab/src/report.rs`), so what this stage asks of an atom is asked of that function.
 
 **Check.** The bound of `a(s: Str, n: Nat)` above is refused with no line on `s`. The missing arms above read `` an arm not taken, `'a'` `` and `` they all hold at `k = '\u{0}'` ``, the byte's `` `0x07` `` and `` `y = 0x00` ``, and the integer's `` `i = +0` ``. A proof field of a program's own structure, open where the bound stands and not read, is listed as it is today, and so is the `Nat`'s control.
 
