@@ -324,9 +324,13 @@ pub fn named_unit_stage(
                     part if !part.is_empty() => part,
                     _ => {
                         let checked = Fold::new(judging, &units, through)
-                            .check(&entrypoint, &loader, EntryTail::Program, |step| {
-                                progress(step)
-                            })
+                            .check(
+                                &entrypoint,
+                                &loader,
+                                EntryTail::Program,
+                                |_| {},
+                                &mut *progress,
+                            )
                             .and_then(|checked| checked.verdict)
                             .map_err(of_error)
                             .map_err(stopped_part)?;

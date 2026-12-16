@@ -1714,7 +1714,7 @@ pub fn lower_from_anf<O>(
 where
     O: FnMut(Stage<'_>),
 {
-    profile!("lower_from_anf");
+    profile!(LOWER_FROM_ANF);
     observe(Stage::Anf(&anf_module));
 
     // Shrink before lowering: drop the items the program neither reaches nor runs for effect, so CPS's whole-module fixpoint sees only the live slice (see `curios_anf::optimize`). Verified rather than verifying: erasure sealed this very module through `finalize`, which verified it.
@@ -2452,6 +2452,9 @@ impl TestProgram {
 
 /// The span a program's compile opens, from its parse to its wasm module.
 pub const COMPILE_ENTRYPOINT: &str = "compile_entrypoint";
+
+/// The span `lower_from_anf` opens: the back half, from the erased module to the emitted one.
+pub const LOWER_FROM_ANF: &str = "lower_from_anf";
 
 /// Compile the program `source` is through the full pipeline under `tail` to a wasm module, telling the caller what `told` asks for: every [`Stage`] in order, and the program's lowering where it reads one. Beside the program, a test tail answers the tests it schedules and every test in scope; one scheduling no test is judged and built no further.
 ///

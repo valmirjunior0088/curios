@@ -1224,9 +1224,13 @@ pub fn described_entry(
         Some(Err(own)) => own,
     };
     let checked = Fold::new(judging, units, through)
-        .check(entrypoint, loader, EntryTail::Program, |step| {
-            progress(step)
-        })
+        .check(
+            entrypoint,
+            loader,
+            EntryTail::Program,
+            |_| {},
+            &mut *progress,
+        )
         .and_then(|checked| checked.verdict)
         .map_err(of_error)?;
     let scope = scope.iter().collect::<Vec<_>>();

@@ -215,10 +215,13 @@ fn diagnosed_reading(
         } => match open(origin, declares, package.as_ref(), overlay) {
             Ok((entrypoint, loader)) => {
                 let units = overlaid(units, overlay);
-                let checked =
-                    fold(&units).check(&entrypoint, &loader.tested(), EntryTail::Program, |step| {
-                        progress(step)
-                    });
+                let checked = fold(&units).check(
+                    &entrypoint,
+                    &loader.tested(),
+                    EntryTail::Program,
+                    |_| {},
+                    &mut *progress,
+                );
                 answered(checked)
             }
             Err(refusal) => Diagnosed {
@@ -233,9 +236,10 @@ fn diagnosed_reading(
                 match Fold::new(judging, &[], through).check_core_text(
                     &source,
                     module,
+                    |_| {},
                     &mut *progress,
                 ) {
-                    Ok(()) => Diagnosed::found(None, Findings::default()),
+                    Ok(_) => Diagnosed::found(None, Findings::default()),
                     Err(error) => Diagnosed::refused(error),
                 }
             }

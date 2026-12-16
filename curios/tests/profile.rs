@@ -8,6 +8,7 @@ use {
     curios_elab::DECLARATION,
     curios_erase::{ERASE_ITEM, EVALUATE_ITEM},
     curios_parse::RUN_PARSER,
+    curios_pipeline::LOWER_FROM_ANF,
     curios_profile::test_support::*,
     curios_tracing::{BLOCKED, FAILED, HOLDS, MISMATCH, OUTCOME, QUESTION, REDUCED},
     std::{
@@ -212,6 +213,47 @@ fn a_value_of_a_family_twice_as_wide_is_evaluated_in_about_twice_the_bytes() {
 
 /// A value held to a type it names through another declaration: each checker asks whether the value's type may stand where the one named is wanted.
 const JUDGED: &str = "pub let Count: Type = /std/Nat;\npub let three: Count = 3;\n";
+
+/// `curios wonder --stage` at `rung` over `program` on standard input in `root`, under `--profile` filed at `stream`: what it answered.
+fn staged(root: &Path, stream: &Path, rung: &str, program: &str) -> Output {
+    fs::create_dir_all(root).unwrap();
+    let mut child = Command::new(env!("CARGO_BIN_EXE_curios"))
+        .env_remove(CABINET)
+        .current_dir(root)
+        .arg("--profile")
+        .arg(stream)
+        .args(["wonder", "--stage", rung, "-"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(program.as_bytes())
+        .unwrap();
+
+    child.wait_with_output().unwrap()
+}
+
+// A rung before the back half is reached by the check, which stops where the verdicts stop: `core-elab` lowers nothing from ANF, where `anf`, which the back half opens with, does.
+#[test]
+fn a_rung_before_the_back_half_is_answered_without_it() {
+    for (rung, lowered) in [("core-elab", 0), ("anf", 1)] {
+        let root = Temporary::new("profile", &format!("stage-{rung}"));
+        let stream = root.join("stream.pftrace");
+        let output = staged(&root, &stream, rung, PROGRAM);
+        assert!(output.status.success(), "{output:?}");
+
+        assert_eq!(
+            read(&stream).named(LOWER_FROM_ANF).count(),
+            lowered,
+            "{rung}"
+        );
+    }
+}
 
 /// `curios check` over `program` on standard input in `root`, filing the judgments of `asked` at `stream`: what it answered.
 fn judged(root: &Path, stream: &Path, asked: &str, program: &str) -> Output {

@@ -157,6 +157,8 @@ impl<'a> Fold<'a> {
     }
 
     /// [`Fold::compile`] asked for the one rung `rung`, read by `read` where the driver emits it: what was read of it, beside how the compile went on past it, or why the compile stopped before it.
+    ///
+    /// A unit rung is reached by [`Fold::check`], which stops where the verdicts stop: what follows erasure is the back half (`lower_from_anf`), which refuses nothing, so a failure past a unit rung is one the check meets, and a rung before the back half waits for none of it.
     pub fn rung<P, T>(
         self,
         entrypoint: &curios_surface::Entrypoint,
@@ -170,20 +172,24 @@ impl<'a> Fold<'a> {
     {
         let mut read = Some(read);
         let mut made = None;
-        let compiled = self.compile(
-            entrypoint,
-            loader,
-            |stage| {
-                if stage.rung() == rung
-                    && let Some(read) = read.take()
-                {
-                    made = Some(read(stage));
-                }
-            },
-            progress,
-        );
+        let observe = |stage: Stage<'_>| {
+            if stage.rung() == rung
+                && let Some(read) = read.take()
+            {
+                made = Some(read(stage));
+            }
+        };
+        let compiled = match rung {
+            Rung::Unit(_) => self
+                .check(entrypoint, loader, EntryTail::Program, observe, progress)
+                .and_then(|checked| checked.verdict)
+                .map(|_| ()),
+            Rung::Part(_) => self
+                .compile(entrypoint, loader, observe, progress)
+                .map(|_| ()),
+        };
 
-        Reached::of(made, compiled.map(|_| ()))
+        Reached::of(made, compiled)
     }
 
     /// [`Fold::rung`] of the part rung `rung`, read by `read` off what the rung holds as a declaration's part is read off it.
@@ -254,17 +260,21 @@ impl<'a> Fold<'a> {
         })
     }
 
-    /// [`Fold::compile`] stopped where the verdicts stop: `entrypoint` lowered, elaborated and judged on top of the fold — see `check_entrypoint`. The same fold, so a unit the cabinet already holds is reused here exactly as a compile reuses it, and one that is not is compiled and judged in full: a question about the entry is answered against the dependencies it would actually be built on.
-    pub fn check<P>(
+    /// [`Fold::compile`] stopped where the verdicts stop: `entrypoint` lowered, elaborated and judged on top of the fold — see `check_entrypoint` — every rung it reaches, `core-elab` the last, handed to `observe`. The same fold, so a unit the cabinet already holds is reused here exactly as a compile reuses it, and one that is not is compiled and judged in full: a question about the entry is answered against the dependencies it would actually be built on.
+    pub fn check<O, P>(
         self,
         entrypoint: &curios_surface::Entrypoint,
         loader: &RootSource,
         tail: EntryTail,
+        observe: O,
         progress: P,
     ) -> Result<Checked, CompileError>
     where
+        O: FnMut(Stage<'_>),
         P: FnMut(Progress<'_>),
     {
+        let mut observe = observe;
+
         self.under_entry(progress, |predecessors, stand_in, progress| {
             check_entrypoint(
                 self.judging,
@@ -273,9 +283,8 @@ impl<'a> Fold<'a> {
                 &entry_source(entrypoint, loader, stand_in),
                 self.cache,
                 tail,
-                // A check hands no rung on.
                 Told {
-                    observe: &mut |_: Stage<'_>| {},
+                    observe: &mut observe,
                     read: self.read,
                     elaborated: self.elaborated,
                     progress,
@@ -285,15 +294,19 @@ impl<'a> Fold<'a> {
     }
 
     /// The Curios/Core `source` holds checked on top of the fold, as [`Fold::check`] checks a program: read over the units in scope, compiled as a unit — claiming `module` where the text closes with no term — and the term it closes with judged at the program contract and erased (`enter_core_text`). Nothing is taken from the cache or handed to it: a text of Curios/Core is loose, compiled against the prelude alone and filed nowhere.
-    pub fn check_core_text<P>(
+    pub fn check_core_text<O, P>(
         self,
         source: &Arc<Source>,
         module: Qualifier,
+        observe: O,
         progress: P,
-    ) -> Result<(), CompileError>
+    ) -> Result<bool, CompileError>
     where
+        O: FnMut(Stage<'_>),
         P: FnMut(Progress<'_>),
     {
+        let mut observe = observe;
+
         self.under_entry(progress, |predecessors, _, progress| {
             enter_core_text(
                 self.judging,
@@ -301,10 +314,10 @@ impl<'a> Fold<'a> {
                 &SYNTAX,
                 source,
                 module,
-                &mut |_| {},
+                &mut observe,
                 progress,
             )
-            .map(|_| ())
+            .map(|entered| entered.linked.is_some())
         })
     }
 
@@ -353,18 +366,22 @@ impl<'a> Fold<'a> {
     {
         let mut read = Some(read);
         let mut made = None;
-        let compiled = self.compile_core_text(
-            source,
-            module,
-            |stage| {
-                if stage.rung() == rung
-                    && let Some(read) = read.take()
-                {
-                    made = Some(read(stage));
-                }
-            },
-            progress,
-        );
+        let observe = |stage: Stage<'_>| {
+            if stage.rung() == rung
+                && let Some(read) = read.take()
+            {
+                made = Some(read(stage));
+            }
+        };
+        // A unit rung is reached by the check, as [`Fold::rung`] reaches one.
+        let compiled = match rung {
+            Rung::Unit(_) => self
+                .check_core_text(source, module, observe, progress)
+                .map(|program| program.then_some(())),
+            Rung::Part(_) => self
+                .compile_core_text(source, module, observe, progress)
+                .map(|compiled| compiled.map(|_| ())),
+        };
 
         match compiled {
             Ok(None) => None,

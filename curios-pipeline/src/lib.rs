@@ -21,9 +21,9 @@ mod compile;
 use compile::*;
 pub use compile::{
     After, COMPILE_ENTRYPOINT, Cache, Checked, CheckedProgram, CompileError, Earlier, EntryTail,
-    Examined, Findings, Listeners, Obligation, Progress, ReadElaborated, Refused, Refuted,
-    ScheduledTest, TestModule, TestProgram, compile_units, declared_test_paths, examine_entrypoint,
-    globals, spelling_at, spelling_for,
+    Examined, Findings, LOWER_FROM_ANF, Listeners, Obligation, Progress, ReadElaborated, Refused,
+    Refuted, ScheduledTest, TestModule, TestProgram, compile_units, declared_test_paths,
+    examine_entrypoint, globals, spelling_at, spelling_for,
 };
 
 mod recompile;
