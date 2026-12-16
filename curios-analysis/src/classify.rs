@@ -885,7 +885,10 @@ fn prepended_nodes(
         }
     }
     let offset = classes.least - prefix.next;
-    for (bucket, earlier) in prefix.nodes.iter() {
+    // The comparisons stop at the first pair that agrees, and each may charge the budget, so the buckets are taken as `prefix`'s walk placed them, each at its least place, and not in the order its map draws: no budget reads that order. A bucket holding no node compares nothing, so where it stands reaches nothing.
+    let mut buckets = prefix.nodes.iter().collect::<Vec<_>>();
+    buckets.sort_by_key(|(_, earlier)| earlier.iter().next().map(|(place, _)| place));
+    for (bucket, earlier) in buckets {
         let mut later = classes.nodes.get(bucket).cloned().unwrap_or_default();
         for (_, node) in later.iter() {
             if earlier.iter().any(|(_, first)| first == node) {
