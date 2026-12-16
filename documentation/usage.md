@@ -671,7 +671,7 @@ A `foreign` no entry names is the host's to answer. A program asks only for what
 | --- | --- |
 | `compiler` | required: the Curios version all enumerated members are written for, which each inherits |
 | `[format]` | how [`format`](#format) writes every enumerated member's files, which they inherit |
-| `members` | the packages this umbrella governs, as paths; an umbrella governs a package **only if it enumerates it**, so a directory nothing enumerates is governed by nothing above it, however deep it sits |
+| `members` | the packages this umbrella governs, as paths beneath its directory, one outside it refused; an umbrella governs a package **only if it enumerates it**, so a directory nothing enumerates is governed by nothing above it, however deep it sits |
 | `[catalog]` | pins the members may draw on, keyed as a dependency table is |
 
 A dependency is pinned exactly, and its name is how every consumer refers to it. A package named `json` mounts at `/json` and no consumer may rename it ([the four laws](../curios-package/README.md#the-four-laws)). Two dependents that pin one name two different ways is a refusal naming both, and it fires before anything is compiled.

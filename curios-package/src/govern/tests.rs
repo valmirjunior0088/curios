@@ -264,6 +264,45 @@ fn a_member_with_no_manifest_is_refused_against_the_umbrella() {
     assert!(!refusal.contains("os error"), "{refusal}");
 }
 
+/// A member listed outside the umbrella's directory is refused at its entry, since the umbrella is found only above what it governs: read from the member, it would be standalone and owe its own `compiler`.
+#[test]
+fn a_member_outside_the_umbrella_is_refused_at_its_entry() {
+    let root = tree(
+        "govern-member-outside",
+        &[
+            (
+                "umbrella/curios.toml",
+                concat!(
+                    "compiler = \"",
+                    env!("CARGO_PKG_VERSION"),
+                    "\"\nmembers = [\"app\", \"../lib\"]\n"
+                ),
+            ),
+            (
+                "umbrella/app/curios.toml",
+                "name = \"app\"\n\n[dependencies]\nlib = { member = true }\n",
+            ),
+            ("umbrella/app/lib.crs", ""),
+            ("lib/curios.toml", "name = \"lib\"\n"),
+            ("lib/lib.crs", ""),
+        ],
+    );
+
+    let refusal = Governing::of(&root.join("umbrella/app"), None)
+        .map(|_| ())
+        .expect_err("a member outside the umbrella")
+        .render();
+    assert!(
+        refusal.starts_with("member outside the umbrella"),
+        "{refusal}"
+    );
+    assert!(
+        refusal.contains("the umbrella lists the member `../lib`"),
+        "{refusal}"
+    );
+    assert!(!refusal.contains("missing compiler version"), "{refusal}");
+}
+
 /// One member listed twice is one member, whatever the two spellings, and the refusal says the umbrella listed it twice — never that two members declare the name, which would send the reader after a second package that does not exist.
 #[test]
 fn a_member_listed_twice_is_refused_as_listed_twice() {

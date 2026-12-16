@@ -209,6 +209,10 @@ fn members(root: &Path, umbrella: &Umbrella) -> Result<BTreeMap<String, PathBuf>
     let mut members = BTreeMap::new();
     // Which entry placed each name, for a refusal that quotes the entry as the umbrella wrote it.
     let mut entries = BTreeMap::new();
+    // Where a member must stand: an umbrella governs only a package it is found above ([`umbrella_over`]), so a member elsewhere would be its member to its siblings and standalone where it is read.
+    let beneath = root
+        .canonicalize()
+        .map_err(|error| unreadable(root, &error))?;
 
     for (index, member) in umbrella.members.iter().enumerate() {
         let directory = root.join(member);
@@ -250,6 +254,21 @@ fn members(root: &Path, umbrella: &Umbrella) -> Result<BTreeMap<String, PathBuf>
         let directory = directory
             .canonicalize()
             .map_err(|error| unreadable(&directory, &error))?;
+        if !directory.starts_with(&beneath) {
+            return Err(listed(
+                Refused::of("member outside the umbrella")
+                    .stating(format_args!(
+                        "the umbrella lists the member `{}`",
+                        member.display()
+                    ))
+                    .stating(format_args!(
+                        "{} is not beneath {}",
+                        directory.display(),
+                        beneath.display()
+                    ))
+                    .stating("an umbrella governs only a package beneath its directory"),
+            ));
+        }
 
         if let Some(earlier) = members.insert(package.name.clone(), directory.clone()) {
             let written: &PathBuf = &entries[&package.name];
