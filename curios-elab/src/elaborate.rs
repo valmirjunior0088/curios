@@ -43,9 +43,9 @@ use {
     super::{Context, Error, Occurrence, check, check_is_sort, elaborate_derive, expect_as},
     curios_common::{ConceptField, Plicity, recurse},
     curios_core::{
-        ArgumentSite, Bound, Build, Entry, Extent, Func, FuncType, Global, StructDecl, Subterm,
-        Term, Tuple, Universes, foreign_operands, foreign_produced, former_spelling,
-        instantiate_universes, method_spelling,
+        ArgumentSite, Bound, Build, Entry, Extent, Func, FuncType, Global, Subterm, Term, Tuple,
+        Universes, foreign_operands, foreign_produced, former_spelling, instantiate_universes,
+        method_spelling,
     },
     curios_surface::{Ascribed, Lowered, Method, Node, Transient, WrittenTuple, intrinsic_former},
     std::sync::Arc,
@@ -434,13 +434,15 @@ pub fn concept_parameters(context: &Context, field: ConceptField) -> Vec<Plicity
     let method = Method::from(field);
     let count = context
         .struct_decl(&method.concept)
-        .map_or(0, StructDecl::param_count);
-    match method_type(context, &method).as_deref() {
-        Some(Subterm::FuncType(function)) => {
-            function.plicities().iter().copied().take(count).collect()
-        }
-        _ => Vec::new(),
-    }
+        .expect("a concept the compiler writes a call of is declared")
+        .param_count();
+    let type_ = method_type(context, &method)
+        .expect("a method the compiler writes a call of is its concept's");
+    let Subterm::FuncType(function) = &*type_ else {
+        unreachable!("a method's type takes its concept's parameters and its witness");
+    };
+
+    function.plicities().iter().copied().take(count).collect()
 }
 
 /// A call of a method's η-form `form` at `arguments`, one to each parameter of its one group: the form opened at them, the projection off the witness among them. `None` where `form` is no function taking exactly those.

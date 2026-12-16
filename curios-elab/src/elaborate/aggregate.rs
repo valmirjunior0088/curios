@@ -166,7 +166,9 @@ pub fn elaborate_tuple(
     let labels = type_telescope.labels();
     for (position, name) in names.iter().enumerate() {
         let Some(name) = name else { continue };
-        let expected_label = labels.get(position).copied().unwrap_or_default();
+        let expected_label = *labels
+            .get(position)
+            .expect("the fields are counted against the type before their labels are read");
         if expected_label != name {
             return Err(Error::tuple_field_name_mismatch(
                 name.clone(),

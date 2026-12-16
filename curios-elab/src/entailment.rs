@@ -84,10 +84,16 @@ fn goal_of(context: &mut Context, reduced: &Term) -> Result<Option<Goal>, Error>
 
 /// Whether `reduced` is a proposition with no constructor.
 fn is_empty(context: &Context, reduced: &Term) -> bool {
-    matches!(&**reduced, Subterm::InductType(induct)
-        if context
-            .induct_decl(&induct.name)
-            .is_some_and(|decl| decl.constructor_order().next().is_none()))
+    let Subterm::InductType(induct) = &**reduced else {
+        return false;
+    };
+
+    context
+        .induct_decl(&induct.name)
+        .expect("a reduced type names a declaration in hand")
+        .constructor_order()
+        .next()
+        .is_none()
 }
 
 /// The decision `reduced` states is `true`, or `None` for a proposition the procedure reads nothing in. `/sys` states `Holds(b)` as `match b | true => True | false => False end`, so a bound it did not decide reduces to `Holds(b)` kept, a call whose unfolding is that match stuck on its decision, and the match is read through the call. A weak head normal form leaves a match's arms as elaborated, so the true arm is reduced before it is compared with the truth.

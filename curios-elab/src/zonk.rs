@@ -249,16 +249,15 @@ impl<'a> Zonk<'a> {
             (_, Some(solution)) => return self.spliced(term, *id, spine, solution),
             (MetavarOrigin::Implicit(origin), None) => {
                 // The birth record's `result` is the binder's instantiated type — the bound nothing discharged, or the type nothing determined, which the record decided at the mint since this walk cannot ask; display it through whatever solutions landed, keeping the raw spelling if holes survive, exactly as the witness branch below does with its goal.
-                let entry = self.metavar_entry(*id);
-                let bound = entry
-                    .map(|entry| entry.result().clone())
-                    .unwrap_or_else(Term::type_ground);
-                let bound = self.displayed(&bound);
+                let entry = self
+                    .metavar_entry(*id)
+                    .expect("a hole the elaborator minted has its birth record");
+                let bound = self.displayed(entry.result());
                 // Spelled for the scope the hole was born in, as a goal report's terms are, so a concept method projected off a witness reads as the method's call rather than as the witness's minted name. A member at a proposition is the bound procedure's to fill and any other unification's, and each is refused under the procedure that left it open.
                 let callee = callee(self, &origin.callee);
                 let binder = origin.parameter.map(|name| name.as_str().to_string());
-                let unsolved = match entry {
-                    Some(entry) if entry.proposition() => Error::undischarged_bound(
+                let unsolved = match entry.proposition() {
+                    true => Error::undischarged_bound(
                         callee,
                         binder,
                         bound,
@@ -268,29 +267,25 @@ impl<'a> Zonk<'a> {
                             .is_some_and(|reduct| reduces_to_false(self.context, reduct)),
                         entry.refusal().cloned(),
                     ),
-                    _ => Error::uninferred_implicit(callee, binder, bound),
+                    false => Error::uninferred_implicit(callee, binder, bound),
                 };
                 // Minted in an arm no value reaches — one its scrutinee's indices rule out, or one a guard says is never taken, which was asked where the bound was given up — the hole is one no value reaches, which the report says beside it: the arm closed before this walk.
-                let unsolved =
-                    match entry.and_then(|entry| entry.frames().dead_arm().or(entry.dead_arm())) {
-                        Some(dead) => unsolved.in_dead_arm(dead),
-                        None => unsolved,
-                    };
-                match entry {
-                    Some(entry) => unsolved.in_scope(ReaderScope::held(
-                        entry.frames().witnesses().map(|(name, _)| *name).collect(),
-                        entry.frames().clone(),
-                    )),
+                let unsolved = match entry.frames().dead_arm().or(entry.dead_arm()) {
+                    Some(dead) => unsolved.in_dead_arm(dead),
                     None => unsolved,
-                }
+                };
+                unsolved.in_scope(ReaderScope::held(
+                    entry.frames().witnesses().map(|(name, _)| *name).collect(),
+                    entry.frames().clone(),
+                ))
             }
             (MetavarOrigin::Witness(origin), None) => {
                 // The birth record's `result` is the goal type; display it through whatever solutions landed, keeping the raw spelling if holes survive.
                 let goal = self
                     .metavar_entry(*id)
-                    .map(|entry| entry.result().clone())
-                    .unwrap_or_else(Term::type_ground);
-                let goal = self.displayed(&goal);
+                    .expect("a witness the elaborator minted has its birth record")
+                    .result();
+                let goal = self.displayed(goal);
                 // No embedding or shape diagnosis on this path: both read the witness table through a mutable context to reduce, zonk holds it immutably, and a goal that survives to the splice report has already been reported richer by the resolution drains.
                 Error::no_witness(
                     goal,
@@ -308,7 +303,12 @@ impl<'a> Zonk<'a> {
                 .and_then(|entry| Some((entry, entry.unreached()?)))
             {
                 Some((entry, unreached)) => unreached
-                    .refused(entry.refusal().cloned().unwrap_or_default())
+                    .refused(
+                        entry
+                            .refusal()
+                            .cloned()
+                            .expect("a leaf no arm reaches has its search's refusal"),
+                    )
                     .in_scope(ReaderScope::held(
                         entry.frames().witnesses().map(|(name, _)| *name).collect(),
                         entry.frames().clone(),

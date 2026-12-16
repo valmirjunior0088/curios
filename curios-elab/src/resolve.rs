@@ -879,9 +879,10 @@ fn superclass_projections(context: &mut Context, node: &Reached) -> Result<Vec<R
     if context.concept(name).is_none() {
         return Ok(Vec::new());
     }
-    let Some(struct_decl) = context.struct_decl(name).cloned() else {
-        return Ok(Vec::new());
-    };
+    let struct_decl = context
+        .struct_decl(name)
+        .cloned()
+        .expect("a concept is declared beside its structure's record");
 
     let arity = struct_decl
         .universe_context
@@ -934,24 +935,30 @@ fn named_through_formers(
         (Subterm::StructType(own), Subterm::StructType(asked)) if own.name == asked.name => (
             context
                 .struct_decl(&own.name)
-                .map(|record| record.arity.marks()),
+                .expect("a reduced type names a declaration in hand")
+                .arity
+                .marks(),
             own.params.clone(),
             asked.params.clone(),
         ),
         (Subterm::InductType(own), Subterm::InductType(asked)) if own.name == asked.name => (
             context
                 .induct_decl(&own.name)
-                .map(|family| family.arity().marks()),
+                .expect("a reduced type names a declaration in hand")
+                .arity()
+                .marks(),
             own.params.clone(),
             asked.params.clone(),
         ),
         _ => return Ok(()),
     };
-    let marks = marks.unwrap_or_default();
 
     for (position, (own, asked)) in own.iter().zip(&asked).enumerate() {
-        match marks.get(position) {
-            Some(Plicity::Witness) => named_through_witnesses(context, own, asked, slots, named)?,
+        let mark = marks
+            .get(position)
+            .expect("a former marks each of its parameters");
+        match mark {
+            Plicity::Witness => named_through_witnesses(context, own, asked, slots, named)?,
             _ => named_through_formers(context, own, asked, slots, named)?,
         }
     }
@@ -1323,12 +1330,18 @@ struct WitnessSignature {
 fn keyed<'a>(context: &Context, concept: &Global, args: &'a [Term]) -> Vec<(usize, &'a Term)> {
     let marks = context
         .struct_decl(concept)
-        .map(|record| record.arity.marks())
-        .unwrap_or_default();
+        .expect("a concept applied names a declaration in hand")
+        .arity
+        .marks();
 
     args.iter()
         .enumerate()
-        .filter(|(position, _)| marks.get(*position) != Some(&Plicity::Witness))
+        .filter(|(position, _)| {
+            marks
+                .get(*position)
+                .expect("a concept marks each of its parameters")
+                != &Plicity::Witness
+        })
         .collect()
 }
 

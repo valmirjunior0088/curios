@@ -206,8 +206,9 @@ impl Writing {
             Subterm::InductType(induct_type) => {
                 let marks = context
                     .induct_decl(&induct_type.name)
-                    .map(|declaration| declaration.arity().marks())
-                    .unwrap_or_default();
+                    .expect("an elaborated term names a declaration in hand")
+                    .arity()
+                    .marks();
                 let callee = CalleeId::Function(Mention::Declaration(induct_type.name));
                 let params = self.marked(context, &induct_type.params, &marks, &callee);
                 let indices = induct_type
@@ -228,8 +229,9 @@ impl Writing {
             Subterm::StructType(struct_type) => {
                 let marks = context
                     .struct_decl(&struct_type.name)
-                    .map(|declaration| declaration.arity.marks())
-                    .unwrap_or_default();
+                    .expect("an elaborated term names a declaration in hand")
+                    .arity
+                    .marks();
                 let callee = CalleeId::Function(Mention::Declaration(struct_type.name));
                 let params = self.marked(context, &struct_type.params, &marks, &callee);
                 rebuilt(
@@ -291,10 +293,11 @@ impl Writing {
                 )
             }
             Subterm::Struct(literal) => {
-                let (parameters, fields) = context
+                let declaration = context
                     .struct_decl(&literal.name)
-                    .map(|declaration| (declaration.arity.marks(), declaration.fields().marks()))
-                    .unwrap_or_default();
+                    .expect("an elaborated term names a declaration in hand");
+                let (parameters, fields) =
+                    (declaration.arity.marks(), declaration.fields().marks());
                 let callee = CalleeId::Structure(literal.name);
                 let params = self.instantiated_all(&literal.params);
                 let filled =
@@ -341,7 +344,7 @@ impl Writing {
         }
     }
 
-    /// `members`, each under the mark `marks` gives it, a `use` member settled ([`Writing::witness`]). A member past the marks is walked as it stands.
+    /// `members`, each under the mark `marks` gives it, a `use` member settled ([`Writing::witness`]). A declaration marks each of its members, so a member past the marks is a stop.
     fn marked(
         &mut self,
         context: &mut Context,
@@ -352,8 +355,8 @@ impl Writing {
         members
             .iter()
             .enumerate()
-            .map(|(slot, member)| match marks.get(slot) {
-                Some(Plicity::Witness) => self.witness(context, member, callee.clone()),
+            .map(|(slot, member)| match mark(marks, slot) {
+                Plicity::Witness => self.witness(context, member, callee.clone()),
                 _ => self.term(context, member),
             })
             .collect()
@@ -371,11 +374,13 @@ impl Writing {
         members
             .iter()
             .enumerate()
-            .map(|(slot, member)| match (filled.get(slot), marks.get(slot)) {
-                (Some(true), _) => held(context),
-                (_, Some(Plicity::Witness)) => self.witness(context, member, callee.clone()),
-                _ => self.term(context, member),
-            })
+            .map(
+                |(slot, member)| match (filled.get(slot), mark(marks, slot)) {
+                    (Some(true), _) => held(context),
+                    (_, Plicity::Witness) => self.witness(context, member, callee.clone()),
+                    _ => self.term(context, member),
+                },
+            )
             .collect()
     }
 
@@ -1516,18 +1521,20 @@ fn held(context: &mut Context) -> Lowered {
     Lowered::hole(context.mint_metavar())
 }
 
-/// `members` beside the marks their slots take, a member past the marks plain.
+/// `members` beside the marks their slots take ([`mark`]).
 fn with_marks<'m>(members: &'m [Term], marks: &[Plicity]) -> Vec<(Plicity, &'m Term)> {
     members
         .iter()
         .enumerate()
-        .map(|(slot, member)| {
-            (
-                marks.get(slot).copied().unwrap_or(Plicity::Explicit),
-                member,
-            )
-        })
+        .map(|(slot, member)| (mark(marks, slot), member))
         .collect()
+}
+
+/// The mark a declaration states for its member at `slot`: it states one for each, so a member past its marks is a stop.
+fn mark(marks: &[Plicity], slot: usize) -> Plicity {
+    *marks
+        .get(slot)
+        .expect("a declaration marks each of its members")
 }
 
 /// Install the equation an arm stands under, `head` being `value` there, as elaboration installs it: whether it was installed.

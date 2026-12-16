@@ -56,7 +56,7 @@ impl<'s> Context<'s> {
             .typing
             .frames
             .universe_context(name)
-            .unwrap_or_default();
+            .expect("a declaration's type and its universe context are read off one record");
         if universe_context.width() == 0 {
             return Ok(Some((type_, Universes::default())));
         }
@@ -95,7 +95,7 @@ impl<'s> Context<'s> {
             .typing
             .frames
             .universe_context(name)
-            .unwrap_or_default();
+            .expect("a declaration's type and its universe context are read off one record");
         self.universes_mut()
             .instantiate_at(
                 &universe_context,

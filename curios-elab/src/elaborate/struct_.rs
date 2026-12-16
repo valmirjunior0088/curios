@@ -583,7 +583,9 @@ pub fn aligned_fields(
     // A plain member's label is held to the field it fills, once the walk has placed every one.
     for (position, written) in plain.iter().enumerate() {
         let Some(written) = written else { continue };
-        let declared = plain_labels.get(position).copied().unwrap_or_default();
+        let declared = *plain_labels
+            .get(position)
+            .expect("the members are counted against the fields before their labels are read");
         if declared != *written {
             return Err(Error::unknown_struct_field(
                 *name,

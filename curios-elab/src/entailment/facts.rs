@@ -1706,9 +1706,10 @@ fn fields(
             universes,
             params,
         }) => {
-            let Some(decl) = context.struct_decl(family).cloned() else {
-                return Ok(Some(Vec::new()));
-            };
+            let decl = context
+                .struct_decl(family)
+                .cloned()
+                .expect("a reduced type names a declaration in hand");
             // `elaborate_proj`'s own rule: a proof the procedure writes reaches no field its author could not.
             if context.closed_representation(family, decl.rep_public) {
                 return Ok(Some(Vec::new()));

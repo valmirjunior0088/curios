@@ -3224,7 +3224,7 @@ impl Read<'_> {
     }
 }
 
-/// Each field `fields` writes, beside how it is read out of a value of its shape and how a report spells it: a tuple's by its label or its place, and a structure's by the slot of its fields it reads ([`read_fields`]), or as written where its head names no structure, which [`held_to_structure`] refuses where its column is read.
+/// Each field `fields` writes, beside how it is read out of a value of its shape and how a report spells it: a tuple's by its label or its place, and a structure's by the slot of its fields it reads ([`read_fields`]), or as written where its head is a local, which [`held_to_structure`] refuses where its column is read. A head that names a declaration is held to a structure before its fields are read, so one with no record of a structure is a stop.
 fn parts<'m>(
     context: &Context,
     fields: Fields<'m>,
@@ -3247,9 +3247,12 @@ fn parts<'m>(
             structure, fields, ..
         } => {
             let declared = match structure {
-                Mention::Declaration(name) => context
-                    .struct_decl(name)
-                    .map(|declaration| (*name, declaration)),
+                Mention::Declaration(name) => Some((
+                    *name,
+                    context.struct_decl(name).expect(
+                        "a pattern's head is held to a structure before its fields are read",
+                    ),
+                )),
                 Mention::Local(_) => None,
             };
             let reads = match declared {
@@ -3436,9 +3439,10 @@ fn instance(context: &Context, this: &LoweredPattern, that: &LoweredPattern) -> 
                 structure: other_structure,
                 fields: others,
             };
-            let (Ok(these), Ok(those)) = (parts(context, this), parts(context, that)) else {
-                return false;
-            };
+            let these = parts(context, this)
+                .expect("a row's fields were read where its rows were flattened");
+            let those = parts(context, that)
+                .expect("a row's fields were read where its rows were flattened");
             those.iter().all(|(read, _, other)| {
                 let field = these
                     .iter()

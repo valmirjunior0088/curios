@@ -868,12 +868,12 @@ fn singleton_eliminable(
     universes: &Universes,
     params: &[Term],
 ) -> Result<bool, Error> {
-    let payload = match context.induct_decl(name) {
-        Some(family) => match family.constructors().as_slice() {
-            [(tag, _)] => family.at(universes).payload(tag, params),
-            _ => None,
-        },
-        None => None,
+    let family = context
+        .induct_decl(name)
+        .expect("a family a match takes apart is declared");
+    let payload = match family.constructors().as_slice() {
+        [(tag, _)] => family.at(universes).payload(tag, params),
+        _ => None,
     };
     let Some(payload) = payload.transpose()? else {
         return Ok(false);
@@ -1594,7 +1594,7 @@ fn retype_locals(
 fn spelled(family: &InductDecl, constructor: &Atom) -> String {
     let payload = family
         .payload_plicities(constructor)
-        .unwrap_or_default()
+        .expect("a constructor spelled is its family's")
         .iter()
         .filter(|plicity| **plicity == Plicity::Explicit)
         .map(|_| "_")
