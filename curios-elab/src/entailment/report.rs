@@ -40,7 +40,7 @@ pub enum Conclusion {
     Unsearched,
     /// Every atom a value that satisfies the facts and falsifies the goal, written as an integer or a fraction: empty where the search read no atom, as a case no fact speaks of.
     Counterexample(Vec<(Reported, String)>),
-    /// Values that satisfy the facts and falsify the goal, over a product they do not make of its factors': the search reads a product as an unknown of its own, and a value it gives one may be no product of its factors', so it decided nothing and names no value.
+    /// Values that satisfy the facts and falsify the goal, over a product they do not make of its factors': the search reads a product as an unknown of its own, and a value it gives one may be no product of its factors', so it decided nothing and names no value. So too where the search over no product, which would name the atoms' values, ran out of its cap.
     Undecided,
     /// The search ran out of its cap, a count of derived rows.
     Exhausted(usize),
@@ -54,7 +54,8 @@ pub enum Conclusion {
 
 /// How a search ended, before it is spelled for the report.
 pub enum SearchOutcome {
-    Counterexample(Vec<(Monomial, Rational)>),
+    /// Values that satisfy the facts and falsify the goal, or none where the search that would name them ran out of its cap.
+    Counterexample(Option<Vec<(Monomial, Rational)>>),
     Exhausted(usize),
     Unwritten,
     Rejected(Said),
@@ -208,9 +209,10 @@ impl Refusal {
     ) -> Self {
         let considered = considered(facts);
         let outcome = match outcome {
-            SearchOutcome::Counterexample(assignment) => {
+            SearchOutcome::Counterexample(Some(assignment)) => {
                 counterexample(views, &assignment, confirmed)
             }
+            SearchOutcome::Counterexample(None) => Conclusion::Undecided,
             SearchOutcome::Exhausted(cap) => Conclusion::Exhausted(cap),
             SearchOutcome::Unwritten => Conclusion::Unwritten,
             SearchOutcome::Rejected(checked) => Conclusion::Rejected(checked),
@@ -299,7 +301,7 @@ impl Answer {
 impl SearchOutcome {
     /// A counterexample with each product left out that is nought by its factors, so that what is left to name is their values: a factor no row names is free, and takes nought beside such a product, which a value of its own then follows from. A product at any other value stays, since its factors' need not make it.
     pub fn factored(self) -> Self {
-        let SearchOutcome::Counterexample(mut assignment) = self else {
+        let SearchOutcome::Counterexample(Some(mut assignment)) = self else {
             return self;
         };
         let zero = Rational::default();
@@ -327,7 +329,7 @@ impl SearchOutcome {
                 || *value != zero
                 || !monomial.atoms().iter().any(|atom| noughts.contains(atom))
         });
-        SearchOutcome::Counterexample(assignment)
+        SearchOutcome::Counterexample(Some(assignment))
     }
 }
 
@@ -374,7 +376,7 @@ fn counterexample(
 ///
 /// What this does not confirm a report says as the search found it, since the search reads each atom as a number of its own: `x - y` at one past `x` is a value no program takes, and a call whose argument is given no value may take its value or may not. Asked once the search is over and only for a report, as what a report names an atom by is ([`Facts::beneath`]); a reduction that fails confirms nothing.
 pub fn confirmed(context: &mut Context, views: &LinearViews, outcome: &SearchOutcome) -> bool {
-    let SearchOutcome::Counterexample(assignment) = outcome else {
+    let SearchOutcome::Counterexample(Some(assignment)) = outcome else {
         return false;
     };
     let values = assignment

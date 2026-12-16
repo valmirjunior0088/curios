@@ -549,9 +549,10 @@ fn linear(
         // Where linear arithmetic finds an assignment, the facts' products are asked. The linear assignment is the one reported: a product search reads a product as an unknown, so its own assignment may be no values of the atoms at all.
         Plan::Satisfied(assignment) => {
             let Assignment {
-                values: mut left,
+                values,
                 mut rounded,
             } = assignment;
+            let mut left = Some(values);
             // The facts as the linear search read them, which the disequalities are read over where the products run out.
             let unmultiplied = facts.clone();
             let products = products(context, &mut views, &mut classes, &facts, &negated)?;
@@ -580,7 +581,7 @@ fn linear(
                     // A product is an unknown of its own to the search, so the atoms' values are those of a search over no product — and not the linear search's, which read none of what the later stages add and may give one the lie.
                     let values = |facts: &Facts, found, derived: &mut usize| match multiplied {
                         true => valued(facts, &negated, derived),
-                        false => found,
+                        false => Some(found),
                     };
                     // What the scope's disequalities add: read only where nothing above settles the search, so a bound the facts prove is proved as it was before a disequality was read at all.
                     let target = target.as_ref();
@@ -770,7 +771,11 @@ fn search(facts: &Facts, negated: &[Fact], budget: &mut usize) -> Plan {
 }
 
 /// The values a search over `facts` less their products leaves the atoms at, under a cap of its own, the rows it derived added to `derived`: what a refusal reports where the search over the products left an assignment, a product being an unknown of its own there. Nothing where the cap runs out first.
-fn valued(facts: &Facts, negated: &[Fact], derived: &mut usize) -> Vec<(Monomial, Rational)> {
+fn valued(
+    facts: &Facts,
+    negated: &[Fact],
+    derived: &mut usize,
+) -> Option<Vec<(Monomial, Rational)>> {
     let linear = facts
         .facts()
         .iter()
@@ -788,8 +793,11 @@ fn valued(facts: &Facts, negated: &[Fact], derived: &mut usize) -> Vec<(Monomial
     );
     *derived += DERIVED_ROWS - budget;
     match searched {
-        Plan::Satisfied(assignment) => assignment.values,
-        Plan::Certified(_) | Plan::Exhausted => Vec::new(),
+        Plan::Satisfied(assignment) => Some(assignment.values),
+        Plan::Exhausted => None,
+        Plan::Certified(_) => unreachable!(
+            "the facts less their products refute what the search over all of them left satisfied, and what refutes the fewer refutes the more"
+        ),
     }
 }
 
