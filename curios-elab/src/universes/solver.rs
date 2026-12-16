@@ -1572,7 +1572,7 @@ impl UniverseSolver {
         Ok(())
     }
 
-    /// Assign each of `metas` still open the level a model of the constraints mentioning it gives ([`model`]), each read with every solved level in place. A store the assignment leaves inconsistent is put back as it was.
+    /// Assign each of `metas` still open the level a model of the constraints mentioning it gives ([`model`]), each read with every solved level in place. A model that gives one of them a level no `u32` holds leaves them all open, as where there is no model, and a store the assignment leaves inconsistent is put back as it was.
     fn close_at_a_model(&mut self, metas: &BTreeSet<UniverseMetaId>) -> Result<(), UniverseError> {
         let open = metas
             .iter()
@@ -1602,20 +1602,26 @@ impl UniverseSolver {
         let Some(assignment) = model(constraints.iter()) else {
             return Ok(());
         };
-
-        let mark = self.mark();
-        let committed = open
+        let levels = open
             .iter()
-            .try_for_each(|meta| {
+            .map(|meta| {
                 let value = assignment
                     .get(&LevelHead::Meta(*meta))
                     .copied()
                     .unwrap_or(0);
-                self.assign(
-                    *meta,
-                    Level::constant(u32::try_from(value).unwrap_or(u32::MAX)),
-                )
+                u32::try_from(value)
+                    .ok()
+                    .map(|value| (*meta, Level::constant(value)))
             })
+            .collect::<Option<Vec<_>>>();
+        let Some(levels) = levels else {
+            return Ok(());
+        };
+
+        let mark = self.mark();
+        let committed = levels
+            .into_iter()
+            .try_for_each(|(meta, level)| self.assign(meta, level))
             .is_ok()
             && self.consistent();
         if !committed {
