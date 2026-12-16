@@ -19,9 +19,10 @@ pub struct Server: pub Type {
 pub let default: Server =
     Server { limits = Limits/server, timeout = Duration/of_secs(30), quiet = Duration/of_secs(1) };
 
---- The handler a server runs per request: given the request, it answers with the response to send. The server writes it and ends the connection.
+-- A handler answers every request: a failure it could hand back would reach a server that can do nothing with it but drop it, where the program can log it, retry or answer it.
+--- The handler a server runs per request: given the request, it answers with the response to send, a failure of its own work answered as the program decides. The server writes it and ends the connection.
 pub let Handler: Type =
-    (Request) -> Try(Io, Io/Error, Response);
+    (Request) -> Io(Response);
 
 -- Whether the request `head` expects `100 Continue` before it sends its content (RFC 9110 §10.1.1): an HTTP/1.1 request whose `Expect` lists it.
 let expects_continue(head: Request/Head) -> Bool =>
@@ -201,7 +202,7 @@ let allowed: Response =
         headers = [Field/of("allow", "GET, HEAD, POST, PUT, DELETE, PATCH, OPTIONS")],
         body = 0x[] };
 
---- What a server does with one connection of `scheme`: read a request as its framing delimits it, hand it to `handler`, write the reply, and end the connection as HTTP asks — the sending half ended, what the peer still sends read until it closes or falls quiet, and the close left to whoever opened the connection. A request the reader refuses is answered with the status its refusal names, one that has not arrived whole within `s.timeout` 408, and a handler that fails 500; `OPTIONS *`, which asks about the server and no resource, is answered by the server with the methods it reads, and no handler sees it; a peer that sends nothing is told nothing. Every reply carries the `Date` it is sent at, unless its handler dated it. `serve` and `serve_tls` run it over a listener of their own, and a program with a listener of its own hands it each socket it accepts.
+--- What a server does with one connection of `scheme`: read a request as its framing delimits it, hand it to `handler`, write the reply, and end the connection as HTTP asks — the sending half ended, what the peer still sends read until it closes or falls quiet, and the close left to whoever opened the connection. A request the reader refuses is answered with the status its refusal names, and one that has not arrived whole within `s.timeout` 408; `OPTIONS *`, which asks about the server and no resource, is answered by the server with the methods it reads, and no handler sees it; a peer that sends nothing is told nothing. Every reply carries the `Date` it is sent at, unless its handler dated it. `serve` and `serve_tls` run it over a listener of their own, and a program with a listener of its own hands it each socket it accepts.
 pub let answer(
     s: Server,
     scheme: Url/Scheme,
@@ -221,12 +222,8 @@ pub let answer(
                 | silent() => Io/pure(())
                 end
             | success(asked) =>
-                let answered = Try/run(handler(asked))!;
-                match answered
-                | success(reply) => send(s, c, asked.method, reply)
-                | failure(_) =>
-                    send(s, c, asked.method, Response/of_text(500, "the handler failed"))
-                end
+                let reply = handler(asked)!;
+                send(s, c, asked.method, reply)
             end
         end;
 

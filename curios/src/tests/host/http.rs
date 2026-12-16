@@ -86,13 +86,13 @@ fn a_field_the_renderer_writes_itself_is_refused_where_it_is_written() {
     }
 }
 
-/// A server over one connection: it accepts it, answers it as `http/Server/answer` does under the default bounds, and closes it. Its handler answers the method, the path and how many octets of content arrived, fails where the path is `/fail`, and dates its own reply where it is `/dated`. `Listener/serve` is not what runs it: the scripted host's accept fails once its connections are spent, which ends that loop under a connection still parked.
+/// A server over one connection: it accepts it, answers it as `http/Server/answer` does under the default bounds, and closes it. Its handler answers the method, the path and how many octets of content arrived, answers 500 with the name of the failure where its work fails, as it does where the path is `/fail`, and dates its own reply where it is `/dated`. `Listener/serve` is not what runs it: the scripted host's accept fails once its connections are spent, which ends that loop under a connection still parked.
 const SERVER: &str = r#"
     use /std/{Str, Bytes, Nat, Show, Try, Io}
     use /std/ops/{Monad}
     use /std/tcp/{Listener, Socket}
     use /std/http/{Server, Request, Response, Url}
-    let handler(r: Request) -> Try(Io, Io/Error, Response) =>
+    let work(r: Request) -> Try(Io, Io/Error, Response) =>
         let said =
             Response/of_text(
                 200,
@@ -102,6 +102,12 @@ const SERVER: &str = r#"
         | Url/path(r.url) == "/dated" =>
             Try/pure(Response/with_header(said, "date", "Tue, 15 Nov 1994 08:12:31 GMT"))
         | _ => Try/pure(said)
+        end;
+    let handler(r: Request) -> Io(Response) =>
+        let done = Try/run(work(r))!;
+        match done
+        | success(reply) => Io/pure(reply)
+        | failure(why) => Io/pure(Response/of_text(500, Show/show(why)))
         end;
     let session() -> Try(Io, Io/Error, {}) =>
         Try/scope((s) =>
@@ -203,7 +209,7 @@ fn a_chunked_request_is_read_whole_across_its_segments(server: &Compiled) {
     assert_eq!(body(&reply), "POST /x 9");
 }
 
-// Each refusal is answered with the status it names, and a handler that fails with 500: a request that is no request, one whose peer closes before it is whole, a request line, a head and content past their bounds, a method and a coding the server does not implement, and a version it does not serve.
+// Each refusal is answered with the status it names, and a request whose work fails with the 500 its handler answers it with: a request that is no request, one whose peer closes before it is whole, a request line, a head and content past their bounds, a method and a coding the server does not implement, and a version it does not serve.
 fn a_refused_request_is_answered_with_its_status(server: &Compiled) {
     let long_line = format!("GET /{} HTTP/1.1\r\nHost: h\r\n\r\n", "a".repeat(9000));
     let large_head = format!(
@@ -242,6 +248,12 @@ fn a_refused_request_is_answered_with_its_status(server: &Compiled) {
     ] {
         assert_eq!(status(&reply(server, request)), expected, "{request:.40}");
     }
+
+    // The peer is sent what the handler answered of its failure, the failure's own name, which no server of the library writes for it.
+    assert_eq!(
+        body(&reply(server, "GET /fail HTTP/1.1\r\nHost: h\r\n\r\n")),
+        "connection_refused"
+    );
 
     // A peer that closes inside its request is answered too, where one that connects and says nothing is told nothing.
     for (request, expected) in [
