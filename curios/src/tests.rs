@@ -11,6 +11,7 @@ mod concepts;
 mod core_text;
 mod crossing;
 mod derive;
+mod determinism;
 mod document;
 mod effects;
 mod erasure;
