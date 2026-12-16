@@ -68,7 +68,7 @@ A recursion through a definition that is no list operation is no longer known to
 
 - **`stacker`, with `psm`**, which grows the native stack for a walk whose depth is its data's (`recurse`, `grown`, `curios-common/src/recurse.rs`). `psm` switches stacks in assembly. Without it a walk keeps frames of its own, which [Depth is bought with stack, not with hand-rolled frames](../../design/compilation/depth-is-bought-with-stack-not-with-hand-rolled-frames.md) turns down, or a stage runs on a thread spawned with a large stack, where depth has a ceiling.
 
-- **`tracing`, with three crates beneath it**, which the closure links for instrumentation alone: `curios-tracing` is 51 lines of macros over it, written in 29 files of `curios-core`, `curios-cert` and `curios-analysis`, and a site evaluates nothing unless a recorder listens. Leaving it takes a facility of the workspace's own, which is more code to trust, or instrumentation behind a feature, which makes the certifier tested another than the one shipped.
+- **`tracing`, with three crates beneath it**, which the closure links for instrumentation alone: `curios-tracing` is 51 lines of macros over it, written in 29 files of `curios-core`, `curios-cert` and `curios-analysis`, and a site evaluates nothing unless a recorder listens. Leaving it takes a facility of the workspace's own, which is more code to trust, or instrumentation behind a feature, which makes the certifier tested another than the one shipped. [A crate that seals a dependency speaks its own language](../100-a-crate-that-seals-a-dependency-speaks-its-own-language.md) grows `curios-tracing` into the site, the judgment's value and the recorder's trait over `tracing-core`, which this reading takes again when it lands.
 
 ## Beside it
 
