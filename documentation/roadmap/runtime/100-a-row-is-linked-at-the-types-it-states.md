@@ -53,13 +53,17 @@
 
 ## Decided
 
-- **Every row is typed**, by `Linker::func_wrap`: the 18 that cross no array, each stated exactly; the 16 that take an array and answer none, their imports declaring the array at the abstract type, less than today's state; and the 8 that answer one, the guest casting what it is answered to the array it reads.
+- **Every row is typed**, by `Linker::func_wrap`: the 18 that cross no array, each stated exactly; the 16 that take an array and answer none, their imports declaring the array at the abstract type, less than today's state; and the 8 that answer one, the guest casting what it is answered to the array it reads. Since the emitter types an import by its wire types alone (`Table::wire_type`), and nothing in the program says who answers it, every foreign import is declared so, a package's row a plugin answers and `/test/report` among them, and `sys/panic` is declared and linked at the type its operand's array is.
 - **The untyped form stands beside it** for a module's answers, whose signature is read where it is linked, whatever a host's rows are.
 - **The browser's host is handed the same imports**, one module serving both targets: a row typed with an array changes what its import declares in both.
 - **No row waits** for a typed function that states an array exactly ([`Func::wrap_with_type`](https://github.com/bytecodealliance/wasmtime/issues/9848)); where Wasmtime gives one, the imports may state their arrays exactly again.
 
 ## Stages
 
-1. **The rows that cross no array.** The 18 are linked by `func_wrap`, their imports and the browser's unchanged. Check: `curios-native`'s and `curios`'s suites, and the bench's `host_boundary` loops compiled and run under both forms, each loop writing the same under both and the typed form's clock and empty-write turns below the untyped's.
-2. **The rows that take an array and answer none.** The 16 are linked typed, their imports declaring the array abstract in `curios-emit` and in the browser harness. Check: as stage 1's, with `curios-emit`'s and `curios-browser`'s suites.
-3. **The rows that answer an array.** The 8 are linked typed, the guest casting each array it is answered, and the decision's sentence on the cast is the rule the emitter writes. Check: as stage 2's.
+1. **The rows that cross no array.** The 18 are linked by `func_wrap`, their imports and the browser's unchanged. Check: `curios-native`'s and `curios`'s suites, and the bench's `host_boundary` loops compiled and run under both forms, each loop writing the same under both and the typed form's clock turn below the untyped's.
+2. **The rows that take an array and answer none.** The 16 are linked typed, their imports, and every foreign import that takes an array, declaring it abstract in `curios-emit` and in the browser harness, and `sys/panic` declared and linked alike in both. Check: as stage 1's, with `curios-emit`'s and `curios-browser`'s suites, and the typed form's empty-write turn below the untyped's.
+3. **The rows that answer an array.** The 8 are linked typed, the guest casting each array it is answered, and the decision's sentence on the cast is the rule the emitter writes. Check: as stage 2's, and the typed form's eight-byte read below the untyped's.
+
+## Retirement
+
+`curios-native`'s decision [A host call takes the memory its operands and its reply hold](../../../curios-native/README.md#a-host-call-takes-the-memory-its-operands-and-its-reply-hold) states that the host's rows are linked by `Linker::func_wrap` and a module's answer by `Linker::func_new`, with *Decided*'s reasons, from stage 1 on; [A host operation is a foreign declaration whose types are its whole contract](../../design/runtime/a-host-operation-is-a-foreign-declaration-whose-types-are-its-whole-contract.md) states the cast already, which stage 3 makes true of the emitter. Once stage 3 lands, the specification is deleted.
