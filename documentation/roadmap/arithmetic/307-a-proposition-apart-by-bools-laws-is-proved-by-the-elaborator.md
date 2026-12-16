@@ -16,6 +16,6 @@ With `Bool`'s laws out of both conversions, a proposition apart by one is refuse
 
 - Which laws it writes, the right units and absorbers `/std` met first, and De Morgan and absorption once a consumer meets them.
 - Where it meets the prover, which reads a negated comparison as its dual, splits a goal on a comparison and reads a negation undone by a split.
-- What the steps cost, read as `arithmetic/104` reads its own.
+- What the steps cost, read as `arithmetic/103` reads its own.
 
 It retires when a proposition apart by the laws refinement names is accepted with its step written by the elaborator, and the certifier checks that step.

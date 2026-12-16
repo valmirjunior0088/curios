@@ -195,7 +195,7 @@ const STATED: Stated = Stated {
 
 /// The specification that holds `ProductCommuted`'s and `CodomainSummed`'s costs, both met where conversion decides the ring's equations.
 const RING_IN_CONVERSION: &str =
-    "arithmetic/104, The ring's equations and the theory leave the trusted base";
+    "arithmetic/103, The ring's equations and the theory leave the trusted base";
 
 /// Why a growth fails the measurement at a stage that counts its work, by the stage's label.
 #[derive(Debug, PartialEq)]
