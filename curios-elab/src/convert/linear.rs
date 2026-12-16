@@ -12,7 +12,9 @@
 
 use {
     super::convert,
-    crate::{Context, LinearForm, LinearView, LinearViews, Part, zonk_solved_term_metas},
+    crate::{
+        Context, LinearForm, LinearView, LinearViews, Part, atom_order, zonk_solved_term_metas,
+    },
     curios_algebra::{Atom, Carrier, Monomial},
     curios_core::{
         Build, Intrinsic, Nat, Probe, Produced, ReduceError, Subterm, Term, int_normalize,
@@ -274,13 +276,6 @@ fn subtract(polynomial: &mut Polynomial, scale: Integer, monomial: Vec<Atom>) {
         }
         None => polynomial.push((-scale, monomial)),
     }
-}
-
-/// Atoms by rank, then by the order their reader handed them out in: the view's own order.
-fn atom_order(left: &Atom, right: &Atom) -> Ordering {
-    left.rank()
-        .cmp(right.rank())
-        .then(left.index().cmp(&right.index()))
 }
 
 /// Monomials by degree, then by their atoms in order. Multiplying two monomials by a third keeps them in order, which is what a division by the leading term needs.

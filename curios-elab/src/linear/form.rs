@@ -147,15 +147,15 @@ pub struct Part {
     pub terms: Vec<(Integer, Monomial)>,
 }
 
-/// Atoms by rank, then by the order they were handed out in.
-fn atom_order(left: &Atom, right: &Atom) -> Ordering {
+/// Atoms by rank, then by the order their reader handed them out in: the view's own order.
+pub fn atom_order(left: &Atom, right: &Atom) -> Ordering {
     left.rank()
         .cmp(right.rank())
         .then(left.index().cmp(&right.index()))
 }
 
 /// Monomials by their atoms, lexicographically in [`atom_order`].
-fn canonical(left: &Monomial, right: &Monomial) -> Ordering {
+pub fn canonical(left: &Monomial, right: &Monomial) -> Ordering {
     left.atoms()
         .iter()
         .zip(right.atoms())

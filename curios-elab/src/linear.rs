@@ -9,7 +9,7 @@
 //! The view is read where it is asked for and rebuilds nothing: it reads the operands as they stand — a caller hands it reduced ones — forces no term, and distributes no product the fold left standing, which stays one atom of its own. It neither searches nor commits anything, and one that proposes a term of its own over a view's atoms spells it through the reader ([`LinearViews::spell`]).
 
 mod form;
-pub use form::{LinearForm, Part};
+pub use form::{LinearForm, Part, atom_order, canonical};
 
 #[cfg(test)]
 mod tests;
