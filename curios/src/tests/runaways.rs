@@ -141,6 +141,25 @@ fn a_division_whose_quotient_is_large_is_taken_inside_a_small_budget() {
     assert_eq!(typecheck_within(50_000, program), Ok(()));
 }
 
+/// A family holding a proof about what a library function computes of its payload, `Holds(_fits(s))` over `Str/to_lower`, is judged strictly positive inside twenty-five thousand units in both checkers: nothing the proof's type reaches names the family or one not yet judged, so the walk reads none of `to_lower`'s case tables.
+#[test]
+fn a_family_holding_a_proof_about_a_lowered_text_is_judged_inside_a_small_budget() {
+    let program = r#"
+        use /std/{Bool, Io, Str}
+        use /std/Bool/{Holds}
+
+        let _fits(s: Str) -> Bool => Bool/not(Str/contains(Str/to_lower(s), "</x"));
+
+        induct _Fitted: Type
+        | fitted(s: Str, @fits: Holds(_fits(s)))
+        end
+
+        Io/pure(())
+        "#;
+
+    assert_eq!(typecheck_within(25_000, program), Ok(()));
+}
+
 /// Two types nested alike five hundred deep and apart at their core are told apart inside a million units.
 #[test]
 fn two_types_nested_alike_are_told_apart_inside_their_budget() {

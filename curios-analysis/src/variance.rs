@@ -4,6 +4,8 @@
 //!
 //! The walk reads each type's reduct, as [`positivity_vectors`](crate::positivity_vectors) does and for its reason: a type-level `let` has to be opened to see the former it names, and a `/sys` former unfolds to an intrinsic one that carries no level. A `match` the reduct is stuck on is read as conversion compares two of it ([`crate::opened`]): its head, goal, stated instance and a list's element type as written, and each arm opened against fresh binders and forced, so an instance an arm holds marks only what it reduces to. A member of a recursive group met again on its own path, or a call reduction leaves folded, holds the levels the least fixpoint of its group's unfolding holds ([`group_held`]), where the group terminates ([`RecGroup::descends`]). What the walk cannot see through marks every level it carries. That is the refusing direction, an invariant level being compared for equality as every level was before a vector existed.
 //!
+//! A term stating no universe instance, no sort above level zero or of an open quality ([`Term::has_universe_data`]), no metavariable and no local a definition stands for is not walked: every declaration it names unfolds at no level, so its reduct holds no level to mark, and forcing it would spend what the definitions it unfolds hold for nothing.
+//!
 //! The same walk over terms its caller chose answers which levels they hold ([`held_levels`], [`held_by`]): a definition's body where its levels have closed, a group's telescopes while they are open. What a held level means there is the caller's to say.
 //!
 //! # Shared, not duplicated
@@ -598,6 +600,15 @@ impl<D: Driver> Walk<'_, D> {
     }
 
     fn walk_within(&mut self, term: &Term) {
+        if !term.has_universe_data()
+            && !term.has_metavar()
+            && !term
+                .mentions()
+                .locals()
+                .any(|local| self.driver.unfold(local).is_some())
+        {
+            return;
+        }
         if !self.entered.insert(Entered {
             node: term.clone(),
             inside: self.forcing.clone(),

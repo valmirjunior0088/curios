@@ -18,6 +18,8 @@
 //!
 //! A recursive call reduction leaves folded — stuck, no unfolding of it getting anywhere — and a member the walk meets again on its own path, a call read as reduction reads one ([`curios_core::Subterm::called_member`]), are not forced further, which would expose the same node one level deeper forever. Each is read by the least fixpoint of its group's unfolding ([`Summary`]): the polarity each of its parameters stands at in its body, and every other target the body reaches, its type read as an annotation, computed for the group's members together from `Unused` and kept for the walk alone, since a group may close over binders the walk opened. Only a group that terminates is read so ([`RecGroup::descends`]): one that may not is read as written, at `Mixed`, its unfolding being one neither checker makes.
 //!
+//! A term that names nothing a verdict reads is not walked ([`Walk::names_a_target`]): no parameter or local of the walk, no metavariable, no family of the set or one its driver has not judged, and no declaration or local definition reaching one through what it unfolds to, read off the bodies the driver holds without reducing them. A declaration judged before the set cannot mention it, so forcing such a term exposes sinks alone, which record nothing the diagonal reads, while it would spend what every definition it unfolds holds: `Holds(ok(s))` over `Str/to_lower` forces each case of the library's tables.
+//!
 //! # Shared, not duplicated
 //!
 //! Both checkers run *this* analysis, through [`Driver`]. It is a total function of post-zonk declarations, so a second implementation would be a second run of the same function on the same input rather than a second opinion; what each side supplies for itself is reduction, unfolding, and the registry fallback for declarations outside the analyzed set. A reduction the driver refuses does not stop the walk — the term is read as opaque, which is the conservative direction — but it is kept, and the set is refused for it: reading the term at `Mixed` may be all that refuses a declaration, and all that puts a `Mixed` in a vector the analysis would hand back, which a family declared later would then be refused by with no word of the budget. So the analysis fails in exactly two ways, the refusal it exists to produce and a budget that ran out before it could decide.
@@ -34,9 +36,9 @@ use {
     },
     curios_common::recurse,
     curios_core::{
-        Advance, Atom, Bound, Build, Carrier, Cases, Entry, Free, FuncType, Global, InductDecl,
-        InductType, Intrinsic, Match, Mention, Polarity, Quality, RecGroup, Sort, StructDecl,
-        StructType, Subterm, Telescope, Term, TupleType,
+        Advance, Atom, Bound, Build, Carrier, Cases, Enter, Entry, Free, FuncType, Global,
+        InductDecl, InductType, Intrinsic, Match, Mention, Polarity, Quality, RecGroup, Sort,
+        StructDecl, StructType, Subterm, Telescope, Term, TupleType,
     },
     curios_tracing::profile,
     std::{
@@ -637,6 +639,27 @@ fn sweep<D: Driver>(
     (found, refused)
 }
 
+/// How a family a declaration's reduct names bears on the occurrence relation, which the fixpoint reads and the walk's skip reads by the same rule ([`Walk::names_a_target`]).
+enum Bearing {
+    /// One of the set: its occurrence is an edge the closure follows.
+    Member,
+    /// One outside the set its driver has judged: no path through it returns to the set.
+    Sink,
+    /// One outside the set its driver has not judged: what it reaches is unread, so the fixpoint reads it as reaching the declaration walked.
+    Unjudged,
+}
+
+/// How the family `name` bears on the occurrence relation over the set `vectors` computes, or the driver's refusal to read it.
+fn bearing<D: Driver>(driver: &D, vectors: &Vectors, name: &Global) -> Result<Bearing, D::Error> {
+    match vectors.computed.contains_key(name) {
+        true => Ok(Bearing::Member),
+        false => Ok(match driver.judged(name)? {
+            true => Bearing::Sink,
+            false => Bearing::Unjudged,
+        }),
+    }
+}
+
 /// The two fixpoints, run together over the whole declaration set to stability, then the occurrence relation closed transitively — beside the first reduction the driver refused, and the declaration whose walk it was.
 ///
 /// Whole-set rather than declaration-by-declaration because a single ordered pass gets the wrong answer twice over. `Node(V)` mentions itself, so its own vector is an input to computing it; and in the mutual pair `A(X) | a(B(X))` / `B(X) | b(f : (X) -> Nat)`, `A` only learns that it is negative in `X` on the round after `B` does. Seeding at `Unused` and joining upward computes the least fixpoint, which is the right one: an inductive declaration *is* the least fixpoint of its own unfolding.
@@ -673,14 +696,13 @@ fn fixpoint<D: Driver>(
                     Target::Local(_) | Target::PassedOver(_) => {}
                     Target::Decl(other) => {
                         // A family outside the set its driver has not judged is no sink: what it reaches is unread, so it is read as reaching this declaration again, at `Mixed`. One whose read the driver refuses leaves the walk unfinished, as a reduction it refuses does.
-                        let judged = split.contains_key(&other)
-                            || driver.judged(&other).unwrap_or_else(|error| {
+                        let (other, polarity) = match bearing(driver, &vectors, &other) {
+                            Ok(Bearing::Member | Bearing::Sink) => (other, polarity),
+                            Ok(Bearing::Unjudged) => (*name, polarity.compose(Polarity::Mixed)),
+                            Err(error) => {
                                 exhausted.get_or_insert((*name, error));
-                                false
-                            });
-                        let (other, polarity) = match judged {
-                            true => (other, polarity),
-                            false => (*name, polarity.compose(Polarity::Mixed)),
+                                (*name, polarity.compose(Polarity::Mixed))
+                            }
                         };
                         edges
                             .entry(other)
@@ -883,6 +905,37 @@ struct Walk<'a, 'd, D: Driver> {
     found: BTreeMap<Target, Polarity>,
     /// The first reduction the driver refused on this traversal, kept for [`positivity_vectors`] to report.
     refused: Option<D::Error>,
+    /// Whether each node this traversal asked of names what a verdict reads ([`Walk::names_a_target`]), held so the address stays the node's.
+    naming: HashMap<Addressed, bool>,
+    /// Whether each declaration reaches what a verdict reads through what it unfolds to ([`Walk::reaches_a_target`]).
+    reaching: HashMap<Global, bool>,
+    /// What each declaration names of its own ([`Walk::named`]).
+    named: HashMap<Global, Named>,
+}
+
+/// A node told apart by its address, and held so the address stays the node's.
+struct Addressed(Term);
+
+impl PartialEq for Addressed {
+    fn eq(&self, other: &Self) -> bool {
+        self.0.identity() == other.0.identity()
+    }
+}
+
+impl Eq for Addressed {}
+
+impl Hash for Addressed {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.0.identity().hash(state);
+    }
+}
+
+/// What a declaration names of its own: whether it is a family that is no sink, or a body holding a free variable or a metavariable; the families it names; and the declarations it refers to.
+#[derive(Clone, Default)]
+struct Named {
+    open: bool,
+    families: BTreeSet<Global>,
+    refers: BTreeSet<Global>,
 }
 
 /// The type each of `arguments` stands at in `telescope`, each entry instantiated at the arguments before it; `None` past the telescope's last entry.
@@ -928,6 +981,45 @@ enum Reading {
     Datum,
     /// What annotates a term and stands in none of its reducts — a stuck `match`'s goal and a list's element type, and a head no arm reads a binder of. No parameter reaches a type through it, so none is recorded; a declaration is, at `Mixed`, since an annotation naming a family is the only witness that a type takes apart a value of it.
     Annotation,
+}
+
+/// What `body` names of its own ([`Named`]), each node read once.
+fn body_names(body: &Term) -> Named {
+    let mut state = (HashSet::new(), Named::default());
+    body.walk(
+        &mut state,
+        |(seen, named), node| {
+            if !seen.insert(Addressed(node.clone())) {
+                return Enter::Skip(());
+            }
+            match &**node {
+                Subterm::Var(var) => named.open |= var.as_free().is_some(),
+                Subterm::Metavar(_) => named.open = true,
+                Subterm::Instance(instance) => {
+                    named.refers.insert(instance.name);
+                }
+                Subterm::InductType(InductType { name, .. })
+                | Subterm::StructType(StructType { name, .. }) => {
+                    named.families.insert(*name);
+                }
+                Subterm::Variant(variant) => {
+                    named.families.insert(variant.name);
+                }
+                Subterm::Struct(record) => {
+                    named.families.insert(record.name);
+                }
+                Subterm::Match(matched) => {
+                    if let Cases::Induct { family, .. } = &matched.cases {
+                        named.families.insert(*family);
+                    }
+                }
+                _ => {}
+            }
+            Enter::Descend
+        },
+        |_, _, _| (),
+    );
+    state.1
 }
 
 /// The `rec` member `term` is a folded call to, if it is one ([`Subterm::called_member`]).
@@ -990,6 +1082,9 @@ impl<'a, 'd, D: Driver> Walk<'a, 'd, D> {
             reading: Reading::Content,
             found: BTreeMap::new(),
             refused: None,
+            naming: HashMap::new(),
+            reaching: HashMap::new(),
+            named: HashMap::new(),
         }
     }
 
@@ -1125,6 +1220,117 @@ impl<'a, 'd, D: Driver> Walk<'a, 'd, D> {
             true => self.within(Reading::Datum, |walk| walk.walk(term, polarity)),
             false => self.walk(term, polarity),
         }
+    }
+
+    /// Whether `term` names what a verdict reads: a parameter or a local of this traversal, a family of the set or one its driver has not judged, a metavariable, or a declaration or a local's definition that reaches one. A term that names none of these records nothing but families the driver judged, each a sink of the occurrence relation, so walking it decides nothing.
+    fn names_a_target(&mut self, term: &Term) -> bool {
+        term.walk(
+            self,
+            |walk, node| {
+                if let Some(known) = walk.naming.get(&Addressed(node.clone())) {
+                    return Enter::Skip(*known);
+                }
+                match walk.names_itself(node) {
+                    true => {
+                        walk.naming.insert(Addressed(node.clone()), true);
+                        Enter::Skip(true)
+                    }
+                    false => Enter::Descend,
+                }
+            },
+            |walk, node, mut children| {
+                let named = children.any(|named| named);
+                walk.naming.insert(Addressed(node.clone()), named);
+                named
+            },
+        )
+    }
+
+    /// Whether the node itself, apart from its children, names what a verdict reads ([`Walk::names_a_target`]).
+    fn names_itself(&mut self, node: &Term) -> bool {
+        match &**node {
+            Subterm::Var(var) => match var.as_free() {
+                Some(free) if self.params.contains(free) || self.locals.contains(free) => true,
+                Some(free) => match self.driver.unfold(free).cloned() {
+                    Some(definition) => recurse(|| self.names_a_target(&definition)),
+                    None => false,
+                },
+                None => false,
+            },
+            Subterm::Metavar(_) => true,
+            Subterm::Instance(instance) => self.reaches_a_target(&instance.name),
+            Subterm::InductType(InductType { name, .. })
+            | Subterm::StructType(StructType { name, .. }) => self.is_no_sink(name),
+            Subterm::Variant(variant) => self.is_no_sink(&variant.name),
+            Subterm::Struct(record) => self.is_no_sink(&record.name),
+            Subterm::Match(matched) => match &matched.cases {
+                Cases::Induct { family, .. } => self.is_no_sink(family),
+                _ => false,
+            },
+            _ => false,
+        }
+    }
+
+    /// Whether the declaration `name` reaches what a verdict reads through what it unfolds to, at any depth of the declarations it refers to: a family that is no sink, or a body holding a free variable or a metavariable.
+    fn reaches_a_target(&mut self, name: &Global) -> bool {
+        if let Some(known) = self.reaching.get(name) {
+            return *known;
+        }
+        let mut seen = BTreeSet::from([*name]);
+        let mut pending = vec![*name];
+        while let Some(next) = pending.pop() {
+            if let Some(known) = self.reaching.get(&next) {
+                match known {
+                    true => {
+                        self.reaching.insert(*name, true);
+                        return true;
+                    }
+                    false => continue,
+                }
+            }
+            let named = self.named(&next);
+            if named.open || named.families.iter().any(|family| self.is_no_sink(family)) {
+                self.reaching.insert(*name, true);
+                return true;
+            }
+            for referred in named.refers {
+                if seen.insert(referred) {
+                    pending.push(referred);
+                }
+            }
+        }
+        // Everything the declaration reaches was seen and none reaches a target, so none of them does.
+        for each in seen {
+            self.reaching.insert(each, false);
+        }
+        false
+    }
+
+    /// What the declaration `name` names of its own ([`Named`]): a family, whether it is no sink; a definition, what its body names; a declaration the driver holds no body of, nothing: reduction unfolds it to nothing either, so the walk reads it as written, where an instance names no parameter.
+    fn named(&mut self, name: &Global) -> Named {
+        if let Some(known) = self.named.get(name) {
+            return known.clone();
+        }
+        let family = self.vectors.computed.contains_key(name)
+            || self.driver.induct_decl(name).is_some()
+            || self.driver.struct_decl(name).is_some();
+        let named = match family {
+            true => Named {
+                open: self.is_no_sink(name),
+                ..Named::default()
+            },
+            false => match self.driver.body(name).cloned() {
+                Some(body) => body_names(&body),
+                None => Named::default(),
+            },
+        };
+        self.named.insert(*name, named.clone());
+        named
+    }
+
+    /// Whether the family `name` is no sink of the occurrence relation ([`bearing`]): one of the set, or one its driver has not judged or whose read it refuses, which the fixpoint reads as reaching the declaration walked.
+    fn is_no_sink(&mut self, name: &Global) -> bool {
+        !matches!(bearing(self.driver, self.vectors, name), Ok(Bearing::Sink))
     }
 
     /// Run `read` reading no more than `reading` reads: a reading entered inside another that reads less keeps the outer one.
@@ -1283,10 +1489,16 @@ impl<'a, 'd, D: Driver> Walk<'a, 'd, D> {
                     reading: Reading::Content,
                     found: BTreeMap::new(),
                     refused: None,
+                    // What a node names depends on the locals, which the step extends; what a declaration reaches does not.
+                    naming: HashMap::new(),
+                    reaching: std::mem::take(&mut self.reaching),
+                    named: std::mem::take(&mut self.named),
                 };
                 step.walk(&member.body, Polarity::Strict);
                 step.annotation(&member.type_);
                 let refused = step.refused.take();
+                self.reaching = std::mem::take(&mut step.reaching);
+                self.named = std::mem::take(&mut step.named);
                 let mut found = step.found;
                 if self.refused.is_none() {
                     self.refused = refused;
@@ -1362,6 +1574,9 @@ impl<'a, 'd, D: Driver> Walk<'a, 'd, D> {
     fn walk_within(&mut self, term: &Term, polarity: Polarity) {
         // Nothing inside a position the enclosing former never inspects can occur at all — `Unused` composes to `Unused` however deep the walk would go.
         if polarity == Polarity::Unused {
+            return;
+        }
+        if !self.names_a_target(term) {
             return;
         }
         if !self.entered.insert(Entered {

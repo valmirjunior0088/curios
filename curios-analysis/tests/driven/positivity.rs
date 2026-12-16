@@ -243,7 +243,7 @@ fn a_strict_payload_the_driver_cannot_reduce_is_refused_for_the_budget() {
     }
 }
 
-/// A set the driver cannot finish reading is refused for the budget though nothing read reaches back: `Wrap`'s constructor takes `D`, an alias of `Nat` the certifier has no budget to unfold, so the walk follows the alias at `Mixed` and finds no path to `Wrap`. Accepted, the set would file a vector computed past that reading, and one of a parameter standing under the alias holds a `Mixed` no declaration put there, which a family declared later and stored in that parameter is refused by with no word of the budget.
+/// A set the driver cannot finish reading is refused for the budget though nothing read reaches back: `Wrap`'s constructor takes `D(Wrap)`, where `D` is a definition discarding its argument for `Nat`, which the certifier has no budget to unfold, so the walk reads `Wrap` under a head it cannot see through. Accepted, the set would file a vector computed past that reading, and one of a parameter standing under the alias holds a `Mixed` no declaration put there, which a family declared later and stored in that parameter is refused by with no word of the budget.
 #[test]
 fn a_set_the_driver_cannot_finish_reading_is_refused_for_the_budget() {
     let wrap_name = Global::Authored(Qualifier::from(["Wrap"]));
@@ -252,20 +252,25 @@ fn a_set_the_driver_cannot_finish_reading_is_refused_for_the_budget() {
         let mut certifier = Certifier::new(budget, SYNTAX);
 
         let alias = Global::Authored(Qualifier::from(["D"]));
+        let discarded = Free::local(1, Some("x"));
         certifier
             .define(
                 &alias,
-                &Term::type_ground(),
-                &Term::intrinsic(Intrinsic::NatType),
+                &Term::func_type([(discarded, Term::type_ground())], Term::type_ground()),
+                &Term::func(
+                    [(discarded, Term::type_ground())],
+                    Term::intrinsic(Intrinsic::NatType),
+                ),
                 &UniverseContext::default(),
             )
             .expect("a name is declared once");
 
+        let wrap_type = Term::induct_type(wrap_name, Vec::<Term>::new(), Vec::<Term>::new());
         let mut inducts = BTreeMap::new();
         inducts.insert(
             wrap_name,
             single_payload(
-                Term::instance(alias, Universes::default()),
+                Term::apply(Term::instance(alias, Universes::default()), [wrap_type]),
                 Term::type_ground(),
             ),
         );
