@@ -132,7 +132,7 @@ pub fn split_return_measurements() {
 ///
 /// # What this one reads
 ///
-/// The third unit, `<fixture>/emitted bytes`: the raw pre-Binaryen module size for each structural fixture, which is where code growth shows up first and without a runtime at all.
+/// The third unit, `<fixture>/emitted bytes`: the raw pre-Binaryen module size for each structural fixture, with its module's and functions' names, which is where code growth shows up first and without a runtime at all.
 ///
 /// # Its records
 ///
@@ -148,7 +148,7 @@ pub fn copy_growth_measurements() {
         ("split-return", SPLIT_RETURN),
     ] {
         let module = compile_raw(source);
-        let bytes = to_bytes(&module, &Names::EVERY)
+        let bytes = to_bytes(&module, Names::Written)
             .expect("the module keeps to its engines' limits")
             .len();
         read(

@@ -787,7 +787,7 @@ pub fn run_raw(source: &str, args: &[&str]) -> Vec<u8> {
     let (module, foreigns) = compile_raw_program(source);
     start_test_engine();
     let code = curios_cranelift::compile(
-        &to_bytes(&module, &Names::default()).expect("the module keeps to its engines' limits"),
+        &to_bytes(&module, Names::Written).expect("the module keeps to its engines' limits"),
     )
     .expect("raw module validates and Cranelift-compiles without Binaryen");
     let compiled = Compiled::of(code, foreigns);

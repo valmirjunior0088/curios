@@ -18,7 +18,7 @@ fn a_param_list_of_another_length_than_its_type_is_refused() {
     .parse::<Module>()
     .expect("expected a module");
 
-    to_bytes(&module, &Names::default()).expect("the module keeps to its engines' limits");
+    to_bytes(&module, Names::Written).expect("the module keeps to its engines' limits");
 }
 
 /// A body's size is its entry of the code section without the size before it: the locals, run-length encoded, then the expression and its `end`, the very bytes the module holds after that size.
@@ -43,8 +43,7 @@ fn a_functions_code_size_is_its_entry_after_the_size() {
     assert_eq!(sizes[&FuncName::from("seven")], seven.len());
     assert_eq!(sizes[&FuncName::from("local")], local.len());
 
-    let bytes =
-        to_bytes(&module, &Names::default()).expect("the module keeps to its engines' limits");
+    let bytes = to_bytes(&module, Names::Written).expect("the module keeps to its engines' limits");
     for body in [&seven[..], &local[..]] {
         let entry = [&[body.len() as u8][..], body].concat();
         assert!(
@@ -91,7 +90,7 @@ fn blocks_nested_eighty_thousand_deep_are_encoded_on_a_test_thread() {
     // No locals, then each block's opcode, its empty type and its `end`, then the body's own `end`.
     assert_eq!(code_sizes(&module)[&FuncName::from("f")], 1 + 3 * DEPTH + 1);
     assert!(
-        to_bytes(&module, &Names::NONE)
+        to_bytes(&module, Names::Omitted)
             .expect("the module keeps to its engines' limits")
             .len()
             > 3 * DEPTH
@@ -133,7 +132,7 @@ fn sections(bytes: &[u8]) -> Vec<String> {
     found
 }
 
-/// A section or a name subsection that would hold nothing is left out, an empty one decoding to the same module as none: no import, global, export or data section here, and of every name asked for, the module's, its functions' and its type's alone, `$seven` naming no local.
+/// A section or a name subsection that would hold nothing is left out, an empty one decoding to the same module as none: no import, global, export or data section here, and no function names where the module holds no function.
 #[test]
 fn a_section_that_would_hold_nothing_is_left_out() {
     let module = r#"
@@ -144,40 +143,23 @@ fn a_section_that_would_hold_nothing_is_left_out() {
 "#
     .parse::<Module>()
     .expect("expected a module");
+    let empty = "(module $m)".parse::<Module>().expect("expected a module");
 
     assert_eq!(
         sections(
-            &to_bytes(&module, &Names::EVERY).expect("the module keeps to its engines' limits")
+            &to_bytes(&module, Names::Written).expect("the module keeps to its engines' limits")
         ),
-        ["1", "3", "10", "0", "0/0", "0/1", "0/4"]
+        ["1", "3", "10", "0", "0/0", "0/1"]
+    );
+    assert_eq!(
+        sections(
+            &to_bytes(&empty, Names::Written).expect("the module keeps to its engines' limits")
+        ),
+        ["0", "0/0"]
     );
 }
 
-/// A function that names no local is no entry of the local names, which list the functions that name one.
-#[test]
-fn a_function_naming_no_local_is_no_entry_of_the_local_names() {
-    let module = r#"
-        (module $m
-            (type $t (func (result i32)))
-            (func $seven (type $t)
-                i32.const 7)
-            (func $local (type $t)
-                (local $l i32)
-                local.get $l))
-"#
-    .parse::<Module>()
-    .expect("expected a module");
-    let bytes = to_bytes(&module, &Names::EVERY).expect("the module keeps to its engines' limits");
-
-    // The local names: one entry, `$local`'s, at function index 1, naming one local, `l`.
-    let entry = [0x02, 0x06, 0x01, 0x01, 0x01, 0x00, 0x01, b'l'];
-    assert!(
-        bytes.windows(entry.len()).any(|window| window == entry),
-        "the local names hold `$local`'s entry alone: {bytes:02X?}"
-    );
-}
-
-/// The name section carries the kinds of name its writer asks for and no other: by default the module's and its functions', and none at all where none is asked for.
+/// The name section carries the module's name and its functions' where its writer writes them, and is left out where it omits them.
 #[test]
 fn the_name_section_carries_what_its_writer_asks_for() {
     let module = r#"
@@ -192,26 +174,13 @@ fn the_name_section_carries_what_its_writer_asks_for() {
 
     assert_eq!(
         sections(
-            &to_bytes(&module, &Names::default()).expect("the module keeps to its engines' limits")
+            &to_bytes(&module, Names::Written).expect("the module keeps to its engines' limits")
         ),
         ["1", "3", "10", "0", "0/0", "0/1"]
     );
     assert_eq!(
         sections(
-            &to_bytes(
-                &module,
-                &Names {
-                    locals: true,
-                    ..Names::NONE
-                }
-            )
-            .expect("the module keeps to its engines' limits")
-        ),
-        ["1", "3", "10", "0", "0/2"]
-    );
-    assert_eq!(
-        sections(
-            &to_bytes(&module, &Names::NONE).expect("the module keeps to its engines' limits")
+            &to_bytes(&module, Names::Omitted).expect("the module keeps to its engines' limits")
         ),
         ["1", "3", "10"]
     );

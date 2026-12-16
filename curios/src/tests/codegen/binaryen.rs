@@ -31,8 +31,7 @@ fn optimizes_to_a_smaller_valid_module() {
     )
     .expect("expected wasm module");
 
-    let bytes =
-        to_bytes(&module, &Names::default()).expect("the module keeps to its engines' limits");
+    let bytes = to_bytes(&module, Names::Written).expect("the module keeps to its engines' limits");
     // `optimize` validates the result internally (asserting on an invalid module).
     let optimized = optimize(bytes.clone(), NameSection::Kept);
 
@@ -46,7 +45,7 @@ fn optimizes_to_a_smaller_valid_module() {
 
     // What Binaryen writes of the names is its caller's to say: a module written with its functions' names and kept keeps a section a sampler reads them off, and one written with none and dropped is optimized to one with none.
     let unnamed = optimize(
-        to_bytes(&module, &Names::NONE).expect("the module keeps to its engines' limits"),
+        to_bytes(&module, Names::Omitted).expect("the module keeps to its engines' limits"),
         NameSection::Dropped,
     );
 
@@ -152,7 +151,7 @@ fn passes_the_full_memory_and_table_surface_through() {
     for (construct, source) in sources {
         let module = source.parse::<Module>().expect("expected a module");
         let optimized = optimize(
-            to_bytes(&module, &Names::default()).expect("the module keeps to its engines' limits"),
+            to_bytes(&module, Names::Written).expect("the module keeps to its engines' limits"),
             NameSection::Kept,
         );
 

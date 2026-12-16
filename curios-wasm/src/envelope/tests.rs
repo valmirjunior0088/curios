@@ -12,7 +12,7 @@ fn encoded(envelope: Envelope, text: &dyn Fn(usize) -> String, count: usize) -> 
         .parse::<Module>()
         .unwrap_or_else(|error| panic!("expected a module, not {error:?}: {text}"));
 
-    to_bytes_within(&module, &Names::NONE, envelope)
+    to_bytes_within(&module, Names::Omitted, envelope)
         .map(drop)
         .map_err(|exceeded| exceeded.to_string())
 }
@@ -265,7 +265,7 @@ fn a_limit_passed_is_reported_as_a_fault_of_the_compilers() {
     let module = "(module $m (type $t (func (param i32 i32))))"
         .parse::<Module>()
         .expect("expected a module");
-    let exceeded = to_bytes_within(&module, &Names::NONE, Envelope { params: 1, ..ANY })
+    let exceeded = to_bytes_within(&module, Names::Omitted, Envelope { params: 1, ..ANY })
         .expect_err("a type of two parameters is past one");
 
     assert_eq!(

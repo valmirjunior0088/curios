@@ -15,8 +15,8 @@ fn repeated_compilation_restores_an_unmutated_anf_prefix() {
     let first = compile(source).unwrap();
     let second = compile(source).unwrap();
     assert_eq!(
-        to_bytes(&first, &Names::EVERY).expect("the module keeps to its engines' limits"),
-        to_bytes(&second, &Names::EVERY).expect("the module keeps to its engines' limits")
+        to_bytes(&first, Names::Written).expect("the module keeps to its engines' limits"),
+        to_bytes(&second, Names::Written).expect("the module keeps to its engines' limits")
     );
 }
 

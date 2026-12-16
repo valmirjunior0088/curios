@@ -14,7 +14,7 @@ fn validates(source: &str) {
 
     start_test_engine();
     if let Err(error) = validate(
-        &to_bytes(&module, &Names::default()).expect("the module keeps to its engines' limits"),
+        &to_bytes(&module, Names::Written).expect("the module keeps to its engines' limits"),
     ) {
         panic!("expected a valid module: {error}");
     }

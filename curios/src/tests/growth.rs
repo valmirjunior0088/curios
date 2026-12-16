@@ -112,7 +112,7 @@ fn emits(source: &str) -> Result<(), String> {
         |_| {},
     )?;
     start_test_engine();
-    let bytes = curios_wasm::to_bytes(&module, &curios_wasm::Names::default())
+    let bytes = curios_wasm::to_bytes(&module, curios_wasm::Names::Written)
         .map_err(|exceeded| exceeded.to_string())?;
 
     curios_native::validate(&bytes).map_err(|error| error.to_string())

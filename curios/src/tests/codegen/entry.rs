@@ -35,7 +35,7 @@ fn residual_entry_capability_selects_the_abi_and_preserves_execution() {
             "{source}"
         );
         let raw =
-            to_bytes(&module, &Names::default()).expect("the module keeps to its engines' limits");
+            to_bytes(&module, Names::Written).expect("the module keeps to its engines' limits");
         start_test_engine();
         for bytes in [raw.clone(), optimize(raw, NameSection::Kept)] {
             let code =
@@ -133,7 +133,7 @@ fn an_internally_consumed_suspension_executes_with_the_direct_abi() {
     let (wasm, foreigns) = curios_emit::into_wasm(&module, module.entry_suspension());
     assert!(module.suspension().is_some());
     assert!(!wasm.to_string().contains("(export \"func/advance\""));
-    let raw = to_bytes(&wasm, &Names::default()).expect("the module keeps to its engines' limits");
+    let raw = to_bytes(&wasm, Names::Written).expect("the module keeps to its engines' limits");
     start_test_engine();
     for bytes in [raw.clone(), optimize(raw, NameSection::Kept)] {
         let code = curios_cranelift::compile(&bytes).expect("internal suspension module validates");

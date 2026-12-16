@@ -35,7 +35,7 @@ pub fn compile(source: &str) -> Result<Object, JsValue> {
         |_| {},
     )
     .map_err(|error| refused(&error.rendered(&PAINTED)))?;
-    let program = to_bytes(&module, &Names::default())
+    let program = to_bytes(&module, Names::Written)
         .map_err(|exceeded| refused(&exceeded.report().rendered(Kind::Error, &PAINTED)))?;
 
     let compiled = Object::new();

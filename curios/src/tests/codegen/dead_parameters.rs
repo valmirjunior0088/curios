@@ -56,8 +56,7 @@ fn a_parameter_read_only_to_build_its_own_next_value_is_dead() {
 
 fn answers(source: &str, expected: [&str; 4]) {
     let (module, foreigns) = compile_raw_program(source);
-    let raw =
-        to_bytes(&module, &Names::default()).expect("the module keeps to its engines' limits");
+    let raw = to_bytes(&module, Names::Written).expect("the module keeps to its engines' limits");
     start_test_engine();
     for bytes in [raw.clone(), optimize(raw, NameSection::Kept)] {
         let code = curios_cranelift::compile(&bytes).expect("the module validates and compiles");

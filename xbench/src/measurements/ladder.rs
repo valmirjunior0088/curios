@@ -159,7 +159,7 @@ pub fn walk_mirror_attribution_measurements() {
         start_test_engine();
         let raw = Compiled::of(
             curios_cranelift::compile(
-                &to_bytes(&module, &Names::default())
+                &to_bytes(&module, Names::Written)
                     .expect("the module keeps to its engines' limits"),
             )
             .expect("raw module compiles"),

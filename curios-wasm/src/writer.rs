@@ -171,26 +171,6 @@ where
         Ok(())
     }
 
-    fn write_indirect_name_map<'a, I, J>(&mut self, i: I) -> Result<()>
-    where
-        I: IntoIterator<Item = (u64, J)>,
-        I::IntoIter: ExactSizeIterator,
-        J: IntoIterator<Item = (u64, &'a str)>,
-        J::IntoIter: ExactSizeIterator,
-    {
-        let indirect_names = i.into_iter();
-
-        self.buffer
-            .push_leb128_unsigned(indirect_names.len() as u64)?;
-
-        for (index, names) in indirect_names {
-            self.buffer.push_leb128_unsigned(index)?;
-            self.write_name_map(names)?;
-        }
-
-        Ok(())
-    }
-
     fn write_section(&mut self, id: u8, bytes: Vec<u8>) -> Result<()> {
         self.buffer.push_leb128_unsigned(id as u64)?;
         self.buffer.push_vec_bytes(&bytes)?;
@@ -1416,23 +1396,6 @@ where
         self.write_section_with(id, |writer| writer.write_name_map(names))
     }
 
-    /// One indirect name subsection, each entry written only where it names something and the subsection only where an entry is left.
-    fn write_indirect_name_subsection(
-        &mut self,
-        id: u8,
-        entries: Vec<(u64, Vec<(u64, &str)>)>,
-    ) -> Result<()> {
-        let entries = entries
-            .into_iter()
-            .filter(|(_, names)| !names.is_empty())
-            .collect::<Vec<_>>();
-        if entries.is_empty() {
-            return Ok(());
-        }
-
-        self.write_section_with(id, |writer| writer.write_indirect_name_map(entries))
-    }
-
     fn write_module_name_subsection(&mut self, module_name: &str) -> Result<()> {
         self.write_section_with(0, |writer| writer.write_name(module_name))
     }
@@ -1457,189 +1420,20 @@ where
         self.write_name_subsection(1, names)
     }
 
-    fn write_local_name_section(&mut self, funcs: &[(FuncName, Func)]) -> Result<()> {
-        let names = funcs
-            .iter()
-            .map(|(func_name, func)| {
-                (
-                    self.indices.resolve_func(func_name) as u64,
-                    func.local_names()
-                        .map(|local_name| {
-                            (
-                                self.indices.resolve_local(func_name, local_name) as u64,
-                                local_name.as_str(),
-                            )
-                        })
-                        .collect::<Vec<_>>(),
-                )
-            })
-            .collect::<Vec<_>>();
-
-        self.write_indirect_name_subsection(2, names)
-    }
-
-    fn write_table_name_section(
-        &mut self,
-        imports: &[(String, String, Import)],
-        tables: &[(TableName, Table)],
-    ) -> Result<()> {
-        let names = imports
-            .iter()
-            .flat_map(|(_, _, import)| import.table_name())
-            .chain(tables.iter().map(|(table_name, _)| table_name))
-            .map(|table_name| {
-                (
-                    self.indices.resolve_table(table_name) as u64,
-                    table_name.as_str(),
-                )
-            })
-            .collect::<Vec<_>>();
-
-        self.write_name_subsection(5, names)
-    }
-
-    fn write_memory_name_section(
-        &mut self,
-        imports: &[(String, String, Import)],
-        mems: &[(MemName, MemType)],
-    ) -> Result<()> {
-        let names = imports
-            .iter()
-            .flat_map(|(_, _, import)| import.mem_name())
-            .chain(mems.iter().map(|(mem_name, _)| mem_name))
-            .map(|mem_name| (self.indices.resolve_mem(mem_name) as u64, mem_name.as_str()))
-            .collect::<Vec<_>>();
-
-        self.write_name_subsection(6, names)
-    }
-
-    fn write_global_name_section(
-        &mut self,
-        imports: &[(String, String, Import)],
-        globals: &[(GlobalName, Global)],
-    ) -> Result<()> {
-        let names = imports
-            .iter()
-            .flat_map(|(_, _, import)| import.global_name())
-            .chain(globals.iter().map(|(global_name, _)| global_name))
-            .map(|global_name| {
-                (
-                    self.indices.resolve_global(global_name) as u64,
-                    global_name.as_str(),
-                )
-            })
-            .collect::<Vec<_>>();
-
-        self.write_name_subsection(7, names)
-    }
-
-    fn write_elem_name_section(&mut self, elems: &[(ElemName, ElemSegment)]) -> Result<()> {
-        let names = elems
-            .iter()
-            .map(|(elem_name, _)| {
-                (
-                    self.indices.resolve_elem(elem_name) as u64,
-                    elem_name.as_str(),
-                )
-            })
-            .collect::<Vec<_>>();
-
-        self.write_name_subsection(8, names)
-    }
-
-    fn write_data_name_section(&mut self, datas: &[(DataName, DataSegment)]) -> Result<()> {
-        let names = datas
-            .iter()
-            .map(|(data_name, _)| {
-                (
-                    self.indices.resolve_data(data_name) as u64,
-                    data_name.as_str(),
-                )
-            })
-            .collect::<Vec<_>>();
-
-        self.write_name_subsection(9, names)
-    }
-
-    fn write_type_name_section(&mut self, types: &[RecType]) -> Result<()> {
-        let names = types
-            .iter()
-            .flat_map(|rec_type| rec_type.sub_types.iter())
-            .map(|(type_name, _)| {
-                (
-                    self.indices.resolve_type(type_name) as u64,
-                    type_name.as_str(),
-                )
-            })
-            .collect::<Vec<_>>();
-
-        self.write_name_subsection(4, names)
-    }
-
-    fn write_field_name_section(&mut self, types: &[RecType]) -> Result<()> {
-        let names = types
-            .iter()
-            .flat_map(|rec_type| rec_type.sub_types.iter())
-            .filter_map(|(type_name, sub_type)| {
-                sub_type.struct_type().map(|struct_type| {
-                    (
-                        self.indices.resolve_type(type_name) as u64,
-                        struct_type
-                            .fields
-                            .iter()
-                            .map(|(field_name, _)| {
-                                (
-                                    self.indices.resolve_field(type_name, field_name) as u64,
-                                    field_name.as_str(),
-                                )
-                            })
-                            .collect::<Vec<_>>(),
-                    )
-                })
-            })
-            .collect::<Vec<_>>();
-
-        self.write_indirect_name_subsection(10, names)
-    }
-
-    /// The custom name section, holding the subsections `names` asks for, each where it names something, and written only where one is.
-    fn write_name_section(&mut self, module: &Module, names: &Names) -> Result<()> {
+    /// The custom name section where `names` writes one: the module's name and its functions', each subsection where it names something, and the section only where one is.
+    fn write_name_section(&mut self, module: &Module, names: Names) -> Result<()> {
+        match names {
+            Names::Written => {}
+            Names::Omitted => return Ok(()),
+        }
         let mut bytes = Vec::new();
 
         let mut subsections = Vec::new();
         {
             let mut writer = self.fork(&mut subsections);
 
-            if names.module {
-                writer.write_module_name_subsection(module.name())?;
-            }
-            if names.functions {
-                writer.write_func_name_section(module.imports(), module.funcs())?;
-            }
-            if names.locals {
-                writer.write_local_name_section(module.funcs())?;
-            }
-            if names.types {
-                writer.write_type_name_section(module.types())?;
-            }
-            if names.tables {
-                writer.write_table_name_section(module.imports(), module.tables())?;
-            }
-            if names.memories {
-                writer.write_memory_name_section(module.imports(), module.mems())?;
-            }
-            if names.globals {
-                writer.write_global_name_section(module.imports(), module.globals())?;
-            }
-            if names.elements {
-                writer.write_elem_name_section(module.elems())?;
-            }
-            if names.data {
-                writer.write_data_name_section(module.datas())?;
-            }
-            if names.fields {
-                writer.write_field_name_section(module.types())?;
-            }
+            writer.write_module_name_subsection(module.name())?;
+            writer.write_func_name_section(module.imports(), module.funcs())?;
         }
         if subsections.is_empty() {
             return Ok(());
@@ -1655,7 +1449,7 @@ where
         Ok(())
     }
 
-    fn write_module(&mut self, module: &Module, codes: &[Vec<u8>], names: &Names) -> Result<()> {
+    fn write_module(&mut self, module: &Module, codes: &[Vec<u8>], names: Names) -> Result<()> {
         self.write_magic()?;
         self.write_version()?;
         self.write_type_section(module.types())?;
@@ -1707,70 +1501,23 @@ pub fn code_sizes(module: &Module) -> HashMap<FuncName, usize> {
         .collect()
 }
 
-/// Which names a module's custom name section carries, one flag for each of its subsections: what its consumer asks the artifact to hold. The default is the module's name and its functions', which a sampler, a browser's stack and a debugger read; every other kind is read only by a reader of the binary itself.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Names {
-    pub module: bool,
-    pub functions: bool,
-    pub locals: bool,
-    pub types: bool,
-    pub fields: bool,
-    pub tables: bool,
-    pub memories: bool,
-    pub globals: bool,
-    pub elements: bool,
-    pub data: bool,
-}
-
-impl Names {
-    /// No name at all, and so no name section.
-    pub const NONE: Self = Self {
-        module: false,
-        functions: false,
-        locals: false,
-        types: false,
-        fields: false,
-        tables: false,
-        memories: false,
-        globals: false,
-        elements: false,
-        data: false,
-    };
-
-    /// Every name the module holds.
-    pub const EVERY: Self = Self {
-        module: true,
-        functions: true,
-        locals: true,
-        types: true,
-        fields: true,
-        tables: true,
-        memories: true,
-        globals: true,
-        elements: true,
-        data: true,
-    };
-}
-
-impl Default for Names {
-    fn default() -> Self {
-        Self {
-            module: true,
-            functions: true,
-            ..Self::NONE
-        }
-    }
+/// Whether a module carries a custom name section, what its consumer asks the artifact to hold: the module's name and its functions', which a sampler, a browser's stack and a debugger read, or none.
+pub enum Names {
+    /// The module's name and its functions'.
+    Written,
+    /// No name section.
+    Omitted,
 }
 
 /// Encodes a [`Module`] to the wasm binary format, or answers the first limit of its engines it passes ([`Envelope::ENGINES`]). This is where the crate's symbolic names become numbers: every index space is derived once from the module's declaration order (imports leading), every name in the tree is resolved through it — a dangling reference panics with the missing name — and a trailing custom name section records the names `names` asks for, so disassemblers and profilers show the same identifiers the compiler emitted where the artifact carries them.
-pub fn to_bytes(module: &Module, names: &Names) -> std::result::Result<Vec<u8>, Exceeded> {
+pub fn to_bytes(module: &Module, names: Names) -> std::result::Result<Vec<u8>, Exceeded> {
     to_bytes_within(module, names, Envelope::ENGINES)
 }
 
 /// [`to_bytes`], held to `envelope`.
 pub fn to_bytes_within(
     module: &Module,
-    names: &Names,
+    names: Names,
     envelope: Envelope,
 ) -> std::result::Result<Vec<u8>, Exceeded> {
     envelope.hold(module)?;

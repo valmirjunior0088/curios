@@ -111,7 +111,7 @@ fn plugin() -> Vec<u8> {
         vec![Instr::I32Const { value: 1 }],
     );
 
-    to_bytes(&module, &Names::default()).expect("the module keeps to its engines' limits")
+    to_bytes(&module, Names::Written).expect("the module keeps to its engines' limits")
 }
 
 /// A package `name` under `root` whose library declares `pub foreign double(Nat) -> Nat;`, whose program calls it, and whose manifest names the fixture plugin in each of `rows`, a row's name beside the export it says answers `double`.

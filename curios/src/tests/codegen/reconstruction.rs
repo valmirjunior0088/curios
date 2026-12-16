@@ -168,8 +168,8 @@ fn loop_cont(fixture: &Fixture) {
 }
 
 fn run_both(fixture: &Fixture, cases: &[(&[&str], &str)]) {
-    let raw = to_bytes(&fixture.wasm, &Names::default())
-        .expect("the module keeps to its engines' limits");
+    let raw =
+        to_bytes(&fixture.wasm, Names::Written).expect("the module keeps to its engines' limits");
     start_test_engine();
     for bytes in [raw.clone(), optimize(raw, NameSection::Kept)] {
         let code = curios_cranelift::compile(&bytes).expect("raw and optimized modules validate");

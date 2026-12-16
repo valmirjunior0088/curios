@@ -38,7 +38,7 @@ fn validate(bytes: &[u8]) {
 
 /// Optimize `module` with Binaryen and return its bytes, carrying the names every product carries ([`curios_wasm::Names`]'s default, the module's and its functions'): what a sampler, a browser's stacks and a debugger read the emitted code by, kept through Binaryen. A module past a limit of the engines it may run on is refused before it.
 pub fn optimize(module: &curios_wasm::Module) -> Result<Vec<u8>, Box<Report>> {
-    let raw = curios_wasm::to_bytes(module, &curios_wasm::Names::default())
+    let raw = curios_wasm::to_bytes(module, curios_wasm::Names::Written)
         .map_err(|exceeded| exceeded.report())?;
     validate(&raw);
 
