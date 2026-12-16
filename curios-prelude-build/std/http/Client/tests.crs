@@ -1,7 +1,7 @@
 -- What a redirect asks for: RFC 9110 §15.4's methods and contents, and the credentials handed on only within the origin.
 use /std/{Str, Nat, Bytes, List, Test}
-use /std/http/{Method, Url, Request, Field}
-use /std/http/Client/{redirected}
+use /std/http/{Method, Url, Request, Response, Field}
+use /std/http/Client/{redirected, redirect_of}
 
 let sent: Request =
     Request {
@@ -57,3 +57,31 @@ test a_redirect_to_another_origin_hands_on_no_credentials =>
         Test/equal(
             carried(redirected(sent, 307, Url/of_str("http://a.example/form"))),
             "POST http://a.example/form content-type,accept 2")]);
+
+-- What came of a redirect: the URL it is followed to, the reply itself, or the error that says why it is not followed.
+let pointed(r: Response) -> Str =>
+    match redirect_of(sent, r)
+    | success(none()) => "the reply"
+    | success(some(target)) => Url/to_str(target)
+    | failure(e) =>
+        match e
+        | unfollowed(why) => why
+        | net(_) => "net"
+        | refused(_) => "refused"
+        | incomplete(_) => "incomplete"
+        | timeout() => "timeout"
+        | redirected(_) => "redirected"
+        end
+    end;
+
+-- A `Location` is followed, read against the URL asked; a redirect with none is the reply itself, as the Fetch standard keeps it; and one that is no URL the client reads is no reply, the error saying why.
+test a_redirect_is_followed_answered_or_refused_by_its_location =>
+    let moved = Response/of_text(302, "moved");
+    Test/all([
+        Test/equal(
+            pointed(Response/with_header(moved, "location", "/done")),
+            "https://a.example/done"),
+        Test/equal(pointed(moved), "the reply"),
+        Test/equal(
+            pointed(Response/with_header(moved, "location", "ftp://example.com/")),
+            "the redirect's Location 'ftp://example.com/' is no URL the client follows: unknown scheme 'ftp'")]);

@@ -318,6 +318,7 @@ const HTTP_GET: &str = r#"
             | incomplete(_) => /std/print("incomplete")
             | timeout() => /std/print("timeout")
             | redirected(_) => /std/print("redirected")
+            | unfollowed(_) => /std/print("unfollowed")
             end
         end;
     program()

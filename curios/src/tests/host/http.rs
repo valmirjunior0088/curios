@@ -399,6 +399,7 @@ const CLIENT: &str = r#"
                     end
                 | timeout() => "timeout"
                 | redirected(_) => "redirected"
+                | unfollowed(why) => Str/concat("unfollowed ", why)
                 end
             end);
     let program() -> Io({}) =>

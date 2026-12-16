@@ -1,6 +1,6 @@
 mod tests
 
-use /std/{Bytes, Str, Nat, Bool, List, Option, Result, Try, Io}
+use /std/{Bytes, Str, Nat, Bool, List, Option, Result, Try, Io, Fmt}
 use /std/Io/{Reader}
 use /std/time/{Duration}
 use /std/tcp/{Socket}
@@ -99,14 +99,30 @@ let exchange(c: Client, request: Request) -> Try(Io, Error, Response) =>
 let is_redirect(code: Nat) -> Bool =>
     code == 301 || code == 302 || code == 303 || code == 307 || code == 308;
 
--- Where a redirect points: its `Location`, resolved against the URL the request went to.
-let redirect_of(request: Request, response: Response) -> Option(Url) =>
+-- The Fetch standard answers a `Location` that is no URL with a network error, and gives the redirect itself back only where there is none.
+-- Where a redirect points: its `Location`, resolved against the URL the request went to; none where the reply is no redirect or names no `Location`, the reply being the answer; or why a `Location` the client cannot follow is not followed.
+let redirect_of(request: Request, response: Response) -> Result(Error, Option(Url)) =>
     match is_redirect(response.status.code)
-    | false => Option/none()
+    | false => Result/success(Option/none())
     | true =>
-        Option/bind(
-            Option/bind(Response/header(response, "Location"), Field/Value/try_to_str),
-            (location) => Result/to_option(Url/resolve(request.url, location)))
+        match Response/header(response, "Location")
+        | none() => Result/success(Option/none())
+        | some(value) =>
+            match Field/Value/try_to_str(value)
+            | none() => Result/failure(Error/unfollowed("the redirect's Location is not text"))
+            | some(location) =>
+                match Url/resolve(request.url, location)
+                | success(target) => Result/success(Option/some(target))
+                | failure(why) =>
+                    Result/failure(
+                        Error/unfollowed(
+                            Fmt/render(
+                                "the redirect's Location '%' is no URL the client follows: %")(
+                                location)(
+                                why.message)))
+                end
+            end
+        end
     end;
 
 -- Whether `a` and `b` are one origin: RFC 6454's scheme, host and port.
@@ -143,7 +159,8 @@ let redirected(request: Request, code: Nat, target: Url) -> Request =>
 
 let follow(c: Client, request: Request, left: Nat) -> Try(Io, Error, Response) =>
     let response = exchange(c, request)!;
-    match redirect_of(request, response)
+    let pointed = Try/attempt(Io/pure(redirect_of(request, response)))!;
+    match pointed
     | none() => Try/pure(response)
     | some(target) =>
         match left

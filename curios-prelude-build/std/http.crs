@@ -62,9 +62,9 @@ mod stream
 pub mod Server
 pub use Server/{let Server}
 
-use /std/{Bytes, Nat, Option, Try, Io}
+use /std/{Bytes, Nat, Option, Str, Try, Io}
 
---- Why an exchange failed: the wire, a reply that is not read, a reply cut short, the timeout, or a redirect chain past the client's limit.
+--- Why an exchange failed: the wire, a reply that is not read, a reply cut short, the timeout, a redirect chain past the client's limit, or a redirect the client cannot follow.
 pub induct Error: pub Type
 --- The wire failed.
 | net(Io/Error)
@@ -76,6 +76,8 @@ pub induct Error: pub Type
 | timeout()
 --- The redirect chain ran past the client's limit, after this many.
 | redirected(Nat)
+--- A redirect whose `Location` the client cannot follow, no text or no URL it reads, the payload saying why. A redirect with no `Location` is no error: it is the reply.
+| unfollowed(Str)
 end
 
 --- One exchange under the default client.
