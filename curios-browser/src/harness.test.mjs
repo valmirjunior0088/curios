@@ -631,7 +631,7 @@ test("an open a page denies answers its failure and no handle", async () => {
   const { stdout, trap } = await execute(`
 use /std/{File, Path, Show, Try, print}
 let main() -> /std/Io({}) =>
-    let r = Try/run(Try/scope((s) => File/open(s, Path/of_str("a"), File/Mode/read())))!;
+    let r = Try/run(Try/scope((s) => Try/bind(File/open(s, Path/of_str("a"), File/Mode/read()), (_) => Try/pure({}))))!;
     match r | success(_) => print("opened") | failure(e) => print(Show/show(e)) end;
 main()
 `);
