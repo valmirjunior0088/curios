@@ -1,4 +1,4 @@
--- `Int` through its sign view, at zero, at both signs and at equal magnitudes of opposite sign: the order's laws, cancellation, the extrema, `abs` and `sign` of a product, the signed scale, and Euclid's division with the right shift it floors as; and the certificate a bound's proof from the facts is checked by, over integers and widened naturals, for a chain, a weight, a product and a contradiction.
+-- `Int` through its sign view, at zero, at both signs and at equal magnitudes of opposite sign: the order's laws, cancellation, the extrema, `abs` and `sign` of a product, a magnitude widened back under a hypothesis on its operand's sign, the signed scale, and Euclid's division with the right shift it floors as; and the certificate a bound's proof from the facts is checked by, over integers and widened naturals, for a chain, a weight, a product and a contradiction.
 use /std/{Nat, Int, Bool, List, Option, Ordering, Eq, Test, prove}
 use /std/ops/{Ord}
 use /std/Bool/{True, False, Holds}
@@ -53,6 +53,18 @@ let _the_magnitude_of_a_product_is_the_product_of_the_magnitudes(
     b: Int,
 ) -> Eq()(Int/abs(a * b), Int/abs(a) * Int/abs(b)) =>
     Int/abs/of_mul(a, b);
+
+let _a_magnitude_widened_back_under_a_hypothesis_its_operand_is_not_negative_is_the_operand(
+    a: Int,
+    p: Holds(+0 <= a),
+) -> Eq()(Int/of_nat(Int/abs(a)), a) =>
+    Int/abs/of_non_neg(a, p);
+
+let _a_magnitude_widened_back_under_a_hypothesis_its_operand_is_negative_is_its_negation(
+    a: Int,
+    p: Holds(a < +0),
+) -> Eq()(Int/of_nat(Int/abs(a)), +0 - a) =>
+    Int/abs/of_neg(a, p);
 
 let _the_sign_of_a_product_is_the_product_of_the_signs(
     a: Int,

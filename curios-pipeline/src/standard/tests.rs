@@ -8,12 +8,15 @@ use {
     curios_common::{Qualifier, RootKind, test_support::*},
     curios_core::{Definition, Global, Item, Places, Term},
     curios_elab::{Error, Established, Reading, test_support::*},
-    curios_module::{Overlay, PreparedText, RootSource, SYNTAX, UnitSource, into_core_unit},
+    curios_module::{
+        Overlay, PreparedText, RootSource, SYNTAX, UnitSource, into_core_unit,
+        into_core_with_prelude,
+    },
     curios_prelude::{root_prefixes, with_prelude},
     curios_prelude_build::{std_directory, std_source},
     curios_surface::{
         Label, LetSignature, ReaderPosition, Spellable, Spelling, TopItem, TopLet, TopMod, WordAt,
-        build_rename, display_names,
+        build_rename, display_names, spell,
     },
     curios_unit::{Predecessors, Unit},
     std::{
@@ -54,6 +57,61 @@ fn every_declaration_of_the_library_is_held_to_its_record_and_its_answers() {
         let departures = lowered.census(&predecessors.text(), &SYNTAX);
 
         assert!(departures.is_empty(), "{}", departures.join("\n"));
+    });
+}
+
+/// No public declaration of the library is one the procedure that proves a bound alone names: each name it writes into a proof ([`EntailmentSyntax::targets`](curios_common::EntailmentSyntax::targets)) is one a reader at a program's root reaches by no name, or one the library's own text names, its tests included. A law the procedure alone cites stands in a private module, `/std/Nat/linear` or `/std/Int/linear`; one an author cites too is a lemma of its subject.
+#[test]
+fn no_public_declaration_of_the_library_is_the_procedures_alone() {
+    with_prelude(|prelude| {
+        let [sys, _] = prelude else {
+            panic!("the prelude has two roots")
+        };
+        let roots = [*sys];
+        let predecessors = Predecessors::over(&roots);
+        let source = std_source().tested();
+        let unit = UnitSource::mounted(&source).seeing(vec![Qualifier::from(["sys"])]);
+        let library =
+            into_core_unit(&unit, &predecessors.text(), &SYNTAX, None).expect("the library lowers");
+        // What the library's text names, read off each item as it was lowered, before any proof the procedure writes: an item naming itself names nothing.
+        let named = library
+            .core()
+            .items
+            .iter()
+            .flat_map(|item| {
+                let own = item.declared_names();
+                item.reaches()
+                    .into_iter()
+                    .filter(move |name| !own.contains(name))
+            })
+            .collect::<BTreeSet<_>>();
+
+        let text = Predecessors::over(prelude).text();
+        let reader = into_core_with_prelude(
+            &entrypoint_of("let probe: Type = Type;\n/std/print(\"\")\n"),
+            &RootSource::none(),
+            &text,
+            &SYNTAX,
+        )
+        .unwrap_or_else(|error| panic!("the reader's program lowers: {}", error.format()));
+        let spellings = reader.names.spellings(&text);
+        let (island, owner) = (
+            Qualifier::empty(),
+            Global::Authored(Qualifier::from(["probe"])),
+        );
+        let alone = SYNTAX
+            .entailment
+            .targets(SYNTAX.equality, SYNTAX.conjunction, SYNTAX.eql)
+            .map(|name| Global::Authored(name.qualifier()))
+            .filter(|name| spell(&spellings, &island, Some(&owner), name).is_some())
+            .filter(|name| !named.contains(name))
+            .map(|name| name.faithful().to_string())
+            .collect::<Vec<_>>();
+
+        assert!(
+            alone.is_empty(),
+            "public, and named by the procedure alone: {alone:?}"
+        );
     });
 }
 

@@ -164,8 +164,8 @@ pub const SYNTAX: SyntaxRegistry = SyntaxRegistry {
             },
             abs_of_non_neg: name(&["std", "Int", "abs", "of_non_neg"]),
             abs_of_neg: name(&["std", "Int", "abs", "of_neg"]),
-            abs_at_least: name(&["std", "Int", "abs", "at_least"]),
-            abs_at_least_negated: name(&["std", "Int", "abs", "at_least_negated"]),
+            abs_at_least: name(&["std", "Int", "linear", "abs_at_least"]),
+            abs_at_least_negated: name(&["std", "Int", "linear", "abs_at_least_negated"]),
         },
         linear: LinearSyntax {
             whole: name(&["std", "Int", "linear", "whole"]),

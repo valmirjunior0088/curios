@@ -932,7 +932,7 @@ impl<'a> Reader<'a> {
         }
     }
 
-    /// Each `abs` of an `Int` among the atoms read so far, through what every case states, by `Int/abs/at_least` and `at_least_negated`, and through the cases its operand's sign makes: it splits on `+0 <= a`, where it holds the magnitude widened is `a`, and where it fails it is `a` negated. Whether it read one.
+    /// Each `abs` of an `Int` among the atoms read so far, through what every case states, by `/std/Int/linear/abs_at_least` and `abs_at_least_negated`, and through the cases its operand's sign makes: it splits on `+0 <= a`, where it holds the magnitude widened is `a`, and where it fails it is `a` negated. Whether it read one.
     ///
     /// Conversion decides it from its operand as a term and reads no fact, so this is where a bound over one meets what the scope says of its operand.
     fn magnitudes(

@@ -568,7 +568,7 @@ impl NaturalSyntax {
     }
 }
 
-/// The laws the procedure cites at `Int`, each stated over its operands as arguments: those of a bound, and the cases of its `abs`.
+/// The laws the procedure cites at `Int`, each stated over its operands as arguments: `/std/Int/linear`'s, those of a bound and what a magnitude states of its operand whatever its sign, and the two cases of `abs` an author cites too, `/std/Int/abs/of_non_neg` and `of_neg`.
 #[derive(Debug, Clone, Copy)]
 pub struct IntegerSyntax {
     /// Those of a bound.
