@@ -18,8 +18,8 @@ env:
 
 # A job sets up a machine and runs tasks of one subject, each a `cargo xtask` line, which runs first what its steps require and consume. Which steps there are, and what each runs, is the task files' in `xtask/tasks.toml` and `xtask/tasks/`; `every_step_the_handoff_runs_has_a_job` there holds that these lines parse and together run every step the handoff runs. A subject's `lint` holds its formatting, so no line writes or checks it apart. The toolchain is the one `rust-toolchain.toml` pins, so no job names a version of it, and it is the one thing a job installs: every other tool a step runs is fetched by the run at the digest the task files state and kept in `xtask/.artifacts`, which a job caches, and the data a build fetches at its digest, the Unicode tables and Perfetto's trace schema, is kept in its crate's `.artifacts`, which a job that builds the compiler caches beside the launcher's and Binaryen's.
 jobs:
-  compiler:
-    name: Compiler
+  compiler-lint:
+    name: Compiler lint
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -34,8 +34,28 @@ jobs:
             xtask/.artifacts
       - name: Lint
         run: cargo xtask compiler lint
+
+  # Each shard compiles the whole suite and runs its share, dealt out in turn, on a machine of its own. A shard that fails stops no other, and the shards save one cache, so any that passes leaves the next run warm. The shard is written with no space inside its braces, since `every_step_the_handoff_runs_has_a_job` reads a line a word at a space.
+  compiler-test:
+    name: Compiler tests (${{ matrix.shard }}/${{ strategy.job-total }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+        with:
+          cache-directories: |
+            curios/.artifacts
+            curios-binaryen/.artifacts
+            curios-profile/.artifacts
+            curios-unicode/.artifacts
+            xtask/.artifacts
       - name: Test
-        run: cargo xtask compiler test
+        run: cargo xtask compiler test --partition slice:${{matrix.shard}}/${{strategy.job-total}}
 
   # The native host's macOS branches — the serial speed ioctl, the modem-line opcodes, the device listing — are compiled by no Linux job, and the release workflow would be the first to meet them. The runtime's lint and tests need neither the launcher nor Binaryen.
   native-macos:

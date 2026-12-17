@@ -12,6 +12,8 @@ package.flag = "The packages linted or tested, one flag each; every member named
 package.else = ["curios*"]
 filterset.flag = "Which of the built tests run, one expression over every package named, as `test(~name)`, several joined by `|`; every one when omitted"
 filterset.else = []
+partition.flag = "Which share of those tests run, as `slice:1/5`, the first of five they are dealt out to in turn; every one when omitted"
+partition.else = []
 
 [launcher]
 what = "Build the slim launcher in a cargo invocation of its own and file it where the compiler embeds it: the one build of the launcher's crate as it ships, handing rustc the target directory, Cargo's home and the toolchain's root remapped, so no directory of the machine it is built on is in an executable it is part of"
@@ -64,5 +66,5 @@ run = [
 what = "Run the compiler's tests as they ship, the one compilation of the suite; alone reaches the back end, through the cross-stage corpus, renders the standard library's pages end to end and runs an executable the compiler wrote"
 consumes = [".compiler.launcher.produces.binary"]
 run = [
-    ["{.tools.cargo-nextest}", "nextest", "run", ["--package", "{.compiler.package[]}"], "--all-targets", "--no-fail-fast", "--no-tests=warn", ["--filterset", "{.compiler.filterset[]}"]],
+    ["{.tools.cargo-nextest}", "nextest", "run", ["--package", "{.compiler.package[]}"], "--all-targets", "--no-fail-fast", "--no-tests=warn", ["--filterset", "{.compiler.filterset[]}"], ["--partition", "{.compiler.partition[]}"]],
 ]
