@@ -380,7 +380,7 @@ pub(super) fn lower_declaration(
             }
             lowered.items.push(FlatItem::Nominal(nominals));
         }
-        // A concept lowers to a representation-public nominal `StructDecl`, which its former is made of, beside a concept-registry entry (field labels, superclass edges, the parameter telescope).
+        // A concept lowers to a nominal `StructDecl`, its representation public or private as its sort is marked, which its former is made of, beside a concept-registry entry, its superclass edges, filled where its fields are elaborated.
         // A concept group lowers to one nominal item as a struct group does; its methods are its fields, which no item declares.
         TopItem::Concept(group) => {
             context.sorts_stand_in(SortSite::Concept);
