@@ -2989,6 +2989,7 @@ fn into_core_unit_within(
                 predecessors,
                 &induct_decls,
                 &struct_decls,
+                &concepts,
                 baseline
                     .as_ref()
                     .map(|baseline| (baseline.unit(), &gone_names)),

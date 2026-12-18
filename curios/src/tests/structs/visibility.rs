@@ -134,6 +134,30 @@ fn sealed_pub_concept_with_private_superclass_is_accepted() {
     assert_eq!(run(source), b"ok");
 }
 
+// A sealed pub concept's methods are called by their paths everywhere, so a private type in one's signature is rejected as an unsealed concept's is.
+#[test]
+fn sealed_pub_concept_with_private_method_type_is_rejected() {
+    let source = r#"
+        use /std/{Nat}
+        mod M {
+            use /std/{Nat}
+            struct Secret : pub Type { Nat }
+            pub concept Sealed(A : Type) : Type {
+                name() -> Secret,
+            }
+            satisfy Sealed(Nat) { name() => Secret { 7 } }
+        }
+        let got = /M/Sealed/name(@Nat);
+        /std/print(Nat/to_str(got.0))
+        "#;
+
+    let error = error(source);
+    assert!(
+        error.contains("the public `Sealed` names the private `Secret`"),
+        "unexpected error: {error}"
+    );
+}
+
 // A pub inductive's constructors are its interface: a private payload type is rejected.
 #[test]
 fn pub_inductive_with_private_payload_type_is_rejected() {

@@ -8,7 +8,7 @@ use {
         PublicInterface, Scoped, globals,
     },
     crate::Error,
-    curios_common::{Qualifier, Span},
+    curios_common::{Plicity, Qualifier, Span},
     curios_core::Bound,
     curios_surface::Lowered,
     curios_tracing::profile,
@@ -48,6 +48,7 @@ pub struct NominalScope<'a> {
     predecessors: &'a [&'a PreparedText],
     induct_decls: &'a BTreeMap<curios_core::Global, curios_core::InductDecl<Lowered>>,
     struct_decls: &'a BTreeMap<curios_core::Global, curios_core::StructDecl<Lowered>>,
+    concepts: &'a BTreeMap<curios_core::Global, curios_core::ConceptDecl>,
     /// Over a baseline, the baseline with every name it declared the unit no longer holds as it did: what holds the entry of a declaration the walk did not lower.
     kept: Option<(&'a PreparedText, &'a HashSet<curios_core::Global>)>,
 }
@@ -57,12 +58,14 @@ impl<'a> NominalScope<'a> {
         predecessors: &'a [&'a PreparedText],
         induct_decls: &'a BTreeMap<curios_core::Global, curios_core::InductDecl<Lowered>>,
         struct_decls: &'a BTreeMap<curios_core::Global, curios_core::StructDecl<Lowered>>,
+        concepts: &'a BTreeMap<curios_core::Global, curios_core::ConceptDecl>,
         kept: Option<(&'a PreparedText, &'a HashSet<curios_core::Global>)>,
     ) -> Self {
         Self {
             predecessors,
             induct_decls,
             struct_decls,
+            concepts,
             kept,
         }
     }
@@ -103,6 +106,22 @@ impl<'a> NominalScope<'a> {
                     .rev()
                     .find_map(|base| base.nominal(name)?.record())
             })
+    }
+
+    /// Whether the record `name` names is a concept's, asked where [`NominalScope::struct_`] answers its record.
+    fn is_concept(&self, name: &curios_core::Global) -> bool {
+        if self.struct_decls.contains_key(name) {
+            return self.concepts.contains_key(name);
+        }
+
+        self.kept(name)
+            .or_else(|| {
+                self.predecessors
+                    .iter()
+                    .rev()
+                    .find_map(|base| base.nominal(name))
+            })
+            .is_some_and(|nominal| nominal.concept().is_some())
     }
 }
 
@@ -339,6 +358,18 @@ pub fn audit_public_exposures(
                         globals(&struct_decl.fields().mentions()),
                     )
                     .map_err(exposed)?;
+                } else if scope.is_concept(&nominal) {
+                    // A sealed concept's methods are called by their paths everywhere, so they are its interface; its superclasses are obligations resolution discharges, and are not.
+                    let mut walk = struct_decl.fields();
+                    let mut method_dependencies = Vec::new();
+                    while let curios_core::Telescope::Cons(mark, domain, rest, ..) = walk {
+                        if *mark != Plicity::Witness {
+                            method_dependencies.extend(globals(&domain.mentions()));
+                        }
+                        walk = rest.body();
+                    }
+                    audit_dependencies(audiences, aliases, &exposure, &item, method_dependencies)
+                        .map_err(exposed)?;
                 }
             }
         }
