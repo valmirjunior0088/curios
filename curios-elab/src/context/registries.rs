@@ -34,6 +34,15 @@ impl<'s> Context<'s> {
         self.underway.needs.nothing()
     }
 
+    /// `record`, what one of this context's lookups answered for a declaration a term in hand names. Such a term names only declarations in scope, so a lookup answers none only where the attempt under way waits on a declaration it has not been handed, that one among them: [`Error::Unfinished`], which cuts the attempt short, and it is made again once the declaration is there. With nothing waited on the record is lost, which is a stop.
+    pub(crate) fn in_hand<T>(&self, record: Option<T>) -> Result<T, Error> {
+        match record {
+            Some(record) => Ok(record),
+            None if !self.needs_nothing() => Err(Error::Unfinished),
+            None => panic!("a term in hand names a declaration in hand"),
+        }
+    }
+
     /// Record that the attempt under way read the declaration declaring `name` before it finished. The attempt is void whatever it goes on to conclude, and is made again once that declaration has elaborated: the record is what voids it, so no site that turns an error into a decision can make a void attempt count.
     pub(crate) fn need(&self, name: Global) {
         self.underway.needs.need(name);

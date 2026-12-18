@@ -2,7 +2,7 @@
 //!
 //! Agreement is the differential predicate in `test_support`. Resource verdicts are deliberately outside it: a reused declaration stands on the verdict its baseline reached, under whatever budget that was, as `documentation/design/compilation/a-stored-unit-is-a-baseline-for-an-item-level-recompile.md` states.
 
-use {super::test_support::*, curios_unit::Unit};
+use {super::test_support::*, curios_common::fill, curios_unit::Unit};
 
 /// A baseline from unrelated text keeps nothing, and the recompile is then a whole compile by another route.
 #[test]
@@ -253,6 +253,45 @@ pub let unrelated: Nat = 7;
     assert!(
         recompile_over(&edited, &baseline).is_err(),
         "a cycle the edit closed was compiled"
+    );
+    answers_as_the_whole_compile_does(&edited, &baseline);
+}
+
+/// A new declaration reads a structure the baseline keeps through an alias alone, so nothing has published the structure when its fields are asked for. The attempt is made again once it is, and the unit is the whole compile's.
+#[test]
+fn a_kept_structure_read_through_an_alias_alone_answers_as_the_whole_compile_does() {
+    let base = "use /std/{Nat}
+use /std/Bool/{Holds}
+
+pub struct Positive: pub Type { n: Nat, ok: Holds(0 < n) }
+
+pub let Alias: Type = Positive;
+
+pub let below(a: Nat, @_: Holds(a < 10)) -> Nat => a;
+";
+    let edited = fill!(
+        "${base}\npub let reader(n: Nat, s: Alias, p: Holds(n < 5)) -> Nat => below(n);\n",
+        base
+    );
+
+    answers_as_the_whole_compile_does(&edited, &unit_of(base));
+}
+
+/// A mismatch whose report names a structure the baseline keeps and the refused declaration read nothing of: it is refused in the whole compile's words.
+#[test]
+fn a_refusal_naming_a_kept_structure_answers_as_the_whole_compile_does() {
+    let base = "use /std/{Nat}
+
+pub struct Pair: pub Type { n: Nat }
+
+pub let make(n: Nat) -> Pair => Pair { n = n };
+";
+    let edited = fill!("${base}\npub let wrong(n: Nat) -> Nat => make(n);\n", base);
+    let baseline = unit_of(base);
+
+    assert!(
+        recompile_over(&edited, &baseline).is_err(),
+        "a mismatch was compiled"
     );
     answers_as_the_whole_compile_does(&edited, &baseline);
 }

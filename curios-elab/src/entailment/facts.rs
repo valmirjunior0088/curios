@@ -543,7 +543,7 @@ impl<'a> Reader<'a> {
         if let Some(decision) = decision_of(context, &reduced)? {
             return self.decision(context, &decision, type_, proof, origin);
         }
-        if is_empty(context, &reduced) {
+        if is_empty(context, &reduced)? {
             return self.refutation(context, proof, origin);
         }
         let equality = Global::Authored(context.syntax().equality.family.qualifier());
@@ -1706,10 +1706,7 @@ fn fields(
             universes,
             params,
         }) => {
-            let decl = context
-                .struct_decl(family)
-                .cloned()
-                .expect("a reduced type names a declaration in hand");
+            let decl = context.in_hand(context.struct_decl(family).cloned())?;
             // `elaborate_proj`'s own rule: a proof the procedure writes reaches no field its author could not.
             if context.closed_representation(family, decl.rep_public) {
                 return Ok(Some(Vec::new()));
