@@ -178,7 +178,7 @@ impl Anchoring {
         self.anchors.borrow_mut().site(anchor, line).extent(at)
     }
 
-    /// Forget every namespace text no lint stands in, `placed` being where each stands: one sited for a lint this lowering no longer finds, or kept from a baseline whose line is gone. A namespace text is sited for a report and kept for as long as a lint stands in it.
+    /// Forget every namespace text nothing stands in, `placed` being where each lint and each name a line writes stands: one sited for a lint this lowering no longer finds, or kept from a baseline whose line is gone.
     pub fn keep_lines(&self, placed: impl IntoIterator<Item = curios_core::Extent>) {
         let placed = placed
             .into_iter()
