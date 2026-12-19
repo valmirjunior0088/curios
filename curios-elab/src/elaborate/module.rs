@@ -1778,7 +1778,7 @@ struct ElaboratedSuffix {
     entry: Option<Entrypoint>,
     /// Every item's refusal in item order, the entry's after them. Non-empty means the module is not the program that was written, and the caller raises these rather than finalizing it as one.
     refusals: Vec<Error>,
-    /// The erasure obligations the kept items break, in item order: reported with the entry's, and never a refusal, since the items stand.
+    /// The erasure obligations the kept items break, in item order, the entry's after them: reported, and never a refusal, since what breaks them stands.
     obligations: Vec<Error>,
     /// The declarations that wrote goals, each with the state it elaborated in: reported with the entry's once every item has finished.
     held: Vec<Holding>,
@@ -1868,7 +1868,7 @@ fn elaborate_definitions_suffix<'s>(
     context.set_island(Qualifier::empty());
     // The entrypoint expression is not an item, so it gets its own budget on the same footing as one.
     context.restore_budget();
-    // A test program's tail is synthesized here rather than handed in: it is built over the elaborated definitions the items just produced, in the scope they were defined into, so the discharge it chooses for each test can consult them — and over the tests no refusal poisoned, since a test of a refused declaration is that refusal's dependent and is no longer in the module to schedule. The filter asks the poison rather than the survivors because a unit's tests are scheduled into the tail of the program compiled after it, whose own module declares none of them, so a filter over this module's survivors would drop every one. The unit's own written entry — the ordinary program — is not part of a test program and is neither checked nor kept.
+    // A test program's tail is synthesized here rather than handed in: it lists the tests no refusal poisoned, known once the items have elaborated, since a test of a refused declaration is that refusal's dependent and is no longer in the module to schedule. The filter asks the poison rather than the survivors because a unit's tests are scheduled into the tail of the program compiled after it, whose own module declares none of them, so a filter over this module's survivors would drop every one. The unit's own written entry — the ordinary program — is not part of a test program and is neither checked nor kept.
     let synthesized;
     let entry = match tail {
         None => None,
@@ -2229,7 +2229,7 @@ fn raise(outcome: Finalized) -> Result<(Definitions, Option<Entrypoint>), Error>
     }
 }
 
-/// What a run with refusals raises: every refusal in item order, then what finalizing the survivors said — their goal batch or a zonk refusal, or the erasure obligations of a module that finalized. The survivors are finalized anyway so that the goals beside the refusals are reported in the same run.
+/// What a run with refusals raises: every refusal in item order, then what finalizing the survivors said — their goal batch or an instance its scheme refuses, or the erasure obligations of a module that finalized. The survivors are finalized anyway so that the goals beside the refusals are reported in the same run.
 fn refused(refusals: Vec<Error>, finalized: Result<Finalized, Error>) -> Error {
     let mut errors = refusals;
     match finalized {

@@ -1184,7 +1184,7 @@ impl<'a> Demand<'a> {
     ///
     /// **Nothing is asked for to decide it.** A record's questions are answered of declarations finished and of other units alone, so a record that read a declaration not yet decided is passed over, and the declaration elaborated as it would have been: taking one closes no cycle and decides nothing ahead of the order its readers are counted in.
     ///
-    /// **Taken as elaborated.** Each item is published as its elaboration published it ([`Context::publish_adopted`]) and compared with the baseline's, the binders its proofs read are credited, and the record is filed as the declaration's, complete as the cabinet held it, so the declarations that read it, the unit's record and a later filing find what they would have of an elaboration.
+    /// **Taken as elaborated.** Each item is published as its elaboration published it ([`Context::publish_adopted`]) and compared with the baseline's, and the record, which holds its binder lints as they were decided, is filed as the declaration's, complete as the cabinet held it, so the declarations that read it, the unit's record and a later filing find what they would have of an elaboration.
     fn adopted(&mut self, context: &mut Context, declaration: usize) -> bool {
         let Some(candidates) = self.over.and_then(|over| over.candidates) else {
             return false;

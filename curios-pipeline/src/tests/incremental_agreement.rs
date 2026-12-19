@@ -1,4 +1,4 @@
-//! One unit compiled over a baseline answers as a whole compile of the same text does: its refusals, its totality, and its lints, which a reused item's credits are carried into.
+//! One unit compiled over a baseline answers as a whole compile of the same text does: its refusals, its totality, and its lints, which a reused item's record holds as they were decided.
 //!
 //! Agreement is the differential predicate in `test_support`. Resource verdicts are deliberately outside it: a reused declaration stands on the verdict its baseline reached, under whatever budget that was, as `documentation/design/compilation/a-stored-unit-is-a-baseline-for-an-item-level-recompile.md` states.
 

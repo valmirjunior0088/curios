@@ -226,7 +226,7 @@ use /std/Bool/{Holds}
 pub let below(i: Nat, n: Nat, p: Holds(i < n)) -> Holds(i <= n) => prove();
 ";
 
-/// A declaration a recompile takes from a cabinet keeps what its proofs read: the record the cabinet held carries the binders its proof read, so `p` is credited as a whole compile credits it, with nothing elaborated.
+/// A declaration a recompile takes from a cabinet keeps what its proofs read: the record the cabinet held carries its binder lints as they were decided, so `p` is told of as a whole compile tells it, with nothing elaborated.
 #[test]
 fn a_declaration_taken_from_the_cabinet_keeps_what_its_proofs_read() {
     let first = unit_of(PROVED);

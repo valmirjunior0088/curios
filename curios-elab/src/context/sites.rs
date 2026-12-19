@@ -211,7 +211,7 @@ impl Context<'_> {
         });
     }
 
-    /// The class of each site of a definition `names` names, decided now and taken out, each by its definition and its place: what the record of the declaration declaring them holds. A place opened more than once — a binder in an arm of alternatives — keeps a class only where every opening agrees.
+    /// The class of each site of a definition `names` names, decided now and taken out, each by its definition and its place: what the binder lints of the declaration declaring them are worded by. A place opened more than once — a binder in an arm of alternatives — keeps a class only where every opening agrees.
     pub(crate) fn classes_in(&mut self, names: &[Global]) -> Vec<(Global, u32, SiteClass)> {
         let opened = self.underway.sites.take(|declaration| {
             declaration.is_some_and(|declaration| names.contains(&declaration))

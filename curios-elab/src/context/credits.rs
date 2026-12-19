@@ -52,7 +52,7 @@ impl Credits {
         self.credited.push((declaration, written));
     }
 
-    /// The written binders proofs have read in a definition `names` holds, each by its definition and its place, in order and each once: what the record of the declaration declaring them holds.
+    /// The written binders proofs have read in a definition `names` holds, each by its definition and its place, in order and each once: what the binder lints of the declaration declaring them leave out.
     pub fn credited_in(&self, names: &[Global]) -> Vec<(Global, u32)> {
         self.credited
             .iter()
