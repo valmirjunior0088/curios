@@ -48,19 +48,33 @@ fn a_line_that_begins_no_item_is_skipped_silently() {
     assert!(matches!(second, TopItem::Let(_)));
 }
 
-/// What each item of `text` declares, a broken one marked.
-fn declared(text: &str) -> Vec<String> {
-    items(text)
+/// What each of `items` declares, a broken one marked and an inline module followed by its own.
+fn declared_by(items: &[TopItem]) -> Vec<String> {
+    items
         .iter()
         .map(|item| match item {
             TopItem::Let(group) => group[0].label.as_str().to_string(),
+            TopItem::Struct(group) => group[0].label.as_str().to_string(),
             TopItem::Broken(broken) => match &broken.declares {
                 Some(label) => format!("broken {}", label.as_str()),
                 None => "broken".to_string(),
             },
-            other => panic!("neither a `let` nor broken: {other:?}"),
+            TopItem::Mod(TopMod {
+                label,
+                module: Some(module),
+                ..
+            }) => format!(
+                "{} {{ {} }}",
+                label.as_str(),
+                declared_by(&module.items).join(", ")
+            ),
+            other => panic!("no item these tests write: {other:?}"),
         })
         .collect()
+}
+
+fn declared(text: &str) -> Vec<String> {
+    declared_by(&items(text))
 }
 
 /// Where the parser gave up says nothing of where the item ended, which may be lines short of it or within a string: every item after the broken one is read, and no line of it is taken for another.
@@ -121,6 +135,19 @@ fn a_broken_item_costs_itself_alone() {
         ),
     ] {
         assert_eq!(declared(text), ["broken x", "y", "z"], "{broken}");
+
+        let within = format!("mod inner {{\n{text}}}\nlet after : Nat = 4;\n");
+        assert_eq!(
+            declared(&within),
+            ["inner { broken x, y, z }", "after"],
+            "{broken}, in an inline module"
+        );
+        let deeper = format!("mod outer {{\n{within}}}\nlet last : Nat = 5;\n");
+        assert_eq!(
+            declared(&deeper),
+            ["outer { inner { broken x, y, z }, after }", "last"],
+            "{broken}, in a module of a module"
+        );
     }
 }
 
@@ -176,16 +203,157 @@ fn a_broken_item_names_what_its_head_declared() {
     assert!(broken(&by_nothing[0]).declares.is_none());
 }
 
-/// A failure inside an inline module body is the module's, and the module declares no name: the name the body's item read stays out of the enclosing scope.
+/// The `}` that ends a module is told from one of a string and one of an item, and is found though the broken item had read past it, or had left a `{` open before it.
 #[test]
-fn a_broken_inline_module_is_one_broken_item_declaring_nothing() {
-    let items = items("mod inner {\n    pub let x : Nat = ;\n}\npub let after : Nat = 1;\n");
+fn a_broken_item_ends_no_later_than_its_module() {
+    for (broken, text) in [
+        (
+            "a brace within a block string",
+            "mod m {\n    let x : Str = cat(, \"\"\"\n    }\n    \"\"\");\n    let y : Nat = 1;\n}\nlet z : Nat = 2;\n",
+        ),
+        (
+            "a brace of the item's own",
+            "mod m {\n    let x : { a : Nat } = ;\n    let y : Nat = 1;\n}\nlet z : Nat = 2;\n",
+        ),
+    ] {
+        assert_eq!(declared(text), ["m { broken x, y }", "z"], "{broken}");
+    }
 
-    let [first, second] = items.as_slice() else {
-        panic!("two items, got {items:?}");
-    };
-    assert!(broken(first).declares.is_none());
-    assert!(matches!(second, TopItem::Let(_)));
+    for (broken, text) in [
+        (
+            "a body left out",
+            "mod m {\n    let y : Nat = 1;\n    let x : Nat =\n}\nlet z : Nat = 2;\n",
+        ),
+        (
+            "a brace left open before the failure",
+            "mod m {\n    let y : Nat = 1;\n    let x : { a : Nat\n}\nlet z : Nat = 2;\n",
+        ),
+        (
+            "a brace left open and read past",
+            "mod m {\n    let y : Nat = 1;\n    let x : { a : Nat, ;\n}\nlet z : Nat = 2;\n",
+        ),
+    ] {
+        assert_eq!(declared(text), ["m { y, broken x }", "z"], "{broken}");
+    }
+}
+
+/// Where the `}`s ahead are too few, the margin says which module was left open, and its missing `}` is told there: what follows is its neighbour, whatever broke within it.
+#[test]
+fn a_module_left_open_ends_where_its_neighbour_begins() {
+    for (text, read) in [
+        (
+            "mod m {\n    let x : Nat = 1;\n\nlet y : Nat = 2;\nmod n {\n    let z : Nat = 3;\n}\n",
+            ["m { x, broken }", "y", "n { z }"].as_slice(),
+        ),
+        (
+            "mod m {\n    let x : Nat = ;\n\nlet y : Nat = 2;\n",
+            &["m { broken x, broken }", "y"],
+        ),
+        (
+            "mod m {\n    mod n {\n        let x : Nat = 1;\n\n    let y : Nat = 2;\n}\nlet z : Nat = 3;\n",
+            &["m { n { x, broken }, y }", "z"],
+        ),
+        (
+            "mod m {\n    mod n {\n        let x : Nat = 1;\n}\nlet z : Nat = 3;\n",
+            &["m { n { x }, broken }", "z"],
+        ),
+    ] {
+        assert_eq!(declared(text), read, "{text}");
+    }
+
+    let program = Entrypoint::parse(&Source::inline("mod m {\n    let x : Nat = 1;\n\nx\n"))
+        .expect("the final term is the program's");
+    assert_eq!(declared_by(&program.module.items), ["m { x, broken }"]);
+}
+
+/// A comment that cannot be read, beside a brace of a module, is told and costs no item: failing the module for it would have each module around it read its items again.
+#[test]
+fn a_malformed_comment_beside_a_brace_costs_its_module_no_item() {
+    for (text, read) in [
+        (
+            "mod m {\n    let x : Nat = 1;\n}\n--a\n-- b\n--c\nlet y : Nat = 2;\n",
+            ["m { x, broken, broken }", "y"],
+        ),
+        (
+            "mod m {\n    --a\n    let x : Nat = 1;\n}\nlet y : Nat = 2;\n",
+            ["m { broken, x }", "y"],
+        ),
+        (
+            "mod m {\nmod n {\nlet x : Nat = 1;\n}\n--a\n}\n--b\nlet y : Nat = 2;\n",
+            ["m { n { x, broken }, broken }", "y"],
+        ),
+    ] {
+        assert_eq!(declared(text), read, "{text}");
+    }
+}
+
+/// No margin ends a module that is closed: an item nearer it than its module's others, or than the module itself, is still that module's.
+#[test]
+fn a_closed_module_holds_its_items_at_any_column() {
+    for text in [
+        "    mod m {\n        let x : Nat = 1;\n    let y : Nat = 2;\n}\nlet z : Nat = 3;\n",
+        "  mod m {\n    let x : Nat = 1;\nlet y : Nat = 2;\n    }\nlet z : Nat = 3;\n",
+    ] {
+        assert_eq!(declared(text), ["m { x, y }", "z"], "{text}");
+    }
+}
+
+#[test]
+fn modules_left_open_one_in_another_are_each_told_of_their_brace() {
+    const DEPTH: usize = 20_000;
+    let module = Module::parse(&Source::inline("mod m {\n".repeat(DEPTH))).unwrap();
+
+    let mut opened = 0;
+    let mut items = module.items.as_slice();
+    while let [
+        TopItem::Mod(TopMod {
+            module: Some(inner),
+            ..
+        }),
+        rest @ ..,
+    ] = items
+    {
+        // The text's own end closes the file, and is where each module misses its brace.
+        match opened {
+            0 => assert!(rest.is_empty(), "{rest:?}"),
+            _ => assert!(matches!(rest, [TopItem::Broken(_)]), "{rest:?}"),
+        }
+        opened += 1;
+        items = &inner.items;
+    }
+    assert!(matches!(items, [TopItem::Broken(_)]), "{items:?}");
+    assert_eq!(opened, DEPTH);
+}
+
+/// A formatter, and a package reading what its header declares, act on no module with a hole in it, however deep the hole is.
+#[test]
+fn a_whole_reading_refuses_a_broken_item_at_any_depth() {
+    let text = "mod m {\n    mod n {\n        let x : Nat = ;\n    }\n}\n";
+
+    let read = text.parse::<Module>().unwrap_err();
+    let formatted = parse_for_format(&Source::inline(text))
+        .err()
+        .expect("the formatter refuses it");
+
+    for error in [read, formatted] {
+        assert_eq!(error.report().span().expect("located").line_column().0, 3);
+    }
+}
+
+/// A module that closes holds what broke in it, so the text that ends with it is whole; one that does not may have taken a program's final term.
+#[test]
+fn a_text_ending_in_a_module_is_a_module_where_that_module_is_closed() {
+    for (text, form) in [
+        ("mod m {\n    let x : Nat = ;\n}\n", Form::Module),
+        ("mod m {\n    let x : Nat = ;\n", Form::Program),
+        ("mod m {\n    let x : Nat = 1;\n", Form::Program),
+    ] {
+        assert_eq!(
+            Form::of(&Source::inline(text), WrittenIn::Program),
+            form,
+            "{text}"
+        );
+    }
 }
 
 #[test]

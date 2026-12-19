@@ -209,7 +209,7 @@ pub fn uncommit<'a, T, M>(parser: impl IntoParser<'a, T, M>) -> impl Parser<'a, 
     }
 }
 
-/// Names what `parser`'s failure is about — the declaration whose head an alternative had read, or `None` to say it is about nothing nameable — for a caller that recovers past the failure and needs to say what was there. The outermost name wins, since each wrapper restates it on the way out: a failure inside an inline body belongs to the item enclosing it, and a body's own local binding is not what a top-level item declared.
+/// Names what `parser`'s failure is about — the declaration whose head an alternative had read, or `None` to say it is about nothing nameable — for a caller that recovers past the failure and needs to say what was there. The outermost name wins, since each wrapper restates it on the way out: a body's own local binding is not what a top-level item declared.
 pub fn tagging<'a, T, M>(
     tag: Option<String>,
     parser: impl IntoParser<'a, T, M>,

@@ -2,12 +2,12 @@
 
 **Adopted.** A group is written as its members, each a whole declaration as it would stand alone, with `and` where the declaration before it would close: after a definition's body in place of its `;`, and after a type's `end` or a type's or a witness's `}`. The last member closes as it would alone. What it buys: one spelling where [the reference](../../language.md#recursive-groups) has five; a later member that carries its own `pub`, its own keyword and its own documentation as every declaration does; a member that begins where an item begins, so parsing resumes at it; a group of two kinds that can be written; and, of those, a definition and the witness it reads admitted as one group (decided by the user on 2026-12-18). Two types of two kinds stay [Declarations of two kinds that read each other are one group](../theory/302-declarations-of-two-kinds-that-read-each-other-are-one-group.md)'s, which this gives a spelling.
 
-**Its next step is a decision**: the points under *Open*, which stage 1 rests on. Its delivery then waits on [Parsing resumes only where an item could begin](100-parsing-resumes-only-where-an-item-could-begin.md), which rewrites the functions stage 1 changes.
+**Its next step is a decision**: the points under *Open*, which stage 1 rests on.
 
 ## What is wrong today
 
 - **One rule has five spellings.** A later member is `and name: T = …` in a local group, `pub and name …` at the top level, a head and its cases under one shared `end` in an `induct`, a whole declaration less its keyword in a `struct` or a `concept`, and a whole witness less `satisfy`. What closes the group differs with them: one `;`, one `end`, or the last member's `}`.
-- **A later member is not a declaration.** It has no keyword, its `pub` stands before `and`, and an `induct`'s member has no `end` of its own, so nothing that reads an item reads one: after a first member the parser could not read, `pub and b: /std/Nat = 2;` is told `expected: a top-level item` (`next_item_anchor`, `curios-surface/src/module.rs`), seen with the compiler built from `7c9899e88`.
+- **A later member is not a declaration.** It has no keyword, its `pub` stands before `and`, and an `induct`'s member has no `end` of its own, so nothing that reads an item reads one: after a first member the parser could not read, `pub and b: /std/Nat = 2;` is no place to resume at (`begins_item`, `curios-surface/src/resume.rs`), so `b` is lost with that member, and a declaration that reads it is told that `b` is not in scope.
 - **A group of two kinds cannot be written.** After `and`, a keyword is read as a name, so `and struct Branch` after a family and `and satisfy Add(Num) { add = add }` after a definition are syntax errors. A parsed group is a list of one kind (`TopItem::Let`, `Induct`, `Struct`, `Concept`, `Witness`, `curios-surface/src/module.rs`), and a definition's and a witness's each lower to a `rec` item of the same `FlatLet`s (`curios-module/src/into_core/declaration.rs`).
 - **The refusal of a cycle names a way out no program can take.** It says to "declare types and concepts that name one another as one group, `struct ... and ...` or `concept ... and ...`" (`Error::DeclarationCycle`, `curios-elab/src/error/display.rs`), whatever the kinds in the cycle are. The arm knows each member as a former or a concept (`CycleMember`) and not which of `induct` and `struct` a former is.
 - **A definition and the witness it reads are refused as a cycle.** Over `induct Num: Type | zero() | succ(Num) end`, `let add(a: Num, b: Num) -> Num` whose `succ(n)` arm is `Num/succ(n + b)`, beside `satisfy Add(Num) { add = add }`, is refused as a declaration cycle (`curios-elab/src/elaborate/module/demand.rs`). So is an `add` that calls a helper whose body is `a + b`. Each is checked on standard input over the code of `de57b319a`, as is everything said below of a definition and a witness to be accepted or refused.
@@ -26,7 +26,9 @@ The second serves where the first cannot be written. Over `induct Rose: Type | n
 ## What is known
 
 - **The parser reads `and` at a member's end already.** `pub let even(…) => … end and`, with `pub let odd(…) => … end;` on the line below, is refused at that line's `pub`, "`pub` is a reserved keyword, so it cannot be a name"; the control, `pub and odd(…)` on the second line, checks. No word that opens a member can be a name, so a whole item after `and` is read with no second reading. Seen with the compiler built from `7c9899e88`.
+
 - **An operator is stored as a field of its witness.** `a + a` is the witness's field 0 applied to both, `(/witness~/std/ops/Add(/Num).0)(a, a)` in Curios/Core, so the cycle is in what is stored and not in how a name is found. Stored apart, the pair is refused by the certifier, as `no declaration registered for` the witness.
+
 - **A unit can hold a definition and a witness as one group, and the certifier judges it.** Written in Curios/Core, a `let` and a witness joined by `and` are the recursive group that two definitions or two witnesses are. Asked by `wonder --name /add --core -`:
 
   | The group of `add` and its witness | `add` | A type that `add` computes |
@@ -35,6 +37,7 @@ The second serves where the first cannot be written. Over `induct Rose: Type | n
   | `add` calls it at the same argument | unfounded | refused |
 
 - **The elaborator's group asks nothing of its members' kind.** `elaborate_members` (`curios-elab/src/elaborate/module.rs`) elaborates each signature, registers each member that is a witness, and then elaborates each body. This is read, and not run, since no text reaches it with members of both kinds.
+
 - **[Concepts resolve with global coherence](../../design/surface/concepts-resolve-with-global-coherence.md)** decides that a declaration and a witness that each need the other "are refused together, by name". A group leaves resolution as it is, and scopes no witness; stage 4 restates that sentence.
 
 ## How peers answer it

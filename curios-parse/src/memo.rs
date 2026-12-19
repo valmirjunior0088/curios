@@ -26,7 +26,7 @@ struct Resume {
 
 /// Wraps a parser so its result at each start offset is computed once and reused. This is what makes the term grammar linear instead of exponential: the same position is probed by several overlapping alternatives (a `(` is tried as a dependent function type, then a non-dependent one, then a lambda, then parens), and without memoization each retry re-parses the whole nested subterm.
 ///
-/// Sound as straight packrat because the wrapped parsers (`curios-surface`'s term, atomic-term and two pattern nonterminals) are pure functions of the offset — parsing carries no symbol table or other context that could make the same input parse differently. The wrapped parser must never re-enter itself at the *same* offset without consuming input (no left recursion), which the term grammar satisfies.
+/// Sound as straight packrat because every wrapped parser is a pure function of the offset — parsing carries no symbol table or other context that could make the same input parse differently. The wrapped parser must never re-enter itself at the *same* offset without consuming input (no left recursion), which the term grammar satisfies.
 ///
 /// `parser` is told apart from every other by its own type, which a named function has to itself and which fixes its result, so no two parsers answer for each other and a result is never read at another type. A function pointer's type names no one function and a closure that holds a value may answer otherwise for each, so a parser of any size but zero does not compile.
 pub fn memoize<'a, A, F>(parser: F) -> impl Parser<'a, A>

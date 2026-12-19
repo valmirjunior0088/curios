@@ -64,13 +64,13 @@ where
         move |state| match each.next().parse(state) {
             Ok((item, next)) => Found::Item(item, next),
             Err(error) if error.is_committed() => Found::Broken(error),
-            Err(_) => Found::End(state),
+            Err(_) => Found::Nothing,
         },
         places,
     )
 }
 
-/// [`recover`] of a list that runs to `end`, which is tried before each item: what neither ends the list nor reads as an item is a broken item, whether or not its failure committed. Of two failures that did not, `end`'s and the item's, the one kept is the one that read further, `end`'s on a tie, so text that begins no item is told what would have ended the list and a malformed item what broke it.
+/// [`recover`] of a list that runs to `end`, which is tried before each item: what neither ends the list nor reads as an item is a broken item, whether or not its failure committed. Of two failures that did not, `end`'s and the item's, the one kept is the one that read further, `end`'s on a tie, so text that begins no item is told what would have ended the list and a malformed item what broke it. A place the list ends at is resumed at too, though the broken item had read past it.
 pub fn recover_until<'a, T, M, N, P>(
     mut each: impl Repeated<'a, T, M>,
     mut end: impl Repeated<'a, (), N>,
@@ -101,6 +101,8 @@ enum Found<'a, T> {
     Item(T, ParserState<'a>),
     Broken(ParserError),
     End(ParserState<'a>),
+    /// No item, which ends a list that names no end.
+    Nothing,
 }
 
 /// The one loop behind [`recover`]/[`recover_until`]: accumulate what `find` finds until the list ends, resuming past a broken item at one of `places`.
@@ -138,13 +140,13 @@ where
                     .map(|place| advanced(&state, state.jump_to(place)))
                     .find_map(|place| {
                         let found = find(place);
-                        let begins = match &found {
-                            Found::Item(..) => true,
+                        let stands = match &found {
+                            Found::Item(..) | Found::End(_) => true,
                             Found::Broken(refusal) => refusal.is_committed(),
-                            Found::End(_) => false,
+                            Found::Nothing => false,
                         };
 
-                        (place.offset() >= error.offset() || begins).then_some((place, found))
+                        (place.offset() >= error.offset() || stands).then_some((place, found))
                     });
                     let (place, next) = match resumed {
                         Some((place, next)) => (place, Some(next)),
@@ -162,6 +164,7 @@ where
                     found = next;
                 }
                 Found::End(state) => return Ok((items, state)),
+                Found::Nothing => return Ok((items, state)),
             }
         }
     }

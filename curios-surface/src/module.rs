@@ -6,10 +6,10 @@ use {
         parse_top_item, places_past, signature_type,
     },
     curios_abi::WireSignature,
-    curios_common::{Plicity, Report, Source, Span},
+    curios_common::{Plicity, Report, Source, Span, recurse},
     curios_parse::{
-        Parser, ParserError, ParserState, Ran, Recovered, commit, fail, many0, recover,
-        recover_until, run_parser, settled, spanned, take_eof,
+        Parser, ParserError, ParserState, Ran, Recovered, commit, fail, recover, recover_until,
+        run_parser, settled, take_eof,
     },
     curios_tracing::profile,
     std::{iter, path::Path, str::FromStr, sync::Arc},
@@ -358,25 +358,72 @@ fn whole(
     items: Vec<Recovered<TopItem>>,
     strict: bool,
 ) -> Result<Vec<Recovered<TopItem>>, ParserError> {
-    match (strict, broken(&items).into_iter().next()) {
-        (true, Some(error)) => Err(error),
-        _ => Ok(items),
+    let refused = match strict {
+        true => broken(&items).into_iter().next(),
+        false => None,
+    };
+
+    match refused {
+        Some(error) => Err(error),
+        None => Ok(items),
     }
 }
 
-/// Each broken item's own error, in the order the items stand.
+/// Each broken item's own error, an inline module's among them, in the order the items stand.
 fn broken(recovered: &[Recovered<TopItem>]) -> Vec<ParserError> {
-    recovered
-        .iter()
-        .filter_map(|item| match item {
-            Recovered::Broken { error, .. } => Some(error.clone()),
-            Recovered::Item { .. } => None,
-        })
-        .collect()
+    let mut errors = Vec::new();
+    for item in recovered {
+        match item {
+            Recovered::Broken { error, .. } => errors.push(error.clone()),
+            Recovered::Item { item, .. } => broken_within(item, &mut errors),
+        }
+    }
+
+    errors
+}
+
+fn broken_within(item: &TopItem, errors: &mut Vec<ParserError>) {
+    match item {
+        TopItem::Broken(broken) => errors.push(broken.error.clone()),
+        TopItem::Mod(TopMod {
+            module: Some(module),
+            ..
+        }) => recurse(|| {
+            for item in &module.items {
+                broken_within(item, errors);
+            }
+        }),
+        TopItem::Mod(TopMod { module: None, .. })
+        | TopItem::Use(_)
+        | TopItem::Let(_)
+        | TopItem::Induct(_)
+        | TopItem::Struct(_)
+        | TopItem::Concept(_)
+        | TopItem::Witness(_)
+        | TopItem::Foreign(_)
+        | TopItem::Test(_) => {}
+    }
+}
+
+/// Whether the text `module` was read from ends in a broken item, its own or that of an inline module it ends in: what was skipped may hold a program's final term.
+fn ends_broken(module: &Module) -> bool {
+    let mut module = module;
+    loop {
+        match module.items.last() {
+            Some(TopItem::Broken(TopBroken { span, .. })) => {
+                return span.end == span.source.text().len();
+            }
+            Some(TopItem::Mod(TopMod {
+                module: Some(inner),
+                ..
+            })) => module = inner,
+            Some(_) | None => return false,
+        }
+    }
 }
 
 /// The recovered list as a module, a broken item carried as [`TopItem::Broken`], each item with the text its parse consumed.
-fn into_module(recovered: Vec<Recovered<TopItem>>) -> Module {
+pub fn into_module(recovered: Vec<Recovered<TopItem>>) -> Module {
     let (items, spans) = recovered
         .into_iter()
         .map(|item| match item {
@@ -429,7 +476,9 @@ impl Module {
                 ..
             }) = item
             {
-                *module = std::mem::replace(module, Module::built(Vec::new())).trimmed(comments);
+                *module = recurse(|| {
+                    std::mem::replace(module, Module::built(Vec::new())).trimmed(comments)
+                });
             }
         }
 
@@ -638,17 +687,17 @@ pub fn parse_for_format(source: &Arc<Source>) -> Result<FormatInput, ParserError
     profile!(PARSE, group = "format");
     let Ran { value, kept } = run_parser(source, |state| {
         parse_file_head
-            .and_keep(many0(|| spanned(parse_top_item)))
+            .and_keep(parse_items(true))
             .and(parse_optional_term)
             .and_drop(parse_program_end::<Program>)
             .parse(state)
     })?;
     let (items, tail) = value;
-    let (item_spans, items): (Vec<_>, Vec<_>) = items.into_iter().unzip();
+    let Module { items, spans } = into_module(items);
 
     Ok(FormatInput {
         module: Module::built(items),
-        item_spans,
+        item_spans: spans,
         tail,
         comments: kept,
     })
@@ -662,7 +711,7 @@ pub enum Form {
 }
 
 impl Form {
-    /// The form `source`, written in `written`, takes. A Curios text is read as its compilation reads it, past each broken item ([`Module::parse`]): it is a module where its items end the text and the last of them was read whole, and a program otherwise — where a term follows them, where what follows is none, which a program's own reading says, and where the last item is broken, whose skipped text may hold the final term. Curios/Core has no reading that recovers, so a text of it is read whole or not at all: declarations alone are a module, and anything else is a program, a text that does not parse included.
+    /// The form `source`, written in `written`, takes. A Curios text is read as its compilation reads it, past each broken item ([`Module::parse`]): it is a module where its items end the text and no broken one reaches that end, an inline module's included, and a program otherwise — where a term follows them, where what follows is none, which a program's own reading says, and where the text ends in a broken item, whose skipped text may hold the final term. Curios/Core has no reading that recovers, so a text of it is read whole or not at all: declarations alone are a module, and anything else is a program, a text that does not parse included.
     pub fn of(source: &Arc<Source>, written: WrittenIn) -> Self {
         let module = match written {
             WrittenIn::Program => run_parser(source, |state| {
@@ -671,7 +720,7 @@ impl Form {
                     .and_drop(take_eof())
                     .parse(state)
             })
-            .is_ok_and(|ran| !matches!(ran.value.last(), Some(Recovered::Broken { .. }))),
+            .is_ok_and(|ran| !ends_broken(&into_module(ran.value))),
             WrittenIn::CoreText => CoreFile::parse(source).is_ok_and(|file| file.entry.is_none()),
         };
 

@@ -252,6 +252,46 @@ fn a_declaration_after_a_body_left_out_is_in_scope() {
     assert!(!report.contains("is not in scope"), "{report}");
 }
 
+/// A broken declaration of an inline module is its own refusal and nobody else's: what reaches it is withheld, by its path, by a `use` that names it and by one that brings all the module holds, and its sound sibling is in scope.
+#[test]
+fn a_broken_declaration_of_an_inline_module_costs_it_alone() {
+    for (path, opened, closed) in [
+        ("/inner", "mod inner {", "}"),
+        ("/outer/inner", "mod outer { pub mod inner {", "} }"),
+    ] {
+        for (using, broken, sound) in [
+            (String::new(), format!("{path}/one"), format!("{path}/two")),
+            (
+                format!("use {path}/{{one, two}}"),
+                "one".to_string(),
+                "two".to_string(),
+            ),
+            (
+                format!("use {path}/*"),
+                "one".to_string(),
+                "two".to_string(),
+            ),
+        ] {
+            let report = supplied_error(&format!(
+                "{opened}\n    pub let one: /std/Nat = ;\n    pub let two: /std/Nat = 2;\n{closed}\n{using}\nlet _a: /std/Nat = {broken};\nlet _b: /std/Nat = {sound};\n\n/std/print(\"\")\n"
+            ));
+
+            assert!(report.contains("<stdin>:2:"), "{report}");
+            assert_eq!(report.matches("└─").count(), 1, "{report}");
+        }
+    }
+}
+
+#[test]
+fn a_name_an_inline_module_does_not_hold_is_refused_beside_its_broken_declaration() {
+    let report = supplied_error(
+        "mod inner {\n    pub let one: /std/Nat = ;\n}\nlet _a: /std/Nat = /inner/absent;\n\n/std/print(\"\")\n",
+    );
+
+    assert!(report.contains("expected: a term"), "{report}");
+    assert!(report.contains("absent"), "{report}");
+}
+
 /// A refusal of the lowering is told beside each declaration the parser could not read, the parse failure first: a `use` of a module that is not there, a name declared twice, and a broken declaration an inline module holds. The lowering refuses before the walk that would have met those declarations, so its refusal holds them.
 #[test]
 fn a_broken_declaration_is_reported_beside_a_refusal_of_the_lowering() {

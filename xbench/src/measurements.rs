@@ -101,6 +101,9 @@ use machine::*;
 mod floating;
 use floating::*;
 
+mod recovery;
+use recovery::*;
+
 /// A measurement the bench takes by its name.
 pub struct Measurement {
     /// The name a sitting is asked for by, and its records are filed under.
@@ -426,6 +429,11 @@ const MEASUREMENTS: &[Measurement] = &[
         name: "keystroke_measurements",
         spread: Spread::Moves,
         take: keystroke_measurements,
+    },
+    Measurement {
+        name: "recovery_slopes",
+        spread: Spread::Repeats,
+        take: recovery_slopes,
     },
 ];
 

@@ -1,19 +1,33 @@
-//! Where parsing resumes past a broken item: read off where the items around it stand, and never off where the parser gave up, which `README.md` decides.
+//! Where parsing resumes past a broken item, and where an inline module that nothing closes ends: read off where the items around it stand, and never off where the parser gave up, which `README.md` decides.
 
 #[cfg(test)]
 mod tests;
 
 use {
     crate::*,
-    curios_common::{Keyword, is_identifier_char},
-    curios_parse::{Breakage, is_blank},
+    curios_common::{Keyword, Span, is_identifier_char, recurse},
+    curios_parse::{Breakage, Parsed, Parser, ParserState, ahead, is_blank, memoize, take_n},
     std::iter,
 };
 
 /// The places an item could next begin past a broken one, in the order they stand: each line past its head that begins an item, no deeper than the first item beside it stands and outside every string and comment. The text is read once, from the broken item on.
-pub fn places_past(Breakage { text, first, began }: Breakage<'_>) -> impl Iterator<Item = usize> {
-    let margin = column(text, first);
+pub fn places_past(broken: Breakage<'_>) -> impl Iterator<Item = usize> {
+    places(broken, false)
+}
+
+/// [`places_past`] for an item of an inline module, the `}` that ends the module among them: the one that balances its `{`, or one that begins its line nearer the margin than the module's first item, which says that a brace within was left open.
+pub fn places_in_module(broken: Breakage<'_>) -> impl Iterator<Item = usize> {
+    places(broken, true)
+}
+
+/// Where the first item shares its line with what stands before it, no line can be told to stand where it does: there is no margin, and none is a place.
+fn places(
+    Breakage { text, first, began }: Breakage<'_>,
+    inline: bool,
+) -> impl Iterator<Item = usize> {
+    let margin = indentation(text, first);
     let mut at = past_comments(text, began);
+    let mut open = 0;
 
     iter::from_fn(move || {
         loop {
@@ -22,34 +36,97 @@ pub fn places_past(Breakage { text, first, began }: Breakage<'_>) -> impl Iterat
                 at += extent;
                 continue;
             }
+            let here = at;
             let char = rest.chars().next()?;
             at += char.len_utf8();
-            if char != '\n' {
-                continue;
-            }
-
-            let line = &text[at..];
-            let place = text.len() - line.trim_start_matches([' ', '\t']).len();
-            if place - at > margin {
-                continue;
-            }
-            // A documentation block is one candidate, judged by the head it documents.
-            at = match text[place..].starts_with("---") {
-                true => past_comments(text, place),
-                false => place,
-            };
-            if begins_item(&text[at..]) {
-                return Some(place);
+            match char {
+                '{' if inline => open += 1,
+                '}' if inline => {
+                    let nearer = matches!(
+                        (indentation(text, here), margin),
+                        (Some(here), Some(margin)) if here < margin
+                    );
+                    if open == 0 || nearer {
+                        return Some(here);
+                    }
+                    open -= 1;
+                }
+                '\n' => {
+                    let line = &text[at..];
+                    let place = text.len() - line.trim_start_matches([' ', '\t']).len();
+                    if margin.is_none_or(|margin| place - at > margin) {
+                        continue;
+                    }
+                    // A documentation block is one candidate, judged by the head it documents.
+                    at = match text[place..].starts_with("---") {
+                        true => past_comments(text, place),
+                        false => place,
+                    };
+                    if begins_item(&text[at..]) {
+                        return Some(place);
+                    }
+                }
+                _ => {}
             }
         }
     })
 }
 
-/// How far into its line `at` stands, a byte-order mark that leads the file counting for nothing.
-fn column(text: &str, at: usize) -> usize {
-    let start = text[..at].rfind('\n').map_or(0, |index| index + 1);
+/// Whether an inline module was left open before `state`: something stands there no deeper than the module and nearer the margin than its first item, and the `}`s ahead are too few to close it and the `within` modules around it. `head` is the module's text from its first word to its first item.
+pub fn left_open<'a>(head: &Span, within: usize, state: ParserState<'a>) -> Parsed<'a, bool> {
+    let text = head.source.text();
+    let (rest, state) = ahead().parse(state)?;
+    let at = text.len() - rest.len();
+    let outside = at > head.end
+        && matches!(
+            (indentation(text, at), indentation(text, head.start), indentation(text, head.end)),
+            (Some(here), Some(own), Some(first)) if here <= own && here < first
+        );
+    if !outside {
+        return Ok((false, state));
+    }
+    let (closers, state) = closers_ahead(state)?;
 
-    text[start..at].trim_start_matches('\u{FEFF}').len()
+    Ok((closers <= within, state))
+}
+
+/// How many `}`s ahead balance no `{` ahead, remembered at each line and each brace, so that a text is read once however many of its items ask.
+fn closers_ahead<'a>(state: ParserState<'a>) -> Parsed<'a, usize> {
+    recurse(|| memoize(count_closers).parse(state))
+}
+
+fn count_closers<'a>(state: ParserState<'a>) -> Parsed<'a, usize> {
+    let (rest, state) = ahead().parse(state)?;
+    let mut at = 0;
+    while let Some(char) = rest[at..].chars().next() {
+        if let Some(extent) = comment_extent(&rest[at..]).or_else(|| literal_extent(&rest[at..])) {
+            at += extent;
+            continue;
+        }
+        at += char.len_utf8();
+        if !matches!(char, '{' | '}' | '\n') {
+            continue;
+        }
+
+        let (_, past) = take_n(rest[..at].chars().count()).parse(state)?;
+        let (closers, _) = closers_ahead(past)?;
+        let closers = match char {
+            '}' => closers + 1,
+            // It takes the first of them, where there is one.
+            '{' => closers.saturating_sub(1),
+            _ => closers,
+        };
+        return Ok((closers, state));
+    }
+
+    Ok((0, state))
+}
+
+/// How far into its line what stands at `at` does, where it is the first thing on it. A byte-order mark that leads the file is no thing on its line.
+fn indentation(text: &str, at: usize) -> Option<usize> {
+    let before = text[..at].trim_end_matches([' ', '\t']);
+
+    (before.is_empty() || before.ends_with(['\n', '\u{FEFF}'])).then_some(at - before.len())
 }
 
 /// Past the blanks and comments at `at`, a documentation block among them.

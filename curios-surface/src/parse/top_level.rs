@@ -12,16 +12,16 @@ use {
         Binder, CasePayloadParam, ConceptField, DOC_BEFORE_NOTHING, Dialect, Doc, FuncTypeParam,
         GroupItem, InductIndex, Label, Module, Name, Program, Slot, StructField, Term, TopCase,
         TopConcept, TopForeign, TopInduct, TopItem, TopLet, TopMod, TopStruct, TopTest, TopUse,
-        TopWitness, UseGroup, WitnessField, WordAt, one_of, parse_body, parse_declared_label,
-        parse_doc, parse_identifier_raw, parse_term, parse_whitespace, reserved_keyword,
-        text_after, word_after,
+        TopWitness, UseGroup, WitnessField, WordAt, into_module, left_open, one_of, parse_body,
+        parse_declared_label, parse_doc, parse_identifier_raw, parse_term, parse_whitespace,
+        parse_whitespace_past_broken, places_in_module, reserved_keyword, text_after, word_after,
     },
     curios_abi::{NEVER, WireLeaf, WireResults, WireReturn, WireSignature, WireType},
     curios_common::{Keyword, Plicity, Span, is_reserved, recurse},
     curios_parse::{
-        Boxed, Mark, Parsed, Parser, ParserError, ParserState, Stated, commit, ended, fail,
-        fail_at, fail_from, look_ahead, many0, mark, not_ahead, pure, raise, refusal,
-        sep_by0_trailing, sep_by1_trailing, spanned, tagging, take_exact,
+        Boxed, Mark, Parsed, Parser, ParserError, ParserState, Recovered, Stated, commit, ended,
+        fail, fail_at, fail_from, look_ahead, many0, mark, not_ahead, pure, raise, recover_until,
+        refusal, sep_by0_trailing, sep_by1_trailing, spanned, tagging, take_eof, take_exact,
     },
     std::iter,
 };
@@ -443,41 +443,95 @@ pub fn parse_foreign_member<'a, D: Grammar>(
     })
 }
 
-pub fn parse_top_mod<'a>(doc: Option<Doc>, vis_pub: bool, start: Mark) -> impl Parser<'a, TopItem> {
+/// A `mod`, standing in `within` inline modules, its head begun at `start`.
+pub fn parse_top_mod<'a>(
+    doc: Option<Doc>,
+    vis_pub: bool,
+    start: Mark,
+    within: usize,
+) -> impl Parser<'a, TopItem> {
     // With room to recurse: a module's body reads items again, a module among them.
     move |state: ParserState<'a>| {
         recurse(|| {
             parse_declared_label
                 .flat_map(move |label| {
-                    // Named for nothing: a module declares a scope rather than a binding, and a broken item inside its body is the module's, not the binding the body's item named.
-                    tagging(
-                        None,
-                        parse_literal("{").and_keep(commit(
-                            many0(|| spanned(parse_top_item))
-                                .and_drop(parse_literal("}"))
-                                .map(|items| {
-                                    let (spans, items) = items.into_iter().unzip();
-
-                                    Some(Module { items, spans })
-                                }),
-                        )),
-                    )
-                    // A module whose body is a file ends at its name.
-                    .or(pure(None))
-                    // The span reaches back to the mark the dispatch took before `pub`, since the head it covers was consumed there.
-                    .and(mark)
-                    .map(move |(module, end)| {
-                        TopItem::Mod(TopMod {
-                            doc,
-                            span: Some(start.to(&end)),
-                            vis_pub,
-                            label,
-                            module,
+                    take_exact("{")
+                        .and_keep(commit(parse_module_body(start.clone(), within)))
+                        .map(Some)
+                        // A module whose body is a file ends at its name.
+                        .or(pure(None))
+                        // The span reaches back to the mark the dispatch took before `pub`, since the head it covers was consumed there.
+                        .and(mark)
+                        .map(move |(module, end)| {
+                            TopItem::Mod(TopMod {
+                                doc,
+                                span: Some(start.to(&end)),
+                                vis_pub,
+                                label,
+                                module,
+                            })
                         })
-                    })
                 })
                 .parse(state)
         })
+    }
+}
+
+/// An inline module past its `{`, read item by item as a file is, to its `}`. The `}` of one left open is a broken item where it was owed, and what stands there is the module's neighbour. Nothing past the `{` fails the module, so the one around it reads none of its items again.
+fn parse_module_body<'a>(start: Mark, within: usize) -> impl Parser<'a, Module> {
+    move |state: ParserState<'a>| {
+        let (mut items, state) = parse_past_brace(state)?;
+        let (first, state) = mark().parse(state)?;
+        let head = start.to(&first);
+        let (read, state) = recover_until(
+            || move |state: ParserState<'a>| parse_item_within(within + 1, state),
+            || |state: ParserState<'a>| parse_module_end(&head, within, state),
+            places_in_module,
+        )
+        .parse(state)?;
+        items.extend(read);
+
+        let state = match take_exact("}").parse(state) {
+            Ok(((), state)) => {
+                let (refused, state) = parse_past_brace(state)?;
+                items.extend(refused);
+                state
+            }
+            Err(error) => {
+                let ((span, ()), state) = spanned(pure(())).parse(state)?;
+                items.push(Recovered::Broken { error, span });
+                state
+            }
+        };
+
+        Ok((into_module(items), state))
+    }
+}
+
+/// The blanks and comments past a brace of an inline module, each comment that cannot be read a broken item of the module.
+fn parse_past_brace<'a>(state: ParserState<'a>) -> Parsed<'a, Vec<Recovered<TopItem>>> {
+    parse_whitespace_past_broken
+        .map(|comments| {
+            comments
+                .into_iter()
+                .filter_map(|comment| match comment {
+                    Recovered::Item { .. } => None,
+                    Recovered::Broken { error, span } => Some(Recovered::Broken { error, span }),
+                })
+                .collect()
+        })
+        .parse(state)
+}
+
+/// Where an inline module's items end: at its `}`, which is left to be read, where it was left open ([`left_open`]), and at the end of the input. The `}` is looked for first, so that a module whose items all stand where its first does counts none ahead.
+fn parse_module_end<'a>(head: &Span, within: usize, state: ParserState<'a>) -> Parsed<'a, ()> {
+    let closed = look_ahead(take_exact("}")).or(take_eof()).parse(state);
+    match closed {
+        Ok(closed) => Ok(closed),
+        Err(error) => match left_open(head, within, state)? {
+            (true, state) => Ok(((), state)),
+            (false, _) => Err(error),
+        },
     }
 }
 
@@ -1208,6 +1262,11 @@ fn not_a_top_level_item() -> Vec<String> {
 ///
 /// **A documentation comment in front makes every arm commit too, and for the same reason.** Once a `---` block is read there is nothing else it can be: a program's tail is not documented, an unrecognized head after it names no item, and the block itself is the diagnosis. The head is then read committed as well, so a block at the end of a file reports itself rather than the item loop's generic end.
 pub fn parse_top_item<'a>(state: ParserState<'a>) -> Parsed<'a, TopItem> {
+    parse_item_within(0, state)
+}
+
+/// [`parse_top_item`] for an item standing in `within` inline modules.
+fn parse_item_within<'a>(within: usize, state: ParserState<'a>) -> Parsed<'a, TopItem> {
     parse_doc
         .flat_map(|doc| {
             let head = parse_pub.and(spanned(parse_identifier_raw));
@@ -1228,7 +1287,9 @@ pub fn parse_top_item<'a>(state: ParserState<'a>) -> Parsed<'a, TopItem> {
 
                     // The head is read *raw*, so an unrecognized one is reported against the word itself rather than wherever the whitespace after it ended — which for a one-word line is the next line, or end of input. Every arm therefore consumes that whitespace itself.
                     let body = match Keyword::read(head) {
-                        Some(Keyword::Mod) => commit(parse_top_mod(doc, vis_pub, start)).boxed(),
+                        Some(Keyword::Mod) => {
+                            commit(parse_top_mod(doc, vis_pub, start, within)).boxed()
+                        }
                         Some(Keyword::Use) => match documented {
                             true => commit(fail(DOC_BEFORE_USE)).boxed(),
                             false => commit(parse_top_use(vis_pub, start)).boxed(),

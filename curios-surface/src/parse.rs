@@ -37,9 +37,10 @@ use {
         is_reserved, series,
     },
     curios_parse::{
-        Parsed, Parser, ParserError, ParserState, ahead, commit, fail, fail_after, fail_at,
-        fail_from, is_blank, kept, look_ahead, many0, mark, not_ahead, pure, run_parser, spanned,
-        tagging, take_eof, take_exact, take_keyword, take_n, take_while, trivia,
+        Breakage, Parsed, Parser, ParserError, ParserState, Recovered, ahead, commit, fail,
+        fail_after, fail_at, fail_from, is_blank, kept, look_ahead, many0, mark, not_ahead, pure,
+        recover, run_parser, spanned, tagging, take_eof, take_exact, take_keyword, take_n,
+        take_while, trivia,
     },
     curios_tracing::profile,
     std::{fmt, iter, sync::Arc},
@@ -225,16 +226,34 @@ pub fn parse_file_head<'a>(state: ParserState<'a>) -> Parsed<'a, ()> {
 /// The blanks and comments after a token, read as [`trivia`]: a place ends before them.
 pub fn parse_whitespace<'a>(state: ParserState<'a>) -> Parsed<'a, ()> {
     // A `many0` loop over comment-then-whitespace runs, not recursion per comment line: an N-line comment banner would otherwise nest N native frames.
-    trivia(take_while(is_blank).and(many0(|| {
-        // The head is recoverable, because the absence of a comment is how the loop ends and a `---` is not a comment but the documentation syntax the caller reads next. Everything after the head is not: a `--` glued to a word is a mistake nothing else can diagnose.
-        //
-        // The span kept covers `--` through the end of the line, newline excluded. Keeping it is sound here because this parser never runs inside a string or character literal — literal interiors are consumed atomically by their own parsers — so every kept span is a genuine comment of the winning parse. A memoized result that skips text has kept its comments already, when it was first parsed.
-        kept(take_exact("--").and_drop(not_ahead("-")).and_drop(commit(
-            comment_spacing(COMMENT_SPACING).and_drop(take_while(|char| char != '\n')),
-        )))
-        .and_drop(take_while(is_blank))
-    })))
+    trivia(take_while(is_blank).and(many0(|| parse_comment)))
+        .map(|_| ())
+        .parse(state)
+}
+
+/// A comment and the blanks after it.
+fn parse_comment<'a>(state: ParserState<'a>) -> Parsed<'a, ()> {
+    // The head is recoverable, because the absence of a comment is how a run of them ends and a `---` is not a comment but the documentation syntax the caller reads next. Everything after the head is not: a `--` glued to a word is a mistake nothing else can diagnose.
+    //
+    // The span kept covers `--` through the end of the line, newline excluded. Keeping it is sound here because this parser never runs inside a string or character literal — literal interiors are consumed atomically by their own parsers — so every kept span is a genuine comment of the winning parse. A memoized result that skips text has kept its comments already, when it was first parsed.
+    kept(take_exact("--").and_drop(not_ahead("-")).and_drop(commit(
+        comment_spacing(COMMENT_SPACING).and_drop(take_while(|char| char != '\n')),
+    )))
+    .and_drop(take_while(is_blank))
     .map(|_| ())
+    .parse(state)
+}
+
+/// [`parse_whitespace`] that reads past each comment it cannot read, answering them as [`recover`] does.
+pub fn parse_whitespace_past_broken<'a>(state: ParserState<'a>) -> Parsed<'a, Vec<Recovered<()>>> {
+    trivia(take_while(is_blank).and_keep(recover(
+        || parse_comment,
+        |Breakage { text, began, .. }: Breakage<'_>| {
+            let after = began + line_end(&text[began..]);
+
+            iter::once(text.len() - text[after..].trim_start_matches(is_blank).len())
+        },
+    )))
     .parse(state)
 }
 

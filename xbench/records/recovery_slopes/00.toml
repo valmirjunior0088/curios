@@ -1,0 +1,792 @@
+taken = 2026-12-19
+subject = "curios 0.17.2"
+built = "debug"
+
+[platform]
+machine = "unknown, aarch64, 12 cpus, unknown"
+state = "governor unknown, boost unknown, smt unknown"
+software = "kernel unknown, microcode unknown"
+
+[[pinned]]
+tool = "rustc"
+version = "1.99.1"
+
+[[pinned]]
+tool = "wasmtime"
+version = "50.0.0"
+
+[[pinned]]
+tool = "wasmtime in Curios"
+version = "50.0.0"
+
+[[pinned]]
+tool = "binaryen"
+version = "version_133"
+
+[[figures]]
+name = "whole/x1/allocated"
+measure = "bytes"
+size = 500
+readings = [[2444352], [2444352]]
+
+[[figures]]
+name = "whole/x1/allocations"
+measure = "allocations"
+size = 500
+readings = [[29028], [29028]]
+
+[[figures]]
+name = "whole/x2/allocated"
+measure = "bytes"
+size = 1000
+readings = [[4888774], [4888774]]
+
+[[figures]]
+name = "whole/x2/allocations"
+measure = "allocations"
+size = 1000
+readings = [[58024], [58024]]
+
+[[figures]]
+name = "whole/x4/allocated"
+measure = "bytes"
+size = 2000
+readings = [[9779046], [9779046]]
+
+[[figures]]
+name = "whole/x4/allocations"
+measure = "allocations"
+size = 2000
+readings = [[116026], [116026]]
+
+[[figures]]
+name = "whole/x8/allocated"
+measure = "bytes"
+size = 4000
+readings = [[19559582], [19559582]]
+
+[[figures]]
+name = "whole/x8/allocations"
+measure = "allocations"
+size = 4000
+readings = [[232028], [232028]]
+
+[[figures]]
+name = "bracket_left_open/x1/allocated"
+measure = "bytes"
+size = 500
+readings = [[3089024], [3089024]]
+
+[[figures]]
+name = "bracket_left_open/x1/allocations"
+measure = "allocations"
+size = 500
+readings = [[49022], [49022]]
+
+[[figures]]
+name = "bracket_left_open/x2/allocated"
+measure = "bytes"
+size = 1000
+readings = [[6178664], [6178664]]
+
+[[figures]]
+name = "bracket_left_open/x2/allocations"
+measure = "allocations"
+size = 1000
+readings = [[98024], [98024]]
+
+[[figures]]
+name = "bracket_left_open/x4/allocated"
+measure = "bytes"
+size = 2000
+readings = [[12359936], [12359936]]
+
+[[figures]]
+name = "bracket_left_open/x4/allocations"
+measure = "allocations"
+size = 2000
+readings = [[196026], [196026]]
+
+[[figures]]
+name = "bracket_left_open/x8/allocated"
+measure = "bytes"
+size = 4000
+readings = [[24722472], [24722472]]
+
+[[figures]]
+name = "bracket_left_open/x8/allocations"
+measure = "allocations"
+size = 4000
+readings = [[392028], [392028]]
+
+[[figures]]
+name = "body_left_out/x1/allocated"
+measure = "bytes"
+size = 500
+readings = [[2251077], [2251077]]
+
+[[figures]]
+name = "body_left_out/x1/allocations"
+measure = "allocations"
+size = 500
+readings = [[28514], [28514]]
+
+[[figures]]
+name = "body_left_out/x2/allocated"
+measure = "bytes"
+size = 1000
+readings = [[4443457], [4443457]]
+
+[[figures]]
+name = "body_left_out/x2/allocations"
+measure = "allocations"
+size = 1000
+readings = [[55512], [55512]]
+
+[[figures]]
+name = "body_left_out/x4/allocated"
+measure = "bytes"
+size = 2000
+readings = [[8897545], [8897545]]
+
+[[figures]]
+name = "body_left_out/x4/allocations"
+measure = "allocations"
+size = 2000
+readings = [[111014], [111014]]
+
+[[figures]]
+name = "body_left_out/x8/allocated"
+measure = "bytes"
+size = 4000
+readings = [[17804713], [17804713]]
+
+[[figures]]
+name = "body_left_out/x8/allocations"
+measure = "allocations"
+size = 4000
+readings = [[222016], [222016]]
+
+[[figures]]
+name = "locals_at_the_margin/x1/allocated"
+measure = "bytes"
+size = 500
+readings = [[1479146], [1479146]]
+
+[[figures]]
+name = "locals_at_the_margin/x1/allocations"
+measure = "allocations"
+size = 500
+readings = [[28597], [28597]]
+
+[[figures]]
+name = "locals_at_the_margin/x2/allocated"
+measure = "bytes"
+size = 1000
+readings = [[2955508], [2955508]]
+
+[[figures]]
+name = "locals_at_the_margin/x2/allocations"
+measure = "allocations"
+size = 1000
+readings = [[57096], [57096]]
+
+[[figures]]
+name = "locals_at_the_margin/x4/allocated"
+measure = "bytes"
+size = 2000
+readings = [[5919324], [5919324]]
+
+[[figures]]
+name = "locals_at_the_margin/x4/allocations"
+measure = "allocations"
+size = 2000
+readings = [[114098], [114098]]
+
+[[figures]]
+name = "locals_at_the_margin/x8/allocated"
+measure = "bytes"
+size = 4000
+readings = [[11846948], [11846948]]
+
+[[figures]]
+name = "locals_at_the_margin/x8/allocations"
+measure = "allocations"
+size = 4000
+readings = [[228100], [228100]]
+
+[[figures]]
+name = "documentation_skipped/x1/allocated"
+measure = "bytes"
+size = 500
+readings = [[5212], [5212]]
+
+[[figures]]
+name = "documentation_skipped/x1/allocations"
+measure = "allocations"
+size = 500
+readings = [[71], [71]]
+
+[[figures]]
+name = "documentation_skipped/x2/allocated"
+measure = "bytes"
+size = 1000
+readings = [[5163], [5163]]
+
+[[figures]]
+name = "documentation_skipped/x2/allocations"
+measure = "allocations"
+size = 1000
+readings = [[68], [68]]
+
+[[figures]]
+name = "documentation_skipped/x4/allocated"
+measure = "bytes"
+size = 2000
+readings = [[5163], [5163]]
+
+[[figures]]
+name = "documentation_skipped/x4/allocations"
+measure = "allocations"
+size = 2000
+readings = [[68], [68]]
+
+[[figures]]
+name = "documentation_skipped/x8/allocated"
+measure = "bytes"
+size = 4000
+readings = [[5163], [5163]]
+
+[[figures]]
+name = "documentation_skipped/x8/allocations"
+measure = "allocations"
+size = 4000
+readings = [[68], [68]]
+
+[[figures]]
+name = "modules_closed/x1/allocated"
+measure = "bytes"
+size = 500
+readings = [[3764634], [3764634]]
+
+[[figures]]
+name = "modules_closed/x1/allocations"
+measure = "allocations"
+size = 500
+readings = [[35022], [35022]]
+
+[[figures]]
+name = "modules_closed/x2/allocated"
+measure = "bytes"
+size = 1000
+readings = [[7529774], [7529774]]
+
+[[figures]]
+name = "modules_closed/x2/allocations"
+measure = "allocations"
+size = 1000
+readings = [[70024], [70024]]
+
+[[figures]]
+name = "modules_closed/x4/allocated"
+measure = "bytes"
+size = 2000
+readings = [[15061046], [15061046]]
+
+[[figures]]
+name = "modules_closed/x4/allocations"
+measure = "allocations"
+size = 2000
+readings = [[140026], [140026]]
+
+[[figures]]
+name = "modules_closed/x8/allocated"
+measure = "bytes"
+size = 4000
+readings = [[30123582], [30123582]]
+
+[[figures]]
+name = "modules_closed/x8/allocations"
+measure = "allocations"
+size = 4000
+readings = [[280028], [280028]]
+
+[[figures]]
+name = "modules_closed_unformatted/x1/allocated"
+measure = "bytes"
+size = 500
+readings = [[8071798], [8071798]]
+
+[[figures]]
+name = "modules_closed_unformatted/x1/allocations"
+measure = "allocations"
+size = 500
+readings = [[67522], [67522]]
+
+[[figures]]
+name = "modules_closed_unformatted/x2/allocated"
+measure = "bytes"
+size = 1000
+readings = [[16144134], [16144134]]
+
+[[figures]]
+name = "modules_closed_unformatted/x2/allocations"
+measure = "allocations"
+size = 1000
+readings = [[135024], [135024]]
+
+[[figures]]
+name = "modules_closed_unformatted/x4/allocated"
+measure = "bytes"
+size = 2000
+readings = [[32289798], [32289798]]
+
+[[figures]]
+name = "modules_closed_unformatted/x4/allocations"
+measure = "allocations"
+size = 2000
+readings = [[270026], [270026]]
+
+[[figures]]
+name = "modules_closed_unformatted/x8/allocated"
+measure = "bytes"
+size = 4000
+readings = [[64581118], [64581118]]
+
+[[figures]]
+name = "modules_closed_unformatted/x8/allocations"
+measure = "allocations"
+size = 4000
+readings = [[540028], [540028]]
+
+[[figures]]
+name = "modules_whose_item_takes_the_brace/x1/allocated"
+measure = "bytes"
+size = 500
+readings = [[3535634], [3535634]]
+
+[[figures]]
+name = "modules_whose_item_takes_the_brace/x1/allocations"
+measure = "allocations"
+size = 500
+readings = [[31522], [31522]]
+
+[[figures]]
+name = "modules_whose_item_takes_the_brace/x2/allocated"
+measure = "bytes"
+size = 1000
+readings = [[7071774], [7071774]]
+
+[[figures]]
+name = "modules_whose_item_takes_the_brace/x2/allocations"
+measure = "allocations"
+size = 1000
+readings = [[63024], [63024]]
+
+[[figures]]
+name = "modules_whose_item_takes_the_brace/x4/allocated"
+measure = "bytes"
+size = 2000
+readings = [[14145046], [14145046]]
+
+[[figures]]
+name = "modules_whose_item_takes_the_brace/x4/allocations"
+measure = "allocations"
+size = 2000
+readings = [[126026], [126026]]
+
+[[figures]]
+name = "modules_whose_item_takes_the_brace/x8/allocated"
+measure = "bytes"
+size = 4000
+readings = [[28291582], [28291582]]
+
+[[figures]]
+name = "modules_whose_item_takes_the_brace/x8/allocations"
+measure = "allocations"
+size = 4000
+readings = [[252028], [252028]]
+
+[[figures]]
+name = "modules_left_open/x1/allocated"
+measure = "bytes"
+size = 500
+readings = [[4803802], [4803802]]
+
+[[figures]]
+name = "modules_left_open/x1/allocations"
+measure = "allocations"
+size = 500
+readings = [[37020], [37020]]
+
+[[figures]]
+name = "modules_left_open/x2/allocated"
+measure = "bytes"
+size = 1000
+readings = [[9608174], [9608174]]
+
+[[figures]]
+name = "modules_left_open/x2/allocations"
+measure = "allocations"
+size = 1000
+readings = [[74022], [74022]]
+
+[[figures]]
+name = "modules_left_open/x4/allocated"
+measure = "bytes"
+size = 2000
+readings = [[19217910], [19217910]]
+
+[[figures]]
+name = "modules_left_open/x4/allocations"
+measure = "allocations"
+size = 2000
+readings = [[148024], [148024]]
+
+[[figures]]
+name = "modules_left_open/x8/allocated"
+measure = "bytes"
+size = 4000
+readings = [[38437374], [38437374]]
+
+[[figures]]
+name = "modules_left_open/x8/allocations"
+measure = "allocations"
+size = 4000
+readings = [[296026], [296026]]
+
+[[figures]]
+name = "modules_left_open_and_empty/x1/allocated"
+measure = "bytes"
+size = 500
+readings = [[1322698], [1322698]]
+
+[[figures]]
+name = "modules_left_open_and_empty/x1/allocations"
+measure = "allocations"
+size = 500
+readings = [[6003], [6003]]
+
+[[figures]]
+name = "modules_left_open_and_empty/x2/allocated"
+measure = "bytes"
+size = 1000
+readings = [[2644698], [2644698]]
+
+[[figures]]
+name = "modules_left_open_and_empty/x2/allocations"
+measure = "allocations"
+size = 1000
+readings = [[12003], [12003]]
+
+[[figures]]
+name = "modules_left_open_and_empty/x4/allocated"
+measure = "bytes"
+size = 2000
+readings = [[5289698], [5289698]]
+
+[[figures]]
+name = "modules_left_open_and_empty/x4/allocations"
+measure = "allocations"
+size = 2000
+readings = [[24003], [24003]]
+
+[[figures]]
+name = "modules_left_open_and_empty/x8/allocated"
+measure = "bytes"
+size = 4000
+readings = [[10579698], [10579698]]
+
+[[figures]]
+name = "modules_left_open_and_empty/x8/allocations"
+measure = "allocations"
+size = 4000
+readings = [[48003], [48003]]
+
+[[figures]]
+name = "modules_left_open_between_blocks/x1/allocated"
+measure = "bytes"
+size = 500
+readings = [[8262064], [8262064]]
+
+[[figures]]
+name = "modules_left_open_between_blocks/x1/allocations"
+measure = "allocations"
+size = 500
+readings = [[65022], [65022]]
+
+[[figures]]
+name = "modules_left_open_between_blocks/x2/allocated"
+measure = "bytes"
+size = 1000
+readings = [[16524800], [16524800]]
+
+[[figures]]
+name = "modules_left_open_between_blocks/x2/allocations"
+measure = "allocations"
+size = 1000
+readings = [[130024], [130024]]
+
+[[figures]]
+name = "modules_left_open_between_blocks/x4/allocated"
+measure = "bytes"
+size = 2000
+readings = [[33052264], [33052264]]
+
+[[figures]]
+name = "modules_left_open_between_blocks/x4/allocations"
+measure = "allocations"
+size = 2000
+readings = [[260026], [260026]]
+
+[[figures]]
+name = "modules_left_open_between_blocks/x8/allocated"
+measure = "bytes"
+size = 4000
+readings = [[66107184], [66107184]]
+
+[[figures]]
+name = "modules_left_open_between_blocks/x8/allocations"
+measure = "allocations"
+size = 4000
+readings = [[520028], [520028]]
+
+[[figures]]
+name = "modules_nested_around_a_broken_item/x1/allocated"
+measure = "bytes"
+size = 500
+readings = [[1325237], [1325237]]
+
+[[figures]]
+name = "modules_nested_around_a_broken_item/x1/allocations"
+measure = "allocations"
+size = 500
+readings = [[6052], [6052]]
+
+[[figures]]
+name = "modules_nested_around_a_broken_item/x2/allocated"
+measure = "bytes"
+size = 1000
+readings = [[2645737], [2645737]]
+
+[[figures]]
+name = "modules_nested_around_a_broken_item/x2/allocations"
+measure = "allocations"
+size = 1000
+readings = [[12052], [12052]]
+
+[[figures]]
+name = "modules_nested_around_a_broken_item/x4/allocated"
+measure = "bytes"
+size = 2000
+readings = [[5286737], [5286737]]
+
+[[figures]]
+name = "modules_nested_around_a_broken_item/x4/allocations"
+measure = "allocations"
+size = 2000
+readings = [[24052], [24052]]
+
+[[figures]]
+name = "modules_nested_around_a_broken_item/x8/allocated"
+measure = "bytes"
+size = 4000
+readings = [[10568737], [10568737]]
+
+[[figures]]
+name = "modules_nested_around_a_broken_item/x8/allocations"
+measure = "allocations"
+size = 4000
+readings = [[48052], [48052]]
+
+[[figures]]
+name = "modules_nested_each_before_a_malformed_comment/x1/allocated"
+measure = "bytes"
+size = 500
+readings = [[1969308], [1969308]]
+
+[[figures]]
+name = "modules_nested_each_before_a_malformed_comment/x1/allocations"
+measure = "allocations"
+size = 500
+readings = [[7503], [7503]]
+
+[[figures]]
+name = "modules_nested_each_before_a_malformed_comment/x2/allocated"
+measure = "bytes"
+size = 1000
+readings = [[3937808], [3937808]]
+
+[[figures]]
+name = "modules_nested_each_before_a_malformed_comment/x2/allocations"
+measure = "allocations"
+size = 1000
+readings = [[15003], [15003]]
+
+[[figures]]
+name = "modules_nested_each_before_a_malformed_comment/x4/allocated"
+measure = "bytes"
+size = 2000
+readings = [[7874808], [7874808]]
+
+[[figures]]
+name = "modules_nested_each_before_a_malformed_comment/x4/allocations"
+measure = "allocations"
+size = 2000
+readings = [[30003], [30003]]
+
+[[figures]]
+name = "modules_nested_each_before_a_malformed_comment/x8/allocated"
+measure = "bytes"
+size = 4000
+readings = [[15748808], [15748808]]
+
+[[figures]]
+name = "modules_nested_each_before_a_malformed_comment/x8/allocations"
+measure = "allocations"
+size = 4000
+readings = [[60003], [60003]]
+
+[[figures]]
+name = "one_module_its_items_at_the_margin/x1/allocated"
+measure = "bytes"
+size = 500
+readings = [[2560946], [2560946]]
+
+[[figures]]
+name = "one_module_its_items_at_the_margin/x1/allocations"
+measure = "allocations"
+size = 500
+readings = [[29595], [29595]]
+
+[[figures]]
+name = "one_module_its_items_at_the_margin/x2/allocated"
+measure = "bytes"
+size = 1000
+readings = [[5117586], [5117586]]
+
+[[figures]]
+name = "one_module_its_items_at_the_margin/x2/allocations"
+measure = "allocations"
+size = 1000
+readings = [[59097], [59097]]
+
+[[figures]]
+name = "one_module_its_items_at_the_margin/x4/allocated"
+measure = "bytes"
+size = 2000
+readings = [[10231858], [10231858]]
+
+[[figures]]
+name = "one_module_its_items_at_the_margin/x4/allocations"
+measure = "allocations"
+size = 2000
+readings = [[118099], [118099]]
+
+[[figures]]
+name = "one_module_its_items_at_the_margin/x8/allocated"
+measure = "bytes"
+size = 4000
+readings = [[20460394], [20460394]]
+
+[[figures]]
+name = "one_module_its_items_at_the_margin/x8/allocations"
+measure = "allocations"
+size = 4000
+readings = [[236101], [236101]]
+
+[[figures]]
+name = "one_module_its_blocks_at_the_margin/x1/allocated"
+measure = "bytes"
+size = 500
+readings = [[2503446], [2503446]]
+
+[[figures]]
+name = "one_module_its_blocks_at_the_margin/x1/allocations"
+measure = "allocations"
+size = 500
+readings = [[25595], [25595]]
+
+[[figures]]
+name = "one_module_its_blocks_at_the_margin/x2/allocated"
+measure = "bytes"
+size = 1000
+readings = [[5002586], [5002586]]
+
+[[figures]]
+name = "one_module_its_blocks_at_the_margin/x2/allocations"
+measure = "allocations"
+size = 1000
+readings = [[51097], [51097]]
+
+[[figures]]
+name = "one_module_its_blocks_at_the_margin/x4/allocated"
+measure = "bytes"
+size = 2000
+readings = [[10001858], [10001858]]
+
+[[figures]]
+name = "one_module_its_blocks_at_the_margin/x4/allocations"
+measure = "allocations"
+size = 2000
+readings = [[102099], [102099]]
+
+[[figures]]
+name = "one_module_its_blocks_at_the_margin/x8/allocated"
+measure = "bytes"
+size = 4000
+readings = [[20000394], [20000394]]
+
+[[figures]]
+name = "one_module_its_blocks_at_the_margin/x8/allocations"
+measure = "allocations"
+size = 4000
+readings = [[204101], [204101]]
+
+[[figures]]
+name = "one_module_on_one_line/x1/allocated"
+measure = "bytes"
+size = 500
+readings = [[2545975], [2545975]]
+
+[[figures]]
+name = "one_module_on_one_line/x1/allocations"
+measure = "allocations"
+size = 500
+readings = [[29034], [29034]]
+
+[[figures]]
+name = "one_module_on_one_line/x2/allocated"
+measure = "bytes"
+size = 1000
+readings = [[5090615], [5090615]]
+
+[[figures]]
+name = "one_module_on_one_line/x2/allocations"
+measure = "allocations"
+size = 1000
+readings = [[58036], [58036]]
+
+[[figures]]
+name = "one_module_on_one_line/x4/allocated"
+measure = "bytes"
+size = 2000
+readings = [[10180887], [10180887]]
+
+[[figures]]
+name = "one_module_on_one_line/x4/allocations"
+measure = "allocations"
+size = 2000
+readings = [[116038], [116038]]
+
+[[figures]]
+name = "one_module_on_one_line/x8/allocated"
+measure = "bytes"
+size = 4000
+readings = [[20361423], [20361423]]
+
+[[figures]]
+name = "one_module_on_one_line/x8/allocations"
+measure = "allocations"
+size = 4000
+readings = [[232040], [232040]]
