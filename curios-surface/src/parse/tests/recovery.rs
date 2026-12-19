@@ -26,9 +26,9 @@ fn a_broken_item_is_skipped_to_the_next_item() {
     let first = broken(first);
     assert_eq!(first.text(), "pub let a : Nat = ;\n");
     assert!(
-        first.report.message().contains("expected: a term"),
+        first.error.report().message().contains("expected: a term"),
         "{}",
-        first.report.message()
+        first.error.report().message()
     );
     assert!(matches!(second, TopItem::Let(_)));
 }
@@ -304,9 +304,9 @@ fn a_private_let_that_fails_at_its_semicolon_costs_one_item() {
         let second = broken(second);
         assert_eq!(second.text(), failing);
         assert!(
-            second.report.message().contains("expected: `;`"),
+            second.error.report().message().contains("expected: `;`"),
             "{}",
-            second.report.message()
+            second.error.report().message()
         );
         assert_eq!(
             second.declares.as_ref().map(|label| label.as_str()),
@@ -326,9 +326,13 @@ fn a_private_concept_broken_past_its_label_costs_one_item() {
     };
     let first = broken(first);
     assert!(
-        first.report.message().contains("a concept states its sort"),
+        first
+            .error
+            .report()
+            .message()
+            .contains("a concept states its sort"),
         "{}",
-        first.report.message()
+        first.error.report().message()
     );
     assert_eq!(
         first.declares.as_ref().map(|label| label.as_str()),

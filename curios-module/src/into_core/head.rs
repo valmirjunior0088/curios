@@ -260,7 +260,7 @@ impl Head {
             TopItem::Test(test) => Head::Test(test.label.clone()),
             TopItem::Broken(broken) => Head::Broken {
                 declares: broken.declares.clone(),
-                report: broken.report.clone(),
+                report: broken.error.report(),
             },
         }
     }

@@ -319,12 +319,20 @@ pub enum TopItem {
 }
 
 /// An item the parser could not read, or the text of a module that begins none: what it reported, the text it skipped to resume past it, and the name its head declared where the head parsed that far. Kept in the list rather than beside it so the module is an honest record of the file — every consumer says what it does with one, lowering registers the name so a reference to it resolves and is withheld rather than reported unbound, and nothing that reaches erasure ever holds one. See `Module::parse` for what recovers, and what refuses instead.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone)]
 pub struct TopBroken {
     pub span: Span,
-    pub report: Report,
+    /// Why the text is no item, what a reading that keeps none refuses with.
+    pub error: ParserError,
     /// `None` when the head did not parse as far as a name, and for a `mod`, which declares a scope rather than a binding.
     pub declares: Option<Label>,
+}
+
+// One text read from one offset breaks one way, so the error tells no two broken items apart that the span does not.
+impl PartialEq for TopBroken {
+    fn eq(&self, other: &Self) -> bool {
+        self.span == other.span && self.declares == other.declares
+    }
 }
 
 impl TopBroken {
@@ -375,8 +383,8 @@ fn into_module(recovered: Vec<Recovered<TopItem>>) -> Module {
             Recovered::Item { item, span } => (item, span),
             Recovered::Broken { error, span } => (
                 TopItem::Broken(TopBroken {
-                    report: error.report(),
                     declares: error.tagged().map(Label::from),
+                    error,
                     span: span.clone(),
                 }),
                 span,
