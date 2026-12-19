@@ -374,3 +374,53 @@ fn a_familys_former_and_constructors_are_recorded_total() {
         );
     }
 }
+
+/// `other`, and `either`, which answers `sink` or a function calling `other` twice over, an arm no reduction contracts to `other` and so none unfolds.
+const A_NAME_LEFT_UNDER_A_BINDER: &str = r#"
+let /other: (n: #NatType) -> #NatType =
+    ${other};
+
+let /either: (b: #BoolType) -> (n: #NatType) -> #NatType =
+    (b: #BoolType) =>
+        #{goal = (n: #NatType) -> #NatType}
+        match b
+        | false => /sink
+        | true => (n: #NatType) => /other(/other(n))
+        end;
+"#;
+
+/// A proof whose reduction leaves a name under a binder is asked that name's verdict and has read it: where the name stops being known to terminate and nothing else the proof read moves, a walk over the baseline refuses the proof as a whole walk does.
+#[test]
+fn a_proof_is_judged_again_where_a_name_its_reduction_leaves_unread_loses_its_verdict() {
+    let module = |other: &str| {
+        core_text_module(&fill!(
+            "${VOUCHED}${LIBRARY}${chosen}${KEEP}${held}",
+            VOUCHED,
+            LIBRARY,
+            chosen = fill!(A_NAME_LEFT_UNDER_A_BINDER, other),
+            KEEP,
+            held = "\nlet /held: #{node = InductType} /Vouched() = /keep(/either(true));\n"
+        ))
+    };
+    let baseline = walked(&module("(n: #NatType) => n"));
+    let edited = module(
+        "#{node = Rec}\n    (let x: (n: #NatType) -> #NatType = (n2: #NatType) => x(n2);\n    x)",
+    );
+    let reaches_other = |verdicts: &[Refusal]| {
+        verdicts.len() == 1
+            && refuses(verdicts, Some("held"), |error| {
+                matches!(
+                    error,
+                    Error::NotTotal {
+                        erased: Erased::Proof,
+                        reached: Some(reached),
+                    } if *reached == global("other")
+                )
+            })
+    };
+
+    assert!(reaches_other(put().module(&edited, None).refusals()));
+    assert!(reaches_other(
+        walked_over(&edited, baseline.definitions(), baseline.certification()).refusals()
+    ));
+}

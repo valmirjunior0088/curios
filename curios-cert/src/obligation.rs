@@ -49,7 +49,7 @@ fn calls_a_diverging_row(term: &Term, memo: &mut HashMap<Term, bool>) -> bool {
 ///
 /// **Reading the environment is load-bearing rather than an optimization.** A definition is partial where anything it *mentions* is, and the already-judged items are not carried inside the module, so nothing else in a walk knows that a partial definition, a parser of `/std/Json/decode`, is partial. A user proof reaching it would then be read against a set the name is absent from and pass as total, which is exactly the identification type totality and proof totality exist to prevent.
 ///
-/// **No name is read here that nothing answers for.** Every name an item or the entry reaches is read for its verdict before it is judged ([`Totals::outside`]), and one with none refuses it there; an item so refused never enters the environment. So every name a position names or a reduction reaches afterwards is an item's own, settled before its positions are read, one an earlier item settled, or one a unit in scope holds, and a miss is a construction bug, read as one.
+/// **No name is read here that nothing answers for.** Every name an item or the entry mentions is read for its verdict before it is judged ([`Totals::outside`]), and one with none refuses it there; an item so refused never enters the environment. So every name a position names or a reduction reaches afterwards is an item's own, settled before its positions are read, one an earlier item settled, or one a unit in scope holds, and a miss is a construction bug, read as one.
 pub struct Totals<'g> {
     /// The units in scope, whose records answer for their own definitions.
     scope: &'g Globals<'g>,
@@ -61,7 +61,7 @@ pub struct Totals<'g> {
 
 /// What a read of [`Totals`] that misses a name is.
 const READ: &str =
-    "every name a position or a reduction reaches was read where its item reached it";
+    "every name a position names or a reduction reaches has a verdict by the time it is asked";
 
 impl<'g> Totals<'g> {
     /// What `globals` holds classified, read where it stands, every unit's record answering for each name it holds, and nothing this walk has settled yet.
@@ -78,8 +78,10 @@ impl<'g> Totals<'g> {
         self.verdict(certifier, name).expect(READ)
     }
 
-    /// Whether `name` is not known to terminate ([`Totals::totality`]).
+    /// Whether `name` is not known to terminate, a read of its verdict ([`Certifier::read_verdict`]): a name a proof reaches as it reduces may be one the item does not mention and nothing unfolded.
     pub fn partial(&self, certifier: &Certifier, name: &Global) -> bool {
+        certifier.read_verdict(name);
+
         !self.totality(certifier, name).is_total()
     }
 

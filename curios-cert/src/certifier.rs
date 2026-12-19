@@ -1058,7 +1058,7 @@ impl<'s> Certifier<'s> {
         self.globals.applications(name).cloned()
     }
 
-    /// A read of the verdict on `name`, which an item or the entry reaches outside itself, before it is judged ([`Totals::outside`](crate::Totals::outside)): a read of its signature, as typing a mention is, and the one read of a name mentioned where no rule types, an arm no reduction takes.
+    /// A read of the verdict on `name`: a read of its signature, whose digest holds the verdict. One is asked of every name an item or the entry mentions outside itself, before it is judged ([`Totals::outside`](crate::Totals::outside)), the one read of a name in an arm no reduction takes, which no rule types; and of every name a proof reaches as it reduces ([`Totals::partial`](crate::Totals::partial)), the one read of a name the item does not mention and nothing unfolds.
     pub(crate) fn read_verdict(&self, name: &Global) {
         self.reads.signature(name);
     }

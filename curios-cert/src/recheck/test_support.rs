@@ -299,7 +299,7 @@ impl Answered for Rechecked<Definitions> {
     }
 }
 
-/// `definitions` walked over `baseline` as `certification` records it.
+/// `definitions` walked over `baseline` as `certification` records it: the module the walk that filed it handed back ([`Answered::definitions`]) where it declares a proof, since a text marks none and a declaration the walk does not visit is read by its mark.
 pub fn walked_over(
     definitions: &Definitions,
     baseline: &Definitions,

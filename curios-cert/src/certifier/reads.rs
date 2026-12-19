@@ -1,6 +1,6 @@
 //! What one judgment read of other items — the certifier's half of the item graph, filed in each definition's record as [`Reads`].
 //!
-//! Like the erased positions and the calls, this is the certifier's *output*, collected where the walk consults its environment because that is the only place a read happens: a name's type or universe scheme, a declaration's registry entry, a definition's body. Every other path to another item goes through one of those, a memo included: every memo lives one declaration, so a remembered reduct was computed, and the bodies it unfolds were asked for, within the judgment that hits it.
+//! Like the erased positions and the calls, this is the certifier's *output*, collected where the walk consults its environment because that is the only place a read happens: a name's type or universe scheme, a declaration's registry entry, what a walk filed beside either, a definition's body. A verdict is the one fact read elsewhere, in [`Totals`](crate::Totals), which notes it here ([`Certifier::read_verdict`](super::Certifier::read_verdict)). Every other path to another item goes through one of those, a memo included: every memo lives one declaration, so a remembered reduct was computed, and the bodies it unfolds were asked for, within the judgment that hits it.
 //!
 //! **Of other items, so not of itself.** What the item being judged reads of a name it declares — a recursive call's summary, its own family's entry — is no read: the item is judged again whenever it changes, and a record that read its own verdict would digest itself. The walk names the item where it begins ([`ReadRecorder::judging`]), as the elaborator's trace leaves out what a declaration asks of itself.
 //!
@@ -25,7 +25,7 @@ impl ReadRecorder {
         self.own.extend(own);
     }
 
-    /// `name`'s type, universe scheme or registry entry was read.
+    /// `name`'s type, universe scheme, registry entry or verdict was read, or what a walk filed beside them.
     pub fn signature(&self, name: &Global) {
         if self.own.contains(name) {
             return;
