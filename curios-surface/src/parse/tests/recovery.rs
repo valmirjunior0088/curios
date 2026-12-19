@@ -48,18 +48,6 @@ fn a_line_that_begins_no_item_is_skipped_silently() {
     assert!(matches!(second, TopItem::Let(_)));
 }
 
-/// A place to resume at is a candidate, not a verdict: one whose text is no item ends the loop uncommitted, exactly as it would have without recovery — here an unannotated `let`, which a module has no tail for.
-#[test]
-fn a_candidate_that_is_no_item_ends_the_loop_uncommitted() {
-    let error = Module::parse(&Source::inline("pub let a : Nat = ;\nlet x = 1;\n")).unwrap_err();
-
-    assert_eq!(
-        error.report().span().expect("located").line_column().0,
-        2,
-        "reported at the candidate"
-    );
-}
-
 /// What each item of `text` declares, a broken one marked.
 fn declared(text: &str) -> Vec<String> {
     items(text)
@@ -133,6 +121,27 @@ fn a_broken_item_costs_itself_alone() {
         ),
     ] {
         assert_eq!(declared(text), ["broken x", "y", "z"], "{broken}");
+    }
+}
+
+/// Nothing but items stands in a module, so text that begins none is broken where it stands, after a broken item as after a sound one, and what follows it is read.
+#[test]
+fn text_of_a_module_that_is_no_item_is_a_broken_item() {
+    for (text, read) in [
+        (
+            "let x : Nat = 1;\n%%%\nlet y : Nat = 2;\n",
+            ["x", "broken", "y"],
+        ),
+        (
+            "let x : Nat = 1;\nlet y : Nat = 2;\n%%%\n",
+            ["x", "y", "broken"],
+        ),
+        (
+            "let x : Nat = ;\nlet y = 1;\nlet z : Nat = 2;\n",
+            ["broken x", "broken y", "z"],
+        ),
+    ] {
+        assert_eq!(declared(text), read, "{text:?}");
     }
 }
 
@@ -252,6 +261,25 @@ fn a_program_that_lost_its_final_term_reports_each_broken_item() {
         "let a : Nat = (1 +;\nlet b : Nat = 2;\nlet c : Nat = );\n/std/print(\"\")\n",
     ))
     .expect_err("the final term was taken");
+
+    assert_eq!(
+        unread
+            .reports()
+            .iter()
+            .map(|report| report.span().expect("located").line_column().0)
+            .collect::<Vec<_>>(),
+        [1, 3]
+    );
+}
+
+/// A final term that does not read is a failure of its own, told after the broken items before it and hiding none of them.
+#[test]
+fn a_final_term_that_does_not_read_is_told_after_each_broken_item() {
+    let unread = Entrypoint::parse(&Source::named(
+        SourceName::stdin(),
+        "pub let x : Nat = ;\npub let y : Nat = 2;\n\"\"\"x\n",
+    ))
+    .expect_err("neither `x` nor the term reads");
 
     assert_eq!(
         unread

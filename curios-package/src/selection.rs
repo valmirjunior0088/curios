@@ -561,7 +561,7 @@ impl LooseModule {
         }
     }
 
-    /// The unit it is mounted as, written as a program's text is: a file at its stem, read as every unit's files are, and standard input's text at [`STDIN_MOUNT`], supplied, refused where the module grammar does not read it. Curios/Core is mounted by its own reader.
+    /// The unit it is mounted as, written as a program's text is: a file at its stem, read as every unit's files are, and standard input's text at [`STDIN_MOUNT`], supplied, refused where its head cannot be read. Curios/Core is mounted by its own reader.
     pub fn unit(&self) -> Result<RootSource, Box<Report>> {
         match &self.entry {
             Entry::File(path) => {

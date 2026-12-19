@@ -72,7 +72,7 @@ fn the_declared_files_are_what_the_mod_chains_reach() {
     );
 }
 
-/// Text written as a module is supplied as a unit of its own at the prefix given, its header held rather than read; text written as a program is no module.
+/// Text written as a module is supplied as a unit of its own at the prefix given, its header held rather than read.
 #[test]
 fn text_written_as_a_module_is_supplied_at_the_prefix_given() {
     let unit = RootSource::supplied_module(
@@ -92,9 +92,6 @@ fn text_written_as_a_module_is_supplied_at_the_prefix_given() {
         unit.load(&Qualifier::from(["stdin"])),
         Ok(module) if module.items.len() == 1
     ));
-
-    let program = Source::named(SourceName::stdin(), "/std/print(\"\")\n");
-    assert!(RootSource::supplied_module("stdin", &program).is_err());
 }
 
 /// A tree of `(relative path, contents)` pairs, in a directory of its own that goes away with the test.
@@ -258,7 +255,7 @@ fn a_parse_failure_is_reported_and_leaves_the_last_good_parse_in_place() {
     let good = json(&root);
     good.load(&qualifier).unwrap();
 
-    fs::write(root.join("lib.crs"), "pub mod parse\n%%%\n").unwrap();
+    fs::write(root.join("lib.crs"), "--x\npub mod parse\n").unwrap();
     let broken = json(&root);
     assert!(matches!(
         broken.load(&qualifier),

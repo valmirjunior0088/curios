@@ -60,15 +60,66 @@ pub fn recover<'a, T, M, P>(
 where
     P: Iterator<Item = usize>,
 {
+    recovering(
+        move |state| match each.next().parse(state) {
+            Ok((item, next)) => Found::Item(item, next),
+            Err(error) if error.is_committed() => Found::Broken(error),
+            Err(_) => Found::End(state),
+        },
+        places,
+    )
+}
+
+/// [`recover`] of a list that runs to `end`, which is tried before each item: what neither ends the list nor reads as an item is a broken item, whether or not its failure committed. Of two failures that did not, `end`'s and the item's, the one kept is the one that read further, `end`'s on a tie, so text that begins no item is told what would have ended the list and a malformed item what broke it.
+pub fn recover_until<'a, T, M, N, P>(
+    mut each: impl Repeated<'a, T, M>,
+    mut end: impl Repeated<'a, (), N>,
+    places: impl Fn(Breakage<'a>) -> P,
+) -> impl Parser<'a, Vec<Recovered<T>>>
+where
+    P: Iterator<Item = usize>,
+{
+    recovering(
+        move |state| {
+            let unended = match end.next().parse(state) {
+                Ok(((), next)) => return Found::End(next),
+                Err(error) => error,
+            };
+
+            match each.next().parse(state) {
+                Ok((item, next)) => Found::Item(item, next),
+                Err(error) if error.is_committed() => Found::Broken(error),
+                Err(error) => Found::Broken(unended.further(error)),
+            }
+        },
+        places,
+    )
+}
+
+/// What a repetition that recovers finds where it looks for its next item, with where the item, or the list, ends.
+enum Found<'a, T> {
+    Item(T, ParserState<'a>),
+    Broken(ParserError),
+    End(ParserState<'a>),
+}
+
+/// The one loop behind [`recover`]/[`recover_until`]: accumulate what `find` finds until the list ends, resuming past a broken item at one of `places`.
+fn recovering<'a, T, P>(
+    mut find: impl FnMut(ParserState<'a>) -> Found<'a, T>,
+    places: impl Fn(Breakage<'a>) -> P,
+) -> impl Parser<'a, Vec<Recovered<T>>>
+where
+    P: Iterator<Item = usize>,
+{
     move |mut state: ParserState<'a>| {
         let text = state.source().text();
         let first = state.offset();
         let mut items = Vec::new();
-        let mut read = each.next().parse(state);
+        let mut found = find(state);
 
         loop {
-            match read {
-                Ok((item, next_state)) => {
+            match found {
+                Found::Item(item, next_state) => {
                     let next_state = advanced(&state, next_state);
 
                     items.push(Recovered::Item {
@@ -76,9 +127,9 @@ where
                         span: state.span_to(&next_state),
                     });
                     state = next_state;
-                    read = each.next().parse(state);
+                    found = find(state);
                 }
-                Err(error) if error.is_committed() => {
+                Found::Broken(error) => {
                     let resumed = places(Breakage {
                         text,
                         first,
@@ -86,10 +137,14 @@ where
                     })
                     .map(|place| advanced(&state, state.jump_to(place)))
                     .find_map(|place| {
-                        let read = each.next().parse(place);
-                        let no_item = matches!(&read, Err(refusal) if !refusal.is_committed());
+                        let found = find(place);
+                        let begins = match &found {
+                            Found::Item(..) => true,
+                            Found::Broken(refusal) => refusal.is_committed(),
+                            Found::End(_) => false,
+                        };
 
-                        (place.offset() >= error.offset() || !no_item).then_some((place, read))
+                        (place.offset() >= error.offset() || begins).then_some((place, found))
                     });
                     let (place, next) = match resumed {
                         Some((place, next)) => (place, Some(next)),
@@ -104,9 +159,9 @@ where
                     let Some(next) = next else {
                         return Ok((items, state));
                     };
-                    read = next;
+                    found = next;
                 }
-                Err(_) => return Ok((items, state)),
+                Found::End(state) => return Ok((items, state)),
             }
         }
     }

@@ -148,7 +148,7 @@ impl RootSource {
             .collect()
     }
 
-    /// The module `source` holds supplied as a unit of its own at `prefix`: how a module that arrived as text rather than as a file — on standard input, named [`SourceName::stdin`] — is checked item by item, as a loose file written as a module is mounted at its stem. Text sits in no directory, so its modules are supplied rather than read and a file-backed `mod` in it is unfound, as it is in a program supplied the same way. A text the module grammar does not read is refused with what it does not read.
+    /// The module `source` holds supplied as a unit of its own at `prefix`: how a module that arrived as text rather than as a file — on standard input, named [`SourceName::stdin`] — is checked item by item, as a loose file written as a module is mounted at its stem. Text sits in no directory, so its modules are supplied rather than read and a file-backed `mod` in it is unfound, as it is in a program supplied the same way. Text of it that is no item is a broken item of the module ([`Module::parse`]), and what is refused is a text whose head cannot be read.
     pub fn supplied_module(prefix: &str, source: &Arc<Source>) -> Result<Self, ParserError> {
         let module = Module::parse(source)?;
         let mut unit = Self::supplied();
@@ -397,7 +397,7 @@ impl RootSource {
     ///
     /// **This is the question "is this file part of the unit", asked before any compile and independent of the cabinet.** A unit's input set is closed (see [`Self::reads`]): a file joins it only by being declared, so a file the walk does not reach is one no compilation of this unit ever reads. Asking the walk rather than the record of a compilation is what keeps the answer the same on a cache hit, where nothing is read at all. An inline `mod x { … }` is walked as the body it carries, and a file module is loaded, so what this reads is exactly what discovery would.
     ///
-    /// The module asked about is never loaded: the `mod` that declares it is the whole answer, and what the file holds is not part of the question. Loading it would make a declared file that does not parse — a program a row also compiles, say — answer `Err` where the truthful answer is `true`, and the caller asking whether the file is claimed would be told nothing.
+    /// The module asked about is never loaded: the `mod` that declares it is the whole answer, and what the file holds is not part of the question. Loading it would make a declared file that cannot be read answer `Err` where the truthful answer is `true`, and the caller asking whether the file is claimed would be told nothing.
     ///
     /// `Err` is a header on the chain that could not be read or parsed — a fault the compilation reports on its own account, so a caller adds nothing beside it.
     pub fn declares_module(&self, qualifier: &Qualifier) -> Result<bool, Error> {
@@ -412,7 +412,7 @@ impl RootSource {
 
     /// [`declares_module`](Self::declares_module) for the one header this source never reads: whether a `mod` chain from the entry program whose items are `items` reaches `qualifier`, a module under the entry's own mount.
     ///
-    /// An entry's header ends in a term, so no module loader could parse it; whoever opened the entry parsed it once as the program it is, and hands its items over. Everything below them is read through this source, so a module beside the entry is loaded exactly as the compilation would load it.
+    /// An entry's header ends in a term, which a module's loader would read as a broken item; whoever opened the entry parsed it once as the program it is, and hands its items over. Everything below them is read through this source, so a module beside the entry is loaded exactly as the compilation would load it.
     pub fn entry_declares(&self, items: &[TopItem], qualifier: &Qualifier) -> Result<bool, Error> {
         self.declared_below(items.to_vec(), &Qualifier::empty(), qualifier)
     }

@@ -1,4 +1,4 @@
-//! The recovering repetition: where it resumes among the places it is handed, and that it ends where none is left.
+//! The recovering repetitions: where they resume among the places they are handed, and where they end.
 
 use {crate::*, curios_common::Source, std::iter};
 
@@ -41,4 +41,36 @@ fn a_place_short_of_the_failure_is_resumed_at_only_where_an_item_reads() {
         panic!("a broken item and one read, got {:?}", ran.value);
     };
     assert_eq!((span.start, span.end), (0, 4));
+}
+
+/// Text that is neither an item nor the end is kept broken though nothing committed to it, and the items past it are read: the first `?` fails where the end does, and is told of the end.
+#[test]
+fn a_list_that_runs_to_its_end_keeps_text_that_is_no_item() {
+    let source = Source::inline("ok?ok?");
+
+    let ran = run_parser(&source, |state| {
+        recover_until(
+            || take_exact("ok"),
+            take_eof,
+            |broke| (broke.began == 2).then_some(3).into_iter(),
+        )
+        .parse(state)
+    })
+    .unwrap();
+
+    let [
+        Recovered::Item { .. },
+        Recovered::Broken { error, .. },
+        Recovered::Item { .. },
+        Recovered::Broken { span, .. },
+    ] = ran.value.as_slice()
+    else {
+        panic!("each `ok` read and each `?` broken, got {:?}", ran.value);
+    };
+    assert!(
+        error.format().contains("the end of the file"),
+        "{}",
+        error.format()
+    );
+    assert_eq!((span.start, span.end), (5, 6));
 }

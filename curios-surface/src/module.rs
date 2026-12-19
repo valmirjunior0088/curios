@@ -8,8 +8,8 @@ use {
     curios_abi::WireSignature,
     curios_common::{Plicity, Report, Source, Span},
     curios_parse::{
-        Parsed, Parser, ParserError, ParserState, Ran, Recovered, commit, fail, many0, recover,
-        run_parser, settled, spanned, take_eof,
+        Parser, ParserError, ParserState, Ran, Recovered, commit, fail, many0, recover,
+        recover_until, run_parser, settled, spanned, take_eof,
     },
     curios_tracing::profile,
     std::{iter, path::Path, str::FromStr, sync::Arc},
@@ -318,7 +318,7 @@ pub enum TopItem {
     Broken(TopBroken),
 }
 
-/// An item the parser could not read: what it reported, the text it skipped to resume past it, and the name its head declared where the head parsed that far. Kept in the list rather than beside it so the module is an honest record of the file — every consumer says what it does with one, lowering registers the name so a reference to it resolves and is withheld rather than reported unbound, and nothing that reaches erasure ever holds one. See `Module::parse` for what recovers, and what refuses instead.
+/// An item the parser could not read, or the text of a module that begins none: what it reported, the text it skipped to resume past it, and the name its head declared where the head parsed that far. Kept in the list rather than beside it so the module is an honest record of the file — every consumer says what it does with one, lowering registers the name so a reference to it resolves and is withheld rather than reported unbound, and nothing that reaches erasure ever holds one. See `Module::parse` for what recovers, and what refuses instead.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TopBroken {
     pub span: Span,
@@ -334,17 +334,25 @@ impl TopBroken {
     }
 }
 
-/// The item loop, recovering past a broken item ([`recover`]) or, when `strict`, refusing at the first one with its own error: the whole-or-nothing reading `str::parse` gives.
+/// The items a program opens with, read past each broken one ([`recover`]) up to the text that begins none, where its final term may stand; or refused at the first broken one, when `strict`.
 fn parse_items<'a>(strict: bool) -> impl Parser<'a, Vec<Recovered<TopItem>>> {
-    move |state: ParserState<'a>| {
-        recover(parse_top_item, places_past)
-            .flat_map(move |recovered| {
-                settled(match (strict, broken(&recovered).into_iter().next()) {
-                    (true, Some(error)) => Err(error),
-                    _ => Ok(recovered),
-                })
-            })
-            .parse(state)
+    recover(parse_top_item, places_past).flat_map(move |items| settled(whole(items, strict)))
+}
+
+/// A module's items, which are all its text holds: text that begins none is a broken one, and the reading goes on past it to the end of the input ([`recover_until`]); or refused at the first broken one, when `strict`.
+fn parse_module_items<'a>(strict: bool) -> impl Parser<'a, Vec<Recovered<TopItem>>> {
+    recover_until(parse_top_item, take_eof, places_past)
+        .flat_map(move |items| settled(whole(items, strict)))
+}
+
+/// `items` or, when `strict`, the first broken one's own error: the whole-or-nothing reading `str::parse` gives.
+fn whole(
+    items: Vec<Recovered<TopItem>>,
+    strict: bool,
+) -> Result<Vec<Recovered<TopItem>>, ParserError> {
+    match (strict, broken(&items).into_iter().next()) {
+        (true, Some(error)) => Err(error),
+        _ => Ok(items),
     }
 }
 
@@ -438,15 +446,8 @@ fn own_text(span: &Span, comments: &[Span]) -> Span {
     }
 }
 
-/// End of a module's item sequence: the input is exhausted, or the item parser explains why it is not.
-///
-/// **A bare `take_eof` here would report the wrong thing.** A module has no tail expression, so anything left after the item loop is a failed item — but the loop drops a recoverable item failure (`curios_parse`'s repetition keeps only committed ones), which would leave `take_eof` to say it expected the end of the file at the item's first column. Re-running the item parser recovers the diagnosis it already had; [`Parser::or`] then keeps whichever error reached further, so a genuine trailing token still reports as end-of-input while a malformed item reports at the token that broke it. The alternative never succeeds — the loop stopped here precisely because the item parser failed — so nothing is consumed twice.
-fn parse_items_end<'a>(state: ParserState<'a>) -> Parsed<'a, ()> {
-    take_eof().or(parse_top_item.map(|_| ())).parse(state)
-}
-
 impl Module {
-    /// The compilation's reading of a module: an item the parser could not read is kept as [`TopItem::Broken`] and parsing resumes at the next item, so one mistake costs one item's diagnosis rather than the file's. `str::parse` is the other reading — whole or nothing, refusing at the first broken item with that item's own error — for a fixture, a header a package reads to learn what it declares, and the formatter, none of which may act on a file it could not read whole.
+    /// The compilation's reading of a module: an item the parser could not read, or text that begins none, is kept as [`TopItem::Broken`] and parsing resumes at the next item, so one mistake costs one item's diagnosis rather than the file's, and what is refused is a file whose head cannot be read. `str::parse` is the other reading — whole or nothing, refusing at the first broken item with that item's own error — for a fixture, a header a package reads to learn what it declares, and the formatter, none of which may act on a file it could not read whole.
     pub fn parse(source: &Arc<Source>) -> Result<Self, ParserError> {
         Self::parse_reading(source, false)
     }
@@ -456,8 +457,7 @@ impl Module {
         profile!(PARSE, group = "module");
         let Ran { value, kept } = run_parser(source, |state| {
             parse_file_head
-                .and_keep(parse_items(strict))
-                .and_drop(parse_items_end)
+                .and_keep(parse_module_items(strict))
                 .map(into_module)
                 .parse(state)
         })?;
@@ -512,7 +512,7 @@ fn closing_whole<'a>(items: Vec<Recovered<TopItem>>) -> impl Parser<'a, Entrypoi
         .or(closing(items))
 }
 
-/// Why a program's text was not read as one: each failure that kept it from being one, in the order they stand, of which there is at least one. The reading's own refusal stands alone. Where items were broken and nothing after them reads as the program's final term, the failures are those items' errors, every one: a broken item's skipped text may hold the term, so its absence is theirs and no failure of its own.
+/// Why a program's text was not read as one: each failure that kept it from being one, in the order they stand, of which there is at least one. The reading's own refusal stands alone. Where items were broken and nothing after them reads as the program's final term, the failures are those items' errors, every one, and then the term's own where text was left for one: a broken item's skipped text may hold the term, so where none was left its absence is theirs and no failure of its own.
 #[derive(Debug, Clone)]
 pub struct Unread {
     first: ParserError,
@@ -543,17 +543,35 @@ impl From<ParserError> for Unread {
     }
 }
 
-/// What the recovering reading of a program's text comes to: the program, or the broken items that left it no final term.
+/// What the recovering reading of a program's text comes to: the program, or the failures that kept it from being one.
 enum Closed {
     Program(Entrypoint),
-    Lost(Unread),
+    Unread(Unread),
+}
+
+/// [`closing`] of items some of which broke, with those items' errors, `first` and the `rest`: no term after them fails the program with each of those, and then with the term's own failure where text was left for one.
+fn closing_broken<'a>(
+    items: Vec<Recovered<TopItem>>,
+    first: ParserError,
+    mut rest: Vec<ParserError>,
+) -> impl Parser<'a, Closed> {
+    move |state: ParserState<'a>| match closing(items).parse(state) {
+        Ok((program, state)) => Ok((Closed::Program(program), state)),
+        Err(error) => {
+            if take_eof().parse(state).is_err() {
+                rest.push(error);
+            }
+
+            Ok((Closed::Unread(Unread { first, rest }), state))
+        }
+    }
 }
 
 /// The group of [`PARSE`] a reading of a program's text opens.
 pub const ENTRYPOINT: &str = "entrypoint";
 
 impl Entrypoint {
-    /// The compilation's reading of a program, recovering past a broken item as [`Module::parse`] does. A broken item that stands last swallows the tail, since a tail begins with no word an item does; the tail's absence is then the broken items' fault, and the reading fails with each one's error ([`Unread`]) rather than with a term missing at the end of the input.
+    /// The compilation's reading of a program, recovering past a broken item as [`Module::parse`] does. A broken item that stands last swallows the tail, since a tail begins with no word an item does; the tail's absence is then the broken items' fault, and the reading fails with each one's error ([`Unread`]) rather than with a term missing at the end of the input. A tail that stands and does not read is told after them.
     pub fn parse(source: &Arc<Source>) -> Result<Self, Unread> {
         profile!(PARSE, group = ENTRYPOINT);
         let Ran { value, kept } = run_parser(source, |state| {
@@ -562,17 +580,7 @@ impl Entrypoint {
                 .flat_map(|items| {
                     let mut errors = broken(&items).into_iter();
                     match errors.next() {
-                        Some(first) => {
-                            let lost = Unread {
-                                first,
-                                rest: errors.collect(),
-                            };
-
-                            closing(items)
-                                .map(Closed::Program)
-                                .or(settled(Ok(Closed::Lost(lost))))
-                                .boxed()
-                        }
+                        Some(first) => closing_broken(items, first, errors.collect()).boxed(),
                         None => closing_whole(items).map(Closed::Program).boxed(),
                     }
                 })
@@ -581,7 +589,7 @@ impl Entrypoint {
 
         match value {
             Closed::Program(entrypoint) => Ok(entrypoint.trimmed(&kept)),
-            Closed::Lost(lost) => Err(lost),
+            Closed::Unread(unread) => Err(unread),
         }
     }
 
