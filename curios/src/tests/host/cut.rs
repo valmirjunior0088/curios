@@ -142,7 +142,7 @@ const CONNECTION_CUT: &str = r#"
     use /std/tcp/{Socket}
     let connected() -> Io({}) =>
         Io/bind(
-            Try/run(Try/scope((s) => Try/bind(Socket/connect(s, "example.com", /std/tcp/Port/of_nat(80)), (_) => Try/pure(())))),
+            Try/run(Try/scope((s) => let _ = Socket/connect(s, "example.com", /std/tcp/Port/of_nat(80))!; Try/pure(()))),
             (_) => Io/pure(()));
     let cutter(k: Nat) -> Io({}) =>
         match k
@@ -313,6 +313,7 @@ fn a_child_is_ended_and_its_pipes_are_closed() {
 /// A wait for a child whose output is piped, beside a branch that yields a pass for each of its arguments and then answers, which drops the wait wherever it waits by then; and then the output read to its end, with what the wait had taken of it by that pass.
 const WAIT_CUT: &str = r#"
     use /std/{Nat, List, Try, Io, Proc, print}
+    use /std/ops/{Monad}
     let cutter(k: Nat) -> Io({}) =>
         match k
         | 0 => Io/pure(())
@@ -325,7 +326,7 @@ const WAIT_CUT: &str = r#"
             let () = Io/select([waits(), cutter(passes)])!;
             let output = Io/Reader/new(Proc/Child/stdout(c))!;
             let read = Io/Reader/rest(output)!;
-            Io/write(Proc/stdout, read));
+            Monad/lift(Io/write(Proc/stdout, read)));
     let main() -> Io({}) =>
         let arguments = Proc/args()!;
         let ended = Try/run(program(List/length(arguments)))!;

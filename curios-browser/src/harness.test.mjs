@@ -631,7 +631,7 @@ test("an open a page denies answers its failure and no handle", async () => {
   const { stdout, trap } = await execute(`
 use /std/{File, Path, Show, Try, print}
 let main() -> /std/Io({}) =>
-    let r = Try/run(Try/scope((s) => Try/bind(File/open(s, Path/of_str("a"), File/Mode/read()), (_) => Try/pure({}))))!;
+    let r = Try/run(Try/scope((s) => let _ = File/open(s, Path/of_str("a"), File/Mode/read())!; Try/pure({})))!;
     match r | success(_) => print("opened") | failure(e) => print(Show/show(e)) end;
 main()
 `);
@@ -805,8 +805,9 @@ main()
 test("a program suspended on no handle runs its cancel, reports the deadlock and ends with code 1", async () => {
   const { exitCode, stdout, stderr } = await execute(`
 use /std/{Io, print}
+use /std/ops/{Monad}
 let main() -> /std/Io({}) =>
-    let _ = Io/scope((scope) => Io/bind(Io/Scope/defer(scope, (_) => print("abandoned")), (_) => Io/bind(Io/select(@{}, []), (_) => print("resumed"))))!;
+    let _ = Io/scope((scope) => let () = Io/Scope/defer(scope, (_) => print("abandoned"))!; Monad/lift(Io/bind(Io/select(@{}, []), (_) => print("resumed"))))!;
     print("after");
 main()
 `);
@@ -818,10 +819,11 @@ main()
 test("an exit releases the scope it is made in, told it was cancelled, before the run ends with its code", async () => {
   const { exitCode, stdout, stderr, returned } = await execute(`
 use /std/{Io, Proc, print}
+use /std/ops/{Monad}
 let told(ended: Io/Scope/Ended) -> Io({}) =>
     print(match ended | finished() => "finished|" | cancelled() => "cancelled|" end);
 let main() -> /std/Io({}) =>
-    let _ = Io/scope((scope) => Io/bind(Io/Scope/defer(scope, told), (_) => Proc/exit(@{}, 7)))!;
+    let _ = Io/scope((scope) => let () = Io/Scope/defer(scope, told)!; Monad/lift(Proc/exit(@{}, 7)))!;
     print("after|");
 main()
 `);
@@ -835,9 +837,10 @@ main()
 test("a release that exits in a deadlock leaves the deadlock's code and its report", async () => {
   const { exitCode, stdout, stderr } = await execute(`
 use /std/{Io, Proc, print}
+use /std/ops/{Monad}
 let release(_: Io/Scope/Ended) -> Io({}) => Io/bind(print("released|"), (_) => Proc/exit(@{}, 4));
 let main() -> /std/Io({}) =>
-    let _ = Io/scope((scope) => Io/bind(Io/Scope/defer(scope, release), (_) => Io/bind(Io/select(@{}, []), (_) => print("resumed|"))))!;
+    let _ = Io/scope((scope) => let () = Io/Scope/defer(scope, release)!; Monad/lift(Io/bind(Io/select(@{}, []), (_) => print("resumed|"))))!;
     print("after|");
 main()
 `);
@@ -849,13 +852,14 @@ main()
 test("a release that exits during an exit lets the release before it run, and the first code stands", async () => {
   const { exitCode, stdout } = await execute(`
 use /std/{Io, Proc, Str, print}
+use /std/ops/{Monad}
 let told(name: Str, how: Io/Scope/Ended) -> Io({}) =>
     print(Str/concat(name, match how | finished() => " finished|" | cancelled() => " cancelled|" end));
 let main() -> /std/Io({}) =>
     let _ = Io/scope((scope) =>
         let () = Io/Scope/defer(scope, (how: Io/Scope/Ended) => told("first", how))!;
         let () = Io/Scope/defer(scope, (how: Io/Scope/Ended) => Io/bind(told("second", how), (_) => Proc/exit(@{}, 8)))!;
-        Proc/exit(@{}, 7))!;
+        Monad/lift(Proc/exit(@{}, 7)))!;
     print("after|");
 main()
 `);
@@ -869,11 +873,12 @@ main()
 test("a release that waits on nothing in a deadlock lets the release before it run", async () => {
   const { exitCode, stdout, stderr } = await execute(`
 use /std/{Io, print}
+use /std/ops/{Monad}
 let main() -> /std/Io({}) =>
     let _ = Io/scope((scope) =>
         let () = Io/Scope/defer(scope, (_) => print("first|"))!;
         let () = Io/Scope/defer(scope, (_) => Io/bind(print("second|"), (_) => Io/select(@{}, [])))!;
-        Io/select(@{}, []))!;
+        Monad/lift(Io/select(@{}, [])))!;
     print("after|");
 main()
 `);
@@ -1006,12 +1011,13 @@ test("a deadlock cancellation that suspends finishes its cleanup before reportin
     `
 use /std/{Io, print}
 use /std/time/{Duration}
+use /std/ops/{Monad}
 let release(_: Io/Scope/Ended) -> Io({}) =>
     let _ = print("closing ")!;
     let _ = Io/sleep(Duration/of_millis(10))!;
     print("closed");
 let main() -> Io({}) =>
-    let _ = Io/scope((scope) => Io/bind(Io/Scope/defer(scope, release), (_) => Io/bind(Io/select(@{}, []), (_) => print("resumed"))))!;
+    let _ = Io/scope((scope) => let () = Io/Scope/defer(scope, release)!; Monad/lift(Io/bind(Io/select(@{}, []), (_) => print("resumed"))))!;
     print("after");
 main()
 `,

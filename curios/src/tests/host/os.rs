@@ -57,6 +57,7 @@ fn every_way_of_exiting_releases_the_scopes_still_open_before_the_run_ends() {
         use /std/Io/{Scope}
         use /std/Io/Scope/{Ended}
         use /std/time/{Duration}
+        use /std/ops/{Monad}
 
         let told(name: Str, how: Ended) -> Io({}) =>
             print_err(Str/concat(name, match how | finished() => " finished|" | cancelled() => " cancelled|" end));
@@ -82,10 +83,10 @@ fn every_way_of_exiting_releases_the_scopes_still_open_before_the_run_ends() {
             let count = List/length(Proc/args()!);
             Try/scope((outer) =>
                 let () = Scope/defer(outer, (how: Ended) => told("outer", how))!;
-                Try/scope((inner) =>
+                Monad/lift(Try/scope((inner) =>
                     let () = Scope/defer(inner, (how: Ended) => told("inner", how))!;
                     let () = ending(inner, count)!;
-                    Try/pure(())));
+                    Try/pure(()))));
 
         entry()
         "#,
@@ -270,6 +271,7 @@ fn every_missing_directory_is_made_and_a_file_in_the_way_is_refused() {
 const PIPED: &str = r#"
     use /std/{Nat, Bytes, Str, Option, Result, Show, Try, Io, Path, File, Proc}
     use /std/time/{Duration}
+    use /std/ops/{Monad}
     let grown(b: Bytes, n: Nat) -> Bytes => match n | 0 => b | m + 1 => grown(0x[..b, ..b], m) end;
     let mebibyte: Bytes = grown(0x[0x61], 20);
     let started(s: Io/Scope, script: Str, stdin: Proc/Stdio, stdout: Proc/Stdio) -> Try(Io, Io/Error, Proc/Child(s, stdin, stdout, Proc/Stdio/inherit())) =>
@@ -321,7 +323,7 @@ fn a_write_a_timeout_cuts_reaches_its_reader_whole() {
                     let () = Io/finish(into)!;
                     Try/pure(cut(timed));
                 let (how, echoed) = Try/both(writes(), Io/Reader/rest(echo))!;
-                File/write_all(Path/of_str("${path}"), 0x[..Str/to_bytes(how), ..Str/to_bytes("|"), ..echoed]));
+                Monad/lift(File/write_all(Path/of_str("${path}"), 0x[..Str/to_bytes(how), ..Str/to_bytes("|"), ..echoed])));
         "#,
     );
 
@@ -352,7 +354,7 @@ fn a_copy_a_timeout_cuts_loses_nothing() {
                 let back = Proc/Child/stdout(sink);
                 let counted = Io/Reader/new(back)!;
                 let count = Io/Reader/rest(counted)!;
-                File/write_all(Path/of_str("${path}"), 0x[..Str/to_bytes(cut(timed)), ..Str/to_bytes("|"), ..count]));
+                Monad/lift(File/write_all(Path/of_str("${path}"), 0x[..Str/to_bytes(cut(timed)), ..Str/to_bytes("|"), ..count])));
         "#,
     );
 
@@ -377,7 +379,7 @@ fn a_drain_that_fails_after_a_cut_write_is_answered_by_the_next_flush() {
                 let () = Io/sleep(Duration/of_millis(800))!;
                 let flushed = Try/run(Io/flush(into))!;
                 let answered = match flushed | success(()) => "flushed" | failure(e) => Show/show(e) end;
-                File/write_all(Path/of_str("${path}"), Str/to_bytes(Str/flatten([cut(timed), "|", answered]))));
+                Monad/lift(File/write_all(Path/of_str("${path}"), Str/to_bytes(Str/flatten([cut(timed), "|", answered])))));
         "#,
     );
 
@@ -397,7 +399,7 @@ fn a_rest_a_timeout_cuts_loses_nothing() {
                 let r = Io/Reader/new(out)!;
                 let timed = Io/timeout(Duration/of_millis(100), Try/run(Io/Reader/rest(r)))!;
                 let read = Io/Reader/rest(r)!;
-                File/write_all(Path/of_str("${path}"), 0x[..Str/to_bytes(cut(timed)), ..Str/to_bytes("|"), ..read]));
+                Monad/lift(File/write_all(Path/of_str("${path}"), 0x[..Str/to_bytes(cut(timed)), ..Str/to_bytes("|"), ..read])));
         "#,
     );
 
@@ -430,7 +432,7 @@ fn both_outputs_are_read_whole_after_a_wait() {
                 let second = Io/Reader/rest(errors)!;
                 let output = Io/Reader/new(Proc/Child/stdout(c))!;
                 let first = Io/Reader/rest(output)!;
-                File/write_all(Path/of_str("${path}"), 0x[..Str/to_bytes(Show/show(exit)), ..first, ..second]));
+                Monad/lift(File/write_all(Path/of_str("${path}"), 0x[..Str/to_bytes(Show/show(exit)), ..first, ..second])));
         "#,
     );
 
@@ -457,7 +459,7 @@ fn a_wait_between_two_reads_loses_nothing() {
                 let _ = Proc/Child/wait(c)!;
                 let output = Io/Reader/new(Proc/Child/stdout(c))!;
                 let rest = Io/Reader/rest(output)!;
-                File/write_all(Path/of_str("${path}"), 0x[..first, ..rest]));
+                Monad/lift(File/write_all(Path/of_str("${path}"), 0x[..first, ..rest])));
         "#,
     );
 
@@ -476,7 +478,7 @@ fn a_reader_beside_a_wait_reads_in_order() {
                 let c = started(s, "for i in 1 2 3 4 5 6 7 8 9; do echo $i; sleep 0.02; done; echo end", Proc/Stdio/null(), Proc/Stdio/piped())!;
                 let output = Io/Reader/new(Proc/Child/stdout(c))!;
                 let (exit, read) = Try/both(Proc/Child/wait(c), Io/Reader/rest(output))!;
-                File/write_all(Path/of_str("${path}"), 0x[..Str/to_bytes(Show/show(exit)), '|', ..read]));
+                Monad/lift(File/write_all(Path/of_str("${path}"), 0x[..Str/to_bytes(Show/show(exit)), '|', ..read])));
         "#,
     );
 
@@ -502,7 +504,7 @@ fn a_reader_beside_a_wait_is_woken_by_what_the_wait_takes() {
                     let chunk = Io/read(Proc/Child/stdout(c), 100)!;
                     Try/pure(match chunk | bytes(b) => b | ended() => Str/to_bytes("ended") end);
                 let first = Try/attempt(Io/select([Try/run(waits()), Try/run(reads())]))!;
-                File/write_all(Path/of_str("${path}"), first));
+                Monad/lift(File/write_all(Path/of_str("${path}"), first)));
         "#,
     );
 
@@ -521,7 +523,7 @@ fn an_output_a_child_left_to_another_process_is_read_past_the_wait() {
                 let exit = Proc/Child/wait(c)!;
                 let output = Io/Reader/new(Proc/Child/stdout(c))!;
                 let read = Io/Reader/rest(output)!;
-                File/write_all(Path/of_str("${path}"), 0x[..Str/to_bytes(Show/show(exit)), '|', ..read]));
+                Monad/lift(File/write_all(Path/of_str("${path}"), 0x[..Str/to_bytes(Show/show(exit)), '|', ..read])));
         "#,
     );
 
@@ -564,7 +566,7 @@ fn a_child_waited_for_holds_no_descriptor() {
                 let after_one = waited(s, 0)!;
                 let after_eleven = waited(s, 9)!;
                 let shown = Str/join([Nat/to_str(after_one), Nat/to_str(after_eleven)], " ");
-                File/write_all(Path/of_str("${path}"), Str/to_bytes(shown)));
+                Monad/lift(File/write_all(Path/of_str("${path}"), Str/to_bytes(shown))));
         "#,
     );
 

@@ -17,11 +17,12 @@ const DENIED: u8 = 3;
 /// What every fixture begins with: the imports, and `verdict`, which turns an outcome into the code the program exits with.
 const PRELUDE: &str = "
 use /std/{Byte, Io, Result, Try, File, Path, fs, Tty, Serial, Proc, tcp}
+use /std/ops/{Monad}
 let code(e: Io/Error) -> Byte => match e | permission_denied() => 3 | not_found() => 2 | _ => 1 end;
 let verdict(@A: Type, r: Result(Io/Error, A)) -> Byte => match r | success(_) => 0 | failure(e) => code(e) end;
 ";
 
-/// Run `subject`, a `Try` over `Io` with no value inside a scope `s`, against `host`, and the code it exits with.
+/// Run `subject`, a `Try` with no value inside a scope `s`, against `host`, and the code it exits with.
 fn exit_code(subject: &str, host: impl HostOps + Send + Sync + 'static) -> u8 {
     let tail = "
 let subject() -> Try(Io, Io/Error, {}) =>
@@ -104,11 +105,11 @@ fn a_stream_row_s_failure_is_the_error_it_names() {
             denying(bare(), HostOp::HandleRead),
         ),
         (
-            "Io/write(/std/Proc/stdout, 0x[1])",
+            "Monad/lift(Io/write(/std/Proc/stdout, 0x[1]))",
             denying(bare(), HostOp::HandleWrite),
         ),
         (
-            "Io/flush(/std/Proc/stdout)",
+            "Monad/lift(Io/flush(/std/Proc/stdout))",
             denying(bare(), HostOp::HandleFlush),
         ),
     ]);
@@ -126,11 +127,11 @@ fn a_filesystem_row_s_failure_is_the_error_it_names() {
             denying(bare(), HostOp::FileStat),
         ),
         (
-            r#"fs/remove_file(Path/of_str("a"))"#,
+            r#"Monad/lift(fs/remove_file(Path/of_str("a")))"#,
             denying(bare(), HostOp::FileRemove),
         ),
         (
-            r#"fs/rename(Path/of_str("a"), Path/of_str("b"))"#,
+            r#"Monad/lift(fs/rename(Path/of_str("a"), Path/of_str("b")))"#,
             denying(bare(), HostOp::FileRename),
         ),
         (
@@ -138,11 +139,11 @@ fn a_filesystem_row_s_failure_is_the_error_it_names() {
             denying(bare(), HostOp::DirList),
         ),
         (
-            r#"fs/create_dir(Path/of_str("a"))"#,
+            r#"Monad/lift(fs/create_dir(Path/of_str("a")))"#,
             denying(bare(), HostOp::DirCreate),
         ),
         (
-            r#"fs/remove_dir(Path/of_str("a"))"#,
+            r#"Monad/lift(fs/remove_dir(Path/of_str("a")))"#,
             denying(bare(), HostOp::DirRemove),
         ),
         (
@@ -162,7 +163,7 @@ fn a_tree_is_removed_with_none_of_it_listed() {
 
     assert_eq!(
         exit_code(
-            r#"fs/remove_all(Path/of_str("data"))"#,
+            r#"Monad/lift(fs/remove_all(Path/of_str("data")))"#,
             denying(seeded, HostOp::DirList),
         ),
         0
@@ -179,7 +180,7 @@ fn a_tree_is_walked_with_no_name_of_it_asked_about() {
 
     assert_eq!(
         exit_code(
-            r#"Try/bind(fs/walk(Path/of_str("data")), (_) => Try/pure(()))"#,
+            r#"let _ = fs/walk(Path/of_str("data"))!; Try/pure(())"#,
             denying(seeded, HostOp::FileStat),
         ),
         0
@@ -192,7 +193,7 @@ fn a_device_row_s_failure_is_the_error_it_names() {
 
     each_fails(vec![
         (
-            "let t = Tty/open(s)!; Tty/raw(s, t, 0x[])",
+            "let t = Tty/open(s)!; Monad/lift(Tty/raw(s, t, 0x[]))",
             denying(with_terminal(), HostOp::TtyTake),
         ),
         (
@@ -208,7 +209,7 @@ fn a_device_row_s_failure_is_the_error_it_names() {
             denying(bare(), HostOp::SerialList),
         ),
         (
-            &format!("let port = {open}!; Serial/set_dtr(port, true)"),
+            &format!("let port = {open}!; Monad/lift(Serial/set_dtr(port, true))"),
             denying(with_port(), HostOp::SerialControl),
         ),
     ]);
@@ -217,7 +218,7 @@ fn a_device_row_s_failure_is_the_error_it_names() {
 #[test]
 fn a_serial_drain_s_failure_is_the_error_it_names() {
     each_fails(vec![(
-        r#"let port = Serial/open(s, Path/of_str("/dev/x"), Serial/config(9600))!; Serial/drain(port)"#,
+        r#"let port = Serial/open(s, Path/of_str("/dev/x"), Serial/config(9600))!; Monad/lift(Serial/drain(port))"#,
         // A drain hands on what the host holds of the port's writes before the device's wait, which the port answers.
         denying(with_port(), HostOp::SerialDrain),
     )]);
@@ -254,7 +255,7 @@ fn a_network_row_s_failure_is_the_error_it_names() {
             denying(bare(), HostOp::TlsServerConfig),
         ),
         (
-            r#"let c = tcp/Socket/connect(s, "h", /std/tcp/Port/of_nat(80))!; Io/finish(c)"#,
+            r#"let c = tcp/Socket/connect(s, "h", /std/tcp/Port/of_nat(80))!; Monad/lift(Io/finish(c))"#,
             denying(with_peer(false), HostOp::HandleFinish),
         ),
     ]);
@@ -341,7 +342,7 @@ fn a_failure_a_wait_meets_in_a_pipe_is_answered_by_the_read_that_reaches_it() {
                let _ = Proc/Child/wait(c)!;
                let first = Io/read(Proc/Child/stdout(c), 100)!;
                match first
-               | bytes(_) => Try/bind(Io/read(Proc/Child/stdout(c), 100), (_) => Try/pure(()))
+               | bytes(_) => let _ = Io/read(Proc/Child/stdout(c), 100)!; Try/pure(())
                | ended() => Try/raise(Io/Error/closed())
                end"#,
             host,

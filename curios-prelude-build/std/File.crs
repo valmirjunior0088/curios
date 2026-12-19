@@ -1,6 +1,7 @@
 use /std/{Bytes, Bool, Str, Path, Try, Io, fs}
 use /std/internal/{Handle, read_to_end, temporary_path}
 use /std/Bool/{Holds}
+use /std/ops/{Monad}
 
 --- An open file.
 pub struct File(s: Io/Scope): Type {
@@ -68,7 +69,9 @@ satisfy (@s: Io/Scope) -> Io/Write(File(s)) {
 
 --- The whole file at `path`.
 pub let read_all(path: Path) -> Try(Io, Io/Error, Bytes) =>
-    Try/scope((s) => Try/bind(open(s, path, Mode/read()), read_to_end));
+    Try/scope((s) =>
+        let f = open(s, path, Mode/read())!;
+        Monad/lift(read_to_end(f)));
 
 --- The whole file at `path` as text: `read_all`, its bytes read as UTF-8. Bytes that are not text are `not_text` with the length of their longest prefix that is.
 pub let read_all_text(path: Path) -> Try(Io, Io/Error, Str) =>
@@ -80,4 +83,6 @@ pub let read_all_text(path: Path) -> Try(Io, Io/Error, Str) =>
 
 --- `b` as the whole file at `path`: created if absent, replaced if present.
 pub let write_all(path: Path, b: Bytes) -> Try(Io, Io/Error, {}) =>
-    Try/scope((s) => Try/bind(open(s, path, Mode/write()), (f) => Io/write(f, b)));
+    Try/scope((s) =>
+        let f = open(s, path, Mode/write())!;
+        Monad/lift(Io/write(f, b)));

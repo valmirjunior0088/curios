@@ -143,12 +143,13 @@ fn a_local_recursive_function_keeps_the_value_bound_before_it() {
 fn a_function_constructs_a_nested_description_before_its_scope_runs() {
     let source = r#"
         use /std/{Io, print}
+        use /std/ops/{Monad}
         let main() -> Io({}) =>
             let body() -> Io({}) =>
                 let _ = print("body")!;
                 Io/pure(());
             let _ = print("acquire")!;
-            Io/scope((scope) => Io/bind(Io/Scope/defer(scope, (_) => print("release")), (_) => body()));
+            Io/scope((scope) => let _ = Io/Scope/defer(scope, (_) => print("release"))!; Monad/lift(body()));
         main()
         "#;
     assert_eq!(run(source), b"acquirebodyrelease");

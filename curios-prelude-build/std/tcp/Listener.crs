@@ -1,5 +1,6 @@
 use /std/{Bytes, Str, Bool, Result, Try, Io}
 use /std/Io/{Future}
+use /std/ops/{Monad}
 use /std/tcp/{Port, Socket, owned}
 use /std/tcp/resolve/{resolve}
 use /std/internal/{Handle, Status}
@@ -62,11 +63,12 @@ let serving(
     Io/scope((c) =>
         let next = Try/run(accept(c, l))!;
         match next
-        | failure(why) => Future/fill(stopped, why)
+        | failure(why) => Monad/lift(Future/fill(stopped, why))
         | success(socket) =>
             let _ = Io/Scope/spawn(s, serving(s, l, stopped, ready, handler))!;
             let go = ready(socket)!;
-            match go | true => handler(socket) | false => Io/close(socket) end
+            Monad/lift(
+                match go | true => handler(socket) | false => Io/close(socket) end)
         end);
 
 -- Every connection of `l` served in `s`, each where `ready` lets it be, until an accept fails: the connections still open are then served to their end, and the failure that stopped the accepting is the answer.

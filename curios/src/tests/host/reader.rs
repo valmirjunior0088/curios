@@ -40,6 +40,7 @@ fn reads(tail: &str) -> String {
 const WIRE: &str = r#"
     use /std/{Str, Bytes, Bool, Option, Result, Show, Try, Io, print, Channel}
     use /std/time/{Duration}
+    use /std/ops/{Monad}
     struct Wire: Type { Channel(Bytes) }
     let next(w: Wire) -> Try(Io, Io/Error, Io/Chunk) =>
         let got = Channel/take(w.0)!;
@@ -180,7 +181,7 @@ fn two_branches_on_one_reader_each_get_a_whole_line() {
         let reading(input: Io/Reader(Wire)) -> Io({}) =>
             let read = Try/run(Io/Reader/line(input))!;
             print(Str/flatten(["<", line(read), ">"]));
-        let both_read(s: Io/Scope) -> Io({}) =>
+        let both_read(s: Io/Scope) -> Io/Within(s, {}) =>
             let sent = Channel/new(@Bytes, 4)!;
             let input = Io/Reader/new(Wire { sent })!;
             let _ = Channel/try_push(sent, Str/to_bytes("aaaaaa"))!;
@@ -190,7 +191,7 @@ fn two_branches_on_one_reader_each_get_a_whole_line() {
             let _ = Channel/try_push(sent, Str/to_bytes("\nb\n"))!;
             let _ = Channel/finish(sent)!;
             let _ = Io/Scope/Task/join(first)!;
-            Io/Scope/Task/join(second);
+            Monad/lift(Io/Scope/Task/join(second));
         Io/scope(both_read)
         "#,
         WIRE

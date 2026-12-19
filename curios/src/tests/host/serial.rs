@@ -52,6 +52,7 @@ fn an_open_asks_the_host_for_the_configured_speed_and_frame() {
 fn a_command_lands_whole_and_its_reply_line_is_read_across_arrivals() {
     let source = r#"
         use /std/{Str, Bytes, Option, Show, Try, Io, Path, Serial, Proc}
+        use /std/ops/{Monad}
         let exchange(@at: Io/Scope, s: Serial(at)) -> Try(Io, Io/Error, Bytes) =>
             let _ = Io/write(s, Str/to_bytes("AT\r\n"))!;
             let input = Io/Reader/new(s)!;
@@ -59,7 +60,7 @@ fn a_command_lands_whole_and_its_reply_line_is_read_across_arrivals() {
             let _ = Serial/drain(s)!;
             Try/pure(Option/unwrap_or(line, 0x[]));
         let program() -> Io({}) =>
-            let r = Try/run(Try/scope((scope) => Try/bind(Serial/open(scope, Path/of_str("/dev/ttyUSB0"), Serial/config(115200)), exchange)))!;
+            let r = Try/run(Try/scope((scope) => let opened = Serial/open(scope, Path/of_str("/dev/ttyUSB0"), Serial/config(115200))!; Monad/lift(exchange(opened))))!;
             match r
             | success(line) => Io/bind(Try/run(Io/write(Proc/stdout, line)), (_) => Io/pure(()))
             | failure(e) => /std/print(Show/show(e))
@@ -81,11 +82,12 @@ fn a_command_lands_whole_and_its_reply_line_is_read_across_arrivals() {
 fn a_scope_closes_its_port_without_a_drain() {
     let source = r#"
         use /std/{Str, Show, Try, Io, Path, Serial}
+        use /std/ops/{Monad}
         let failing(@at: Io/Scope, s: Serial(at)) -> Try(Io, Io/Error, {}) =>
             let _ = Io/write(s, Str/to_bytes("AT\r\n"))!;
             Try/raise(Io/Error/not_found());
         let program() -> Io({}) =>
-            let r = Try/run(Try/scope((scope) => Try/bind(Serial/open(scope, Path/of_str("/dev/ttyUSB0"), Serial/config(115200)), failing)))!;
+            let r = Try/run(Try/scope((scope) => let opened = Serial/open(scope, Path/of_str("/dev/ttyUSB0"), Serial/config(115200))!; Monad/lift(failing(opened))))!;
             match r
             | success(_) => /std/print("drained")
             | failure(e) => /std/print(Show/show(e))
@@ -107,6 +109,7 @@ fn a_scope_closes_its_port_without_a_drain() {
 fn the_lines_are_driven_in_order_and_a_discard_drops_the_boot_banner() {
     let source = r#"
         use /std/{Bytes, Option, Show, Try, Io, Path, Serial, Proc}
+        use /std/ops/{Monad}
         let reset(@at: Io/Scope, s: Serial(at)) -> Try(Io, Io/Error, Bytes) =>
             let _ = Serial/set_dtr(s, false)!;
             let _ = Serial/set_rts(s, true)!;
@@ -116,7 +119,7 @@ fn the_lines_are_driven_in_order_and_a_discard_drops_the_boot_banner() {
             let line = Io/Reader/line(input)!;
             Try/pure(Option/unwrap_or(line, 0x[]));
         let program() -> Io({}) =>
-            let r = Try/run(Try/scope((scope) => Try/bind(Serial/open(scope, Path/of_str("/dev/ttyUSB0"), Serial/config(115200)), reset)))!;
+            let r = Try/run(Try/scope((scope) => let opened = Serial/open(scope, Path/of_str("/dev/ttyUSB0"), Serial/config(115200))!; Monad/lift(reset(opened))))!;
             match r
             | success(line) => Io/bind(Try/run(Io/write(Proc/stdout, line)), (_) => Io/pure(()))
             | failure(e) => /std/print(Show/show(e))

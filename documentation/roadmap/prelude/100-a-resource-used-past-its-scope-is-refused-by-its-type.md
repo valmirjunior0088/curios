@@ -15,11 +15,12 @@ Shown by the compiler built from `b154eb799`, each beside a control that uses th
 
 ## Settled
 
-- **An action's type names the scope it runs in.** `Io/Within(s, A)` is an `Io(A)` run inside `s`, and `Io/In(s)` its monad. `Io/scope` and `Try/scope` take a body of that monad and answer in `Io`. `Io/Scope/inside(o, body)` and `Try/inside(o, body)` open a scope inside `o` and answer in `o`'s.
-- **An operation answers in its owner's monad.** A read of a `File(o)` answers in `Io/In(o)`, and `!` carries it into a scope opened inside `o`. An action over nothing a scope holds stays an `Io`.
+- **An action's type names the scope it runs in.** `Io/Within(s, A)` is an `Io(A)` run inside `s`, and `Io/Scoped(s)` its monad. `Io/scope` and `Try/scope` take a body of that monad and answer in `Io`. `Io/Scope/inside(o, body)` and `Try/inside(o, body)` open a scope inside `o` and answer in `o`'s.
+- **An operation answers in its owner's monad.** A read of a `File(o)` answers in `Io/Scoped(o)`, and `!` carries it into a scope opened inside `o`. An action over nothing a scope holds stays an `Io`.
 - **A scope outlives those opened inside it, by depth.** `Io/Scope/Outlives(a, b)` is `Holds(a.depth <= b.depth)`, so the elaborator proves it through any number of scopes, and no witness is searched for or written.
 - **A release runs in its scope's monad**, so it may use what was opened before it.
-- **A stream's witness names the monad it is read in**, `Io/Read/On`: `Io` for a standard stream, its scope's for a resource. `both`, `all`, `select` and `timeout` are one function each, over `Io/Base`.
+- **A stream's witness names the monad it is read in**, `Io/Read/On`: `Io` for a standard stream, its scope's for a resource.
+- **A race of a scope's actions is the scope's.** `Io/both`, `all`, `select` and `timeout` run actions of no scope, and `Io/Scope` holds each again over the actions of a scope it is given, as `spawn` is given one. One function over both would read its monad off its actions, and a list that names none, an empty race or one of `pure` and `raise` alone, is then refused where `!` runs it in a `Test` or a `Try`.
 - **A test run in a scope is a `Test/Within(s, A)`.** `Test` itself cannot be generic over its monad, its `perform` being strictly positive only over a known one.
 - **The rule is the library's.** Neither checker gains one.
 
@@ -31,8 +32,7 @@ Shown by the compiler built from `b154eb799`, each beside a control that uses th
 
 ## Stages
 
-2. **A scope's body is typed by its scope.** The types above, the combinators over `Io/Base`, and `Test/Within`. Check: the library and the program tests pass, with operations still answering in `Io`.
-3. **Scopes and tasks.** `spawn`, `join`, `join_all` and `defer` answer in their scope's monad. Check: the three routes of a join, and a stored scope spawned into, are each refused beside a control.
+3. **Scopes, tasks, and what opens into a scope.** `spawn`, `join`, `join_all` and `defer` answer in their scope's monad, and so does every function that opens into a scope, since each defers its own close. Check: the three routes of a join, and a stored scope spawned into, are each refused beside a control.
 4. **Streams, files and the network.** `Io/Read`, `Io/Write`, `Io/Finish`, `Reader`, `File`, `fs/temp_dir`, `Socket`, `Listener` and `http`. Check: the three routes of a file are each refused beside a control, and a caller of `http/serve` writes what it did.
 5. **Terminals, serial ports and child processes.** `Tty`, `Serial`, `Proc/Child` and `Tui`. Check: each is refused past its scope beside a control.
 

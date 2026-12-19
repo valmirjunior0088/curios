@@ -12,6 +12,7 @@ use Pipe/{let Pipe}
 
 use /std/{Byte, Bytes, Str, List, Option, Path, Try, Io}
 use /std/internal/{Handle, Status, read_to_end, wait_tripped}
+use /std/ops/{Monad}
 
 --- How a child's standard stream is wired: shared with this process, piped to the parent, or attached to the null device.
 pub induct Stdio: pub Type
@@ -85,19 +86,16 @@ pub let run(
     input: Bytes,
 ) -> Try(Io, Io/Error, {exit: Exit, stdout: Bytes, stderr: Bytes}) =>
     Try/scope((s) =>
-        Try/bind(
-            Child/spawn(
-                s,
-                Proc {
-                    ..p,
-                    stdin = Stdio/piped(),
-                    stdout = Stdio/piped(),
-                    stderr = Stdio/piped() }),
-            (c) => exchange(c, input)));
+        let piped =
+            Proc { ..p, stdin = Stdio/piped(), stdout = Stdio/piped(), stderr = Stdio/piped() };
+        let c = Child/spawn(s, piped)!;
+        Monad/lift(exchange(c, input)));
 
 --- `p` run with its streams as wired, and how it ended. Nothing is left to read an output `p` pipes: what the child writes to it is held until the child has ended, and then dropped. Wired `Stdio/null()`, it is not held at all.
 pub let status(p: Proc) -> Try(Io, Io/Error, Exit) =>
-    Try/scope((s) => Try/bind(Child/spawn(s, p), (c) => Child/wait(c)));
+    Try/scope((s) =>
+        let c = Child/spawn(s, p)!;
+        Monad/lift(Child/wait(c)));
 
 --- The name the process was started under, and its arguments after it.
 foreign proc_args() -> {program: Bytes, arguments: List(Bytes)};

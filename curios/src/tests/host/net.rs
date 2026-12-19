@@ -15,12 +15,13 @@ use {
 const EXCHANGE: &str = r#"
     use /std/{Str, Bytes, Show, Try, Io, Proc}
     use /std/tcp/{Socket}
+    use /std/ops/{Monad}
     let exchange(@s: Io/Scope, c: Socket(s)) -> Try(Io, Io/Error, Bytes) =>
         let () = Io/write(c, Str/to_bytes("GET /\r\n\r\n"))!;
         let r = Io/Reader/new(c)!;
         Io/Reader/rest(r);
     let program() -> Io({}) =>
-        let r = Try/run(Try/scope((s) => Try/bind(Socket/connect(s, "example.com", /std/tcp/Port/of_nat(80)), exchange)))!;
+        let r = Try/run(Try/scope((s) => let opened = Socket/connect(s, "example.com", /std/tcp/Port/of_nat(80))!; Monad/lift(exchange(opened))))!;
         match r
         | success(response) => Io/bind(Try/run(Io/write(Proc/stdout, response)), (_) => Io/pure(()))
         | failure(e) => /std/print(Show/show(e))
@@ -273,6 +274,7 @@ fn listen_and_accept_serve_one_connection_by_hand() {
     let source = r#"
         use /std/{Str, Bytes, Result, Show, Try, Io}
         use /std/tcp/{Listener, Socket}
+        use /std/ops/{Monad}
         let session() -> Try(Io, Io/Error, {}) =>
             Try/scope((s) =>
                 let l = Listener/listen(s, "0.0.0.0", /std/tcp/Port/of_nat(8080))!;
@@ -283,7 +285,7 @@ fn listen_and_accept_serve_one_connection_by_hand() {
                     | bytes(bytes, @_) => Io/write(c, 0x[..Str/to_bytes("one: "), ..bytes])
                     | _ => Try/pure(())
                     end;
-                reply);
+                Monad/lift(reply));
         let program() -> Io({}) =>
             let r = Try/run(session())!;
             match r

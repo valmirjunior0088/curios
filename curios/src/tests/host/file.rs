@@ -95,11 +95,12 @@ fn read_all_of_a_missing_path_is_not_found() {
 fn a_file_read_after_its_scope_has_ended_is_closed() {
     let source = r#"
         use /std/{File, Path, Try, Io, Result, Show}
+        use /std/ops/{Monad}
         let opened(s: Io/Scope) -> Try(Io, Io/Error, Try(Io, Io/Error, Io/Chunk)) =>
             let f = File/open(s, Path/of_str("data.txt"), File/Mode/read())!;
             Try/pure(Io/Read/read(f, 8));
         let escaped() -> Io(Result(Io/Error, Try(Io, Io/Error, Io/Chunk))) =>
-            Io/scope((s) => Try/run(opened(s)));
+            Io/scope((s) => Monad/lift(Try/run(opened(s))));
         let entry() -> Io({}) =>
             match escaped()!
             | failure(e) => /std/print(Show/show(e))
@@ -146,8 +147,9 @@ fn read_all_text_answers_text_and_refuses_bytes_that_are_none() {
 fn a_file_opened_to_write_persists_through_its_scopes_close() {
     let source = r#"
         use /std/{File, Path, Try, Io}
+        use /std/ops/{Monad}
         let entry() -> /std/Io({}) =>
-            match Try/run(Try/scope((s) => Try/bind(File/open(s, Path/of_str("out.txt"), File/Mode/write()), (f) => Io/write(f, /std/Str/to_bytes("written")))))!
+            match Try/run(Try/scope((s) => let f = File/open(s, Path/of_str("out.txt"), File/Mode/write())!; Monad/lift(Io/write(f, /std/Str/to_bytes("written")))))!
             | success(_) => /std/print("ok")
             | failure(_) => /std/print("error")
             end;
@@ -165,8 +167,9 @@ fn a_file_opened_to_write_persists_through_its_scopes_close() {
 fn a_file_opened_into_a_scope_that_has_ended_is_closed_as_it_is_opened() {
     let source = r#"
         use /std/{File, Path, Try, Io}
+        use /std/ops/{Monad}
         let entry() -> /std/Io({}) =>
-            let ended = Io/scope((s) => Io/pure(s))!;
+            let ended = Io/scope((s) => Monad/pure(s))!;
             match Try/run(File/open(ended, Path/of_str("out.txt"), File/Mode/write()))!
             | success(_) => /std/print("opened")
             | failure(_) => /std/print("error")
@@ -186,9 +189,10 @@ fn read_pulls_bytes_inside_the_scope() {
     let source = r#"
         use /std/{File, Path, Str, Bytes, Try, Io, Proc}
         let entry() -> /std/Io({}) =>
-            let bytes = Try/run(Try/scope((s) => Try/bind(File/open(s, Path/of_str("lines.txt"), File/Mode/read()), (f) =>
+            let bytes = Try/run(Try/scope((s) =>
+                let f = File/open(s, Path/of_str("lines.txt"), File/Mode/read())!;
                 let c = Io/read(f, 1024)!;
-                Try/pure(match c | bytes(b, @_) => b | ended() => 0x[] end))))!;
+                Try/pure(match c | bytes(b, @_) => b | ended() => 0x[] end)))!;
             match bytes
             | success(b) => Io/bind(Try/run(Io/write(Proc/stdout, b)), (_) => Io/pure(()))
             | failure(_) => /std/print("error")
@@ -209,10 +213,11 @@ fn a_scoped_file_reads_through_its_stream_witness_across_a_suspension() {
     let source = r#"
         use /std/{File, Path, Str, Bytes, Try, Io, Proc}
         let program: Try(Io, Io/Error, Bytes) =
-            Try/scope((s) => Try/bind(File/open(s, Path/of_str("lines.txt"), File/Mode/read()), (f) =>
+            Try/scope((s) =>
+                let f = File/open(s, Path/of_str("lines.txt"), File/Mode/read())!;
                 let _ = Io/yield()!;
                 let c = Io/read(f, 1024)!;
-                Try/pure(match c | bytes(b, @_) => b | _ => 0x[] end)));
+                Try/pure(match c | bytes(b, @_) => b | _ => 0x[] end));
         let main() -> Io({}) =>
             let r = Try/run(program)!;
             match r
@@ -234,8 +239,9 @@ fn a_scoped_file_reads_through_its_stream_witness_across_a_suspension() {
 fn a_file_opened_to_create_refuses_a_path_something_is_at() {
     let source = r#"
         use /std/{File, Path, Try, Io, Str, Show}
+        use /std/ops/{Monad}
         let made() -> /std/Io(Str) =>
-            match Try/run(Try/scope((s) => Try/bind(File/open(s, Path/of_str("lock"), File/Mode/create()), (f) => Io/write(f, Str/to_bytes("first")))))!
+            match Try/run(Try/scope((s) => let f = File/open(s, Path/of_str("lock"), File/Mode/create())!; Monad/lift(Io/write(f, Str/to_bytes("first")))))!
             | success(_) => Io/pure("made")
             | failure(e) => Io/pure(Show/show(e))
             end;
@@ -257,6 +263,7 @@ fn a_file_opened_to_create_refuses_a_path_something_is_at() {
 fn a_file_kept_open_across_collections_is_still_its_own() {
     let source = r#"
         use /std/{File, Path, Try, Io, List, Nat, Proc}
+        use /std/ops/{Monad}
         let churn(n: Nat, kept: List(Nat)) -> Io(Nat) =>
             match n
             | 0 => Io/pure(List/length(kept))
@@ -266,14 +273,14 @@ fn a_file_kept_open_across_collections_is_still_its_own() {
             end;
         let said(c: Io/Chunk) -> Try(Io, Io/Error, {}) =>
             match c | bytes(b, @_) => Io/write(Proc/stdout, b) | ended() => Try/pure(()) end;
-        let body(s: Io/Scope) -> Try(Io, Io/Error, {}) =>
+        let body(s: Io/Scope) -> Try(Io/Scoped(s), Io/Error, {}) =>
             let one = File/open(s, Path/of_str("one"), File/Mode/read())!;
             let two = File/open(s, Path/of_str("two"), File/Mode/read())!;
             let _ = churn(400000, [])!;
             let a = Io/read(one, 16)!;
             let b = Io/read(two, 16)!;
             let () = said(a)!;
-            said(b);
+            Monad/lift(said(b));
         let entry() -> Io({}) =>
             match Try/run(Try/scope(body))!
             | success(()) => Io/pure(())

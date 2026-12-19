@@ -43,7 +43,7 @@ fn a_session_switches_the_terminal_and_restores_it_in_reverse() {
         use /std/{Str, Try, Io, Show, Tui}
         use /std/Tui/{Session}
         let program() -> Io({}) =>
-            let outcome = Try/run(Try/scope((scope) => Try/bind(Session/open(scope), (s) => Try/pure("inside"))))!;
+            let outcome = Try/run(Try/scope((scope) => let s = Session/open(scope)!; Try/pure("inside")))!;
             match outcome
             | success(s) => /std/print(s)
             | failure(e) => /std/print(Show/show(e))
@@ -73,7 +73,7 @@ fn a_session_sets_up_what_the_terminal_confirmed() {
         use /std/{Str, Try, Io, Show, Tui}
         use /std/Tui/{Session}
         let program() -> Io({}) =>
-            let outcome = Try/run(Try/scope((scope) => Try/bind(Session/open(scope), (s) => Try/pure("inside"))))!;
+            let outcome = Try/run(Try/scope((scope) => let s = Session/open(scope)!; Try/pure("inside")))!;
             match outcome
             | success(s) => /std/print(s)
             | failure(e) => /std/print(Show/show(e))
@@ -97,7 +97,7 @@ fn a_session_without_a_terminal_is_refused_before_anything_is_written() {
         use /std/{Str, Try, Io, Show, Tui}
         use /std/Tui/{Session}
         let program() -> Io({}) =>
-            let outcome = Try/run(Try/scope((scope) => Try/bind(Session/open(scope), (s) => Try/pure("inside"))))!;
+            let outcome = Try/run(Try/scope((scope) => let s = Session/open(scope)!; Try/pure("inside")))!;
             match outcome
             | success(s) => /std/print(s)
             | failure(e) => /std/print(Show/show(e))
@@ -171,7 +171,8 @@ fn a_session_carries_incomplete_input_into_its_next_read() {
         use /std/{Nat, List, Option, Try, Io, print}
         use /std/Tui/{Session}
         let program() -> Io({}) =>
-            let outcome = Try/run(Try/scope((scope) => Try/bind(Session/open(scope), (s) =>
+            let outcome = Try/run(Try/scope((scope) =>
+                let s = Session/open(scope)!;
                 let first = Session/read(s)!;
                 let _ = print(match first | some(events) => Nat/to_str(List/length(events)) | none() => "eof" end)!;
                 let second = Session/read(s)!;
@@ -187,7 +188,7 @@ fn a_session_carries_incomplete_input_into_its_next_read() {
                     end)!;
                 let third = Session/read(s)!;
                 let _ = print(match third | none() => "eof" | some(_) => "more" end)!;
-                Try/pure(()))))!;
+                Try/pure(())))!;
             Io/pure(());
         program()
     "# , host).expect("held input");
@@ -210,7 +211,8 @@ fn a_read_dropped_while_it_waits_for_the_rest_of_a_key_keeps_what_it_decoded() {
         use /std/time/{Duration}
         use /std/Tui/{Session}
         let program() -> Io({}) =>
-            let outcome = Try/run(Try/scope((scope) => Try/bind(Session/open(scope), (s) =>
+            let outcome = Try/run(Try/scope((scope) =>
+                let s = Session/open(scope)!;
                 let dropped = Io/select([
                     Io/bind(Io/sleep(Duration/of_millis(1)), (()) => Io/pure(true)),
                     Io/bind(Try/run(Session/read(s)), (_) => Io/pure(false))])!;
@@ -226,7 +228,7 @@ fn a_read_dropped_while_it_waits_for_the_rest_of_a_key_keeps_what_it_decoded() {
                         end
                     | none() => "eof"
                     end)!;
-                Try/pure(()))))!;
+                Try/pure(())))!;
             Io/pure(());
         program()
     "# , host).expect("held input");
@@ -243,7 +245,8 @@ fn a_session_remembers_what_it_drew_and_the_size_it_was_told() {
         use /std/{Nat, Try, Io, print}
         use /std/Tui/{Session, View}
         let program() -> Io({}) =>
-            let outcome = Try/run(Try/scope((scope) => Try/bind(Session/open(scope), (s) =>
+            let outcome = Try/run(Try/scope((scope) =>
+                let s = Session/open(scope)!;
                 let _ = Session/draw(s, View/fit(View/blank(4, 2), 4, 2))!;
                 let _ = Session/draw(s, View/fit(View/blank(4, 2), 4, 2))!;
                 let original = Session/size(s)!;
@@ -255,7 +258,7 @@ fn a_session_remembers_what_it_drew_and_the_size_it_was_told() {
                 let _ = print(Nat/to_str(now.w))!;
                 let _ = print("/")!;
                 let _ = print(Nat/to_str(known.w))!;
-                Try/pure(()))))!;
+                Try/pure(())))!;
             Io/pure(());
         program()
     "#,
