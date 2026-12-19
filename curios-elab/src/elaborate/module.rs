@@ -13,8 +13,8 @@ mod tests;
 use {
     super::{Expectation, Mode, check_args_against, elaborate, elaborate_func_type_sized},
     crate::{
-        Context, Declared, ErasedSite, Error, Established, GoalReport, GoalSite, Published,
-        Readers, RecordKeyword, Settling, Traces, Vectors, Zonked, body_levels, check,
+        Answered, Context, Declared, ErasedSite, Error, Established, GoalReport, GoalSite,
+        Published, Readers, RecordKeyword, Settling, Traces, Vectors, Zonked, body_levels, check,
         check_concept_registry, check_is_sort, check_proof_totality, check_type_totality,
         classify_totality, compared_levels, decide_polarities, definition_variances,
         field_variances, finalize_definition, goal_sites, group_levels, hold_prop, hold_variances,
@@ -36,7 +36,10 @@ use {
     },
     curios_surface::{Lowered, Minted, Node, Transient},
     curios_tracing::profile,
-    std::{collections::BTreeSet, rc::Rc},
+    std::{
+        collections::{BTreeMap, BTreeSet},
+        rc::Rc,
+    },
 };
 
 /// Record what a declaration's domains impose on its result sort, each at the level typing read it at, one level to each domain: the first `uniform_count` are parameters, one rung above the result's level, and the rest must fit under it.
@@ -1948,6 +1951,36 @@ fn elaborate_definitions_suffix<'s>(
             }
         };
     };
+    // What reads a declaration that holds a goal read a name bound to nothing: its obligations are judged once the goal is filled, the entry's as a declaration's.
+    let entry_obligations =
+        match survivors.held() {
+            [] => entry_obligations,
+            held => {
+                let read;
+                let readers = match &readers {
+                    Some(readers) => readers,
+                    None => {
+                        read = Readers::of(&traces);
+                        &read
+                    }
+                };
+                let waiting = awaiting_goals(declarations, readers, held);
+                let places = waiting
+                    .iter()
+                    .filter_map(|name| declarations.item(name))
+                    .collect();
+                survivors.hold_back(&places);
+                let asked = context.take_trace();
+                let reads_one = asked.asked().iter().any(|(question, answered)| {
+                question.subject().is_some_and(|name| waiting.contains(name))
+                    || matches!(answered, Answered::Witness(Some(found)) if waiting.contains(found))
+            });
+                match reads_one {
+                    true => Vec::new(),
+                    false => entry_obligations,
+                }
+            }
+        };
 
     // The output carries the *rebuilt* registry entries (pulled back from the context, where the per-group rebuild re-registered them), so `erase` sees elaborated telescopes, zonked where their declarations were published. An entry the context no longer holds was a refused or withheld item's, taken out with it: the module carries the survivors' entries and no other, since an entry whose declaring item is absent would reach the certifier and erasure in its lowered form, which nothing zonked.
     let Survived {
@@ -2003,6 +2036,38 @@ fn elaborate_definitions_suffix<'s>(
         made,
         readers,
     })
+}
+
+/// Every name of a declaration whose obligations wait for a goal to be filled: each declaration that holds one, and each that asked anything of one that waits, as `readers` holds who asked what.
+fn awaiting_goals(
+    declarations: &Declarations,
+    readers: &Readers,
+    held: &[Holding],
+) -> BTreeSet<Global> {
+    let mut declared = BTreeMap::<usize, Vec<Global>>::new();
+    for name in declarations.names() {
+        if let Some(declaration) = declarations.declaration(name) {
+            declared.entry(declaration).or_default().push(*name);
+        }
+    }
+    let mut waiting = BTreeSet::new();
+    let mut reached = held
+        .iter()
+        .flat_map(|holding| &holding.items)
+        .flat_map(|(item, _)| item.declared_names())
+        .collect::<Vec<_>>();
+    while let Some(name) = reached.pop() {
+        let names = declarations
+            .declaration(&name)
+            .and_then(|declaration| declared.get(&declaration));
+        for name in names.into_iter().flatten() {
+            if waiting.insert(*name) {
+                reached.extend(readers.of_name(name).iter().map(|(reader, _)| *reader));
+            }
+        }
+    }
+
+    waiting
 }
 
 /// Elaborate the entry at the type it states — first the type, then the body against it — or, where it states none, infer the body's; either way the rebuilt entry states the type its body was judged at.
@@ -2138,13 +2203,17 @@ fn finalize_and_check(
     // Written goals report as one complete batch: the items', each found as its item finished (`held`), then the entry's, whose collection meets exactly the set strict zonk would (committed solutions included), so a goal-bearing program fails with every goal located rather than with the first (`goal_sites`).
     let sites = goal_sites(context, &nothing, entry.as_ref());
     if !(held.is_empty() && sites.is_empty()) {
-        return Err(Error::goals(report_written_goals(
+        let goals = Error::goals(report_written_goals(
             context,
             &whole.expect("a walk that met a goal hands on every item in hand"),
             entry.as_ref(),
             held,
             &sites,
-        )));
+        ));
+
+        return Err(Error::batch(
+            obligations.into_iter().chain([goals]).collect(),
+        ));
     }
 
     validate_universes(&definitions)?;
@@ -2222,7 +2291,7 @@ fn raise(outcome: Finalized) -> Result<(Definitions, Option<Entrypoint>), Error>
     }
 }
 
-/// What a run with refusals raises: every refusal in item order, then what finalizing the survivors said — their goal batch or a universe its scheme does not admit, or the erasure obligations of a module that finalized. The survivors are finalized anyway so that the goals beside the refusals are reported in the same run.
+/// What a run with refusals raises: every refusal in item order, then what finalizing the survivors said — the erasure obligations they break, with their goal batch where they wrote goals, or a universe its scheme does not admit. The survivors are finalized anyway so that the goals beside the refusals are reported in the same run.
 fn refused(refusals: Vec<Error>, finalized: Result<Finalized, Error>) -> Error {
     let mut errors = refusals;
     match finalized {

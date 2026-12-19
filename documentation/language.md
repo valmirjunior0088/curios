@@ -485,7 +485,7 @@ let compose(@A: Type, @B: Type, @C: Type, f: (B) -> C, g: (A) -> B) -> (A) -> C 
 compose
 ```
 
-No program with a goal compiles. The other declarations are still checked in the same run, each reporting its own goals and refusals: they read a definition that holds a goal as a name of its type, bound to nothing, so a term that would unfold it stays stuck. A goal in a definition's own type, or in a type, a concept or a witness, leaves no type to read the declaration by, so what reads it waits until the goal is filled.
+No program with a goal compiles. The other declarations are still checked in the same run, each reporting its own goals and refusals: they read a definition that holds a goal as a name of its type, bound to nothing, so a term that would unfold it stays stuck. Whether a proof that reads one terminates is judged once the goal is filled. A goal in a definition's own type, or in a type, a concept or a witness, leaves no type to read the declaration by, so what reads it waits until the goal is filled.
 
 ### Whole-term forms and operand positions
 

@@ -298,6 +298,11 @@ impl<'s> Program<'s> {
         self.totality.insert(*name, totality);
     }
 
+    /// Take out the totality recorded of `name` as it was defined: what a declaration published by its types alone leaves of its body.
+    pub fn forget_definition_totality(&mut self, name: &Global) {
+        self.totality.remove(name);
+    }
+
     /// Record why a definition is not total as its item is classified, or take out what an earlier elaboration of the name left where nothing is concluded.
     pub fn record_definition_cause(&mut self, name: &Global, cause: Option<Cause>) {
         match cause {
@@ -441,7 +446,7 @@ impl<'s> Program<'s> {
             .or_else(|| self.scope?.definition(name)?.cause)
     }
 
-    /// A definition's recorded totality, or `None` for a name not yet classified — a member of the group currently elaborating, which `group_totality` settles for the group as a whole.
+    /// A definition's recorded totality, or `None` for a name not yet classified — a member of the group currently elaborating, which `group_totality` settles for the group as a whole, or one published by its types alone, whose verdict waits on its goal.
     pub fn definition_totality(&self, name: &Global) -> Option<Totality> {
         self.totality
             .get(name)

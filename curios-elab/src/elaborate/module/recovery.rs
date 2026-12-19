@@ -218,6 +218,17 @@ impl Survivors {
         self.declaring.get(name).map(|kept| &self.kept[*kept].1)
     }
 
+    /// The declarations that wrote goals.
+    pub fn held(&self) -> &[Holding] {
+        &self.held
+    }
+
+    /// Leave untold the obligations of the items written at `places`: those of a declaration that reads one holding a goal, which are judged once the goal is filled.
+    pub fn hold_back(&mut self, places: &BTreeSet<usize>) {
+        self.obligations
+            .retain(|(stamp, _)| !places.contains(&stamp.0));
+    }
+
     /// The kept items, the refusals and the broken obligations, each in item order — the entry's refusal after every item's — with the declarations that wrote goals, whose reports are ordered where they are made. Items elaborate when they are asked for, so the order they were kept in is not the module's.
     pub fn into_parts(mut self) -> Survived {
         self.kept.sort_by_key(|(stamp, _)| *stamp);

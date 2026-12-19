@@ -454,7 +454,7 @@ impl<'s> Context<'s> {
         ran
     }
 
-    /// Publish an item that holds a written goal by its types alone: each name stays assumed at its type, zonked, and is bound to nothing. What the item elaborated to holds the metavariables of the state its declaration elaborated in, which no other declaration reads, so what reads this one reads a constant of its type and what would unfold it stays stuck where the goal did. Refused where a type holds a goal itself.
+    /// Publish an item that holds a written goal by its types alone: each name stays assumed at its type, zonked, and is bound to nothing. What the item elaborated to holds the metavariables of the state its declaration elaborated in, which no other declaration reads, so what reads this one reads a constant of its type and what would unfold it stays stuck where the goal did. The verdict filed while it elaborated is taken out, read as it was off a body its author has not finished. Refused where a type holds a goal itself.
     pub(crate) fn publish_held(&mut self, item: &Item) -> Result<(), Error> {
         let types = match item {
             Item::Let(definition) => vec![(
@@ -488,6 +488,7 @@ impl<'s> Context<'s> {
         let sharing = self.underway.published.clone();
         for (name, type_, universe_context) in types.into_iter().chain(made) {
             self.forget(&name);
+            self.forget_definition_totality(&name);
             self.declare(&name, &sharing.share(&type_));
             self.set_universe_context(&name, universe_context);
         }

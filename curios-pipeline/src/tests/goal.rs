@@ -376,3 +376,119 @@ fn a_goal_is_offered_what_fits_beside_a_local_of_an_unknown_type() {
 
     assert!(error.contains("└─ [goal]"), "unexpected error: {error}");
 }
+
+/// A loop, a function that drops its second argument, and a proof of anything about a number: what the programs below read a declaration holding a goal through.
+const OVER_A_LOOP: &str = "use /std/{Nat}
+use /std/Bool/{Holds, True}
+
+let spin(n: Nat) -> Nat => spin(n);
+let first(a: Nat, _b: Nat) -> Nat => a;
+let of_nat(_: Nat) -> True => True/qed();
+";
+
+/// What stops the program of `items` over [`OVER_A_LOOP`].
+fn stopped(items: &str) -> CompileError {
+    let program = entrypoint_of(&fill!(
+        "${header}${items}\n/std/print(\"x\")\n",
+        header = OVER_A_LOOP,
+        items
+    ));
+
+    let Err(error) =
+        compile_with_prelude(&Judging::default(), &program, &RootSource::none(), |_| {})
+    else {
+        panic!("the program is stopped");
+    };
+
+    error
+}
+
+/// A totality obligation a unit breaks is told beside its goals, and is the unit's exit: a goal elsewhere hides no refusal.
+#[test]
+fn a_broken_obligation_beside_a_goal_is_told_with_it() {
+    let error =
+        stopped("let loop(P: Prop, n: Nat) -> P => loop(P, n);\nlet _open(n: Nat) -> Nat => ?;");
+
+    let CompileError::Mixed { reports, failures } = error else {
+        panic!("mixed, got {error:?}");
+    };
+    assert_eq!(failures, 1);
+    assert_eq!(reports.len(), 2, "{reports:?}");
+    assert_eq!(reports[1].headline, "`Nat` expected");
+}
+
+/// A proof that reads a declaration holding a goal, itself or through what reads it, is told nothing until the goal is filled: the declaration is a name bound to nothing, so what its body would discard or descend by is not known. The last program, its goal filled, is refused: the obligation was there to hold back.
+#[test]
+fn a_proof_over_a_declaration_holding_a_goal_is_told_nothing() {
+    let through_a_group = |hole: &str| {
+        fill!(
+            "let even(n: Nat) -> Nat => match n | 0 => ${hole} | k + 1 => odd(k) end\nand odd(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => even(k) end;\nlet _p: True = of_nat(spin(odd(3)));",
+            hole
+        )
+    };
+    for items in [
+        "let held(n: Nat) -> Nat => first(?, spin(n));\nlet _p: True = of_nat(held(3));",
+        "let each(f: (Nat) -> Nat, n: Nat) -> Nat => f(?);\nlet r(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => each(r, k) end;\nlet _q: True = of_nat(r(3));",
+        "let below(n: Nat) -> Nat => match n | 0 => ? | k + 1 => k end;\nlet r(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => r(below(k + 1)) end;\nlet _q: True = of_nat(r(3));",
+        "let pick(a: Nat, _b: Nat) -> Nat => match a | 0 => ? | k + 1 => k end;\nlet _p: True = of_nat(pick(4, spin(3)));",
+        &through_a_group("?"),
+    ] {
+        let error = stopped(items);
+        assert!(
+            matches!(error, CompileError::Incomplete(_)),
+            "{items}: {error:?}"
+        );
+    }
+
+    assert!(matches!(
+        stopped(&through_a_group("0")),
+        CompileError::Failure(_)
+    ));
+}
+
+/// A bound over a declaration holding a goal is told as it is over a goal alone: the verdict its unfinished body was filed under is no verdict of the name its readers read.
+#[test]
+fn a_bound_over_a_declaration_holding_a_goal_names_no_loop() {
+    let told = |held: &str| {
+        String::from(stopped(&fill!(
+            "let held(n: Nat) -> Nat => ${held};\nlet needs(a: Nat, @ok: Holds(held(a) < 3)) -> Nat => a;\nlet _row(a: Nat) -> Nat => needs(a);",
+            held
+        )))
+    };
+
+    let over_a_loop = told("first(?, spin(n))");
+    assert!(
+        over_a_loop.contains("undischarged bound")
+            && !over_a_loop.contains("not known to terminate"),
+        "{over_a_loop}"
+    );
+    assert!(told("?").contains("undischarged bound"));
+}
+
+/// What a unit holding a goal is told is read off its text and never off what was built before it: a proof that reads the declaration holding the goal through two kept ones is told nothing over a baseline that holds them, as over one that holds none.
+#[test]
+fn a_proof_reading_a_goal_through_kept_declarations_is_told_as_the_whole_compile_tells_it() {
+    let source = |f: &str, p: &str| {
+        fill!(
+            "use /std/{Nat}\nuse /std/Bool/{True}\n\npub let spin(n: Nat) -> Nat => spin(n);\n\npub let of_nat(_: Nat) -> True => True/qed();\n\npub let f(n: Nat) -> Nat => ${f};\n\npub let g(n: Nat) -> Nat => f(n);\n\npub let h(n: Nat) -> Nat => g(n);\n\npub let p: True = of_nat(${p});\n",
+            f,
+            p
+        )
+    };
+    let report = |edited: &str, baseline: &str| {
+        recompile_over(edited, &unit_of(baseline))
+            .err()
+            .expect("the edit is no unit")
+    };
+    let other = "pub let other: {} = ();\n";
+
+    let held = source("?", "spin(h(3))");
+    let over = report(&held, &source("n", "h(3)"));
+    assert!(!over.contains("not known to terminate"), "{over}");
+    assert_eq!(over, report(&held, other));
+
+    let filled = source("n", "spin(h(3))");
+    let refused = report(&filled, &source("n", "h(3)"));
+    assert!(refused.contains("not known to terminate"), "{refused}");
+    assert_eq!(refused, report(&filled, other));
+}

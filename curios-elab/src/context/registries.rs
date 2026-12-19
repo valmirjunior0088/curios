@@ -111,6 +111,10 @@ impl<'s> Context<'s> {
             .record_definition_totality(name, totality);
     }
 
+    pub(crate) fn forget_definition_totality(&mut self, name: &Global) {
+        self.typing.program.forget_definition_totality(name);
+    }
+
     pub(crate) fn record_definition_cause(&mut self, name: &Global, cause: Option<Cause>) {
         self.typing.program.record_definition_cause(name, cause);
     }
