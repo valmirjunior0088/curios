@@ -65,8 +65,8 @@ pub struct Underway<'s> {
     pub lone_arms: Vec<LoneArm>,
     /// The binder lints of every declaration the walk's traces hold — elaborated now, adopted from a cabinet or kept from a baseline — taken where the walk ends (`Context::hold_lints`), whatever it concluded: what `Context::observed` hands out beside the final term's.
     pub held: Vec<Lint>,
-    /// The binder lints of the entry's final term, where its attempt stood (`Context::hold_entry_lints`).
-    pub entry: Option<Vec<Lint>>,
+    /// The binder lints of the entry's final term, where its attempt stood and read it whole (`Context::hold_entry_lints`).
+    pub entry: Vec<Lint>,
     /// The type each written place settled at, of the items published since the declaration they belong to was last filed ([`SettledPlace`]): taken into its record where it is filed (`Context::take_settled`).
     pub settled: Vec<SettledPlace>,
     /// What each word written in the declaration under way that elaboration resolved names, where it is written ([`Resolved`]): taken into its record where it is filed (`Context::take_resolved`), and taken back with what an item that is refused or void wrote (`ItemMark`).
@@ -116,7 +116,7 @@ impl Default for Underway<'_> {
             sites: Sites::default(),
             lone_arms: Vec::new(),
             held: Vec::new(),
-            entry: None,
+            entry: Vec::new(),
             settled: Vec::new(),
             resolved: Vec::new(),
             elaborated: None,

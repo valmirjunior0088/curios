@@ -399,15 +399,12 @@ impl Context<'_> {
 
     /// Hold `lints`, the binder lints of an entry whose attempt stands ([`Context::entry_lints`]), for [`Context::observed`] to hand out.
     pub(crate) fn hold_entry_lints(&mut self, lints: Vec<Lint>) {
-        self.underway.entry = Some(lints);
+        self.underway.entry = lints;
     }
 
-    /// The binder lints this elaboration holds ([`Observed`]): the declarations' its walk held, and an entry's final term's, those its attempt held where it stood and otherwise decided now, of an entry refused, withheld or never reached, none of whose sites a declaration kept and not yet published can still be asked of.
+    /// The binder lints this elaboration holds ([`Observed`]): the declarations' its walk held, and those its entry's attempt held, of an entry read whole.
     pub fn observed(&mut self) -> Observed {
-        let entry = match self.underway.entry.take() {
-            Some(entry) => entry,
-            None => self.entry_lints(),
-        };
+        let entry = std::mem::take(&mut self.underway.entry);
         let minted = Rc::clone(&self.underway.minted);
 
         Observed {

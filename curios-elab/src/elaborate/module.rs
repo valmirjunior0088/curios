@@ -1924,8 +1924,11 @@ fn elaborate_definitions_suffix<'s>(
             Err(error) if context.needs_nothing() => Err(error.settled(context)),
             elaborated => elaborated,
         };
-        // The binder lints of an entry that stands, decided before its needs are taken, as a declaration's are.
-        let lints = (elaborated.is_ok() && context.needs_nothing()).then(|| context.entry_lints());
+        // The binder lints of an entry read whole, decided before its needs are taken, as a declaration's are: one refused, withheld or holding a goal is told of no binder.
+        let lints = match &elaborated {
+            Ok(settled) if settled.whole && context.needs_nothing() => context.entry_lints(),
+            _ => Vec::new(),
+        };
         // Every item has finished, so what the entry read and found missing was a declaration kept and not yet published: published, and the entry attempted again, as a declaration's attempt is.
         let needs = context.take_needs();
         if !needs.is_empty() {
@@ -1938,9 +1941,8 @@ fn elaborate_definitions_suffix<'s>(
         }
         break match elaborated {
             Ok(settled) => {
-                context
-                    .hold_entry_lints(lints.expect("an entry that stands had its lints decided"));
-                settled
+                context.hold_entry_lints(lints);
+                (settled.entry, settled.obligations)
             }
             Err(error) => {
                 mark.undo(context, &[]);
@@ -2032,6 +2034,15 @@ fn elaborate_entry(
     }))
 }
 
+/// An entry as [`settle_entry`] leaves it.
+struct SettledEntry {
+    entry: Option<Entrypoint>,
+    /// The erasure obligations the entry breaks.
+    obligations: Vec<Error>,
+    /// Whether there is an entry and it wrote no goal: one read whole, which alone is told of its binders.
+    whole: bool,
+}
+
 /// Settle an elaborated entry: its universes defaulted, and, where the unit wrote no goal, the entry zonked and its two erasure obligations decided, reported and not raised. Asked inside the entry's attempt, so what any of it reads of a declaration kept and not yet published voids the attempt as what the entry's elaboration read does.
 ///
 /// The order is load-bearing, in two places:
@@ -2046,7 +2057,7 @@ fn settle_entry(
     context: &mut Context,
     entry: Option<Entrypoint>,
     holds_goals: bool,
-) -> Result<(Option<Entrypoint>, Vec<Error>), Error> {
+) -> Result<SettledEntry, Error> {
     let mut entry_terms = Vec::new();
     if let Some(entry) = &entry {
         entry_terms.push(entry.body.clone());
@@ -2064,8 +2075,13 @@ fn settle_entry(
     let nothing = Definitions {
         items: Vec::new().into(),
     };
-    if holds_goals || !goal_sites(context, &nothing, entry.as_ref()).is_empty() {
-        return Ok((entry, Vec::new()));
+    let whole = entry.is_some() && goal_sites(context, &nothing, entry.as_ref()).is_empty();
+    if holds_goals || !(whole || entry.is_none()) {
+        return Ok(SettledEntry {
+            entry,
+            obligations: Vec::new(),
+            whole,
+        });
     }
 
     let entry = entry.map(|entry| zonk_entry(context, &entry)).transpose()?;
@@ -2081,7 +2097,11 @@ fn settle_entry(
         .map(|error| error.settled(context))
         .collect();
 
-    Ok((entry, obligations))
+    Ok(SettledEntry {
+        entry,
+        obligations,
+        whole,
+    })
 }
 
 /// What finalizing an elaborated unit decided: the module, the entry a program closes with — stating the type it was judged at — and the erasure obligations this checker decides but does not always raise; see [`elaborate_and_zonk_program_reporting`] for why they are reported rather than thrown.

@@ -95,6 +95,43 @@ let _user(f: (Nat) -> Nat, up: (x: Nat) -> Holds(f(x) < f(x + 1)), x: Nat) -> Ho
     }
 }
 
+/// A closing term refused, for an argument nothing inferred or for a mismatch, or withheld for the refused `drop` it reads, is told of no binder, where the one that stands is told its unread `unrun` is an action.
+#[test]
+fn a_closing_term_that_does_not_stand_is_told_of_no_binder() {
+    let stands = "use /std/{Io, Nat, print}
+
+let drop(@A: Type, n: Nat) -> Nat => n;
+
+let unrun = print(\"never\\n\");
+print(Nat/to_str(drop(@Nat, 0)))
+";
+    let told = "unused let\n  `unrun` is an action this program never runs\n  run it with `!`, or delete it";
+
+    for (source, lints) in [
+        (stands.to_string(), vec![told]),
+        (stands.replace("drop(@Nat, 0)", "drop(0)"), vec![]),
+        (
+            stands.replace("Nat/to_str(drop(@Nat, 0))", "drop(@Nat, 0)"),
+            vec![],
+        ),
+        (stands.replace("-> Nat => n;", "-> Nat => \"s\";"), vec![]),
+    ] {
+        let Checked { entry, verdict } = checked_through(&source, &Keeping::default());
+
+        assert_eq!(verdict.is_ok(), !lints.is_empty(), "{source}");
+        assert_eq!(
+            entry
+                .lints
+                .iter()
+                .filter(|lint| lint.kind == LintKind::UnusedLet)
+                .map(|lint| lint.report(&[&entry.anchors]).message())
+                .collect::<Vec<_>>(),
+            lints,
+            "{source}"
+        );
+    }
+}
+
 /// A program refused for `_bad` reports what the record of each declaration it filed holds, worded as an accepted check words it: `_one`'s `_` binds `{}`, which its record's class says.
 #[test]
 fn a_refused_program_words_its_declarations_sites_by_what_they_bind() {
