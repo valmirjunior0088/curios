@@ -42,6 +42,33 @@ fn a_flex_action_still_sequences_without_lifting() {
     assert_eq!(run(source), b"65");
 }
 
+/// An action under a `!` is read once for its monad and once for the bind, so a callback's parameter is opened twice: a monad of the callback's own, named after that parameter and found by inference, is the same monad at both.
+#[test]
+fn a_callback_whose_monad_names_its_parameter_is_run_under_a_bang() {
+    let source = r#"
+        use /std/{Io, Nat, print}
+        use /std/ops/{Monad}
+        struct Tag: pub Type {
+            Nat,
+        }
+        struct On(tag: Tag, A: Type): pub Type {
+            Io(A),
+        }
+        satisfy (@tag: Tag) -> Monad((A: Type) => On(tag, A)) {
+            pure(@_, a) => On { Io/pure(a) },
+            bind(@_, @_, action, next) => On { Io/bind(action.0, (a) => next(a).0) },
+        }
+        let with(@A: Type, body: (tag: Tag) -> On(tag, A)) -> Io(A) =>
+            body(Tag { 1 }).0;
+        pub let main() -> Io({}) =>
+            let n = with((tag) => Monad/pure(65))!;
+            print(Nat/to_str(n));
+        main()
+        "#;
+
+    assert_eq!(run(source), b"65");
+}
+
 /// Strict postponement: a bang in an inference-position region is refused rather than letting the action elect the monad. The parameter is annotated, so the region's monad is the one thing left undetermined.
 #[test]
 fn a_bang_in_an_inference_position_region_is_refused() {

@@ -410,8 +410,8 @@ fn a_sort_decided_twice_notes_the_term_that_decided_it_first() {
 fn a_conversion_held_up_by_a_goal_notes_the_goal() {
     let source = r#"
         use /std/{Nat, Eq}
-        let f(@A : Type, a : A) -> {} => ();
-        let stuck(k : Nat, h : Eq()(k, 7)) -> {} => f((n : Nat) => Eq/cong(?, h));
+        let g(@n : Nat, h : Eq()(n * 2, 7)) -> {} => ();
+        let stuck(k : Nat, h : Eq()(k, 7)) -> {} => g(Eq/cong(?, h));
         /std/Io/pure(())
     "#;
     assert_eq!(noted(source), [note("?", "this goal `?` was never solved")]);

@@ -12,7 +12,6 @@ Shown by the compiler built from `b154eb799`, each beside a control that uses th
 - **A child of an outer scope** that reads a file of an inner one answers `closed`. One that joins a task of the inner one has no answer.
 - **A scope stored beside what it holds**, `struct Held: Type { s: Io/Scope, f: File(s) }`, names no scope, so it leaves, and the file is read outside.
 - **A scope that has ended is still spawned into.** The child never runs, and nothing says so.
-- **An action under `!` is refused where its callback's monad names the callback's parameter**, with the monad and the answer left to inference. An action under `!` is elaborated twice, the parameter under a new name each time, and `elaborate_metavar` (`curios-elab/src/elaborate/metavar.rs`) answers a hole's type in the names it was born with.
 - **A value that leaves its scope through `Monad/pure` is reported as an ambiguous argument**, where one that leaves through `Io/pure` is told that its scope is bound inside the argument.
 
 ## Settled

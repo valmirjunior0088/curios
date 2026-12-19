@@ -215,11 +215,11 @@ fn a_solved_metavariable_in_a_candidate_does_not_strand_the_wake_cascade() {
 
 #[test]
 fn a_conversion_held_up_by_a_goal_and_an_implicit_still_reports_postponement() {
-    // A conversion that written goals *alone* hold up is reported as the goals' own (`goal::a_hole_where_a_congruences_function_belongs_reports_as_a_goal_with_its_obligation`). Here the goal's congruence equation rides under a lambda binder — `f`'s implicit meets `(n: Nat) -> Eq()(?f(k), ?f(7))` whose metavariables were minted under that binder, so the containment exemption cannot commit the candidate and it postpones — and the survivor watches the goal and the implicit both, reporting as a postponement naming each by what it is: never by an id, which is elaboration state the reader cannot decode. The sides show every solved metavariable beside the open one — `?(k)`, not `?(?)` — because display materializes tolerantly.
+    // A conversion that written goals *alone* hold up is reported as the goals' own (`goal::a_hole_where_a_congruences_function_belongs_reports_as_a_goal_with_its_obligation`). Here the goal, applied to a product `d`'s implicit is a factor of, meets a product `g`'s implicit is a factor of: neither side is read without the other, so the survivor watches the goal and both implicits, reporting as a postponement naming each by what it is: never by an id, which is elaboration state the reader cannot decode. The sides show every solved metavariable beside the open ones — `?(k * ?)`, not `?(?)` — because display materializes tolerantly.
     let source = r#"
         use /std/{Nat, Eq}
-        let f(@A : Type, a : A) -> {} => ();
-        let stuck(k : Nat, h : Eq()(k, 7)) -> {} => f((n : Nat) => Eq/cong(?, h));
+        let g(@n : Nat, h : Eq()(n * 2, 7)) -> {} => ();
+        let stuck(k : Nat, d : (@m : Nat) -> Eq()(k * m, 7)) -> {} => g(Eq/cong(?, d()));
         /std/Io/pure(())
     "#;
 
@@ -230,12 +230,12 @@ fn a_conversion_held_up_by_a_goal_and_an_implicit_still_reports_postponement() {
         "unexpected error: {error}"
     );
     assert!(
-        error.contains("Eq(@?)(?(k), ?(7))"),
+        error.contains("between: `?(k * ?)`"),
         "unexpected error: {error}"
     );
     // Each call the reader wrote that leaves an implicit open is a place to write it, and the report closes on them.
     assert!(
-        error.contains("supply one explicitly, `f(@...)` or `Eq/cong(@...)`"),
+        error.contains("supply one explicitly, `g(@...)` or `d(@...)`"),
         "unexpected error: {error}"
     );
     // The goal is named in the sentence and shown as the report's second place.
