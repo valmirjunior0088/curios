@@ -293,3 +293,35 @@ fn a_binder_an_implicit_argument_would_carry_out_of_its_lambda_is_out_of_scope()
         "unexpected report:\n{report}"
     );
 }
+
+// The same holds where the value that names the binder leaves through a function generic over its monad, whose own implicit argument is then given both the outer one and that value's type.
+#[test]
+fn a_binder_carried_out_through_a_generic_pure_is_out_of_scope_as_through_any_other() {
+    for pure in ["Io/pure", "Monad/pure"] {
+        let report = error(&fill!(
+            r#"
+            use /std/{Nat, Io, print}
+            use /std/ops/{Monad}
+            struct Tagged(n: Nat): pub Type {
+                Nat,
+            }
+            let tagged(n: Nat) -> Io(Tagged(n)) => Io/pure(Tagged { n });
+            let with(@A: Type, body: (n: Nat) -> Io(A)) -> Io(A) => body(1);
+            let main() -> Io({}) =>
+                let kept = with((n) =>
+                    let t = tagged(n)!;
+                    ${pure}(t))!;
+                print("unreachable");
+            main()
+            "#,
+            pure
+        ));
+
+        assert!(
+            report.contains("binder out of scope")
+                && report.contains("the implicit argument `A` of `with` cannot be `Tagged(n)`")
+                && report.contains("`n` is bound inside the argument, where `A` is not"),
+            "unexpected report through `{pure}`:\n{report}"
+        );
+    }
+}

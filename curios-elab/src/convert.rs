@@ -186,12 +186,24 @@ pub fn differ(
     this: &Term,
     that: &Term,
 ) -> Result<bool, ReduceError> {
+    let outcome = compared(context, type_, this, that)?;
+
+    Ok(matches!(outcome, Outcome::Mismatch(_)))
+}
+
+/// What an ordinary check comes to of `this` and `that` at `type_`, everything that wrote undone.
+fn compared(
+    context: &mut Context,
+    type_: &Term,
+    this: &Term,
+    that: &Term,
+) -> Result<Outcome, ReduceError> {
     let mark = context.solution_mark();
     let outcome = convert_outcome(context, type_, this, that);
     context.rollback_solutions(mark);
     context.end_solutions(mark);
 
-    Ok(matches!(outcome?, Outcome::Mismatch(_)))
+    outcome
 }
 
 /// Whether `this` and `that` convert, compared by a lookup, with no solution and no universe constraint committed: the comparison runs in the bracket a witness probe uses and is rolled back whatever it found, so a pair that would need a metavariable solved is not one, and asking commits nothing. Nor is a level equation tried: two levels the store does not already read as one are withheld ([`Context::withholds`]), so the step that would have joined them does not hold and the pair is read by its value, as the certifier reads two instances it finds apart, by unfolding. Two occurrences of one definition, each at an open level of its own that the value does not read, are one term here whatever the two levels close at. A weak equation the comparison recorded is no commitment: it requires nothing of its two levels, a nominal family being irrelevant in them, and it goes with the bracket. What a classing asks of two atoms (`intrinsic`'s `classes`), and what reduction asks of two stuck forms (`reduce`'s `asked_classes` and `asked_scrutinee`).
@@ -607,16 +619,16 @@ pub fn hold_spines(
     Ok(held)
 }
 
-/// Whether two answers offered for the metavariable `id` are apart: compared at the type it was born at, under the context and the refinements it was born under, as an oracle ([`differ`]).
-pub fn answers_differ(
+/// What two answers offered for the metavariable `id` come to, apart where it is a mismatch, as [`differ`] reads one: compared at the type it was born at, under the context and the refinements it was born under, as an oracle.
+pub fn compare_answers(
     context: &mut Context,
     id: MetavarId,
     one: &Term,
     another: &Term,
-) -> Result<bool, ReduceError> {
-    let Some(entry) = context.metavar_entry(id) else {
-        return Ok(false);
-    };
+) -> Result<Outcome, ReduceError> {
+    let entry = context
+        .metavar_entry(id)
+        .expect("a metavariable offered an answer has a birth record");
     let telescope = entry.telescope().clone();
     let scoped = entry.scoped();
     let born = entry.frames().clone();
@@ -626,7 +638,7 @@ pub fn answers_differ(
         context.with_frame(|context| {
             context.assume_birth_scope(&telescope, scoped, &born);
 
-            context.with_oracle(|context| differ(context, &result, one, another))
+            context.with_oracle(|context| compared(context, &result, one, another))
         })
     })
 }

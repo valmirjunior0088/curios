@@ -12,7 +12,6 @@ Shown by the compiler built from `b154eb799`, each beside a control that uses th
 - **A child of an outer scope** that reads a file of an inner one answers `closed`. One that joins a task of the inner one has no answer.
 - **A scope stored beside what it holds**, `struct Held: Type { s: Io/Scope, f: File(s) }`, names no scope, so it leaves, and the file is read outside.
 - **A scope that has ended is still spawned into.** The child never runs, and nothing says so.
-- **A value that leaves its scope through `Monad/pure` is reported as an ambiguous argument**, where one that leaves through `Io/pure` is told that its scope is bound inside the argument.
 
 ## Settled
 
@@ -32,7 +31,6 @@ Shown by the compiler built from `b154eb799`, each beside a control that uses th
 
 ## Stages
 
-1. **The compiler takes a scope's body as it is written.** A hole's type is read where it stands, and a value leaving through `Monad/pure` is told of its scope. Check: the refused program runs, and both ways of leaving get one report.
 2. **A scope's body is typed by its scope.** The types above, the combinators over `Io/Base`, and `Test/Within`. Check: the library and the program tests pass, with operations still answering in `Io`.
 3. **Scopes and tasks.** `spawn`, `join`, `join_all` and `defer` answer in their scope's monad. Check: the three routes of a join, and a stored scope spawned into, are each refused beside a control.
 4. **Streams, files and the network.** `Io/Read`, `Io/Write`, `Io/Finish`, `Reader`, `File`, `fs/temp_dir`, `Socket`, `Listener` and `http`. Check: the three routes of a file are each refused beside a control, and a caller of `http/serve` writes what it did.

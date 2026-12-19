@@ -3,10 +3,10 @@ mod tests;
 
 use {
     super::{
-        AwaitId, Binders, Context, DeadArm, Error, Expectation, HeldConversion, HeldFrames, Mode,
-        Opened, Outcome, ParkedChoice, ParkedConversion, ParkedProblem, ParkedWork, Problem,
-        SortReader, Spines, Waiting, Watched, answer_witness, answers_differ, callee, elaborate,
-        elaborate_func_settle, hold_spines, mismatch, no_witness_error, numeral_default,
+        AwaitId, Beside, Binders, Context, DeadArm, Error, Expectation, HeldConversion, HeldFrames,
+        Mode, Opened, Outcome, ParkedChoice, ParkedConversion, ParkedProblem, ParkedWork, Problem,
+        SortReader, Spines, Waiting, Watched, answer_witness, callee, compare_answers, elaborate,
+        elaborate_func_settle, escaped, hold_spines, mismatch, no_witness_error, numeral_default,
         obligation_shown, pending, problem_outcome, reduce_forced, reduces_to_false, region_flex,
         resolved_for_display, retry_discharge, retry_witness, subsume_outcome, synth_neutral,
         terms_differ, waits_as_reference, zonk_solved_term_metas,
@@ -633,15 +633,24 @@ impl Context<'_> {
                     answers.insert(*id, another);
                     continue;
                 };
-                let differ = answers_differ(self, *id, one, another).map_err(|error| {
+                let compared = compare_answers(self, *id, one, another).map_err(|error| {
                     Error::from_reduce(error, |refusal| {
                         Error::convert_exhausted(one.clone(), another.clone(), refusal)
                     })
                 })?;
-                if differ {
+                if let Outcome::Mismatch(beside) = compared {
                     let ParkedConversion {
-                        problem, origin, ..
+                        problem,
+                        origin,
+                        frames,
+                        ..
                     } = conversion;
+                    // Two answers apart only because one would carry a binder out of its scope leave no choice between them for the reader to write.
+                    if let Some(Beside::Escaping(escaping)) = beside {
+                        let refusal =
+                            self.standing_on(frames, |context| escaped(context, *escaping));
+                        return Err(refusal.at_opt(origin.extent()));
+                    }
                     let watched = watched_blockers(
                         self,
                         &BTreeSet::from([*id]),

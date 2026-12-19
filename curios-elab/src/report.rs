@@ -146,6 +146,26 @@ pub fn terms_differ(
     )
 }
 
+/// A solution refused because it would carry a binder out of its scope, where no mismatch stands for it: the report [`escaping_binder`] makes, built where it is reported.
+pub fn escaped(context: &mut Context, escaping: Escaping) -> Error {
+    let Escaping {
+        metavar,
+        candidate,
+        binder,
+    } = escaping;
+
+    pending(context, [&candidate], move |reporting, [candidate]| {
+        escaping_binder(
+            reporting,
+            Escaping {
+                metavar,
+                candidate,
+                binder,
+            },
+        )
+    })
+}
+
 /// `report` with where the comparison of `sides` by `by` at `relation` parted ([`parting`]), where it is a mismatch of the two: a report of another kind tells of something else.
 fn with_parting(
     reporting: &mut Reporting,
