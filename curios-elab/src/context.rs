@@ -894,6 +894,16 @@ impl<'s> Context<'s> {
             .map(|(_, extent, _)| *extent)
     }
 
+    /// [`Credits::mark`]: what a void attempt takes its credits back to.
+    pub(crate) fn credited_mark(&self) -> usize {
+        self.underway.credits.mark()
+    }
+
+    /// [`Credits::truncate`].
+    pub(crate) fn truncate_credited(&mut self, mark: usize) {
+        self.underway.credits.truncate(mark);
+    }
+
     /// [`Credits::credited_in`].
     pub(crate) fn credited_in(&self, names: &[Global]) -> Vec<(Global, u32)> {
         self.underway.credits.credited_in(names)

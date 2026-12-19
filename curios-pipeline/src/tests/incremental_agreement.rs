@@ -372,5 +372,69 @@ pub let make() -> Outer => Outer { inner = Inner { run = Io/pure(()) } };
     let over =
         recompile_over(&edited, &unit_of(base)).expect("the edit compiles over the baseline");
 
+    assert_eq!(
+        lints_of(&whole),
+        [
+            "unused-let: unused let\n  `dropped` is an action this program never runs\n  run it with `!`, or delete it"
+        ]
+    );
     assert_eq!(lints_of(&over), lints_of(&whole));
+}
+
+/// A binder a proof read in an attempt a need made void, and no proof of the attempt that stands, is told unused as the whole compile tells it.
+#[test]
+fn a_binder_only_a_void_attempts_proof_read_is_told_as_the_whole_compile_tells_it() {
+    let base = "use /std/{Nat, prove}
+use /std/Bool/{Holds}
+
+pub let base: Nat = 5;
+
+pub let limit: Nat = base + 2;
+";
+    let edited = fill!(
+        "${base}\npub let under(q: Holds(limit <= 9)) -> Holds(limit <= 9) => prove();\n",
+        base
+    );
+
+    let whole = unit_of(&edited);
+    let over =
+        recompile_over(&edited, &unit_of(base)).expect("the edit compiles over the baseline");
+
+    assert_eq!(
+        lints_of(&whole),
+        ["unused-binder: unused binder\n  `q` is never used\n  write `_` in its name's place"]
+    );
+    assert_eq!(lints_of(&over), lints_of(&whole));
+}
+
+/// A declaration whose first attempt a need made void files each place it settled once, as the whole compile files it.
+#[test]
+fn a_declaration_a_need_made_void_files_its_settled_places_once() {
+    let base = "use /std/{Byte, Io, Nat}
+use /std/Bool/{True}
+
+foreign abort(Byte) -> Never;
+
+pub let quit(code: Byte) -> Io(Nat) => abort(code);
+
+pub let first(a: Nat, _: Io(Nat)) -> Nat => a;
+
+pub let closed(_: Nat) -> True => True/qed();
+";
+    let edited = fill!(
+        "${base}\npub let p: True = closed(first(0, quit(3)));\n",
+        base
+    );
+    let places = |unit: &Unit| {
+        unit.traces()
+            .declarations()
+            .map(|(name, record)| (*name, record.concluded().settled.len()))
+            .collect::<Vec<_>>()
+    };
+
+    let whole = unit_of(&edited);
+    let over =
+        recompile_over(&edited, &unit_of(base)).expect("the edit compiles over the baseline");
+
+    assert_eq!(places(&over), places(&whole));
 }

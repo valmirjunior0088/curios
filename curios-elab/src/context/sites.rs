@@ -267,6 +267,16 @@ impl Context<'_> {
         std::mem::take(&mut self.underway.settled)
     }
 
+    /// How many places have settled since the last record was filed: what an item that is refused or void takes back to ([`Context::truncate_settled`]).
+    pub(crate) fn settled_mark(&self) -> usize {
+        self.underway.settled.len()
+    }
+
+    /// Take back each place settled since `mark`.
+    pub(crate) fn truncate_settled(&mut self, mark: usize) {
+        self.underway.settled.truncate(mark);
+    }
+
     /// Record that the word written at `at` names `resolved`, where the lowering placed it: what the declaration's record answers the place with.
     pub(crate) fn resolved(&mut self, at: WrittenAt, resolved: Resolved) {
         if let WrittenAt(Some(at)) = at {
