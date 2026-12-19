@@ -441,6 +441,10 @@ impl<D: Driver> Holding<'_, '_, D> {
                     self.position(arm, params, relevant, held, entered)?;
                 }
             }
+            // A block forcing kept whole is its tail opened over its members, as the walk for positivity reads one: a member's call there is a stuck call of the member, which the path continues through.
+            Subterm::Rec(rec) if type_.reach() == 0 && type_.as_rec_proj().is_none() => {
+                self.position(&opened_block(rec), params, relevant, held, entered)?;
+            }
             _ => {}
         }
         Ok(())

@@ -334,6 +334,36 @@ fn a_record_holding_itself_through_a_recursive_function_of_types_is_refused() {
     }
 }
 
+// **A record that holds itself through a local recursion in a field's type is refused where it is declared.** The field's type forces to the block kept whole, its tail a match stuck on `n` whose arms answer `S(n)` and a call of `R`, which answers `S(n)` again: the walk reads the block by its tail, so the path reaches `S`. The control holds itself through `Option` in each arm, and stands.
+#[test]
+fn a_record_holding_itself_through_a_local_recursion_of_types_is_refused() {
+    control(
+        r#"
+        use /std/{Nat, Option}
+
+        struct S(n: Nat): Type {
+            next: (() =>
+                let R(k: Nat) -> Type => match k | 0 => Option(S(n)) | _ => {Nat, R(k - 1)} end;
+                match n | 0 => Option(S(n)) | _ => {Nat, R(n)} end)(),
+        }
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    )
+    .refused(&[
+        (
+            "| 0 => Option(S(n)) | _ => {Nat, R(k - 1)}",
+            "| 0 => S(n) | _ => {Nat, R(k - 1)}",
+        ),
+        (
+            "| 0 => Option(S(n)) | _ => {Nat, R(n)}",
+            "| 0 => S(n) | _ => {Nat, R(n)}",
+        ),
+    ])
+    .by_elaborator_in("/S", |error| matches!(error, Error::HoldsItself { .. }));
+}
+
 // **A local recursion's call stuck on a variable is its expansion in an arm.** The arm hands on the group whole, its tail stuck, which is a neutral of its tail's type. The refusal beside it swaps the expansion's components.
 #[test]
 fn a_local_recursions_stuck_call_is_its_expansion_in_an_arm() {
