@@ -63,7 +63,7 @@ swept! {
     arrow: Arrow;
     arrow_domains: ArrowDomains;
     tuple_types: TupleTypes;
-    tuple_type_signatures: TupleTypeSignatures;
+    tuple_type_signatures: TupleTypeSignatures at 14_000 while LEVELS_ARE_PAID;
     spreads: Spreads;
     list_spreads: ListSpreads;
     bytes_spreads: BytesSpreads;

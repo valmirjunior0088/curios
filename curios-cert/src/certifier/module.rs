@@ -24,8 +24,8 @@ use {
     crate::bears_proof,
     curios_analysis::{blocker, group_totality, yields_a_sort_where},
     curios_core::{
-        Bound, Build, DefinitionKind, Entry, Free, Global, InductDecl, Quality, RecGroup, Reducer,
-        StructDecl, Subterm, Telescope, Term, UniverseContext, instantiate_qualities,
+        Bound, Build, DefinitionKind, Entry, Free, Global, InductDecl, Probe, Quality, RecGroup,
+        Reducer, StructDecl, Subterm, Telescope, Term, UniverseContext, instantiate_qualities,
     },
     curios_tracing::profile,
 };
@@ -150,7 +150,7 @@ fn stating(
             check(certifier, &body, &type_)?;
         }
         if sorted {
-            reached.push(Sort::of(certifier, &body).ok().map(Sort::term));
+            reached.push(Sort::of(certifier, &body).probed()?.map(Sort::term));
         }
 
         Ok(())

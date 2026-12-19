@@ -92,8 +92,11 @@ fn read_under(
         return Ok(sort);
     }
 
-    // With room to recurse: a former's rule reads each of its parts here again, as deep as the type nests.
-    let sort = recurse(|| classify_under(context, binders, opened, type_))?;
+    // With room to recurse, and each level paid for from the budget as the certifier's reading pays for its own: a former's rule reads each of its parts here again, as deep as the type nests.
+    context.enter_level()?;
+    let sort = recurse(|| classify_under(context, binders, opened, type_));
+    context.leave_level();
+    let sort = sort?;
     // A sort read while its quality is unsolved is the answer of this reading alone: the next one may meet it solved.
     if remembered && !matches!(sort.quality, Quality::Meta(_)) {
         context.record_sort(type_.clone(), sort.clone());

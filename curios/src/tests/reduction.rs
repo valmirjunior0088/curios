@@ -926,3 +926,30 @@ fn a_declaration_that_takes_a_decided_proof_runs_none_of_its_walk() {
         "expected a spent-budget refusal, got: {refusal}"
     );
 }
+
+/// A declaration typed at a type computed deep is refused by the elaborator where the budget does not pay for the levels its classification descends, as the certifier refuses it: each checker pays a frame a level.
+///
+/// The control is the same program a third shallower, which both take.
+#[test]
+fn a_type_computed_deep_is_refused_by_the_elaborator_as_the_certifier_refuses_it() {
+    let program = |depth: u32| {
+        fill!(
+            r#"
+            use /std/{Nat, List}
+            let nest(n: Nat) -> Type => match n | 0 => Nat | k + 1 => List(nest(k)) end;
+            let T: Type = nest(${depth});
+            let f(x: T) -> T => x;
+            /std/print("ok")
+            "#,
+            depth
+        )
+    };
+
+    typecheck(&program(20_000)).expect("the levels fit the budget");
+
+    let refusal = typecheck(&program(29_500)).expect_err("the levels do not fit the budget");
+    assert!(
+        refusal.contains("budget spent") && !refusal.contains("certifier refusal"),
+        "{refusal}"
+    );
+}

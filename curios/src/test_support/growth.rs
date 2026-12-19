@@ -227,6 +227,9 @@ pub const MODULES_NEST: &str =
 /// The entry that holds the cost of a nest of arms.
 pub const MATCHES_NEST: &str = "compilation's findings, Matches nested n deep on a local are checked in about the square of n, or the cube on a term over one";
 
+/// The decision that holds the price of a signature nested deep: each level of its classification is paid for from the budget, by both checkers.
+pub const LEVELS_ARE_PAID: &str = "soundness's decisions, A reduction step costs what it builds";
+
 /// The entry that holds the cost of a term whose type nests with it.
 pub const TYPES_NEST: &str = "compilation's findings, Uncertain: a term whose type nests as deep as the term does is checked in about the cube of its depth, and erased in about its square";
 
