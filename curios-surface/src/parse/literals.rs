@@ -1,5 +1,5 @@
 use {
-    super::{Grammar, parse_keyword, parse_literal, sugar},
+    super::{Grammar, line_end, parse_keyword, parse_literal, sugar},
     crate::{
         BytesSegment, CharLit, FltLit, ListEntry, Literal, NatLiteral, NumLit, Numeral,
         ProofLiteral, Radix, StrLit, Subterm, Term, Written, parse_term, parse_whitespace,
@@ -521,6 +521,48 @@ pub fn parse_block_str<'a>(state: ParserState<'a>) -> Parsed<'a, StrLit> {
         })
         .and_drop(parse_whitespace)
         .parse(state)
+}
+
+/// How far the string or character literal `text` opens with runs, whatever its value: as far as its reader takes one whose value it accepts. One that nothing closes hides as little as it can: a one-line string the rest of its line, past which a backslash carries it; a block string its opener's line; and a character its opener alone. `None` where `text` opens with none.
+pub fn literal_extent(text: &str) -> Option<usize> {
+    if let Some(body) = text.strip_prefix("\"\"\"") {
+        let closer = unescaped(body, |rest| rest.starts_with("\"\"\""));
+        return Some(closer.map_or_else(|| line_end(text), |at| 3 + at + 3));
+    }
+    if let Some(body) = text.strip_prefix('"') {
+        return Some(
+            match unescaped(body, |rest| rest.starts_with(['"', '\n'])) {
+                Some(at) if body[at..].starts_with('"') => 1 + at + 1,
+                Some(at) => 1 + at,
+                None => text.len(),
+            },
+        );
+    }
+
+    // No backslash carries a character past its line.
+    let body = text.strip_prefix('\'')?;
+    let end = unescaped(body, |rest| {
+        rest.starts_with(['\'', '\n']) || rest.starts_with("\\\n")
+    });
+    Some(match end {
+        Some(at) if body[at..].starts_with('\'') => 1 + at + 1,
+        Some(_) | None => 1,
+    })
+}
+
+/// The first place in a literal's `body` where `ends` holds of the text left, no backslash standing before it.
+fn unescaped(body: &str, ends: impl Fn(&str) -> bool) -> Option<usize> {
+    let mut chars = body.char_indices();
+    while let Some((at, char)) = chars.next() {
+        if ends(&body[at..]) {
+            return Some(at);
+        }
+        if char == '\\' {
+            chars.next();
+        }
+    }
+
+    None
 }
 
 /// A block's lines as they were written, from its body's text up to its closer: each past the `shared` indentation the reader removed, a blank one empty and each without the trailing blanks the reader strips, so written back at any indentation they read as the same value.

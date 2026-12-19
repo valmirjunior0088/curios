@@ -101,22 +101,6 @@ impl<'a> ParserState<'a> {
         )
     }
 
-    /// Where a repetition resumes past a committed failure at `failed`: the first place `anchor` finds in the text from `failed` on, or from past the first character here where the failure sat no further, with the span from here to it.
-    pub(crate) fn resumed(
-        self,
-        failed: usize,
-        anchor: impl Fn(&str, usize) -> Option<usize>,
-    ) -> (Span, Self) {
-        let text = &self.source().text();
-        let past_start = self.offset + text[self.offset..].chars().next().map_or(0, char::len_utf8);
-        let resume = anchor(text, failed.max(past_start)).unwrap_or(text.len());
-
-        (
-            Span::new(self.source().clone(), self.offset, resume),
-            self.past(resume - self.offset),
-        )
-    }
-
     pub(crate) fn take_n(self, n: usize) -> Option<(&'a str, Self)> {
         let mut iter = self.string.char_indices();
 
@@ -145,7 +129,7 @@ impl<'a> ParserState<'a> {
         self.string.is_empty()
     }
 
-    /// Rebuilds the state at an absolute byte `offset` into the same source, the written text ending where it did or at `offset`, whichever is earlier. Used by [`memoize`](crate::memoize) to resume from a cached parse without re-walking the input, and by [`fail_after`](crate::fail_after) and [`fail_at`](crate::fail_at) to stand a failure where the written text, or the text it is about, ended; all parser offsets are byte offsets, so slicing the source's text is exact.
+    /// Rebuilds the state at an absolute byte `offset` into the same source, the written text ending where it did or at `offset`, whichever is earlier. Used by [`memoize`](crate::memoize) to resume from a cached parse without re-walking the input, by [`recover`](crate::recover) to resume past a broken item, and by [`fail_after`](crate::fail_after) and [`fail_at`](crate::fail_at) to stand a failure where the written text, or the text it is about, ended; all parser offsets are byte offsets, so slicing the source's text is exact.
     pub(crate) fn jump_to(self, offset: usize) -> Self {
         Self {
             offset,

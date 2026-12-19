@@ -1,15 +1,15 @@
 use {
     super::{
-        Argument, CoreFile, Dialect, FuncParam, FuncSugarParam, FuncTypeParam, ITEM_HEADS,
-        Intrinsic, Label, LetSignature, Name, PARSE, Program, Slot, Subterm, Term, Tuple,
-        TupleType, TupleTypeParam, WordAt, WrittenIn, parse_body, parse_file_head,
-        parse_optional_term, parse_program_end, parse_top_item, signature_type,
+        Argument, CoreFile, Dialect, FuncParam, FuncSugarParam, FuncTypeParam, Intrinsic, Label,
+        LetSignature, Name, PARSE, Program, Slot, Subterm, Term, Tuple, TupleType, TupleTypeParam,
+        WordAt, WrittenIn, parse_body, parse_file_head, parse_optional_term, parse_program_end,
+        parse_top_item, places_past, signature_type,
     },
     curios_abi::WireSignature,
-    curios_common::{Keyword, Plicity, Report, Source, Span, is_identifier_char},
+    curios_common::{Plicity, Report, Source, Span},
     curios_parse::{
-        Parsed, Parser, ParserError, ParserState, Ran, Recovered, commit, fail, is_blank, many0,
-        recover, run_parser, settled, spanned, take_eof,
+        Parsed, Parser, ParserError, ParserState, Ran, Recovered, commit, fail, many0, recover,
+        run_parser, settled, spanned, take_eof,
     },
     curios_tracing::profile,
     std::{iter, path::Path, str::FromStr, sync::Arc},
@@ -334,43 +334,10 @@ impl TopBroken {
     }
 }
 
-/// Where an item could next begin after a failure reported at `from`: the start of the next line that begins at column 0 with `pub`, a `---` documentation comment, or an item's head word, followed by whitespace. Column 0 is the formatter's convention rather than the grammar's, so code that ignores it only recovers less; a wrong candidate cannot produce a wrong tree, since the item parser runs at it and a failure that does not commit only ends the loop. `None` past the last line.
-fn next_item_anchor(text: &str, from: usize) -> Option<usize> {
-    let mut at = match from == 0 || text[..from].ends_with('\n') {
-        true => from,
-        false => from + text[from..].find('\n')? + 1,
-    };
-
-    loop {
-        let rest = &text[at..];
-        if rest.is_empty() {
-            return None;
-        }
-        if begins_item(rest) {
-            return Some(at);
-        }
-        at += rest.find('\n')? + 1;
-    }
-}
-
-fn begins_item(line: &str) -> bool {
-    if line.starts_with("---") {
-        return true;
-    }
-    let word = line
-        .split(|character: char| !is_identifier_char(character))
-        .next()
-        .unwrap_or("");
-    let head = Keyword::read(word)
-        .is_some_and(|keyword| keyword == Keyword::Pub || ITEM_HEADS.contains(&keyword));
-
-    head && line[word.len()..].starts_with(is_blank)
-}
-
 /// The item loop, recovering past a broken item ([`recover`]) or, when `strict`, refusing at the first one with its own error: the whole-or-nothing reading `str::parse` gives.
 fn parse_items<'a>(strict: bool) -> impl Parser<'a, Vec<Recovered<TopItem>>> {
     move |state: ParserState<'a>| {
-        recover(parse_top_item, next_item_anchor)
+        recover(parse_top_item, places_past)
             .flat_map(move |recovered| {
                 settled(match (strict, broken(&recovered).into_iter().next()) {
                     (true, Some(error)) => Err(error),
@@ -586,7 +553,7 @@ enum Closed {
 pub const ENTRYPOINT: &str = "entrypoint";
 
 impl Entrypoint {
-    /// The compilation's reading of a program, recovering past a broken item as [`Module::parse`] does. A broken item that stands last swallows the tail, since a tail begins with no word an anchor could find; the tail's absence is then the broken items' fault, and the reading fails with each one's error ([`Unread`]) rather than with a term missing at the end of the input.
+    /// The compilation's reading of a program, recovering past a broken item as [`Module::parse`] does. A broken item that stands last swallows the tail, since a tail begins with no word an item does; the tail's absence is then the broken items' fault, and the reading fails with each one's error ([`Unread`]) rather than with a term missing at the end of the input.
     pub fn parse(source: &Arc<Source>) -> Result<Self, Unread> {
         profile!(PARSE, group = ENTRYPOINT);
         let Ran { value, kept } = run_parser(source, |state| {

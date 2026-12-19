@@ -238,6 +238,20 @@ fn a_broken_declaration_is_reported_beside_a_refusal_after_it() {
     );
 }
 
+/// The parser gives a body left out up at the declaration after it, which is read all the same, so what names it is told nothing.
+#[test]
+fn a_declaration_after_a_body_left_out_is_in_scope() {
+    let report = supplied_error(
+        "use /std/{Nat}\n\nlet _a : Nat =\npub let b : Nat = 2;\n\n/std/print(Nat/to_str(b))\n",
+    );
+
+    assert!(
+        report.contains("`pub` begins a declaration, not a term"),
+        "{report}"
+    );
+    assert!(!report.contains("is not in scope"), "{report}");
+}
+
 /// A refusal of the lowering is told beside each declaration the parser could not read, the parse failure first: a `use` of a module that is not there, a name declared twice, and a broken declaration an inline module holds. The lowering refuses before the walk that would have met those declarations, so its refusal holds them.
 #[test]
 fn a_broken_declaration_is_reported_beside_a_refusal_of_the_lowering() {

@@ -106,6 +106,9 @@ mod parse;
 use parse::*;
 pub use parse::{PARSE, witness_named};
 
+mod resume;
+use resume::*;
+
 mod module;
 use module::*;
 pub use module::{

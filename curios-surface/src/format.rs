@@ -528,6 +528,6 @@ mod place_tests;
 #[cfg(test)]
 mod program_tests;
 #[cfg(test)]
-mod test_support;
+pub mod test_support;
 #[cfg(test)]
 mod width_tests;

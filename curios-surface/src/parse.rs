@@ -1,4 +1,5 @@
 mod literals;
+pub use literals::literal_extent;
 use literals::*;
 
 mod marks;
@@ -235,6 +236,16 @@ pub fn parse_whitespace<'a>(state: ParserState<'a>) -> Parsed<'a, ()> {
     })))
     .map(|_| ())
     .parse(state)
+}
+
+/// How far the comment `text` opens with runs, whatever it says: to the end of its line, newline excluded, a line of a documentation block as a plain comment. `None` where `text` opens with none.
+pub fn comment_extent(text: &str) -> Option<usize> {
+    text.starts_with("--").then(|| line_end(text))
+}
+
+/// Where the line `text` opens with ends: at its newline, or with the text.
+fn line_end(text: &str) -> usize {
+    text.find('\n').unwrap_or(text.len())
 }
 
 /// After a comment's opener: a space, consumed, or the line's end, left alone — and anything else refused with `message`, fatally, since the opener was consumed.

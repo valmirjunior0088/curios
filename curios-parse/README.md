@@ -70,9 +70,9 @@ The parser combinator DSL behind both the `.crs` surface grammar (`curios-surfac
 
 ### A repetition can recover past a committed failure
 
-**Decision.** `recover` is `many0` with one more outcome: a committed failure is kept in the list as `Recovered::Broken`, with the span the loop skipped, and parsing resumes where the caller's `anchor` says an item could next begin; an uncommitted failure ends the loop, so a tail grammar still gets its turn. `tagging` lets an alternative name what its failure was about, the outermost name winning, and `raise` fails with an error already in hand.
+**Decision.** `recover` is `many0` with one more outcome: a committed failure is kept in the list as `Recovered::Broken`, with the span the loop skipped, and parsing resumes at one of the places the caller says an item could next begin: the first at or past the failure, or one short of it where an item reads or breaks. An uncommitted failure ends the loop, so a tail grammar still gets its turn. `tagging` lets an alternative name what its failure was about, the outermost name winning, and `raise` fails with an error already in hand.
 
-**Rationale.** Recovery is commitment read one level up: a committed failure is an item that was there and broke, an uncommitted one the loop ending. The anchor is the caller's, since only the grammar knows what a line beginning an item looks like; the crate owns the loop and its progress guarantee.
+**Rationale.** Recovery is commitment read one level up: a committed failure is an item that was there and broke, an uncommitted one the loop ending. The places are the caller's, since only the grammar knows what a line beginning an item looks like; the crate owns the loop and its progress guarantee. A failure may stand past items written whole, so a place short of it is tried too, and the loop goes on from what was read there, so a grammar that nests its items reads none twice.
 
 **Rejected.** Resuming wherever the deepest alternative stopped, depth again as the selector; recovering inside `many0` itself, which would make every argument, field and case list swallow a failure its enclosing grammar owes a diagnosis for.
 

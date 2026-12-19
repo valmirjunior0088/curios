@@ -44,16 +44,30 @@ pub enum Recovered<T> {
     Broken { error: ParserError, span: Span },
 }
 
-/// [`many0`] that resynchronizes past a committed failure instead of aborting on it. The failure is kept as [`Recovered::Broken`] with the span from where the item began to where parsing resumed, and `anchor` says where that is: given the source text and the offset the failure was reported at, the offset of the next place an item could begin, or `None` for nowhere, which ends the loop at the end of the input. A broken item at the end of the input ends it too, kept once: nothing is left to resume at, and it would break there again. An uncommitted failure ends the loop exactly as [`many0`]'s does, so a caller's tail grammar still gets its turn and the item-or-tail ambiguity gains no heuristic. A candidate anchor is never trusted: the item parser runs at it, and a failure there that does not commit only ends the loop. Progress is forced past the item's first character, so a failure reported at the item's own start cannot resume at itself.
-pub fn recover<'a, T, M>(
+/// Where an item of a [`recover`]ed repetition broke: the source's whole text, where the repetition's first item began in it, and where the broken one did.
+#[derive(Debug, Clone, Copy)]
+pub struct Breakage<'a> {
+    pub text: &'a str,
+    pub first: usize,
+    pub began: usize,
+}
+
+/// [`many0`] that resumes past a committed failure instead of aborting on it. The failure is kept as [`Recovered::Broken`] with the span from where the item began to where parsing resumed, and `places` says where an item could next begin: offsets past where the broken one did, in the order they stand. Each is tried, never trusted. One at or past the failure is resumed at whatever stands there, and one short of it, which the broken item read over, only where an item reads or breaks; with none left the broken item takes the rest of the input, and the loop ends. An uncommitted failure ends the loop exactly as [`many0`]'s does, so a caller's tail grammar still gets its turn and the item-or-tail ambiguity gains no heuristic. What was read at the place resumed at is what the loop goes on from, so no item is read twice.
+pub fn recover<'a, T, M, P>(
     mut each: impl Repeated<'a, T, M>,
-    anchor: impl Fn(&str, usize) -> Option<usize>,
-) -> impl Parser<'a, Vec<Recovered<T>>> {
+    places: impl Fn(Breakage<'a>) -> P,
+) -> impl Parser<'a, Vec<Recovered<T>>>
+where
+    P: Iterator<Item = usize>,
+{
     move |mut state: ParserState<'a>| {
+        let text = state.source().text();
+        let first = state.offset();
         let mut items = Vec::new();
+        let mut read = each.next().parse(state);
 
         loop {
-            match each.next().parse(state) {
+            match read {
                 Ok((item, next_state)) => {
                     let next_state = advanced(&state, next_state);
 
@@ -62,15 +76,35 @@ pub fn recover<'a, T, M>(
                         span: state.span_to(&next_state),
                     });
                     state = next_state;
+                    read = each.next().parse(state);
                 }
                 Err(error) if error.is_committed() => {
-                    let (span, resumed) = state.resumed(error.offset(), &anchor);
+                    let resumed = places(Breakage {
+                        text,
+                        first,
+                        began: state.offset(),
+                    })
+                    .map(|place| advanced(&state, state.jump_to(place)))
+                    .find_map(|place| {
+                        let read = each.next().parse(place);
+                        let no_item = matches!(&read, Err(refusal) if !refusal.is_committed());
 
-                    items.push(Recovered::Broken { error, span });
-                    if !resumed.moved_from(&state) {
-                        return Ok((items, resumed));
-                    }
-                    state = resumed;
+                        (place.offset() >= error.offset() || !no_item).then_some((place, read))
+                    });
+                    let (place, next) = match resumed {
+                        Some((place, next)) => (place, Some(next)),
+                        None => (state.jump_to(text.len()), None),
+                    };
+
+                    items.push(Recovered::Broken {
+                        error,
+                        span: state.span_to(&place),
+                    });
+                    state = place;
+                    let Some(next) = next else {
+                        return Ok((items, state));
+                    };
+                    read = next;
                 }
                 Err(_) => return Ok((items, state)),
             }

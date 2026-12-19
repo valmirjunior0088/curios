@@ -33,7 +33,9 @@ mod span;
 pub use span::{Mark, ended, mark, placed, spanned};
 
 mod repeat;
-pub use repeat::{Recovered, Repeated, many0, many1, recover, sep_by0_trailing, sep_by1_trailing};
+pub use repeat::{
+    Breakage, Recovered, Repeated, many0, many1, recover, sep_by0_trailing, sep_by1_trailing,
+};
 
 #[cfg(test)]
 mod tests;

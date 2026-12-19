@@ -17,7 +17,7 @@ fn broken(item: &TopItem) -> &TopBroken {
 }
 
 #[test]
-fn a_broken_item_is_skipped_to_the_next_anchor() {
+fn a_broken_item_is_skipped_to_the_next_item() {
     let items = items("pub let a : Nat = ;\npub let b : Nat = 1;\n");
 
     let [first, second] = items.as_slice() else {
@@ -33,7 +33,7 @@ fn a_broken_item_is_skipped_to_the_next_anchor() {
     assert!(matches!(second, TopItem::Let(_)));
 }
 
-/// A line at column 0 that begins with no head word is skipped without a word: it is part of the broken text, and the next anchor is what resumes the loop.
+/// A line that begins with no head word is skipped without a word: it is part of the broken text, and the next that does is where the loop resumes.
 #[test]
 fn a_line_that_begins_no_item_is_skipped_silently() {
     let items = items("pub let a : Nat = ;\nnot an item\n  neither this\nlet b : Nat = 1;\n");
@@ -48,9 +48,9 @@ fn a_line_that_begins_no_item_is_skipped_silently() {
     assert!(matches!(second, TopItem::Let(_)));
 }
 
-/// An anchor is a candidate, not a verdict: one whose text is no item ends the loop uncommitted, exactly as it would have without recovery — here an unannotated `let`, which a module has no tail for.
+/// A place to resume at is a candidate, not a verdict: one whose text is no item ends the loop uncommitted, exactly as it would have without recovery — here an unannotated `let`, which a module has no tail for.
 #[test]
-fn a_candidate_anchor_that_is_no_item_ends_the_loop_uncommitted() {
+fn a_candidate_that_is_no_item_ends_the_loop_uncommitted() {
     let error = Module::parse(&Source::inline("pub let a : Nat = ;\nlet x = 1;\n")).unwrap_err();
 
     assert_eq!(
@@ -58,6 +58,82 @@ fn a_candidate_anchor_that_is_no_item_ends_the_loop_uncommitted() {
         2,
         "reported at the candidate"
     );
+}
+
+/// What each item of `text` declares, a broken one marked.
+fn declared(text: &str) -> Vec<String> {
+    items(text)
+        .iter()
+        .map(|item| match item {
+            TopItem::Let(group) => group[0].label.as_str().to_string(),
+            TopItem::Broken(broken) => match &broken.declares {
+                Some(label) => format!("broken {}", label.as_str()),
+                None => "broken".to_string(),
+            },
+            other => panic!("neither a `let` nor broken: {other:?}"),
+        })
+        .collect()
+}
+
+/// Where the parser gave up says nothing of where the item ended, which may be lines short of it or within a string: every item after the broken one is read, and no line of it is taken for another.
+#[test]
+fn a_broken_item_costs_itself_alone() {
+    for (broken, text) in [
+        (
+            "a body left out",
+            "let x : Nat =\nlet y : Nat = 2;\nlet z : Nat = y;\n",
+        ),
+        (
+            "a body left out before a `pub`",
+            "let x : Nat =\npub let y : Nat = 2;\nlet z : Nat = y;\n",
+        ),
+        (
+            "a bracket left open",
+            "pub let x : Nat = (1;\nlet y : Nat = 2;\nlet z : Nat = 3;\n",
+        ),
+        (
+            "a bracket opened past the failure",
+            "pub let x : Nat = , (;\nlet y : Nat = 2;\nlet z : Nat = 3;\n",
+        ),
+        (
+            "a line of a block string",
+            "pub let x : Str = cat(, \"\"\"\npub let inner : Nat = 1;\n\"\"\");\nlet y : Nat = 2;\nlet z : Nat = 3;\n",
+        ),
+        (
+            "a block string nothing closes",
+            "pub let x : Str = \"\"\"\nlet y : Nat = 2;\nlet z : Nat = 3;\n",
+        ),
+        (
+            "a string carried over a newline",
+            "pub let x : Str = cat(, \"a\\\nlet inner : Nat = 1;\");\nlet y : Nat = 2;\nlet z : Nat = 3;\n",
+        ),
+        (
+            "a malformed escape",
+            "pub let x : Str = \"\\u{zz}\";\nlet y : Nat = 2;\nlet z : Nat = 3;\n",
+        ),
+        (
+            "a documented item",
+            "--- A number.\npub let x : Nat = ;\nlet y : Nat = 2;\n--- Another.\nlet z : Nat = 3;\n",
+        ),
+        (
+            "documented constructors",
+            "induct x : pub Type\n--- One.\n| a(n : )\n--- Two.\n| b()\nend\nlet y : Nat = 2;\nlet z : Nat = 3;\n",
+        ),
+        (
+            "a later member of its group",
+            "pub let x : Nat = ;\npub and w : Nat = 1;\nlet y : Nat = 2;\nlet z : Nat = 3;\n",
+        ),
+        (
+            "a local binding at the margin",
+            "pub let x : Nat =\nlet a = 1;\na + ;\nlet y : Nat = 2;\nlet z : Nat = 3;\n",
+        ),
+        (
+            "an indented file",
+            "  pub let x : Nat = ;\n  let y : Nat = 2;\n  let z : Nat = 3;\n",
+        ),
+    ] {
+        assert_eq!(declared(text), ["broken x", "y", "z"], "{broken}");
+    }
 }
 
 #[test]
@@ -141,7 +217,7 @@ fn a_loose_module_holds_each_broken_item() {
     );
 }
 
-/// A broken last item swallows a program's tail, since a tail begins with no word an anchor could find; the report is the item's, not a term missing at the end of the input.
+/// A broken last item swallows a program's tail, since a tail begins with no word an item does; the report is the item's, not a term missing at the end of the input.
 #[test]
 fn a_broken_last_item_reports_itself_rather_than_the_missing_tail() {
     let unread = Entrypoint::parse(&Source::named(

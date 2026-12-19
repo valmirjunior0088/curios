@@ -7,6 +7,7 @@ mod concept;
 mod core_text;
 mod documentation;
 mod editors;
+mod extents;
 mod foreign;
 mod grammar;
 mod guard;
