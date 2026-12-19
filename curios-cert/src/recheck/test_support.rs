@@ -417,3 +417,45 @@ pub fn declared_item(text: &str, symbol: &str) -> Item {
         .cloned()
         .unwrap_or_else(|| panic!("the text declares `{symbol}`"))
 }
+
+/// `Q(0)`, a proposition, in a group of `P(n) = Q(0)`, `lemma(n) : P(n)`, a proof whose type only a sibling's unfolding shows to be one, and `pad`, which costs twenty thousand of `count`'s unfoldings to judge.
+pub const A_PROOF_BESIDE_A_COSTLY_MEMBER: &str = r#"
+induct /Q: (i: #NatType) -> pub Prop
+| q(): (0)
+end
+
+induct /Seven: (i: #NatType) -> pub Prop
+| seven(): (7)
+end
+
+#{node = Rec, descends = true}
+let /count: (n: #NatType) -> #NatType =
+    (n: #NatType) => #{goal = #NatType} match n | 0 => 7 | k + 1 => /count(k) end;
+
+#{node = Rec, descends = true}
+let /P: (n: #NatType) -> Prop =
+    (n: #NatType) => #{node = InductType} /Q()(0)
+and /lemma: (n: #NatType) -> /P(n) =
+    (n: #NatType) => #{node = Variant} /Q/q()
+and /pad: #{node = InductType} /Seven()(/count(20000)) =
+    #{node = Variant} /Seven/seven();
+"#;
+
+/// Which of the members of the group declaring `symbol` the walk states proofs.
+pub fn member_proofs(definitions: &Definitions, symbol: &str) -> Vec<bool> {
+    definitions
+        .items
+        .iter()
+        .find_map(|item| match item {
+            Item::Rec(rec)
+                if rec
+                    .exports()
+                    .iter()
+                    .any(|member| member.name == global(symbol)) =>
+            {
+                Some(rec.exports().iter().map(|member| member.proof).collect())
+            }
+            _ => None,
+        })
+        .expect("the module holds the group")
+}

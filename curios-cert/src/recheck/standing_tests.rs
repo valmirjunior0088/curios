@@ -470,23 +470,21 @@ fn a_record_too_costly_to_state_again_is_judged_as_though_no_cabinet_held_it() {
     let walk = |budget, store| {
         crate::test_support::Put { budget, ..put() }.over(&read, &baseline, &certification, store)
     };
-    let refused = |store| {
-        walk(SHORT, store)
-            .refusals()
-            .iter()
-            .map(|refusal| refusal.name)
-            .collect::<Vec<_>>()
-    };
-
     assert_eq!(
         walk(BUDGET, Some(&shelf))
             .accepted()
             .map(|accepted| accepted.certification().totality(&global("slow"))),
         Some(Some(Totality::Partial))
     );
-    assert!(refused(None).contains(&Some(global("slow"))));
-    assert!(!refused(None).contains(&Some(global("reader"))));
-    assert_eq!(refused(Some(&shelf)), refused(None));
+    let judged = walk(SHORT, None);
+    assert!(!judged.refusals().is_empty());
+    assert!(
+        judged
+            .refusals()
+            .iter()
+            .all(|refusal| refusal.name == Some(global("slow")))
+    );
+    assert_eq!(walk(SHORT, Some(&shelf)).refusals(), judged.refusals());
 }
 
 /// `held`'s type names a proof, `lemma`, through `about`; `reader` names neither, and no judgment of `held` reads `spare`.
@@ -542,4 +540,37 @@ fn what_stating_a_taken_item_reads_is_filed_under_no_later_item() {
         rechecked.certification().reads(&global("reader")),
         walked(&edited).certification().reads(&global("reader")),
     );
+}
+
+/// A group taken from a cabinet states its members proofs as the walk that filed it did, at whatever budget it is taken: each budget here is under a third of what judging the group costs, so a walk that accepts took it.
+#[test]
+fn a_group_taken_from_a_store_states_its_proofs_at_any_budget() {
+    let module = core_text_module(A_PROOF_BESIDE_A_COSTLY_MEMBER);
+    let filed = crate::test_support::Put {
+        budget: 4 * BUDGET,
+        ..put()
+    }
+    .module(&module, None);
+    assert_eq!(filed.refusals(), Vec::new());
+    let store = Shelf::filed(&module, filed.certification());
+    let baseline = walked(&core_text_module("let /five: #NatType = 5;"));
+
+    let mut taken = 0;
+    for budget in (0..8).map(|doubling| 250 << doubling) {
+        let rechecked = crate::test_support::Put { budget, ..put() }.over(
+            &module,
+            baseline.definitions(),
+            baseline.certification(),
+            Some(&store),
+        );
+        if rechecked.refusals().is_empty() {
+            taken += 1;
+            assert_eq!(
+                member_proofs(rechecked.definitions(), "lemma"),
+                [false, true, true],
+                "{budget}"
+            );
+        }
+    }
+    assert!(taken > 0, "no budget here takes the group");
 }

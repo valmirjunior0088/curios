@@ -5,7 +5,7 @@ use {
     crate::*,
     curios_analysis::Erased,
     curios_common::{Qualifier, fill},
-    curios_core::{Cost, Definitions, Global, Item, ReduceError, Variance},
+    curios_core::{Cost, Global, ReduceError, Variance},
 };
 
 /// `Alias : Type = Good`, `Spin : Type` a group that descends from a billion to `Nat`, `spent : Spin = 0`, which runs a judgment out unfolding `Spin`, and last `Good`, whose one case holds an `Alias`. A group that does not descend would spend nothing: it unfolds to nothing.
@@ -131,9 +131,9 @@ fn a_variance_walk_the_budget_cuts_short_is_refused_and_files_no_vector() {
     assert_eq!(whole.certification().variances(&held()), irrelevant);
 }
 
-/// No budget opens a window on a group that does not descend. Acceptance is upward closed in the budget ([the soundness board](../../../documentation/design/soundness/the-soundness-board.md)'s third boundary), so what has to be held is the other direction: a budget too small for the walk to file a verdict at all reads the group as not descending and refuses, rather than finding nothing to refuse.
+/// No budget opens a window on a group that does not descend. Acceptance is upward closed in the budget ([the soundness board](../../../documentation/design/soundness/the-soundness-board.md)'s third boundary), so what has to be held is the other direction: a budget too small to judge the group refuses it for the budget, rather than finding nothing to refuse.
 ///
-/// [`proof_typed_nullary_group`] is `rec bad : Vouched = bad`, which proof totality's obligation owes a refusal: its member is a proof, so erasure deletes it. Every budget from one step up must refuse it, and the largest must refuse it by the rule rather than by the budget — below, the walk runs out before `close_group` files anything, and `group_verdict` answering `None` is what makes that a refusal.
+/// [`PROOF_TYPED_NULLARY_GROUP`] is `rec bad : Vouched = bad`, which proof totality's obligation owes a refusal: its member is a proof, so erasure deletes it. Every budget from one step up must refuse it, and the largest must refuse it by the rule rather than by the budget.
 #[test]
 fn no_budget_accepts_a_proof_typed_group_that_does_not_descend() {
     let owed = |error: &Error| {
@@ -169,29 +169,6 @@ fn no_budget_accepts_a_proof_typed_group_that_does_not_descend() {
     }
 }
 
-/// `Q(0)`, a proposition, in a group of `P(n) = Q(0)`, `lemma(n) : P(n)`, a proof whose type only a sibling's unfolding shows to be one, and `pad`, which costs twenty thousand of `count`'s unfoldings to judge.
-const A_PROOF_BESIDE_A_COSTLY_MEMBER: &str = r#"
-induct /Q: (i: #NatType) -> pub Prop
-| q(): (0)
-end
-
-induct /Seven: (i: #NatType) -> pub Prop
-| seven(): (7)
-end
-
-#{node = Rec, descends = true}
-let /count: (n: #NatType) -> #NatType =
-    (n: #NatType) => #{goal = #NatType} match n | 0 => 7 | k + 1 => /count(k) end;
-
-#{node = Rec, descends = true}
-let /P: (n: #NatType) -> Prop =
-    (n: #NatType) => #{node = InductType} /Q()(0)
-and /lemma: (n: #NatType) -> /P(n) =
-    (n: #NatType) => #{node = Variant} /Q/q()
-and /pad: #{node = InductType} /Seven()(/count(20000)) =
-    #{node = Variant} /Seven/seven();
-"#;
-
 /// A match on `lemma(0)` into data that states no instance, in a type.
 const A_MATCH_ON_THE_PROOF: &str = r#"
 let /reads: #{node = InductType} /Seven()(#{goal = #NatType, cases = {family = /Q}} match /lemma(0) | q() => 7 end) =
@@ -207,25 +184,6 @@ let /spin: (u: {}) -> #NatType =
 let /past: #{node = InductType} /Q()(0) =
     /lemma(/spin(()));
 "#;
-
-/// Which of the members of the group declaring `symbol` the walk states proofs.
-fn member_proofs(definitions: &Definitions, symbol: &str) -> Vec<bool> {
-    definitions
-        .items
-        .iter()
-        .find_map(|item| match item {
-            Item::Rec(rec)
-                if rec
-                    .exports()
-                    .iter()
-                    .any(|member| member.name == global(symbol)) =>
-            {
-                Some(rec.exports().iter().map(|member| member.proof).collect())
-            }
-            _ => None,
-        })
-        .expect("the module holds the group")
-}
 
 /// A group accepted at a budget states its members proofs as it does at a larger one, so what reads one is judged alike at both: a spend refused while a member's type is asked refuses the group, and is never read as no proof. Held at the least budget that accepts the group.
 #[test]
@@ -249,11 +207,7 @@ fn a_group_accepted_states_its_proofs_as_a_larger_budget_does() {
             group = A_PROOF_BESIDE_A_COSTLY_MEMBER,
             reader
         );
-        text_certified_within(&module, budget)
-            .into_refusals()
-            .into_iter()
-            .map(|refusal| (refusal.name, std::mem::discriminant(&refusal.error)))
-            .collect::<Vec<_>>()
+        text_certified_within(&module, budget).into_refusals()
     };
 
     for budget in [least, LARGE] {
@@ -266,8 +220,25 @@ fn a_group_accepted_states_its_proofs_as_a_larger_budget_does() {
             "{budget}"
         );
     }
-    for reader in [A_MATCH_ON_THE_PROOF, THE_PROOF_PAST_A_RECURSION] {
-        assert!(!told(reader, LARGE).is_empty(), "{reader}");
-        assert_eq!(told(reader, least), told(reader, LARGE), "{reader}");
+    for budget in [least, LARGE] {
+        let verdicts = told(A_MATCH_ON_THE_PROOF, budget);
+        assert!(
+            verdicts.len() == 1
+                && refuses(&verdicts, Some("reads"), |error| matches!(
+                    error,
+                    Error::Mismatch { .. }
+                )),
+            "{budget}: {verdicts:?}"
+        );
+        let verdicts = told(THE_PROOF_PAST_A_RECURSION, budget);
+        assert!(
+            verdicts.len() == 1
+                && refuses(&verdicts, Some("past"), |error| matches!(
+                    error,
+                    Error::NotTotal { erased: Erased::Proof, reached: Some(reached) }
+                        if *reached == global("spin")
+                )),
+            "{budget}: {verdicts:?}"
+        );
     }
 }

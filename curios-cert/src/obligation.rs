@@ -248,7 +248,7 @@ pub fn check_positions(
 }
 
 impl ByValue<'_, '_> {
-    /// Whether a value of `type_` is a proof: `type_` is a proposition, or a function that ultimately answers one. It is what this certifier states a binder binds where it marks one ([`curios_core::Scope::binds_proof`]), read of the binder's type by its own rules, and never what a module arriving says of it (`certifier::stating`). A sort is neither, so a binder at a type bears no mark: conversion reads a type's reduct, and a type is evaluated before it is bound.
+    /// Whether a value of `type_` is a proof: `type_` is a proposition, or a function that ultimately answers one. It is what this certifier states of a binder ([`curios_core::Scope::binds_proof`]) and of a member of a declared group ([`curios_core::Definition::proof`]), read of its type by its own rules, and never what a module arriving says of it (`certifier::stating`). A sort is neither, so a binder at a type bears no mark: conversion reads a type's reduct, and a type is evaluated before it is bound.
     pub(crate) fn bears_proof(&mut self, type_: &Term) -> Result<bool, Error> {
         if matches!(self.erased_half(type_)?, Some(Erased::Proof)) {
             return Ok(true);

@@ -5,7 +5,7 @@ use {
     crate::{test_support::*, *},
     curios_analysis::Erased,
     curios_common::{fill, test_support::*},
-    curios_core::{Definitions, Global, Item},
+    curios_core::Global,
     curios_surface::FormScope,
 };
 
@@ -262,25 +262,6 @@ fn a_groups_member_is_stated_a_proof_where_its_type_is_a_proposition() {
     let stated = text_certified(A_GROUP_MARKED_A_PROOF_AT_NAT);
     assert_eq!(stated.refusals(), Vec::new());
     assert_eq!(member_proofs(stated.definitions(), "lemma"), [false]);
-}
-
-/// Whether each member of the group `definitions` holds `symbol` in is a proof, as its walk stated it.
-fn member_proofs(definitions: &Definitions, symbol: &str) -> Vec<bool> {
-    definitions
-        .items
-        .iter()
-        .find_map(|item| match item {
-            Item::Rec(rec)
-                if rec
-                    .exports()
-                    .iter()
-                    .any(|member| member.name == global(symbol)) =>
-            {
-                Some(rec.exports().iter().map(|member| member.proof).collect())
-            }
-            _ => None,
-        })
-        .expect("the module holds the group")
 }
 
 /// `/T` is `Bool`, written with a decorator stating that its value is a proposition, and the term this closes with is one at `/H(false)` built from one at `/H(true)`.
