@@ -160,7 +160,7 @@ fn a_read_of_a_body_falls_where_its_definition_starts_or_stops_being_a_proof() {
 struct Shelf(Vec<Blob>);
 
 impl Shelf {
-    /// A cabinet holding `certification`, a walk of `module`, its records completed as a filing completes them.
+    /// A cabinet holding `certification`, a walk of `definitions`, its records completed as a filing completes them.
     fn filed(definitions: &Definitions, certification: &Certification) -> Self {
         complete(Filed {
             definitions,

@@ -194,9 +194,9 @@ struct Reached {
 /// The walk over one unit's declarations.
 pub struct Demand<'a> {
     definitions: &'a Definitions<Lowered>,
-    /// The names `module` declares as witnesses, read off its items once for every question the walk asks of one.
+    /// The names `definitions` declares as witnesses, read off its items once for every question the walk asks of one.
     witnesses: BTreeSet<Global>,
-    /// The declarations `module`'s items make, by which a name is asked for.
+    /// The declarations `definitions`' items make, by which a name is asked for.
     declarations: &'a Declarations,
     /// The declarations the walk holds, by their written items' places: every one for a unit compiled whole, and for one compiled over a baseline whose edit reached the prover's vocabulary; over a baseline otherwise, the ones the edit could reach. A declaration of the unit the walk does not hold is kept as the baseline holds it, and stands finished from the start.
     held: BTreeMap<usize, Held>,
@@ -245,7 +245,7 @@ impl<'a> Demand<'a> {
         (self.poison, self.survivors, self.traces, self.readers)
     }
 
-    /// The walk over `module`, whose items make `declarations`: holding every declaration where the unit is compiled whole, and none until it is told what an edit reached ([`Demand::reach`]) where it is compiled `over` a baseline.
+    /// The walk over `definitions`, whose items make `declarations`: holding every declaration where the unit is compiled whole, and none until it is told what an edit reached ([`Demand::reach`]) where it is compiled `over` a baseline.
     pub fn new(
         definitions: &'a Definitions<Lowered>,
         declarations: &'a Declarations,

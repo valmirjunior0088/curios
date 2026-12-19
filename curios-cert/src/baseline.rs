@@ -104,7 +104,7 @@ impl<'a> Filed<'a> {
             )
     }
 
-    /// Whether `item`, of `module`, is the baseline's own: the same names bound to the same terms under the same universe context, a group being its members' one fixed point, and the same registry entries under each name. Elaboration's stamps take no part, its proof marks and value sorts among them: the walk states those of every item it judges or takes by its own reading of the terms (`certifier::stating`), so an item whose terms are the baseline's is stated as the baseline's was.
+    /// Whether `item`, of the unit being walked, is the baseline's own: the same names bound to the same terms under the same universe context, a group being its members' one fixed point, and the same registry entries under each name. Elaboration's stamps take no part, its proof marks and value sorts among them: the walk states those of every item it judges or takes by its own reading of the terms (`certifier::stating`), so an item whose terms are the baseline's is stated as the baseline's was.
     ///
     /// Each form is compared by a function that destructures it whole ([`definition_alike`], [`group_alike`], [`nominals_alike`]), so a field added to the representation is classified there or does not compile. That is the rule and not a courtesy: comparing by the fields someone thought of is how the `rec` form came to be compared by its group and its members' names and marks, and silently not by the universe context its members' levels mean, which admitted Hurkens' paradox through a group adopted under constraints no walk assumed.
     pub(crate) fn holds(&self, item: &Item) -> bool {
@@ -205,7 +205,7 @@ pub fn read_digest(
     }
 }
 
-/// [`read_digest`] of `name` as `module` holds it where `places` says, under the verdict `totality` and the vectors `polarities` and `variances`: what a walk reads of a declaration of its own unit, as it settled it or as the baseline holds it. `Ok(None)` where the module holds no such name.
+/// [`read_digest`] of `name` as `definitions` holds it where `places` says, under the verdict `totality` and the vectors `polarities` and `variances`: what a walk reads of a declaration of its own unit, as it settled it or as the baseline holds it. `Ok(None)` where the module holds no such name.
 pub fn held_digest(
     definitions: &Definitions,
     places: &Places,
@@ -306,7 +306,7 @@ impl Readable<'_> {
     }
 }
 
-/// Complete what judging each definition of `module` read, held where `places` says and concluded as `certification` records, where no filing has ([`curios_core::ReadRecord::complete`]): with the identity of the item judged, the certifier's own digest of each part read — of a declaration of the unit, over the unit as it stands, and of another unit's, the digest the walk recorded of it, none of a fixed unit's — and the verdict. What a cabinet's filing asks of the certifier before the unit is filed, so a later walk at its address finds the verdict by the item it judged, and nothing outside the certifier computes any part of what that walk compares.
+/// Complete what judging each definition of `unit` read, held where its places say and concluded as its certification records, where no filing has ([`curios_core::ReadRecord::complete`]): with the identity of the item judged, the certifier's own digest of each part read — of a declaration of the unit, over the unit as it stands, and of another unit's, the digest the walk recorded of it, none of a fixed unit's — and the verdict. What a cabinet's filing asks of the certifier before the unit is filed, so a later walk at its address finds the verdict by the item it judged, and nothing outside the certifier computes any part of what that walk compares.
 pub fn complete(unit: Filed<'_>) {
     profile!("judgments::complete");
     let mut globals = Globals::default();
@@ -492,7 +492,7 @@ impl<'a> Adopting<'a> {
         }
     }
 
-    /// Record how `item`, judged by this walk where `module` holds it at the places `places` gives, came out against the baseline's declaration under each of its names: `beside` is what the walk holds beside a name's terms once the item is classified, its classification and what it has filed.
+    /// Record how `item`, judged by this walk where `definitions` holds it at the places `places` gives, came out against the baseline's declaration under each of its names: `beside` is what the walk holds beside a name's terms once the item is classified, its classification and what it has filed.
     ///
     /// **Told by the digest a read records** ([`held_digest`]), of the declaration as the walk settled it and as the baseline holds it, read through its record ([`part_digest`]): a part that digests alike is one to every judgment, and one that differs in a binder's name alone is told apart, so a record carried from the baseline digests what a walk that judged every declaration would.
     pub fn judged<'b>(

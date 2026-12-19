@@ -226,7 +226,7 @@ impl Places {
         cell.get_or_init(|| item.made(name).expect("a made name's item holds its entry"))
     }
 
-    /// The item of `module` that is `group`, where it holds it.
+    /// The item of `definitions` that is `group`, where it holds it.
     pub fn group(&self, definitions: &Definitions, group: &RecGroup) -> Option<GroupAt> {
         let groups = self.groups.get_or_init(|| {
             definitions

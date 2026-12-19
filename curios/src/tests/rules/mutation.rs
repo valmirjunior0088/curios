@@ -61,7 +61,7 @@ fn foreign_body() -> Term {
     Term::type_ground()
 }
 
-/// Where `module`'s `let` items sit.
+/// Where `definitions`' `let` items sit.
 ///
 /// Every item is the entry program's own: the prelude reaches a compilation as scope rather than as items copied in front of it, so there is nothing here to filter out.
 fn lets(definitions: &Definitions) -> Vec<usize> {

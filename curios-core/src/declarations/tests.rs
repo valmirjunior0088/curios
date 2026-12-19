@@ -69,7 +69,7 @@ fn a_declaration_is_its_item_with_every_name_it_declares() {
     assert_eq!(declarations.declaration(&name(&["absent"])), None);
 }
 
-/// Every declaration of `module`, by its item's place, with its items and the declaration each name they declare is found in: what two tables are compared by.
+/// Every declaration of `definitions`, by its item's place, with its items and the declaration each name they declare is found in: what two tables are compared by.
 fn read(
     declarations: &Declarations,
     definitions: &Definitions,

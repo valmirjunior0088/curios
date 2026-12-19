@@ -60,7 +60,7 @@ impl<'a> Held<'a> {
     }
 }
 
-/// What `module` holds `name` at, where it defines it, by the place its unit keeps for the name: a `let` at its declared type with its body, a group's member at its opened type with its folded selection, either with nothing to unfold to where it is marked a proof, and a former or a family's constructor as its entry makes it.
+/// What `definitions` holds `name` at, where it defines it, by the place its unit keeps for the name: a `let` at its declared type with its body, a group's member at its opened type with its folded selection, either with nothing to unfold to where it is marked a proof, and a former or a family's constructor as its entry makes it.
 ///
 /// One function, read wherever a finished module answers for a name — a unit in scope, a baseline — so no two readers can hold an item two ways.
 pub fn held<'a>(

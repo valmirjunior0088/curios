@@ -23,7 +23,7 @@ pub struct Declarations {
 }
 
 impl Declarations {
-    /// The declarations `module`'s items make, each item's read off what its place declares: of a stored module, with nothing restored.
+    /// The declarations `definitions`' items make, each item's read off what its place declares: of a stored module, with nothing restored.
     pub fn of<T: Shaped>(definitions: &Definitions<T>) -> Self {
         let mut declarations = Self::default();
         for place in definitions.items.places() {

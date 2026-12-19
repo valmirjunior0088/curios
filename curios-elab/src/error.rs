@@ -3320,9 +3320,9 @@ fn held(mut said: Said, spelling: &Spelling) -> Said {
     said
 }
 
-/// The spelling every report of `module`'s shares before a reader stands anywhere: everything a reader could see — `module`'s own declarations *and* whatever its environment put in scope. A module carries only its own, so every table has to be told the prelude exists — the shortening to know `Vec` is an unambiguous suffix, the plicity marks to know `Eq`'s first parameter is implicit.
+/// The spelling every report of `definitions`' shares before a reader stands anywhere: everything a reader could see — `definitions`' own declarations *and* whatever its environment put in scope. A module carries only its own, so every table has to be told the prelude exists — the shortening to know `Vec` is an unambiguous suffix, the plicity marks to know `Eq`'s first parameter is implicit.
 ///
-/// **Each unit in scope is read by the lexicon it keeps** ([`Lexicon`]), made once for the unit, and only `module`'s own is made here. So a report costs what its own unit holds and what it prints, however much is in scope, and it reads no declaration of a unit in scope it does not print.
+/// **Each unit in scope is read by the lexicon it keeps** ([`Lexicon`]), made once for the unit, and only `definitions`' own is made here. So a report costs what its own unit holds and what it prints, however much is in scope, and it reads no declaration of a unit in scope it does not print.
 ///
 /// The reader's own unit stays a tier apart for the shortening: a declaration this reader wrote settles its own spelling before the environment competes for it, so a root `Holds` beside `/std/Bool/Holds` reports as the `Holds` that was written rather than as `/Holds`. The plicities have no such contest — a name resolves to one declaration and reads its marks off that one.
 fn report_spelling<T: Build>(
@@ -3346,7 +3346,7 @@ fn report_spelling<T: Build>(
 pub struct Reading<'a, T: Shaped = Term> {
     /// The unit the error arose in, as lowered or as elaborated: its symbols are what a global is shortened against first.
     pub definitions: &'a Definitions<T>,
-    /// The lexicon `module` keeps and where it holds each name, where its unit keeps them: what a report spells the unit's own names by and places its reader in, each read where it stands. `None` where no unit keeps them, and what a report reads of them is then made of `module`.
+    /// The lexicon `definitions` keeps and where it holds each name, where its unit keeps them: what a report spells the unit's own names by and places its reader in, each read where it stands. `None` where no unit keeps them, and what a report reads of them is then made of `definitions`.
     pub kept: Option<(&'a Lexicon, &'a Places)>,
     /// The lexicon each unit in scope keeps.
     pub scope: &'a [&'a Lexicon],

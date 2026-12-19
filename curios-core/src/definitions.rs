@@ -2082,7 +2082,7 @@ fn item_positions<T: Build>(
     }
 }
 
-/// Every position that can hold a bound value in the items of `module` it holds as other than a blob a cabinet holds, item by item — see [`item_positions`]: an item read out of the blob it was stored as was walked where it was filed, by the compiler that files this one, since a cabinet's address names its compiler.
+/// Every position that can hold a bound value in the items of `definitions` it holds as other than a blob a cabinet holds, item by item — see [`item_positions`]: an item read out of the blob it was stored as was walked where it was filed, by the compiler that files this one, since a cabinet's address names its compiler.
 fn made_positions(
     definitions: &Definitions,
     mut visit: impl FnMut(Option<&Global>, &dyn Carried<Term>),
@@ -2140,7 +2140,7 @@ impl fmt::Display for Positional {
     }
 }
 
-/// Refuse `module` if it carries an identity meaningful only in the compilation that produced it.
+/// Refuse `definitions` if it carries an identity meaningful only in the compilation that produced it.
 ///
 /// **A unit may be stored only if it carries no positional identity, and only if every position it carries is closed.** Storing an identity is how rustc came to need `cnum_map` — an index another compilation reads and then has to remap — and it is the property deciding whether a stored unit is portable at all. A bound variable no scope binds is the other half of the same question asked of a position, and it has no remapping even in principle: it denotes the binder at its depth wherever it is read, so a unit carrying one stores a term that is not the term it was written from.
 ///

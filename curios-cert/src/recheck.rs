@@ -721,7 +721,7 @@ fn struct_residue(declaration: &StructDecl) -> Option<Error> {
         })
 }
 
-/// Every name `module` declares a second time, each refused once, before anything of the module is judged.
+/// Every name `definitions` declares a second time, each refused once, before anything of the module is judged.
 ///
 /// **A name is one declaration.** The walk defines a name once, the certifier's environment holds one entry under it, and every analysis over the declaration set files a declaration under its name. A second declaration under a name is therefore never one more thing to judge: written over the first it changes what an accepted declaration states, and declaring a second nominal under it leaves one of the two unanalysed. So a module is refused for a name an earlier item or member declares and for a name a unit of `globals` declares; an entry is held by its former, so a name under two entries is a name under two items.
 ///
@@ -790,7 +790,7 @@ pub struct CertifiedBaseline<'s> {
 /// The span every walk of the certifier opens, a unit's or a program's.
 pub const VERDICTS_WITHIN: &str = "verdicts_within";
 
-/// The walk: `module`'s items, then — for a program — the term `entry` closes it with. Over a baseline, the walk visits the items whose terms or registry entries are not the baseline's and the declarations whose filed reads could reach them ([`Changed`]): it judges the first, and of the others adopts each verdict that stands in its turn and judges the rest ([`Filed`]); every other declaration is the baseline's, read where the baseline holds it once the walk has passed it, as a walk that adopted it there would read it.
+/// The walk: `definitions`' items, then — for a program — the term `entry` closes it with. Over a baseline, the walk visits the items whose terms or registry entries are not the baseline's and the declarations whose filed reads could reach them ([`Changed`]): it judges the first, and of the others adopts each verdict that stands in its turn and judges the rest ([`Filed`]); every other declaration is the baseline's, read where the baseline holds it once the walk has passed it, as a walk that adopted it there would read it.
 fn verdicts_within<'s>(
     certifier: &mut Certifier<'s>,
     definitions: &Definitions,
@@ -1767,7 +1767,7 @@ impl Changed {
     }
 }
 
-/// Whether an item at one of `touched`, the places `module` holds another item at than `baseline` does, declares a name a unit in scope declares, or another item of the module does: another of those, or one the baseline holds at a place `changes` leaves as it was.
+/// Whether an item at one of `touched`, the places `definitions` holds another item at than `baseline` does, declares a name a unit in scope declares, or another item of the module does: another of those, or one the baseline holds at a place `changes` leaves as it was.
 fn declares_a_held_name(
     definitions: &Definitions,
     globals: &Globals,

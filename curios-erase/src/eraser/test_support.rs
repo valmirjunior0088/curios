@@ -2,7 +2,7 @@
 
 use {super::unit::erase_items, crate::*, curios_cert::Reader};
 
-/// `module`'s items erased through `reader` with nothing in scope and no baseline: the walk `erase_unit` runs inside the certifier's read, with the reader handed to the suite.
+/// `definitions`' items erased through `reader` with nothing in scope and no baseline: the walk `erase_unit` runs inside the certifier's read, with the reader handed to the suite.
 pub fn erase_through(
     reader: &mut Reader,
     definitions: &curios_core::Definitions,

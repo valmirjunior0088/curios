@@ -31,7 +31,7 @@ impl ErasedOver<'_> {
 }
 
 impl ErasedUnit {
-    /// Complete the record of the erasure of each item `module` holds, where `places` holds each name and `certification` is the record its walk filed, that no filing has: the item's identity, from `items`, what its erasure read, and its erased forms, from `forms`, each by the item's place. Nothing completes one that read a part that will not digest, or one of another unit that the unit records nothing of.
+    /// Complete the record of the erasure of each item `definitions` holds, where `places` holds each name and `certification` is the record its walk filed, that no filing has: the item's identity, from `items`, what its erasure read, and its erased forms, from `forms`, each by the item's place. Nothing completes one that read a part that will not digest, or one of another unit that the unit records nothing of.
     pub fn complete(
         &self,
         definitions: &curios_core::Definitions,

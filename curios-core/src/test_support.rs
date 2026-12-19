@@ -69,7 +69,7 @@ fn after_what_each_reaches(mut pending: Vec<(Global, BTreeSet<Global>, Item)>) -
     stored
 }
 
-/// `module` declaring each of `inducts`, `structs` and `concepts`, each a nominal item of its own ([`Item::Nominal`]): in place of the item of the module holding a definition of its name, a group's whole where every member is one, and otherwise stored as a module stores an item ([`Definitions::ordered`]): after the items its entry names, so ahead of the module's own or just past the last of them it reaches. A concept takes the record `structs` holds under its name.
+/// `definitions` declaring each of `inducts`, `structs` and `concepts`, each a nominal item of its own ([`Item::Nominal`]): in place of the item of the module holding a definition of its name, a group's whole where every member is one, and otherwise stored as a module stores an item ([`Definitions::ordered`]): after the items its entry names, so ahead of the module's own or just past the last of them it reaches. A concept takes the record `structs` holds under its name.
 ///
 /// How a fixture that names a registry entry builds its module: an entry is held by a nominal item and by nothing else, so a fixture that wants one is handed the item that holds it, its former made of it.
 pub fn declaring(

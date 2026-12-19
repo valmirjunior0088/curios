@@ -133,7 +133,7 @@ impl ItemMark {
         Self::close(context);
     }
 
-    /// Undo an attempt that read something unfinished: what [`ItemMark::undo`] takes back, with nothing poisoned and the declarations left as `module` seeded them, for the attempt to be made again.
+    /// Undo an attempt that read something unfinished: what [`ItemMark::undo`] takes back, with nothing poisoned and the declarations left as `definitions` seeded them, for the attempt to be made again.
     pub fn void(
         self,
         context: &mut Context,
@@ -150,7 +150,7 @@ impl ItemMark {
             context.remove_concept(name);
             context.forget(name);
         }
-        // As `module` seeded them: the edges each lowered concept carries, a family's entry and a record's being registered by the attempt that elaborates them.
+        // As `definitions` seeded them: the edges each lowered concept carries, a family's entry and a record's being registered by the attempt that elaborates them.
         let seeded = definitions
             .nominals()
             .filter(|(name, _)| declared.contains(name));

@@ -347,7 +347,7 @@ impl LexiconCell {
         }
     }
 
-    /// The lexicon of a unit of `module`, whose names `places` holds, lowered over the unit whose cell `earlier` is: its lexicon revised at `names`.
+    /// The lexicon of a unit of `definitions`, whose names `places` holds, lowered over the unit whose cell `earlier` is: its lexicon revised at `names`.
     fn over(
         earlier: &Rc<LexiconCell>,
         names: BTreeSet<curios_core::Global>,

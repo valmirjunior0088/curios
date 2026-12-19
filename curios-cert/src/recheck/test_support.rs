@@ -22,7 +22,7 @@ pub struct AlreadyJudged {
 }
 
 impl AlreadyJudged {
-    /// `module` in scope beside `certification`, whichever walk filed it: what a walk over it accepted beside the record it filed, as [`already_judged`] mounts, or bytes no walk wrote, which a test mounts to state the claim's edge as a forger would, and nothing else mounts.
+    /// `definitions` in scope beside `certification`, whichever walk filed it: what a walk over it accepted beside the record it filed, as [`already_judged`] mounts, or bytes no walk wrote, which a test mounts to state the claim's edge as a forger would, and nothing else mounts.
     pub fn with(definitions: &Definitions, certification: &Certification) -> Self {
         Self {
             definitions: definitions.clone(),
@@ -44,7 +44,7 @@ impl AlreadyJudged {
     }
 }
 
-/// Everything `module` puts in scope as a walk over it with nothing in scope files it: the module as the walk stated it, beside the record the walk filed, as a unit a build made of it holds them. A fixture the walk refuses is a fixture bug.
+/// Everything `definitions` puts in scope as a walk over it with nothing in scope files it: the module as the walk stated it, beside the record the walk filed, as a unit a build made of it holds them. A fixture the walk refuses is a fixture bug.
 pub fn already_judged(definitions: &Definitions) -> AlreadyJudged {
     let Rechecked::Accepted(accepted) = walked(definitions) else {
         unreachable!("`walked` holds the walk to have accepted the module");
@@ -268,7 +268,7 @@ pub fn core_text_refusals(text: &str) -> Vec<Refusal> {
     core_text_refusals_over(text, &Globals::default())
 }
 
-/// `module` walked with nothing in scope and no baseline: the walk that files a baseline's record.
+/// `definitions` walked with nothing in scope and no baseline: the walk that files a baseline's record.
 pub fn walked(definitions: &Definitions) -> Rechecked<Definitions> {
     let rechecked = fixture_certified(definitions, BUDGET, &Globals::default(), SYNTAX);
     assert_eq!(rechecked.refusals(), Vec::new());
@@ -299,7 +299,7 @@ impl Answered for Rechecked<Definitions> {
     }
 }
 
-/// `module` walked over `baseline` as `certification` records it.
+/// `definitions` walked over `baseline` as `certification` records it.
 pub fn walked_over(
     definitions: &Definitions,
     baseline: &Definitions,
@@ -362,14 +362,14 @@ pub fn marked() -> Certification {
     })
 }
 
-/// `module` with its items held as a version's: a module made of it by replacing an item shares every other item with it, as a recompile's module shares the ones it kept with its baseline's.
+/// `definitions` with its items held as a version's: a module made of it by replacing an item shares every other item with it, as a recompile's module shares the ones it kept with its baseline's.
 pub fn versioned(definitions: Definitions) -> Definitions {
     Definitions {
         items: definitions.items.version(),
     }
 }
 
-/// `module`, a version, with the item declaring `name` replaced by `item`.
+/// `definitions`, a version, with the item declaring `name` replaced by `item`.
 pub fn replaced(definitions: &Definitions, name: &str, item: Item) -> Definitions {
     let place = Places::of(definitions)
         .place(&global(name))

@@ -61,7 +61,7 @@ pub struct Candidating<'a> {
 }
 
 impl<'a> Candidating<'a> {
-    /// What a filing completes the records of the unit lowered to `lowered`, whose items digest to `inputs`, and elaborated to `module`, held where `places` says, whose items are named `items`, and whose declarations asked `traces`: `inputs` and `items` each by the place of its item.
+    /// What a filing completes the records of the unit lowered to `lowered`, whose items digest to `inputs`, and elaborated to `definitions`, held where `places` says, whose items are named `items`, and whose declarations asked `traces`: `inputs` and `items` each by the place of its item.
     pub fn new(
         lowered: LoweredUnit<'a>,
         inputs: impl IntoIterator<Item = (usize, Digest)>,

@@ -1796,7 +1796,7 @@ struct ElaboratedSuffix {
 ///
 /// **One protocol serves both entry points**, and that is the point. `established` is [`Established::nothing`] for a from-scratch elaboration and the units in scope otherwise; every step below degenerates to the whole-module reading when it is empty, so there is no second implementation to keep in agreement by reading — the shape of a configuration-dependent defect, a rule correct in the configuration its author was looking at and wrong in the other one.
 ///
-/// A scope is read through and nothing of it is elaborated ([`Context::read_through`]): a declaration of it is consed in the table the unit publishes through as it is first read ([`Established::published`]). Nor is a declaration a unit compiled `over` a baseline keeps: `established` holds the baseline as its last layer ([`Established::keeping`]), answering for every declaration the walk does not hold, and for each it holds from where the walk keeps it. `declarations` are the ones `module`'s items make, by which the walk asks for one.
+/// A scope is read through and nothing of it is elaborated ([`Context::read_through`]): a declaration of it is consed in the table the unit publishes through as it is first read ([`Established::published`]). Nor is a declaration a unit compiled `over` a baseline keeps: `established` holds the baseline as its last layer ([`Established::keeping`]), answering for every declaration the walk does not hold, and for each it holds from where the walk keeps it. `declarations` are the ones `definitions`' items make, by which the walk asks for one.
 fn elaborate_definitions_suffix<'s>(
     context: &mut Context<'s>,
     established: &'s Established<'_>,
@@ -1822,7 +1822,7 @@ fn elaborate_definitions_suffix<'s>(
     // The prover's vocabulary, as far as the unit declares it: asked for first, each member bringing in what it reads.
     let vocabulary = vocabulary(context, declarations);
 
-    // Every item, because `module` carries only its own: the prefix arrived as scope through the replay above rather than as a run of leading items to skip. Each elaborates when it is asked for, after what it reads, which is `demand`'s; over a baseline, the walk holds what the edit could reach, and every other declaration is kept, published from the baseline as it is first read.
+    // Every item, because `definitions` carries only its own: the prefix arrived as scope through the replay above rather than as a run of leading items to skip. Each elaborates when it is asked for, after what it reads, which is `demand`'s; over a baseline, the walk holds what the edit could reach, and every other declaration is kept, published from the baseline as it is first read.
     //
     // A refused item is reported, undone and poisoned, and the other items are elaborated as if it had never been written; an item that reaches a poisoned name is withheld and reports nothing of its own. What is undone, what is left and why a dependent is silent is `recovery`'s.
     let entry_stamp = ItemStamp(definitions.items.len());
@@ -2165,7 +2165,7 @@ fn finalize_and_check(
 
 /// Report every goal a unit wrote, the items' in item order and the entry's (`sites`) after them, each with what fits it drawn from the unit as it was written.
 ///
-/// A declaration that wrote a goal is not among `module`'s items, which are the ones that finished. It is put back among them here, once every declaration of the unit has finished, so a goal is offered the definitions written beside its own whichever of them elaborated first. Each declaration's goals are reported in the state it elaborated in ([`Context::within`]), and the entry's in the context's own.
+/// A declaration that wrote a goal is not among `definitions`' items, which are the ones that finished. It is put back among them here, once every declaration of the unit has finished, so a goal is offered the definitions written beside its own whichever of them elaborated first. Each declaration's goals are reported in the state it elaborated in ([`Context::within`]), and the entry's in the context's own.
 fn report_written_goals(
     context: &mut Context,
     definitions: &Definitions,
@@ -2280,7 +2280,7 @@ pub fn elaborate_and_zonk_unit<'s>(
     })
 }
 
-/// [`elaborate_and_zonk_unit`] for a program: `module` and the term `tail` closes it with, both elaborated, zonked and checked.
+/// [`elaborate_and_zonk_unit`] for a program: `definitions` and the term `tail` closes it with, both elaborated, zonked and checked.
 ///
 /// The entry comes back `None` only where it was withheld for reaching an item the lowering could not read. Withholding records no refusal — that is `recovery`'s decision for every dependent of a broken item — so the caller, which holds the broken items, reports them, and a program with none always has its entry.
 pub fn elaborate_and_zonk_program<'s>(
@@ -2303,7 +2303,7 @@ pub fn elaborate_and_zonk_program<'s>(
     .map(|(elaborated, entry)| (elaborated.definitions, entry))
 }
 
-/// [`elaborate_and_zonk_program`] with what each declaration of `module` asked beside it: what a program's declarations are compiled by where they are a unit, kept and compiled over like any other, and the term that closes the program is elaborated in their walk.
+/// [`elaborate_and_zonk_program`] with what each declaration of `definitions` asked beside it: what a program's declarations are compiled by where they are a unit, kept and compiled over like any other, and the term that closes the program is elaborated in their walk.
 ///
 /// One walk and not two, so what is reported of a program holding a refused declaration is every refusal and what the entry said beside them, as it is of a program compiled whole.
 ///

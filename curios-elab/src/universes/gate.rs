@@ -137,7 +137,7 @@ struct Schemes {
 }
 
 impl Schemes {
-    /// The counts `items`, some of `module`'s, are held to: those of every name they reach, read where `places` says `module` holds each.
+    /// The counts `items`, some of `definitions`', are held to: those of every name they reach, read where `places` says `definitions` holds each.
     fn among(definitions: &Definitions, places: &Places, items: &[&Item]) -> Self {
         let (mut lets, mut inducts, mut structs) =
             (BTreeMap::new(), BTreeMap::new(), BTreeMap::new());
@@ -211,7 +211,7 @@ impl Schemes {
     }
 }
 
-/// Each name `module` declares, with the count of universe parameters it is generalized over: a definition's own, a group member's its group's, and a made name's its entry's. Read off what an item states of its members, so no group is opened to ask.
+/// Each name `definitions` declares, with the count of universe parameters it is generalized over: a definition's own, a group member's its group's, and a made name's its entry's. Read off what an item states of its members, so no group is opened to ask.
 fn definition_schemes(definitions: &Definitions) -> impl Iterator<Item = (Global, usize)> {
     definitions.items.iter().flat_map(|item| match item {
         Item::Let(definition) => {
@@ -301,7 +301,7 @@ fn entries_of<'a>(items: &[&'a Item]) -> (Entries<'a, InductDecl>, Entries<'a, S
     (inducts, structs)
 }
 
-/// Hold every universe `module` states to the scheme it is stated under: each definition's and registry entry's context, the levels its terms mention, and each instance's arity against the scheme of the name it instantiates.
+/// Hold every universe `definitions` states to the scheme it is stated under: each definition's and registry entry's context, the levels its terms mention, and each instance's arity against the scheme of the name it instantiates.
 pub fn validate_universes(definitions: &Definitions) -> Result<(), Error> {
     validate_universes_in(
         definitions,
@@ -310,7 +310,7 @@ pub fn validate_universes(definitions: &Definitions) -> Result<(), Error> {
     )
 }
 
-/// [`validate_universes`] for `items`, some of `module`'s, each held to the schemes `module` declares where `places` says it holds each name: what a unit compiled over a baseline validates of what it made again, every other item having been validated where the baseline was compiled.
+/// [`validate_universes`] for `items`, some of `definitions`', each held to the schemes `definitions` declares where `places` says it holds each name: what a unit compiled over a baseline validates of what it made again, every other item having been validated where the baseline was compiled.
 pub fn validate_universes_in(
     definitions: &Definitions,
     places: &Places,
@@ -394,7 +394,7 @@ pub fn validate_universes_in(
     Ok(())
 }
 
-/// [`validate_universes`] for a program's entry: its body and the type it states are under no scheme, and every instance in them is held to the one `module` declares for the name it instantiates.
+/// [`validate_universes`] for a program's entry: its body and the type it states are under no scheme, and every instance in them is held to the one `definitions` declares for the name it instantiates.
 pub fn validate_entry_universes(
     definitions: &Definitions,
     entry: &Entrypoint,

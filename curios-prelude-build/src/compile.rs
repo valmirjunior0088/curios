@@ -122,7 +122,7 @@ fn lowered<'a>(root: &str, unit: &'a Unit) -> &'a PreparedText {
         .unwrap_or_else(|| panic!("/{root} is documented from a root lowered from text"))
 }
 
-/// What a refusal says of `module`, a root's lowered or elaborated module, as `format` renders it, spelled against the roots before it: each one's lexicon is made here, where a root is refused, since a build that refuses stops.
+/// What a refusal says of `definitions`, a root's lowered or elaborated module, as `format` renders it, spelled against the roots before it: each one's lexicon is made here, where a root is refused, since a build that refuses stops.
 fn reported<T: Build + 'static>(
     format: impl FnOnce(&Reading<'_, T>) -> String,
     definitions: &Definitions<T>,
