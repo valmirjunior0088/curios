@@ -2227,7 +2227,7 @@ fn raise(outcome: Finalized) -> Result<(Definitions, Option<Entrypoint>), Error>
     }
 }
 
-/// What a run with refusals raises: every refusal in item order, then what finalizing the survivors said — their goal batch or an instance its scheme refuses, or the erasure obligations of a module that finalized. The survivors are finalized anyway so that the goals beside the refusals are reported in the same run.
+/// What a run with refusals raises: every refusal in item order, then what finalizing the survivors said — their goal batch or a universe its scheme does not admit, or the erasure obligations of a module that finalized. The survivors are finalized anyway so that the goals beside the refusals are reported in the same run.
 fn refused(refusals: Vec<Error>, finalized: Result<Finalized, Error>) -> Error {
     let mut errors = refusals;
     match finalized {

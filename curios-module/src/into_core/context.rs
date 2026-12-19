@@ -740,7 +740,7 @@ impl Shared {
         self.closed.borrow().iter().copied().collect()
     }
 
-    /// What a unit lowered over `baseline` starts from: what the baseline minted, its import scopes and where its declarations lie, which the lowering changes where it lowers a declaration again, and [`Shared::settle`] where it takes one away. The term the baseline closes with is no part of it: the unit's own is lowered whole, so its text alone is held.
+    /// What a unit lowered over `baseline` starts from: what the baseline minted, its import scopes and where its declarations lie, which the lowering changes where it lowers a declaration again, and [`Shared::settle`] where it takes one away. The text of the term the baseline closes with is left out: the unit's own is lowered whole, and its text alone is held.
     pub fn over(baseline: &crate::PreparedText) -> Self {
         let shared = Self::new();
         *shared.minted.borrow_mut() = (**baseline.minted()).clone();
