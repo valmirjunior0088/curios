@@ -84,16 +84,18 @@ fn a_file_is_closed() {
     );
 }
 
-// A scope its own body answers has ended, and a file opened into it is closed by the open's own release, wherever the program is then cut.
+// A scope's releases run once it has ended, and a file one of them opens into it is closed by the open's own release, wherever the program is then cut.
 #[test]
-fn a_file_opened_into_a_scope_that_has_ended_is_closed() {
+fn a_file_a_release_opens_into_its_scope_is_closed() {
     swept(
-        "use /std/{File, Path}",
+        "use /std/{File, Path}\n        use /std/ops/{Monad}",
         r#"
-            let ended = Try/scope((s) => Try/pure(s))!;
-            let _ = File/open(ended, Path/of_str("data.txt"), File/Mode/read())!;
-            let () = Io/yield()!;
-            Try/pure(())"#,
+            let opening(s: Io/Scope) -> Io/Within(s, {}) =>
+                let _ = Try/run(File/open(s, Path/of_str("data.txt"), File/Mode/read()))!;
+                Monad/lift(Io/yield());
+            Try/scope((s) =>
+                let () = Io/Scope/defer(s, (_) => opening(s))!;
+                Try/pure(()))"#,
         || MockHost::builder().files([("data.txt", "x")]),
         true,
     );

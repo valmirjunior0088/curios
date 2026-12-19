@@ -96,7 +96,7 @@ fn a_file_read_after_its_scope_has_ended_is_closed() {
     let source = r#"
         use /std/{File, Path, Try, Io, Result, Show}
         use /std/ops/{Monad}
-        let opened(s: Io/Scope) -> Try(Io, Io/Error, Try(Io, Io/Error, Io/Chunk)) =>
+        let opened(s: Io/Scope) -> Try(Io/Scoped(s), Io/Error, Try(Io, Io/Error, Io/Chunk)) =>
             let f = File/open(s, Path/of_str("data.txt"), File/Mode/read())!;
             Try/pure(Io/Read/read(f, 8));
         let escaped() -> Io(Result(Io/Error, Try(Io, Io/Error, Io/Chunk))) =>
@@ -162,18 +162,17 @@ fn a_file_opened_to_write_persists_through_its_scopes_close() {
     assert_eq!(io.file(b"out.txt"), Some(b"written".to_vec()));
 }
 
-// A scope its own body answers has ended, so a file opened into it is closed by the open's own release as it is deferred: the open still answers, and the host is left holding nothing, where an ended scope once filed a release nothing ran.
+// A scope's releases run once it has ended, so a file one of them opens into it is closed by the open's own release as it is deferred: the open still answers, and the host is left holding nothing, where an ended scope once filed a release nothing ran.
 #[test]
-fn a_file_opened_into_a_scope_that_has_ended_is_closed_as_it_is_opened() {
+fn a_file_a_release_opens_into_its_scope_is_closed_as_it_is_opened() {
     let source = r#"
         use /std/{File, Path, Try, Io}
         use /std/ops/{Monad}
         let entry() -> /std/Io({}) =>
-            let ended = Io/scope((s) => Monad/pure(s))!;
-            match Try/run(File/open(ended, Path/of_str("out.txt"), File/Mode/write()))!
-            | success(_) => /std/print("opened")
-            | failure(_) => /std/print("error")
-            end;
+            let opening(s: Io/Scope) -> Io/Within(s, {}) =>
+                let opened = Try/run(File/open(s, Path/of_str("out.txt"), File/Mode/write()))!;
+                Monad/lift(/std/print(match opened | success(_) => "opened" | failure(_) => "error" end));
+            Io/scope((s) => Io/Scope/defer(s, (_) => opening(s)));
         entry()
         "#;
 

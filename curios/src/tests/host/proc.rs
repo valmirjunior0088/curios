@@ -508,7 +508,7 @@ fn a_wait_answers_though_the_output_never_stops() {
 fn an_output_closed_after_a_wait_answers_nothing_the_wait_held() {
     let source = child_program(
         r#"
-            let greeted(s: Io/Scope) -> Try(Io, Io/Error, Proc/Child(s, Proc/Stdio/inherit(), Proc/Stdio/piped(), Proc/Stdio/inherit())) =>
+            let greeted(s: Io/Scope) -> Try(Io/Scoped(s), Io/Error, Proc/Child(s, Proc/Stdio/inherit(), Proc/Stdio/piped(), Proc/Stdio/inherit())) =>
                 let child = Proc/Child/spawn(s, Proc { ..Proc/new("greet", []), stdout = Proc/Stdio/piped() })!;
                 let _ = Proc/Child/wait(child)!;
                 Try/pure(child);

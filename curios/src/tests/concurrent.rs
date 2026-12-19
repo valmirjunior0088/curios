@@ -144,7 +144,7 @@ fn race_cancels_a_started_loser_and_runs_its_release_before_answering() {
             Io/pure(20);
         let program() -> Io({}) =>
             let v = Io/select([
-                Io/scope((scope) => let _ = Io/Scope/defer(scope, (_) => /std/print("released;"))!; Monad/lift(slow())),
+                Io/scope((scope) => let _ = Io/Scope/defer(scope, (_) => Monad/lift(/std/print("released;")))!; Monad/lift(slow())),
                 Io/bind(/std/print("fast;"), (_) => Io/pure(10))
             ])!;
             /std/print(Nat/to_str(v));
@@ -194,7 +194,7 @@ fn a_scope_cancels_a_child_still_waiting_when_its_body_answers() {
             /std/print("child;");
         let body(s: Io/Scope) -> Io/Within(s, {}) =>
             let started = Channel/new(@{}, 1)!;
-            let _ = Io/Scope/spawn(s, Io/scope((scope) => let _ = Io/Scope/defer(scope, (_) => /std/print("released;"))!; Monad/lift(child(started))))!;
+            let _ = Io/Scope/spawn(s, Io/scope((scope) => let _ = Io/Scope/defer(scope, (_) => Monad/lift(/std/print("released;")))!; Monad/lift(child(started))))!;
             let _ = Channel/take(started)!;
             Monad/lift(/std/print("root;"));
         let entry() -> /std/Io({}) =>
@@ -243,7 +243,7 @@ fn a_brackets_release_runs_when_its_body_completes() {
         use /std/{Str, Io}
         use /std/ops/{Monad}
         let program: Io({}) =
-            Io/scope((scope) => let _ = Io/Scope/defer(scope, (_) => /std/print("closed;"))!; Monad/lift(/std/print("body;")));
+            Io/scope((scope) => let _ = Io/Scope/defer(scope, (_) => Monad/lift(/std/print("closed;")))!; Monad/lift(/std/print("body;")));
         program
         "#),
         b"body;closed;"
@@ -258,7 +258,7 @@ fn a_brackets_release_runs_once() {
         use /std/{Str, Io}
         use /std/ops/{Monad}
         let program() -> Io({}) =>
-            let _ = Io/scope((scope) => let _ = Io/Scope/defer(scope, (_) => /std/print("closed;"))!; Monad/lift(/std/print("body;")))!;
+            let _ = Io/scope((scope) => let _ = Io/Scope/defer(scope, (_) => Monad/lift(/std/print("closed;")))!; Monad/lift(/std/print("body;")))!;
             /std/print("after;");
         program()
         "#),
@@ -398,7 +398,7 @@ fn timeout_cancels_the_body_and_runs_its_release_before_answering_none() {
         let released(ended: Io/Scope/Ended) -> Io({}) =>
             /std/print(match ended | finished() => "finished;" | cancelled() => "cancelled;" end);
         let program() -> Io({}) =>
-            let r = Io/timeout(Duration/of_secs(2), Io/scope((scope) => let _ = Io/Scope/defer(scope, released)!; Monad/lift(body())))!;
+            let r = Io/timeout(Duration/of_secs(2), Io/scope((scope) => let _ = Io/Scope/defer(scope, (how) => Monad/lift(released(how)))!; Monad/lift(body())))!;
             match r
             | some(v) => /std/print("some")
             | none() => /std/print("none;")
@@ -429,7 +429,7 @@ fn race_of_two_sleeps_answers_the_earlier_and_cancels_the_later() {
             let _ = /std/print("slow;")!;
             Io/pure(2);
         let program() -> Io({}) =>
-            let v = Io/select([quick(), Io/scope((scope) => let _ = Io/Scope/defer(scope, (_) => /std/print("released;"))!; Monad/lift(slow()))])!;
+            let v = Io/select([quick(), Io/scope((scope) => let _ = Io/Scope/defer(scope, (_) => Monad/lift(/std/print("released;")))!; Monad/lift(slow()))])!;
             /std/print(Nat/to_str(v));
         program()
         "#,
@@ -619,11 +619,114 @@ fn a_task_is_no_answer_of_the_scope_that_runs_it() {
         Ok(())
     );
     let refused = joined(
-        "Io/bind(Io/scope((s) => Monad/lift(Io/Scope/spawn(s, Io/pure(1)))), (t) => Io/Scope/Task/join(t))",
+        "Io/bind(Io/scope((s) => Io/Scope/spawn(s, Io/pure(1))), (t) => Io/pure(Option/none()))",
     )
     .expect_err("a task is no answer of its scope");
     assert!(
         refused.contains("cannot be `Io/Scope/Task(s, Nat)`"),
         "{refused}"
     );
+}
+
+/// A program whose scopes hold tasks: what each route a join might leave its scope by is written over.
+fn tasked(program: &str) -> Result<(), String> {
+    typecheck(&fill!(
+        r#"
+        use /std/{Box, Io, Nat, Option}
+        use /std/ops/{Monad}
+        ${program}
+        "#,
+        program
+    ))
+}
+
+// An action names the scope it runs in, so a join is no answer of the scope whose child it waits for; the join made there is.
+#[test]
+fn a_join_is_no_answer_of_the_scope_it_waits_in() {
+    let answering = |answer: &str| {
+        tasked(&fill!(
+            r#"
+            let entry() -> Io({}) =>
+                let _ = Io/scope((s) =>
+                    let task = Io/Scope/spawn(s, Io/pure(1))!;
+                    ${answer})!;
+                Io/pure(());
+            entry()
+            "#,
+            answer
+        ))
+    };
+
+    assert_eq!(answering("Io/Scope/Task/join(task)"), Ok(()));
+    let refused = answering("Monad/pure(Io/Scope/Task/join(task))")
+        .expect_err("a join leaves the scope it waits in");
+    assert!(refused.contains("binder out of scope"), "{refused}");
+}
+
+// A child of a scope outlives the scopes opened inside it, so it joins no task of theirs; a child of an inner scope joins a task of the outer one.
+#[test]
+fn a_child_joins_a_task_of_its_own_scope_or_of_one_around_it() {
+    let joining = |spawned: &str, joined: &str| {
+        tasked(&fill!(
+            r#"
+            Io/scope((outer) =>
+                Io/Scope/inside(outer, (inner) =>
+                    let task = Io/Scope/spawn(${spawned}, Io/pure(1))!;
+                    let _ = Io/Scope/spawn(${joined}, Io/Scope/Task/join(task))!;
+                    Monad/pure(())))
+            "#,
+            spawned,
+            joined
+        ))
+    };
+
+    assert_eq!(joining("outer", "inner"), Ok(()));
+    assert_eq!(joining("inner", "inner"), Ok(()));
+    let refused = joining("inner", "outer")
+        .expect_err("a child of the outer scope joins a task of the inner");
+    assert!(
+        refused.contains("nothing discharged `Io/Scope/Outlives(inner, outer)`"),
+        "{refused}"
+    );
+}
+
+// A scope stored beside its task leaves with it, and is then no scope the reader runs in: neither the join nor a spawn into it is accepted there, and what was stored may still be looked at.
+#[test]
+fn a_scope_stored_beside_its_task_is_used_in_no_other() {
+    let using = |used: &str| {
+        tasked(&fill!(
+            r#"
+            let Kept: Type = Option({s: Io/Scope, t: Io/Scope/Task(s, Nat)});
+            let store(s: Io/Scope, kept: Box(Kept)) -> Io/Within(s, {}) =>
+                let task = Io/Scope/spawn(s, Io/pure(1))!;
+                Monad/lift(Box/set(kept, Option/some((s, task))));
+            let look(other: Io/Scope, kept: Box(Kept)) -> Io/Within(other, {}) =>
+                let held = Box/get(kept)!;
+                match held
+                | none() => Monad/pure(())
+                | some((s, t)) =>
+                    ${used}
+                    Monad/pure(())
+                end;
+            let entry() -> Io({}) =>
+                let kept = Box/new(@Kept, Option/none())!;
+                let () = Io/scope((s) => store(s, kept))!;
+                Io/scope((other) => look(other, kept));
+            entry()
+            "#,
+            used
+        ))
+    };
+
+    assert_eq!(using("let _ = Box/get(kept)!;"), Ok(()));
+    for used in [
+        "let _ = Io/Scope/Task/join(t)!;",
+        "let _ = Io/Scope/spawn(s, Io/pure(2))!;",
+    ] {
+        let refused = using(used).expect_err("a stored scope is used in another");
+        assert!(
+            refused.contains("expected: `Io/Within(other, "),
+            "{refused}"
+        );
+    }
 }

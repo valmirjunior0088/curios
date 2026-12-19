@@ -18,7 +18,7 @@ fn a_scope_releases_before_propagating_a_failure_reached_after_yielding() {
             let _ = print("body|")!;
             let _ = Io/yield()!;
             Test/assert("the body fails after yielding", false);
-        test protected => Test/scope((s) => let _ = Io/Scope/defer(s, release)!; Monad/lift(body()));
+        test protected => Test/scope((s) => let _ = Io/Scope/defer(s, (how) => Monad/lift(release(how)))!; Monad/lift(body()));
         ()
         "#
         ),
@@ -38,7 +38,7 @@ fn a_scope_releases_before_its_successful_payload_continues() {
             let _ = Io/yield()!;
             Test/pure(42);
         let check() -> Test({}) =>
-            let value = Test/scope((s) => let _ = Io/Scope/defer(s, release)!; Monad/lift(body()))!;
+            let value = Test/scope((s) => let _ = Io/Scope/defer(s, (how) => Monad/lift(release(how)))!; Monad/lift(body()))!;
             let _ = print("continued|")!;
             Test/equal(value, 42);
         test checked => check();
@@ -63,7 +63,7 @@ fn an_external_race_cancels_a_suspended_test_and_runs_its_release() {
             let _ = print("waiting|")!;
             let _ = Io/select(@{}, [])!;
             Test/assert("it holds", true);
-        let protected() -> Test({}) => Test/scope((s) => let _ = Io/Scope/defer(s, release)!; Monad/lift(body()));
+        let protected() -> Test({}) => Test/scope((s) => let _ = Io/Scope/defer(s, (how) => Monad/lift(release(how)))!; Monad/lift(body()));
         let competing() -> Io({}) =>
             let _ = Io/yield()!;
             Io/pure(());
@@ -91,7 +91,7 @@ fn a_scope_cancels_a_started_child_before_propagating_the_tests_failure() {
                 let _ = print("child-started|")!;
                 let _ = Channel/try_push(started, ())!;
                 Io/select(@{}, []);
-            Io/scope((scope) => let _ = Io/Scope/defer(scope, (_) => print("child-cancelled|"))!; Monad/lift(waiting()));
+            Io/scope((scope) => let _ = Io/Scope/defer(scope, (_) => Monad/lift(print("child-cancelled|")))!; Monad/lift(waiting()));
         let body(s: Io/Scope) -> Test/Within(s, {}) =>
             let started = Channel/new(@{}, 1)!;
             let _ = Io/Scope/spawn(s, child(started))!;
@@ -119,7 +119,7 @@ fn a_timeout_cancels_and_releases_before_reporting_its_failure() {
             let _ = Io/sleep(Duration/of_secs(50))!;
             let _ = print("unreached|")!;
             Test/assert("it holds", true);
-        let protected() -> Test({}) => Test/scope((s) => let _ = Io/Scope/defer(s, release)!; Monad/lift(waiting()));
+        let protected() -> Test({}) => Test/scope((s) => let _ = Io/Scope/defer(s, (how) => Monad/lift(release(how)))!; Monad/lift(waiting()));
         test expired => Test/timeout(Duration/of_secs(2), protected);
         ()
         "#,
@@ -176,7 +176,7 @@ fn a_test_that_exits_inside_a_scope_is_released_before_it_ends() {
         let release(ended: Io/Scope/Ended) -> Io({}) =>
             print(match ended | finished() => "finished|" | cancelled() => "cancelled|" end);
         test exiting => Test/scope((s) =>
-            let _ = Io/Scope/defer(s, release)!;
+            let _ = Io/Scope/defer(s, (how) => Monad/lift(release(how)))!;
             let () = Proc/exit(@{}, 4)!;
             Monad/lift(Test/assert("past the exit", false)));
         ()

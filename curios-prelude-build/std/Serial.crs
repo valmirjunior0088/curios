@@ -1,4 +1,5 @@
 use /std/{Nat, Bool, List, Path, Try, Io}
+use /std/ops/{Monad}
 use /std/internal/{Handle, Status}
 
 --- An open serial port.
@@ -88,7 +89,7 @@ foreign serial_open(Bytes, Nat, Nat, Nat, Nat, Nat) -> {status: Nat, handle: Han
 --- The port at `path`, opened raw into `s` at `c`'s speed and frame, or `other(22)` when the device takes another. `s` closes it when it ends, discarding what it has not sent, so a body whose writes must leave drains the port before it answers. Nothing holds it exclusively, so whether another open of the same device is refused is the device's to say. A character that fails its parity check arrives as it was received, and a break as a zero byte.
 ---
 --- The system raises DTR as a port opens whatever the program wants, so a board that resets on DTR resets here; `discard_input` once it has booted drops the banner it printed.
-pub let open(s: Io/Scope, path: Path, c: Config) -> Try(Io, Io/Error, Serial(s)) =>
+pub let open(s: Io/Scope, path: Path, c: Config) -> Try(Io/Scoped(s), Io/Error, Serial(s)) =>
     let reply =
         serial_open(
             Path/to_bytes(path),
@@ -99,7 +100,7 @@ pub let open(s: Io/Scope, path: Path, c: Config) -> Try(Io, Io/Error, Serial(s))
             of_flow(c.flow))!;
     let () = Status/succeeded(reply.status)!;
     let port = Serial { reply.handle };
-    let () = Io/Scope/defer(s, (_) => Io/close(port))!;
+    let () = Io/Scope/defer(s, (_) => Monad/lift(Io/close(port)))!;
     Try/pure(port);
 
 --- Close `s` before its scope ends, as the scope does when it ends. What it accepted and has not sent is discarded, so the close never waits on the wire: `drain` first to send it.

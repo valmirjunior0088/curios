@@ -12,10 +12,10 @@ pub struct Tty(s: Io/Scope): Type {
 }
 
 --- The controlling terminal, opened to read and write into `s`, which closes it when it ends: the terminal whatever the standard streams are, so a program reading data from standard input and writing its answer to standard output still meets its user. A process outside any session has none, and is refused.
-pub let open(s: Io/Scope) -> Try(Io, Io/Error, Tty(s)) =>
+pub let open(s: Io/Scope) -> Try(Io/Scoped(s), Io/Error, Tty(s)) =>
     let h = Handle/open(Str/to_bytes("/dev/tty"), File/Mode/read_write())!;
     let t = Tty { h };
-    let () = Io/Scope/defer(s, (_) => Io/close(t))!;
+    let () = Io/Scope/defer(s, (_) => Monad/lift(Io/close(t)))!;
     Try/pure(t);
 
 --- Close `t` before its scope ends. The scope's own close then finds nothing to close.
@@ -42,10 +42,15 @@ let give_back(@at: Io/Scope, t: Tty(at)) -> Io({}) =>
     Io/bind(tty_give(t.0), (_) => Io/pure(()));
 
 --- Raw mode on `t` for the rest of `s`, with `leave` the bytes that undo what the program sets on the terminal meanwhile: when `s` ends, however it ends, `leave` is written and the settings `t` had are restored. The host holds both, so a trap or a terminating signal undoes the terminal too, where no release of `s` runs.
-pub let raw(@at: Io/Scope, s: Io/Scope, t: Tty(at), leave: Bytes) -> Try(Io, Io/Error, {}) =>
+pub let raw(
+    @at: Io/Scope,
+    s: Io/Scope,
+    t: Tty(at),
+    leave: Bytes,
+) -> Try(Io/Scoped(s), Io/Error, {}) =>
     let status = tty_take(t.0, leave)!;
     let () = Status/succeeded(status)!;
-    Monad/lift(Io/Scope/defer(s, (_) => give_back(t)));
+    Monad/lift(Io/Scope/defer(s, (_) => Monad/lift(give_back(t))));
 
 --- `action` run with `t` given back — its leave bytes written and its settings restored — and `t` taken again once `action` answers, raw once more with `leave` the bytes that undo what the program sets on it: how a program that has taken its terminal hands it to another for a while, an editor, a pager or a shell. A failure to give it or to take it again is raised.
 pub let released(

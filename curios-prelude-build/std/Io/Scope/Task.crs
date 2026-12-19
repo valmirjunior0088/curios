@@ -1,9 +1,10 @@
 use /std/{Option, Io}
-use /std/Io/{Future, Latch, Scope}
+use /std/Io/{Future, Latch, Scope, Within}
 use /std/Io/Scope/{Task}
 
 --- The task's answer, waiting until it has one, or `none` where it never will: its scope cancelled the child before it answered, or ran no more children when it was spawned.
-pub let join(@s: Scope, @A: Type, t: Task(s, A)) -> Io(Option(A)) =>
-    Io/select([
-        Io/bind(Future/wait(t.0), (a) => Io/pure(Option/some(a))),
-        Io/bind(Latch/wait(s.state.stopped), (()) => Io/pure(Option/none()))]);
+pub let join(@s: Scope, @A: Type, t: Task(s, A)) -> Within(s, Option(A)) =>
+    Within {
+        Io/select([
+            Io/bind(Future/wait(t.0), (a) => Io/pure(Option/some(a))),
+            Io/bind(Latch/wait(s.state.stopped), (()) => Io/pure(Option/none()))]) };

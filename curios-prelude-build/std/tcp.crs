@@ -13,6 +13,7 @@ pub mod Listener
 pub use Listener/{let Listener}
 
 use /std/{Try, Io}
+use /std/ops/{Monad}
 use /std/internal/{Handle}
 
 -- Declared here and not in its module, so that a listener builds one and nothing outside this subtree does.
@@ -28,7 +29,8 @@ let courtesy(h: Handle) -> Io({}) =>
     Io/pure(());
 
 -- `h` given to `s` as a connection it owns: when `s` ends, the courtesy where it finished, and then the close, each a release of its own, so the close runs however the courtesy ended, dropped where it waits among them. The close is deferred first, a scope running its releases the latest first.
-let owned(s: Io/Scope, h: Handle) -> Io({}) =>
-    let () = Io/Scope/defer(s, (_) => Io/close(h))!;
+let owned(s: Io/Scope, h: Handle) -> Io/Within(s, {}) =>
+    let () = Io/Scope/defer(s, (_) => Monad/lift(Io/close(h)))!;
     Io/Scope/defer(s, (how) =>
-        match how | finished() => courtesy(h) | cancelled() => Io/pure(()) end);
+        Monad/lift(
+            match how | finished() => courtesy(h) | cancelled() => Io/pure(()) end));

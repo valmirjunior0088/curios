@@ -118,7 +118,7 @@ let supported(replies: List(Reply)) -> Support =>
         resize = mode(Mode/in_band_resize()) };
 
 --- The controlling terminal taken for the rest of `s`, asked what it supports and set up with it: raw mode, the alternate screen, the hidden cursor, bracketed paste and focus events, and the kitty keyboard protocol, grapheme clusters and in-band resize where the terminal confirmed them, each undone when `s` ends, however it ends. A terminal that answers nothing of what it was asked is set up without them once it has kept the session waiting a second. What it sent beside its answers is the first read's.
-pub let open(s: Io/Scope) -> Try(Io, Io/Error, Session(s)) =>
+pub let open(s: Io/Scope) -> Try(Io/Scoped(s), Io/Error, Session(s)) =>
     let t = Tty/open(s)!;
     let () = Tty/raw(s, t, leaving)!;
     let input = Reader/new(t)!;

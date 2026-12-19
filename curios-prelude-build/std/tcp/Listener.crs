@@ -19,10 +19,10 @@ let listening(s: Io/Scope, addr: Bytes) -> Try(Io, Io/Error, Listener(s)) =>
     Try/pure(Listener { reply.handle });
 
 --- A listener bound to `host` at `port` into `s`, which closes it when it ends, the address reusable so a restart does not wait out the previous socket.
-pub let listen(s: Io/Scope, host: Str, port: Port) -> Try(Io, Io/Error, Listener(s)) =>
+pub let listen(s: Io/Scope, host: Str, port: Port) -> Try(Io/Scoped(s), Io/Error, Listener(s)) =>
     let addr = resolve(host, port)!;
     let l = listening(s, addr)!;
-    let () = Io/Scope/defer(s, (_) => Io/close(l))!;
+    let () = Io/Scope/defer(s, (_) => Monad/lift(Io/close(l)))!;
     Try/pure(l);
 
 --- The next connection on this listener: `ok` beside its handle, or the status of the failure.
@@ -41,7 +41,11 @@ let accepted(@s: Io/Scope, l: Listener(s)) -> Try(Io, Io/Error, Handle) =>
     Try/pure(reply.handle);
 
 --- The next connection, waiting until a peer arrives, opened into `s` as `Socket/connect` opens one.
-pub let accept(@from: Io/Scope, s: Io/Scope, l: Listener(from)) -> Try(Io, Io/Error, Socket(s)) =>
+pub let accept(
+    @from: Io/Scope,
+    s: Io/Scope,
+    l: Listener(from),
+) -> Try(Io/Scoped(s), Io/Error, Socket(s)) =>
     let h = accepted(l)!;
     let () = owned(s, h)!;
     Try/pure(Socket { h });
@@ -59,8 +63,8 @@ let serving(
     stopped: Future(Io/Error),
     ready: (@c: Io/Scope, Socket(c)) -> Io(Bool),
     handler: (@c: Io/Scope, Socket(c)) -> Io({}),
-) -> Io({}) =>
-    Io/scope((c) =>
+) -> Io/Within(s, {}) =>
+    Io/Scope/inside(s, (c) =>
         let next = Try/run(accept(c, l))!;
         match next
         | failure(why) => Monad/lift(Future/fill(stopped, why))
@@ -78,12 +82,12 @@ let served(
     l: Listener(from),
     ready: (@c: Io/Scope, Socket(c)) -> Io(Bool),
     handler: (@c: Io/Scope, Socket(c)) -> Io({}),
-) -> Io(Io/Error) =>
+) -> Io/Within(s, Io/Error) =>
     let stopped = Future/new()!;
     let _ = Io/Scope/spawn(s, serving(s, l, stopped, ready, handler))!;
     let why = Future/wait(stopped)!;
     let () = Io/Scope/join_all(s)!;
-    Io/pure(why);
+    Monad/pure(why);
 
 -- How a serving ended: with the failure that kept it from starting, which `attempt` raises, or with the one that stopped its accepting, which `attempt` answers.
 let ended(attempt: Try(Io, Io/Error, Io/Error)) -> Io(Io/Error) =>
@@ -127,7 +131,7 @@ pub let serve_tls(
             let reply = tls_server_config(cert, key)!;
             let () = Status/succeeded(reply.status)!;
             let cfg = reply.handle;
-            let () = Io/Scope/defer(s, (_) => Io/close(cfg))!;
+            let () = Io/Scope/defer(s, (_) => Monad/lift(Io/close(cfg)))!;
             let l = listen(s, host, port)!;
             let why = served(s, l, (socket) => upgraded(cfg, socket), handler)!;
             Try/pure(why)));

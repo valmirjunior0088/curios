@@ -179,7 +179,7 @@ end
 pub let main(@M: Type, @E: Type, app: Tui(M, E)) -> Try(Io, Io/Error, M) =>
     Try/scope((children) =>
         let s = Session/open(children)!;
-        Monad/lift(running(app, s, children)));
+        running(app, s, children));
 
 --- `a` run beside the loop in `children`, and a second child handing its answer to the loop through `answers`: a quit waits on the first, never on the queue the second may wait on.
 let performed(
@@ -187,21 +187,18 @@ let performed(
     children: Io/Scope,
     answers: Channel(E),
     a: Io(E),
-) -> Io(Io/Scope/Task(children, E)) =>
+) -> Io/Within(children, Io/Scope/Task(children, E)) =>
     let task = Io/Scope/spawn(children, a)!;
-    let _ =
-        Io/Scope/spawn(
-            children,
-            Io/bind(
-                Io/Scope/Task/join(task),
-                (got) =>
-                    match got
-                    | some(e) =>
-                        let _ = Channel/push(answers, e)!;
-                        Io/pure(())
-                    | none() => Io/pure(())
-                    end))!;
-    Io/pure(task);
+    let handed() -> Io/Within(children, {}) =>
+        let got = Io/Scope/Task/join(task)!;
+        match got
+        | some(e) =>
+            let _ = Channel/push(answers, e)!;
+            Monad/pure(())
+        | none() => Monad/pure(())
+        end;
+    let _ = Io/Scope/spawn(children, handed())!;
+    Monad/pure(task);
 
 -- The loop runs these itself, so their answers never wait on the loop's own queue: a push there waits while it is full, and only the loop takes from it.
 --- Each of `rs` run with the terminal of `s` given back, in order, answering what each answered.
@@ -227,9 +224,12 @@ let issue(
     children: Io/Scope,
     answers: Channel(E),
     d: Directive(E),
-) -> Try(Io, Io/Error, {tasks: List(Io/Scope/Task(children, E)), answered: List(E), quit: Bool}) =>
+) -> Try(
+    Io/Scoped(children),
+    Io/Error,
+    {tasks: List(Io/Scope/Task(children, E)), answered: List(E), quit: Bool}) =>
     let a = asked(d);
-    let tasks = Io/all(List/map(a.work, (w) => performed(children, answers, w)))!;
+    let tasks = Io/Scope/all(children, List/map(a.work, (w) => performed(children, answers, w)))!;
     let answered = released(s, a.released)!;
     let () =
         match a.redraw
@@ -249,7 +249,10 @@ let fold(
     answers: Channel(E),
     m: M,
     events: List(Event(E)),
-) -> Try(Io, Io/Error, {model: M, tasks: List(Io/Scope/Task(children, E)), quit: Bool}) =>
+) -> Try(
+    Io/Scoped(children),
+    Io/Error,
+    {model: M, tasks: List(Io/Scope/Task(children, E)), quit: Bool}) =>
     match events
     | [] => Try/pure((model = m, tasks = [], quit = false))
     | [e, ..more] =>
@@ -296,7 +299,7 @@ let quitting(
     @E: Type,
     m: M,
     tasks: List(Io/Scope/Task(children, E)),
-) -> Try(Io, Io/Error, M) =>
+) -> Try(Io/Scoped(children), Io/Error, M) =>
     match tasks
     | [] => Try/pure(m)
     | [t, ..more] =>
@@ -309,12 +312,12 @@ let deadline(
     @at: Io/Scope,
     s: Session(at),
     children: Io/Scope,
-) -> Io(Option(Io/Scope/Task(children, {}))) =>
+) -> Io/Within(children, Option(Io/Scope/Task(children, {}))) =>
     match Session/reports_size(s)
-    | true => Io/pure(Option/none())
+    | true => Monad/pure(Option/none())
     | false =>
         let task = Io/Scope/spawn(children, Io/sleep(Duration/of_millis(100)))!;
-        Io/pure(Option/some(task))
+        Monad/pure(Option/some(task))
     end;
 
 -- The loop of `app` over the session `s`, with the work its directives ask for spawned into `children`.
@@ -325,15 +328,15 @@ let running(
     app: Tui(M, E),
     s: Session(at),
     children: Io/Scope,
-) -> Try(Io, Io/Error, M) =>
+) -> Try(Io/Scoped(children), Io/Error, M) =>
     let answers: Channel(E) = Channel/new(256)!;
-    let never: Io(Wake(E)) = Io/select([]);
+    let never: Io/Within(children, Wake(E)) = Monad/lift(Io/select([]));
     let after(
         m: M,
         events: List(Event(E)),
         reading: Bool,
         due: Option(Io/Scope/Task(children, {})),
-    ) -> Try(Io, Io/Error, M) =>
+    ) -> Try(Io/Scoped(children), Io/Error, M) =>
         let queued = waiting(answers, events)!;
         let folded = fold(app, s, children, answers, m, queued)!;
         match folded.quit
@@ -346,28 +349,32 @@ let running(
         m: M,
         reading: Bool,
         due: Option(Io/Scope/Task(children, {})),
-    ) -> Try(Io, Io/Error, M) =>
-        let read =
+    ) -> Try(Io/Scoped(children), Io/Error, M) =>
+        let read() -> Io/Within(children, Wake(E)) =>
             match reading
-            | true => Io/bind(Try/run(Session/read(s)), (r) => Io/pure(Wake/read(r)))
+            | true =>
+                let r = Try/run(Session/read(s))!;
+                Monad/pure(Wake/read(r))
             | false => never
             end;
-        let answer =
-            Io/bind(
-                Channel/take(answers),
-                (got) =>
-                    match got | some(e) => Io/pure(Wake/answer(e)) | none() => never end);
-        let tick =
+        let answer() -> Io/Within(children, Wake(E)) =>
+            let got = Channel/take(answers)!;
+            match got
+            | some(e) => Monad/pure(Wake/answer(e))
+            | none() => never
+            end;
+        let tick() -> Io/Within(children, Wake(E)) =>
             match due
             | some(task) =>
-                Io/bind(
-                    Io/Scope/Task/join(task),
-                    (passed) =>
-                        match passed | some(()) => Io/pure(Wake/tick()) | none() => never end)
+                let passed = Io/Scope/Task/join(task)!;
+                match passed
+                | some(()) => Monad/pure(Wake/tick())
+                | none() => never
+                end
             | none() => never
             end;
         -- A deadline that has passed is acted on before what arrived as it passed, which the read leaves where it was.
-        let woke = Io/select([tick, answer, read])!;
+        let woke = Io/Scope/select(children, [tick(), answer(), read()])!;
         match woke
         | read(failure(why)) => Try/raise(why)
         | read(success(none())) => step(m, false, due)

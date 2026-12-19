@@ -66,25 +66,25 @@ fn every_way_of_exiting_releases_the_scopes_still_open_before_the_run_ends() {
             let () = print("y")!;
             spin();
 
-        let ending(s: Scope, count: Nat) -> Io({}) =>
+        let ending(s: Scope, count: Nat) -> Io/Within(s, {}) =>
             match count
-            | 0 => Io/pure(())
-            | 1 => Proc/exit(7)
+            | 0 => Monad/pure(())
+            | 1 => Monad/lift(Proc/exit(7))
             | 2 =>
                 let _ = Io/both(Io/sleep(Duration/of_secs(+10)), Proc/exit(@{}, 9))!;
-                Io/pure(())
+                Monad/pure(())
             | 3 =>
                 let _ = Scope/spawn(s, Proc/exit(@{}, 5))!;
                 Scope/join_all(s)
-            | _ => spin()
+            | _ => Monad/lift(spin())
             end;
 
         let entry() -> Try(Io, Io/Error, {}) =>
             let count = List/length(Proc/args()!);
             Try/scope((outer) =>
-                let () = Scope/defer(outer, (how: Ended) => told("outer", how))!;
+                let () = Scope/defer(outer, (how: Ended) => Monad/lift(told("outer", how)))!;
                 Monad/lift(Try/scope((inner) =>
-                    let () = Scope/defer(inner, (how: Ended) => told("inner", how))!;
+                    let () = Scope/defer(inner, (how: Ended) => Monad/lift(told("inner", how)))!;
                     let () = ending(inner, count)!;
                     Try/pure(()))));
 
@@ -274,7 +274,7 @@ const PIPED: &str = r#"
     use /std/ops/{Monad}
     let grown(b: Bytes, n: Nat) -> Bytes => match n | 0 => b | m + 1 => grown(0x[..b, ..b], m) end;
     let mebibyte: Bytes = grown(0x[0x61], 20);
-    let started(s: Io/Scope, script: Str, stdin: Proc/Stdio, stdout: Proc/Stdio) -> Try(Io, Io/Error, Proc/Child(s, stdin, stdout, Proc/Stdio/inherit())) =>
+    let started(s: Io/Scope, script: Str, stdin: Proc/Stdio, stdout: Proc/Stdio) -> Try(Io/Scoped(s), Io/Error, Proc/Child(s, stdin, stdout, Proc/Stdio/inherit())) =>
         Proc/Child/spawn(s, Proc { ..Proc/new("/bin/sh", ["-c", script]), stdin = stdin, stdout = stdout });
     let cut(@A: Type, timed: Option(A)) -> Str => match timed | none() => "cut" | some(_) => "whole" end;
 "#;
@@ -552,7 +552,7 @@ fn a_child_waited_for_holds_no_descriptor() {
         "descriptors",
         r#"
         use /std/{fs, List}
-        let waited(s: Io/Scope, n: Nat) -> Try(Io, Io/Error, Nat) =>
+        let waited(s: Io/Scope, n: Nat) -> Try(Io/Scoped(s), Io/Error, Nat) =>
             let c = started(s, "echo written", Proc/Stdio/null(), Proc/Stdio/piped())!;
             let _ = Proc/Child/wait(c)!;
             match n
