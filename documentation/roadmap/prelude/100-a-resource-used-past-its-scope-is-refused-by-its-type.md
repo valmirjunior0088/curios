@@ -1,44 +1,44 @@
 # A resource used past its scope is refused by its type
 
-**Not refined yet.** A wart on a critical path, and one that costs more to mend the longer it stands. Every program that opens a resource or starts a task crosses it: a resource and a task are typed by the scope they are opened into, `File(s)` and `Task(s, A)`, so a value whose type names its scope does not leave it, but a use that reaches a resource some other way is accepted and is met only when it runs. A file read past its scope answers `closed`, and a join of a task its scope cancelled never answers, with nothing at run time to answer it. Whatever design refuses those routes changes what a program writes where it runs `Io`, so each program written against today's types is one more to rewrite: nothing under `curios-prelude-build/std/` or `programs/` takes a route yet, and the types it writes are the cost that grows.
+**A wart on a critical path, and one that costs more to mend the longer it stands.** A resource and a task are typed by the scope they are opened into, `File(s)` and `Task(s, A)`, so a value whose type names its scope does not leave it. An action names no scope, so a use that reaches the resource another way is accepted, and is met only when it runs. Each program written against today's types is one more to rewrite.
 
-**Its next step is a bounded investigation**: which design refuses the routes below, at what cost to the programs that write an `Io` type. It ends as a decision with its stages, put to the user, or as the reason the run-time answers stay, recorded in the **Rejected** paragraph of [A handle is a reference to what it names](../../design/runtime/a-handle-is-a-reference-to-what-it-names.md). It waits on no other specification, and is taken first among the library's because its cost grows with every program written before it.
+**Its next step is delivery**, stage by stage. It waits on no other specification.
 
-## What is missing
+## What is wrong today
 
-Read at `543699edc`.
+Shown by the compiler built from `b154eb799`, each beside a control that uses the resource inside its scope.
 
-`Io/scope` and `Try/scope` hand their body a scope, `body: (Io/Scope) -> Io(A)`, and fix `A` at the call, outside the body. A body answering a value whose type names its scope asks for `A := File(s)`, which names a variable `A` cannot see, and is refused: "`s` is bound inside the argument, where `A` is not" (`curios-elab/src/error/display.rs`). That check refuses a file, a reader over it, a record whose type names it, and a box made outside the scope to hold it. It does not see a use whose type names no scope. `Io(A)` does not name the scope it runs in, and `Io/Read(File(s))` is satisfied at every `s`. So a read asks nothing of its scope but its type.
+- **An action returned from its scope** that reads a file answers `closed` where it is run. One that joins a task has no answer.
+- **A child of an outer scope** that reads a file of an inner one answers `closed`. One that joins a task of the inner one has no answer.
+- **A scope stored beside what it holds**, `struct Held: Type { s: Io/Scope, f: File(s) }`, names no scope, so it leaves, and the file is read outside.
+- **A scope that has ended is still spawned into.** The child never runs, and nothing says so.
+- **An action under `!` is refused where its callback's monad names the callback's parameter**, with the monad and the answer left to inference. An action under `!` is elaborated twice, the parameter under a new name each time, and `elaborate_metavar` (`curios-elab/src/elaborate/metavar.rs`) answers a hole's type in the names it was born with.
+- **A value that leaves its scope through `Monad/pure` is reported as an ambiguous argument**, where one that leaves through `Io/pure` is told that its scope is bound inside the argument.
 
-Four routes take a file past its scope. Each program is accepted by `check`, and its read answers `closed` by the decision's rule; none was run:
+## Settled
 
-- **An action that reads it**, returned from the scope: `Try/scope((s) => … Try/pure(Io/read(f, 9)))`, whose answer is an `Io(…)`.
-- **A child of an outer scope that reads it**: `Io/Scope/spawn(outer, Try/run(Io/read(f, 9)))` inside the inner scope.
-- **A read after a close by hand**: `Io/close(f)` and then `Io/read(f, 9)`, in the scope.
-- **The scope stored beside it in a structure**: `struct Held: Type { s: Io/Scope, f: File(s) }` answered from the scope. `Held` names no scope, so it leaves, and `h.f` is read outside.
+- **An action's type names the scope it runs in.** `Io/Within(s, A)` is an `Io(A)` run inside `s`, and `Io/In(s)` its monad. `Io/scope` and `Try/scope` take a body of that monad and answer in `Io`. `Io/Scope/inside(o, body)` and `Try/inside(o, body)` open a scope inside `o` and answer in `o`'s.
+- **An operation answers in its owner's monad.** A read of a `File(o)` answers in `Io/In(o)`, and `!` carries it into a scope opened inside `o`. An action over nothing a scope holds stays an `Io`.
+- **A scope outlives those opened inside it, by depth.** `Io/Scope/Outlives(a, b)` is `Holds(a.depth <= b.depth)`, so the elaborator proves it through any number of scopes, and no witness is searched for or written.
+- **A release runs in its scope's monad**, so it may use what was opened before it.
+- **A stream's witness names the monad it is read in**, `Io/Read/On`: `Io` for a standard stream, its scope's for a resource. `both`, `all`, `select` and `timeout` are one function each, over `Io/Base`.
+- **A test run in a scope is a `Test/Within(s, A)`.** `Test` itself cannot be generic over its monad, its `perform` being strictly positive only over a known one.
+- **The rule is the library's.** Neither checker gains one.
 
-A task's join is reached the same ways, and waits for ever where its scope cancelled the child before it answered. Two routes are run and wait for ever: a join in a release of a scope that cancelled its child, beside a control whose child answered first and which prints `1`; and a scope that escaped its body and is then spawned into. Three are read from their types and not run: an action that joins, returned from the scope; a child of an outer scope that joins; and a task stored beside its scope in a structure.
+## What stays a run-time answer
 
-## What is known
+- **A read after a close by hand** answers `closed`. To refuse it takes a handle used once, which [A wait is a suspension, and only the host waits](../../design/prelude/a-wait-is-a-suspension-and-only-the-host-waits.md) turns down.
+- **A join of a child its scope cancelled** answers `none`, and is reached from a release of that scope alone.
+- **A depth taken on purpose.** A function can read a scope's depth off a proof, compare two scopes that do not nest, and use one's file in the other. It answers `closed`. Hiding the depth would end the proofs the elaborator finds.
 
-- **What a stored scope is for.** None of the 121 structures of `curios-prelude-build/std/` holds a scope as a field; an owner passes it as a parameter, as `Tui`'s loop does with `children`. A structure over a scope as its parameter holds what that scope owns and is used inside it, as `Tui/Session(s)` holds a `Tty(s)` and a reader over it. A scope held as a field is what an owner that starts work later would keep, such as a server starting a child for each connection.
-- **What naming a scope in `Io` would move.** `Io(` is written 223 times in `curios-prelude-build/std/` outside its tests, 19 in them and 3 in `programs/`, and `Try(Io,` 147 times across the three.
-- **Haskell's `runST`** refuses a state thread's reference past it by the check this one is, over a type variable ([Launchbury and Peyton Jones, 1994](https://www.microsoft.com/en-us/research/publication/lazy-functional-state-threads/)).
-- **Haskell's monadic regions** name the region in the action's type, so an action that reads a region's file is not answered outside it, and a handle of an outer region is used in an inner one by an ancestor constraint ([`regions`](https://hackage.haskell.org/package/regions-0.11/docs/regions.txt)). A file opened into a region is closed when the region ends, by the region ([`safer-file-handles`](https://hackage.haskell.org/package/safer-file-handles)). That is Kiselyov and Shan's lightweight monadic regions, and Fluet and Morrisett's monadic regions before it.
-- **Scala's capture checking** names in a function's type the capabilities it holds, so a closure that holds a file states it ([capture checking](https://scala-lang.org/api/docs/experimental/capture-checking/basics.html)). It is experimental.
-- **Effekt treats every function as second-class**, so a capability handed to a computation is not returned or stored as a value ([Brachthäuser, Schuster and Ostermann, OOPSLA 2020](https://ps.informatik.uni-tuebingen.de/publications/brachthaeuser20effects/)). A scope as one could not be held in a structure.
-- **OCaml's Eio** answers a use past its switch when it runs ([`switch.ml`](https://ocaml.org/p/eio/1.5/src/eio.core/switch.ml.html)), as Curios does today.
-- **Rust** refuses a structure holding a value and a borrow of it, the shape of `Held`.
+## Stages
 
-## Open
+1. **The compiler takes a scope's body as it is written.** A hole's type is read where it stands, and a value leaving through `Monad/pure` is told of its scope. Check: the refused program runs, and both ways of leaving get one report.
+2. **A scope's body is typed by its scope.** The types above, the combinators over `Io/Base`, and `Test/Within`. Check: the library and the program tests pass, with operations still answering in `Io`.
+3. **Scopes and tasks.** `spawn`, `join`, `join_all` and `defer` answer in their scope's monad. Check: the three routes of a join, and a stored scope spawned into, are each refused beside a control.
+4. **Streams, files and the network.** `Io/Read`, `Io/Write`, `Io/Finish`, `Reader`, `File`, `fs/temp_dir`, `Socket`, `Listener` and `http`. Check: the three routes of a file are each refused beside a control, and a caller of `http/serve` writes what it did.
+5. **Terminals, serial ports and child processes.** `Tty`, `Serial`, `Proc/Child` and `Tui`. Check: each is refused past its scope beside a control.
 
-- **Which design, or none.** The scope named in `Io`, as regions name it; what a function or an action holds named in its type, as capture checking names it; a scope that is never returned, stored or held by a value that leaves; or the run-time answers kept, with the reason stated in the decision.
-- **What a program writes.** Whether the scope an action runs in can be inferred where a program does not name it, so that a signature over one scope reads as it does today, and what a report prints of it.
-- **Whether a close by hand stays.** Regions have none, which is how a read past a close is refused; `/std`'s `Io/close` is used where a resource is let go of before its scope ends.
-- **What a stored scope may do**: be spawned into, be opened into, or neither, once it has left the body that was handed it.
-- **Where the rule lives**: in `/std`'s types alone, as Haskell's regions are a library, or in the checker.
-- **Not this specification's**: what a join of a task its scope cancelled answers at run time, where a file answers `closed`. That is a fix that can be taken now.
+## Verification and retirement
 
-## Retirement
-
-Retired when the routes above are refused by their types, or when the user decides the run-time answers stay, recorded in the **Rejected** paragraph of the decision.
+It retires when each route is refused by a test beside its control. It restates [A wait is a suspension, and only the host waits](../../design/prelude/a-wait-is-a-suspension-and-only-the-host-waits.md), whose rejection of this design goes, [A handle is a reference to what it names](../../design/runtime/a-handle-is-a-reference-to-what-it-names.md), and the example of [the language reference](../../language.md).
