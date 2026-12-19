@@ -6,7 +6,7 @@
 //!
 //! **Asked as the judgment reads the declaration.** The judgment reads a declaration under its own constraints, at every assignment of the sorts it leaves open, and never at the parameter ([`at_sorts`]), and a mark is asked the same way: each binder's type under the declaration's constraints, assumed as its statement begins, at each assignment, and a binder binds a proof where every assignment answers that it does. That is what a mark states, the case every instantiation agrees on: a binder at a family declared into `Prop` binds one at a sort the declaration leaves open, and one at a value of that sort none. A question asked before the declaration's constraints are assumed reads the previous declaration's, which answer an instance of this one's only by chance.
 //!
-//! **A mark refuses nothing.** A binder's type, or a payload's, that this certifier's reading does not answer within the budget is stated as binding no proof, which costs a reduction where the binder is substituted and changes no reduct. A refused type is the judgment's to refuse, where it is judged.
+//! **A binder's mark refuses nothing.** A binder's type, or a payload's, that this certifier's reading does not answer within the budget is stated as binding no proof, which costs a reduction where the binder is substituted and changes no reduct. A refused type is the judgment's to refuse, where it is judged. A declared name's mark is no such statement: whether it is a proof decides whether every later item unfolds it, so a spend refused while it is asked refuses the declaration.
 
 #[cfg(test)]
 mod tests;

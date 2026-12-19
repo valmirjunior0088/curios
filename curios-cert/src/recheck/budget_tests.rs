@@ -5,7 +5,7 @@ use {
     crate::*,
     curios_analysis::Erased,
     curios_common::{Qualifier, fill},
-    curios_core::{Cost, Global, ReduceError, Variance},
+    curios_core::{Cost, Definitions, Global, Item, ReduceError, Variance},
 };
 
 /// `Alias : Type = Good`, `Spin : Type` a group that descends from a billion to `Nat`, `spent : Spin = 0`, which runs a judgment out unfolding `Spin`, and last `Good`, whose one case holds an `Alias`. A group that does not descend would spend nothing: it unfolds to nothing.
@@ -166,5 +166,108 @@ fn no_budget_accepts_a_proof_typed_group_that_does_not_descend() {
             by_the_rule > 0,
             "stating `{descends}`, no budget in the sweep reached the rule's own refusal, so the sweep says nothing about it",
         );
+    }
+}
+
+/// `Q(0)`, a proposition, in a group of `P(n) = Q(0)`, `lemma(n) : P(n)`, a proof whose type only a sibling's unfolding shows to be one, and `pad`, which costs twenty thousand of `count`'s unfoldings to judge.
+const A_PROOF_BESIDE_A_COSTLY_MEMBER: &str = r#"
+induct /Q: (i: #NatType) -> pub Prop
+| q(): (0)
+end
+
+induct /Seven: (i: #NatType) -> pub Prop
+| seven(): (7)
+end
+
+#{node = Rec, descends = true}
+let /count: (n: #NatType) -> #NatType =
+    (n: #NatType) => #{goal = #NatType} match n | 0 => 7 | k + 1 => /count(k) end;
+
+#{node = Rec, descends = true}
+let /P: (n: #NatType) -> Prop =
+    (n: #NatType) => #{node = InductType} /Q()(0)
+and /lemma: (n: #NatType) -> /P(n) =
+    (n: #NatType) => #{node = Variant} /Q/q()
+and /pad: #{node = InductType} /Seven()(/count(20000)) =
+    #{node = Variant} /Seven/seven();
+"#;
+
+/// A match on `lemma(0)` into data that states no instance, in a type.
+const A_MATCH_ON_THE_PROOF: &str = r#"
+let /reads: #{node = InductType} /Seven()(#{goal = #NatType, cases = {family = /Q}} match /lemma(0) | q() => 7 end) =
+    #{node = Variant} /Seven/seven();
+"#;
+
+/// `lemma` at a recursion that does not descend, as a proof.
+const THE_PROOF_PAST_A_RECURSION: &str = r#"
+#{node = Rec, descends = false}
+let /spin: (u: {}) -> #NatType =
+    (u2: {}) => /spin(u2);
+
+let /past: #{node = InductType} /Q()(0) =
+    /lemma(/spin(()));
+"#;
+
+/// Which of the members of the group declaring `symbol` the walk states proofs.
+fn member_proofs(definitions: &Definitions, symbol: &str) -> Vec<bool> {
+    definitions
+        .items
+        .iter()
+        .find_map(|item| match item {
+            Item::Rec(rec)
+                if rec
+                    .exports()
+                    .iter()
+                    .any(|member| member.name == global(symbol)) =>
+            {
+                Some(rec.exports().iter().map(|member| member.proof).collect())
+            }
+            _ => None,
+        })
+        .expect("the module holds the group")
+}
+
+/// A group accepted at a budget states its members proofs as it does at a larger one, so what reads one is judged alike at both: a spend refused while a member's type is asked refuses the group, and is never read as no proof. Held at the least budget that accepts the group.
+#[test]
+fn a_group_accepted_states_its_proofs_as_a_larger_budget_does() {
+    const LARGE: u64 = 4 * BUDGET;
+
+    let (mut refused, mut least) = (0, LARGE);
+    while least - refused > 1 {
+        let middle = refused + (least - refused) / 2;
+        match text_certified_within(A_PROOF_BESIDE_A_COSTLY_MEMBER, middle)
+            .refusals()
+            .is_empty()
+        {
+            true => least = middle,
+            false => refused = middle,
+        }
+    }
+    let told = |reader: &str, budget| {
+        let module = fill!(
+            "${group}${reader}",
+            group = A_PROOF_BESIDE_A_COSTLY_MEMBER,
+            reader
+        );
+        text_certified_within(&module, budget)
+            .into_refusals()
+            .into_iter()
+            .map(|refusal| (refusal.name, std::mem::discriminant(&refusal.error)))
+            .collect::<Vec<_>>()
+    };
+
+    for budget in [least, LARGE] {
+        assert_eq!(
+            member_proofs(
+                text_certified_within(A_PROOF_BESIDE_A_COSTLY_MEMBER, budget).definitions(),
+                "lemma"
+            ),
+            [false, true, true],
+            "{budget}"
+        );
+    }
+    for reader in [A_MATCH_ON_THE_PROOF, THE_PROOF_PAST_A_RECURSION] {
+        assert!(!told(reader, LARGE).is_empty(), "{reader}");
+        assert_eq!(told(reader, least), told(reader, LARGE), "{reader}");
     }
 }
