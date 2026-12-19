@@ -3,6 +3,7 @@
 use {
     super::test_support::*,
     crate::*,
+    curios_common::fill,
     curios_module::{RootSource, SYNTAX, UnitSource},
     curios_prelude::with_prelude,
     curios_unit::{Predecessors, Unit},
@@ -397,4 +398,50 @@ Io/pure(())
         .map(|_| ())
         .expect_err("a mismatch was compiled");
     assert_eq!(incremental, whole);
+}
+
+const CLOSED_BY_A_VALUE: &str = "use /std/{Io, Nat}
+
+induct Empty: Type end
+
+let take(_f: (Nat) -> Nat) -> Io({}) => Io/pure(());
+
+Io/pure(())
+";
+
+/// [`CLOSED_BY_A_VALUE`] closed with `term` in place of its own.
+fn closed_with(term: &str) -> String {
+    CLOSED_BY_A_VALUE.replace("\nIo/pure(())\n", &fill!("\n${term}\n", term))
+}
+
+/// A refusal of the term a program closes with stands at that term, and not at the one the unit it was compiled over closed with.
+#[test]
+fn a_refusal_of_an_edited_closing_term_stands_where_the_whole_compiles_does() {
+    let edited = closed_with("take((u: Nat) => let spin(k: Nat) -> Empty => spin(k); u)");
+    let cache = Keeping::default();
+    compiled_through(CLOSED_BY_A_VALUE, &cache).expect("the base checks");
+
+    let cached = compiled_through(&edited, &cache).expect_err("the certifier refuses");
+    let whole = compile(&edited)
+        .map(|_| ())
+        .expect_err("the certifier refuses");
+
+    assert_eq!(cached, whole);
+}
+
+/// A unit compiled over another holds the text of the term it closes with and of no earlier one.
+#[test]
+fn a_unit_compiled_over_another_holds_its_own_closing_terms_text_alone() {
+    let cache = Keeping::default();
+    compiled_through(CLOSED_BY_A_VALUE, &cache).expect("the base checks");
+    compiled_through(&closed_with("take((u: Nat) => u)"), &cache).expect("the edit checks");
+
+    let kept = cache.kept.borrow();
+    let texts = kept
+        .as_ref()
+        .expect("a unit was kept")
+        .anchors()
+        .texts_of(curios_core::Anchor::of(curios_core::Anchored::Entry));
+
+    assert_eq!(texts.len(), 1);
 }
