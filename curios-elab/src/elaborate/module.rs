@@ -1866,8 +1866,6 @@ fn elaborate_definitions_suffix<'s>(
     let (poison, mut survivors, traces, readers) = demand.into_parts();
 
     context.set_island(Qualifier::empty());
-    // The entrypoint expression is not an item, so it gets its own budget on the same footing as one.
-    context.restore_budget();
     // A test program's tail is synthesized here rather than handed in: it lists the tests no refusal poisoned, known once the items have elaborated, since a test of a refused declaration is that refusal's dependent and is no longer in the module to schedule. The filter asks the poison rather than the survivors because a unit's tests are scheduled into the tail of the program compiled after it, whose own module declares none of them, so a filter over this module's survivors would drop every one. The unit's own written entry — the ordinary program — is not part of a test program and is neither checked nor kept.
     let synthesized;
     let entry = match tail {
@@ -1886,8 +1884,6 @@ fn elaborate_definitions_suffix<'s>(
                     Lowered::tuple_type_unit(),
                 ))),
             };
-            // Choosing each test's discharge reduces bodies under their telescopes; that is spent on the declarations' behalf, so the tail itself still checks on a full budget.
-            context.restore_budget();
             Some(&synthesized)
         }
     };
@@ -1916,6 +1912,8 @@ fn elaborate_definitions_suffix<'s>(
     let (entry, entry_obligations) = loop {
         let mark = ItemMark::begin(context);
         context.attempt(&[]);
+        // The entry is not an item, so each attempt at it gets its own budget on the same footing as one.
+        context.restore_budget();
         let opened = entry
             .filter(|_| !withheld)
             .map(|entry| context.open_entry(entry));

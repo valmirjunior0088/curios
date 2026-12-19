@@ -483,3 +483,80 @@ fn an_edited_closing_terms_proof_is_refused_as_the_whole_compile_refuses_it() {
         assert_eq!(cached, whole, "{proof}");
     }
 }
+
+/// Whether `source` is taken as a program under `budget`, through `cache` where there is one.
+fn taken_under(source: &str, cache: Option<&dyn Cache>, budget: u64) -> Result<(), String> {
+    let entrypoint = entrypoint_of(source);
+
+    with_prelude(|prelude| {
+        check_entrypoint(
+            &Judging {
+                budget,
+                ..Judging::default()
+            },
+            Predecessors::over(prelude),
+            &SYNTAX,
+            &UnitSource::entry(&entrypoint, &RootSource::none()),
+            cache,
+            EntryTail::Program,
+            Told {
+                observe: &mut |_: Stage<'_>| {},
+                read: None,
+                elaborated: None,
+                progress: &mut |_| {},
+            },
+        )
+    })
+    .expect("the program lowers")
+    .verdict
+    .map(|_| ())
+    .map_err(String::from)
+}
+
+/// A closing term attempted again for each kept declaration it reads spends a budget of its own each time, as a declaration does: costly work written ahead of those names is taken over a cache under twice what the whole compile takes it under, as the same work written after them is.
+#[test]
+fn an_edited_closing_term_is_taken_over_a_cache_under_the_budget_the_whole_compile_takes() {
+    let mut base = String::from("use /std/{Io, Nat}\n\nlet W1(A: Type) -> Type => A;\n");
+    for index in 2..=12 {
+        let below = index - 1;
+        base.push_str(&fill!(
+            "let W${index}(A: Type) -> Type => W${below}(W${below}(A));\n",
+            index,
+            below
+        ));
+    }
+    let mut nested = String::from("0");
+    for index in 1..=24 {
+        base.push_str(&fill!("let a${index}(n: Nat) -> Nat => n;\n", index));
+        nested = fill!("a${index}(${nested})", index, nested);
+    }
+    base.push_str(
+        "let id(@A: Type, a: A) -> A => a;
+let plus(a: Nat, _b: Nat) -> Nat => a;
+let take(_n: Nat) -> Io({}) => Io/pure(());
+
+Io/pure(())
+",
+    );
+    let heavy = "id(@W12(Nat), 3)";
+
+    for tail in [
+        fill!("take(plus(${heavy}, ${nested}))", heavy, nested),
+        fill!("take(plus(${nested}, ${heavy}))", nested, heavy),
+    ] {
+        let edited = base.replace("\nIo/pure(())\n", &fill!("\n${tail}\n", tail));
+        let mut whole = 1_024;
+        while taken_under(&edited, None, whole).is_err() {
+            whole *= 2;
+            assert!(whole < 1 << 32, "taken under no budget");
+        }
+        let cache = Keeping::default();
+        taken_under(&base, Some(&cache), Judging::default().budget).expect("the base checks");
+
+        assert_eq!(
+            taken_under(&edited, Some(&cache), 2 * whole),
+            Ok(()),
+            "{tail}"
+        );
+    }
+}
