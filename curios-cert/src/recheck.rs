@@ -1117,7 +1117,7 @@ pub fn verdicts_visiting<'s>(
             continue;
         }
 
-        // A declaration the walk would judge takes the verdict of a record a cabinet holds of the item, where every part the record read digests as it did.
+        // A declaration the walk would judge takes the verdict of a record a cabinet holds of the item, where every part the record read digests as it did and the walk can state the item again on its budget.
         if let Some(over) = over
             && let Some(candidates) = over.candidates
             && let Some(records) = {
@@ -1134,13 +1134,8 @@ pub fn verdicts_visiting<'s>(
                 };
                 stored(candidates, globals, certifier, &now, *place, item)
             }
+            && let Some((taken_item, refusals)) = take(certifier, item, &records)
         {
-            let unfounded = records.iter().any(|(_, record)| {
-                record
-                    .made()
-                    .is_some_and(|made| made.totality.is_unfounded())
-            });
-            let (taken_item, refusals) = take(certifier, item, unfounded);
             verdicts.extend(refusals);
             put(&mut stated, *place, taken_item);
             for (name, record) in records {
@@ -1972,42 +1967,43 @@ fn stands(
             .all(|(read, recorded)| digest(read, true).is_some_and(|now| now == *recorded))
 }
 
-/// Take the verdict a cabinet's records hold of `item`: what the walk states of it, as it states what it judges, and each name standing at its type with its real body, as the walk leaves an item it does not judge; what the walk refuses of it is handed back with it.
-fn take(certifier: &mut Certifier, item: &Item, unfounded: bool) -> (Item, Vec<Refusal>) {
-    let mut refusals = Vec::new();
+/// Take the verdict `records`, which a cabinet holds of `item`, hold: what the walk states of the item, as it states what it judges, with each name standing at its type with its real body, as the walk leaves an item it does not judge, and what defining a nominal declaration's names refuses handed back with it. `None` where the walk cannot state a definition or a group again on the budget, none of its names standing: the item is then judged, as one no record stands for is. What stating it read is dropped, the record vouching for what the item reads, so the item judged next files nothing of it.
+fn take(
+    certifier: &mut Certifier,
+    item: &Item,
+    records: &[(Global, HeldReads)],
+) -> Option<(Item, Vec<Refusal>)> {
+    let unfounded = records.iter().any(|(_, record)| {
+        record
+            .made()
+            .is_some_and(|made| made.totality.is_unfounded())
+    });
     certifier.restore_budget();
     let stated = stated_marks(certifier, item);
     for (name, declaration) in carried(&stated).0 {
         certifier.restate_induct(&name, &declaration);
     }
 
-    let stated = match stated {
-        Item::Let(definition) => {
-            let (proof, value_sort) = match state_definition(
-                certifier,
-                &definition.name,
-                &definition.kind,
-                &definition.type_,
-                &definition.body,
-                &definition.universe_context,
-                unfounded,
-            ) {
-                Ok(Stated { proof, value_sort }) => (proof, value_sort),
-                Err(error) => {
-                    refusals.push(Refusal {
-                        name: Some(definition.name),
-                        error,
-                    });
-                    (false, None)
-                }
-            };
-
-            Item::Let(Box::new(Definition {
+    let taken = match stated {
+        Item::Let(definition) => state_definition(
+            certifier,
+            &definition.name,
+            &definition.kind,
+            &definition.type_,
+            &definition.body,
+            &definition.universe_context,
+            unfounded,
+        )
+        .ok()
+        .map(|Stated { proof, value_sort }| {
+            let item = Item::Let(Box::new(Definition {
                 proof,
                 value_sort,
                 ..*definition
-            }))
-        }
+            }));
+
+            (item, Vec::new())
+        }),
         Item::Rec(mut rec) => {
             let members = rec
                 .exports()
@@ -2021,31 +2017,29 @@ fn take(certifier: &mut Certifier, item: &Item, unfounded: bool) -> (Item, Vec<R
                 rec.universe_context(),
                 unfounded,
             )
-            .unwrap_or_else(|error| {
-                refusals.push(Refusal {
-                    name: members.first().map(|(name, _)| *name),
-                    error,
-                });
-                vec![false; members.len()]
-            });
-            for (definition, proof) in rec.exports_mut().iter_mut().zip(proofs) {
-                definition.proof = proof;
-            }
+            .ok();
 
-            Item::Rec(rec)
+            proofs.map(|proofs| {
+                for (definition, proof) in rec.exports_mut().iter_mut().zip(proofs) {
+                    definition.proof = proof;
+                }
+
+                (Item::Rec(rec), Vec::new())
+            })
         }
         // Its names are made of its entries, and stand as made: defined here, since what is judged after it may name any of them.
         Item::Nominal(nominals) => {
             let item = Item::Nominal(nominals);
             let name = item.declared_names().first().copied();
-            refusals.extend(define_made(certifier, &item.formers(), name));
+            let mut refusals = define_made(certifier, &item.formers(), name);
             refusals.extend(define_made(certifier, &item.constructors(), name));
 
-            item
+            Some((item, refusals))
         }
     };
+    certifier.take_reads();
 
-    (stated, refusals)
+    taken
 }
 
 /// Define each of `made`, the formers or the constructors of a declaration, as its entry makes it, beside what any is refused for, told under `item`. Nothing judges one apart from its entry, so a declaration the walk judges and one whose verdict it takes define them alike, here.

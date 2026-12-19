@@ -102,7 +102,7 @@ pub fn check_definition(
     Ok(stated)
 }
 
-/// [`check_definition`]'s statements of a definition whose verdict a record vouches for, the walk judging nothing of it: the same questions, its body not checked, and the name defined by them, with no value where the record calls it `unfounded`.
+/// [`check_definition`]'s statements of a definition whose verdict a record vouches for, the walk judging nothing of it: the same questions, its body not checked, and the name defined by them, with no value where the record calls it `unfounded`. The positions typing its type recorded are dropped, the record vouching for them, and one the budget left unclassified refuses the statement, as it refuses a judgment.
 pub fn state_definition(
     certifier: &mut Certifier,
     name: &Global,
@@ -112,7 +112,12 @@ pub fn state_definition(
     universes: &UniverseContext,
     unfounded: bool,
 ) -> Result<Stated, Error> {
-    let stated = stating(certifier, kind, type_, body, false, universes)?;
+    let stated = stating(certifier, kind, type_, body, false, universes);
+    let recorded = certifier.take_checked();
+    let stated = stated?;
+    if let Some(error) = recorded.failure {
+        return Err(error);
+    }
     define_as_stated(
         certifier,
         name,

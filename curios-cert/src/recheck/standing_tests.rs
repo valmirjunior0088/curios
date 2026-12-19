@@ -423,3 +423,123 @@ fn a_later_walk_states_an_alias_the_sort_its_value_inhabits() {
     assert_eq!(later.refusals(), Vec::new());
     assert_eq!(stated_value_sort(&later, "M"), Some(type_at(5)));
 }
+
+/// `Spin`, a group descending to `Nat`, `Kept`, a type over one of its values, and `slow`, whose type costs three thousand of its unfoldings to read.
+const A_TYPE_COSTLY_TO_READ: &str = r#"
+#{node = Rec, descends = true}
+let /Spin: (n: #NatType) -> Type =
+    (n: #NatType) =>
+        #{goal = Type}
+        match n
+        | 0 => #NatType
+        | k + 1 => /Spin(k)
+        end;
+
+let /Kept: (n: #NatType, x: /Spin(n)) -> Type =
+    (n: #NatType, x: /Spin(n)) => #NatType;
+
+let /slow: /Kept(3000, 0) =
+    0;
+"#;
+
+const ITS_READER: &str = r#"
+let /reader: #NatType =
+    /slow;
+"#;
+
+/// A record the walk cannot state again on its budget is no record: the item is judged, and the walk refuses what it refuses with no cabinet, its reader standing. The record is taken where the budget states it, its doctored totality filed.
+#[test]
+fn a_record_too_costly_to_state_again_is_judged_as_though_no_cabinet_held_it() {
+    const SHORT: u64 = 20_000;
+
+    let filed = core_text_module(A_TYPE_COSTLY_TO_READ);
+    let record = doctored(walked(&filed).certification(), "slow", |certified| {
+        Certified {
+            totality: Totality::Partial,
+            ..certified
+        }
+    });
+    let shelf = Shelf::filed(&filed, &record);
+    let baseline = written();
+    let certification = walked(&baseline).certification().clone();
+    let read = core_text_module(&fill!(
+        "${costly}${reader}",
+        costly = A_TYPE_COSTLY_TO_READ,
+        reader = ITS_READER
+    ));
+    let walk = |budget, store| {
+        crate::test_support::Put { budget, ..put() }.over(&read, &baseline, &certification, store)
+    };
+    let refused = |store| {
+        walk(SHORT, store)
+            .refusals()
+            .iter()
+            .map(|refusal| refusal.name)
+            .collect::<Vec<_>>()
+    };
+
+    assert_eq!(
+        walk(BUDGET, Some(&shelf))
+            .accepted()
+            .map(|accepted| accepted.certification().totality(&global("slow"))),
+        Some(Some(Totality::Partial))
+    );
+    assert!(refused(None).contains(&Some(global("slow"))));
+    assert!(!refused(None).contains(&Some(global("reader"))));
+    assert_eq!(refused(Some(&shelf)), refused(None));
+}
+
+/// `held`'s type names a proof, `lemma`, through `about`; `reader` names neither, and no judgment of `held` reads `spare`.
+const HOLDING: &str = r#"
+let /spare: #NatType =
+    1;
+
+let /lemma: (P: Prop, h: P) -> P =
+    (P: Prop, h: P) => h;
+
+let /about: (l: (P: Prop, h: P) -> P) -> Type =
+    (l: (P: Prop, h: P) -> P) => #NatType;
+
+let /held: /about(/lemma) =
+    ${held};
+
+let /reader: #NatType =
+    ${reader};
+"#;
+
+/// [`HOLDING`]'s module at `held` and `reader`.
+fn holding_definitions(held: &str, reader: &str) -> Definitions {
+    core_text_module(&fill!(HOLDING, held, reader))
+}
+
+/// What stating a taken item again read and recorded is no later judgment's: `held`, edited and written back, is taken from a cabinet's record, the mark with it, and `reader`, judged next, files what a walk with no cabinet files of it.
+#[test]
+fn what_stating_a_taken_item_reads_is_filed_under_no_later_item() {
+    let first = walked(&holding_definitions("3", "5"));
+    let marked = doctored(first.certification(), "held", |certified| {
+        let mut reads = certified.reads.clone();
+        reads.signatures.insert(global("spare"));
+        Certified { reads, ..certified }
+    });
+    let store = Shelf::filed(first.definitions(), &marked);
+    let baseline = walked(&holding_definitions("4", "5"));
+    let edited = holding_definitions("3", "7");
+
+    let rechecked = walked_among(
+        &edited,
+        baseline.definitions(),
+        baseline.certification(),
+        Some(&store),
+    );
+
+    assert_eq!(rechecked.refusals(), Vec::new());
+    assert_eq!(
+        rechecked.certification().reads(&global("held")),
+        marked.reads(&global("held")),
+        "the cabinet's record is taken",
+    );
+    assert_eq!(
+        rechecked.certification().reads(&global("reader")),
+        walked(&edited).certification().reads(&global("reader")),
+    );
+}
