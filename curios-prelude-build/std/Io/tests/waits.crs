@@ -197,7 +197,7 @@ test a_fulfilment_answers_a_selection_once_across_actions_waiting_on_it =>
     let first = Channel/try_take(wakes)!;
     let second = Channel/try_take(wakes)!;
     Test/all([
-        Test/equal(n, 7),
+        Test/equal(n, Option/some(7)),
         Test/equal([found(first), found(second)], [Option/some(1), Option/none()])]);
 
 -- A push wakes every taker waiting on the channel, and the one that does not get the value waits again: the second push reaches it.
@@ -219,7 +219,7 @@ test two_woken_takers_retry_after_only_one_can_take =>
             let x = Io/Scope/Task/join(a)!;
             let y = Io/Scope/Task/join(b)!;
             Monad/pure((x, y)))!;
-    Test/equal([x, y], [1, 2]);
+    Test/equal([x, y], [Option/some(1), Option/some(2)]);
 
 -- A take that loses a selection has taken nothing and waits on nothing after it: a message pushed once the selection has answered stays in its channel, unacknowledged, for the next take.
 test a_losing_take_neither_takes_a_later_message_nor_acknowledges_it =>
@@ -234,7 +234,7 @@ test a_losing_take_neither_takes_a_later_message_nor_acknowledges_it =>
             let selecting = Io/Scope/spawn(s, select_one())!;
             let () = Io/yield()!;
             let _ = Channel/push(other, 1)!;
-            let () = Io/Scope/Task/join(selecting)!;
+            let _ = Io/Scope/Task/join(selecting)!;
             let ack = Latch/new()!;
             let _ = Channel/push(messages, (7, ack))!;
             let () = Io/yield()!;
@@ -278,3 +278,71 @@ test a_waiter_cancelled_on_a_future_is_released_once =>
     let first = Channel/try_take(releases)!;
     let second = Channel/try_take(releases)!;
     Test/equal([found(first), found(second)], [Option/some(1), Option/none()]);
+
+-- A scope that ends cancels its child where it waits, and its releases run after: one that joins the child is told it has no answer, and one that waits for every child goes on.
+test a_release_that_joins_a_cancelled_child_is_told_it_has_no_answer =>
+    let joined = Box/new(@Option(Option(Nat)), Option/none())!;
+    let () =
+        Io/scope((s) =>
+            let child = Io/Scope/spawn(s, Io/select(@Nat, []))!;
+            let () =
+                Io/Scope/defer(s, (_) =>
+                    let () = Io/Scope/join_all(s)!;
+                    let got = Io/Scope/Task/join(child)!;
+                    Box/set(joined, Option/some(got)))!;
+            Monad/lift(Io/yield()))!;
+    let got = Box/get(joined)!;
+    Test/equal(got, Option/some(Option/none()));
+
+-- A child that answered before its scope ended keeps its answer for a release that joins it.
+test a_release_that_joins_a_child_that_answered_has_its_answer =>
+    let joined = Box/new(@Option(Option(Nat)), Option/none())!;
+    let () =
+        Io/scope((s) =>
+            let child = Io/Scope/spawn(s, Io/pure(1))!;
+            let () =
+                Io/Scope/defer(s, (_) =>
+                    let got = Io/Scope/Task/join(child)!;
+                    Box/set(joined, Option/some(got)))!;
+            Monad/lift(Io/Scope/join_all(s)))!;
+    let got = Box/get(joined)!;
+    Test/equal(got, Option/some(Option/some(1)));
+
+-- A scope dropped where its body waits cancels the body first, and what that cancel runs may join a child of the scope, which goes no further from then on.
+test a_release_run_by_a_bodys_cancel_joins_a_child_that_goes_no_further =>
+    let joined = Box/new(@Option(Option(Nat)), Option/none())!;
+    let begun = Future/new(@{})!;
+    let body =
+        Io/scope((s) =>
+            let child = Io/Scope/spawn(s, Io/select(@Nat, []))!;
+            let inner() -> Io({}) =>
+                Io/scope((i) =>
+                    let () =
+                        Io/Scope/defer(i, (_) =>
+                            let got = Io/Scope/Task/join(child)!;
+                            Box/set(joined, Option/some(got)))!;
+                    let () = Future/fill(begun, ())!;
+                    Monad/lift(Io/select([])));
+            Monad/lift(inner()));
+    let () = Io/select([body, Future/wait(begun)])!;
+    let got = Box/get(joined)!;
+    Test/equal(got, Option/some(Option/none()));
+
+-- A child spawned by a release, its scope running no more of them, never starts: its join is told so, and a wait for every child is over.
+test a_child_a_release_spawns_never_starts_and_has_no_answer =>
+    let started = Box/new(false)!;
+    let joined = Box/new(@Option(Option({})), Option/none())!;
+    let () =
+        Io/scope((s) =>
+            let () =
+                Io/Scope/defer(s, (_) =>
+                    let child = Io/Scope/spawn(s, Box/set(started, true))!;
+                    let () = Io/Scope/join_all(s)!;
+                    let got = Io/Scope/Task/join(child)!;
+                    Box/set(joined, Option/some(got)))!;
+            Monad/pure(()))!;
+    let ran = Box/get(started)!;
+    let got = Box/get(joined)!;
+    Test/all([
+        Test/assert("the child never started", Bool/not(ran)),
+        Test/equal(got, Option/some(Option/none()))]);

@@ -192,7 +192,15 @@ let performed(
     let _ =
         Io/Scope/spawn(
             children,
-            Io/bind(Io/Scope/Task/join(task), (e) => Channel/push(answers, e)))!;
+            Io/bind(
+                Io/Scope/Task/join(task),
+                (got) =>
+                    match got
+                    | some(e) =>
+                        let _ = Channel/push(answers, e)!;
+                        Io/pure(())
+                    | none() => Io/pure(())
+                    end))!;
     Io/pure(task);
 
 -- The loop runs these itself, so their answers never wait on the loop's own queue: a push there waits while it is full, and only the loop takes from it.
@@ -351,7 +359,11 @@ let running(
                     match got | some(e) => Io/pure(Wake/answer(e)) | none() => never end);
         let tick =
             match due
-            | some(task) => Io/bind(Io/Scope/Task/join(task), (()) => Io/pure(Wake/tick()))
+            | some(task) =>
+                Io/bind(
+                    Io/Scope/Task/join(task),
+                    (passed) =>
+                        match passed | some(()) => Io/pure(Wake/tick()) | none() => never end)
             | none() => never
             end;
         -- A deadline that has passed is acted on before what arrived as it passed, which the read leaves where it was.

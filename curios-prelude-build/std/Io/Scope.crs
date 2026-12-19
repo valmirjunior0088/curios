@@ -44,10 +44,15 @@ let ended(live: Box(Live)) -> Io({}) =>
     | none() => Io/pure(())
     end;
 
--- A join's attempt: done where no child of `live` is left.
-let none_left(live: Box(Live)) -> Io(Option({})) =>
-    let l = Box/get(live)!;
-    Io/pure(match l.count | 0 => Option/some(()) | _ => Option/none() end);
+-- What `join_all` asks: done where no child of `s` is left, or none goes any further.
+let none_left(s: Scope) -> Io(Option({})) =>
+    let l = Box/get(s.state.live)!;
+    let stopped = Latch/tripped(s.state.stopped)!;
+    Io/pure(
+        match stopped || l.count == 0
+        | true => Option/some(())
+        | false => Option/none()
+        end);
 
 -- The latch a join waits on while children are left: the one there, or a fresh one left there. The latch is made before the change that leaves it, since a change cannot make one, and only where none is there.
 let idle_latch(live: Box(Live)) -> Io(Latch) =>
@@ -63,10 +68,10 @@ let idle_latch(live: Box(Live)) -> Io(Latch) =>
             end)
     end;
 
--- What a join suspends on.
-let idled(live: Box(Live)) -> Io(Waiting) =>
-    let latch = idle_latch(live)!;
-    Io/pure(on_tripped([latch]));
+-- What `join_all` suspends on.
+let idled(s: Scope) -> Io(Waiting) =>
+    let latch = idle_latch(s.state.live)!;
+    Io/pure(on_tripped([latch, s.state.stopped]));
 
 -- `Task` is declared here and not in its module, so that `spawn` builds it and nothing outside this subtree does.
 --- A child the scope `s` runs: its answer once it has one. Its type names `s`, so a task is no answer of the scope that runs it, which cancels the children left when its body has answered.
@@ -79,17 +84,12 @@ pub let spawn(@A: Type, s: Scope, child: Io(A)) -> Io(Task(s, A)) =>
     let f = Future/new()!;
     let () = started(s.state.live)!;
     let finished = Io/bind(child, (a) => Io/bind(Future/fill(f, a), (()) => ended(s.state.live)));
-    let () =
-        Box/update(s.state.children, (held: Option(List(Io({})))) =>
-            match held
-            | some(earlier) => Option/some([finished, ..earlier])
-            | none() => Option/none()
-            end)!;
+    let () = Box/update(s.state.children, (earlier: List(Io({}))) => [finished, ..earlier])!;
     Io/pure(Task { f });
 
 --- Until every child spawned into `s` has ended, those spawned meanwhile among them: what a body that needs all of its children finished asks before it answers.
 pub let join_all(s: Scope) -> Io({}) =>
-    until(none_left(s.state.live), idled(s.state.live));
+    until(none_left(s), idled(s));
 
 --- `release` run when `s` ends, told how it ended: after its children are cancelled, and before every release deferred to it earlier. What a scope's resources are closed by, so nothing opened into a scope outlives it: deferred to a scope that has ended, or by one of its releases as they run, `release` runs at once, told how the scope ended.
 pub let defer(s: Scope, release: (Ended) -> Io({})) -> Io({}) =>

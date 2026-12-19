@@ -191,7 +191,8 @@ fn two_branches_on_one_reader_each_get_a_whole_line() {
             let _ = Channel/try_push(sent, Str/to_bytes("\nb\n"))!;
             let _ = Channel/finish(sent)!;
             let _ = Io/Scope/Task/join(first)!;
-            Monad/lift(Io/Scope/Task/join(second));
+            let _ = Io/Scope/Task/join(second)!;
+            Monad/pure(());
         Io/scope(both_read)
         "#,
         WIRE

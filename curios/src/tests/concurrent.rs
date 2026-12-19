@@ -63,23 +63,23 @@ fn a_stream_read_sequences_into_a_write() {
 fn a_scope_answers_with_its_body_after_the_child_it_joins() {
     assert_eq!(
         run(r#"
-        use /std/{Str, Nat, Io}
+        use /std/{Str, Nat, Option, Show, Io}
         use /std/ops/{Monad}
         let child() -> Io(Nat) =>
             let _ = Io/yield()!;
             let _ = /std/print("child;")!;
             Io/pure(5);
-        let root(s: Io/Scope) -> Io/Within(s, Nat) =>
+        let root(s: Io/Scope) -> Io/Within(s, Option(Nat)) =>
             let f = Io/Scope/spawn(s, child())!;
             let _ = /std/print("root;")!;
             let c = Io/Scope/Task/join(f)!;
-            Monad/pure(c + 2);
+            Monad/pure(Option/map(c, (n) => n + 2));
         let entry() -> /std/Io({}) =>
             let n = Io/scope(root)!;
-            /std/print(Nat/to_str(n));
+            /std/print(Show/show(n));
         entry()
         "#),
-        b"root;child;7"
+        b"root;child;some(7)"
     );
 }
 
@@ -88,26 +88,26 @@ fn a_scope_answers_with_its_body_after_the_child_it_joins() {
 fn a_scope_inside_a_child_of_another_composes() {
     assert_eq!(
         run(r#"
-        use /std/{Str, Nat, Io}
+        use /std/{Str, Nat, Option, Show, Io}
         use /std/ops/{Monad}
         let leaf() -> Io(Nat) =>
             let _ = Io/yield()!;
             Io/pure(3);
-        let inner(s: Io/Scope) -> Io/Within(s, Nat) =>
+        let inner(s: Io/Scope) -> Io/Within(s, Option(Nat)) =>
             let f = Io/Scope/spawn(s, leaf())!;
             let n = Io/Scope/Task/join(f)!;
-            Monad/pure(n + 1);
-        let outer(s: Io/Scope) -> Io/Within(s, Nat) =>
+            Monad/pure(Option/map(n, (n) => n + 1));
+        let outer(s: Io/Scope) -> Io/Within(s, Option(Option(Nat))) =>
             let f = Io/Scope/spawn(s, Io/scope(inner))!;
             let _ = /std/print("outer;")!;
             let n = Io/Scope/Task/join(f)!;
-            Monad/pure(n * 10);
+            Monad/pure(Option/map(n, (n) => Option/map(n, (n) => n * 10)));
         let entry() -> /std/Io({}) =>
             let n = Io/scope(outer)!;
-            /std/print(Nat/to_str(n));
+            /std/print(Show/show(n));
         entry()
         "#),
-        b"outer;40"
+        b"outer;some(some(40))"
     );
 }
 
@@ -544,7 +544,8 @@ fn a_sender_waits_for_acknowledgement_after_its_message_is_taken() {
                     Future/fill(ack, ())
                 | none() => Io/pure(())
                 end!;
-            Monad/lift(Io/Scope/Task/join(task));
+            let _ = Io/Scope/Task/join(task)!;
+            Monad/pure(());
         Io/scope(body)
         "#),
         b"receiving queued 7 acknowledged"
@@ -607,7 +608,7 @@ fn a_closed_channel_drains_before_it_ends() {
 fn a_task_is_no_answer_of_the_scope_that_runs_it() {
     let joined = |body: &str| {
         typecheck(&fill!(
-            "use /std/{Io, Nat}\nuse /std/ops/{Monad}\nlet entry() -> Io(Nat) =>\n    ${body};\nIo/bind(entry(), (_) => Io/pure(()))",
+            "use /std/{Io, Nat, Option}\nuse /std/ops/{Monad}\nlet entry() -> Io(Option(Nat)) =>\n    ${body};\nIo/bind(entry(), (_) => Io/pure(()))",
             body
         ))
     };
