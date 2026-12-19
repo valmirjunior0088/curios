@@ -13,7 +13,7 @@ pub trait Tie: fmt::Debug {
     fn as_any(&self) -> &dyn Any;
 }
 
-/// What an atom is ordered by: a key compared first, and where two keys are one, a tie the caller breaks.
+/// What an atom is ordered by: a key compared first, and where two keys are one, a rank of the key alone before one with a tie, and two ties as the caller breaks them. The order is total.
 ///
 /// **A rank is compared, never read.** This crate puts atoms in one order by it and hashes it by its key, and asks nothing else of it, so a caller is free to state in it anything that orders — a hash of what an atom is known by, then whatever breaks that hash's ties — and nothing here can come to depend on what the key is beyond its order.
 #[derive(Clone, Debug)]
@@ -58,8 +58,10 @@ impl Ord for Rank {
         self.key()
             .cmp(&other.key())
             .then_with(|| match (self, other) {
+                (Rank::One(_), Rank::One(_)) => Ordering::Equal,
+                (Rank::One(_), Rank::Tied(..)) => Ordering::Less,
+                (Rank::Tied(..), Rank::One(_)) => Ordering::Greater,
                 (Rank::Tied(_, this), Rank::Tied(_, that)) => this.tie(&**that),
-                _ => Ordering::Equal,
             })
     }
 }

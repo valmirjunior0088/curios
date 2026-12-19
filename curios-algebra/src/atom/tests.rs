@@ -44,7 +44,8 @@ fn a_tie_is_asked_only_of_two_ranks_of_one_key() {
     assert!(tied(1, 0) < tied(1, 1));
     assert_eq!(tied(1, 5), tied(1, 5));
     assert!(tied(1, 5) < Rank::One(2));
-    assert_eq!(Rank::One(1).cmp(&tied(1, 5)), Ordering::Equal);
+    assert!(Rank::One(1) < tied(1, 5));
+    assert!(Rank::One(1) < tied(1, 0) && tied(1, 0) < tied(1, 1) && Rank::One(1) < tied(1, 1));
 }
 
 #[test]
