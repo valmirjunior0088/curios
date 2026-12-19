@@ -95,7 +95,7 @@ let _user(f: (Nat) -> Nat, up: (x: Nat) -> Holds(f(x) < f(x + 1)), x: Nat) -> Ho
     }
 }
 
-/// A closing term refused, for an argument nothing inferred or for a mismatch, or withheld for the refused `drop` it reads, is told of no binder, where the one that stands is told its unread `unrun` is an action.
+/// A closing term refused, for an argument nothing inferred, beside a goal another declaration wrote or not, or for a mismatch, or withheld for the refused `drop` it reads, or closed by a goal, is told of no binder, where the one that stands is told its unread `unrun` is an action.
 #[test]
 fn a_closing_term_that_does_not_stand_is_told_of_no_binder() {
     let stands = "use /std/{Io, Nat, print}
@@ -115,6 +115,14 @@ print(Nat/to_str(drop(@Nat, 0)))
             vec![],
         ),
         (stands.replace("-> Nat => n;", "-> Nat => \"s\";"), vec![]),
+        (stands.replace("Nat/to_str(drop(@Nat, 0))", "?"), vec![]),
+        (
+            stands.replace("drop(@Nat, 0)", "drop(0)").replace(
+                "\nlet unrun",
+                "\nlet _open(n: Nat) -> Nat => ?;\n\nlet unrun",
+            ),
+            vec![],
+        ),
     ] {
         let Checked { entry, verdict } = checked_through(&source, &Keeping::default());
 

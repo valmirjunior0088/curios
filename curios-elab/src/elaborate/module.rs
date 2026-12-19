@@ -1890,7 +1890,6 @@ fn elaborate_definitions_suffix<'s>(
 
     // The entry is checked as an item is — under its own stamp, undone when refused, withheld when it reaches a poisoned name — except that nothing depends on it, so its refusal poisons nothing. The type it states is part of it: an annotation naming a refused declaration makes the entry that declaration's dependent.
     let withheld = entry.is_some_and(|entry| poison.reaches_entry(entry));
-    let holds_goals = survivors.holds_goals();
     // Elaborated, drained of what it parked, reduced to the type it states and settled, as one attempt: a refusal at any of the four undoes what the entry recorded, and a withheld entry is attempted as none is.
     let attempted = |context: &mut Context, entry: Option<&Entrypoint<Lowered>>| {
         let elaborated = elaborate_entry(context, entry)?;
@@ -1907,7 +1906,7 @@ fn elaborate_definitions_suffix<'s>(
             }
             None => None,
         };
-        settle_entry(context, entry, holds_goals)
+        settle_entry(context, entry)
     };
     let (entry, entry_obligations) = loop {
         let mark = ItemMark::begin(context);
@@ -2041,21 +2040,17 @@ struct SettledEntry {
     whole: bool,
 }
 
-/// Settle an elaborated entry: its universes defaulted, and, where the unit wrote no goal, the entry zonked and its two erasure obligations decided, reported and not raised. Asked inside the entry's attempt, so what any of it reads of a declaration kept and not yet published voids the attempt as what the entry's elaboration read does.
+/// Settle an elaborated entry: its universes defaulted, and, where it wrote no goal, the entry zonked and its two erasure obligations decided, reported and not raised. Asked inside the entry's attempt, so what any of it reads of a declaration kept and not yet published voids the attempt as what the entry's elaboration read does.
 ///
 /// The order is load-bearing, in two places:
 ///
 /// - `default_universes` then [`zonk_entry`] come first, which is what makes the entry metavariable-free by construction: it errors on an unsolved hole, so no metavariable can later be solved to a partial term.
 /// - [`Context::restore_budget`] precedes the obligations because they reduce, and they have to spend on the same footing as an item's rather than on whatever the entry's check left.
 ///
-/// **A unit that wrote a goal (`holds_goals`, or the entry's own) is settled no further**: it is refused for its goals, reported once the walk is done ([`finalize_and_check`]), and a strict zonk would report a goal as a hole nothing solved.
+/// **An entry that wrote a goal is settled no further**: it is reported with the unit's goals once the walk is done ([`finalize_and_check`]), and a strict zonk would report a goal as a hole nothing solved. A goal another declaration wrote stops nothing here, as it stops no item: the entry is zonked, and a refusal of it is told beside the goals.
 ///
 /// The obligations are the entry's alone: every item's were decided as it was published, and took the terms it recorded, so what is left recorded is the entry's. One cache across both, which are seeded from the same recorded entries. Reported rather than raised, since `curios-cert` decides these same two obligations independently, and a fixture this checker refuses must still be able to reach it: a short circuit here would return no module at all, leaving "would the certifier have caught it?" unobservable, which is exactly the quadrant the trusted base most needs to see. The public entry points raise the first verdict, so nothing on the compile path is weakened.
-fn settle_entry(
-    context: &mut Context,
-    entry: Option<Entrypoint>,
-    holds_goals: bool,
-) -> Result<SettledEntry, Error> {
+fn settle_entry(context: &mut Context, entry: Option<Entrypoint>) -> Result<SettledEntry, Error> {
     let mut entry_terms = Vec::new();
     if let Some(entry) = &entry {
         entry_terms.push(entry.body.clone());
@@ -2074,7 +2069,7 @@ fn settle_entry(
         items: Vec::new().into(),
     };
     let whole = entry.is_some() && goal_sites(context, &nothing, entry.as_ref()).is_empty();
-    if holds_goals || !(whole || entry.is_none()) {
+    if !(whole || entry.is_none()) {
         return Ok(SettledEntry {
             entry,
             obligations: Vec::new(),
