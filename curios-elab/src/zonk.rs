@@ -4,7 +4,7 @@ mod tests;
 use {
     super::{
         BirthTelescope, Context, Error, GoalReport, ReaderScope, Suggestions, callee, goal_shown,
-        reduces_to_false, settle_qualities, suggest_candidates, validate_entry_universes, written,
+        reduces_to_false, settle_qualities, suggest_candidates, written,
     },
     crate::Reported,
     curios_common::recurse,
@@ -869,12 +869,8 @@ pub fn zonk_published(context: &Context, item: &Item) -> Result<Published, Error
     })
 }
 
-/// Zonk a program's entry — its body and the type it was judged at — and validate its universes against the schemes `module`, the program's zonked module, declares.
-pub fn zonk_entry(
-    context: &Context,
-    definitions: &Definitions,
-    entry: &Entrypoint,
-) -> Result<Entrypoint, Error> {
+/// Zonk a program's entry: its body and the type it was judged at.
+pub fn zonk_entry(context: &Context, entry: &Entrypoint) -> Result<Entrypoint, Error> {
     let context = &Zonk::new(context);
     let entry = Entrypoint {
         body: context.zonk_term(&entry.body)?,
@@ -884,7 +880,6 @@ pub fn zonk_entry(
             .map(|type_| context.zonk_term(type_))
             .transpose()?,
     };
-    validate_entry_universes(definitions, &entry)?;
     Ok(entry)
 }
 

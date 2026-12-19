@@ -199,6 +199,11 @@ impl Survivors {
         self.held.push(holding);
     }
 
+    /// Whether a declaration wrote a goal.
+    pub fn holds_goals(&self) -> bool {
+        !self.held.is_empty()
+    }
+
     /// Record `error` as `stamp`'s refusal — unless it says the item read what a refused declaration declares ([`Error::Poisoned`]), which is a dependent's silence rather than a report.
     pub fn refuse(&mut self, stamp: ItemStamp, error: Error) {
         if !matches!(error.unwrapped(), Error::Poisoned) {

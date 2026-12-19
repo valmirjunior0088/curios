@@ -360,8 +360,8 @@ impl Context<'_> {
             .collect();
     }
 
-    /// The binder lints this elaboration holds ([`Observed`]): the declarations' its walk held, and an entry's final term's, decided now from what its lowering found no written name reads and the proofs written in it, worded by the class of each of its sites, taken out. Asked once the elaboration has run, since only elaboration writes a proof.
-    pub fn observed(&mut self) -> Observed {
+    /// The binder lints of an entry's final term, decided from what its lowering found no written name reads and the proofs written in it, worded by the class of each of its sites, taken out. Asked once the entry's elaboration has run, since only elaboration knows what a site binds and which binders a proof read.
+    pub(crate) fn entry_lints(&mut self) -> Vec<Lint> {
         let opened = self.underway.sites.take(Option::is_none);
         let classes = self
             .classes_of(opened)
@@ -371,7 +371,8 @@ impl Context<'_> {
         let credited = self.credited();
         let minted = Rc::clone(&self.underway.minted);
         let lone = self.take_lone_arms(Option::is_none);
-        let entry = binder_lints(
+
+        binder_lints(
             &minted.entry.unread,
             &lone,
             |arm| self.typing.frames.read_any(&arm.frames),
@@ -383,7 +384,21 @@ impl Context<'_> {
                     .then(|| classes.get(&binder.ordinal).copied())
                     .flatten()
             },
-        );
+        )
+    }
+
+    /// Hold `lints`, the binder lints of an entry whose attempt stands ([`Context::entry_lints`]), for [`Context::observed`] to hand out.
+    pub(crate) fn hold_entry_lints(&mut self, lints: Vec<Lint>) {
+        self.underway.entry = Some(lints);
+    }
+
+    /// The binder lints this elaboration holds ([`Observed`]): the declarations' its walk held, and an entry's final term's, those its attempt held where it stood and otherwise decided now, of an entry refused, withheld or never reached, none of whose sites a declaration kept and not yet published can still be asked of.
+    pub fn observed(&mut self) -> Observed {
+        let entry = match self.underway.entry.take() {
+            Some(entry) => entry,
+            None => self.entry_lints(),
+        };
+        let minted = Rc::clone(&self.underway.minted);
 
         Observed {
             lints: std::mem::take(&mut self.underway.held)

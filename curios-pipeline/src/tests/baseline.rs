@@ -445,3 +445,41 @@ fn a_unit_compiled_over_another_holds_its_own_closing_terms_text_alone() {
 
     assert_eq!(texts.len(), 1);
 }
+
+const A_PROOF_TAKEN: &str = "use /std/{Byte, Io, Nat}
+use /std/Bool/{True}
+
+foreign abort(Byte) -> Never;
+
+let quit(code: Byte) -> Io(Nat) => abort(code);
+
+let leave(code: Byte) -> Io(Nat) => quit(code);
+
+let closed(_: Io(Nat)) -> True => True/qed();
+
+let under(_: (Byte, Byte) -> Io(Nat)) -> True => True/qed();
+
+let take(_p: True) -> Io({}) => Io/pure(());
+
+Io/pure(())
+";
+
+/// A proof the closing term writes is judged total or not through declarations the cache's unit keeps, as the whole compile judges it: refused by the elaborator, each step of the way told.
+#[test]
+fn an_edited_closing_terms_proof_is_refused_as_the_whole_compile_refuses_it() {
+    for proof in [
+        "closed(leave(3))",
+        "under((code: Byte, _other: Byte) => leave(code))",
+    ] {
+        let edited = A_PROOF_TAKEN.replace("\nIo/pure(())\n", &fill!("\ntake(${proof})\n", proof));
+        let cache = Keeping::default();
+        compiled_through(A_PROOF_TAKEN, &cache).expect("the base checks");
+
+        let cached = compiled_through(&edited, &cache).expect_err("the proof may not terminate");
+        let whole = compile(&edited)
+            .map(|_| ())
+            .expect_err("the proof may not terminate");
+
+        assert_eq!(cached, whole, "{proof}");
+    }
+}

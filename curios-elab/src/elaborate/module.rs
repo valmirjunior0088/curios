@@ -1894,33 +1894,38 @@ fn elaborate_definitions_suffix<'s>(
 
     // The entry is checked as an item is — under its own stamp, undone when refused, withheld when it reaches a poisoned name — except that nothing depends on it, so its refusal poisons nothing. The type it states is part of it: an annotation naming a refused declaration makes the entry that declaration's dependent.
     let withheld = entry.is_some_and(|entry| poison.reaches_entry(entry));
-    // Elaborated, drained of what it parked and reduced to the type it states, as one attempt: a refusal at any of the three undoes what the entry recorded, so the passes over the terms left recorded read nothing of a refused entry.
+    let holds_goals = survivors.holds_goals();
+    // Elaborated, drained of what it parked, reduced to the type it states and settled, as one attempt: a refusal at any of the four undoes what the entry recorded, and a withheld entry is attempted as none is.
     let attempted = |context: &mut Context, entry: Option<&Entrypoint<Lowered>>| {
         let elaborated = elaborate_entry(context, entry)?;
         context.drain_parked()?;
-        let Some(Entrypoint { body, type_ }) = elaborated else {
-            return Ok(None);
+        let entry = match elaborated {
+            Some(Entrypoint { body, type_ }) => {
+                // The type the entry states from here on is its judged type reduced through the unit's definitions, the spelling every later stage reads it in.
+                let type_ = type_.expect("elaboration states the type the entry was judged at");
+                let type_ = reduce_with(context, &type_)?;
+                Some(Entrypoint {
+                    body,
+                    type_: Some(type_),
+                })
+            }
+            None => None,
         };
-        // The type the entry states from here on is its judged type reduced through the unit's definitions, the spelling every later stage reads it in.
-        let type_ = type_.expect("elaboration states the type the entry was judged at");
-        let type_ = reduce_with(context, &type_)?;
-        Ok::<_, Error>(Some(Entrypoint {
-            body,
-            type_: Some(type_),
-        }))
+        settle_entry(context, entry, holds_goals)
     };
-    let entry = loop {
+    let (entry, entry_obligations) = loop {
         let mark = ItemMark::begin(context);
         context.attempt(&[]);
-        if withheld {
-            break None;
-        }
-        let opened = entry.map(|entry| context.open_entry(entry));
+        let opened = entry
+            .filter(|_| !withheld)
+            .map(|entry| context.open_entry(entry));
         // A refusal that stands is settled for its reader before the needs are taken, so what its report read of a kept declaration voids the attempt as what the entry read does.
         let elaborated = match attempted(context, opened.as_ref()) {
             Err(error) if context.needs_nothing() => Err(error.settled(context)),
             elaborated => elaborated,
         };
+        // The binder lints of an entry that stands, decided before its needs are taken, as a declaration's are.
+        let lints = (elaborated.is_ok() && context.needs_nothing()).then(|| context.entry_lints());
         // Every item has finished, so what the entry read and found missing was a declaration kept and not yet published: published, and the entry attempted again, as a declaration's attempt is.
         let needs = context.take_needs();
         if !needs.is_empty() {
@@ -1932,11 +1937,15 @@ fn elaborate_definitions_suffix<'s>(
             continue;
         }
         break match elaborated {
-            Ok(entry) => entry,
+            Ok(settled) => {
+                context
+                    .hold_entry_lints(lints.expect("an entry that stands had its lints decided"));
+                settled
+            }
             Err(error) => {
                 mark.undo(context, &[]);
                 survivors.refuse(entry_stamp, error);
-                None
+                (None, Vec::new())
             }
         };
     };
@@ -1945,9 +1954,10 @@ fn elaborate_definitions_suffix<'s>(
     let Survived {
         items,
         refusals,
-        obligations,
+        mut obligations,
         held,
     } = survivors.into_parts();
+    obligations.extend(entry_obligations);
 
     // Each former leaves with the entry the context rebuilt for it: elaborated telescopes, zonked, with the vectors its settling wrote.
     let items = items
@@ -2022,6 +2032,58 @@ fn elaborate_entry(
     }))
 }
 
+/// Settle an elaborated entry: its universes defaulted, and, where the unit wrote no goal, the entry zonked and its two erasure obligations decided, reported and not raised. Asked inside the entry's attempt, so what any of it reads of a declaration kept and not yet published voids the attempt as what the entry's elaboration read does.
+///
+/// The order is load-bearing, in two places:
+///
+/// - `default_universes` then [`zonk_entry`] come first, which is what makes the entry metavariable-free by construction: it errors on an unsolved hole, so no metavariable can later be solved to a partial term.
+/// - [`Context::restore_budget`] precedes the obligations because they reduce, and they have to spend on the same footing as an item's rather than on whatever the entry's check left.
+///
+/// **A unit that wrote a goal (`holds_goals`, or the entry's own) is settled no further**: it is refused for its goals, reported once the walk is done ([`finalize_and_check`]), and a strict zonk would report a goal as a hole nothing solved.
+///
+/// The obligations are the entry's alone: every item's were decided as it was published, and took the terms it recorded, so what is left recorded is the entry's. One cache across both, which are seeded from the same recorded entries. Reported rather than raised, since `curios-cert` decides these same two obligations independently, and a fixture this checker refuses must still be able to reach it: a short circuit here would return no module at all, leaving "would the certifier have caught it?" unobservable, which is exactly the quadrant the trusted base most needs to see. The public entry points raise the first verdict, so nothing on the compile path is weakened.
+fn settle_entry(
+    context: &mut Context,
+    entry: Option<Entrypoint>,
+    holds_goals: bool,
+) -> Result<(Option<Entrypoint>, Vec<Error>), Error> {
+    let mut entry_terms = Vec::new();
+    if let Some(entry) = &entry {
+        entry_terms.push(entry.body.clone());
+        entry_terms.extend(entry.type_.clone());
+    }
+    let mut entry_terms = context
+        .default_universes(&entry_terms.iter().collect::<Vec<_>>())?
+        .into_iter();
+    let entry = entry.map(|entry| Entrypoint {
+        body: entry_terms.next().expect("entry body was finalized"),
+        type_: entry
+            .type_
+            .map(|_| entry_terms.next().expect("entry type was finalized")),
+    });
+    let nothing = Definitions {
+        items: Vec::new().into(),
+    };
+    if holds_goals || !goal_sites(context, &nothing, entry.as_ref()).is_empty() {
+        return Ok((entry, Vec::new()));
+    }
+
+    let entry = entry.map(|entry| zonk_entry(context, &entry)).transpose()?;
+    context.restore_budget();
+    let mut zonked = Zonked::default();
+    let checked = [
+        check_type_totality(context, &nothing, entry.as_ref(), 0, &mut zonked),
+        check_proof_totality(context, 0, &mut zonked),
+    ];
+    let obligations = checked
+        .into_iter()
+        .filter_map(Result::err)
+        .map(|error| error.settled(context))
+        .collect();
+
+    Ok((entry, obligations))
+}
+
 /// What finalizing an elaborated unit decided: the module, the entry a program closes with — stating the type it was judged at — and the erasure obligations this checker decides but does not always raise; see [`elaborate_and_zonk_program_reporting`] for why they are reported rather than thrown.
 struct Finalized {
     definitions: Definitions,
@@ -2041,46 +2103,26 @@ pub struct FinalizedProgram {
     pub obligations: Vec<Error>,
 }
 
-/// Finalize an elaborated module, and a program's entry beside it: report the goals the unit wrote, hold the module's universes to their schemes, put it in the order it is stored in, and zonk the entry and decide its erasure obligations.
+/// Finalize an elaborated module, and a program's entry beside it: report the goals the unit wrote, hold the module's universes to their schemes, put it in the order it is stored in, and hold the entry's universes to the module's schemes.
 ///
-/// Every check of a declaration the consistency claim rests on was applied as the declaration was published ([`settle_published`]), and every entry point that produces an elaborated module comes through there and through here. What is left for this function is what belongs to no declaration: the goals, reported once every declaration has finished, and the entry, which is no item.
+/// Every check of a declaration the consistency claim rests on was applied as the declaration was published ([`settle_published`]), and the entry was settled inside its own attempt ([`settle_entry`]); every entry point that produces an elaborated module comes through there and through here. What is left for this function is what belongs to no attempt: the goals, reported once every declaration has finished, and what reads the module whole.
 ///
 /// **No item is zonked here, or searched for a goal.** An item is published zonked, strictly, with the registry entries it declares ([`zonk_published`]), and a declaration that wrote a goal is held out of the module, so a second pass over the items would find what the first left: nothing.
 ///
-/// The order is load-bearing, in two places:
-///
-/// - `default_universes` then `zonk_entry` come first, which is what makes the entry metavariable-free by construction — it errors on an unsolved hole, so no metavariable can later be solved to a partial term — and it holds the entry's universes to the module's schemes, as [`validate_universes`] holds the module's own before it.
-/// - [`Context::restore_budget`] precedes the entry's obligations because they reduce, and they have to spend on the same footing as an item's rather than on whatever the entry's check left.
-///
-/// `obligations` are the ones the items broke, in item order; the entry's follow them.
+/// `obligations` are the ones the items broke, in item order, the entry's after them.
 fn finalize_and_check(
     context: &mut Context,
     definitions: Definitions,
     whole: Option<Definitions>,
     entry: Option<Entrypoint>,
     held: Vec<Holding>,
-    mut obligations: Vec<Error>,
+    obligations: Vec<Error>,
 ) -> Result<Finalized, Error> {
     profile!("finalize_and_check");
-    let mut entry_terms = Vec::new();
-    if let Some(entry) = &entry {
-        entry_terms.push(entry.body.clone());
-        entry_terms.extend(entry.type_.clone());
-    }
-    let mut entry_terms = context
-        .default_universes(&entry_terms.iter().collect::<Vec<_>>())?
-        .into_iter();
-    let entry = entry.map(|entry| Entrypoint {
-        body: entry_terms.next().expect("entry body was finalized"),
-        type_: entry
-            .type_
-            .map(|_| entry_terms.next().expect("entry type was finalized")),
-    });
-
     let nothing = Definitions {
         items: Vec::new().into(),
     };
-    // Written goals report as one complete batch before zonking: the items', each found as its item finished (`held`), then the entry's, whose collection meets exactly the set strict zonk would (committed solutions included), so a goal-bearing program fails with every goal located rather than with the first (`goal_sites`).
+    // Written goals report as one complete batch: the items', each found as its item finished (`held`), then the entry's, whose collection meets exactly the set strict zonk would (committed solutions included), so a goal-bearing program fails with every goal located rather than with the first (`goal_sites`).
     let sites = goal_sites(context, &nothing, entry.as_ref());
     if !(held.is_empty() && sites.is_empty()) {
         return Err(Error::goals(report_written_goals(
@@ -2096,26 +2138,9 @@ fn finalize_and_check(
     // The order the unit is stored in, given once: every walk after this one takes the items as they come.
     let (definitions, order) = definitions.in_order();
     // A refusal of the entry's terms is settled for its reader here, the state it arose in still standing.
-    let entry = entry
-        .map(|entry| zonk_entry(context, &definitions, &entry))
-        .transpose()
-        .map_err(|error| error.settled(context))?;
-    context.restore_budget();
-
-    // Reported rather than raised. `curios-cert` decides these same two obligations independently, and a fixture this checker refuses must still be able to reach it — a short circuit here would return no module at all, leaving "would the certifier have caught it?" unobservable, which is exactly the quadrant the trusted base most needs to see. The public entry points raise the first verdict, so nothing on the compile path is weakened.
-    //
-    // The entry's alone: every item's were decided as it was published, and took the terms it recorded, so what is left recorded is the entry's. One cache across both, which are seeded from the same recorded entries.
-    let mut zonked = Zonked::default();
-    let checked = [
-        check_type_totality(context, &nothing, entry.as_ref(), 0, &mut zonked),
-        check_proof_totality(context, 0, &mut zonked),
-    ];
-    obligations.extend(
-        checked
-            .into_iter()
-            .filter_map(Result::err)
-            .map(|error| error.settled(context)),
-    );
+    if let Some(entry) = &entry {
+        validate_entry_universes(&definitions, entry).map_err(|error| error.settled(context))?;
+    }
 
     Ok(Finalized {
         definitions,
