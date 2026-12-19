@@ -342,7 +342,7 @@ impl<'s> Context<'s> {
         }
     }
 
-    /// Whether a witness stands under `(concept, key)`: one registered, or one the unit declares there and has not elaborated. A question of membership, answered the same whichever witnesses have elaborated.
+    /// Whether a witness stands under `(concept, key)`: one registered, or one the unit declares there, whether it has elaborated, was refused or is still to come. A question of membership, answered the same whichever witnesses have elaborated.
     pub(crate) fn witness_declared(&self, concept: &Global, key: &WitnessKey) -> bool {
         let declared = self.witness_stands(concept, key);
         self.typing.traced.note(
@@ -357,6 +357,7 @@ impl<'s> Context<'s> {
     pub(crate) fn witness_stands(&self, concept: &Global, key: &WitnessKey) -> bool {
         self.typing.program.witness_registered(concept, key)
             || self.underway.witnesses.at(concept, key).is_some()
+            || self.underway.witnesses.is_poisoned(concept, key)
     }
 
     /// The witness [`Context::witness`] finds at `(concept, key)`, by its name and noted in no trace: asked by the unit's walk, where it asks a trace's question again.

@@ -492,3 +492,41 @@ fn a_proof_reading_a_goal_through_kept_declarations_is_told_as_the_whole_compile
     assert!(refused.contains("not known to terminate"), "{refused}");
     assert_eq!(refused, report(&filled, other));
 }
+
+/// A `Monad` witness that holds a goal, or is refused, is declared still: an action of its monad is embedded as it is under a witness that stands, and the function that binds it is told nothing.
+#[test]
+fn an_action_of_a_monad_whose_witness_is_held_is_embedded_still() {
+    let program = |bind: &str| {
+        entrypoint_of(&fill!(
+            r#"
+            use /std/{Nat, Io}
+            use /std/ops/{Monad}
+            use /std/ops/Monad/{Lift}
+            pub struct Box(A: Type): pub Type { value: A }
+            let boxed(n: Nat) -> Box(Nat) => Box { value = n };
+            satisfy Monad(Box) { pure(@_, a) => Box { value = a }, bind(@_, @_, m, f) => ${bind} }
+            satisfy Lift(Box, Io) { lift(@_, m) => Io/pure(m.value) }
+            let run(n: Nat) -> Io(Nat) => let m = boxed(n)!; Io/pure(m);
+            let main() -> Io({}) => let n = run(3)!; /std/print(Nat/to_str(n));
+            main()
+            "#,
+            bind
+        ))
+    };
+    let stopped = |bind: &str| {
+        compile_with_prelude(
+            &Judging::default(),
+            &program(bind),
+            &RootSource::none(),
+            |_| {},
+        )
+        .err()
+    };
+
+    assert!(stopped("f(m.value)").is_none());
+    assert!(matches!(stopped("?"), Some(CompileError::Incomplete(_))));
+    let refused = stopped("3")
+        .map(String::from)
+        .expect("the witness is refused");
+    assert_eq!(refused.matches("type mismatch").count(), 1, "{refused}");
+}

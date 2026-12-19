@@ -290,7 +290,7 @@ fn of_two_witnesses_spelled_alike_a_goal_needs_the_first_as_written() {
     assert_eq!(context.take_needs(), BTreeSet::from([first]));
 }
 
-/// A refused or withheld witness leaves its key poisoned whether or not it had registered, and a finished one leaves it to the table.
+/// A refused or withheld witness leaves its key poisoned whether or not it had registered, declared there still, and a finished one leaves it to the table.
 #[test]
 fn a_withdrawn_witness_poisons_the_key_it_is_spelled_at() {
     let mut context = context();
@@ -301,7 +301,7 @@ fn a_withdrawn_witness_poisons_the_key_it_is_spelled_at() {
     context.withdraw_declared_witness(&refused);
 
     assert!(context.is_poisoned_witness(&show, &key));
-    assert!(!context.witness_declared(&show, &key));
+    assert!(context.witness_declared(&show, &key));
 
     let mut context = self::context();
     let kept = declare(&mut context, "w", 0);
