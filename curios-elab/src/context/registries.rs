@@ -268,7 +268,6 @@ impl<'s> Context<'s> {
         self.typing.program.concept(name)
     }
 
-    /// The concept registered under `name`, the unit's own or a unit's in scope, read as [`Context::concepts`] reads the unit's table: no read is recorded. It is what the registry's validation follows a superclass edge by, which decides nothing of the declaration being elaborated and so is no need of it.
     /// The concept `name`, read with no question noted and waiting on no declaration's elaboration: what validating the superclass graph follows its edges by. A concept a recompile keeps is read where the context publishes it, as every part of one is, so one not yet published is a need ([`Needs::reads_kept`](super::Needs::reads_kept)).
     pub(crate) fn registered_concept(&self, name: &Global) -> Option<&ConceptDecl> {
         self.reads_kept(name);
