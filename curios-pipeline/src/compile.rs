@@ -62,6 +62,16 @@ impl Findings {
             .unwrap_or_default()
     }
 
+    /// A program's: its unit's, and those of the term it closes with, `closing`, decided where that term was elaborated.
+    pub fn of_program(unit: &Unit, closing: Vec<Lint>) -> Self {
+        let own = Self::of_unit(unit);
+
+        Self {
+            lints: Lint::ordered([own.lints, closing].concat(), &own.anchors),
+            ..own
+        }
+    }
+
     /// A lowering's that made no unit, gathered now as a unit gathers its own: the lowering's lints, and the binder lints its elaboration `observed`, whatever that elaboration concluded.
     pub fn of_text(text: &PreparedText, observed: &Observed) -> Self {
         Self::gathered(
@@ -81,7 +91,12 @@ impl Findings {
     ) -> Self {
         Self {
             lints: Lint::ordered(
-                decided.iter().chain(&observed.lints).cloned().collect(),
+                decided
+                    .iter()
+                    .chain(&observed.lints)
+                    .chain(&observed.closing)
+                    .cloned()
+                    .collect(),
                 &anchors,
             ),
             anchors,
@@ -1321,9 +1336,7 @@ where
                     Some(unit.certification()),
                 );
             }
-            // Decided where the unit was made, of a compile that elaborated this term beside its declarations, or a test tail after them: the proofs it writes now read what they read then.
-            findings = Some(Findings::of_unit(&unit));
-            let closed = close_over(
+            let (lints, closed) = close_over(
                 judging,
                 predecessors,
                 syntax,
@@ -1331,6 +1344,8 @@ where
                 &lowered,
                 closing,
             );
+            // The unit's were decided where it was made, and the closing term's are decided here, where it is elaborated.
+            findings = Some(Findings::of_program(&unit, lints));
 
             closed.map(|entry| (unit, Some(lowered), entry))
         }
@@ -1412,16 +1427,23 @@ where
                 }
 
                 let entry = match runner {
-                    None => entry.expect(WITHHELD_ONLY_WHEN_BROKEN),
-                    Some(_) => close_over(
-                        judging,
-                        predecessors,
-                        syntax,
-                        (&unit, runner),
-                        unit.text()
-                            .expect("a program's declarations are a unit written as a program"),
-                        closing,
-                    )?,
+                    None => {
+                        let Closed { entry, lints } = entry.expect(WITHHELD_ONLY_WHEN_BROKEN);
+                        findings = Some(Findings::of_program(&unit, lints));
+                        entry
+                    }
+                    Some(_) => {
+                        close_over(
+                            judging,
+                            predecessors,
+                            syntax,
+                            (&unit, runner),
+                            unit.text()
+                                .expect("a program's declarations are a unit written as a program"),
+                            closing,
+                        )
+                        .1?
+                    }
                 };
 
                 Ok((unit, None, entry))
@@ -1482,6 +1504,12 @@ where
     })
 }
 
+/// The term a program closes with as its declarations' walk elaborated it, with the lints decided of it there.
+pub struct Closed {
+    pub entry: curios_core::Entrypoint,
+    pub lints: Vec<Lint>,
+}
+
 /// The term a program closes with, elaborated alone over `unit`, the unit of the program's declarations as the walk made it or a cache handed it back, and `runner`, the compiled `/test` a test tail is closed over after it: nothing of either is elaborated, and the term reads them as it reads any unit in scope. `lowered` is the program's lowering, which a report is placed and spelled by.
 fn close_over(
     judging: &Judging,
@@ -1490,7 +1518,7 @@ fn close_over(
     (unit, runner): (&Unit, Option<&Unit>),
     lowered: &PreparedText,
     closing: Tail<'_>,
-) -> Result<curios_core::Entrypoint, CompileError> {
+) -> (Vec<Lint>, Result<curios_core::Entrypoint, CompileError>) {
     profile!("close_over");
     let units = predecessors
         .units()
@@ -1505,31 +1533,39 @@ fn close_over(
     let mut context = context_for(judging, syntax, lowered, predecessors);
 
     let own = nothing();
-    elaborate_and_zonk_program(
+    let elaborated = elaborate_and_zonk_program(
         &mut context,
         &established,
         &own,
         &[],
         lowered.minted(),
         closing,
-    )
-    .and_then(|(_, entry)| {
-        let entry = entry.expect(WITHHELD_ONLY_WHEN_BROKEN);
-        // Held to the schemes of the declarations it names, which the module it was elaborated beside holds none of.
-        validate_entry_universes(unit.core(), &entry)?;
+    );
+    // Under a test tail the written term's sites are never opened, so nothing is decided of it.
+    let lints = match runner {
+        None => context.observed().closing,
+        Some(_) => Vec::new(),
+    };
+    let closed = elaborated
+        .and_then(|(_, entry)| {
+            let entry = entry.expect(WITHHELD_ONLY_WHEN_BROKEN);
+            // Held to the schemes of the declarations it names, which the module it was elaborated beside holds none of.
+            validate_entry_universes(unit.core(), &entry)?;
 
-        Ok(entry)
-    })
-    .map_err(|error| {
-        elaborator_refusal(
-            &error,
-            &own,
-            &scope.lexicons(),
-            lowered,
-            predecessors,
-            syntax,
-        )
-    })
+            Ok(entry)
+        })
+        .map_err(|error| {
+            elaborator_refusal(
+                &error,
+                &own,
+                &scope.lexicons(),
+                lowered,
+                predecessors,
+                syntax,
+            )
+        });
+
+    (lints, closed)
 }
 
 /// What a refusal of the term a program closes with, or of the unit of its declarations, is spelled and placed by: the program's lowering, whose tables spell a name and place a declaration, or, for a program read from Curios/Core, where its text writes each declaration and that term, with no lowering to spell a name by.
@@ -1790,7 +1826,7 @@ pub fn compile_lowered(
         walked: listening,
         mut refused,
     }: Telling<'_>,
-) -> Result<(Unit, Option<curios_core::Entrypoint>), CompileError> {
+) -> Result<(Unit, Option<Closed>), CompileError> {
     let cores = predecessors.cores();
     let (tail, mut elaborated) = match closing {
         Some(Closing { tail, elaborated }) => (Some(tail), Some(elaborated)),
@@ -2004,7 +2040,10 @@ pub fn compile_lowered(
             }) => unit.reading(readers).placing(places),
             None => unit,
         },
-        entry,
+        entry.map(|entry| Closed {
+            entry,
+            lints: observed.closing,
+        }),
     ))
 }
 

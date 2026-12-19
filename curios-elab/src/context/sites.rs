@@ -19,10 +19,11 @@ use {
     },
 };
 
-/// What an elaboration that ran holds, whatever it concluded: the binder lints of every declaration its walk's traces hold — elaborated now, adopted from a cabinet or kept from a baseline — and those of an entry's final term, which no record holds, decided once it has run, which a unit is made with and a refused one is reported with; and where the walk refused, the declarations that elaborated, which a question about the refused unit answers them from.
+/// What an elaboration that ran holds, whatever it concluded: the binder lints of every declaration its walk's traces hold — elaborated now, adopted from a cabinet or kept from a baseline — and those of an entry's final term, which no record holds, decided once it has run, the first what a unit is made with, the second told by whoever elaborated the term and held by no unit; and where the walk refused, the declarations that elaborated, which a question about the refused unit answers them from.
 #[derive(Debug, Clone, Default)]
 pub struct Observed {
     pub lints: Vec<Lint>,
+    pub closing: Vec<Lint>,
     /// The declarations that elaborated, where the walk refused: each as it was published, zonked, a refused declaration and every one reaching it left out, and over a baseline the ones it kept beside them; with the walk's traces, which hold what elaboration concluded of each. None where the walk did not refuse, whose module is what it hands back, and where elaboration never ran.
     pub elaborated: Option<(Definitions, Traces)>,
 }
@@ -408,9 +409,9 @@ impl Context<'_> {
         let minted = Rc::clone(&self.underway.minted);
 
         Observed {
-            lints: std::mem::take(&mut self.underway.held)
+            lints: std::mem::take(&mut self.underway.held),
+            closing: entry
                 .into_iter()
-                .chain(entry)
                 .chain(minted.entry.lints.iter().cloned())
                 .collect(),
             elaborated: self.underway.elaborated.take(),

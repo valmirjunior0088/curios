@@ -175,6 +175,43 @@ fn goals_alone_exit_two_and_a_lint_beside_one_exits_one() {
     );
 }
 
+/// The lints of the term a program closes with are told by whichever command elaborates it, and held by no unit: a unit `test` filed, whose tail walked no closing term, answers `check` as one `check` filed does.
+#[test]
+fn a_closing_terms_lints_are_told_whichever_command_came_first() {
+    for (name, commands) in [
+        ("closing-check-first", &["check", "test", "check"][..]),
+        ("closing-test-first", &["test", "check"][..]),
+    ] {
+        let root = temporary(name);
+        write(
+            &root,
+            "curios.toml",
+            concat!(
+                "compiler = \"",
+                env!("CARGO_PKG_VERSION"),
+                "\"\nname = \"p\"\n"
+            ),
+        );
+        write(
+            &root,
+            "exe.crs",
+            "use /std/{Test, print}\n\ntest holds => Test/assert(\"it holds\", true);\n\nlet unrun = print(\"never\\n\");\nprint(\"ran\\n\")\n",
+        );
+
+        for command in commands {
+            let ran = curios(&root, &[command], "");
+            if *command == "check" {
+                let text = stdout(&ran);
+                assert_eq!(ran.status.code(), Some(1), "{name}: {text}");
+                assert!(
+                    text.contains("`unrun` is an action this program never runs"),
+                    "{name}: {text}"
+                );
+            }
+        }
+    }
+}
+
 /// A dependency nothing in the package reached is reported by the package-entire form alone, against the manifest, and one the library reaches is not.
 #[test]
 fn an_unused_dependency_is_reported_for_the_package_entire() {

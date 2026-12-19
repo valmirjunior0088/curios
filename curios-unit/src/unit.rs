@@ -389,7 +389,7 @@ pub struct Unit {
 }
 
 impl Unit {
-    /// Assemble a unit from what each stage produced for it, its module the one the certifier's walk accepted beside the record that walk filed of it — with [`Unit::read`], the only way a unit is made, so none is without one and none holds a record of another module. `observed` is the binder lints the elaboration that ran holds: its declarations' records' and the program's final term's.
+    /// Assemble a unit from what each stage produced for it, its module the one the certifier's walk accepted beside the record that walk filed of it — with [`Unit::read`], the only way a unit is made, so none is without one and none holds a record of another module. `observed` is the binder lints the elaboration that ran holds: of which its declarations' records' are the unit's.
     pub fn new(
         text: PreparedText,
         accepted: Accepted<Definitions>,
@@ -398,7 +398,7 @@ impl Unit {
         observed: &Observed,
     ) -> Self {
         let (core, certification) = accepted.into_parts();
-        // Gathered once, here, where every unit written as a program is made, from what each stage decided: the lowering's lints, and the binder lints elaboration filed with each declaration's record — elaborated now, kept from a baseline or taken from a cabinet — and decided of the program's final term, placed through the lowering's anchors.
+        // Gathered once, here, where every unit written as a program is made, from what each stage decided: the lowering's lints, and the binder lints elaboration filed with each declaration's record — elaborated now, kept from a baseline or taken from a cabinet — placed through the lowering's anchors.
         let lints = Lint::ordered(
             text.lints()
                 .iter()
