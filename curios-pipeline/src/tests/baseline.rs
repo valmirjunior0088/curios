@@ -373,3 +373,28 @@ let wrong: Nat = \"a\";
         "a refused program's unit was kept"
     );
 }
+
+/// The entry's refusal names a structure the cache's unit keeps and the entry read nothing of: its report leaves the structure's hidden parameter out, as the compile of the whole text does.
+#[test]
+fn an_entrys_refusal_naming_a_kept_structure_is_the_whole_compiles() {
+    let base = "use /std/{Io, Nat, Show}
+
+struct Box(A: Type, use Show(A)): pub Type { value: A }
+
+let make(n: Nat) -> Box(Nat) => Box { value = n };
+
+let take(_n: Nat) -> Io({}) => Io/pure(());
+
+Io/pure(())
+";
+    let edited = base.replace("\nIo/pure(())\n", "\ntake(make(1))\n");
+    let cache = Keeping::default();
+    compiled_through(base, &cache).expect("the base checks");
+
+    let incremental = compiled_through(&edited, &cache).expect_err("a mismatch was compiled");
+
+    let whole = compile(&edited)
+        .map(|_| ())
+        .expect_err("a mismatch was compiled");
+    assert_eq!(incremental, whole);
+}

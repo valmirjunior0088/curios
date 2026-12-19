@@ -87,9 +87,14 @@ impl Needs {
         mem::take(self.needed.get_mut())
     }
 
-    /// Put back what the attempt under way had needed, `needed` as [`Needs::take`] took it, dropping what was needed since: a judgment run beside the attempt reads nothing on its behalf.
+    /// Put back what the attempt under way had needed, `needed` as [`Needs::take`] took it. Of what was needed since, by a judgment run beside the attempt, a declaration that has not finished is dropped, since such a judgment reads nothing on the attempt's behalf, and a kept declaration not yet published stays: what the judgment answered without it is not what it answers once it is published, so the attempt is void as for any other read of one.
     pub fn put_back(&mut self, needed: BTreeSet<Global>) {
-        *self.needed.get_mut() = needed;
+        let since = mem::replace(self.needed.get_mut(), needed);
+        let kept = since
+            .into_iter()
+            .filter(|name| self.unpublished(name))
+            .collect::<Vec<_>>();
+        self.needed.get_mut().extend(kept);
     }
 
     /// Whether the attempt under way has read nothing unfinished so far.

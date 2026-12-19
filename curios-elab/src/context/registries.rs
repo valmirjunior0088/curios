@@ -115,8 +115,9 @@ impl<'s> Context<'s> {
         self.typing.program.record_definition_cause(name, cause);
     }
 
-    /// [`Program::definition_cause`](crate::Program::definition_cause): read by a report alone, never by a judgment, so no question is asked.
+    /// [`Program::definition_cause`](crate::Program::definition_cause): read by a report alone, never by a judgment, so no question is asked. A kept declaration's is read where the context publishes it, as its every part is ([`Needs::reads_kept`](super::Needs::reads_kept)).
     pub(crate) fn definition_cause(&self, name: &Global) -> Option<&Cause> {
+        self.reads_kept(name);
         self.typing.program.definition_cause(name)
     }
 

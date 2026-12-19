@@ -1916,7 +1916,11 @@ fn elaborate_definitions_suffix<'s>(
             break None;
         }
         let opened = entry.map(|entry| context.open_entry(entry));
-        let elaborated = attempted(context, opened.as_ref());
+        // A refusal that stands is settled for its reader before the needs are taken, so what its report read of a kept declaration voids the attempt as what the entry read does.
+        let elaborated = match attempted(context, opened.as_ref()) {
+            Err(error) if context.needs_nothing() => Err(error.settled(context)),
+            elaborated => elaborated,
+        };
         // Every item has finished, so what the entry read and found missing was a declaration kept and not yet published: published, and the entry attempted again, as a declaration's attempt is.
         let needs = context.take_needs();
         if !needs.is_empty() {
@@ -1930,7 +1934,6 @@ fn elaborate_definitions_suffix<'s>(
         break match elaborated {
             Ok(entry) => entry,
             Err(error) => {
-                let error = error.settled(context);
                 mark.undo(context, &[]);
                 survivors.refuse(entry_stamp, error);
                 None

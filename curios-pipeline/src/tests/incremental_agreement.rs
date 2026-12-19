@@ -295,3 +295,59 @@ pub let make(n: Nat) -> Pair => Pair { n = n };
     );
     answers_as_the_whole_compile_does(&edited, &baseline);
 }
+
+const A_PROOF_REACHING_A_ROW: &str = "use /std/{Byte, Io, Nat}
+use /std/Bool/{True}
+
+foreign abort(Byte) -> Never;
+
+pub let quit(code: Byte) -> Io(Nat) => abort(code);
+
+pub let leave(code: Byte) -> Io(Nat) => quit(code);
+
+pub let lemma(_: (Byte, Byte) -> Io(Nat)) -> True => True/qed();
+";
+
+/// A refused proof's report follows each step to what does not terminate, through declarations the baseline keeps and the proof's own judgment read nothing of: every step is told, as the whole compile tells it.
+#[test]
+fn a_refused_proofs_steps_through_kept_declarations_are_told_as_the_whole_compile_tells_them() {
+    let baseline = unit_of(A_PROOF_REACHING_A_ROW);
+
+    for ahead in ["", "pub let also(code: Byte) -> Io(Nat) => quit(code);\n\n"] {
+        let edited = fill!(
+            "${base}\n${ahead}pub let p: True = lemma((code: Byte, _other: Byte) => leave(code));\n",
+            base = A_PROOF_REACHING_A_ROW,
+            ahead
+        );
+
+        assert!(
+            recompile_over(&edited, &baseline).is_err(),
+            "a proof reaching a row that does not return was compiled"
+        );
+        answers_as_the_whole_compile_does(&edited, &baseline);
+    }
+}
+
+/// A refusal for the budget holds its terms from the start, so only its report reads the structure they name: the structure's hidden parameter is left out, as the whole compile leaves it out.
+#[test]
+fn a_budget_refusal_naming_a_kept_structure_answers_as_the_whole_compile_does() {
+    let base = "use /std/{Nat, Show}
+
+pub struct Box(A: Type, use Show(A)): pub Type { value: A }
+
+pub let Slow(n: Nat, A: Type) -> Type => match n | 0 => A | m + 1 => Slow(m, A) end;
+
+pub let weigh(n: Nat, _x: Slow(n, Box(Nat))) -> Nat => n;
+";
+    let edited = fill!(
+        "${base}\npub let wrong: Nat = weigh(100000000000, true);\n",
+        base
+    );
+    let baseline = unit_of(base);
+
+    assert!(
+        recompile_over(&edited, &baseline).is_err(),
+        "a comparison past the budget was compiled"
+    );
+    answers_as_the_whole_compile_does(&edited, &baseline);
+}
