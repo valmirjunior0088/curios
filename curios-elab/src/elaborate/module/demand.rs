@@ -1439,13 +1439,22 @@ impl<'a> Demand<'a> {
             }
 
             let needs = context.take_needs();
-            if needs.is_empty() {
-                // What each written binder was opened at, read before the lints take the sites; then the binder lints, decided before the trace is taken, so what deciding what each written site binds read is the declaration's too.
+            // What each written binder was opened at, read before the lints take the sites; then the binder lints, decided before the trace is taken, so what deciding what each written site binds read is the declaration's too, and before the attempt is taken to stand, so what it read of a kept declaration not yet published voids the attempt as any other read of one does.
+            let decided = needs.is_empty().then(|| {
                 let binders = context.binders_in(&names);
                 let stands = outcomes
                     .iter()
                     .all(|outcome| matches!(outcome, Outcome::Kept(..)));
-                let lints = context.lints_in(&names, stands);
+
+                (binders, context.lints_in(&names, stands))
+            });
+            let needs = match decided {
+                Some(_) => context.take_needs(),
+                None => needs,
+            };
+            if needs.is_empty()
+                && let Some((binders, lints)) = decided
+            {
                 let settled = context.take_settled();
                 let resolved = context.take_resolved();
                 // What the attempt that stands asked of the declarations around it is its declaration's.

@@ -351,3 +351,26 @@ pub let weigh(n: Nat, _x: Slow(n, Box(Nat))) -> Nat => n;
     );
     answers_as_the_whole_compile_does(&edited, &baseline);
 }
+
+/// A binder nothing reads is worded by what its value is, read off a structure the baseline keeps and the declaration's judgment read nothing of: the lint is the whole compile's.
+#[test]
+fn a_lint_reading_a_kept_structure_alone_is_the_whole_compiles() {
+    let base = "use /std/{Io}
+
+pub struct Inner: pub Type { run: Io({}) }
+
+pub struct Outer: pub Type { inner: Inner }
+
+pub let make() -> Outer => Outer { inner = Inner { run = Io/pure(()) } };
+";
+    let edited = fill!(
+        "${base}\npub let quiet() -> Io({}) =>\n    let dropped = make();\n    Io/pure(());\n",
+        base
+    );
+
+    let whole = compile_modules(&mounted("lib", &edited)).expect("the edit compiles whole");
+    let over =
+        recompile_over(&edited, &unit_of(base)).expect("the edit compiles over the baseline");
+
+    assert_eq!(lints_of(&over), lints_of(&whole));
+}
