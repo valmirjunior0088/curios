@@ -610,3 +610,48 @@ fn a_reader_of_a_kept_neighbour_and_a_made_one_asks_what_its_whole_compile_asks(
         assert_stored_alike(&whole, &incremental);
     }
 }
+
+const OVER_A_PAIR: &str = "use /std/{Nat}\n\npub struct Pair: pub Type { fst: Nat, snd: Nat }\n\npub let made: Pair = Pair { fst = 1, snd = 2 };\n";
+
+/// A kept definition's signature hands a kept structure's former on with nothing read of its record: what is edited to take such a value apart, naming the structure in a pattern alone, finds the record published.
+#[test]
+fn a_declaration_edited_to_take_apart_a_kept_structure_is_compiled_as_whole() {
+    let source = |read: &str| {
+        fill!(
+            "${header}\npub let read: Nat = ${read};\n",
+            header = OVER_A_PAIR,
+            read
+        )
+    };
+    let baseline = unit_of(&source("7"));
+
+    for read in [
+        "match made | Pair { fst, snd } => fst + snd end",
+        "let Pair { fst, snd } = made; fst + snd",
+    ] {
+        let incremental = recompile_over(&source(read), &baseline).unwrap();
+
+        assert_stored_alike(&unit_of(&source(read)), &incremental);
+    }
+}
+
+/// A closing term publishes nothing ahead of its attempt: one edited to take a kept definition's value apart finds the structure published with the definition.
+#[test]
+fn a_closing_term_edited_to_take_apart_a_kept_structure_is_checked() {
+    let source = |closing: &str| fill!("${header}\n${closing}\n", header = OVER_A_PAIR, closing);
+    let cache = Keeping::default();
+
+    assert!(
+        checked_through(&source("/std/print(\"x\")"), &cache)
+            .verdict
+            .is_ok()
+    );
+    assert!(
+        checked_through(
+            &source("match made | Pair { fst, snd } => /std/print(\"x\") end"),
+            &cache
+        )
+        .verdict
+        .is_ok()
+    );
+}

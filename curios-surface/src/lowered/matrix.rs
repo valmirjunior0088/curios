@@ -5,9 +5,9 @@
 use {
     crate::{FieldLabel, Lowered, LoweredNumLit, WrittenAt},
     curios_common::Plicity,
-    curios_core::{Atom, Bound, Many, Mention, Scope, Shaped, Traverse, Visitor},
+    curios_core::{Atom, Bound, Global, Many, Mention, Scope, Shaped, Traverse, Visitor},
     curios_num::Natural,
-    std::{hash, iter},
+    std::{collections::BTreeSet, hash, iter},
 };
 
 /// A match before its patterns are compiled: the scrutinee and the arms in the order they are written. A match with no head is a match over `()` whose rows write `_`. Consumed by `elaborate_matrix`, which compiles the patterns into the single-level [`Match`](curios_core::Match) forms every later stage reads; the node never survives elaboration.
@@ -357,6 +357,51 @@ impl hash::Hash for WrittenPlace {
 impl LoweredPattern {
     /// A `_` no written one stands for: what a compiler builds.
     pub const WILDCARD: LoweredPattern = LoweredPattern::Wildcard(WrittenPlace(None));
+
+    /// The structures the pattern's struct patterns name, added to `structures`.
+    pub fn structures(&self, structures: &mut BTreeSet<Global>) {
+        match self {
+            LoweredPattern::Binder
+            | LoweredPattern::Wildcard(_)
+            | LoweredPattern::Bool(_)
+            | LoweredPattern::Literal(_)
+            | LoweredPattern::Str(_)
+            | LoweredPattern::Succ { .. } => {}
+            LoweredPattern::Variant { args, .. } => {
+                for (_, arg) in args {
+                    arg.structures(structures);
+                }
+            }
+            LoweredPattern::Tuple(fields) => {
+                for (_, field) in fields {
+                    field.structures(structures);
+                }
+            }
+            LoweredPattern::Struct {
+                structure, fields, ..
+            } => {
+                if let Mention::Declaration(name) = structure {
+                    structures.insert(*name);
+                }
+                for (_, _, field) in fields {
+                    field.structures(structures);
+                }
+            }
+            LoweredPattern::List(elements) | LoweredPattern::Bytes(elements) => match elements {
+                LoweredElements::Closed(elements) => {
+                    for element in elements {
+                        element.structures(structures);
+                    }
+                }
+                LoweredElements::Open { first, then, .. } => {
+                    first.structures(structures);
+                    for element in then {
+                        element.structures(structures);
+                    }
+                }
+            },
+        }
+    }
 
     /// How many binders the pattern writes.
     pub fn binders(&self) -> usize {

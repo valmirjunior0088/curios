@@ -150,7 +150,7 @@ fn tuple_pattern_fields<'a, D: Grammar>(
         .parse(state)
 }
 
-// A struct pattern `Name { p1, p2, … }` / `Name { label = p, … }` — mirrors `parse_struct_lit`, but with no `(args)` head-parameter form: the written head name is descriptive only, never resolved or validated (see `Pattern`).
+// A struct pattern `Name { p1, p2, … }` / `Name { label = p, … }` — mirrors `parse_struct_lit`, but with no `(args)` head-parameter form: the written head is resolved as a literal's is and held to the structure its scrutinee's type is (`LoweredPattern::Struct`).
 pub fn parse_struct_pattern<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Pattern<D>> {
     struct_pattern::<D>(false).parse(state)
 }

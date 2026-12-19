@@ -188,7 +188,7 @@ pub struct Traces {
     /// **What a recompile keeps the offer by.** Where an edit reaches none of them, the vocabulary reads what it read, so each declaration stands on the side of the offer it was elaborated on, and the walk over the unit asks none of them again to learn it.
     #[archived_with(curios_archive::Shared)]
     before: Rc<BTreeSet<Global>>,
-    /// The order the unit's items are stored in, with what each reaches of the unit and its depth: what a unit compiled over this one gives the order again from the items it made by ([`Order::revised`]).
+    /// The order the unit's items are stored in, with what each reaches of the unit and its depth: what a unit compiled over this one gives the order again from the items it made by ([`Order::revised`]), and finds the formers a declaration it publishes names by (`Publisher::publish_formers`).
     order: Order,
     /// The name each definition a record concludes of is filed under: the declaration's whose record holds what elaboration concluded of the definition ([`Concluded`]). Never stored, being read off the records where they are filed or restored.
     #[archived_skip]

@@ -317,3 +317,26 @@ fn a_binder_renamed_over_a_filed_baseline_is_stored_as_its_whole_compile() {
 
     assert_stored_alike(&unit_of(&renamed), &over);
 }
+
+/// A definition taken from the cabinet hands a kept structure's former on as one published from the baseline does: what reads it and takes its value apart finds the record published.
+#[test]
+fn a_definition_taken_from_the_cabinet_publishes_the_kept_structure_it_names() {
+    let source = |fst: &str, read: &str| {
+        fill!(
+            "use /std/{Nat}\n\npub struct Pair: pub Type { fst: Nat, snd: Nat }\n\npub let made: Pair = Pair { fst = ${fst}, snd = 2 };\n\npub let read: Nat = ${read};\n",
+            fst,
+            read
+        )
+    };
+    let first = unit_of(&source("1", "7"));
+    let mut cabinet = Filings::default();
+    cabinet.file(&first);
+    let edited = recompile_over(&source("3", "7"), &first).expect("the edit compiles");
+    cabinet.file(&edited);
+    let apart = "match made | Pair { fst, snd } => fst + snd end";
+
+    let back = recompile_from(&source("1", apart), &edited, &cabinet);
+
+    assert_stored_alike(&unit_of(&source("1", apart)), &back);
+    assert!(cabinet.read().contains(&identity(&first, "made")));
+}

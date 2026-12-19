@@ -1825,7 +1825,7 @@ fn elaborate_definitions_suffix<'s>(
     // The prover's vocabulary, as far as the unit declares it: asked for first, each member bringing in what it reads.
     let vocabulary = vocabulary(context, declarations);
 
-    // Every item, because `definitions` carries only its own: the prefix arrived as scope through the replay above rather than as a run of leading items to skip. Each elaborates when it is asked for, after what it reads, which is `demand`'s; over a baseline, the walk holds what the edit could reach, and every other declaration is kept, published from the baseline as it is first read.
+    // Every item, because `definitions` carries only its own: the prefix arrived as scope through the replay above rather than as a run of leading items to skip. Each elaborates when it is asked for, after what it reads, which is `demand`'s; over a baseline, the walk holds what the edit could reach, and every other declaration is kept, published from the baseline where it is read or named (`Publisher`).
     //
     // A refused item is reported, undone and poisoned, and the other items are elaborated as if it had never been written; an item that reaches a poisoned name is withheld and reports nothing of its own. What is undone, what is left and why a dependent is silent is `recovery`'s.
     let entry_stamp = ItemStamp(definitions.items.len());
@@ -1839,7 +1839,7 @@ fn elaborate_definitions_suffix<'s>(
     demand.reach(context, &vocabulary);
     let held_items = demand.held_items().collect::<Vec<_>>();
 
-    // The concepts the declarations the walk holds declare, each registered under its name with the superclass edges its lowering read off its fields, which hold no term, and the witness markers alongside — witness *table* entries register per item (`elaborate_module_let`), once the elaborated head exists. A family's entry and a record's are registered where their item closes over its members, whole (`elaborate_module_nominal`), and every other declaration's where it is published, as it is first read (`Context::publish_kept`).
+    // The concepts the declarations the walk holds declare, each registered under its name with the superclass edges its lowering read off its fields, which hold no term, and the witness markers alongside — witness *table* entries register per item (`elaborate_module_let`), once the elaborated head exists. A family's entry and a record's are registered where their item closes over its members, whole (`elaborate_module_nominal`), and every other declaration's where it is published (`Context::publish_kept`).
     for (name, nominal) in held_items.iter().flat_map(|item| item.nominals()) {
         if let Some(concept) = nominal.concept() {
             context.register_concept(name, concept.clone())?;
@@ -2321,7 +2321,7 @@ pub enum Tail<'a> {
 ///
 /// Beside it comes what each of its declarations asked of the declarations around it ([`Traces`]), which a later compile of the unit keeps a declaration by.
 ///
-/// **Over a baseline** (`recompile`), the walk visits what the edit could reach: a declaration is kept as the baseline holds it where nothing it asked moved, published from it as it is first read, and every other is elaborated, each deciding its own vectors, totality and erasure obligations as it is published and reading a kept declaration's as the baseline left them. What the walk made of the baseline comes back beside the unit ([`Recompiled`]). Over none, every declaration is elaborated.
+/// **Over a baseline** (`recompile`), the walk visits what the edit could reach: a declaration is kept as the baseline holds it where nothing it asked moved, published from it where it is read or named (`Publisher`), and every other is elaborated, each deciding its own vectors, totality and erasure obligations as it is published and reading a kept declaration's as the baseline left them. What the walk made of the baseline comes back beside the unit ([`Recompiled`]). Over none, every declaration is elaborated.
 pub fn elaborate_and_zonk_unit<'s>(
     context: &mut Context<'s>,
     established: &'s Established<'_>,

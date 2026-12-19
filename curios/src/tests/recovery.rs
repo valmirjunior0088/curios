@@ -53,6 +53,26 @@ fn a_dependent_of_a_refused_declaration_reports_nothing_of_its_own() {
     assert!(!report.contains("_b"), "{report}");
 }
 
+/// A struct pattern's head is a mention as a literal's is: what takes a refused structure apart reads it, and is told nothing.
+#[test]
+fn a_dependent_through_a_struct_pattern_reports_nothing_of_its_own() {
+    let report = error(
+        r#"
+        use /std/{Nat}
+
+        struct Bad : Type { fst : Nat, snd : Missing }
+        struct Good : Type { one : Nat }
+        let good : Good = Good { one = 1 };
+        let _read : Nat = match good | Bad { fst, snd } => fst end;
+
+        /std/print("unreachable")
+        "#,
+    );
+
+    assert!(report.contains("Missing"), "{report}");
+    assert!(!report.contains("_read"), "{report}");
+}
+
 /// The dependency runs through the registry: `_open` never mentions `Box` by name in a way its variables show, it matches a constructor of it.
 #[test]
 fn a_dependent_through_a_constructed_type_reports_nothing_of_its_own() {

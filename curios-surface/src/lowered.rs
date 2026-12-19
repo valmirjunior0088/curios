@@ -514,7 +514,7 @@ impl Shaped for Lowered {
         )
     }
 
-    /// A structure literal as it was written builds its structure as the value it elaborates to does, so its head is reached beside the heads of Core's own constructions.
+    /// A structure literal as it was written builds its structure as the value it elaborates to does, so its head is reached beside the heads of Core's own constructions, and so is the structure a struct pattern takes apart, of a row or of a bind guard.
     fn reaches(&self) -> BTreeSet<Global> {
         let mut names = self
             .mentions()
@@ -536,6 +536,16 @@ impl Shaped for Lowered {
             }
             Node::Transient(Transient::Struct(literal)) => {
                 names.insert(literal.name);
+            }
+            Node::Transient(Transient::Matrix(matrix)) => {
+                for row in matrix.rows() {
+                    row.pattern().structures(&mut names);
+                    for guard in row.guards() {
+                        if let LoweredGuard::Binds { pattern, .. } = guard {
+                            pattern.structures(&mut names);
+                        }
+                    }
+                }
             }
             _ => {}
         });

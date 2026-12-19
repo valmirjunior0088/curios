@@ -103,6 +103,20 @@ fn a_structure_only_the_entry_tails_literal_builds_is_used() {
     );
 }
 
+/// A struct pattern names its structure in its head as a literal does.
+#[test]
+fn a_structure_only_a_pattern_takes_apart_is_used() {
+    assert_eq!(
+        lints(
+            r#"
+        struct Point : Type { x : Type }
+        match Type | Point { x } => x end
+    "#
+        ),
+        Vec::<String>::new()
+    );
+}
+
 #[test]
 fn a_definition_used_only_by_itself_is_dead() {
     assert_eq!(
