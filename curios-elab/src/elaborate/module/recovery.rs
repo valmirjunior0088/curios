@@ -71,8 +71,8 @@ pub fn withhold(context: &mut Context, item: &Item<Lowered>) {
 /// Take `declared` out of every store another item could read: the witness table, poisoning each key a witness held; the witnesses the unit declares and has not elaborated, poisoning the key each was spelled at; the registries; and the declarations. Asked for a refused item, whose entries its own elaboration registered, and for a withheld one, of which the unit seeded a concept's edges alone.
 pub fn withdraw(context: &mut Context, declared: &[Global]) {
     for name in declared {
-        for (concept, key) in context.remove_witness(name) {
-            context.poison_witness_key(concept, key);
+        for (concept, key, module) in context.remove_witness(name) {
+            context.poison_witness_key(concept, key, module);
         }
         context.withdraw_declared_witness(name);
         context.remove_induct(name);

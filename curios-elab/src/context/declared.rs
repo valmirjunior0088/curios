@@ -29,7 +29,7 @@ pub struct DeclaredWitnesses {
     /// The witnesses the unit declares that have not finished elaborating, each under the key its signature is spelled at. With the table this is every witness a question about a concept is answered by, whichever of them has elaborated: the table alone holds the ones that have, and an answer read off it would follow the order items elaborate in.
     unfinished: BTreeMap<Global, Declared>,
     /// The keys a refused declaration's witnesses stood under. A goal keyed here would have resolved through the refused witness, so it is the refusal's dependent and reports nothing of its own — where a plain miss would report `no witness` for a witness the reader can see.
-    poisoned: BTreeSet<(Global, WitnessKey)>,
+    poisoned: BTreeMap<(Global, WitnessKey), Qualifier>,
 }
 
 impl DeclaredWitnesses {
@@ -48,9 +48,12 @@ impl DeclaredWitnesses {
         self.unfinished.insert(name, declared);
     }
 
-    /// Forget the declared witness `name`, handing back the key it was spelled at: it has elaborated and the table answers for it, or it was refused and nothing does.
-    pub fn settle(&mut self, name: &Global) -> Option<(Global, WitnessKey)> {
-        self.unfinished.remove(name)?.spelled
+    /// Forget the declared witness `name`, handing back the key it was spelled at and the module declaring it: it has elaborated and the table answers for it, or it was refused and nothing does.
+    pub fn settle(&mut self, name: &Global) -> Option<(Global, WitnessKey, Qualifier)> {
+        let declared = self.unfinished.remove(name)?;
+        let (concept, key) = declared.spelled?;
+
+        Some((concept, key, declared.module))
     }
 
     /// The key the declared witness `name` is spelled at — `Some(None)` where its spelling decides none, and `None` for a name the unit does not hold as a declared witness: one a unit in scope registered, or one that has finished.
@@ -74,21 +77,28 @@ impl DeclaredWitnesses {
             .map(|(name, _)| *name)
     }
 
-    /// Every key a declared witness of `concept` is spelled at, with the module declaring it.
+    /// Every key a declared witness of `concept` is spelled at, with the module declaring it: the ones still to elaborate, then the ones refused, which a survey of what the unit declares lists as it lists the others.
     pub fn keys(&self, concept: &Global) -> impl Iterator<Item = (&WitnessKey, &Qualifier)> {
-        self.unfinished.values().filter_map(move |declared| {
+        let unfinished = self.unfinished.values().filter_map(move |declared| {
             let (spelled, key) = declared.spelled.as_ref()?;
             (spelled == concept).then_some((key, &declared.module))
-        })
+        });
+        let poisoned = self
+            .poisoned
+            .iter()
+            .filter(move |((poisoned, _), _)| poisoned == concept)
+            .map(|((_, key), module)| (key, module));
+
+        unfinished.chain(poisoned)
     }
 
-    /// Mark `(concept, key)` as a slot a refused witness stood in.
-    pub fn poison(&mut self, concept: Global, key: WitnessKey) {
-        self.poisoned.insert((concept, key));
+    /// Mark `(concept, key)` as a slot a refused witness stood in, declared in `module`.
+    pub fn poison(&mut self, concept: Global, key: WitnessKey, module: Qualifier) {
+        self.poisoned.insert((concept, key), module);
     }
 
     /// Whether a refused witness stood at `(concept, key)`.
     pub fn is_poisoned(&self, concept: &Global, key: &WitnessKey) -> bool {
-        self.poisoned.contains(&(*concept, *key))
+        self.poisoned.contains_key(&(*concept, *key))
     }
 }

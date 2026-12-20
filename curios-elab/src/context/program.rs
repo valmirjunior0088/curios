@@ -260,16 +260,16 @@ impl<'s> Program<'s> {
         None
     }
 
-    /// Take every table entry the witness `name` holds, handing back the keys it stood under — what a refused declaration's registration leaves behind, for the caller to poison. A witness registers before its body elaborates, so a refused one may well be in the table.
-    pub fn remove_witness(&mut self, name: &Global) -> Vec<(Global, WitnessKey)> {
+    /// Take every table entry the witness `name` holds, handing back the keys it stood under, each with the module declaring it — what a refused declaration's registration leaves behind, for the caller to poison. A witness registers before its body elaborates, so a refused one may well be in the table.
+    pub fn remove_witness(&mut self, name: &Global) -> Vec<(Global, WitnessKey, Qualifier)> {
         let keys = self
             .witness_table
             .iter()
             .filter(|(_, witness)| witness.name == *name)
-            .map(|(key, _)| *key)
+            .map(|((concept, key), witness)| (*concept, *key, witness.module))
             .collect::<Vec<_>>();
-        for key in &keys {
-            self.witness_table.remove(key);
+        for (concept, key, _) in &keys {
+            self.witness_table.remove(&(*concept, *key));
         }
 
         keys

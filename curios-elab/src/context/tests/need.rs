@@ -32,7 +32,13 @@ fn removing_a_witness_hands_back_every_key_it_held() {
         .into_iter()
         .collect::<BTreeSet<_>>();
 
-    assert_eq!(removed, BTreeSet::from([(concept, nat), (concept, bool_)]));
+    assert_eq!(
+        removed,
+        BTreeSet::from([
+            (concept, nat, Qualifier::empty()),
+            (concept, bool_, Qualifier::empty())
+        ])
+    );
     assert!(context.witness(&concept, &nat).is_none());
     assert!(context.witness(&concept, &bool_).is_none());
     assert!(context.remove_witness(&name).is_empty());
@@ -309,6 +315,20 @@ fn a_withdrawn_witness_poisons_the_key_it_is_spelled_at() {
 
     assert!(!context.is_poisoned_witness(&show, &key));
     assert!(!context.witness_declared(&show, &key));
+}
+
+/// A survey of the keys a concept's witnesses stand under lists a refused witness's as it listed it before the refusal, so a report that reads it says the same wherever the refused witness is written.
+#[test]
+fn a_withdrawn_witness_is_listed_at_its_key_still() {
+    let mut context = context();
+    let show = named("Show");
+    let refused = declare(&mut context, "w", 0);
+    let listed = context.witness_keys(&show);
+
+    context.withdraw_declared_witness(&refused);
+
+    assert_eq!(context.witness_keys(&show), listed);
+    assert_eq!(listed.len(), 1);
 }
 
 /// A name no declaration of the unit writes is another unit's, and is applied wherever it is in scope, before the unit's own are offered as after.

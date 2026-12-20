@@ -337,8 +337,8 @@ impl<'s> Context<'s> {
 
     /// Take the declared witness `name` out of what a question is answered by, poisoning the key it was spelled at: it was refused or withheld, and a goal keyed there is its dependent whether or not it had registered.
     pub(crate) fn withdraw_declared_witness(&mut self, name: &Global) {
-        if let Some((concept, key)) = self.underway.witnesses.settle(name) {
-            self.underway.witnesses.poison(concept, key);
+        if let Some((concept, key, module)) = self.underway.witnesses.settle(name) {
+            self.underway.witnesses.poison(concept, key, module);
         }
     }
 
@@ -381,7 +381,7 @@ impl<'s> Context<'s> {
         }
     }
 
-    /// Every key a witness of `concept` stands under, with the module declaring it: the registered ones, then the ones the unit declares and has not elaborated — the raw material for reachability questions over one concept's edges (the missing-embedding chain report), the same whichever witnesses have elaborated.
+    /// Every key a witness of `concept` stands under, with the module declaring it: the registered ones, then the ones the unit declares and has not elaborated or saw refused, a key once — the raw material for reachability questions over one concept's edges (the missing-embedding chain report), the same whichever witnesses have elaborated.
     pub(crate) fn witness_keys(&self, concept: &Global) -> Vec<(WitnessKey, Qualifier)> {
         let registered = self.typing.program.witness_keys(concept).into_iter();
         let declared = self
@@ -390,8 +390,12 @@ impl<'s> Context<'s> {
             .keys(concept)
             .filter(|(key, _)| !self.typing.program.witness_registered(concept, key))
             .map(|(key, module)| (*key, *module));
+        let mut listed = BTreeSet::new();
 
-        registered.chain(declared).collect()
+        registered
+            .chain(declared)
+            .filter(|(key, _)| listed.insert(*key))
+            .collect()
     }
 
     /// [`Program::insert_witness`](crate::Program::insert_witness), stamping the write on an actual insert — a new witness can change which pure elaborations succeed.
@@ -409,7 +413,7 @@ impl<'s> Context<'s> {
     }
 
     /// [`Program::remove_witness`](crate::Program::remove_witness), stamping the write: a witness gone can change which pure elaborations succeed as much as one arriving.
-    pub(crate) fn remove_witness(&mut self, name: &Global) -> Vec<(Global, WitnessKey)> {
+    pub(crate) fn remove_witness(&mut self, name: &Global) -> Vec<(Global, WitnessKey, Qualifier)> {
         let keys = self.typing.program.remove_witness(name);
         if !keys.is_empty() {
             self.typing.caches.note_write();
@@ -418,8 +422,13 @@ impl<'s> Context<'s> {
     }
 
     /// Mark `(concept, key)` as a slot a refused declaration's witness stood in — see [`DeclaredWitnesses::poison`](super::DeclaredWitnesses::poison).
-    pub(crate) fn poison_witness_key(&mut self, concept: Global, key: WitnessKey) {
-        self.underway.witnesses.poison(concept, key);
+    pub(crate) fn poison_witness_key(
+        &mut self,
+        concept: Global,
+        key: WitnessKey,
+        module: Qualifier,
+    ) {
+        self.underway.witnesses.poison(concept, key, module);
     }
 
     pub(crate) fn is_poisoned_witness(&self, concept: &Global, key: &WitnessKey) -> bool {
