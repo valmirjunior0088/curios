@@ -579,6 +579,40 @@ fn a_module_an_entry_declares_selects_its_program_and_one_it_does_not_is_loose()
     assert_eq!(other.entry(), &Entry::File(root.join("other.crs")));
 }
 
+/// A program whose entry cannot be read claims nothing the library declares: the library's header and a module its chain reaches are the library's, and a file no chain that was read declares is the program's, whose compilation reports the entry.
+#[test]
+fn an_entry_that_cannot_be_read_claims_no_file_the_library_declares() {
+    let root = tree(
+        "placed-unread-entry",
+        &[
+            (
+                "curios.toml",
+                concat!(
+                    "compiler = \"",
+                    env!("CARGO_PKG_VERSION"),
+                    "\"\nname = \"app\"\n"
+                ),
+            ),
+            ("lib.crs", "pub mod util\n"),
+            ("util.crs", ""),
+            ("exe.crs", "use /std/{Fmt\n"),
+            ("other.crs", ""),
+        ],
+    );
+
+    for file in ["lib.crs", "util.crs"] {
+        let Selection::Library(library) = selection(Some(file), &root).expect("a placed file")
+        else {
+            panic!("`{file}` is the library's");
+        };
+        assert_eq!(library.through, Some(root.join(file)));
+    }
+
+    let other = selected(Some("other.crs"), &root).expect("a file the broken program takes");
+    assert_eq!(other.entry(), &Entry::File(root.join("exe.crs")));
+    assert_eq!(other.through(), Some(root.join("other.crs").as_path()));
+}
+
 /// A file its package's directory holds is a unit's only where a `mod` chain reaches it: below a declared module that does not declare it, in a directory no module names, spelled as no module could be, or beside a program that does not declare it, it is loose.
 #[test]
 fn a_file_no_mod_chain_reaches_is_loose_wherever_it_sits() {

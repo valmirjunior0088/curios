@@ -69,7 +69,7 @@ The dispatch is lexical: an executable's name is one identifier, so `curios run 
 
 A `.crsc` file is Curios/Core, the form `wonder --stage core-elab` prints, and always loose; any other is a program or a module. `check`, `wonder` and `format` alone read Curios/Core, and every other command refuses a `.crsc`, naming `check` and `format`. Standard input is Curios/Core under [`--core`](#standard-input).
 
-A file is an executable's where it is the entry or the entry's `mod` lines reach it, the library's where `lib.crs`'s do, and loose otherwise, compiled against the standard library alone. Its project is read from where the file lies, never from the working directory.
+A file is an executable's where it is the entry or the entry's `mod` lines reach it, the library's where it is `lib.crs` or `lib.crs`'s lines reach it, and, where no lines that were read reach it, the first unit's whose lines could not be read, which reports what it could not read; it is loose otherwise, compiled against the standard library alone. Its project is read from where the file lies, never from the working directory.
 
 A loose text — such a file, or standard input — is what it is written as: a program where a term closes its declarations, and otherwise a module of its own, mounted at the file's stem, or at `/stdin`, and answered under it, `/double/twice` for the `twice` that `double.crs` declares. Every command takes a loose module where it takes a library's file, and refuses it where it needs a program, as `document`, which needs a library, does. A loose module whose stem is no name a module can take, `my-file.crs`, can be mounted nowhere, and every command refuses it.
 

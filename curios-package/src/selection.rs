@@ -440,26 +440,39 @@ fn placed(
     let directory = identity(&governing.directory);
     let package = PackageRoot::new(&governing.package.name, &directory);
 
-    // A file is a unit's when its `mod` chain reaches it, and roots that sit in one directory share it: the package's directory holds the library's modules and those of every executable beside the manifest alike. Where a file sits says which roots may declare it, and only their chains say which does. A file two of them reach is taken for the first here, and refused as that one's units are ordered (`order`).
+    // A file is a unit's when its `mod` chain reaches it, and roots that sit in one directory share it: the package's directory holds the library's modules and those of every executable beside the manifest alike. Where a file sits says which roots may declare it, and only their chains say which does. A file two of them reach is taken for the first here, and refused as that one's units are ordered (`order`). A chain that could not be read says nothing of the file, so its unit takes the file only where no chain that was read declares it: a file that only looks unlinked because its unit is broken is that unit's, whose compilation reports the fault on its own account, and a broken program claims nothing the library declares.
+    let header = directory.join(LIBRARY);
+    let mut unread = None;
     for (name, executable) in &governing.package.executables {
         let entry = identity(&governing.directory.join(&executable.path));
         if spelled == entry {
             return Ok(Selection::Program(program(&governing, name, executable)?));
         }
+        // The library's header is the library's own, whatever a program beside it declares.
+        if spelled == header {
+            continue;
+        }
 
         let namespace = RootSource::namespace_of(&entry);
-        let declared = spelled.starts_with(&namespace)
-            && module_below(&namespace, &spelled)
-                .is_some_and(|module| entry_declares(&entry, &module, &package, overlay));
-        if declared {
-            return Ok(Selection::Program(
-                program(&governing, name, executable)?.selected_through(file),
-            ));
+        let Some(module) = spelled
+            .starts_with(&namespace)
+            .then(|| module_below(&namespace, &spelled))
+            .flatten()
+        else {
+            continue;
+        };
+        match entry_declares(&entry, &module, &package, overlay) {
+            Chain::Reaches => {
+                return Ok(Selection::Program(
+                    program(&governing, name, executable)?.selected_through(file),
+                ));
+            }
+            Chain::Misses => {}
+            Chain::Unread => unread = unread.or(Some(Claimant::Program(name, executable))),
         }
     }
 
     // Everything else the package's directory holds is its library's to declare, when it has one.
-    let header = directory.join(LIBRARY);
     if header.is_file()
         && let Some(module) = module_of(&governing.package, &directory, &spelled)
     {
@@ -472,27 +485,68 @@ fn placed(
         )
         .reading_for(package)
         .with_overlay(overlay.clone());
-        // A header on the chain that cannot be read places the file in the library anyway: the compilation reports that fault on its own account.
-        if library.declares_module(&module).unwrap_or(true) {
-            let mut units = order(&governing)?;
-            let library = units
-                .pop()
-                .expect("a package with a library compiles it last")
-                .with_overlay(overlay.clone());
-            units.push(library);
-
-            return Ok(Selection::Library(Library {
-                package: governing.package.name.clone(),
-                root: governing.root.clone(),
-                cabinet: governing.cabinet.clone(),
-                manifest: governing.manifest.clone(),
-                units,
-                through: Some(file),
-            }));
+        match Chain::read(library.declares_module(&module)) {
+            Chain::Reaches => return library_through(&governing, overlay, file),
+            Chain::Misses => {}
+            Chain::Unread => unread = unread.or(Some(Claimant::Library)),
         }
     }
 
-    loose(Entry::File(file), overlay)
+    match unread {
+        Some(Claimant::Program(name, executable)) => Ok(Selection::Program(
+            program(&governing, name, executable)?.selected_through(file),
+        )),
+        Some(Claimant::Library) => library_through(&governing, overlay, file),
+        None => loose(Entry::File(file), overlay),
+    }
+}
+
+/// What a unit's `mod` chain answers of a file: it reaches the file, it does not, or it could not be read, its header or one on the way unreadable or unparsed.
+enum Chain {
+    Reaches,
+    Misses,
+    Unread,
+}
+
+impl Chain {
+    /// What a walk of a chain answered, one that could not read a header being [`Chain::Unread`]: the fault is the compilation's to report, on its own account.
+    fn read<E>(walked: Result<bool, E>) -> Self {
+        match walked {
+            Ok(true) => Self::Reaches,
+            Ok(false) => Self::Misses,
+            Err(_) => Self::Unread,
+        }
+    }
+}
+
+/// A unit whose chain could not be read, which takes a file no chain that was read declares.
+#[derive(Clone, Copy)]
+enum Claimant<'a> {
+    Program(&'a String, &'a Executable),
+    Library,
+}
+
+/// The library of the package `governing` governs, selected through `file`: a module its header's chain declares, or one placed in it because that chain could not be read.
+fn library_through(
+    governing: &Governing,
+    overlay: &Overlay,
+    file: PathBuf,
+) -> Result<Selection, Box<Report>> {
+    let mut units = order(governing)?;
+    let library = units
+        .pop()
+        .expect("a package with a library compiles it last")
+        .with_overlay(overlay.clone());
+    units.push(library);
+
+    Ok(Selection::Library(Library {
+        package: governing.package.name.clone(),
+        root: governing.root.clone(),
+        cabinet: governing.cabinet.clone(),
+        manifest: governing.manifest.clone(),
+        units,
+        through: Some(file),
+    }))
 }
 
 /// The text `entry` holds, which no package declares, as what it is written as: a program compiled against the prelude alone where a term closes its declarations, and a module otherwise. A file's text is read through `overlay` before the disk, and one that cannot be read is a program, whose compilation reports the read; a module whose stem is no name a mount can take is refused, there being nowhere to mount it.
@@ -586,25 +640,26 @@ impl LooseModule {
     }
 }
 
-/// Whether a `mod` chain from `entry`, an executable of `package`, reaches `module`, reading `overlay`'s text before the disk. An entry that cannot be read or parsed places the file in its program anyway: the compilation reports that fault on its own account, and a file that only looks unlinked because its entry is broken is no finding.
+/// What the `mod` chain from `entry`, an executable of `package`, answers of `module`, reading `overlay`'s text before the disk. An entry that cannot be read or parsed is a chain that could not be read, as a header below it is.
 fn entry_declares(
     entry: &Path,
     module: &Qualifier,
     package: &PackageRoot,
     overlay: &Overlay,
-) -> bool {
+) -> Chain {
     let opened = match overlay.get(entry) {
         Some(text) => overlay_entrypoint(entry, text, Some(package)).ok(),
         None => open_entrypoint(entry, Some(package)).ok(),
     };
     let Some((entrypoint, loader, _)) = opened else {
-        return true;
+        return Chain::Unread;
     };
 
-    loader
-        .with_overlay(overlay.clone())
-        .entry_declares(&entrypoint.module.items, module)
-        .unwrap_or(true)
+    Chain::read(
+        loader
+            .with_overlay(overlay.clone())
+            .entry_declares(&entrypoint.module.items, module),
+    )
 }
 
 /// The executable `name` names in the package `governing` governs, by the name it is keyed by.
