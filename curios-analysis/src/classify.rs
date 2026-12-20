@@ -35,7 +35,7 @@ use {
         value_former,
     },
     curios_num::{Integer, Natural},
-    curios_tracing::{BLOCKED, FAILED, HOLDS, MISMATCH, OUTCOME, judged, sample},
+    curios_tracing::{judged, sample},
     std::{
         collections::HashMap,
         hash::{DefaultHasher, Hash, Hasher},
@@ -134,17 +134,16 @@ impl ClassAsked<'_> {
                     (hearing.are_one(iter::once(first).chain(others)), "joined")
                 }
             };
-            judged!(Hearing::CLASSING, question, asked = asked).entered()
+            judged!(Hearing::CLASSING, question, asked = asked)
         });
         let found = same(self);
         if let Some(judged) = judged {
-            let concluded = match &found {
-                Ok(ClassFound::One) => HOLDS,
-                Ok(ClassFound::Apart) => MISMATCH,
-                Ok(ClassFound::Withheld) => BLOCKED,
-                Err(_) => FAILED,
-            };
-            judged.record(OUTCOME, concluded);
+            judged.outcome(match &found {
+                Ok(ClassFound::One) => curios_tracing::Outcome::Holds,
+                Ok(ClassFound::Apart) => curios_tracing::Outcome::Mismatch,
+                Ok(ClassFound::Withheld) => curios_tracing::Outcome::Blocked,
+                Err(_) => curios_tracing::Outcome::Failed,
+            });
         }
 
         found
@@ -1188,7 +1187,7 @@ fn canonical(
         Some(Carrier::Integer) => int_normalize(reducer, term.clone())?,
         _ => term.clone(),
     };
-    sample!("classify::canonized", 1);
+    sample!("classify::canonized", 1_u64);
     classes.stuck.insert(normal.clone(), false);
     classes.canonical.insert(term.clone(), normal.clone());
     Ok(normal)

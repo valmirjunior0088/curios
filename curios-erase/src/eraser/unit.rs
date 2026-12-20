@@ -510,7 +510,7 @@ fn erase_item(
     (item, sorts): (&curios_core::Item, Sorts),
 ) -> Result<ErasedItem, Error> {
     // One span a form of an item, grouped by the item, as elaboration's `declaration` is: a unit's items cost what their own shapes do, and one averaged row cannot say which an erasure spends on.
-    profile!(ERASE_ITEM, group = %item.keyed());
+    profile!(ERASE_ITEM, group = &item.keyed());
     let at = at_sorts(item, sorts);
     reader.assume_universes(universe_context(&at));
     match &*at {

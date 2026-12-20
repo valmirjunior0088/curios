@@ -41,7 +41,7 @@ use {
         ReduceError, Reducer, Step, Struct, StructType, Subterm, Telescope, Term, Tuple, TupleType,
         Universes, Variant, instantiate_universes, keys_paired, paired,
     },
-    curios_tracing::{OUTCOME, judged, profile},
+    curios_tracing::{judged, profile},
 };
 
 impl ByValue<'_, '_> {
@@ -196,11 +196,10 @@ fn compare(
                 Hearing::CONVERSION,
                 hearing.converts(this, that, by.type_())
             )
-            .entered()
         });
         let compared = compared(certifier, pairs, by, this, that);
         if let Some(judged) = judged {
-            judged.record(OUTCOME, concluded(&compared));
+            judged.outcome(concluded(&compared));
         }
 
         compared

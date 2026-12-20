@@ -29,7 +29,7 @@ use {
         Subterm, Term, Var, Visit, foreign_operands, int_has_stuck_product, int_normalize,
         int_same, peel_commutative, peel_monomial, peel_spine, sequence_parts,
     },
-    curios_tracing::{FAILED, HOLDS, MISMATCH, OUTCOME, REDUCED, judged, tracing::field::Empty},
+    curios_tracing::judged,
 };
 
 /// What a checker supplies to [`convert_intrinsics`] beyond its reduction.
@@ -166,19 +166,18 @@ fn chain(
                 &Term::intrinsic(this.clone()),
                 &Term::intrinsic(that.clone()),
                 None
-            ),
-            step = Empty
+            )
         )
-        .entered()
     });
     let chained = chained(driver, this, that, classes);
     if let Some(judged) = judged {
-        let (concluded, step) = match &chained {
-            Ok((pass, step)) => (pass.concluded(), Some(*step)),
-            Err(_) => (FAILED, None),
-        };
-        judged.record(OUTCOME, concluded);
-        judged.record("step", step);
+        match &chained {
+            Ok((pass, step)) => {
+                judged.outcome(pass.concluded());
+                judged.step(step);
+            }
+            Err(_) => judged.outcome(curios_tracing::Outcome::Failed),
+        }
     }
 
     chained.map(|(pass, _)| pass)
@@ -186,16 +185,16 @@ fn chain(
 
 impl Pass {
     /// What this pass concluded, in the words a judgment is written in: a verdict where the chain reached one, and handed back where what is left is the checker's to judge.
-    fn concluded(&self) -> &'static str {
+    fn concluded(&self) -> curios_tracing::Outcome {
         match self {
-            Pass::Settled(Outcome::Equal) => HOLDS,
+            Pass::Settled(Outcome::Equal) => curios_tracing::Outcome::Holds,
             Pass::Settled(
                 Outcome::Unequal
                 | Outcome::Unpaired
                 | Outcome::Congruence(Congruence { operands: None }),
-            ) => MISMATCH,
+            ) => curios_tracing::Outcome::Mismatch,
             Pass::Settled(Outcome::Residual(..) | Outcome::Congruence(_)) | Pass::Atoms(_) => {
-                REDUCED
+                curios_tracing::Outcome::Reduced
             }
         }
     }

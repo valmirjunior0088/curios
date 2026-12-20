@@ -50,10 +50,7 @@ use {
         UniverseConstraintOrigin, UniverseError, Universes, Variance, Variant, keys_paired, paired,
     },
     curios_surface::embed,
-    curios_tracing::{
-        BLOCKED, FAILED, FLOW_IN, HOLDS, MISMATCH, OUTCOME, REDUCED, judged, profile, sample,
-        tracing::{Span, field::Empty, span::EnteredSpan},
-    },
+    curios_tracing::{Judgment, judged, profile, sample},
     std::{
         collections::{HashMap, HashSet, VecDeque},
         mem,
@@ -445,10 +442,10 @@ pub fn problem_outcome(
     let judged = context
         .hearing()
         .filter(|_| problem.this != problem.that)
-        .map(|hearing| (hearing.number(), judgment(&hearing, &problem).entered()));
+        .map(|hearing| (hearing.number(), judgment(&hearing, &problem)));
     let enclosing = judged
         .as_ref()
-        .map(|(number, judged)| context.enter_judgment(*number, judged));
+        .map(|(number, judged)| context.enter_judgment(*number, judged.held()));
     let mut outcome = remembered_run(context, problem, judged.is_some(), extent, site.cloned());
     if let Some(enclosing) = enclosing {
         context.leave_judgment(enclosing);
@@ -457,27 +454,26 @@ pub fn problem_outcome(
         // What waits still is taken up again after this judgment ends: a flow out of its end leads to each problem that waited in its own step, the rest being reached out of the attempts inside it that waited ([`Problem::flow`]).
         if let Ok(Outcome::Blocked(problems)) = &mut outcome {
             for problem in problems.iter_mut().filter(|problem| problem.flow.is_none()) {
-                problem.flow = context.flow_out(&judged);
+                problem.flow = context.flow_out(&judged.held());
             }
         }
-        let concluded = match &outcome {
-            Ok(Outcome::Converts) => HOLDS,
-            Ok(Outcome::Mismatch(_)) => MISMATCH,
-            Ok(Outcome::Blocked(_)) => BLOCKED,
-            Err(_) => FAILED,
-        };
-        judged.record(OUTCOME, concluded);
+        judged.outcome(match &outcome {
+            Ok(Outcome::Converts) => curios_tracing::Outcome::Holds,
+            Ok(Outcome::Mismatch(_)) => curios_tracing::Outcome::Mismatch,
+            Ok(Outcome::Blocked(_)) => curios_tracing::Outcome::Blocked,
+            Err(_) => curios_tracing::Outcome::Failed,
+        });
     }
 
     outcome
 }
 
 /// The judgment of `problem`, by the rule of the relation it is asked at, ending the flow that leads to it where one does ([`Problem::flow`]).
-fn judgment(hearing: &Hearing, problem: &Problem) -> Span {
+fn judgment(hearing: &Hearing, problem: &Problem) -> Judgment {
     let question = problem.asked(hearing);
     match problem.relation {
-        Relation::Equal => judged!(Hearing::CONVERSION, question, { FLOW_IN } = problem.flow),
-        Relation::Below => judged!(Hearing::SUBSUMPTION, question, { FLOW_IN } = problem.flow),
+        Relation::Equal => judged!(Hearing::CONVERSION, question, flow_in = problem.flow),
+        Relation::Below => judged!(Hearing::SUBSUMPTION, question, flow_in = problem.flow),
     }
 }
 
@@ -744,7 +740,7 @@ pub struct Problem {
     pub pairs: Pairs,
     /// The relation it is asked at, which a problem that waits keeps: one parked at below resumes at below.
     pub relation: Relation,
-    /// The flow its judgment ends, where a hearing drew one: out of the step that posed it, or out of the attempt that waited on it, where it is taken up after that one ended, which reads it beneath itself ([`FLOW_IN`]). One taken up inside the judgment that posed it is read beneath that one with none, and one parked hands its flow to the retry that runs it again ([`Context::retrying`]).
+    /// The flow its judgment ends, where a hearing drew one: out of the step that posed it, or out of the attempt that waited on it, where it is taken up after that one ended, which reads it beneath itself ([`FLOW_IN`](curios_tracing::FLOW_IN)). One taken up inside the judgment that posed it is read beneath that one with none, and one parked hands its flow to the retry that runs it again ([`Context::retrying`]).
     pub flow: Option<u64>,
 }
 
@@ -2372,36 +2368,32 @@ impl Convert {
         let judged = context.hearing().map(|hearing| {
             judged!(
                 Hearing::SOLUTION,
-                hearing.solves(&Term::from(Subterm::Metavar(metavar.clone())), t),
-                check = Empty,
-                name = Empty
+                hearing.solves(&Term::from(Subterm::Metavar(metavar.clone())), t)
             )
-            .entered()
         });
         let candidacy = self.solved(context, metavar, t);
         if let Some(judged) = judged {
-            let concluded = match &candidacy {
+            judged.outcome(match &candidacy {
                 Ok(Candidacy {
                     solved: Solved::Done,
                     ..
-                }) => HOLDS,
+                }) => curios_tracing::Outcome::Holds,
                 Ok(Candidacy {
                     solved: Solved::Postponed,
                     ..
-                }) => BLOCKED,
+                }) => curios_tracing::Outcome::Blocked,
                 Ok(Candidacy {
                     solved: Solved::Failed,
                     ..
-                }) => MISMATCH,
-                Err(_) => FAILED,
-            };
-            judged.record(OUTCOME, concluded);
+                }) => curios_tracing::Outcome::Mismatch,
+                Err(_) => curios_tracing::Outcome::Failed,
+            });
             if let Ok(candidacy) = &candidacy {
                 if let Some(check) = candidacy.check {
-                    judged.record("check", check);
+                    judged.check(check);
                 }
                 if let (Some(name), Some(hearing)) = (&candidacy.out_of_scope, context.hearing()) {
-                    judged.record("name", &*hearing.term(&mention_term(name)));
+                    judged.name(&hearing.term(&mention_term(name)));
                 }
             }
         }
@@ -3340,16 +3332,15 @@ impl Convert {
                     .range_mut(posed..)
                     .chain(&mut self.blocked[blocked..]);
                 for problem in left.filter(|problem| problem.flow.is_none()) {
-                    problem.flow = context.flow_out(&judged);
+                    problem.flow = context.flow_out(&judged.held());
                 }
-                let concluded = match &taken {
-                    Ok(false) => MISMATCH,
-                    Err(_) => FAILED,
-                    Ok(true) if self.blocked.len() > blocked => BLOCKED,
-                    Ok(true) if self.reduced => REDUCED,
-                    Ok(true) => HOLDS,
-                };
-                judged.record(OUTCOME, concluded);
+                judged.outcome(match &taken {
+                    Ok(false) => curios_tracing::Outcome::Mismatch,
+                    Err(_) => curios_tracing::Outcome::Failed,
+                    Ok(true) if self.blocked.len() > blocked => curios_tracing::Outcome::Blocked,
+                    Ok(true) if self.reduced => curios_tracing::Outcome::Reduced,
+                    Ok(true) => curios_tracing::Outcome::Holds,
+                });
             }
             if !taken? {
                 return Ok(false);
@@ -3360,13 +3351,13 @@ impl Convert {
     }
 
     /// The judgment of `problem` as this run takes it up, where a hearing is open and none is written of it already: whoever handed the run its problem wrote that one, and two identical sides are reflexivity, which is no judgment.
-    fn judged(&mut self, context: &Context, problem: &Problem) -> Option<EnteredSpan> {
+    fn judged(&mut self, context: &Context, problem: &Problem) -> Option<Judgment> {
         if mem::take(&mut self.handed) || problem.this == problem.that {
             return None;
         }
         let hearing = context.hearing()?;
 
-        Some(judgment(&hearing, problem).entered())
+        Some(judgment(&hearing, problem))
     }
 
     /// Take `problem` up, one step of the rules: it is decided, or poses what is left of it in its place, or waits. Returns `Ok(false)` on a hard mismatch.

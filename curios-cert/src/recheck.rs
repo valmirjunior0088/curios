@@ -1205,7 +1205,7 @@ pub fn verdicts_visiting<'s>(
         }
 
         // One span per judged item, grouped as the elaborator's `declaration` span is, so an item's cost in the certifier is read beside its cost in the elaborator by the same key.
-        profile!(CERTIFY_DECLARATION, group = %item.keyed());
+        profile!(CERTIFY_DECLARATION, group = &item.keyed());
 
         // What the item mentions outside itself, each declaration read for its verdict before the item is judged: one that mentions a name nothing answers for is refused here, and one the boundary refused above for residue or a universe nothing binds is judged no further. Either is recorded as unknown and never enters the environment.
         let own = item.declared_names();

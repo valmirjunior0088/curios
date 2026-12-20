@@ -4,7 +4,7 @@
 //!
 //! **Open only while the declaration is judged.** A checker holds its hearing for every item it judges, opens it as it starts an item declaring the declaration asked, and closes it as the item ends, so what it judges of any other item, or of no item, writes nothing. Each checker is handed a hearing of its own, so neither opens or closes the other's.
 //!
-//! **A judgment is written in one form, whichever checker makes it**: named by its rule, its question written by this type, and what it concludes in the words `curios-tracing` reads it by (`curios_tracing::HOLDS` and the rest), so the judgments both checkers make are told alike by their text. A rule's name is no function's, so a judgment nests in the span that times the function deciding it without repeating that span's name.
+//! **A judgment is written in one form, whichever checker makes it**: named by its rule, its question written by this type, and what it concludes as one of `curios-tracing`'s outcomes (`curios_tracing::Outcome`), so the judgments both checkers make are told alike by their text. A rule's name is no function's, so a judgment nests in the span that times the function deciding it without repeating that span's name.
 //!
 //! **A link is numbered, once in the run.** Every hearing made for one ask hands out numbers from one count, so a number names one link whichever checker and thread drew it: the elaborator's queue takes a problem up after the step that posed it returned, and the flow that step's judgment leads out of by that number is the one the problem's judgment ends (`curios_tracing::FLOW_OUT`, `curios_tracing::FLOW_IN`). The elaborator numbers the judgments it holds in force from the same count.
 //!

@@ -8,14 +8,14 @@ fn a_judgment_of_work_an_oracle_left_undecided_concludes_blocked() {
     let context = Context::with_default_budget(SYNTAX);
     let verdict = |error: Error| context.verdict(0, &Err::<(), _>(error));
 
-    assert_eq!(verdict(Error::would_wait()), BLOCKED);
-    assert_eq!(verdict(Error::Poisoned.undecided()), BLOCKED);
+    assert_eq!(verdict(Error::would_wait()), Outcome::Blocked);
+    assert_eq!(verdict(Error::Poisoned.undecided()), Outcome::Blocked);
     assert_eq!(
         verdict(Error::InDeclaration {
             names: Vec::new(),
             error: Box::new(Error::would_wait()),
         }),
-        BLOCKED
+        Outcome::Blocked
     );
-    assert_eq!(verdict(Error::Poisoned), MISMATCH);
+    assert_eq!(verdict(Error::Poisoned), Outcome::Mismatch);
 }

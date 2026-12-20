@@ -83,7 +83,7 @@ use {
         ReduceError, Reducer, StructDecl, Telescope, Term, Totality, UniverseConstraint,
         UniverseContext, UniverseError, Universes, Variance, instantiate_qualities,
     },
-    curios_tracing::{FAILED, HOLDS, MISMATCH},
+    curios_tracing::Outcome,
     std::{collections::HashMap, fmt, rc::Rc},
 };
 
@@ -728,20 +728,20 @@ pub struct Certifier<'s> {
 }
 
 /// What a judgment the certifier decided concludes, in the words a hearing writes it in.
-fn concluded(decided: &Result<bool, Error>) -> &'static str {
+fn concluded(decided: &Result<bool, Error>) -> Outcome {
     match decided {
-        Ok(true) => HOLDS,
-        Ok(false) => MISMATCH,
-        Err(_) => FAILED,
+        Ok(true) => Outcome::Holds,
+        Ok(false) => Outcome::Mismatch,
+        Err(_) => Outcome::Failed,
     }
 }
 
 /// What a typing the certifier decided concludes, in the words a hearing writes it in: a term apart from the type it is checked against is a mismatch, and any other refusal a judgment stopped short of a verdict.
-fn typed<T>(typing: &Result<T, Error>) -> &'static str {
+fn typed<T>(typing: &Result<T, Error>) -> Outcome {
     match typing {
-        Ok(_) => HOLDS,
-        Err(Error::Mismatch { .. }) => MISMATCH,
-        Err(_) => FAILED,
+        Ok(_) => Outcome::Holds,
+        Err(Error::Mismatch { .. }) => Outcome::Mismatch,
+        Err(_) => Outcome::Failed,
     }
 }
 

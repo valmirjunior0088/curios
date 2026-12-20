@@ -14,14 +14,13 @@ use {
         Build, Extent, Hearing, Level, Quality, Term, UniverseConstraintOrigin, UniverseContext,
         UniverseError, UniverseRole, Universes,
     },
-    curios_tracing::{FAILED, HOLDS, MISMATCH, OUTCOME, judged},
+    curios_tracing::{Outcome, judged},
     std::rc::Rc,
 };
 
 /// Write a judgment of the level constraint `question`, concluding `outcome`: one the store decided as it was asked, or one of the conflict a declaration's levels closed on.
-pub fn level_judged(question: String, outcome: &str) {
-    let judged = judged!(Hearing::LEVEL, question).entered();
-    judged.record(OUTCOME, outcome);
+pub fn level_judged(question: String, outcome: Outcome) {
+    judged!(Hearing::LEVEL, question).outcome(outcome);
 }
 
 /// Judge the constraint `question` asks, where a hearing wrote it and the store decided it as it was asked: held, or refused; one it recorded is decided with the rest at the next check, and judged there.
@@ -30,10 +29,10 @@ fn constraint_judged(question: Option<String>, constrained: &Result<Constrained,
         return;
     };
     match constrained {
-        Ok(Constrained::Held) => level_judged(question, HOLDS),
+        Ok(Constrained::Held) => level_judged(question, Outcome::Holds),
         Ok(Constrained::Recorded) => {}
-        Err(UniverseError::Inconsistency { .. }) => level_judged(question, MISMATCH),
-        Err(_) => level_judged(question, FAILED),
+        Err(UniverseError::Inconsistency { .. }) => level_judged(question, Outcome::Mismatch),
+        Err(_) => level_judged(question, Outcome::Failed),
     }
 }
 
@@ -106,7 +105,14 @@ impl<'a> UniverseMutation<'a> {
             .map(|hearing| hearing.bounds(&lower, &upper));
         let settled = self.solver.settle_leq(lower, upper, origin);
         if let Some(question) = question {
-            level_judged(question, if settled { HOLDS } else { MISMATCH });
+            level_judged(
+                question,
+                if settled {
+                    Outcome::Holds
+                } else {
+                    Outcome::Mismatch
+                },
+            );
         }
         settled
     }

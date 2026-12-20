@@ -1028,6 +1028,7 @@ name = "curios-tracing"
 version = "0.17.2"
 dependencies = [
  "tracing",
+ "tracing-core",
 ]
 
 [[package]]

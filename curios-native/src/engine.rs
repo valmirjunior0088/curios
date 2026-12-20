@@ -826,7 +826,7 @@ fn link(
             name,
             host_func_type(engine, declared),
             move |mut caller, params, results| {
-                profile!(HOST_CALL, group = %row);
+                profile!(HOST_CALL, group = &row);
                 trampoline(&mut caller, params, results)
             },
         )

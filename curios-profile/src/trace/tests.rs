@@ -4,7 +4,7 @@ use {
     super::*,
     crate::test_support::*,
     curios_common::test_support::*,
-    curios_tracing::{HOLDS, OUTCOME, REDUCED, judged, sample},
+    curios_tracing::{OUTCOME, Outcome, judged, sample},
     std::{
         cell::Cell,
         collections::BTreeSet,
@@ -204,7 +204,7 @@ fn every_field_a_span_or_an_event_carries_is_written() {
     let buffer = Buffer::default();
     trace(buffer.perfetto(), Recorded::Costs(&[]), || {
         let _span = tracing::trace_span!("grouped", group = %"Nat/add", extra = 7).entered();
-        sample!("magnitude", 42);
+        sample!("magnitude", 42_u64);
     });
 
     let packets = buffer.packets();
@@ -644,8 +644,8 @@ fn a_write_that_fails_ends_the_stream_and_the_run_goes_on() {
 fn an_outcome_recorded_while_a_span_is_entered_ends_its_slice() {
     let buffer = Buffer::default();
     trace(buffer.perfetto(), Recorded::Judgments, || {
-        let judged = judged!("convert", "Nat ≡ Bool").entered();
-        judged.record(OUTCOME, "refused");
+        let judged = judged!("convert", "Nat ≡ Bool");
+        judged.outcome(Outcome::Mismatch);
     });
 
     let packets = buffer.packets();
@@ -664,7 +664,7 @@ fn an_outcome_recorded_while_a_span_is_entered_ends_its_slice() {
     );
     assert_eq!(
         judged.ended.as_ref().and_then(|ended| ended.field(OUTCOME)),
-        Some("refused")
+        Some(Outcome::Mismatch.name())
     );
 }
 
@@ -673,14 +673,13 @@ fn an_outcome_recorded_while_a_span_is_entered_ends_its_slice() {
 fn a_link_recorded_onto_a_span_is_a_flow_out_of_its_slice_s_end() {
     let buffer = Buffer::default();
     trace(buffer.perfetto(), Recorded::Judgments, || {
-        let poser = judged!("conversion", "(?a, 1) ≡ (1, ?b)").entered();
-        poser.record(FLOW_OUT, 1_u64);
-        poser.record(FLOW_OUT, 2_u64);
-        poser.record(OUTCOME, REDUCED);
+        let poser = judged!("conversion", "(?a, 1) ≡ (1, ?b)");
+        poser.held().flow_out(1);
+        poser.held().flow_out(2);
+        poser.outcome(Outcome::Reduced);
         drop(poser);
         for (flow, question) in [(1_u64, "?a ≡ 1"), (2, "1 ≡ ?b")] {
-            let posed = judged!("conversion", question, { FLOW_IN } = flow).entered();
-            posed.record(OUTCOME, HOLDS);
+            judged!("conversion", question, flow_in = Some(flow)).outcome(Outcome::Holds);
         }
     });
 
@@ -715,8 +714,7 @@ fn a_recorder_takes_the_costs_or_the_judgments_and_leaves_out_the_other() {
         let buffer = Buffer::default();
         trace(buffer.perfetto(), recorded, || {
             let _compiles = tracing::trace_span!("compiles").entered();
-            let judged = judged!("convert", "Nat ≡ Nat").entered();
-            judged.record(OUTCOME, HOLDS);
+            judged!("convert", "Nat ≡ Nat").outcome(Outcome::Holds);
         });
 
         buffer

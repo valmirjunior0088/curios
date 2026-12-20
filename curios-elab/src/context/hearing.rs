@@ -1,6 +1,6 @@
 //! The context's door to the hearing it was handed: the one declaration whose judgments are written, open only while an item declaring it is judged ([`Hearing`]), and where the context stands among the judgments it writes there.
 //!
-//! **Work that waits is retried as a judgment of its own.** Work parked to wait — a check whose expected type is not yet known, a bound whose statement is not, a comparison a metavariable holds up — waits in the judgment in force as it parks, which concludes `blocked` where such work waits in the store still as it closes, and a flow leads to its retry out of that judgment's end, or, for a comparison, out of the attempt that waited on its problem ([`Problem`](crate::Problem)). Whatever runs the work again opens a `retry` asking what the work asks, which ends that flow where it begins and is in force while the work runs, so the work's judgments are read beneath it and work that parks again waits in it ([`FLOW_OUT`], [`FLOW_IN`]). Witness resolution writes no judgment, and is retried as none.
+//! **Work that waits is retried as a judgment of its own.** Work parked to wait — a check whose expected type is not yet known, a bound whose statement is not, a comparison a metavariable holds up — waits in the judgment in force as it parks, which concludes `blocked` where such work waits in the store still as it closes, and a flow leads to its retry out of that judgment's end, or, for a comparison, out of the attempt that waited on its problem ([`Problem`](crate::Problem)). Whatever runs the work again opens a `retry` asking what the work asks, which ends that flow where it begins and is in force while the work runs, so the work's judgments are read beneath it and work that parks again waits in it ([`FLOW_OUT`](curios_tracing::FLOW_OUT), [`FLOW_IN`](curios_tracing::FLOW_IN)). Witness resolution writes no judgment, and is retried as none.
 
 use {
     crate::{Context, Entailed, Error, ParkedWork, Refusal, level_judged},
@@ -9,10 +9,7 @@ use {
         UniverseError,
     },
     curios_surface::{Lowered, Spellable, Spelling},
-    curios_tracing::{
-        BLOCKED, FAILED, FLOW_IN, FLOW_OUT, HOLDS, MISMATCH, OUTCOME, judged,
-        tracing::{Span, field::Empty, span::EnteredSpan},
-    },
+    curios_tracing::{Held, Judgment, Outcome, judged},
     std::{fmt, rc::Rc},
 };
 
@@ -45,18 +42,18 @@ pub struct Docket {
     judgment: Option<InForce>,
 }
 
-/// A judgment the context holds in force: its number, which work parked inside it waits as, and its span, which a flow out of it is recorded on.
+/// A judgment the context holds in force: its number, which work parked inside it waits as, and a handle to it, which a flow out of it is drawn on.
 #[derive(Debug, Clone)]
 pub struct InForce {
     pub number: u64,
-    pub span: Span,
+    pub held: Held,
 }
 
 /// A judgment the context opened: the one in force until it is closed, which puts back the one it was begun inside.
 pub struct OpenJudgment {
     number: u64,
     enclosing: Option<InForce>,
-    span: EnteredSpan,
+    judged: Judgment,
 }
 
 /// A typing judgment the context opened ([`Context::open_typing`]), closed by [`Context::close_typing`].
@@ -120,10 +117,10 @@ impl Context<'_> {
             Some(expected) => hearing.checks(&written, expected),
             None => written,
         };
-        let span = judged!(Hearing::TYPING, question, "type" = Empty).entered();
+        let judged = judged!(Hearing::TYPING, question);
 
         Some(OpenTyping {
-            judgment: self.begin(&hearing, span),
+            judgment: self.begin(&hearing, judged),
             hearing,
             inferring: expected.is_none(),
         })
@@ -137,7 +134,7 @@ impl Context<'_> {
             inferring,
         } = typing;
         if let (true, Ok((_, type_))) = (inferring, typed) {
-            judgment.span.record("type", &*hearing.term(type_));
+            judgment.judged.type_(&hearing.term(type_));
         }
         let outcome = self.verdict(judgment.number, typed);
         self.conclude(judgment, outcome);
@@ -146,9 +143,9 @@ impl Context<'_> {
     /// Open the judgment whether `bound` follows from the facts in scope, where the hearing is in force: the one in force until [`Context::close_entailment`] closes it, so the check of a proof written for it reads beneath it.
     pub(crate) fn open_entailment(&mut self, bound: &Term) -> Option<OpenJudgment> {
         let hearing = self.hearing_in_force()?;
-        let span = judged!(Hearing::ENTAILMENT, hearing.term(bound)).entered();
+        let judged = judged!(Hearing::ENTAILMENT, hearing.term(bound));
 
-        Some(self.begin(&hearing, span))
+        Some(self.begin(&hearing, judged))
     }
 
     /// Close `entailment` on what the procedure concluded: a proof holds, a refusal is a mismatch, out of which a flow leads to whatever reports the refusal, the refusal holding its id ([`Refusal::flow`]), and a spent budget is no verdict.
@@ -161,21 +158,21 @@ impl Context<'_> {
             return;
         };
         let outcome = match entailed {
-            Ok(Entailed::Proved(_)) => HOLDS,
+            Ok(Entailed::Proved(_)) => Outcome::Holds,
             Ok(Entailed::Refused(refusal)) => {
-                if let Some(flow) = self.flow_out(&entailment.span) {
+                if let Some(flow) = self.flow_out(&entailment.judged.held()) {
                     refusal.concluding(flow);
                 }
-                MISMATCH
+                Outcome::Mismatch
             }
-            Err(error) if error.refusal().is_some() => FAILED,
-            Err(error) if error.is_undecided() => BLOCKED,
-            Err(_) => MISMATCH,
+            Err(error) if error.refusal().is_some() => Outcome::Failed,
+            Err(error) if error.is_undecided() => Outcome::Blocked,
+            Err(_) => Outcome::Mismatch,
         };
         self.conclude(entailment, outcome);
     }
 
-    /// Judge hole `id`, born of `origin`, which the item judged closes on unsolved, where the hearing is in force: a `solution` of none, `?m : T` as the hole was born, refused, ending the flow out of the judgment that refused its bound where one did, so that refusal is read beneath it ([`FLOW_IN`]). It is written outside every other judgment, the item's judgments having closed.
+    /// Judge hole `id`, born of `origin`, which the item judged closes on unsolved, where the hearing is in force: a `solution` of none, `?m : T` as the hole was born, refused, ending the flow out of the judgment that refused its bound where one did, so that refusal is read beneath it ([`FLOW_IN`](curios_tracing::FLOW_IN)). It is written outside every other judgment, the item's judgments having closed.
     pub(crate) fn judge_unsolved(&self, id: MetavarId, origin: &MetavarOrigin) {
         let Some(hearing) = self.hearing_in_force() else {
             return;
@@ -186,15 +183,14 @@ impl Context<'_> {
             Some(entry) => hearing.checks(&hole, entry.result()),
             None => hole.to_string(),
         };
-        let judged = judged!(
+        judged!(
             Hearing::SOLUTION,
             question,
-            { FLOW_IN } = entry
+            flow_in = entry
                 .and_then(|entry| entry.refusal())
                 .and_then(Refusal::flow)
         )
-        .entered();
-        judged.record(OUTCOME, MISMATCH);
+        .outcome(Outcome::Mismatch);
     }
 
     /// Judge hole `inner`, born of `origin`, solved by `stand_in`, the stand-in a restriction planned it: a `solution` that holds, its check the restriction, where the hearing is in force.
@@ -207,7 +203,7 @@ impl Context<'_> {
         let Some(hearing) = self.hearing_in_force() else {
             return;
         };
-        let judged = judged!(
+        judged!(
             Hearing::SOLUTION,
             hearing.solves(
                 &Term::metavar_birthed(inner, origin.clone(), Vec::new()),
@@ -215,20 +211,18 @@ impl Context<'_> {
             ),
             check = "restriction"
         )
-        .entered();
-        judged.record(OUTCOME, HOLDS);
+        .outcome(Outcome::Holds);
     }
 
     /// Open the judgment whether the level constraints the item closes on have a model, where the hearing is in force, its question those constraints: the one in force until [`Context::close_levels`] closes it.
     pub(crate) fn open_levels(&mut self) -> Option<OpenJudgment> {
         let hearing = self.hearing_in_force()?;
-        let span = judged!(
+        let judged = judged!(
             Hearing::LEVELS,
             hearing.constraints(self.universes().constraints())
-        )
-        .entered();
+        );
 
-        Some(self.begin(&hearing, span))
+        Some(self.begin(&hearing, judged))
     }
 
     /// Close `levels` on what closing them concluded: a scheme holds, a conflict is a mismatch, and anything else stopped short of a verdict. Beneath it, each weak equation the close dropped is judged a mismatch, the store refusing it, and then, where the levels conflict, each constraint of the least conflict the store holds.
@@ -242,21 +236,21 @@ impl Context<'_> {
         };
         if let Some(hearing) = self.hearing_in_force() {
             for (left, right) in self.universes().dropped_weak() {
-                level_judged(hearing.equates(left, right), MISMATCH);
+                level_judged(hearing.equates(left, right), Outcome::Mismatch);
             }
             if let Err(UniverseError::Inconsistency { .. }) = closed {
                 for constraint in self.universes().least_conflict() {
                     level_judged(
                         hearing.bounds(&constraint.lower, &constraint.upper),
-                        MISMATCH,
+                        Outcome::Mismatch,
                     );
                 }
             }
         }
         let outcome = match closed {
-            Ok(_) => HOLDS,
-            Err(UniverseError::Inconsistency { .. }) => MISMATCH,
-            Err(_) => FAILED,
+            Ok(_) => Outcome::Holds,
+            Err(UniverseError::Inconsistency { .. }) => Outcome::Mismatch,
+            Err(_) => Outcome::Failed,
         };
         self.conclude(levels, outcome);
     }
@@ -285,8 +279,8 @@ impl Context<'_> {
         let (Some(question), Some(hearing)) = (question, self.hearing_in_force()) else {
             return retry(self);
         };
-        let span = judged!(Hearing::RETRY, question, { FLOW_IN } = flow).entered();
-        let judgment = self.begin(&hearing, span);
+        let judged = judged!(Hearing::RETRY, question, flow_in = flow);
+        let judgment = self.begin(&hearing, judged);
         let retried = retry(self);
         let outcome = self.verdict(judgment.number, &retried);
         self.conclude(judgment, outcome);
@@ -295,38 +289,38 @@ impl Context<'_> {
     }
 
     /// What the judgment numbered `number` concludes of `done`, the work it judged: the refusal `done` holds, or `blocked` where work parked inside it waits still.
-    fn verdict<T>(&self, number: u64, done: &Result<T, Error>) -> &'static str {
+    fn verdict<T>(&self, number: u64, done: &Result<T, Error>) -> Outcome {
         match done {
-            Ok(_) if self.underway.attempt.solutions.waits_inside(number) => BLOCKED,
-            Ok(_) => HOLDS,
+            Ok(_) if self.underway.attempt.solutions.waits_inside(number) => Outcome::Blocked,
+            Ok(_) => Outcome::Holds,
             // A spent budget is no verdict on the term, and a question an oracle left undecided where a site would have parked waits as parked work does; every other refusal, a report built only where it is shown included, is the term refused at the type.
-            Err(error) if error.refusal().is_some() => FAILED,
-            Err(error) if error.is_undecided() => BLOCKED,
-            Err(_) => MISMATCH,
+            Err(error) if error.refusal().is_some() => Outcome::Failed,
+            Err(error) if error.is_undecided() => Outcome::Blocked,
+            Err(_) => Outcome::Mismatch,
         }
     }
 
-    /// Begin a judgment, numbered by `hearing`, whose slice is `span`: the one in force until [`Context::conclude`] closes it.
-    fn begin(&mut self, hearing: &Hearing, span: EnteredSpan) -> OpenJudgment {
+    /// Begin `judged`, numbered by `hearing`: the one in force until [`Context::conclude`] closes it.
+    fn begin(&mut self, hearing: &Hearing, judged: Judgment) -> OpenJudgment {
         let number = hearing.number();
 
         OpenJudgment {
             number,
-            enclosing: self.enter_judgment(number, &span),
-            span,
+            enclosing: self.enter_judgment(number, judged.held()),
+            judged,
         }
     }
 
     /// Close `judgment` on `outcome`, putting back in force the one it was begun inside.
-    fn conclude(&mut self, judgment: OpenJudgment, outcome: &str) {
+    fn conclude(&mut self, judgment: OpenJudgment, outcome: Outcome) {
         self.leave_judgment(judgment.enclosing);
-        judgment.span.record(OUTCOME, outcome);
+        judgment.judged.outcome(outcome);
     }
 
-    /// Draw a flow out of `span`'s end where the hearing is in force: an id from its count, recorded on the span ([`FLOW_OUT`]), which the slice the flow leads to ends where it begins.
-    pub(crate) fn flow_out(&self, span: &Span) -> Option<u64> {
+    /// Draw a flow out of `judgment`'s end where the hearing is in force: an id from its count, recorded on the judgment ([`Held::flow_out`]), which the slice the flow leads to ends where it begins.
+    pub(crate) fn flow_out(&self, judgment: &Held) -> Option<u64> {
         let flow = self.hearing_in_force()?.number();
-        span.record(FLOW_OUT, flow);
+        judgment.flow_out(flow);
 
         Some(flow)
     }
@@ -350,18 +344,18 @@ impl Context<'_> {
             ParkedWork::Conversion { problem, .. } => problem.flow.take(),
             ParkedWork::Checking { .. } | ParkedWork::Discharge { .. } => {
                 let judgment = self.typing.docket.judgment.as_ref()?;
-                self.flow_out(&judgment.span)
+                self.flow_out(&judgment.held)
             }
             ParkedWork::Witness { .. } => None,
         }
     }
 
-    /// Make the judgment numbered `number`, whose slice is `span`, the one in force, answering the one it was begun inside, which [`Context::leave_judgment`] puts back.
-    pub(crate) fn enter_judgment(&mut self, number: u64, span: &Span) -> Option<InForce> {
-        self.typing.docket.judgment.replace(InForce {
-            number,
-            span: span.clone(),
-        })
+    /// Make the judgment numbered `number`, `held`, the one in force, answering the one it was begun inside, which [`Context::leave_judgment`] puts back.
+    pub(crate) fn enter_judgment(&mut self, number: u64, held: Held) -> Option<InForce> {
+        self.typing
+            .docket
+            .judgment
+            .replace(InForce { number, held })
     }
 
     /// Put `enclosing` back in force, as the judgment begun inside it ends.

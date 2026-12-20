@@ -3,11 +3,13 @@ name = "curios-tracing"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "The macros a site instruments with, profile!, sample! and judged!, and heard, which hands a spawned thread its spawner's recorder, over tracing alone, so the runtime and the slim launcher take them as the compiler does, and the one crate that names tracing"
+description = "The macros a site instruments with, profile!, sample! and judged!, each a static site of its own, and heard, which hands a spawned thread its spawner's recorder, over tracing and tracing-core alone, so the runtime and the slim launcher take them as the compiler does, and the one crate that names either"
 
 [lints]
 workspace = true
 
 [dependencies]
-# What `profile!`, `sample!` and `judged!` expand to and the subscriber interface `curios-profile` implements, named here alone. No `attributes` feature: a site instruments through the macros, never the procedural macro, which would write code inside the checkers.
+# The span a site opens and its handle, and the subscriber interface `curios-profile` implements, named here alone. No `attributes` feature: a site instruments through the macros, never the procedural macro, which would write code inside the checkers.
 tracing = { version = "0.1.44", default-features = false, features = ["std"] }
+# What a site is made of: its callsite, its metadata and its fields, and the dispatch that asks a recorder whether it listens. Its version is the one `tracing` takes.
+tracing-core = { version = "0.1.36", default-features = false, features = ["std"] }

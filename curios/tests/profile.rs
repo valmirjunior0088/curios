@@ -10,7 +10,7 @@ use {
     curios_parse::RUN_PARSER,
     curios_pipeline::LOWER_FROM_ANF,
     curios_profile::test_support::*,
-    curios_tracing::{BLOCKED, FAILED, HOLDS, MISMATCH, OUTCOME, QUESTION, REDUCED},
+    curios_tracing::{OUTCOME, Outcome, QUESTION},
     std::{
         collections::BTreeMap,
         fs,
@@ -19,6 +19,13 @@ use {
         process::{Command, Output, Stdio},
     },
 };
+
+/// What a judgment concluded, by the name a reader of the stream reads each outcome by.
+const HOLDS: &str = Outcome::Holds.name();
+const MISMATCH: &str = Outcome::Mismatch.name();
+const BLOCKED: &str = Outcome::Blocked.name();
+const FAILED: &str = Outcome::Failed.name();
+const REDUCED: &str = Outcome::Reduced.name();
 
 /// A program a run hosts, which prints one line.
 const PROGRAM: &str = "/std/print(\"profiled\\n\")\n";

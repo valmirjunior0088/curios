@@ -1587,7 +1587,7 @@ fn elaborate_module_item(context: &mut Context, item: &Item<Lowered>) -> Result<
     }
 
     // One span per top-level item, aggregated per item rather than across all of them: the fixed prelude is over a thousand declarations whose costs differ by three orders of magnitude, and a single averaged row cannot say which one a pass is actually spending on.
-    profile!(DECLARATION, group = %item.keyed());
+    profile!(DECLARATION, group = &item.keyed());
 
     // The step budget is per declaration, so it is restored here rather than drained across the module: whether this item typechecks must not depend on how much the items before it happened to spend.
     context.restore_budget();

@@ -39,7 +39,7 @@ use {
         Step, Struct, StructType, Subterm, Telescope, Term, Tuple, TupleType, Variant,
         foreign_operands, foreign_signature,
     },
-    curios_tracing::{OUTCOME, judged, tracing::field::Empty},
+    curios_tracing::judged,
 };
 
 /// The type of `term`.
@@ -55,12 +55,12 @@ pub fn infer(certifier: &mut Certifier, term: &Term) -> Result<Term, Error> {
         let hearing = certifier.hearing();
         let judged = hearing
             .as_ref()
-            .map(|hearing| judged!(Hearing::TYPING, hearing.term(term), "type" = Empty).entered());
+            .map(|hearing| judged!(Hearing::TYPING, hearing.term(term)));
         let inferred = inferred(certifier, term);
         if let (Some(judged), Some(hearing)) = (judged, hearing) {
-            judged.record(OUTCOME, typed(&inferred));
+            judged.outcome(typed(&inferred));
             if let Ok(type_) = &inferred {
-                judged.record("type", &*hearing.term(type_));
+                judged.type_(&hearing.term(type_));
             }
         }
 
@@ -910,11 +910,10 @@ pub fn check(certifier: &mut Certifier, term: &Term, expected: &Term) -> Result<
                 Hearing::TYPING,
                 hearing.checks(&hearing.term(term), expected)
             )
-            .entered()
         });
         let checked = checked(certifier, term, expected);
         if let Some(judged) = judged {
-            judged.record(OUTCOME, typed(&checked));
+            judged.outcome(typed(&checked));
         }
 
         checked
@@ -1211,12 +1210,10 @@ fn subsumes(certifier: &mut Certifier, inferred: &Term, expected: &Term) -> Resu
     let judged = certifier
         .hearing()
         .filter(|_| inferred != expected)
-        .map(|hearing| {
-            judged!(Hearing::SUBSUMPTION, hearing.subsumes(inferred, expected)).entered()
-        });
+        .map(|hearing| judged!(Hearing::SUBSUMPTION, hearing.subsumes(inferred, expected)));
     let subsumed = subsumed(certifier, inferred, expected);
     if let Some(judged) = judged {
-        judged.record(OUTCOME, concluded(&subsumed));
+        judged.outcome(concluded(&subsumed));
     }
 
     subsumed
