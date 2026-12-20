@@ -1363,8 +1363,8 @@ pub fn elaborate_func_infer(
             let domain = check_is_sort(context, &domain)?.0;
 
             // A domain nothing pins is refused here rather than left to fail obscurely downstream — but only a silent hole is: a written `?` domain is the author asking what the domain is, and it rides on to zonk's report (`MetavarOrigin` states the rule). A lambda being settled instead admits the hole as a named domain metavariable, per the function's contract above.
-            let reduced = reduce_with(context, &domain)?;
-            let domain = match &*reduced {
+            // It is asked of the domain as it stands and never of its reduct: a member of the group being checked reduces to its slot, a hole its group alone fills.
+            let domain = match &*domain {
                 // A `use` member states no type of its own, so one no annotation states has none here: a lambda being settled cannot admit it either, a domain left to unification being no concept application, which is all resolution answers.
                 Subterm::Metavar(metavar)
                     if metavar.is_hole() && plicities[domains.len()] == Plicity::Witness =>
