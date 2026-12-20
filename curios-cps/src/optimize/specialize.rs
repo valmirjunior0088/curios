@@ -77,7 +77,7 @@ pub fn scc_invariant_knowns(
     let mut params_of: BTreeMap<FunctionId, Vec<ValueId>> = BTreeMap::new();
     for members in eligible_sccs(module, analysis) {
         for &function in &members {
-            params_of.insert(function, module.function(function).unwrap().params.clone());
+            params_of.insert(function, module[function].params.clone());
         }
     }
     if params_of.is_empty() {

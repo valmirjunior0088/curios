@@ -386,7 +386,7 @@ fn pad(module: &mut Module, function: FunctionId, weight: usize) {
             value: ValueExpr::Literal(Literal::Nat(Natural::from(0u32))),
             next: module.function(function).unwrap().body,
         });
-        module.function_mut(function).unwrap().body = body;
+        module[function].body = body;
     }
 }
 
@@ -594,7 +594,7 @@ fn a_callee_of_few_nodes_is_weighed_by_what_its_sequence_reads_emit() {
             ],
             next: module.function(callee).unwrap().body,
         });
-        module.function_mut(callee).unwrap().body = body;
+        module[callee].body = body;
     }
     let plan = CopyPlan::functions(&module, BTreeSet::from([callee]));
     assert!(

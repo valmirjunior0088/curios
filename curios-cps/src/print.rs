@@ -459,7 +459,7 @@ impl Printer<'_, '_, '_, '_> {
                 (Some(id), _) => self.binding("let", id, ";", seen, 1)?,
                 (None, Some(id)) => {
                     seen.continuations.insert(id);
-                    let definition = module.continuation(id).expect("a live continuation");
+                    let definition = &module[id];
                     let head = format!(
                         "cont {}{}{}",
                         id,

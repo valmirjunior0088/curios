@@ -287,7 +287,7 @@ pub fn lower(
     let wrappers = escaping
         .iter()
         .map(|function| {
-            let definition = source.function(*function).unwrap();
+            let definition = &source[*function];
             (
                 *function,
                 MachineWrapper {
@@ -338,7 +338,7 @@ pub fn lower(
     let module = MachineModule {
         functions,
         wrappers,
-        entry: source.entry().unwrap(),
+        entry: source.entry().expect("a verified module names its entry"),
         function_hints,
         rows,
         members: source.members().to_vec(),
@@ -420,7 +420,7 @@ fn free_runtime_values(
     source: &curios_cps::Module,
     function: curios_cps::FunctionId,
 ) -> Vec<MachineValueId> {
-    let definition = source.function(function).unwrap();
+    let definition = &source[function];
     let mut bound = definition
         .params
         .iter()
@@ -433,7 +433,7 @@ fn free_runtime_values(
         if !visited.insert(node_id) {
             continue;
         }
-        let node = source.node(node_id).unwrap();
+        let node = &source[node_id];
         for atom in curios_cps::atoms(node) {
             if let curios_cps::Atom::Value(value) = atom {
                 used.insert(value_id(*value));
@@ -459,7 +459,7 @@ fn free_runtime_values(
             } => {
                 work.push(*body);
                 for continuation in continuations {
-                    let continuation = source.continuation(*continuation).unwrap();
+                    let continuation = &source[*continuation];
                     bound.extend(continuation.params.iter().map(|id| value_id(*id)));
                     work.push(continuation.body);
                 }
@@ -474,28 +474,21 @@ fn owned_runtime_values(
     source: &curios_cps::Module,
     function: curios_cps::FunctionId,
 ) -> BTreeSet<MachineValueId> {
-    let definition = source.function(function).unwrap();
+    let definition = &source[function];
     let mut owned = definition
         .params
         .iter()
         .map(|id| value_id(*id))
         .collect::<BTreeSet<_>>();
     for node_id in function_nodes(source, function) {
-        match source.node(node_id).unwrap() {
+        match &source[node_id] {
             curios_cps::Node::LetValue { result, .. }
             | curios_cps::Node::LetIntrinsic { result, .. } => {
                 owned.insert(value_id(*result));
             }
             curios_cps::Node::LetCont { continuations, .. } => {
                 for continuation in continuations {
-                    owned.extend(
-                        source
-                            .continuation(*continuation)
-                            .unwrap()
-                            .params
-                            .iter()
-                            .map(|id| value_id(*id)),
-                    );
+                    owned.extend(source[*continuation].params.iter().map(|id| value_id(*id)));
                 }
             }
             _ => {}
@@ -510,7 +503,7 @@ fn referenced_functions(
 ) -> BTreeSet<curios_cps::FunctionId> {
     let mut dependencies = BTreeSet::new();
     for node_id in function_nodes(source, function) {
-        let node = source.node(node_id).unwrap();
+        let node = &source[node_id];
         if let curios_cps::Node::ApplyFun {
             callee: curios_cps::Callee::Known(function),
             ..
@@ -532,14 +525,14 @@ fn function_nodes(
     function: curios_cps::FunctionId,
 ) -> Vec<curios_cps::NodeId> {
     let mut nodes = Vec::new();
-    let mut work = vec![source.function(function).unwrap().body];
+    let mut work = vec![source[function].body];
     let mut visited = BTreeSet::new();
     while let Some(node_id) = work.pop() {
         if !visited.insert(node_id) {
             continue;
         }
         nodes.push(node_id);
-        match source.node(node_id).unwrap() {
+        match &source[node_id] {
             curios_cps::Node::LetValue { next, .. }
             | curios_cps::Node::LetIntrinsic { next, .. } => work.push(*next),
             curios_cps::Node::LetFun { body, .. } => work.push(*body),
@@ -549,7 +542,7 @@ fn function_nodes(
             } => {
                 work.push(*body);
                 for continuation in continuations {
-                    work.push(source.continuation(*continuation).unwrap().body);
+                    work.push(source[*continuation].body);
                 }
             }
             _ => {}
@@ -668,7 +661,7 @@ impl<'a> MachineFunctionLowerer<'a> {
         }
         let block = self.block_entropy.fresh();
         self.continuation_blocks.insert(continuation, block);
-        let continuation = self.source.continuation(continuation).unwrap();
+        let continuation = &self.source[continuation];
         self.work.push_back((
             block,
             continuation.body,
@@ -722,7 +715,7 @@ impl<'a> MachineFunctionLowerer<'a> {
         node: curios_cps::NodeId,
         instructions: &mut Vec<MachineInstruction>,
     ) -> Lowered {
-        let terminator = match self.source.node(node).unwrap() {
+        let terminator = match &self.source[node] {
             curios_cps::Node::LetValue {
                 result,
                 value,
@@ -999,7 +992,7 @@ impl<'a> MachineFunctionLowerer<'a> {
         let owned = owned_runtime_values(self.source, self.id);
         let mut pending = Vec::new();
         for node in function_nodes(self.source, self.id) {
-            let node = self.source.node(node).unwrap();
+            let node = &self.source[node];
             for atom in curios_cps::atoms(node) {
                 if let curios_cps::Atom::Value(value) = atom {
                     pending.push((*value, false));

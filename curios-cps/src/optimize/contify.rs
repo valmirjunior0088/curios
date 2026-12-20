@@ -130,7 +130,7 @@ impl LoopEntryPlan {
         {
             return None;
         }
-        let function = module.function(callee).unwrap();
+        let function = &module[callee];
         let (internal, external): (Vec<_>, Vec<_>) = analysis.call_sites[&callee]
             .iter()
             .partition(|site| analysis.node_owners[&site.id] == callee);
@@ -243,7 +243,7 @@ pub fn contify_call(module: &mut Module, call: KnownCall) {
         args,
         return_to,
     } = call;
-    let function = module.function(callee).unwrap().clone();
+    let function = module[callee].clone();
 
     let loop_cont = module.reserve_continuation();
     hand_returns(module, callee, &function, loop_cont, return_to);
@@ -280,7 +280,7 @@ pub fn contify_call(module: &mut Module, call: KnownCall) {
 ///
 /// The sites are read as the module stands. A contification applied before this one in the same sweep may have moved the definer into its own caller, and then every one of them returns where that call did, together.
 fn contify_at_binding(module: &mut Module, callee: FunctionId, calls: Vec<KnownCall>) {
-    let function = module.function(callee).unwrap().clone();
+    let function = module[callee].clone();
     let return_to = calls[0].return_to;
 
     let loop_cont = module.reserve_continuation();
@@ -335,7 +335,7 @@ fn hand_returns(
     return_to: ContinuationId,
 ) {
     for node_id in function_nodes(module, callee) {
-        let node = module.node_mut(node_id).unwrap();
+        let node = &mut module[node_id];
         match node {
             Node::ApplyFun {
                 callee: Callee::Known(target),

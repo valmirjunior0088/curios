@@ -259,9 +259,7 @@ fn apply_split(
             )))
         })
         .collect::<Vec<_>>();
-    let definition = module
-        .continuation_mut(split.continuation)
-        .expect("admitted continuation is live");
+    let definition = &mut module[split.continuation];
     definition
         .params
         .splice(split.position..=split.position, fields.iter().copied());
@@ -275,10 +273,7 @@ fn apply_split(
         value: rebuild_of(split.row, &fields),
         next: body,
     });
-    module
-        .continuation_mut(split.continuation)
-        .expect("admitted continuation is live")
-        .body = head;
+    module[split.continuation].body = head;
 
     // Every incoming edge projects its argument into fields above the jump; forwarding collapses the reads through visible constructions on the next rounds.
     for (mut transfer, sources) in carried {
@@ -405,7 +400,7 @@ impl WorkerEdits {
                 module.add_value(Some(format!("worker/{}/{index}", worker.function.index())))
             })
             .collect::<Vec<_>>();
-        let definition = module.function_mut(worker.function).unwrap();
+        let definition = &mut module[worker.function];
         definition
             .params
             .splice(worker.position..=worker.position, fields.iter().copied());
@@ -416,7 +411,7 @@ impl WorkerEdits {
             value: rebuild_of(worker.row, &fields),
             next: body,
         });
-        module.function_mut(worker.function).unwrap().body = head;
+        module[worker.function].body = head;
         self.substitutions
             .insert(worker.param, Atom::Value(rebuilt));
         for (call, source) in callers {
@@ -507,7 +502,7 @@ pub fn split_workers(module: &mut Module) -> bool {
     let mut edits = WorkerEdits::default();
     let mut changed = false;
     for worker in workers {
-        let definition = module.function(worker.function).unwrap();
+        let definition = &module[worker.function];
         if definition.params.get(worker.position) != Some(&worker.param)
             || definition.params.len() - 1 + worker.width > PARAM_SPLIT_GROWTH_LIMIT
         {
@@ -761,7 +756,7 @@ impl Awaiting<'_> {
     fn through(&mut self, from: NodeId, names: &BTreeSet<ValueId>) -> bool {
         let mut at = from;
         loop {
-            let node = self.module.node(at).expect("a live body is defined");
+            let node = &self.module[at];
             match node {
                 Node::LetIntrinsic { op, args, .. }
                     if WindowFamily::of(*op).is_some()
@@ -903,7 +898,7 @@ fn grow_window_region(
         *widened.entry(continuation).or_default() += 2;
     }
     if widened.iter().any(|(continuation, growth)| {
-        module.continuation(*continuation).unwrap().params.len() + growth > PARAM_SPLIT_GROWTH_LIMIT
+        module[*continuation].params.len() + growth > PARAM_SPLIT_GROWTH_LIMIT
     }) {
         return None;
     }
@@ -1076,9 +1071,7 @@ fn split_window(
         let base = module.add_value(Some(format!("window/{}/base", continuation.index())));
         let end = module.add_value(Some(format!("window/{}/end", continuation.index())));
         let length = module.add_value(Some(format!("window/{}/length", continuation.index())));
-        let definition = module
-            .continuation_mut(continuation)
-            .expect("admitted continuation is live");
+        let definition = &mut module[continuation];
         definition
             .params
             .splice(position..=position, [base, end, length]);
@@ -1250,7 +1243,7 @@ fn split_window(
         .flat_map(|(continuation, ..)| carriers.get(continuation).into_iter().flatten().copied())
         .collect::<BTreeSet<_>>();
     for carrier in carriers {
-        let mut node = module.node(carrier).expect("carrier is live").clone();
+        let mut node = module[carrier].clone();
         let mut openings = Vec::new();
         for edge in edges_of_mut(&mut node) {
             for &(continuation, position, _) in &splits {

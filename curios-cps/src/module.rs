@@ -17,7 +17,10 @@ use {
     },
     curios_common::{Arena, ArenaId},
     curios_num::{Floating, Natural},
-    std::collections::{BTreeMap, BTreeSet},
+    std::{
+        collections::{BTreeMap, BTreeSet},
+        ops::{Index, IndexMut},
+    },
 };
 
 /// The recorded fields representation: `width` consecutive parameters of a continuation, starting at `start`, that *are* the fields of one former aggregate parameter.
@@ -475,9 +478,7 @@ impl Module {
             .collect::<Vec<_>>();
         let changed = !mapped.is_empty();
         for (id, droppable) in mapped {
-            self.function_mut(id)
-                .expect("a function mapped is live")
-                .droppable = droppable;
+            self[id].droppable = droppable;
         }
         changed
     }
@@ -616,7 +617,7 @@ impl Module {
                         edges.get_or_insert(edge.args.len());
                     }
                 };
-                match self.node(node_id).unwrap() {
+                match &self[node_id] {
                     Node::ApplyCont(edge) => returning(edge),
                     Node::Switch { cases, default, .. } => {
                         cases.values().chain(default.as_ref()).for_each(returning);
@@ -744,14 +745,6 @@ impl Module {
         self.graph.write().nodes.get_mut(id)
     }
 
-    pub(crate) fn function_mut(&mut self, id: FunctionId) -> Option<&mut Function> {
-        self.graph.write().functions.get_mut(id)
-    }
-
-    pub(crate) fn continuation_mut(&mut self, id: ContinuationId) -> Option<&mut Continuation> {
-        self.graph.write().continuations.get_mut(id)
-    }
-
     pub(crate) fn live_nodes_mut(&mut self) -> impl Iterator<Item = (NodeId, &mut Node)> {
         self.graph.write().nodes.iter_live_mut()
     }
@@ -865,5 +858,66 @@ impl Module {
                 })
                 .count(),
         )
+    }
+}
+
+/// A node read by an id the reader holds from a live part of the module, which the arena states to be live ([`Arena`]'s `Index`): [`Module::node`] asks whether it is.
+impl Index<NodeId> for Module {
+    type Output = Node;
+
+    #[track_caller]
+    fn index(&self, id: NodeId) -> &Node {
+        &self.graph.nodes[id]
+    }
+}
+
+impl IndexMut<NodeId> for Module {
+    #[track_caller]
+    fn index_mut(&mut self, id: NodeId) -> &mut Node {
+        &mut self.graph.write().nodes[id]
+    }
+}
+
+/// A function read by an id the reader holds from a live part of the module, as a node is.
+impl Index<FunctionId> for Module {
+    type Output = Function;
+
+    #[track_caller]
+    fn index(&self, id: FunctionId) -> &Function {
+        &self.graph.functions[id]
+    }
+}
+
+impl IndexMut<FunctionId> for Module {
+    #[track_caller]
+    fn index_mut(&mut self, id: FunctionId) -> &mut Function {
+        &mut self.graph.write().functions[id]
+    }
+}
+
+/// A continuation read by an id the reader holds from a live part of the module, as a node is.
+impl Index<ContinuationId> for Module {
+    type Output = Continuation;
+
+    #[track_caller]
+    fn index(&self, id: ContinuationId) -> &Continuation {
+        &self.graph.continuations[id]
+    }
+}
+
+impl IndexMut<ContinuationId> for Module {
+    #[track_caller]
+    fn index_mut(&mut self, id: ContinuationId) -> &mut Continuation {
+        &mut self.graph.write().continuations[id]
+    }
+}
+
+/// A value read by an id the reader holds from a live part of the module, as a node is.
+impl Index<ValueId> for Module {
+    type Output = ValueDef;
+
+    #[track_caller]
+    fn index(&self, id: ValueId) -> &ValueDef {
+        &self.graph.values[id]
     }
 }

@@ -216,12 +216,8 @@ impl CopyPlan {
     ) -> Option<Self> {
         let mut pending = functions
             .iter()
-            .map(|id| module.function(*id).unwrap().body)
-            .chain(
-                continuations
-                    .iter()
-                    .map(|id| module.continuation(*id).unwrap().body),
-            )
+            .map(|id| module[*id].body)
+            .chain(continuations.iter().map(|id| module[*id].body))
             .collect::<Vec<_>>();
         let mut nodes = BTreeSet::new();
         let mut nested = BTreeSet::new();
@@ -230,7 +226,7 @@ impl CopyPlan {
             if !nodes.insert(id) {
                 continue;
             }
-            let node = module.node(id).unwrap();
+            let node = &module[id];
             weight += node.weight();
             if weight > limit {
                 return None;
@@ -292,13 +288,11 @@ pub fn copy_bodies(module: &mut Module, plan: CopyPlan) -> Copies {
     } = plan;
     let members: BTreeSet<FunctionId> = functions.union(&nested).copied().collect();
 
-    let member_defs: BTreeMap<FunctionId, Function> = members
-        .iter()
-        .map(|&id| (id, module.function(id).unwrap().clone()))
-        .collect();
+    let member_defs: BTreeMap<FunctionId, Function> =
+        members.iter().map(|&id| (id, module[id].clone())).collect();
     let node_defs: BTreeMap<NodeId, Node> = node_ids
         .iter()
-        .map(|&id| (id, module.node(id).unwrap().clone()))
+        .map(|&id| (id, module[id].clone()))
         .collect();
     let cont_ids: BTreeSet<ContinuationId> = node_defs
         .values()
@@ -311,7 +305,7 @@ pub fn copy_bodies(module: &mut Module, plan: CopyPlan) -> Copies {
         .collect();
     let cont_defs: BTreeMap<ContinuationId, Continuation> = cont_ids
         .iter()
-        .map(|&id| (id, module.continuation(id).unwrap().clone()))
+        .map(|&id| (id, module[id].clone()))
         .collect();
 
     // Mint fresh owned values: member parameters, let-bound results, and continuation parameters. Values defined outside the extent are shared.
@@ -332,7 +326,7 @@ pub fn copy_bodies(module: &mut Module, plan: CopyPlan) -> Copies {
     }
     let mut values: BTreeMap<ValueId, ValueId> = BTreeMap::new();
     for old in owned {
-        let definition = module.value(old).unwrap().clone();
+        let definition = module[old].clone();
         let fresh = module.add_value_def(definition);
         values.insert(old, fresh);
     }

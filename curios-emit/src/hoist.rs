@@ -198,7 +198,11 @@ fn intern_elements(
             if let Some(interned) = consts.renames.get(elem) {
                 return interned.clone();
             }
-            let (key, data) = consts.scalars.get(elem).unwrap().clone();
+            let (key, data) = consts
+                .scalars
+                .get(elem)
+                .expect("an element no rename names is a kept scalar, as checked above")
+                .clone();
             let interned = interner.intern(key, data);
             consts.renames.insert(elem.clone(), interned.clone());
             interned

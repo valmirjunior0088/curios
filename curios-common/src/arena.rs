@@ -11,6 +11,7 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     fmt::Display,
     marker::PhantomData,
+    ops::{Index, IndexMut},
 };
 
 /// A `u32`-backed arena identity, implemented by every [`id!`](crate::id) newtype. `from_index` is the one narrowing intrinsic — loud on exhaustion, never wrapping — and both ways of minting an identity go through it: an arena's [`mint`](Arena::mint)/[`reserve`](Arena::reserve), and the `Entropy` gensym the `id!(Foo, "f", mint)` form implements. Nothing else mints through it; a pass that walks slots by their index reads an identity back with it.
@@ -168,5 +169,29 @@ impl<I: ArenaId, T> Arena<I, T> {
 
     pub fn tombstone_count(&self) -> usize {
         self.slots.iter().filter(|slot| slot.is_none()).count()
+    }
+}
+
+/// The value of a live identity, for a reader that holds the identity from a live part of what owns the arena: [`get`](Arena::get) asks whether it is live, and this states that it is. An identity whose slot is empty, removed or not defined yet, or one this arena never minted, is the reader's broken invariant, and it panics naming the identity at the reader's line.
+impl<I: ArenaId, T> Index<I> for Arena<I, T> {
+    type Output = T;
+
+    // The panic stands in the body, not in a closure, which would not take the caller's line.
+    #[track_caller]
+    fn index(&self, id: I) -> &T {
+        let Some(value) = self.get(id) else {
+            panic!("{id} names no live slot of its arena");
+        };
+        value
+    }
+}
+
+impl<I: ArenaId, T> IndexMut<I> for Arena<I, T> {
+    #[track_caller]
+    fn index_mut(&mut self, id: I) -> &mut T {
+        let Some(value) = self.get_mut(id) else {
+            panic!("{id} names no live slot of its arena");
+        };
+        value
     }
 }

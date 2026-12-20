@@ -304,7 +304,7 @@ fn a_tail_forwarded_chain_is_uncurried_together() {
 fn an_uncurried_member_is_droppable_at_no_call() {
     let (mut module, leader, forwarder) = chain(Use::Applied, Use::Applied);
     for member in [leader, forwarder] {
-        module.function_mut(member).unwrap().droppable = Droppable::ALWAYS;
+        module[member].droppable = Droppable::ALWAYS;
     }
     assert!(uncurry_returns(&mut module), "the class is admissible");
     for member in [leader, forwarder] {
@@ -829,7 +829,7 @@ fn a_new_tail_edge_defers_a_class_until_its_new_members_can_agree() {
         functions: vec![final_step],
         body,
     });
-    module.function_mut(step).unwrap().body = scope;
+    module[step].body = scope;
     let definition = module.function(forwarder).unwrap();
     let body = definition.body;
     let param = definition.params[0];
@@ -855,7 +855,7 @@ fn a_new_tail_edge_defers_a_class_until_its_new_members_can_agree() {
         continuations: vec![resume],
         body,
     });
-    module.function_mut(forwarder).unwrap().body = scope;
+    module[forwarder].body = scope;
     module.verify().unwrap();
     assert!(uncurry_returns(&mut module));
     assert_eq!(widths(&module, leader, forwarder), (2, 1));

@@ -405,9 +405,9 @@ impl<'m> Shrink<'m> {
 
     /// Replace the node at `id`, keeping the census exact.
     fn set(&mut self, id: NodeId, node: Node) {
-        let old = std::mem::replace(self.module.node_mut(id).expect("a node set is live"), node);
+        let old = std::mem::replace(&mut self.module[id], node);
         self.census.forget(id, &old, &mut self.pending);
-        let new = self.module.node(id).expect("a node set is live");
+        let new = &self.module[id];
         self.census.note(id, new, &mut self.pending);
     }
 
@@ -430,16 +430,10 @@ impl<'m> Shrink<'m> {
                     .expect("the census holds a node by the binding it succeeds") = child;
             }
             Referrer::Continuation(continuation) => {
-                self.module
-                    .continuation_mut(continuation)
-                    .expect("a referring continuation is live")
-                    .body = child;
+                self.module[continuation].body = child;
             }
             Referrer::Function(function) => {
-                self.module
-                    .function_mut(function)
-                    .expect("a referring function is live")
-                    .body = child;
+                self.module[function].body = child;
             }
         }
         self.census.parent.insert(child, referrer);
@@ -503,7 +497,7 @@ impl<'m> Shrink<'m> {
                 self.set(site, Node::Unreachable);
                 continue;
             }
-            let node = self.module.node_mut(site).expect("a use is live");
+            let node = &mut self.module[site];
             let mut named = false;
             visit_atoms_mut(node, &mut |atom| {
                 if *atom == Atom::Value(value) {
@@ -570,10 +564,7 @@ impl<'m> Shrink<'m> {
                         .insert(function);
                 }
             }
-            self.module
-                .function_mut(function)
-                .expect("a function whose claim is mapped is live")
-                .droppable = droppable;
+            self.module[function].droppable = droppable;
         }
     }
 
@@ -931,11 +922,7 @@ impl<'m> Shrink<'m> {
 
     /// Put `continuation`'s body in place of `jump`, its one transfer, each parameter replaced by its argument.
     fn put_continuation(&mut self, continuation: ContinuationId, jump: NodeId, args: &[Atom]) {
-        let definition = self
-            .module
-            .continuation(continuation)
-            .cloned()
-            .expect("a continuation put in place is live");
+        let definition = self.module[continuation].clone();
         if !self.bind_params(&definition.params, args) {
             return;
         }
@@ -950,11 +937,7 @@ impl<'m> Shrink<'m> {
     }
 
     fn drop_continuation(&mut self, continuation: ContinuationId) {
-        let definition = self
-            .module
-            .continuation(continuation)
-            .cloned()
-            .expect("a continuation dropped is live");
+        let definition = self.module[continuation].clone();
         self.unbound.push(Unbound::Continuation(continuation));
         self.clean(definition.body);
         self.drop_definition_of_continuation(continuation, &definition.params);
@@ -997,11 +980,7 @@ impl<'m> Shrink<'m> {
         args: &[Atom],
         return_to: ContinuationId,
     ) {
-        let definition = self
-            .module
-            .function(function)
-            .cloned()
-            .expect("a function moved is live");
+        let definition = self.module[function].clone();
         if !self.bind_params(&definition.params, args) {
             return;
         }
@@ -1012,7 +991,7 @@ impl<'m> Shrink<'m> {
             .cloned()
             .unwrap_or_default();
         for site in returns {
-            let mut node = self.module.node(site).expect("a return is live").clone();
+            let mut node = self.module[site].clone();
             retarget_transfers(&mut node, definition.return_cont, return_to);
             self.set(site, node);
         }
@@ -1024,11 +1003,7 @@ impl<'m> Shrink<'m> {
     }
 
     fn drop_function(&mut self, function: FunctionId) {
-        let definition = self
-            .module
-            .function(function)
-            .cloned()
-            .expect("a function dropped is live");
+        let definition = self.module[function].clone();
         self.unbound.push(Unbound::Function(function));
         self.clean(definition.body);
         self.drop_definition_of_function(function, &definition.params);

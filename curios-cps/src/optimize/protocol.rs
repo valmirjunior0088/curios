@@ -54,10 +54,10 @@ pub fn return_protocols(module: &Module) -> BTreeMap<FunctionId, ReturnProtocol>
     let entries = module.continuation_entries();
 
     for owner in module.function_ids().collect::<Vec<_>>() {
-        let sentinel = module.function(owner).unwrap().return_cont;
+        let sentinel = module[owner].return_cont;
 
         for node_id in function_nodes(module, owner) {
-            let node = module.node(node_id).unwrap();
+            let node = &module[node_id];
             for edge in return_edges(node, sentinel) {
                 // A return edge whose value is not a construction leaves the rewrite nothing to read, and pinning the component is the only answer that stays correct at runtime.
                 let visible = matches!(
@@ -76,7 +76,7 @@ pub fn return_protocols(module: &Module) -> BTreeMap<FunctionId, ReturnProtocol>
             } = node
                 && *return_to != sentinel
             {
-                let result = module.continuation(*return_to).unwrap().params.as_slice();
+                let result = module[*return_to].params.as_slice();
                 // A resume carrying anything but the single value the tuple protocol delivers is a call this analysis cannot read, and reading it as a whole-value use is the direction that only ever excludes.
                 let demand = match result {
                     [result] => demand_of(&demands, *result),
@@ -97,9 +97,9 @@ pub fn return_protocols(module: &Module) -> BTreeMap<FunctionId, ReturnProtocol>
         let mut shape = None;
         let mut agreed = true;
         for &function in &members {
-            let sentinel = module.function(function).unwrap().return_cont;
+            let sentinel = module[function].return_cont;
             for node_id in function_nodes(module, function) {
-                for edge in return_edges(module.node(node_id).unwrap(), sentinel) {
+                for edge in return_edges(&module[node_id], sentinel) {
                     let [Atom::Value(value)] = edge.args.as_slice() else {
                         continue;
                     };
@@ -174,15 +174,15 @@ pub fn split_returns(module: &mut Module) -> bool {
 
     let mut returning = Vec::new();
     for (&function, &(width, _)) in &widths {
-        let sentinel = module.function(function).unwrap().return_cont;
+        let sentinel = module[function].return_cont;
         for node_id in function_nodes(module, function) {
-            if !return_edges(module.node(node_id).unwrap(), sentinel).is_empty() {
+            if !return_edges(&module[node_id], sentinel).is_empty() {
                 returning.push((node_id, sentinel, width));
             }
         }
     }
     for (node_id, sentinel, width) in returning {
-        let mut node = module.node(node_id).unwrap().clone();
+        let mut node = module[node_id].clone();
         for edge in return_edges_mut(&mut node, sentinel) {
             edge.args = split_fields(module, &constructions, &edge.args, width);
         }
@@ -226,7 +226,7 @@ pub fn split_returns(module: &mut Module) -> bool {
             },
             next: body,
         });
-        let definition = module.continuation_mut(resume).unwrap();
+        let definition = &mut module[resume];
         definition.params = params;
         definition.body = rebuilt;
     }

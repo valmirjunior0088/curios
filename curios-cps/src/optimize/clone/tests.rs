@@ -127,7 +127,7 @@ fn planning_closes_nested_definitions_transitively_without_minting() {
         functions: vec![deeper],
         body: inner_body,
     });
-    module.function_mut(inner).unwrap().body = binding;
+    module[inner].body = binding;
     let before = (
         module.nodes().len(),
         module.functions().len(),

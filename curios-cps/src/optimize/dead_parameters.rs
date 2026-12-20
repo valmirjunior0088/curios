@@ -51,7 +51,7 @@ pub fn eliminate_dead_parameters(module: &mut Module) -> bool {
     let mut removed = BTreeSet::new();
     for (&continuation, dead) in &continuations {
         removed.extend(remove_parameter_indices(
-            &mut module.continuation_mut(continuation).unwrap().params,
+            &mut module[continuation].params,
             dead,
         ));
         module.remove_params_from_record(continuation, dead);
@@ -100,10 +100,7 @@ pub fn eliminate_dead_parameters(module: &mut Module) -> bool {
         .collect::<BTreeMap<_, _>>();
     let mut removed = BTreeSet::new();
     for (&function, dead) in &functions {
-        removed.extend(remove_parameter_indices(
-            &mut module.function_mut(function).unwrap().params,
-            dead,
-        ));
+        removed.extend(remove_parameter_indices(&mut module[function].params, dead));
     }
     if !functions.is_empty() {
         for (_, node) in module.live_nodes_mut() {

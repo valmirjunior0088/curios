@@ -133,18 +133,14 @@ impl Component {
 
     fn remaining(&self, module: &Module) -> Vec<(FunctionId, Vec<Atom>)> {
         let mut constraints = self.internal.clone();
-        constraints.extend(
-            self.external
-                .iter()
-                .filter_map(|id| match module.node(*id).unwrap() {
-                    Node::ApplyFun {
-                        callee: Callee::Known(callee),
-                        args,
-                        ..
-                    } if self.members.contains(callee) => Some((*callee, args.clone())),
-                    _ => None,
-                }),
-        );
+        constraints.extend(self.external.iter().filter_map(|id| match &module[*id] {
+            Node::ApplyFun {
+                callee: Callee::Known(callee),
+                args,
+                ..
+            } if self.members.contains(callee) => Some((*callee, args.clone())),
+            _ => None,
+        }));
         constraints
     }
 }
@@ -181,7 +177,7 @@ pub fn specialize_scc_calls(module: &mut Module, budget: &mut CopyBudget) -> boo
         if !budget.admits(copy.weight()) {
             continue;
         }
-        let Some(&intro) = intros.get(members.first().unwrap()) else {
+        let Some(&intro) = intros.get(members.first().expect("a component holds a member")) else {
             continue;
         };
         if members
@@ -192,7 +188,7 @@ pub fn specialize_scc_calls(module: &mut Module, budget: &mut CopyBudget) -> boo
         }
         let params = members
             .iter()
-            .map(|member| (*member, module.function(*member).unwrap().params.clone()))
+            .map(|member| (*member, module[*member].params.clone()))
             .collect::<BTreeMap<_, _>>();
         let owners = params
             .iter()
@@ -260,7 +256,12 @@ pub fn specialize_scc_calls(module: &mut Module, budget: &mut CopyBudget) -> boo
                     priority: CopyPriority {
                         sites: group.sites.len(),
                         weight: component.weight,
-                        first: group.sites.iter().map(|id| id.index()).min().unwrap(),
+                        first: group
+                            .sites
+                            .iter()
+                            .map(|id| id.index())
+                            .min()
+                            .expect("a group is made by its first site"),
                     },
                     intro,
                 });
@@ -341,7 +342,7 @@ pub fn specialize_scc_calls(module: &mut Module, budget: &mut CopyBudget) -> boo
             if let Node::ApplyFun {
                 callee: Callee::Known(target),
                 ..
-            } = module.node(NodeId::from_index(index)).unwrap()
+            } = &module[NodeId::from_index(index)]
             {
                 changed_callers.insert(*target);
             }

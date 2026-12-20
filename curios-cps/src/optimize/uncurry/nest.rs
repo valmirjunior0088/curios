@@ -300,15 +300,12 @@ fn collapse(module: &mut Module, nest: Nest) -> bool {
         );
     }
 
-    let definition = module.function(function).cloned().expect("a nest is live");
+    let definition = module[function].clone();
     let innermost = *levels.last().expect("a nest has a level");
-    let inner = module
-        .function(innermost)
-        .cloned()
-        .expect("a level is live");
+    let inner = module[innermost].clone();
 
     for node in function_nodes(module, innermost) {
-        let mut rewritten = module.node(node).expect("a level's node is live").clone();
+        let mut rewritten = module[node].clone();
         retarget_transfers(&mut rewritten, inner.return_cont, definition.return_cont);
         module.set_node(node, rewritten);
     }
@@ -316,7 +313,7 @@ fn collapse(module: &mut Module, nest: Nest) -> bool {
     let mut params = definition.params.clone();
     let mut wrappers = vec![definition.body];
     for (index, level) in levels.iter().enumerate() {
-        let level_definition = module.function(*level).expect("a level is live");
+        let level_definition = &module[*level];
         params.extend(level_definition.params.iter().copied());
         if index + 1 < levels.len() {
             wrappers.push(level_definition.body);
@@ -330,7 +327,7 @@ fn collapse(module: &mut Module, nest: Nest) -> bool {
     for level in &levels {
         module.remove_function(*level);
     }
-    let rewritten = module.function_mut(function).expect("a nest is live");
+    let rewritten = &mut module[function];
     rewritten.params = params;
     rewritten.body = inner.body;
     // A call now runs the innermost body, which the outer levels only bound: its claim is the call's, naming values every level's parameters still hold.

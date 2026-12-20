@@ -227,7 +227,7 @@ fn an_inner_specialization_defers_the_outer_source_it_changes() {
         continuations: vec![roots[1], some.target, none.target],
         body,
     });
-    module.continuation_mut(roots[0]).unwrap().body = nested;
+    module[roots[0]].body = nested;
     module.verify().unwrap();
     let mut budget = CopyBudget::new(JUMP_COPY_WEIGHT_LIMIT);
     assert!(specialize_jump_patterns(&mut module, &mut budget));

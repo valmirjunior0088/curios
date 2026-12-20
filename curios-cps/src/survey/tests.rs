@@ -98,7 +98,7 @@ fn a_function_a_twin_binds_is_the_twins_and_no_copy() {
         functions: vec![lifted],
         body,
     });
-    module.function_mut(twin).unwrap().body = binding;
+    module[twin].body = binding;
     module.record_twin(walk, twin);
 
     let held = &held(&module)[&of("walk", 0)];
@@ -141,7 +141,7 @@ fn a_rebuild_is_counted_in_the_body_that_builds_it() {
         },
         next: body,
     });
-    module.function_mut(function).unwrap().body = rebuild;
+    module[function].body = rebuild;
 
     assert_eq!(rebuilds(&module, function), 1);
 }

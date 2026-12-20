@@ -27,7 +27,7 @@ fn uncurryable(
     let mut verdicts = BTreeMap::<FunctionId, Option<usize>>::new();
 
     for owner in module.function_ids().collect::<Vec<_>>() {
-        let sentinel = module.function(owner).unwrap().return_cont;
+        let sentinel = module[owner].return_cont;
         for node_id in function_nodes(module, owner) {
             let Some(Node::ApplyFun {
                 callee: Callee::Known(callee),
@@ -74,12 +74,13 @@ fn rewritable(module: &Module, calls: &CallAnalysis, function: FunctionId) -> bo
 ///
 /// Anything else that hands its answer straight to the caller forwards a value the rewrite cannot apply: a tail call through a closure — a monadic `match` whose arm builds its action through a dictionary's `bind` — or a foreign call, a cell or channel operation or an intrinsic whose result is the function's own. Rewritten anyway, that path would return the closure its callers no longer apply, and the first of them to read the answer would cast a closure to it. Vacuously true for a function that returns only by tail-forwarding into its class, which has nothing of its own to rewrite.
 fn returns_functions(module: &Module, function: FunctionId) -> bool {
-    let sentinel = module.function(function).unwrap().return_cont;
+    let sentinel = module[function].return_cont;
     let carries_function =
         |edge: &Edge| edge.target != sentinel || matches!(edge.args.as_slice(), [Atom::Fun(_)]);
 
-    function_nodes(module, function).into_iter().all(|node_id| {
-        match module.node(node_id).unwrap() {
+    function_nodes(module, function)
+        .into_iter()
+        .all(|node_id| match &module[node_id] {
             Node::ApplyCont(edge) => carries_function(edge),
             Node::Switch { cases, default, .. } => {
                 cases.values().chain(default.as_ref()).all(carries_function)
@@ -93,8 +94,7 @@ fn returns_functions(module: &Module, function: FunctionId) -> bool {
                 collect_control_targets(node, &mut targets);
                 !targets.contains(&sentinel)
             }
-        }
-    })
+        })
 }
 
 /// One call site the rewrite can absorb: what the callee takes over, and how the site resumes without the closure.
@@ -168,7 +168,7 @@ fn sole_application(
 ) -> Option<(NodeId, Vec<Atom>, ContinuationId)> {
     let mut found = None;
     for node_id in nodes_from(module, body) {
-        let node = module.node(node_id).unwrap();
+        let node = &module[node_id];
         for atom in atoms(node) {
             if matches!(atom, Atom::Value(used) if *used == value) {
                 return None;
@@ -199,9 +199,9 @@ fn sole_application(
 
 /// Whether `function` mentions `value` anywhere in its region — as an operand, as a closure callee, or inside a function it defines in turn.
 fn mentioned_in(module: &Module, function: FunctionId, value: ValueId) -> bool {
-    region_nodes(module, module.function(function).unwrap().body)
+    region_nodes(module, module[function].body)
         .into_iter()
-        .any(|node_id| match module.node(node_id).unwrap() {
+        .any(|node_id| match &module[node_id] {
             Node::ApplyFun {
                 callee: Callee::Closure(callee),
                 ..
@@ -219,7 +219,7 @@ fn region_nodes(module: &Module, body: NodeId) -> Vec<NodeId> {
     while let Some(body) = work.pop() {
         for node_id in nodes_from(module, body) {
             if nodes.insert(node_id)
-                && let Node::LetFun { functions, .. } = module.node(node_id).unwrap()
+                && let Node::LetFun { functions, .. } = &module[node_id]
             {
                 work.extend(
                     functions
@@ -237,7 +237,7 @@ fn region_nodes(module: &Module, body: NodeId) -> Vec<NodeId> {
 fn values_bound_in(module: &Module, body: NodeId) -> BTreeSet<ValueId> {
     let mut bound = BTreeSet::new();
     for node_id in nodes_from(module, body) {
-        match module.node(node_id).unwrap() {
+        match &module[node_id] {
             Node::LetValue { result, .. } | Node::LetIntrinsic { result, .. } => {
                 bound.insert(*result);
             }
@@ -317,7 +317,7 @@ pub fn uncurry_returns(module: &mut Module) -> bool {
             .collect::<BTreeSet<_>>();
         let mut functions = members.iter().copied().collect::<BTreeSet<_>>();
         for &id in &reads {
-            for atom in atoms(module.node(id).unwrap()) {
+            for atom in atoms(&module[id]) {
                 if let Atom::Fun(function) = atom {
                     functions.insert(*function);
                 }
@@ -375,7 +375,7 @@ fn apply_class(
         let params = (0..width)
             .map(|index| module.add_value(Some(format!("applied/{}/{index}", member.index()))))
             .collect::<Vec<_>>();
-        let definition = module.function_mut(member).unwrap();
+        let definition = &mut module[member];
         definition.params.extend(&params);
         // A call now applies what the member returned, whose effects no claim made of building it states.
         definition.droppable = Droppable::Never;
@@ -383,7 +383,7 @@ fn apply_class(
     }
 
     for &member in members {
-        let sentinel = module.function(member).unwrap().return_cont;
+        let sentinel = module[member].return_cont;
         let carried = extra[&member]
             .iter()
             .copied()
@@ -395,7 +395,7 @@ fn apply_class(
                 callee: Callee::Known(onward),
                 args,
                 return_to,
-            } = module.node(node_id).unwrap()
+            } = &module[node_id]
                 && *return_to == sentinel
                 && members.contains(onward)
             {
@@ -412,7 +412,7 @@ fn apply_class(
                 continue;
             }
             // A return edge hands back a function this class no longer builds a closure for; calling it here is what absorbs the application.
-            if let Node::ApplyCont(edge) = module.node(node_id).unwrap()
+            if let Node::ApplyCont(edge) = &module[node_id]
                 && edge.target == sentinel
                 && let [Atom::Fun(returned)] = edge.args.as_slice()
             {
@@ -512,7 +512,7 @@ fn reached_directly(module: &Module, body: NodeId, site: NodeId) -> bool {
 fn tail_classes(module: &Module) -> Vec<Vec<FunctionId>> {
     let mut edges = BTreeMap::<FunctionId, BTreeSet<FunctionId>>::new();
     for owner in module.function_ids().collect::<Vec<_>>() {
-        let sentinel = module.function(owner).unwrap().return_cont;
+        let sentinel = module[owner].return_cont;
         edges.entry(owner).or_default();
         for node_id in function_nodes(module, owner) {
             if let Some(Node::ApplyFun {

@@ -90,9 +90,7 @@ fn applies_a_passed_function(
     callee: FunctionId,
     args: &[Atom],
 ) -> bool {
-    let passed = module
-        .function(callee)
-        .unwrap()
+    let passed = module[callee]
         .params
         .iter()
         .zip(args)
@@ -152,16 +150,16 @@ pub fn inline_call(
     return_to: ContinuationId,
     plan: CopyPlan,
 ) -> bool {
-    let function = module.function(callee).unwrap().clone();
+    let function = module[callee].clone();
     let node_ids: Vec<NodeId> = plan.nodes().iter().copied().collect();
     let nested_defs: BTreeMap<FunctionId, Function> = plan
         .nested()
         .iter()
-        .map(|&id| (id, module.function(id).unwrap().clone()))
+        .map(|&id| (id, module[id].clone()))
         .collect();
     let nodes = node_ids
         .iter()
-        .map(|id| (*id, module.node(*id).unwrap().clone()))
+        .map(|id| (*id, module[*id].clone()))
         .collect::<BTreeMap<_, _>>();
     let local_continuations = nodes
         .values()
@@ -212,7 +210,7 @@ pub fn inline_call(
         owned.extend(definition.params.iter().copied());
     }
     for old in owned {
-        let definition = module.value(old).unwrap().clone();
+        let definition = module[old].clone();
         let fresh = module.add_value_def(definition);
         values.insert(old, Atom::Value(fresh));
     }
@@ -226,13 +224,13 @@ pub fn inline_call(
     let mut continuations = BTreeMap::new();
     let continuation_defs = local_continuations
         .iter()
-        .map(|id| (*id, module.continuation(*id).unwrap().clone()))
+        .map(|id| (*id, module[*id].clone()))
         .collect::<BTreeMap<_, _>>();
     for (&id, continuation) in &continuation_defs {
         let fresh = module.reserve_continuation();
         continuations.insert(id, fresh);
         for &param in &continuation.params {
-            let definition = module.value(param).unwrap().clone();
+            let definition = module[param].clone();
             let fresh = module.add_value_def(definition);
             values.insert(param, Atom::Value(fresh));
         }

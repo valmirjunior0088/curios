@@ -210,8 +210,8 @@ fn a_collapsed_nest_is_as_droppable_as_its_innermost_level() {
             unreachable!("a level binds the next");
         };
         let inner = functions[0];
-        module.function_mut(g).unwrap().droppable = Droppable::ALWAYS;
-        module.function_mut(inner).unwrap().droppable = claim.clone();
+        module[g].droppable = Droppable::ALWAYS;
+        module[inner].droppable = claim.clone();
 
         assert!(uncurry_nests(&mut module));
         assert_eq!(module.function(g).unwrap().droppable, claim);

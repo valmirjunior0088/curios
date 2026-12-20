@@ -16,7 +16,7 @@ pub fn prune_unreachable(module: &mut Module) -> bool {
     while !function_work.is_empty() || !node_work.is_empty() {
         while let Some(function) = function_work.pop_front() {
             if functions.insert(function) {
-                node_work.push_back(module.function(function).unwrap().body);
+                node_work.push_back(module[function].body);
                 // A closure of the function enters its twin from the heap table, which no node names.
                 function_work.extend(module.twin(function));
             }
@@ -27,7 +27,7 @@ pub fn prune_unreachable(module: &mut Module) -> bool {
         if !nodes.insert(node_id) {
             continue;
         }
-        let node = module.node(node_id).unwrap();
+        let node = &module[node_id];
         for atom in atoms(node) {
             if let Atom::Fun(function) = atom {
                 function_work.push_back(*function);

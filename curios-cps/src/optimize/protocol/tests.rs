@@ -438,7 +438,7 @@ fn a_read_past_the_returned_row_asks_for_no_field_of_it() {
         args: vec![Atom::Value(first.params[0])],
         next: first.body,
     });
-    module.continuation_mut(resume).unwrap().body = body;
+    module[resume].body = body;
     calling_function(&mut module, "entry", callee, Some(resume));
 
     assert_eq!(
@@ -463,7 +463,7 @@ fn a_forwarder_rebuilds_in_its_class_vocabulary() {
         functions: vec![callee, forwarder],
         body: inner,
     });
-    module.function_mut(entry).unwrap().body = bound;
+    module[entry].body = bound;
     module.set_entry(entry);
     module.verify().unwrap();
 

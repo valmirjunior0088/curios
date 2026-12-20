@@ -234,7 +234,7 @@ fn offers(
         }
     }
     for &function in &boundaries.known {
-        for &param in &module.function(function).unwrap().params {
+        for &param in &module[function].params {
             offers.insert(Site::Value(param), open);
         }
     }
@@ -398,7 +398,7 @@ fn flows<'m>(module: &'m Module, boundaries: &Boundaries) -> Vec<(Source<'m>, Si
                 return_to,
             } => {
                 if boundaries.known.contains(function) {
-                    let params = &module.function(*function).unwrap().params;
+                    let params = &module[*function].params;
                     for (arg, &param) in args.iter().zip(params) {
                         flows.push((Source::Atom(arg), Site::Value(param)));
                     }

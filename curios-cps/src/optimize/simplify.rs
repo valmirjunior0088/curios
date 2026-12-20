@@ -543,10 +543,7 @@ fn install_flat(
         ),
         None => {
             // No literal to head the chain: the tail node's content moves into `site` itself.
-            let node = module
-                .node(tail)
-                .cloned()
-                .expect("the flat node was just added");
+            let node = module[tail].clone();
             module.set_node(site, node);
             module.remove_node(tail);
         }

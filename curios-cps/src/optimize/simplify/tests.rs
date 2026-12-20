@@ -466,7 +466,7 @@ fn dead_calls_keep_a_call_when_only_its_second_result_is_read() {
 #[test]
 fn dead_calls_require_the_callees_proof_of_omission() {
     let (mut module, call, callee, _) = returning_call(1, None);
-    module.function_mut(callee).unwrap().droppable = Droppable::Never;
+    module[callee].droppable = Droppable::Never;
     assert!(!eliminate_dead_calls(&mut module));
     assert!(matches!(module.node(call), Some(Node::ApplyFun { .. })));
     module.verify().unwrap();
@@ -497,7 +497,7 @@ fn dead_calls_keep_unknown_closure_calls() {
     let (mut module, call, _, resume) = returning_call(1, None);
     let closure = module.add_value(None);
     let main = module.entry().unwrap();
-    module.function_mut(main).unwrap().params.push(closure);
+    module[main].params.push(closure);
     module.set_node(
         call,
         Node::ApplyFun {

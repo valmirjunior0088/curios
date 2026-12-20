@@ -497,7 +497,7 @@ impl Module {
             if !seen.insert(node_id) {
                 continue;
             }
-            let node = self.node(node_id).unwrap();
+            let node = &self[node_id];
             if names(node, value) {
                 return true;
             }
@@ -537,7 +537,7 @@ impl Module {
     /// Whether `function`'s body, or a function defined anywhere within it, reads `value`.
     fn function_names(&self, function: FunctionId, value: ValueId) -> bool {
         function_nodes(self, function).into_iter().any(|node_id| {
-            let node = self.node(node_id).unwrap();
+            let node = &self[node_id];
             names(node, value)
                 || matches!(node, Node::LetFun { functions, .. } if functions.iter().any(|member| self.function_names(*member, value)))
         })
@@ -574,7 +574,7 @@ impl Module {
                 continue;
             }
             let owner = owner.expect("a verification task names the function it walks");
-            let node = self.node(node_id).unwrap();
+            let node = &self[node_id];
             for atom in atoms(node) {
                 match atom {
                     Atom::Value(value) if !values.contains(value) => {
@@ -729,7 +729,7 @@ impl Module {
         mut values: InScope<ValueId>,
         functions: InScope<FunctionId>,
     ) -> ScopeStep {
-        let definition = self.function(function).unwrap();
+        let definition = &self[function];
         let mut step = ScopeStep::default();
         for value in &definition.params {
             step.values.push(ScopeBinding {
@@ -808,7 +808,7 @@ impl Module {
                 inner.extend(members.iter().copied());
                 for continuation in members.iter().rev() {
                     // `verify_node` has already rejected a `LetCont` naming a missing member, so the walk may read it.
-                    let definition = self.continuation(*continuation).unwrap();
+                    let definition = &self[*continuation];
                     let mut continuation_values = values.clone();
                     for value in &definition.params {
                         step.values.push(ScopeBinding {
@@ -950,7 +950,7 @@ impl Module {
                     }
                     work.push((*body, inner.clone()));
                     for &continuation in continuations.iter().rev() {
-                        work.push((self.continuation(continuation).unwrap().body, inner.clone()));
+                        work.push((self[continuation].body, inner.clone()));
                     }
                 }
                 Node::ApplyFun { .. }
@@ -1021,7 +1021,7 @@ impl Module {
                 match callee {
                     Callee::Known(function) => {
                         self.require_fun(*function, "known callee")?;
-                        let arity = self.function(*function).unwrap().params.len();
+                        let arity = self[*function].params.len();
                         if arity != args.len() {
                             return Err(VerifyError(format!(
                                 "{id} calls {function} with {} arguments; expected {arity}",

@@ -293,7 +293,7 @@ impl<'m> Sink<'m> {
     /// Replace the node at `id`, keeping the census exact.
     fn set(&mut self, id: NodeId, node: Node) {
         self.unfile(id);
-        *self.module.node_mut(id).expect("a node set is live") = node;
+        self.module[id] = node;
         self.file(id);
     }
 
@@ -319,16 +319,10 @@ impl<'m> Sink<'m> {
                     .expect("a node holds what follows it by the binding it is") = child;
             }
             Holder::Continuation(continuation) => {
-                self.module
-                    .continuation_mut(continuation)
-                    .expect("a holding continuation is live")
-                    .body = child;
+                self.module[continuation].body = child;
             }
             Holder::Function(function) => {
-                self.module
-                    .function_mut(function)
-                    .expect("a holding function is live")
-                    .body = child;
+                self.module[function].body = child;
             }
         }
         self.parent.insert(child, holder);
@@ -1130,11 +1124,7 @@ impl<'m> Sink<'m> {
         let holder = *self.parent.get(&node).expect("a binding is held");
         let next = self.successor(node).expect("only a binding moves");
         self.link(holder, next);
-        let body = self
-            .module
-            .continuation(target)
-            .expect("a destination is live")
-            .body;
+        let body = self.module[target].body;
         self.link(Holder::Node(node), body);
         self.link(Holder::Continuation(target), node);
         let joined = self.chain[&body];
@@ -1145,13 +1135,7 @@ impl<'m> Sink<'m> {
     fn move_call(&mut self, call: KnownCall, target: ContinuationId) {
         let (node, resume) = (call.id, call.return_to);
         let holder = *self.parent.get(&node).expect("a call is held");
-        let results = std::mem::take(
-            &mut self
-                .module
-                .continuation_mut(resume)
-                .expect("a resume is live")
-                .params,
-        );
+        let results = std::mem::take(&mut self.module[resume].params);
         let enter = self.add(Node::ApplyCont(Edge {
             target: resume,
             args: Vec::new(),
@@ -1159,11 +1143,7 @@ impl<'m> Sink<'m> {
         self.link(holder, enter);
         let left = self.chain[&node];
         self.chain.insert(enter, left);
-        let body = self
-            .module
-            .continuation(target)
-            .expect("a destination is live")
-            .body;
+        let body = self.module[target].body;
         let returns_to = match self.forwarded(body, &results) {
             Some(onward) => {
                 let headed = self.chain[&body];
@@ -1181,7 +1161,7 @@ impl<'m> Sink<'m> {
             }
             None => {
                 // The landing stands in for the resume it takes the place of, and is made of what that was made of.
-                let replaced = self.module.continuation(resume).expect("a resume is live");
+                let replaced = &self.module[resume];
                 let (debug_name, lineage) = (replaced.debug_name.clone(), replaced.lineage);
                 let landed = self.module.add_continuation(Continuation {
                     lineage,

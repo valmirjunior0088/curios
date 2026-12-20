@@ -22,7 +22,7 @@ fn independent_components_specialize_together_and_charge_their_complete_extents(
         functions: vec![copied_entry],
         body,
     });
-    module.function_mut(entry).unwrap().body = scope;
+    module[entry].body = scope;
     let result = module.add_value(None);
     let run_copy = module.add_node(Node::ApplyFun {
         callee: Callee::Known(copied_entry),
@@ -49,7 +49,7 @@ fn independent_components_specialize_together_and_charge_their_complete_extents(
         continuations: vec![resume],
         body: call2,
     });
-    module.continuation_mut(owner).unwrap().body = body;
+    module[owner].body = body;
     module.verify().unwrap();
     let cost: usize = [fixture.loop_fn, copied_loop]
         .into_iter()
@@ -70,7 +70,7 @@ fn many_independent_contexts_advance_without_a_one_context_per_round_throttle() 
     let entry = module.entry().unwrap();
     let ret = module.function(entry).unwrap().return_cont;
     let choice = module.add_value(None);
-    module.function_mut(entry).unwrap().params.push(choice);
+    module[entry].params.push(choice);
     let intro = module.function(entry).unwrap().body;
     let Node::LetFun { body: scope, .. } = *module.node(intro).unwrap() else {
         unreachable!()
@@ -213,7 +213,7 @@ fn a_callback_bound_only_at_its_call_site_is_handed_to_a_copy_beside_it() {
                 .live_continuations()
                 .find_map(|(id, definition)| (definition.body == caller).then_some(id))
                 .unwrap();
-            module.continuation_mut(owner).unwrap().body = body;
+            module[owner].body = body;
         }
     }
     module.verify().unwrap();

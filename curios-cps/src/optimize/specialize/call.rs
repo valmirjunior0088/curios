@@ -90,7 +90,7 @@ pub fn specialize_call_patterns(module: &mut Module, budget: &mut CopyBudget) ->
         };
         let projected = function_nodes(module, callee)
             .into_iter()
-            .filter_map(|id| match module.node(id).unwrap() {
+            .filter_map(|id| match &module[id] {
                 Node::LetIntrinsic {
                     op: Intrinsic::RowGet(..),
                     args,
@@ -117,9 +117,7 @@ pub fn specialize_call_patterns(module: &mut Module, budget: &mut CopyBudget) ->
             return false;
         };
         budget.admits(root.weight + 1)
-            && module
-                .function(*callee)
-                .unwrap()
+            && module[*callee]
                 .params
                 .get(pattern.index)
                 .is_some_and(|param| root.projected.contains(param))
@@ -226,7 +224,7 @@ pub fn specialize_call_patterns(module: &mut Module, budget: &mut CopyBudget) ->
             if let Node::ApplyFun {
                 callee: Callee::Known(target),
                 ..
-            } = module.node(NodeId::from_index(index)).unwrap()
+            } = &module[NodeId::from_index(index)]
             {
                 changed_callers.insert(*target);
             }
@@ -256,7 +254,7 @@ fn apply_copy(
         .flat_map(|&id| function_nodes(module, id))
         .collect::<Vec<_>>();
     for node_id in peeled {
-        let node = module.node_mut(node_id).unwrap();
+        let node = &mut module[node_id];
         if let Node::ApplyFun {
             callee: Callee::Known(target),
             ..
@@ -275,7 +273,7 @@ fn apply_copy(
     }
 
     // Rebuild the constructor at the clone entry, threading its dynamic fields as fresh parameters in place of the specialized parameter.
-    let clone_function = module.function(clone).unwrap();
+    let clone_function = &module[clone];
     let mut params = clone_function.params.clone();
     let clone_body = clone_function.body;
     let old_param = params[pattern.index];
@@ -291,7 +289,7 @@ fn apply_copy(
         next: clone_body,
     });
     params.splice(pattern.index..=pattern.index, field_params);
-    let clone_function = module.function_mut(clone).unwrap();
+    let clone_function = &mut module[clone];
     clone_function.params = params;
     clone_function.body = entry;
 

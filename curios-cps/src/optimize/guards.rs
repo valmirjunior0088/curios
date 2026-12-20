@@ -89,7 +89,7 @@ pub fn answer_window_guards(module: &mut Module) -> bool {
     let mut moved = BTreeSet::new();
     for &(first, ..) in &answered {
         let mut run = vec![first];
-        while let Some(&next) = nexts.get(run.last().unwrap())
+        while let Some(&next) = nexts.get(run.last().expect("a run holds the guard it starts at"))
             && nexts.contains_key(&next)
             && !moved.contains(&next)
         {

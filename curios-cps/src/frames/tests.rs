@@ -463,10 +463,7 @@ fn a_twin_is_of_its_functions_lineage() {
         declaration: Qualifier::empty().with("count"),
         function: 0,
     };
-    module
-        .function_mut(count)
-        .expect("count is defined")
-        .lineage = Some(lineage);
+    module[count].lineage = Some(lineage);
 
     bound_frames(&mut module);
 

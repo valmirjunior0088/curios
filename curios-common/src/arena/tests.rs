@@ -116,3 +116,21 @@ fn compact_packs_the_live_entries_and_answers_where_each_moved() {
     assert_eq!(arena.get(moved[&first]), Some(&1));
     assert_eq!(arena.get(moved[&third]), Some(&3));
 }
+
+#[test]
+fn an_index_answers_a_live_slots_value() {
+    let mut arena: Arena<ProbeId, u32> = Arena::new();
+    let id = arena.mint(1);
+    arena[id] += 1;
+
+    assert_eq!(arena[id], 2);
+}
+
+#[test]
+#[should_panic(expected = "~probe0 names no live slot of its arena")]
+fn an_index_of_a_removed_slot_panics_naming_it() {
+    let mut arena: Arena<ProbeId, u32> = Arena::new();
+    let id = arena.mint(1);
+    arena.remove(id);
+    let _ = arena[id];
+}

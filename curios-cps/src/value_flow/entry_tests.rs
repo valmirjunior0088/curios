@@ -88,12 +88,12 @@ fn registration_alone_does_not_require_turns_and_queries_follow_mutation() {
     let entry = module.entry().unwrap();
     let ret = module.function(entry).unwrap().return_cont;
     let suspended = row_return(&mut module, row, ret);
-    module.function_mut(entry).unwrap().body = suspended;
+    module[entry].body = suspended;
     crate::prune_unreachable(&mut module);
     module.verify().unwrap();
     assert_eq!(module.entry_suspension(), Some(row));
     let immediate = returning(&mut module, ret, nat(0));
-    module.function_mut(entry).unwrap().body = immediate;
+    module[entry].body = immediate;
     crate::prune_unreachable(&mut module);
     module.verify().unwrap();
     assert_eq!(module.entry_suspension(), None);

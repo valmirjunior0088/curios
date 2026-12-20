@@ -67,7 +67,7 @@ pub fn escaping_in_bodies(module: &Module) -> BTreeSet<FunctionId> {
     module
         .function_ids()
         .flat_map(|owner| function_nodes(module, owner))
-        .flat_map(|node| named_functions(module.node(node).unwrap()))
+        .flat_map(|node| named_functions(&module[node]))
         .collect()
 }
 
@@ -91,7 +91,7 @@ pub fn analyze_calls(module: &Module) -> CallAnalysis {
     let mut applies_a_closure: BTreeSet<FunctionId> = BTreeSet::new();
     for owner in module.function_ids().collect::<Vec<_>>() {
         for node_id in function_nodes(module, owner) {
-            let node = module.node(node_id).unwrap();
+            let node = &module[node_id];
             match node {
                 Node::ApplyFun {
                     callee: Callee::Known(callee),
@@ -265,14 +265,14 @@ impl TailClasses {
         let mut fixing = BTreeSet::<FunctionId>::new();
 
         for owner in module.function_ids().collect::<Vec<_>>() {
-            let sentinel = module.function(owner).unwrap().return_cont;
+            let sentinel = module[owner].return_cont;
             tail_calls.entry(owner).or_default();
             if module.entry() == Some(owner) || escaping.contains(&owner) {
                 fixing.insert(owner);
             }
 
             for node_id in function_nodes(module, owner) {
-                match module.node(node_id).unwrap() {
+                match &module[node_id] {
                     Node::ApplyFun {
                         callee: Callee::Known(callee),
                         return_to,
@@ -394,7 +394,7 @@ pub fn continuation_entries(module: &Module) -> BTreeMap<ContinuationId, Vec<Opt
 
 /// Every node in `function`'s own body, stopping at each nested function's boundary: [`nodes_from`] enters a `LetFun`'s body and not its members. That suits a caller asking about this body alone, and is wrong for one about to *remove* a binding, which must cover the whole region that loses it — a value referenced only inside a function defined within this one is not among what these nodes read.
 pub fn function_nodes(module: &Module, function: FunctionId) -> Vec<NodeId> {
-    nodes_from(module, module.function(function).unwrap().body)
+    nodes_from(module, module[function].body)
 }
 /// The nodes `body` reaches, ascending. A body reaches each node once, as the verifier holds ([`Module::node_owners`]), so the walk keeps no record of where it has been and sorts what it met: a node met twice is answered once, and a walk meeting more nodes than the module holds, which only links that loop can make, walks again keeping its record.
 pub fn nodes_from(module: &Module, body: NodeId) -> Vec<NodeId> {
@@ -427,7 +427,7 @@ fn nodes_from_recorded(module: &Module, body: NodeId) -> Vec<NodeId> {
 
 /// Queue on `work` the nodes `node_id` leads to within its body.
 fn successors(module: &Module, node_id: NodeId, work: &mut Vec<NodeId>) {
-    match module.node(node_id).unwrap() {
+    match &module[node_id] {
         Node::LetValue { next, .. } | Node::LetIntrinsic { next, .. } => work.push(*next),
         Node::LetFun { body, .. } => work.push(*body),
         Node::LetCont {
@@ -502,7 +502,7 @@ pub fn known_values(module: &Module) -> BTreeMap<ValueId, Atom> {
         if recursive_functions.contains(&function) {
             continue;
         }
-        let params = &module.function(function).unwrap().params;
+        let params = &module[function].params;
         record_known_literals(params, &inputs, &mut known);
         // A function every call hands one function is substituted where its body may name it, so its call through the parameter becomes a known call, and a recursive callee it hands the parameter on to receives one function at every entry, which `scc_invariant_knowns` then substitutes.
         let scope = || {
@@ -558,7 +558,7 @@ pub fn known_values(module: &Module) -> BTreeMap<ValueId, Atom> {
         }
     }
     for (continuation, inputs) in continuation_inputs {
-        let params = &module.continuation(continuation).unwrap().params;
+        let params = &module[continuation].params;
         record_known_literals(params, &inputs, &mut known);
     }
 

@@ -244,7 +244,7 @@ pub fn polymorphic_loop(second_is_mul: bool, padding: usize) -> PolymorphicLoop 
         },
     );
     module.set_entry(entry);
-    module.verify().unwrap();
+    module.verify().expect("the module verifies");
     PolymorphicLoop {
         module,
         call1,
@@ -254,7 +254,7 @@ pub fn polymorphic_loop(second_is_mul: bool, padding: usize) -> PolymorphicLoop 
 }
 
 pub fn known_callee(module: &Module, node: NodeId) -> FunctionId {
-    match module.node(node).unwrap() {
+    match &module[node] {
         Node::ApplyFun {
             callee: Callee::Known(callee),
             ..
@@ -339,7 +339,7 @@ pub fn helper_called(two_sites: bool) -> (Module, FunctionId) {
         },
     );
     module.set_entry(entry);
-    module.verify().unwrap();
+    module.verify().expect("the module verifies");
     (module, helper)
 }
 
@@ -418,7 +418,7 @@ pub fn capture_unmentioned_by_owner() -> (Module, FunctionId, FunctionId) {
         },
     );
     module.set_entry(entry);
-    module.verify().unwrap();
+    module.verify().expect("the module verifies");
     (module, helper, owner)
 }
 
@@ -579,7 +579,7 @@ pub fn tagged_consumer(padding: usize, sites: &[u32]) -> (Module, Vec<NodeId>, F
         },
     );
     module.set_entry(entry);
-    module.verify().unwrap();
+    module.verify().expect("the module verifies");
     (module, calls, consume)
 }
 
@@ -862,7 +862,7 @@ pub fn tagged_join() -> (Module, ContinuationId, NodeId, NodeId, ValueId) {
 
 /// Nest two helpers in `owner`, both capturing its first parameter, and pad the inner helper with nodes of weight one until the owner's complete copied extent weighs `weight`.
 pub fn nest_helpers(module: &mut Module, owner: FunctionId, weight: usize) -> FunctionId {
-    let captured = module.function(owner).unwrap().params[0];
+    let captured = module[owner].params[0];
     let inner = module.reserve_function();
     let inner_return = module.reserve_continuation();
     let body = module.add_node(Node::ApplyCont(Edge {
@@ -905,9 +905,9 @@ pub fn nest_helpers(module: &mut Module, owner: FunctionId, weight: usize) -> Fu
     );
     let body = module.add_node(Node::LetFun {
         functions: vec![outer],
-        body: module.function(owner).unwrap().body,
+        body: module[owner].body,
     });
-    module.function_mut(owner).unwrap().body = body;
+    module[owner].body = body;
     let size = crate::CopyPlan::functions_with_limit(
         module,
         std::collections::BTreeSet::from([owner]),
@@ -920,10 +920,10 @@ pub fn nest_helpers(module: &mut Module, owner: FunctionId, weight: usize) -> Fu
         let body = module.add_node(Node::LetValue {
             result,
             value: ValueExpr::Literal(Literal::Nat(Natural::from(0u32))),
-            next: module.function(inner).unwrap().body,
+            next: module[inner].body,
         });
-        module.function_mut(inner).unwrap().body = body;
+        module[inner].body = body;
     }
-    module.verify().unwrap();
+    module.verify().expect("the module verifies");
     inner
 }

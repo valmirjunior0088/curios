@@ -126,10 +126,7 @@ fn a_contified_function_hands_its_lineage_to_the_continuation_it_becomes() {
         declaration: Qualifier::empty().with("helper"),
         function: 0,
     };
-    module
-        .function_mut(helper)
-        .expect("the helper is defined")
-        .lineage = Some(lineage);
+    module[helper].lineage = Some(lineage);
 
     assert!(
         contify_calls(&mut module),
@@ -328,7 +325,7 @@ fn a_nested_callback_calling_the_loop_is_not_duplicated() {
             ..
         } = polymorphic_loop(true, 0);
         let callback = nest_helpers(&mut module, loop_fn, 0);
-        module.function_mut(loop_fn).unwrap().debug_name = name.map(str::to_owned);
+        module[loop_fn].debug_name = name.map(str::to_owned);
         let definition = module.function(callback).unwrap().clone();
         module.set_node(
             definition.body,
@@ -632,7 +629,7 @@ fn a_nontail_recursive_call_does_not_mint_a_copy() {
         continuations: vec![resume],
         body: definition.body,
     });
-    module.function_mut(loop_fn).unwrap().body = body;
+    module[loop_fn].body = body;
     declines_without_minting(module, 1);
 }
 

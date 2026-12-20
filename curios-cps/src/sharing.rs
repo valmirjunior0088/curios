@@ -1063,10 +1063,8 @@ impl Receiver {
     /// The value it binds in `module`.
     fn param(self, module: &Module) -> ValueId {
         match self {
-            Receiver::Param(function, index) => module.function(function).unwrap().params[index],
-            Receiver::ContParam(continuation, index) => {
-                module.continuation(continuation).unwrap().params[index]
-            }
+            Receiver::Param(function, index) => module[function].params[index],
+            Receiver::ContParam(continuation, index) => module[continuation].params[index],
         }
     }
 }
@@ -1242,7 +1240,7 @@ impl Shape {
                 loop {
                     shape.place.insert(at, (block, chain.len()));
                     chain.push(at);
-                    let node = module.node(at).unwrap();
+                    let node = &module[at];
                     if matches!(
                         node,
                         Node::LetValue {
@@ -3227,7 +3225,7 @@ fn constant_tags(module: &Module, shape: &Shape) -> BTreeMap<ValueId, Tags> {
                     let edge = edge.clone();
                     let (block, _) = shape.place[&node_id];
                     let function = shape.owner[&block];
-                    let own_return = module.function(function).unwrap().return_cont;
+                    let own_return = module[function].return_cont;
                     rules.add(move |solver| {
                         for (index, atom) in edge.args.iter().enumerate() {
                             let handed = possible(solver, atom);
@@ -3253,7 +3251,7 @@ fn constant_tags(module: &Module, shape: &Shape) -> BTreeMap<ValueId, Tags> {
                         .collect::<Vec<_>>();
                     let (block, _) = shape.place[&node_id];
                     let function = shape.owner[&block];
-                    let own_return = module.function(function).unwrap().return_cont;
+                    let own_return = module[function].return_cont;
                     rules.add(move |solver| {
                         for edge in &edges {
                             for (index, atom) in edge.args.iter().enumerate() {

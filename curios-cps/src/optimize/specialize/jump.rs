@@ -106,7 +106,7 @@ pub fn specialize_jump_patterns(module: &mut Module, budget: &mut CopyBudget) ->
         };
         let projected = nodes_from(module, definition.body)
             .into_iter()
-            .filter_map(|id| match module.node(id).unwrap() {
+            .filter_map(|id| match &module[id] {
                 Node::LetIntrinsic {
                     op: Intrinsic::RowGet(..),
                     args,
@@ -133,9 +133,7 @@ pub fn specialize_jump_patterns(module: &mut Module, budget: &mut CopyBudget) ->
         let Some(root) = roots.get(&target) else {
             continue;
         };
-        if !module
-            .continuation(target)
-            .unwrap()
+        if !module[target]
             .params
             .get(pattern.index)
             .is_some_and(|param| root.projected.contains(param))
@@ -155,7 +153,10 @@ pub fn specialize_jump_patterns(module: &mut Module, budget: &mut CopyBudget) ->
             priority: CopyPriority {
                 sites: carriers.len(),
                 weight,
-                first: carriers.first().unwrap().index(),
+                first: carriers
+                    .first()
+                    .expect("a pattern is grouped by the edge that carries it")
+                    .index(),
             },
             carriers,
         });
@@ -183,7 +184,7 @@ pub fn specialize_jump_patterns(module: &mut Module, budget: &mut CopyBudget) ->
             .iter()
             .filter(|id| {
                 let mut targets = BTreeSet::new();
-                collect_control_targets(module.node(**id).unwrap(), &mut targets);
+                collect_control_targets(&module[**id], &mut targets);
                 targets.contains(&candidate.target)
             })
             .count();
@@ -217,7 +218,7 @@ pub fn specialize_jump_patterns(module: &mut Module, budget: &mut CopyBudget) ->
         }
         let first_node = module.nodes().len();
         let clone = copy_bodies(module, plan).continuations[&candidate.target];
-        let definition = module.continuation(clone).unwrap();
+        let definition = &module[clone];
         let mut params = definition.params.clone();
         let old_param = params[candidate.pattern.index];
         let body = definition.body;
@@ -234,7 +235,7 @@ pub fn specialize_jump_patterns(module: &mut Module, budget: &mut CopyBudget) ->
             next: body,
         });
         params.splice(candidate.pattern.index..=candidate.pattern.index, fields);
-        let definition = module.continuation_mut(clone).unwrap();
+        let definition = &mut module[clone];
         definition.params = params;
         definition.body = head;
         intro.continuations.push(clone);
@@ -256,10 +257,7 @@ pub fn specialize_jump_patterns(module: &mut Module, budget: &mut CopyBudget) ->
             module.set_node(transfer.id(), transfer.into_node());
         }
         for index in first_node..module.nodes().len() {
-            collect_control_targets(
-                module.node(NodeId::from_index(index)).unwrap(),
-                &mut changed_entries,
-            );
+            collect_control_targets(&module[NodeId::from_index(index)], &mut changed_entries);
         }
         selected.insert(candidate.target);
         budget.charge(candidate.priority.weight);

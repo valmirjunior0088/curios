@@ -169,7 +169,7 @@ impl Cycles {
         let mut graph = calls.call_graph.clone();
         for (owner, _) in module.live_functions() {
             for node in function_nodes(module, owner) {
-                if let Some((call, _)) = Call::of(module.node(node).unwrap())
+                if let Some((call, _)) = Call::of(&module[node])
                     && let reach @ (Reach::Closure(..) | Reach::Map(_)) = call.reach(node)
                 {
                     let reached = cycles.reached(reach);
@@ -339,11 +339,11 @@ fn bound_component(
 
 /// The calls of `owner`'s body that may close its cycle other than by a tail call, each with what it may reach; a list map keeps its helper's frame in tail position too.
 fn closing_sites(module: &Module, cycles: &Cycles, owner: FunctionId) -> Vec<Site> {
-    let sentinel = module.function(owner).unwrap().return_cont;
+    let sentinel = module[owner].return_cont;
     function_nodes(module, owner)
         .into_iter()
         .filter_map(|node| {
-            let (call, return_to) = Call::of(module.node(node).unwrap())?;
+            let (call, return_to) = Call::of(&module[node])?;
             let reach = call.reach(node);
             ((return_to != sentinel || matches!(reach, Reach::Map(_)))
                 && cycles.within(owner, reach))
@@ -374,11 +374,11 @@ fn copy_alone(
     function: FunctionId,
     binder: NodeId,
 ) -> (FunctionId, BTreeMap<NodeId, NodeId>) {
-    let definition = module.function(function).unwrap().clone();
+    let definition = module[function].clone();
     let mut joins: BTreeMap<ContinuationId, ContinuationId> = BTreeMap::new();
     let mut nodes: BTreeMap<NodeId, NodeId> = BTreeMap::new();
     for node in function_nodes(module, function) {
-        let bound = match module.node(node).unwrap() {
+        let bound = match &module[node] {
             Node::LetFun { .. } => continue,
             Node::LetCont { continuations, .. } => continuations.clone(),
             _ => Vec::new(),
@@ -411,12 +411,12 @@ fn copy_alone(
         };
         let copied: Vec<(NodeId, Node)> = nodes
             .iter()
-            .map(|(&original, &copy)| (copy, clone_node(module.node(original).unwrap(), &map)))
+            .map(|(&original, &copy)| (copy, clone_node(&module[original], &map)))
             .collect();
         let rejoined: Vec<(ContinuationId, Continuation)> = joins
             .iter()
             .map(|(&original, &copy)| {
-                let continuation = module.continuation(original).unwrap().clone();
+                let continuation = module[original].clone();
                 (
                     copy,
                     Continuation {
@@ -439,9 +439,12 @@ fn copy_alone(
         body,
         ..definition
     });
-    if let Some(Node::LetFun { functions, .. }) = module.node_mut(binder) {
-        functions.push(copy);
-    }
+    let Node::LetFun { functions, .. } = &mut module[binder] else {
+        unreachable!(
+            "a function's binder is the live group it was read off, and no copy moves a group"
+        );
+    };
+    functions.push(copy);
 
     (copy, nodes)
 }
@@ -563,10 +566,10 @@ fn guard(
 
 /// What a native call of `function` takes from the frame budget: a fixed overhead and one for each value its body binds, its parameters, every `let` and every continuation's parameters, never more than a quarter of the budget.
 fn frame_weight(module: &Module, function: FunctionId) -> u32 {
-    let definition = module.function(function).unwrap();
+    let definition = &module[function];
     let mut values = definition.params.len();
     for node in function_nodes(module, function) {
-        match module.node(node).unwrap() {
+        match &module[node] {
             Node::LetValue { .. } | Node::LetIntrinsic { .. } => values += 1,
             Node::LetCont { continuations, .. } => {
                 for continuation in continuations {
@@ -650,7 +653,7 @@ impl Twin<'_> {
     fn lower(mut self, twin: FunctionId) {
         let k = self.module.add_value(Some("k".to_string()));
         let (sentinel, body) = {
-            let definition = self.module.function_mut(twin).unwrap();
+            let definition = &mut self.module[twin];
             definition.params.push(k);
             definition.droppable = Droppable::Never;
             definition.debug_name = Some(heap_named(definition.debug_name.as_deref()));
@@ -673,7 +676,7 @@ impl Twin<'_> {
             if !seen.insert(node) {
                 continue;
             }
-            let owned = self.module.node(node).unwrap().clone();
+            let owned = self.module[node].clone();
             self.step(node, owned, current, &mut walk);
         }
 
@@ -693,7 +696,7 @@ impl Twin<'_> {
             let mut reached: Vec<(Option<ContinuationId>, ContinuationId)> = Vec::new();
             let mut work = vec![(body, None)];
             while let Some((node, region)) = work.pop() {
-                match self.module.node(node).unwrap() {
+                match &self.module[node] {
                     Node::LetValue { next, .. } | Node::LetIntrinsic { next, .. } => {
                         work.push((*next, region));
                     }
@@ -708,10 +711,7 @@ impl Twin<'_> {
                                 true => Some(continuation),
                                 false => region,
                             };
-                            work.push((
-                                self.module.continuation(continuation).unwrap().body,
-                                inner,
-                            ));
+                            work.push((self.module[continuation].body, inner));
                         }
                         work.push((*body, region));
                     }
@@ -761,8 +761,7 @@ impl Twin<'_> {
                     .iter()
                     .partition(|continuation| walk.lifting.contains(continuation));
                 for &kept in &keep {
-                    walk.work
-                        .push((self.module.continuation(kept).unwrap().body, current));
+                    walk.work.push((self.module[kept].body, current));
                 }
                 walk.work.push((body, current));
                 if lift.is_empty() {
@@ -771,7 +770,7 @@ impl Twin<'_> {
                 let functions = lift
                     .iter()
                     .map(|&lifting| {
-                        let continuation = self.module.continuation(lifting).unwrap().clone();
+                        let continuation = self.module[lifting].clone();
                         let return_cont = self.module.reserve_continuation();
                         let function = self.module.add_function(Function {
                             lineage: continuation.lineage,
@@ -918,12 +917,7 @@ impl Twin<'_> {
         let arity = match (&call, tail) {
             (_, true) => walk.returns,
             (Call::Map { .. }, false) => 1,
-            (_, false) => self
-                .module
-                .continuation(return_to)
-                .expect("a call that is no tail call resumes a live continuation")
-                .params
-                .len(),
+            (_, false) => self.module[return_to].params.len(),
         };
         let node = call.resuming(return_to);
         if !walk.moved(return_to) {

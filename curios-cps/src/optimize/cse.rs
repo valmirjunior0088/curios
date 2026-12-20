@@ -124,7 +124,7 @@ pub fn dedupe_computations(module: &mut Module) -> bool {
     let functions = module.function_ids().collect::<Vec<_>>();
     for function in functions {
         let mut table = BTreeMap::<Key, Bound>::new();
-        let mut work = vec![Task::Visit(module.function(function).unwrap().body)];
+        let mut work = vec![Task::Visit(module[function].body)];
         let mut visited = BTreeSet::new();
         while let Some(task) = work.pop() {
             let node_id = match task {
@@ -134,9 +134,7 @@ pub fn dedupe_computations(module: &mut Module) -> bool {
                     continue;
                 }
                 Task::Resume(resume) => {
-                    let definition = module
-                        .continuation(resume)
-                        .expect("a resume names a continuation this walk met");
+                    let definition = &module[resume];
                     let call = resumed[&resume];
                     if let Entry::Vacant(slot) = table.entry(call.key()) {
                         slot.insert(Bound::Results(definition.params.clone()));
@@ -153,7 +151,7 @@ pub fn dedupe_computations(module: &mut Module) -> bool {
             if !visited.insert(node_id) {
                 continue;
             }
-            match module.node(node_id).unwrap() {
+            match &module[node_id] {
                 Node::LetIntrinsic {
                     result,
                     op,
@@ -228,9 +226,7 @@ pub fn dedupe_computations(module: &mut Module) -> bool {
         module.remove_value(result);
     }
     for (node, edge) in jumps {
-        *module
-            .node_mut(node)
-            .expect("a merged call names a live node") = Node::ApplyCont(edge);
+        module[node] = Node::ApplyCont(edge);
     }
     true
 }

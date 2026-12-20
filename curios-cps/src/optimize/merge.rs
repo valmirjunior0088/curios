@@ -139,10 +139,7 @@ fn merge<'r>(
     handed: &[ValueId],
     members: impl Iterator<Item = (ContinuationId, &'r BTreeMap<ValueId, ValueId>)>,
 ) {
-    let kept = module
-        .continuation(representative)
-        .cloned()
-        .expect("a member is live");
+    let kept = module[representative].clone();
     let members = members.collect::<Vec<_>>();
     // A parameter states what its values agree on, and nothing where they do not.
     let parameters = handed
@@ -244,22 +241,13 @@ fn merge<'r>(
         }))
     };
     let body = jump(module, &fresh, &|own| own);
-    let continuation = module
-        .continuation_mut(representative)
-        .expect("a member is live");
+    let continuation = &mut module[representative];
     continuation.params = fresh;
     continuation.body = body;
     for (member, reads) in members {
-        let params = module
-            .continuation(member)
-            .expect("a member is live")
-            .params
-            .clone();
+        let params = module[member].params.clone();
         let body = jump(module, &params, &|own| reads[&own]);
-        module
-            .continuation_mut(member)
-            .expect("a member is live")
-            .body = body;
+        module[member].body = body;
     }
 }
 
@@ -268,10 +256,7 @@ fn copies(module: &mut Module, params: &[ValueId]) -> Vec<ValueId> {
     params
         .iter()
         .map(|param| {
-            let definition = module
-                .value(*param)
-                .cloned()
-                .expect("a parameter is defined");
+            let definition = module[*param].clone();
             module.add_value_def(definition)
         })
         .collect()
@@ -285,9 +270,7 @@ fn rename_claim(module: &mut Module, function: FunctionId, renamed: &BTreeMap<Va
     let droppable = definition.droppable.mapped(module, |value| {
         Atom::Value(renamed.get(&value).copied().unwrap_or(value))
     });
-    if let Some(definition) = module.function_mut(function) {
-        definition.droppable = droppable;
-    }
+    module[function].droppable = droppable;
 }
 
 /// The free values `representative` reads, each beside what `other` reads in its place, where the two are one token stream but for them, one value of the representative standing for one of the other's throughout.

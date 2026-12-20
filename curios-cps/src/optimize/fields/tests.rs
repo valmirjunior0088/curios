@@ -1406,7 +1406,7 @@ fn multiple_aggregate_parameters_split_without_shifting_each_others_positions() 
     let other = module.add_value(None);
     let right = module.add_value(None);
     let sum = module.add_value(None);
-    module.function_mut(worker).unwrap().params.push(other);
+    module[worker].params.push(other);
     let Node::ApplyCont(edge) = module.node_mut(next).unwrap() else {
         unreachable!()
     };
@@ -1512,7 +1512,7 @@ fn a_worker_backedge_projects_its_own_rebuilt_parameter() {
         continuations: vec![repeat],
         body,
     });
-    module.function_mut(worker).unwrap().body = scope;
+    module[worker].body = scope;
     module.verify().unwrap();
     assert!(split_workers(&mut module));
     let Node::ApplyFun { args, .. } = module.node(backedge).unwrap() else {

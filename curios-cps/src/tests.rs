@@ -64,7 +64,7 @@ fn registers_and_rewires_uses() {
         .unwrap();
     let replacement = module.add_value(Some("replacement".into()));
     let entry = module.entry().unwrap();
-    module.function_mut(entry).unwrap().params.push(replacement);
+    module[entry].params.push(replacement);
     let count = |module: &Module, value| module.value_use_counts().get(&value).copied();
     assert_eq!(count(&module, old), Some(1));
     module.replace_atom(UseTarget::Value(old), Atom::Value(replacement));
@@ -113,7 +113,7 @@ fn verifier_rejects_intrinsic_arity_mismatch() {
         next,
     });
     let bad = NodeId((module.nodes().len() - 1) as u32);
-    module.function_mut(FunctionId(0)).unwrap().body = bad;
+    module[FunctionId(0)].body = bad;
     assert!(
         module
             .verify()
@@ -136,7 +136,7 @@ fn verifier_rejects_a_returning_call_through_a_row_that_does_not_return() {
         args,
         return_to,
     });
-    module.function_mut(FunctionId(0)).unwrap().body = call;
+    module[FunctionId(0)].body = call;
 
     assert!(
         module
@@ -181,7 +181,7 @@ fn verifier_rejects_a_read_in_the_other_vocabulary() {
             },
             next: read,
         });
-        module.function_mut(FunctionId(0)).unwrap().body = construction;
+        module[FunctionId(0)].body = construction;
 
         let error = module.verify().unwrap_err().0;
         assert!(
@@ -270,7 +270,7 @@ fn the_round_boundary_accepts_the_dead_arm_only_convergence_removes() {
         ]),
         next: let_cont,
     });
-    module.function_mut(FunctionId(0)).unwrap().body = construction;
+    module[FunctionId(0)].body = construction;
 
     // The full set refuses the mismatch; the boundary set accepts everything else about the module and leaves the mismatch to the exit gate.
     assert!(module.verify().unwrap_err().0.contains("was built as"));
@@ -605,7 +605,7 @@ fn module_rebuilding(as_row: bool, slots: Vec<(usize, Atom)>, read_after: bool) 
         value: ValueExpr::Row(pair, vec![Atom::Filler, Atom::Filler]),
         next: rebuild,
     });
-    module.function_mut(FunctionId(0)).unwrap().body = construction;
+    module[FunctionId(0)].body = construction;
     module
 }
 
@@ -671,7 +671,7 @@ fn verifier_admits_a_rebuild_of_a_value_no_flow_reaches() {
         value: ValueExpr::Row(pair, vec![Atom::Filler, Atom::Filler]),
         next: hold,
     });
-    module.function_mut(FunctionId(0)).unwrap().body = construction;
+    module[FunctionId(0)].body = construction;
 
     module.verify().unwrap();
 }
