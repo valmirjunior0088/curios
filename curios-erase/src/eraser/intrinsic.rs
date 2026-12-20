@@ -78,18 +78,8 @@ impl Eraser<'_> {
         Outcome::Emitted(curios_anf::Atom::Constant(self.builder.constant(constant)))
     }
 
-    /// Erase one operand against what the roster demands of it.
+    /// Erase one operand against what the roster demands of it, a proof or a type held as its stand-in ([`kept_operand`](Self::kept_operand)).
     fn demanded(
-        &mut self,
-        context: &mut Reader,
-        (term, demand): &Demanded<'_>,
-    ) -> Result<Outcome, Error> {
-        let type_ = demanded_type(context, demand);
-        self.walk(context, term, &type_, None)
-    }
-
-    /// Erase a value put into a box as the slot it fills: against what the roster demands of it, a proof or a type held as its stand-in ([`kept_operand`](Self::kept_operand)).
-    fn kept(
         &mut self,
         context: &mut Reader,
         (term, demand): &Demanded<'_>,
@@ -419,7 +409,7 @@ impl Eraser<'_> {
             }
             curios_core::Intrinsic::Box { .. } => {
                 let [value] = places(computed(context, intrinsic));
-                let value = emitted!(self.kept(context, &value)?);
+                let value = emitted!(self.demanded(context, &value)?);
                 self.thunk(hint.or(Some("io/box_new")), move |lowering| {
                     Ok(lowering.bind(
                         None,
@@ -446,7 +436,7 @@ impl Eraser<'_> {
             curios_core::Intrinsic::BoxSet { .. } => {
                 let [target, value] = places(computed(context, intrinsic));
                 let target = emitted!(self.demanded(context, &target)?);
-                let value = emitted!(self.kept(context, &value)?);
+                let value = emitted!(self.demanded(context, &value)?);
                 self.thunk(hint.or(Some("io/box_set")), move |lowering| {
                     Ok(lowering.bind(
                         None,

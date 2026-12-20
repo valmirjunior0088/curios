@@ -140,3 +140,36 @@ fn a_body_generic_in_a_sort_is_linked_at_the_sort_each_use_states() {
         "#;
     assert_eq!(run(source), b"2");
 }
+
+// An arm answers a function into the types, and what the match answers is applied outside it: at `K(true)`, which is `Type`, the arm holds a function of the one parameter its reader applies, whatever `g(0)` is.
+#[test]
+fn a_function_into_the_types_an_arm_answers_is_applied_outside_its_match() {
+    let source = r#"
+        use /std/{Nat, Bool, List}
+        let K(b: Bool) -> Type => match b | true => Type | false => Nat end;
+        let pick(b: Bool, g: (Nat) -> (Nat) -> Type) -> (Nat) -> K(b) =>
+            match b | true => g(0) | false => (n) => n end;
+        let read(b: Bool, x: K(b)) -> Nat => match b | true => 4 | false => x end;
+        let at(b: Bool, g: (Nat) -> (Nat) -> Type) -> Nat => read(b, pick(b, g)(3));
+        let family(_: Nat) -> (Nat) -> Type => (_) => Nat;
+        let entry() -> /std/Io({}) =>
+            let n = List/length(/std/Proc/args()!);
+            /std/print(Nat/to_str(at(n < 100, family) + at(100 < n, family)));
+        entry()
+        "#;
+    assert_eq!(run(source), b"7");
+}
+
+// The same function held in a list, whose reader knows what its elements answer as a variable and applies the first.
+#[test]
+fn a_function_into_the_types_a_list_holds_is_applied_at_a_variable() {
+    let source = r#"
+        use /std/{Nat, List}
+        let called(@X: Type, fs: List((Nat) -> X)) -> Nat =>
+            match fs | [] => 0 | [f, ..rest] => List/length([f(3)]) + List/length(rest) end;
+        let at(g: (Nat) -> (Nat) -> Type) -> Nat => called([g(0)]);
+        let family(_: Nat) -> (Nat) -> Type => (_) => Nat;
+        /std/print(Nat/to_str(at(family)))
+        "#;
+    assert_eq!(run(source), b"1");
+}

@@ -54,6 +54,72 @@ fn a_top_level_proof_does_not_run_before_the_program() {
     assert_eq!(run(source), b"ok");
 }
 
+// A proof and a type written in a list are held as stand-ins, as one bound or passed is: a computation their arguments name, which need not return, is not in the program. The same computation beside a number is.
+#[test]
+fn a_proof_or_a_type_in_a_list_is_not_computed() {
+    let optimized = |element: &str, value: &str| {
+        cps_optm(&fill!(
+            r#"
+            use /std/{Nat, List, Proc}
+            use /std/Bool/{True}
+            let spin(n: Nat) -> Nat => spin(n);
+            let first(a: Nat, _: Nat) -> Nat => a;
+            let closed(_: Nat) -> True => True/qed();
+            let Wide(_: Nat) -> Type => Nat;
+            let entry() -> /std/Io({}) =>
+                let n = List/length(Proc/args()!);
+                let held: List(${element}) = [${value}];
+                /std/print(Nat/to_str(List/length(held)));
+            entry()
+            "#,
+            element,
+            value,
+        ))
+    };
+
+    for (element, value) in [
+        ("True", "closed(first(0, spin(n)))"),
+        ("Type", "Wide(spin(n))"),
+    ] {
+        let program = optimized(element, value);
+        assert!(!program.contains("/spin"), "{value}:\n{program}");
+    }
+    assert!(
+        optimized("Nat", "first(0, spin(n))").contains("/spin"),
+        "what a number's arguments compute is in the program"
+    );
+}
+
+// A type an arm answers is its stand-in too, where another arm answers a number the program computes.
+#[test]
+fn a_type_an_arm_answers_is_not_computed() {
+    let optimized = |kind: &str, number: &str| {
+        cps_optm(&fill!(
+            r#"
+            use /std/{Nat, Bool, List, Proc}
+            let spin(n: Nat) -> Nat => spin(n);
+            let Wide(_: Nat) -> Type => Nat;
+            let K(b: Bool) -> Type => match b | true => Type | false => Nat end;
+            let at(b: Bool, n: Nat) -> K(b) => match b | true => ${kind} | false => ${number} end;
+            let take(b: Bool, _: K(b)) -> Nat => 4;
+            let entry() -> /std/Io({}) =>
+                let n = List/length(Proc/args()!);
+                /std/print(Nat/to_str(take(n < 100, at(n < 100, n))));
+            entry()
+            "#,
+            kind,
+            number,
+        ))
+    };
+
+    let program = optimized("Wide(spin(n))", "3");
+    assert!(!program.contains("/spin"), "{program}");
+    assert!(
+        optimized("Wide(n)", "spin(n)").contains("/spin"),
+        "what the number's arm computes is in the program"
+    );
+}
+
 // A match on an equation that moves its goal is a function of the side moved, applied where it stands, and the value it hands on is all the program keeps of it: neither side is computed for it, nor the proof that they are one. Asked for by the program itself, the right side stays in it.
 #[test]
 fn a_value_carried_along_an_equation_leaves_no_side_behind() {

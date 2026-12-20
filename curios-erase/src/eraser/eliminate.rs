@@ -173,7 +173,7 @@ impl Eraser<'_> {
             (head, goal),
             arm,
             &[],
-            |lowering, context, expected| lowering.walk(context, body, expected, None),
+            |lowering, context, expected| lowering.kept_operand(context, body, expected, None),
         )?;
         Ok(self.seal(outcome))
     }
@@ -320,7 +320,7 @@ impl Eraser<'_> {
                 }
 
                 let peeled = cons_case.open(&[&curios_core::Term::free_var(&pred_label)]);
-                lowering.walk(context, &peeled, expected, None)
+                lowering.kept_operand(context, &peeled, expected, None)
             },
         )?;
         let default = self.seal(outcome);
@@ -501,7 +501,7 @@ impl Eraser<'_> {
                     &curios_core::Term::free_var(&element_label),
                     &curios_core::Term::free_var(&suffix_label),
                 ]);
-                lowering.walk(context, &peeled, expected, None)
+                lowering.kept_operand(context, &peeled, expected, None)
             },
         )?;
         let cons_block = self.seal(outcome);
@@ -674,7 +674,7 @@ impl Eraser<'_> {
                     lowering.state(context, *value, &type_)?;
                 }
                 let body = scope.open(&vars.iter().collect::<Vec<_>>());
-                lowering.walk(context, &body, expected, None)
+                lowering.kept_operand(context, &body, expected, None)
             },
         )?;
         let block = self.seal(outcome);
@@ -698,7 +698,7 @@ impl Eraser<'_> {
         let Some((tag, scope)) = cases.iter().next() else {
             let default = default.expect("erase: erasable match with no arms has a default");
             let expected = m.goal.clone();
-            return self.walk(context, default, &expected, None);
+            return self.kept_operand(context, default, &expected, None);
         };
 
         let telescope = m.payload(context, tag)?;
@@ -738,7 +738,7 @@ impl Eraser<'_> {
             &labels,
             |lowering, context, expected| {
                 let body = scope.open(&vars.iter().collect::<Vec<_>>());
-                lowering.walk(context, &body, expected, None)
+                lowering.kept_operand(context, &body, expected, None)
             },
         )
     }
