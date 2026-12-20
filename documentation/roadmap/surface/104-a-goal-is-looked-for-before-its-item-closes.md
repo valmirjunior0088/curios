@@ -6,7 +6,7 @@
 
 ## What is wrong today
 
-Each is checked on standard input by `check -` with the compiler built from `61cf3a86e`, over `use /std/{Nat, Eq}` unless it says otherwise.
+Each is checked on standard input by `check -` with the compiler built from `aefc5f97e`, over `use /std/{Nat, Eq}` unless it says otherwise.
 
 - **A goal that speaks of the family it stands in stops the compiler.** `induct Twin: Type | leaf() | node(left: Twin, same: Eq()(left, ?)) end` ends in a panic, "a term in hand names a declaration in hand" (`in_hand`, `curios-elab/src/context/registries.rs`). Control: with `left: Nat` the goal is reported, `Nat` expected, offered `left`. Once the item closes, `restate_recorded` (`curios-elab/src/elaborate/module.rs`) rewrites its solutions to name each member by its declaration, the goal's birth record goes on naming it by its local, and the declaration is out of the registry by the time the report reads it (`withdraw`, `curios-elab/src/elaborate/module/recovery.rs`).
 - **A goal that speaks of the recursive definition it stands in is reported against two functions.** Under `let f(n: Nat) -> Nat => match n | 0 => 0 | p + 1 => …`, the goal of `let back(e: Eq()(f(p), 0)) -> Eq()(0, f(p)) => Eq/sym(?); f(p)` is told "`Eq(@Nat)(/f(p), 0)` expected" and "the search finds it failing at `/f(p) = 1`, `f(p) = 0`", a counterexample no `f` has, and is not offered `e`. Control: with a function declared above in `f`'s place it is told "it follows from the facts in scope" and offered `e`. The same restatement is the cause.
