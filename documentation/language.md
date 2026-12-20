@@ -556,7 +556,7 @@ An action of another monad than its region's is lifted through the `Monad/Lift` 
 
 ### Host effects and `Io`
 
-Every operation that touches the host — writing to a handle, reading a clock, calling a `foreign` function, exiting — answers an `Io(T)`: a description of a computation that yields a `T`, not the `T`, which only a program's final term performs ([Declarations and modules](#declarations-and-modules)). A host operation that can fail answers a `Try(M, E, A)` over its base monad, `Try(Io, Io/Error, File)` for `File/open`, and `!` sequences it in a `Try` region. Why: [Effects are descriptions, and the carrier has no eliminator](design/theory/effects-are-descriptions-and-the-carrier-has-no-eliminator.md).
+Every operation that touches the host — writing to a handle, reading a clock, calling a `foreign` function, exiting — answers an `Io(T)`, or an `Io/Within(s, T)` where it needs the scope `s`: a description of a computation that yields a `T`, not the `T`, which only a program's final term performs ([Declarations and modules](#declarations-and-modules)). A host operation that can fail answers a `Try(M, E, A)` over its base monad, `Try(Io/Scoped(s), Io/Error, File(s))` for `File/open`, which opens into the scope `s`, and `!` sequences it in a `Try` region. Why: [Effects are descriptions, and the carrier has no eliminator](design/theory/effects-are-descriptions-and-the-carrier-has-no-eliminator.md).
 
 ```crs
 use /std/{File, Path, Bytes, Try, Io}
@@ -599,7 +599,7 @@ pub let job() -> Job({}) =>
     Monad/pure(());
 ```
 
-`Monad/lift(action)` names the same embedding, its target monad read from where it stands. A lift is inserted only where `!` is written: an action of another monad anywhere else, a region's tail or an argument, is written `Monad/lift(action)`.
+`Monad/lift(action)` names the same embedding, its target monad read from where it stands. A lift is inserted only where `!` is written: an action of another monad anywhere else, a region's tail or an argument, is written `Monad/lift(action)`. So is a `Try` over an outer scope in a `Try` region over an inner one, which `!` takes for the region's own monad.
 
 Embeddings never chain: an action of `Io` sequences in a `Sched` region only where `Monad/Lift(Io, Sched)` is declared. Why: [A fallible operation returns `Try`, and `!` lifts along declared edges](design/prelude/a-fallible-operation-returns-try-and-bang-lifts-along-declared-edges.md).
 
