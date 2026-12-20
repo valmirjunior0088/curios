@@ -2000,7 +2000,10 @@ fn stands(
                 .ok()
                 .map(|digest| Some(digest.as_deref().and_then(bytes_of)));
         }
-        if globals.in_scope(read) && !globals.recorded(read) {
+        if !globals.in_scope(read) {
+            return None;
+        }
+        if !globals.recorded(read) {
             return Some(None);
         }
 

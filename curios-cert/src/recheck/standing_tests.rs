@@ -264,6 +264,28 @@ fn a_stores_verdict_that_read_a_part_since_moved_is_passed_over() {
     );
 }
 
+/// A cabinet's verdict that read a name nothing in scope holds is passed over: no part of that name can be held to what the record read, so `five`, written back, is judged as a walk with no cabinet judges it.
+#[test]
+fn a_stores_verdict_that_read_a_name_nothing_holds_is_passed_over() {
+    let naming = doctored(walked(&written()).certification(), "five", |certified| {
+        let mut reads = certified.reads.clone();
+        reads.signatures.insert(global("ghost"));
+
+        Certified { reads, ..certified }
+    });
+    let store = Shelf::filed(&written(), &naming);
+    let baseline = edited_five();
+    let certification = walked(&baseline).certification().clone();
+
+    let rechecked = walked_among(&written(), &baseline, &certification, Some(&store));
+
+    assert_eq!(rechecked.refusals(), Vec::new());
+    assert_eq!(
+        rechecked.certification(),
+        walked(&written()).certification()
+    );
+}
+
 /// Three declarations: `H : Type 5 = ${h_body}` stating its value sort `${h}`, `G : Type 5 = H` stating `${g}`, and `D : (G) -> G = (x) => x`, which reads `G`'s value sort through `Sort::of` when it checks its binder.
 ///
 /// `G`'s declared type is `Type 5` in every version, so cumulativity admits an `H` body at any level up to 5; what moves between versions is the *value* sort `H`'s body reaches, which `G` republishes.
