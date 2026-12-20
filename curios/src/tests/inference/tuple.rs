@@ -395,3 +395,28 @@ fn a_tuple_of_open_functions_into_propositions_is_refused_where_a_type_is_declar
         "unexpected report:\n{report}"
     );
 }
+
+// The implicit is the same one where the parameters reach it through a definition that reduces to it: the literal's check is typed by that definition applied to it, and the product is held to what the implicit declares all the same, and shown as the product it is.
+#[test]
+fn a_tuple_of_open_functions_into_propositions_is_refused_where_an_alias_reaches_the_declared_type()
+{
+    let report = error(&program(
+        r#"
+        let Id(A: Type) -> Type => A;
+        let h(@A: Type, x: Id(A), pin: Id(A)) -> Nat => 0;
+        let r = h(((x) => p, (x) => p), ((x: Nat) => p, (x: Nat) => p));
+        print("unreachable")
+        "#,
+    ));
+
+    assert!(
+        report.contains(
+            "a proposition was given where the implicit argument `A` of `h` takes a type"
+        ),
+        "unexpected report:\n{report}"
+    );
+    assert!(
+        report.contains("given: `{(x: Nat) -> Holds(true), (x2: Nat) -> Holds(true)}`"),
+        "unexpected report:\n{report}"
+    );
+}

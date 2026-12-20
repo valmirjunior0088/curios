@@ -352,6 +352,13 @@ impl ParkedChoice {
     }
 }
 
+/// A literal that gave a metavariable its shape, kept for the item's drain ([`Solutions::take_shaped`]): its check, and the metavariable as the check's type came to it, which says where it was declared and reads its solution where the literal stands. The check's type as written says neither where it is another term that reduces to the metavariable, an alias applied to it.
+#[derive(Debug, Clone)]
+pub struct ShapedLiteral {
+    pub choice: ParkedChoice,
+    pub metavar: Metavar,
+}
+
 impl ParkedProblem {
     /// This problem as a check with a choice of its own, where it is one ([`Waiting::of`]).
     fn as_choice(&self) -> Option<ParkedChoice> {
@@ -408,7 +415,7 @@ pub struct Solutions {
     /// Journal of every change to a metavariable's place in its class, with the place it had: never consumed, only marked ([`Solutions::held_len`]) and rolled back ([`Solutions::unwind_to`]), as `solved_log` is.
     held_log: Vec<(MetavarId, Held)>,
     /// The literals that gave a metavariable its shape since the last drain. A product is sized where it is held to its metavariable, and the drain reads it again once every field is settled.
-    shaped: Vec<ParkedChoice>,
+    shaped: Vec<ShapedLiteral>,
     /// The member local each recursive slot stands for.
     ///
     /// A slot is the placeholder a `rec` group's member is known by while its body is being checked, and `elaborate_rec` and `elaborate_module_rec` define the member's *local* to it — so reduction turns a recursive reference into the slot, and a committed solution can carry one. A group closes over its members' **locals** (`Term::rec`, `RecItem::try_new`), so a slot reaching that point is not something the closing can bind: zonk expands it to the member's body instead, the body mentions that solution again, and the walk never ends. Knowing the local lets both substitution walks spell the member as the bindable thing it is.
@@ -699,23 +706,28 @@ impl Solutions {
         self.parked.take(serial)
     }
 
-    /// The check with a choice of its own parked on the bare metavariable `id`, where one is: the field a part of a shape holds while the shape is being given.
-    pub fn choice_waiting_on(&self, id: MetavarId) -> Option<ParkedChoice> {
+    /// The check with a choice of its own parked on the bare metavariable `id`, where one is, with that metavariable as the check's type holds it: the field a part of a shape holds while the shape is being given.
+    pub fn choice_waiting_on(&self, id: MetavarId) -> Option<(Metavar, ParkedChoice)> {
         self.parked
             .problems()
             .filter_map(ParkedProblem::as_choice)
-            .find(
-                |parked| matches!(&*parked.expected.type_, Subterm::Metavar(metavar) if metavar.id == id),
-            )
+            .find_map(|parked| {
+                let metavar = match &*parked.expected.type_ {
+                    Subterm::Metavar(metavar) if metavar.id == id => metavar.clone(),
+                    _ => return None,
+                };
+
+                Some((metavar, parked))
+            })
     }
 
-    /// Record that the literal of `choice` shaped the metavariable it waited on: what the item's drain holds to the sort that metavariable was declared at ([`Solutions::take_shaped`]).
-    pub fn note_shaped(&mut self, choice: ParkedChoice) {
-        self.shaped.push(choice);
+    /// Record a literal that shaped the metavariable it waited on: what the item's drain holds to the sort that metavariable was declared at ([`Solutions::take_shaped`]).
+    pub fn note_shaped(&mut self, shaped: ShapedLiteral) {
+        self.shaped.push(shaped);
     }
 
     /// Take the literals that shaped a metavariable since the last drain.
-    pub fn take_shaped(&mut self) -> Vec<ParkedChoice> {
+    pub fn take_shaped(&mut self) -> Vec<ShapedLiteral> {
         mem::take(&mut self.shaped)
     }
 

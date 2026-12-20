@@ -5,11 +5,12 @@ use {
     super::{
         AwaitId, Beside, Binders, Context, DeadArm, Error, Expectation, HeldConversion, HeldFrames,
         Mode, Opened, Outcome, ParkedChoice, ParkedConversion, ParkedProblem, ParkedWork, Problem,
-        SortReader, Spines, Waiting, Watched, answer_witness, callee, compare_answers, elaborate,
-        elaborate_func_settle, escaped, hold_spines, mismatch, no_witness_error, numeral_default,
-        obligation_shown, pending, problem_outcome, reduce_forced, reduces_to_false, region_flex,
-        resolved_for_display, retry_discharge, retry_witness, subsume_outcome, synth_neutral,
-        terms_differ, waits_as_reference, zonk_solved_term_metas,
+        ShapedLiteral, SortReader, Spines, Waiting, Watched, answer_witness, callee,
+        compare_answers, elaborate, elaborate_func_settle, escaped, hold_spines, mismatch,
+        no_witness_error, numeral_default, obligation_shown, pending, problem_outcome,
+        reduce_forced, reduces_to_false, region_flex, resolved_for_display, retry_discharge,
+        retry_witness, subsume_outcome, synth_neutral, terms_differ, waits_as_reference,
+        zonk_solved_term_metas,
     },
     crate::{
         TupleLiteral, at_one_instance, declared_quality, is_prop_under, key_spelling, sort_of,
@@ -501,8 +502,8 @@ impl Context<'_> {
                 reduce_with(context, &choice.expected.type_)
             })?;
             let bare = match &*reduced {
-                Subterm::Metavar(Metavar { id, .. }) if self.metavar_solution(*id).is_none() => {
-                    Some(*id)
+                Subterm::Metavar(metavar) if self.metavar_solution(metavar.id).is_none() => {
+                    Some(metavar.clone())
                 }
                 _ => None,
             };
@@ -512,21 +513,23 @@ impl Context<'_> {
         let shape = waiting
             .iter()
             .find_map(|(bare, _, parked)| match (parked.waiting(), bare) {
-                (Some(Waiting::Shape(tuple)), Some(id)) if !taken.contains(id) => {
-                    Some((*id, tuple, parked))
+                (Some(Waiting::Shape(tuple)), Some(metavar)) if !taken.contains(&metavar.id) => {
+                    Some((metavar, tuple, parked))
                 }
                 _ => None,
             });
-        if let Some((id, tuple, choice)) = shape {
-            taken.insert(id);
-            self.shape(id, tuple, choice)?;
+        if let Some((metavar, tuple, choice)) = shape {
+            taken.insert(metavar.id);
+            self.shape(metavar, tuple, choice)?;
             return Ok(true);
         }
 
         let numeral = waiting
             .iter()
             .find_map(|(bare, _, parked)| match (parked.waiting(), bare) {
-                (Some(Waiting::Numeral(_)), Some(id)) if !taken.contains(id) => Some((*id, parked)),
+                (Some(Waiting::Numeral(_)), Some(metavar)) if !taken.contains(&metavar.id) => {
+                    Some((metavar.id, parked))
+                }
                 _ => None,
             });
         if let Some((first, choice)) = numeral {
@@ -549,7 +552,9 @@ impl Context<'_> {
                 waiting
                     .iter()
                     .filter_map(|(bare, _, parked)| match (parked.waiting(), bare) {
-                        (Some(Waiting::Numeral(literal)), Some(id)) if held.contains(id) => {
+                        (Some(Waiting::Numeral(literal)), Some(metavar))
+                            if held.contains(&metavar.id) =>
+                        {
                             Some(literal)
                         }
                         _ => None,
@@ -732,14 +737,14 @@ impl Context<'_> {
         })
     }
 
-    /// Give the bare metavariable `id` the shape of the tuple literal that waits on it: a non-dependent product of one open type a field, labelled as the literal is.
+    /// Give the bare metavariable `metavar`, as the check's type came to it, the shape of the tuple literal that waits on it: a non-dependent product of one open type a field, labelled as the literal is.
     ///
-    /// The literal is checked at the product first, and each field that says what it is of itself is read in its turn ([`Context::structure`]), and only then is the product held to `id`: a product is a proposition where every field is one, which the fields alone say, so held to `id` unread it would be sized as a type's whatever it came to hold. Every other literal that waits on `id` is checked at the product by the wake, each filling what the other left open.
+    /// The literal is checked at the product first, and each field that says what it is of itself is read in its turn ([`Context::structure`]), and only then is the product held to `metavar`: a product is a proposition where every field is one, which the fields alone say, so held to `metavar` unread it would be sized as a type's whatever it came to hold. Every other literal that waits on `metavar` is checked at the product by the wake, each filling what the other left open.
     ///
-    /// A part is a type left to inference, at a sort of its own: a proposition's where `id`'s own sort is one, every field of a record of propositions being one, and its quality open otherwise. Its level is bounded by the field it is given and by the product it stands in, as a field's is where a product is synthesized from its fields.
+    /// A part is a type left to inference, at a sort of its own: a proposition's where `metavar`'s own sort is one, every field of a record of propositions being one, and its quality open otherwise. Its level is bounded by the field it is given and by the product it stands in, as a field's is where a product is synthesized from its fields.
     fn shape(
         &mut self,
-        id: MetavarId,
+        metavar: &Metavar,
         literal: TupleLiteral,
         choice: &ParkedChoice,
     ) -> Result<(), Error> {
@@ -751,7 +756,7 @@ impl Context<'_> {
         let question = self.retried(&parked.work);
         self.retrying(question, parked.flow, |context| {
             let sort = context
-                .metavar_entry(id)
+                .metavar_entry(metavar.id)
                 .map(|entry| entry.result().clone())
                 .expect("a metavariable waited on has a birth record");
 
@@ -792,7 +797,10 @@ impl Context<'_> {
             })?;
             // Where the metavariable was declared a type, the product is read again once the item has settled its fields ([`Context::hold_shapes`]). Where its sort was left to inference there is nothing declared to hold it to.
             if declared == Some(Quality::Type) {
-                context.note_shaped(choice.clone());
+                context.note_shaped(ShapedLiteral {
+                    choice: choice.clone(),
+                    metavar: metavar.clone(),
+                });
             }
 
             Ok(())
@@ -801,12 +809,12 @@ impl Context<'_> {
 
     /// Read the form parked on the bare metavariable `id`, a part of a shape, where it says what it is of itself, with nothing beside it to wait for: a literal takes its shape, and a lambda whose every domain is annotated the type its annotations and body state. Any other form is left parked, a lambda with a domain left open among them, which a literal beside it may give.
     fn structure(&mut self, id: MetavarId) -> Result<(), Error> {
-        let Some(inner) = self.choice_waiting_on(id) else {
+        let Some((metavar, inner)) = self.choice_waiting_on(id) else {
             return Ok(());
         };
 
         match inner.waiting() {
-            Some(Waiting::Shape(tuple)) => self.shape(id, tuple, &inner),
+            Some(Waiting::Shape(tuple)) => self.shape(&metavar, tuple, &inner),
             Some(Waiting::Lambda(func)) if annotated(self, func) => self.settle(func, &inner),
             _ => Ok(()),
         }
@@ -814,10 +822,7 @@ impl Context<'_> {
 
     /// Hold each product a literal shaped, at a metavariable declared a `Type`, to that sort, now that the item has settled what the product's fields are. A product is sized where it is held to its metavariable, and a field still open there — a lambda, typed after it — is read as a type's whatever it comes to hold, so a record of propositions where a `Type` is declared would be the certifier's to refuse. It is refused here, as it is where every field is read before the product is held.
     fn hold_shapes(&mut self) -> Result<(), Error> {
-        for shaped in self.take_shaped() {
-            let Subterm::Metavar(metavar) = &*shaped.expected.type_ else {
-                continue;
-            };
+        for ShapedLiteral { choice, metavar } in self.take_shaped() {
             let Some(declared) = self
                 .metavar_entry(metavar.id)
                 .filter(|entry| entry.solution().is_some())
@@ -825,8 +830,10 @@ impl Context<'_> {
             else {
                 continue;
             };
-            let refused = self.standing_on(&shaped.frames, |context| {
-                let product = zonk_solved_term_metas(context, &shaped.expected.type_);
+            let refused = self.standing_on(&choice.frames, |context| {
+                // The metavariable's solution where the literal stands. The check's type as written may be another term that reduces to the metavariable, an alias applied to it, which reads as that term and never as the product.
+                let product =
+                    zonk_solved_term_metas(context, &Term::from(Subterm::Metavar(metavar.clone())));
                 if quality_of(context, &product)? != Some(Quality::Prop) {
                     return Ok(None);
                 }
@@ -846,12 +853,12 @@ impl Context<'_> {
                     }
                     _ => {
                         let sort = sort_term(context, &product)?;
-                        mismatch(context, &shaped.written, &sort, &declared, None)
+                        mismatch(context, &choice.written, &sort, &declared, None)
                     }
                 }))
             })?;
             if let Some(error) = refused {
-                return Err(error.at_opt(shaped.written.extent()));
+                return Err(error.at_opt(choice.written.extent()));
             }
         }
 

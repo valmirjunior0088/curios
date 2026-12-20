@@ -4,9 +4,9 @@ use {
     super::{Bracket, MetaKind},
     crate::{
         AwaitId, Context, Error, HeldFrames, ParkedChoice, ParkedConversion, ParkedProblem,
-        ParkedWork, ReaderScope, Scoped,
+        ParkedWork, ReaderScope, Scoped, ShapedLiteral,
     },
-    curios_core::{Bound, Build, Extent, Mention, MetavarId, MetavarOrigin, Term},
+    curios_core::{Bound, Build, Extent, Mention, Metavar, MetavarId, MetavarOrigin, Term},
     curios_surface::{Lowered, LoweredNumLit},
     curios_tracing::profile,
     std::collections::{BTreeMap, BTreeSet},
@@ -155,17 +155,17 @@ impl<'s> Context<'s> {
     }
 
     /// [`Solutions::choice_waiting_on`](super::Solutions::choice_waiting_on).
-    pub(crate) fn choice_waiting_on(&self, id: MetavarId) -> Option<ParkedChoice> {
+    pub(crate) fn choice_waiting_on(&self, id: MetavarId) -> Option<(Metavar, ParkedChoice)> {
         self.underway.attempt.solutions.choice_waiting_on(id)
     }
 
     /// [`Solutions::note_shaped`](super::Solutions::note_shaped).
-    pub(crate) fn note_shaped(&mut self, choice: ParkedChoice) {
-        self.underway.attempt.solutions.note_shaped(choice);
+    pub(crate) fn note_shaped(&mut self, shaped: ShapedLiteral) {
+        self.underway.attempt.solutions.note_shaped(shaped);
     }
 
     /// [`Solutions::take_shaped`](super::Solutions::take_shaped).
-    pub(crate) fn take_shaped(&mut self) -> Vec<ParkedChoice> {
+    pub(crate) fn take_shaped(&mut self) -> Vec<ShapedLiteral> {
         self.underway.attempt.solutions.take_shaped()
     }
 

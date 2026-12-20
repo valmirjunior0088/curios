@@ -52,7 +52,7 @@ mod solutions;
 use solutions::*;
 pub use solutions::{
     AwaitId, BoundAt, MetaEntry, ParkedChoice, ParkedConversion, ParkedProblem, ParkedWork, Scoped,
-    Waiting,
+    ShapedLiteral, Waiting,
 };
 
 mod spend;
