@@ -785,8 +785,9 @@ pub fn indices(wat: &str, prefix: &str) -> BTreeSet<u32> {
 /// Run the raw (Binaryen-free) module: Cranelift-compile the raw bytes directly — validation, including control-flow well-formedness, happens here, so a module Binaryen would have had to repair fails — then execute it and return captured stdout. `args` seeds `/std/Proc/args()!`, which drives the taint.
 pub fn run_raw(source: &str, args: &[&str]) -> Vec<u8> {
     let (module, foreigns) = compile_raw_program(source);
-    start_test_engine();
+    let engine = test_engine();
     let code = curios_cranelift::compile(
+        engine,
         &to_bytes(&module, Names::Written).expect("the module keeps to its engines' limits"),
     )
     .expect("raw module validates and Cranelift-compiles without Binaryen");

@@ -79,8 +79,9 @@ pub fn to_compiled(
     // A suite runs no `main`, so it starts the engine as every test does, with no map for a sampler, before the optimizer validates against it.
     start_engine(GuestMap::Unwritten)?;
     let bytes = optimize(module).map_err(|report| report.message())?;
+    let engine = curios_native::shared_engine().map_err(|stop| stop.to_string())?;
 
-    let code = curios_cranelift::compile(&bytes)
+    let code = curios_cranelift::compile(engine, &bytes)
         .map_err(|error| format!("failed to compile module: {error}"))?;
 
     Ok(Compiled::of(code, foreigns))

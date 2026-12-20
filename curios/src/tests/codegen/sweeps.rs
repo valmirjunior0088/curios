@@ -13,9 +13,10 @@ use {
 fn answers(source: &str, expected: [&str; 4]) {
     let (module, foreigns) = compile_raw_program(source);
     let raw = to_bytes(&module, Names::Written).expect("the module keeps to its engines' limits");
-    start_test_engine();
+    let engine = test_engine();
     for bytes in [raw.clone(), optimize(raw, NameSection::Kept)] {
-        let code = curios_cranelift::compile(&bytes).expect("the module validates and compiles");
+        let code =
+            curios_cranelift::compile(engine, &bytes).expect("the module validates and compiles");
         let compiled = Compiled::of(code, foreigns.clone());
         for (n, expected) in [0, 1, 4, 8].into_iter().zip(expected) {
             let (host, io) = MockHost::builder()

@@ -3,10 +3,7 @@
 use {
     super::test_support::*,
     super::*,
-    crate::{
-        GUEST_HEAP, blocking, guest_store, handle_ref, shared_engine,
-        test_support::start_test_engine,
-    },
+    crate::{GUEST_HEAP, blocking, guest_store, handle_ref, test_support::test_engine},
     std::sync::mpsc,
     wasmtime::{AsContextMut, RootScope},
 };
@@ -459,10 +456,10 @@ fn a_wait_ends_on_a_reply_to_come_listed_twice() {
 /// A connection the program let go of unclosed stays open until a collection finds it unreached, and its peer then reads its end.
 #[test]
 fn a_connection_let_go_of_unclosed_ends_for_its_peer_at_a_collection() {
-    start_test_engine();
+    let engine = test_engine();
     let host = OsHost::with_args(vec![]);
     let (listener, client, server) = loopback_pair(&host);
-    let mut store = guest_store(shared_engine(), GUEST_HEAP);
+    let mut store = guest_store(engine, GUEST_HEAP);
 
     {
         let mut reached = RootScope::new(&mut store);

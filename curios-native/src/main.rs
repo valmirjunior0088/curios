@@ -5,7 +5,7 @@
 use {
     curios_native::{
         Bundle, Compiled, DeclaredModule, GuestMap, MachineCode, OsHost, Stop, extract_bundle,
-        plugin_bindings, start_engine,
+        plugin_bindings, shared_engine, start_engine,
     },
     std::{env, ffi::OsString, fs, process::ExitCode},
 };
@@ -37,6 +37,7 @@ fn main() -> ExitCode {
         // A compiled program writes no map a sampler would read: that is the compiler's, asked by `--profile`.
         start_engine(GuestMap::Unwritten).map_err(|refusal| Stop::of("host failure", refusal))?;
         let bundle = bundle()?;
+        let engine = shared_engine()?;
 
         // Every module the bundle carries is machine code this engine emitted: nothing here compiles, which is what keeps a backend out of this binary. `plugin_bindings` still holds each export to the row it answers, so a bundle whose modules and declarations disagree is refused here exactly as it would have been at `curios run`.
         let declared = bundle
@@ -44,7 +45,7 @@ fn main() -> ExitCode {
             .into_iter()
             .map(|plugin| {
                 // SAFETY: the payload is what this executable's own tail carries, written out by the compiler that embedded this launcher from the module it had resolved, past the point any other producer could substitute it. The wasmtime pin is one row, so the engine that wrote it and this one cannot drift, and wasmtime's own stamp inside the artifact stays the backstop.
-                let code = unsafe { MachineCode::deserialize(&plugin.payload) }.map_err(|error| {
+                let code = unsafe { MachineCode::deserialize(engine, &plugin.payload) }.map_err(|error| {
                     Stop::of(
                         "corrupt bundle",
                         format_args!(
@@ -66,7 +67,7 @@ fn main() -> ExitCode {
         let bindings = plugin_bindings(&bundle.foreigns, declared)?;
 
         // SAFETY: the payload is what this executable's own tail carries, appended by the compiler that embedded this launcher.
-        let program = unsafe { Compiled::deserialize(&bundle.program, bundle.foreigns) }
+        let program = unsafe { Compiled::deserialize(engine, &bundle.program, bundle.foreigns) }
             .map_err(|error| Stop::of("corrupt bundle", error))?;
 
         program.run(OsHost::with_args(args), bindings)

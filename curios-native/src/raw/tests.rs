@@ -13,9 +13,7 @@ use {
 
 /// A store as a program runs in.
 fn store() -> Store<Guest> {
-    start_test_engine();
-
-    guest_store(shared_engine(), GUEST_HEAP)
+    guest_store(test_engine(), GUEST_HEAP)
 }
 
 /// A function of `params` to `results`, typed as an import of those wire types is.
@@ -28,7 +26,7 @@ fn typed(
     + Sync
     + 'static,
 ) -> Func {
-    let type_ = wire_func_type(shared_engine(), params, results);
+    let type_ = wire_func_type(store.engine(), params, results);
 
     Func::new(&mut *store, type_, move |mut caller, params, results| {
         body(&mut caller, params, results)

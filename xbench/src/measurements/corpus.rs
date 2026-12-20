@@ -86,7 +86,7 @@ pub fn corpus_measurements() {
         .iter()
         .map(|workload| (workload.name, workload.size, Some(workload.anchor)));
     let programs = RUN.into_iter().map(|(name, size)| (name, size, None));
-    start_test_engine();
+    let engine = test_engine();
     for (name, size, anchor) in workloads.chain(programs) {
         let source = match anchor {
             Some(_) => Path::new(PROGRAMS).join(name).join(format!("{name}.crs")),
@@ -95,6 +95,7 @@ pub fn corpus_measurements() {
         let (module, foreigns) = emitted(&fs::read_to_string(source).expect("a corpus program"));
         let compiled = Compiled::of(
             curios_cranelift::compile(
+                engine,
                 &to_bytes(&module, Names::Written)
                     .expect("the module keeps to its engines' limits"),
             )

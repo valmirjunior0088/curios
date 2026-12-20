@@ -15,7 +15,7 @@
 use {
     super::{
         Answers, BundledPlugin, Entered, ForeignBindings, Guest, Lift, Lower, MachineCode, Stated,
-        Stop, Trampoline, Unlinked, raised, shared_engine,
+        Stop, Trampoline, Unlinked, raised,
     },
     curios_abi::{ForeignFunction, ForeignStore, WireReturn, WireType},
     std::{collections::BTreeMap, fmt, sync::Arc},
@@ -225,7 +225,7 @@ impl Plugin {
         let subject = &self.subject;
 
         // Instantiating runs the module's start function, an entry into it like any other, on the stack the program is about to run on.
-        let instance = Linker::new(shared_engine())
+        let instance = Linker::new(store.engine())
             .instantiate(&mut *store, self.compiled.module())
             .map_err(|error| {
                 Stop::of(

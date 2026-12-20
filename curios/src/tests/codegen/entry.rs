@@ -36,10 +36,10 @@ fn residual_entry_capability_selects_the_abi_and_preserves_execution() {
         );
         let raw =
             to_bytes(&module, Names::Written).expect("the module keeps to its engines' limits");
-        start_test_engine();
+        let engine = test_engine();
         for bytes in [raw.clone(), optimize(raw, NameSection::Kept)] {
-            let code =
-                curios_cranelift::compile(&bytes).expect("selected ABI validates and compiles");
+            let code = curios_cranelift::compile(engine, &bytes)
+                .expect("selected ABI validates and compiles");
             let compiled = Compiled::of(code, foreigns.clone());
             let (host, io) = MockHost::builder().build();
             assert_eq!(
@@ -134,9 +134,10 @@ fn an_internally_consumed_suspension_executes_with_the_direct_abi() {
     assert!(module.suspension().is_some());
     assert!(!wasm.to_string().contains("(export \"func/advance\""));
     let raw = to_bytes(&wasm, Names::Written).expect("the module keeps to its engines' limits");
-    start_test_engine();
+    let engine = test_engine();
     for bytes in [raw.clone(), optimize(raw, NameSection::Kept)] {
-        let code = curios_cranelift::compile(&bytes).expect("internal suspension module validates");
+        let code = curios_cranelift::compile(engine, &bytes)
+            .expect("internal suspension module validates");
         let compiled = Compiled::of(code, foreigns.clone());
         let (host, io) = MockHost::builder().build();
         assert_eq!(

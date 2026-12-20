@@ -26,7 +26,7 @@ mod test_runner;
 use test_runner::*;
 
 use {
-    curios::{CABINET, TALLIES, bindings_of, emit_exe},
+    curios::{CABINET, TALLIES, bindings_of, emit_exe, engine_refused},
     curios_abi::RunAs,
     curios_common::{Code, Kind, OsError, Report, Source, SourceName, Style, rewrite_whole},
     curios_cranelift::module_exports,
@@ -137,7 +137,11 @@ impl From<CompileError> for Failure {
 ///
 /// What the provider's `answers` table may name as an export is read by compiling the module — which `curios-package` cannot do and this can, since the runtime is here. A module that will not compile reports why instead, and that is the more useful half of the answer. Bytes with no magic are not put to it: the delivery's line answers already, and wasmtime would answer again by printing both magic numbers byte by byte.
 fn described(tree: &mut Tree, probe: &Probe) {
-    let read = |at| module_exports(&fs::read(at).map_err(|error| error.to_string())?);
+    let read = |at| {
+        let engine = curios_native::shared_engine().map_err(|stop| stop.to_string())?;
+
+        module_exports(engine, &fs::read(at).map_err(|error| error.to_string())?)
+    };
     let mut beneath = match probe.magic.then(|| read(&probe.at)) {
         None => Vec::new(),
         Some(Ok(exports)) if exports.is_empty() => vec![Piece::from(
@@ -388,8 +392,9 @@ fn dispatch() -> Result<(), Failure> {
             settle();
 
             // SAFETY: `payload_of` precompiled the payload in this process or read it back from the project's own cabinet, where a compilation of this compiler filed it.
-            let compiled =
-                unsafe { Compiled::deserialize(&cwasm, foreigns) }.unwrap_or_else(|error| {
+            let engine = curios_native::shared_engine().map_err(engine_refused)?;
+            let compiled = unsafe { Compiled::deserialize(engine, &cwasm, foreigns) }
+                .unwrap_or_else(|error| {
                     panic!("the engine refuses machine code this compiler made: {error}")
                 });
             let code = compiled.run(

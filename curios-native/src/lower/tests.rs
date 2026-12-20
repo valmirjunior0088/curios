@@ -32,11 +32,11 @@ impl WirePayload for Overlong {
 #[test]
 #[should_panic(expected = "a reply has more values than its type states")]
 fn a_reply_with_more_values_than_its_type_states_panics() {
-    start_test_engine();
-    let mut store = guest_store(shared_engine(), GUEST_HEAP);
+    let engine = test_engine();
+    let mut store = guest_store(engine, GUEST_HEAP);
     let call = Func::new(
         &mut store,
-        FuncType::new(shared_engine(), [], [ValType::I64]),
+        FuncType::new(engine, [], [ValType::I64]),
         |mut caller, _, results| {
             Replied {
                 op: HostOp::ClockMono,

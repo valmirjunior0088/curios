@@ -48,7 +48,7 @@ fn array(
         _ => panic!("a number is no {what}: {TYPED}"),
     };
 
-    match array.matches_ty(caller, of(array_types()))? {
+    match array.matches_ty(caller, of(array_types(caller.engine())))? {
         true => Ok(array),
         false => Err(raised_defect(format_args!(
             "an array of another element is no {what}"

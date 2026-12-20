@@ -8,7 +8,7 @@ mod bundle;
 pub use bundle::emit_exe;
 
 mod compile;
-pub use compile::{engine, optimize, to_cwasm};
+pub use compile::{engine, engine_refused, optimize, to_cwasm};
 
 mod link;
 pub use link::{bindings_of, linked_of};

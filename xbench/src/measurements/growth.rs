@@ -240,8 +240,9 @@ fn compiled(source: &str) -> Phase<()> {
             |_| {},
         )
         .expect("a growth compiles");
-        start_test_engine();
+        let engine = test_engine();
         curios_cranelift::compile(
+            engine,
             &optimize(&module).expect("the module keeps to its engines' limits"),
         )
         .expect("an optimized growth compiles to machine code");

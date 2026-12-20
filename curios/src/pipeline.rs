@@ -37,7 +37,7 @@ pub fn payload_of(
 ) -> Result<Built, CompileError> {
     let subject = Subject::of(&program.named());
     let runs = match target {
-        Target::Native => Runs::Native { engine: engine() },
+        Target::Native => Runs::Native { engine: engine()? },
         Target::Browser => Runs::Browser,
     };
 

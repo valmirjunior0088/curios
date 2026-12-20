@@ -33,9 +33,9 @@ use turns::*;
 ///
 /// Here rather than in the crate that links a compiler: validation is a wasmparser pass over the bytes, not a compilation, so a build with no backend can decide it. That is what lets the check live beside the engine whose feature set decides what counts as valid.
 ///
-/// Returns the failure as a `String` so no `wasmtime` type appears in the signature; callers are free to treat a refusal as fatal, and `curios` does.
-pub fn validate(bytes: &[u8]) -> Result<(), String> {
-    Module::validate(shared_engine(), bytes).map_err(|error| error.to_string())
+/// Returns the failure as a `String`; callers are free to treat a refusal as fatal, and `curios` does.
+pub fn validate(engine: &Engine, bytes: &[u8]) -> Result<(), String> {
+    Module::validate(engine, bytes).map_err(|error| error.to_string())
 }
 
 /// The stack a module's calls nest on, in bytes.
@@ -86,7 +86,7 @@ impl Guest {
 pub fn guest_store(engine: &Engine, heap: usize) -> Store<Guest> {
     let mut store = Store::new(engine, Guest::bounded(heap));
     store.limiter(|guest| &mut guest.limits);
-    let arrays = array_types().allocators(&mut store);
+    let arrays = array_types(engine).allocators(&mut store);
     store.data_mut().arrays = Some(Arc::new(arrays));
 
     store
@@ -156,11 +156,13 @@ const FEATURES: WasmFeatures = WasmFeatures::WASM3
     .difference(WasmFeatures::THREADS)
     .union(WasmFeatures::WIDE_ARITHMETIC);
 
-/// The one wasm engine for the whole process, as [`start_engine`] chose it; refused, with a panic, where nothing started it. Building an `Engine` is expensive in a build that links Cranelift, whose backend it stands up, so it is created once, at its first use, and shared; `Engine` is `Send + Sync` (internally reference-counted), so a `static` is sound and a clone is cheap. Every module, store, and type below is created against it, so they stay engine-consistent.
+/// The one wasm engine for the whole process, as [`start_engine`] chose it, built at the first ask; asked before any start, it panics, naming the start. Building an `Engine` is expensive in a build that links Cranelift, whose backend it stands up, so it is created once, at its first ask, and shared; `Engine` is `Send + Sync` (internally reference-counted), so a `static` is sound and a clone is cheap.
+///
+/// **Asked for once, where a command first needs it, and handed down.** A machine can refuse Wasmtime an engine, which no invariant of ours rules out, so the ask answers a refusal as `host failure`, naming why, and whoever asks says it. What builds on the engine takes it from its caller, and what holds a store or a module reads it off that, so every module, store and type is created against the one engine, and nothing below the ask looks the engine up.
 ///
 /// **Every setting a module's machine code records is stated here, and none is left to what the build links.** Wasmtime defaults its WebAssembly features, its concurrency support and its collector from the Cargo features it was compiled with, and Cargo compiles it once an invocation with every feature any package of that invocation asks. The compiler and the launcher are two builds of this engine, the launcher's alone in its invocation, and the launcher refuses machine code recorded with a setting it lacks: left to the build, a compiler built beside a package asking for Wasmtime's `component-model`, as the bench's WASI runner does, wrote executables no launcher would start.
-pub fn shared_engine() -> &'static Engine {
-    static ENGINE: LazyLock<Engine> = LazyLock::new(|| {
+pub fn shared_engine() -> Result<&'static Engine, Stop> {
+    static ENGINE: LazyLock<Result<Engine, String>> = LazyLock::new(|| {
         let map = *CHOSEN
             .get()
             .expect("the engine is used before it is started: `start_engine` comes first");
@@ -185,10 +187,15 @@ pub fn shared_engine() -> &'static Engine {
             config.profiler(wasmtime::ProfilingStrategy::PerfMap);
         }
 
-        Engine::new(&config).expect("failed to create wasm engine")
+        Engine::new(&config).map_err(|error| error.to_string())
     });
 
-    &ENGINE
+    ENGINE.as_ref().map_err(|why| {
+        Stop::of(
+            "host failure",
+            format_args!("the machine refuses the engine: {why}"),
+        )
+    })
 }
 
 /// One `T` for each array the wire crosses as, every one of them mutable: its type, which is the engine's ([`array_types`]), or what allocates it, which is a store's ([`Guest`]).
@@ -218,11 +225,12 @@ impl Arrays<ArrayType> {
     }
 }
 
-/// The type of each array the wire crosses as, which a lowering allocates under and an import is typed by: registered with the engine once, beside it, since making a type takes the registry's lock and memory each time.
-pub fn array_types() -> &'static Arrays<ArrayType> {
-    static TYPES: LazyLock<Arrays<ArrayType>> = LazyLock::new(|| {
-        let array =
-            |element| ArrayType::new(shared_engine(), FieldType::new(Mutability::Var, element));
+/// The type of each array the wire crosses as, which a lowering allocates under and an import is typed by: registered with `engine` once, beside it, since making a type takes the registry's lock and memory each time. The process has one engine, [`shared_engine`]'s, so the types registered at the first call are every caller's.
+pub fn array_types(engine: &Engine) -> &'static Arrays<ArrayType> {
+    static TYPES: OnceLock<Arrays<ArrayType>> = OnceLock::new();
+
+    TYPES.get_or_init(|| {
+        let array = |element| ArrayType::new(engine, FieldType::new(Mutability::Var, element));
 
         Arrays {
             bytes: array(StorageType::I8),
@@ -233,9 +241,7 @@ pub fn array_types() -> &'static Arrays<ArrayType> {
             longs: array(StorageType::ValType(ValType::I64)),
             words: array(StorageType::ValType(ValType::I32)),
         }
-    });
-
-    &TYPES
+    })
 }
 
 /// The wasmtime type of one host import, derived from its `WireSignature`: each type as the carrier `WireType::carrier` states, which is the statement `curios-emit` types the module's import section by, and wasmtime validates the two against each other at instantiation. A scalar is the raw number, and the guest boxes a result; an array carrier is this engine's own registration of the payload type the emitter declares (`bytes_sub_type`, `longs_sub_type`, `words_sub_type`, `elems_sub_type`).
@@ -258,7 +264,7 @@ pub fn wire_func_type(engine: &Engine, params: &[WireType], results: &[WireType]
             HeapType::ConcreteArray(array_type.clone()),
         ))
     };
-    let arrays = array_types();
+    let arrays = array_types(engine);
     // Raw in both directions: a host hands back a number and the guest boxes it, so nothing here needs to know a layout curios-emit defines.
     let val_type = |wire_type: &WireType| match wire_type.carrier() {
         Carrier::I64 => ValType::I64,
@@ -941,9 +947,9 @@ impl MachineCode {
     /// # Safety
     ///
     /// `payload` must be unmodified output of this engine's compiler: `Module::deserialize` performs only light validation, so a foreign blob could execute arbitrary code. The keyword is what carries that obligation to each caller, which names its provenance where it takes it on — the launcher its own footer, the compiler what it filed in the project's cabinet.
-    pub unsafe fn deserialize(payload: &[u8]) -> Result<Self, String> {
+    pub unsafe fn deserialize(engine: &Engine, payload: &[u8]) -> Result<Self, String> {
         // SAFETY: the caller's, restated in this function's contract — `payload` is our own precompiled output.
-        unsafe { Module::deserialize(shared_engine(), payload) }
+        unsafe { Module::deserialize(engine, payload) }
             .map(Self)
             .map_err(|error| error.to_string())
     }
@@ -978,9 +984,13 @@ impl Compiled {
     /// # Safety
     ///
     /// [`MachineCode::deserialize`]'s: `payload` must be unmodified output of this engine's compiler.
-    pub unsafe fn deserialize(payload: &[u8], foreigns: ForeignStore) -> Result<Self, String> {
+    pub unsafe fn deserialize(
+        engine: &Engine,
+        payload: &[u8],
+        foreigns: ForeignStore,
+    ) -> Result<Self, String> {
         // SAFETY: the caller's, restated in this function's contract — `payload` is our own precompiled output.
-        unsafe { MachineCode::deserialize(payload) }
+        unsafe { MachineCode::deserialize(engine, payload) }
             .map(|code| Self::of(code, foreigns))
             .map_err(|error| format!("failed to load wasm module: {error}"))
     }
@@ -994,7 +1004,7 @@ impl Compiled {
         waiter: Arc<dyn HostOps + Send + Sync>,
     ) -> Result<E, Stop> {
         instantiate(
-            shared_engine(),
+            self.module.engine(),
             heap,
             &self.module,
             &self.foreigns,
@@ -1095,7 +1105,7 @@ fn entered<E: Ended>(
                 PANIC => {
                     let bytes_ref = ValType::Ref(RefType::new(
                         false,
-                        HeapType::ConcreteArray(array_types().bytes.clone()),
+                        HeapType::ConcreteArray(array_types(engine).bytes.clone()),
                     ));
                     let panic_type = FuncType::new(engine, [bytes_ref], []);
 

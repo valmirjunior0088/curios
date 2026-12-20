@@ -8,9 +8,7 @@ use {
 
 /// A store as a program runs in, whose heap grows to `heap` bytes.
 fn store(heap: usize) -> Store<Guest> {
-    start_test_engine();
-
-    guest_store(shared_engine(), heap)
+    guest_store(test_engine(), heap)
 }
 
 /// A standard stream crosses as its constant's number and back, and what a host opened as a reference to that resource and no other.

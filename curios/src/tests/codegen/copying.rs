@@ -41,9 +41,10 @@ fn small_suspension_programs_do_not_expand_into_callback_families() {
             "{source}: {} raw bytes reaches the {ceiling}-byte ceiling",
             raw.len()
         );
-        start_test_engine();
+        let engine = test_engine();
         for bytes in [raw.clone(), optimize(raw, NameSection::Kept)] {
-            let code = curios_cranelift::compile(&bytes).expect("module validates and compiles");
+            let code =
+                curios_cranelift::compile(engine, &bytes).expect("module validates and compiles");
             let compiled = Compiled::of(code, foreigns.clone());
             let (host, io) = MockHost::builder().build();
             assert_eq!(

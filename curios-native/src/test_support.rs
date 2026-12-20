@@ -30,13 +30,20 @@ use {
     curios_abi::HostOps,
     log::{LevelFilter, Log, Metadata, Record, set_logger, set_max_level},
     std::sync::{Arc, Mutex, Once},
-    wasmtime::{Instance, Linker, Memory, Store, Val},
+    wasmtime::{Engine, Instance, Linker, Memory, Store, Val},
 };
 
 /// Start the engine as a test runs it, without the guest's map: what a test that reaches the engine asks first, since nothing uses the engine unstarted ([`start_engine`]).
 pub fn start_test_engine() {
     start_engine(GuestMap::Unwritten)
         .expect("every test starts the engine without the guest's map, so none is refused");
+}
+
+/// The engine as a test asks for it, started as [`start_test_engine`] starts it: what a test hands what builds on the engine.
+pub fn test_engine() -> &'static Engine {
+    start_test_engine();
+
+    shared_engine().expect("the machine a test runs on gives it an engine")
 }
 
 /// One wasm value crossing into or out of a guest call, opaque by construction.
@@ -80,7 +87,7 @@ pub struct GuestInstance {
 impl GuestInstance {
     /// Instantiate `code` against the shared engine — the same engine configuration a compiled program runs under, so the module is judged by the settings that will actually host it. Imports nothing: a module needing any is a mismatch this reports rather than papers over.
     pub fn instantiate(code: &MachineCode) -> Result<Self, String> {
-        let engine = shared_engine();
+        let engine = code.module().engine();
         let (store, instance) = on_guest_stack(|| {
             let mut store = guest_store(engine, GUEST_HEAP);
 

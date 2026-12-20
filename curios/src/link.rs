@@ -8,6 +8,7 @@
 mod tests;
 
 use {
+    crate::engine_refused,
     curios_abi::{ForeignStore, RunAs, host_answers},
     curios_browser::{Linked, Placed},
     curios_common::{OsError, Report, Said},
@@ -203,7 +204,8 @@ pub fn bindings_of(
             .as_ref()
             .expect("a walked graph has a cabinet");
 
-        let code = curios_cranelift::compile(&native.bytes(
+        let engine = curios_native::shared_engine().map_err(engine_refused)?;
+        let code = curios_cranelift::compile(engine, &native.bytes(
             name,
             Target::Native,
             directory,

@@ -261,11 +261,11 @@ fn declared(exports: &[(&str, &str)]) -> Vec<DeclaredModule> {
 
 /// The module `code` compiles to, answering the declarations `exports` names.
 fn declared_of(code: Vec<u8>, exports: &[(&str, &str)]) -> Vec<DeclaredModule> {
-    start_test_engine();
+    let engine = test_engine();
     vec![DeclaredModule {
         package: "fixture".to_string(),
         name: "probe".to_string(),
-        code: curios_cranelift::compile(&code).expect("the plugin compiles"),
+        code: curios_cranelift::compile(engine, &code).expect("the plugin compiles"),
         answers: exports
             .iter()
             .map(|(export, declaration)| (declaration.to_string(), export.to_string()))

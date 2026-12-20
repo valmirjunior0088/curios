@@ -63,8 +63,9 @@ fn refused(module: &Module) -> Module {
 /// What `module` exits with and prints, given `n` as its first argument.
 fn run(module: &Module, n: &str) -> (u8, Vec<u8>) {
     let (wasm, foreigns) = curios_emit::into_wasm(module, module.entry_suspension());
-    start_test_engine();
+    let engine = test_engine();
     let code = curios_cranelift::compile(
+        engine,
         &to_bytes(&wasm, Names::Written).expect("the module keeps to its engines' limits"),
     )
     .expect("the module validates");
