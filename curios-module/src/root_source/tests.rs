@@ -4,7 +4,7 @@ use {
     super::*,
     crate::*,
     curios_common::{Qualifier, RootKind, Source, SourceName, test_support::*},
-    std::{fs, path::Path, sync::Arc},
+    std::{fs, os::unix, path::Path, sync::Arc},
 };
 
 /// An entry's header is the one file a loader never reads, so its `mod` chain is walked from the items the entry was parsed into: a module reached through a file module below it counts, and one nothing declares does not.
@@ -296,6 +296,35 @@ fn a_package_names_each_file_it_reads_by_its_path_below_its_root() {
     assert_eq!(
         names,
         [Some("/json/lib.crs".into()), Some("/json/parse.crs".into())]
+    );
+}
+
+/// Two modules that are one file through a link are two reads, each under the name its package gives it: a record that held the file once would go on believing a unit after the link became a file of its own.
+#[test]
+fn two_modules_that_are_one_file_through_a_link_are_each_read() {
+    let root = tree(
+        "names-linked",
+        &[("lib.crs", "pub mod a\npub mod b\n"), ("b.crs", "")],
+    );
+    unix::fs::symlink("b.crs", root.join("a.crs")).unwrap();
+    let source = json(&root).reading_for(PackageRoot::new("json", root.to_path_buf()));
+    source.load(&Qualifier::from(["json"])).unwrap();
+    source.load(&Qualifier::from(["json", "a"])).unwrap();
+    source.load(&Qualifier::from(["json", "b"])).unwrap();
+
+    let mut names = source
+        .reads()
+        .into_iter()
+        .map(|(_, read)| read.name().map(|name| name.to_string()))
+        .collect::<Vec<_>>();
+    names.sort();
+    assert_eq!(
+        names,
+        [
+            Some("/json/a.crs".into()),
+            Some("/json/b.crs".into()),
+            Some("/json/lib.crs".into())
+        ]
     );
 }
 

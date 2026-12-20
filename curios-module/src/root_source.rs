@@ -38,7 +38,7 @@ pub struct RootSource {
     compiled: Compiled,
     /// Text consulted before the disk for every file this source would read. See [`Overlay`].
     overlay: Overlay,
-    /// Every file this source has read, by the canonical path it was read from. See [`RootSource::reads`].
+    /// Every file this source has read, by the path it was read as. See [`RootSource::reads`].
     ///
     /// Interior mutability because resolution is a `&self` operation everywhere above this, and recording what was read is not a reason to thread `&mut` through the lowering. Nothing here is `Send` — a surface module is an `Rc` tree — so this costs no bound that was not already spent.
     reads: RefCell<BTreeMap<PathBuf, Arc<Source>>>,
@@ -100,11 +100,10 @@ impl RootSource {
     ///
     /// The header is never read through this source, so nothing else would log it, and a cabinet that verifies a unit against what it was compiled from finds the entry's own text among them only if it is put there: the text that was parsed, never a re-read of the path, which races an edit landing between the parse and the digest and records newer text against an older artifact.
     pub(crate) fn opened(header: &Path, source: &Arc<Source>) -> Self {
-        let opened = header
-            .canonicalize()
-            .unwrap_or_else(|_| header.to_path_buf());
         let unit = Self::entry(header);
-        unit.reads.borrow_mut().insert(opened, Arc::clone(source));
+        unit.reads
+            .borrow_mut()
+            .insert(header.to_path_buf(), Arc::clone(source));
 
         unit
     }
@@ -281,13 +280,13 @@ impl RootSource {
             .push((Mount::new(prefix, kind), Base::Supplied(modules)));
     }
 
-    /// Every file this source has read so far, by canonical path, with the text that was parsed from it.
+    /// Every file this source has read so far, by the path it was read as, with the text that was parsed from it.
     ///
     /// **This is a unit's input set, and it is closed.** A file can only join it by being declared `mod x` in a header, and that header is itself a read — so nothing can enter the set without changing something already in it. Cross-unit references read nothing at all: `Self::owning` claims only qualifiers inside this source's own mounts, so `use /json/Value` resolves against a compiled predecessor rather than a file. Together those are why a cache can verify a stored unit by re-reading exactly this list and needs no record of what was *looked for and not found*.
     ///
     /// Empty until something is resolved, and empty forever for a source supplied already parsed — which is why the fixed prelude has an archive of its own rather than a place in such a cabinet.
     ///
-    /// Keyed by canonical path within the process, so the same file reached through a relative invocation and an absolute one is one entry; what outlives the process holds each by its name (`curios_unit::recorded`), so a project moved keeps its records.
+    /// Keyed by the path each was read as, which within one source is its mount's directory and the module's segments, so each module is an entry: two modules that are one file through a link are two reads, each under the name its package gives it, and a record that held the file once would go on believing a unit after the link became a file of its own. What outlives the process holds each by its name (`curios_unit::recorded`), so a project moved keeps its records.
     pub fn reads(&self) -> Vec<(PathBuf, Arc<Source>)> {
         self.reads
             .borrow()
@@ -345,9 +344,7 @@ impl RootSource {
                 cause: Box::new(cause),
             }
         })?;
-        self.reads
-            .borrow_mut()
-            .insert(path.canonicalize().unwrap_or(path), Arc::clone(&source));
+        self.reads.borrow_mut().insert(path, Arc::clone(&source));
 
         Ok(Some(source))
     }
@@ -383,10 +380,8 @@ impl RootSource {
                         }
                     })?;
 
-                // Recorded after the read succeeded and canonicalized against the file that answered it, so the record names something that existed and names it the one way. A path that will not canonicalize was read anyway, so it is recorded as given rather than dropped: a record short one entry would let a cache confirm a unit against less than it was compiled from.
-                self.reads
-                    .borrow_mut()
-                    .insert(path.canonicalize().unwrap_or(path), source);
+                // Recorded after the read succeeded, so the record names something that existed, and under the path it was read as, so each module read is an entry: a record short one would let a cache confirm a unit against less than it was compiled from.
+                self.reads.borrow_mut().insert(path, source);
 
                 Ok(module)
             }

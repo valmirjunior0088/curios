@@ -11,9 +11,6 @@ impl RootSource {
             Some(header.to_path_buf()),
             text,
         ));
-        let opened = header
-            .canonicalize()
-            .unwrap_or_else(|_| header.to_path_buf());
         let unit = Self::mounted(
             prefix,
             RootKind::Ordinary,
@@ -21,7 +18,7 @@ impl RootSource {
             Self::namespace_of(header),
         )
         .reading_for(package);
-        unit.reads.borrow_mut().insert(opened, source);
+        unit.reads.borrow_mut().insert(header.to_path_buf(), source);
 
         unit
     }
