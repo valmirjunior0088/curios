@@ -335,7 +335,12 @@ pub fn nearest_manifest(directory: &Path) -> Option<PathBuf> {
 /// The umbrella above `directory` that enumerates it, and the directory that umbrella's manifest sits in.
 ///
 /// The first umbrella found decides the answer either way. Umbrellas do not nest, so there is no second one above it to ask, and one that does not enumerate this package governs nothing rather than deferring upward.
+///
+/// The directory is resolved first, since what is above it is what the system holds above it: the ancestors a path spells are only as many as were typed, and a relative one spells none.
 pub fn umbrella_over(directory: &Path) -> Result<Option<(Umbrella, PathBuf)>, Box<Report>> {
+    let directory = &directory
+        .canonicalize()
+        .map_err(|error| unreadable(directory, &error))?;
     for at in directory.ancestors().skip(1) {
         let path = at.join(MANIFEST);
         if !path.is_file() {

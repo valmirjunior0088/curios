@@ -1,4 +1,4 @@
-use {super::*, crate::*, curios_common::test_support::*};
+use {super::*, crate::*, curios_common::test_support::*, std::os::unix};
 
 /// A path nothing has created yet, inside a directory of its own that goes away with the test, whose last segment is `name`.
 ///
@@ -57,6 +57,41 @@ fn a_name_no_path_could_spell_is_refused_before_writing() {
         .render();
     assert!(refusal.contains("no name a path could spell"), "{refusal}");
     assert!(!root.exists(), "nothing is left behind");
+}
+
+/// A member is found under its umbrella however the path to it is spelled: the directory is resolved before anything is looked for above it, so one reached through a link beside the umbrella, whose spelled ancestors hold no manifest, inherits as one spelled from the umbrella does.
+#[test]
+fn a_member_reached_by_a_path_that_spells_no_umbrella_still_inherits() {
+    let (temporary, root) = fresh("member");
+    let umbrella = temporary.join("umbrella");
+    fs::create_dir_all(umbrella.join("member")).unwrap();
+    fs::write(
+        umbrella.join(MANIFEST),
+        format!(
+            "compiler = \"{}\"\nmembers = [\"member\"]\n",
+            CompilerVersion::current()
+        ),
+    )
+    .unwrap();
+    unix::fs::symlink("umbrella/member", &root).unwrap();
+
+    scaffold(&root).expect("a fresh enumerated member");
+    let (package, _) = package_at(&root).expect("the member inherits its umbrella's minimum");
+    assert!(package.compiler.is_none());
+}
+
+/// A link that leads nowhere stands where a file would be written, and is the user's as a file is: nothing is written through it.
+#[test]
+fn a_link_that_leads_nowhere_is_not_written_through() {
+    let (temporary, root) = fresh("scaffold_linked");
+    fs::create_dir_all(&root).unwrap();
+    unix::fs::symlink("../outside.toml", root.join(MANIFEST)).unwrap();
+
+    scaffold(&root).expect_err("a directory whose manifest is a link");
+    assert!(
+        !temporary.join("outside.toml").exists(),
+        "nothing was written through the link"
+    );
 }
 
 /// `new` starts a package rather than adopting one, so it will not write over a manifest that is already there.

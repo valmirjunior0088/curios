@@ -14,7 +14,8 @@ use {
     },
     curios_common::{OsError, Report},
     std::{
-        fs,
+        fs::{self, File},
+        io::Write,
         path::{Path, PathBuf},
     },
 };
@@ -97,11 +98,13 @@ pub fn scaffold(directory: &Path) -> Result<Vec<PathBuf>, Box<Report>> {
 /// The ignore file a scaffolded package starts with, holding `.curios/` and nothing else.
 const IGNORE: &str = ".gitignore";
 
-/// One scaffolded file.
+/// One scaffolded file, created where nothing stands: whatever is at its path is the user's, a link that leads nowhere as much as a file, and is neither written over nor written through.
 fn write(path: &Path, contents: &str) -> Result<(), Box<Report>> {
-    fs::write(path, contents).map_err(|error| {
-        Refused::of("unwritable file")
-            .stating(OsError(&error))
-            .about_path(path)
-    })
+    File::create_new(path)
+        .and_then(|mut file| file.write_all(contents.as_bytes()))
+        .map_err(|error| {
+            Refused::of("unwritable file")
+                .stating(OsError(&error))
+                .about_path(path)
+        })
 }
