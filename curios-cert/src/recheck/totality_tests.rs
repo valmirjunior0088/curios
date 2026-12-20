@@ -314,6 +314,59 @@ fn a_name_nothing_declares_in_an_arm_no_reduction_takes_is_refused() {
     );
 }
 
+/// A family or a record named in an arm no reduction takes is typed by no rule and asked no verdict, so it is held to an entry once the definition is judged: a former, a match's family and a projection's structure nothing declares each refuse it, and one the module declares does not.
+#[test]
+fn an_entry_nothing_declares_in_an_arm_no_reduction_takes_is_refused() {
+    for arm in [
+        "#{node = StructType} /nowhere()",
+        "#{goal = #NatType, cases = {family = /nowhere}} match 0 end",
+        "#{field = Struct(/nowhere, 0)} (0).0",
+    ] {
+        let verdicts = text_refusals(&fill!(AN_ARM_NO_REDUCTION_TAKES, arm));
+
+        assert!(
+            refuses_as_undeclared(&verdicts, Some("early"), "nowhere"),
+            "{arm}: {verdicts:?}",
+        );
+    }
+
+    let arm = "#{goal = #NatType, cases = {family = /Pick}} match #{node = Variant} /Pick/l() | l() => 0 | r() => 0 end";
+    assert_eq!(
+        text_refusals(&fill!(AN_ARM_NO_REDUCTION_TAKES, arm)),
+        Vec::new()
+    );
+}
+
+/// The entry is held to the entries it names as an item is. Its arm that no reduction takes names the former of `nowhere`, which nothing declares.
+#[test]
+fn an_entry_nothing_declares_in_an_arm_of_the_closing_term_is_refused() {
+    let verdicts = text_refusals(
+        r#"
+induct /Pick: pub Type
+| l()
+| r()
+end
+
+#{goal = #NatType, cases = {family = /Pick}}
+match
+    #{node = Variant}
+    /Pick/l()
+| l() =>
+    0
+| r() =>
+    #{node = StructType}
+    /nowhere()
+end
+: #NatType
+"#,
+    );
+
+    assert!(
+        refuses_as_undeclared(&verdicts, None, "nowhere"),
+        "{verdicts:?}"
+    );
+}
+
 /// A definition the module declares after the one whose untyped arm names it has no verdict there either: `late` does not descend, and read as total it would leave `early` recorded `Total` while it names a definition that does not end.
 #[test]
 fn a_later_definition_in_an_arm_no_reduction_takes_is_refused() {

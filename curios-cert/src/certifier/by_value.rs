@@ -765,7 +765,7 @@ impl Driver for Certifier<'_> {
         Certifier::polarity(self, name, index)
     }
 
-    /// Whether a walk filed the family's vector: the certifier registers every family of a module before it judges any, so one stored after the family judged is held and not judged. A family whose own positivity this walk refused filed none either, and its read is refused ([`Error::ReadsRefused`]): read at the answer a family not yet judged gets, its reader would be called not positive for the refusal of another.
+    /// Whether a walk filed the family's vector: a family stored after the one judged has filed none, and the walk has not declared it yet. A family whose own positivity this walk refused filed none either, and its read is refused ([`Error::ReadsRefused`]): read at the answer a family not yet judged gets, its reader would be called not positive for the refusal of another.
     fn judged(&self, name: &Global) -> Result<bool, Self::Error> {
         match Certifier::positivity_refused(self, name) {
             true => Err(Error::ReadsRefused { family: *name }),

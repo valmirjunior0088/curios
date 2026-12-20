@@ -99,7 +99,7 @@ impl<'g> Totals<'g> {
         self.settled.insert(name, totality);
     }
 
-    /// The declarations of `mentioned`, what an item's or the entry's terms mention, that are not its `own` and are not known to terminate, each read as a mention no rule may have typed is ([`Certifier::read_verdict`]). A declaration nothing answers for refuses it, as one no declaration is registered for: a rule refuses such a name where it types it, and only an arm no reduction takes, which no rule types, holds one past them. The name of a registry entry a construction heads is none of these: the walk registers every entry first, and no verdict is asked of one ([`Term::first_declaration`]).
+    /// The declarations of `mentioned`, what an item's or the entry's terms mention, that are not its `own` and are not known to terminate, each read as a mention no rule may have typed is ([`Certifier::read_verdict`]). A declaration nothing answers for refuses it, as one no declaration is registered for: a rule refuses such a name where it types it, and only an arm no reduction takes, which no rule types, holds one past them. The name of a registry entry a construction heads is none of these, no verdict being asked of one ([`Term::first_declaration`]): it is held to an entry once the item is judged.
     ///
     /// Asked before the item is judged, so one it refuses never enters the environment (see [`Totals`]).
     pub fn outside(

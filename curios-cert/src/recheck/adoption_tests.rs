@@ -209,6 +209,48 @@ fn a_declaration_the_walk_does_not_visit_is_unbound_before_its_place() {
     assert_eq!(over.refusals(), whole.refusals());
 }
 
+/// A family's and a record's entry is read once the walk has passed its place, as a definition is: `E` respelled to name `F`, stored after it, finds it undeclared, as a walk over every declaration does, though the walk over the baseline visits `E` alone; with `F` stored first both accept.
+#[test]
+fn an_entry_the_walk_does_not_visit_is_undeclared_before_its_place() {
+    const E: &str = "let /E: Type = #NatType;";
+
+    for (declared, named) in [
+        ("induct /F: pub Type\nend", "#{node = InductType} /F()"),
+        (
+            "struct /F: pub Type { n: #NatType }",
+            "#{node = StructType} /F()",
+        ),
+    ] {
+        for first in [false, true] {
+            let text = match first {
+                true => fill!("${declared}\n\n${E}\n", declared, E),
+                false => fill!("${E}\n\n${declared}\n", E, declared),
+            };
+            let baseline = versioned(core_text_module(&text));
+            let certification = walked(&baseline).certification().clone();
+            let edited = replaced(
+                &baseline,
+                "E",
+                declared_item(&fill!("let /E: Type = ${named};", named), "E"),
+            );
+
+            let whole = walked_whole(&edited);
+            let over = walked_over(&edited, &baseline, &certification);
+
+            assert_eq!(
+                whole
+                    .refusals()
+                    .iter()
+                    .any(|verdict| verdict.error == Error::Undeclared(global("F"))),
+                !first,
+                "{declared}, stored first: {first}: {:?}",
+                whole.refusals()
+            );
+            assert_eq!(over.refusals(), whole.refusals(), "{declared}, {first}");
+        }
+    }
+}
+
 /// A module that is the baseline's is adopted whole: every entry comes back as the baseline's record holds it, the mark with it.
 #[test]
 fn a_declaration_whose_terms_and_reads_stand_takes_the_baselines_verdict() {

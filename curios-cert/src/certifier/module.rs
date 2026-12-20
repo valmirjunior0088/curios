@@ -437,7 +437,7 @@ pub fn state_rec_group(
 ///
 /// Clause 3 is read off the entry as it is stated, so the family's own sort is one sort whatever a use states: the readers that take it literally read the entry, and an entry at an assignment would hand them a literal the entry does not hold. Every clause that types a telescope is judged at every assignment of the declaration's open sorts ([`at_every_sort`]), the entry read at each ([`InductDecl::at_qualities`](curios_core::InductDecl::at_qualities)).
 ///
-/// Call after *both* registries are seeded: a signature may name any declaration, its own family included.
+/// Call once the item's own entries are declared: a signature may name its own family, and any declaration stored before it.
 pub fn check_induct_decl(certifier: &mut Certifier, declaration: &InductDecl) -> Result<(), Error> {
     profile!("check_induct_decl");
     check_case_counts(declaration)?;

@@ -16,7 +16,7 @@
 //!
 //! An [`Environment`] is what one walk reads a top-level name from: what the walk has written itself, then the declarations of a baseline whose verdict it adopted or that it does not visit, each read where the baseline holds it, then the units it was seeded with. Only the first is written, and a write is refused for a name any of the three holds.
 //!
-//! **A declaration the walk does not visit is read once the walk has passed it.** Over a baseline a walk visits what an edit could reach and no other declaration ([`Unvisited`]): each other is the baseline's, which a walk over every declaration would adopt where it stands, so it is read where the baseline holds it from the place it stands at on, its registry entries, which every judgment of the module may read, from the start. A judgment reading one stored after the declaration being judged finds it unbound, as it would in a walk that adopted each declaration in its turn.
+//! **A declaration the walk does not visit is read once the walk has passed it.** Over a baseline a walk visits what an edit could reach and no other declaration ([`Unvisited`]): each other is the baseline's, which a walk over every declaration would adopt where it stands, so it is read where the baseline holds it from the place it stands at on, its registry entries with it. A judgment reading one stored after the declaration being judged finds it unbound, as it would in a walk that adopted each declaration in its turn.
 
 use {
     super::Error,
@@ -332,11 +332,6 @@ impl<'s> Unvisited<'s> {
         }
     }
 
-    /// Whether `name` is a declaration the walk does not visit.
-    fn holds(&self, name: &Global) -> bool {
-        !self.visited.contains(name) && self.places.place(name).is_some()
-    }
-
     /// Whether `name` is a declaration the walk does not visit and has passed.
     fn passed(&self, name: &Global) -> bool {
         !self.visited.contains(name)
@@ -395,15 +390,6 @@ impl<'s> Environment<'s> {
         self.unvisited
             .as_ref()
             .is_some_and(|unvisited| unvisited.passed(name))
-    }
-
-    /// The baseline, where `name` is a declaration of the module the walk does not visit.
-    fn unvisited_holding(&self, name: &Global) -> Option<Filed<'s>> {
-        self.baseline.filter(|_| {
-            self.unvisited
-                .as_ref()
-                .is_some_and(|unvisited| unvisited.holds(name))
-        })
     }
 
     /// The baseline's verdict on `name`, where `name` is a declaration the walk does not visit and has passed.
@@ -514,7 +500,7 @@ impl<'s> Environment<'s> {
             .get(name)
             .map(Vec::as_slice)
             .or_else(|| {
-                self.passed_vectors(name)
+                self.passed_baseline(name)
                     .and_then(|baseline| baseline.variances(name))
             })
             .or_else(|| self.scope.and_then(|scope| scope.variances(name)))
@@ -532,7 +518,7 @@ impl<'s> Environment<'s> {
         self.applications
             .get(name)
             .or_else(|| {
-                self.passed_vectors(name)
+                self.passed_baseline(name)
                     .and_then(|baseline| baseline.applications(name))
             })
             .or_else(|| self.scope.and_then(|scope| scope.applications(name)))
@@ -571,14 +557,14 @@ impl<'s> Environment<'s> {
             .get(name)
             .map(Vec::as_slice)
             .or_else(|| {
-                self.passed_vectors(name)
+                self.passed_baseline(name)
                     .and_then(|baseline| baseline.polarities(name))
             })
             .or_else(|| self.scope.and_then(|scope| scope.polarities(name)))
     }
 
-    /// The baseline, where `name` is a declaration the walk does not visit and has passed: whose filed vectors are read from there on, as they are filed where a walk adopts the declaration.
-    fn passed_vectors(&self, name: &Global) -> Option<Filed<'s>> {
+    /// The baseline, where `name` is a declaration the walk does not visit and has passed: whose registry entry and filed vectors are read from there on, as they stand where a walk adopts the declaration.
+    fn passed_baseline(&self, name: &Global) -> Option<Filed<'s>> {
         self.baseline.filter(|_| self.passed(name))
     }
 
@@ -587,7 +573,7 @@ impl<'s> Environment<'s> {
         self.inducts
             .get(name)
             .or_else(|| {
-                self.unvisited_holding(name)
+                self.passed_baseline(name)
                     .and_then(|baseline| baseline.definitions.induct_decl(baseline.places, name))
             })
             .or_else(|| self.scope.and_then(|scope| scope.induct_decl(name)))
@@ -598,7 +584,7 @@ impl<'s> Environment<'s> {
         self.structs
             .get(name)
             .or_else(|| {
-                self.unvisited_holding(name)
+                self.passed_baseline(name)
                     .and_then(|baseline| baseline.definitions.struct_decl(baseline.places, name))
             })
             .or_else(|| self.scope.and_then(|scope| scope.struct_decl(name)))

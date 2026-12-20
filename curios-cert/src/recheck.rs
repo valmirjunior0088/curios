@@ -519,42 +519,80 @@ impl Read {
     }
 }
 
+/// The declarations `term` names by a registry entry, from one visit of it.
+struct Named {
+    /// Those whose entry it reads ([`entry_reads`]).
+    read: BTreeSet<Global>,
+    /// Those it names the former of, whose entry nothing of the term reads.
+    formers: BTreeSet<Global>,
+}
+
+impl Named {
+    fn of(term: &Term) -> Self {
+        let mut state = (
+            HashSet::new(),
+            Named {
+                read: BTreeSet::new(),
+                formers: BTreeSet::new(),
+            },
+        );
+        term.walk(
+            &mut state,
+            |state: &mut (HashSet<Term>, Named), term| {
+                if !state.0.insert(term.clone()) {
+                    return Enter::Skip(());
+                }
+                match &**term {
+                    Subterm::Match(Match {
+                        cases: Cases::Induct { family, .. },
+                        ..
+                    }) => {
+                        state.1.read.insert(*family);
+                    }
+                    Subterm::Variant(node) => {
+                        state.1.read.insert(node.name);
+                    }
+                    Subterm::Struct(node) => {
+                        state.1.read.insert(node.name);
+                    }
+                    Subterm::Proj(Proj {
+                        field: Field::Struct(name, _),
+                        ..
+                    }) => {
+                        state.1.read.insert(*name);
+                    }
+                    Subterm::InductType(node) => {
+                        state.1.formers.insert(node.name);
+                    }
+                    Subterm::StructType(node) => {
+                        state.1.formers.insert(node.name);
+                    }
+                    _ => {}
+                }
+                Enter::Descend
+            },
+            |_, _, _| (),
+        );
+
+        state.1
+    }
+}
+
 /// The declarations whose registry entry `term` reads: the family a match takes apart, the family a case it builds is of, and the structure a literal it builds or a field it projects is of. A former names its declaration and reads nothing of its entry.
 fn entry_reads(term: &Term) -> BTreeSet<Global> {
-    let mut state: (HashSet<Term>, BTreeSet<Global>) = (HashSet::new(), BTreeSet::new());
-    term.walk(
-        &mut state,
-        |state, term| {
-            if !state.0.insert(term.clone()) {
-                return Enter::Skip(());
-            }
-            match &**term {
-                Subterm::Match(Match {
-                    cases: Cases::Induct { family, .. },
-                    ..
-                }) => {
-                    state.1.insert(*family);
-                }
-                Subterm::Variant(node) => {
-                    state.1.insert(node.name);
-                }
-                Subterm::Struct(node) => {
-                    state.1.insert(node.name);
-                }
-                Subterm::Proj(Proj {
-                    field: Field::Struct(name, _),
-                    ..
-                }) => {
-                    state.1.insert(*name);
-                }
-                _ => {}
-            }
-            Enter::Descend
-        },
-        |_, _, _| (),
-    );
+    Named::of(term).read
+}
 
-    state.1
+/// Hold each declaration `term` names by a registry entry to an entry that stands where the walk is: a family or a record nothing has declared yet, or nothing declares, is [`Error::Undeclared`]. A rule refuses such a name where it types it, and an arm no reduction takes, which no rule types, holds one past them, so it is asked of every term of an item its judgment accepted.
+fn entries_stand(certifier: &Certifier, term: &Term) -> Result<(), Error> {
+    let Named { read, formers } = Named::of(term);
+    for name in read.iter().chain(&formers) {
+        if certifier.induct_decl(name).is_none() && certifier.struct_decl(name).is_none() {
+            return Err(Error::Undeclared(*name));
+        }
+    }
+
+    Ok(())
 }
 
 /// What the items of one module reach of one another, each read once and where a clause asks it: the place of the item that declares each name, and what each item reads and the places of the items it names a declaration of.
@@ -1062,7 +1100,7 @@ pub fn verdicts_visiting<'s>(
         let item_name = item.declared_names().first().copied();
         certifier.at(*place);
         certifier.judging(item.declared_names());
-        // The nominal registry as the walk reaches each item, as a definition's name is bound: an item is stored after every declaration it reaches (`Definitions::ordered`), so an entry stands before any item that reads it is judged, and one stored ahead of the family or record it reads finds no entry. The environment refuses a name it holds, which the refusal before the walk rules out for every write it makes; a refusal is reported all the same, being the one thing a walk makes of a write it cannot perform. Over a baseline the entries of the declarations the walk does not visit are the baseline's, which answers for each from the start.
+        // The nominal registry as the walk reaches each item, as a definition's name is bound: an item is stored after every declaration it reaches (`Definitions::ordered`), so an entry stands before any item that reads it is judged, and one stored ahead of the family or record it reads finds no entry. The environment refuses a name it holds, which the refusal before the walk rules out for every write it makes; a refusal is reported all the same, being the one thing a walk makes of a write it cannot perform. Over a baseline the entries of the declarations the walk does not visit are the baseline's, which answers for each once the walk has passed it.
         // Each family stating no payload a proof, until its item is judged and states its own (`certifier::stating`): the walk reads nothing a module says of a mark.
         for name in item.declared_names() {
             if let Some(declaration) = inducts.get(&name)
@@ -1408,13 +1446,24 @@ pub fn verdicts_visiting<'s>(
         }
         // A refused judgment stands by its refusal alone, as the elaborator settles obligations only for an item it published: what its walk recorded was taken back where `tried` held it and left half-built where a refusal stopped it.
         if verdicts.len() == refusals
-            && let Err(error) = check_positions(
-                certifier,
-                &drained,
-                &totals,
-                &item.declared_names(),
-                &mut local_memo,
-            )
+            && let Err(error) = {
+                let mut stand = Ok(());
+                item.each_term(|term| {
+                    if stand.is_ok() {
+                        stand = entries_stand(certifier, term);
+                    }
+                });
+                stand
+            }
+            .and_then(|()| {
+                check_positions(
+                    certifier,
+                    &drained,
+                    &totals,
+                    &item.declared_names(),
+                    &mut local_memo,
+                )
+            })
         {
             verdicts.push(Refusal {
                 name: item_name,
@@ -1489,7 +1538,12 @@ pub fn verdicts_visiting<'s>(
         verdicts.push(Refusal { name: None, error });
     }
     if verdicts.len() == refusals
-        && let Err(error) = check_positions(certifier, &drained, &totals, &[], &mut local_memo)
+        && let Err(error) = entry
+            .iter()
+            .flat_map(|entry| [Some(&entry.body), entry.type_.as_ref()])
+            .flatten()
+            .try_for_each(|term| entries_stand(certifier, term))
+            .and_then(|()| check_positions(certifier, &drained, &totals, &[], &mut local_memo))
     {
         verdicts.push(Refusal { name: None, error });
     }
