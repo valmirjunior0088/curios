@@ -109,6 +109,7 @@ satisfy (@at: Io/Scope) -> Io/Close(Serial(at)) {
 }
 
 satisfy (@at: Io/Scope) -> Io/Read(Serial(at)) {
+    On(A) => Io(A),
     read(s, n, @positive) => Io/read(@Handle, s.0, n, @positive),
 }
 
@@ -122,6 +123,7 @@ pub let drain(@at: Io/Scope, s: Serial(at)) -> Try(Io, Io/Error, {}) =>
     Status/succeeded(status);
 
 satisfy (@at: Io/Scope) -> Io/Write(Serial(at)) {
+    On(A) => Io(A),
     write(s, b) => Io/write(s.0, b),
     flush(s) => drain(s),
 }

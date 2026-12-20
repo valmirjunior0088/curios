@@ -113,7 +113,7 @@ const SERVER: &str = r#"
         Try/scope((s) =>
             let l = Listener/listen(s, "0.0.0.0", /std/tcp/Port/of_nat(8080))!;
             let c = Listener/accept(s, l)!;
-            let _ = Server/answer(Server/default, Url/Scheme/http(), handler)(c)!;
+            let _ = Server/answer(s, Server/default, Url/Scheme/http(), handler)(c)!;
             Monad/lift(Io/close(c)));
     let program() -> Io({}) =>
         let r = Try/run(session())!;

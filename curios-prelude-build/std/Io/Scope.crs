@@ -3,6 +3,7 @@ pub mod Task
 
 use /std/{List, Option, Box, Io, Vec}
 use /std/ops/{Monad}
+use /std/time/{Duration}
 use /std/Bool/{Holds}
 use /std/Io/{Latch, Scoped, Within}
 use /std/Io/{let Scope, Live, Releases, Future, scoped}
@@ -16,7 +17,7 @@ pub induct Ended: pub Type
 | cancelled()
 end
 
---- What is open in `a` is open for as long as `b` runs: `b` is `a`, or was opened inside it.
+--- What is open in `a` may be used in `b`: it holds where `b` is `a` or was opened inside it. It compares two depths, so of two scopes neither of which was opened inside the other it says which is deeper and nothing more.
 pub let Outlives(a: Scope, b: Scope) -> Prop =>
     Holds(a.depth <= b.depth);
 
@@ -45,6 +46,10 @@ pub let all(
 --- The answer of the first of `actions` to finish in `s`, as `Io/select` runs actions of no scope.
 pub let select(@A: Type, s: Scope, actions: List(Within(s, A))) -> Within(s, A) =>
     Within { Io/select(List/map(actions, (a: Within(s, A)) => a.0)) };
+
+--- `a`'s answer, or `none` where `d` passes first, as `Io/timeout` bounds an action of no scope.
+pub let timeout(@A: Type, s: Scope, d: Duration, a: Within(s, A)) -> Within(s, Option(A)) =>
+    Within { Io/timeout(d, a.0) };
 
 -- One more child of `live`.
 let started(live: Box(Live)) -> Io({}) =>

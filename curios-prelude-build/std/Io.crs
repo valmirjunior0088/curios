@@ -235,29 +235,37 @@ end
 ---
 --- The lower bound is the chunk's own, stated in its type, so a witness for a stream of its own proves every chunk it hands out holds a byte — `Bool/holds` decides it of a length the witness cannot see. The upper bound is the witness's promise, which the host's rows hold `Handle` to.
 pub concept Read(S: Type): pub Type {
+    --- The monad it is read in: that of the scope it was opened into, or `Io` where it has none.
+    On(Type) -> Type,
+    use Monad/Lift(Io, (A: Type) => On(A)),
     --- At most `n` bytes of the stream, or its end.
-    read(s: S, n: Nat, @positive: Holds(0 < n)) -> Try(Io, Error, Chunk),
+    read(s: S, n: Nat, @positive: Holds(0 < n)) -> Try((A: Type) => On(A), Error, Chunk),
 }
 
-pub use Read/*
+pub use Read/{read}
 
 --- What a stream is written through.
 pub concept Write(S: Type): pub Type {
+    --- The monad it is written in, as `Read`'s.
+    On(Type) -> Type,
+    use Monad/Lift(Io, (A: Type) => On(A)),
     --- Writes the whole of the bytes: taken whole before anything waits, then handed on. A write cancelled where it waits leaves its bytes whole in what the stream holds, which the next write, flush or finish of the stream hands on first, so `select` and `timeout` never leave part of a write on a stream.
-    write(S, Bytes) -> Try(Io, Error, {}),
+    write(S, Bytes) -> Try((A: Type) => On(A), Error, {}),
     --- Hand on what the stream still holds of the writes it took: what a write cancelled where it waited left, and a TLS stream's records. A serial port then waits until the device has sent it.
-    flush(S) -> Try(Io, Error, {}),
+    flush(S) -> Try((A: Type) => On(A), Error, {}),
 }
 
-pub use Write/*
+pub use Write/{write, flush}
 
 --- What a stream's sending half is ended through, on its own: the reader at the other end reads the end of the stream, and whatever it sends back is still read. Ending it is not closing it, which the scope the stream was opened into does.
 pub concept Finish(S: Type): pub Type {
+    --- The monad it is ended in, as `Read`'s.
+    On(Type) -> Type,
     --- End the sending half, after what the stream still holds is handed on.
-    finish(S) -> Try(Io, Error, {}),
+    finish(S) -> Try((A: Type) => On(A), Error, {}),
 }
 
-pub use Finish/*
+pub use Finish/{finish}
 
 --- What a resource is closed through before the scope it was opened into closes it. Closing one already closed does nothing, so the scope's own close after an early one is harmless.
 pub concept Close(S: Type): pub Type {
@@ -268,12 +276,23 @@ pub concept Close(S: Type): pub Type {
 pub use Close/*
 
 --- Every chunk of `from` written to `to` until `from` ends; the first failure on either side is the answer. A chunk read is taken by the write before anything waits, so a copy cancelled where it waits has moved whole chunks and lost none.
-pub let copy(@S: Type, @T: Type, use Read(S), use Write(T), from: S, to: T) -> Try(Io, Error, {}) =>
-    let go() -> Try(Io, Error, {}) =>
-        let c = Read/read(from, 4096)!;
+pub let copy(
+    @M: (Type) -> Type,
+    @S: Type,
+    @T: Type,
+    use Read(S),
+    use Write(T),
+    use Monad(M),
+    use Monad/Lift((A: Type) => Read/On(@S, A), M),
+    use Monad/Lift((A: Type) => Write/On(@T, A), M),
+    from: S,
+    to: T,
+) -> Try(M, Error, {}) =>
+    let go() -> Try(M, Error, {}) =>
+        let c = Monad/lift(Read/read(from, 4096))!;
         match c
         | bytes(b) =>
-            let () = Write/write(to, b)!;
+            let () = Monad/lift(Write/write(to, b))!;
             go()
         | ended() => Try/pure(())
         end;

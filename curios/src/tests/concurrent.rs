@@ -18,7 +18,7 @@ fn a_read_waits_and_resumes_across_a_chunk_boundary() {
         use /std/{Str, Bytes, Show, Try, Io, Proc}
         use /std/tcp/{Socket}
         use /std/ops/{Monad}
-        let exchange(@s: Io/Scope, c: Socket(s)) -> Try(Io, Io/Error, Bytes) =>
+        let exchange(@s: Io/Scope, c: Socket(s)) -> Try(Io/Scoped(s), Io/Error, Bytes) =>
             let () = Io/write(c, Str/to_bytes("GET /\r\n\r\n"))!;
             let r = Io/Reader/new(c)!;
             Io/Reader/rest(r);

@@ -279,7 +279,7 @@ fn every_conformance_case_normalizes_through_the_library_as_the_database_states(
             | _ => false
             end;
 
-        let otherwise(@S: Type, use Io/Read(S), input: Reader(S), found: List(Str)) -> Try(Io, Error, List(Str)) =>
+        let otherwise(input: Reader(Proc/Input), found: List(Str)) -> Try(Io, Error, List(Str)) =>
             match Reader/line_text(input)!
             | none() => Try/pure(found)
             | some(line) =>

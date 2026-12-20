@@ -53,6 +53,7 @@ const WIRE: &str = r#"
             end
         end;
     satisfy Io/Read(Wire) {
+        On(A) => Io(A),
         read(w, n) => next(w),
     }
     let text(b: Bytes) -> Str => Result/unwrap_or(Str/try_of_bytes(b), "?");

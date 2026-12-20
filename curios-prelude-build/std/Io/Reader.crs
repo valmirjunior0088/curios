@@ -2,7 +2,7 @@
 pub mod piece
 
 use /std/{Nat, Bytes, Byte, Bool, Str, Option, Result, Spell, Box, Io, Try}
-use /std/ops/{Eql}
+use /std/ops/{Eql, Monad}
 use /std/Io/{Error}
 
 --- What a piece made of the bytes it was asked of.
@@ -135,15 +135,15 @@ pub let take(
     r: Reader(S),
     piece: (St, Bytes) -> Step(St, R, A),
     state: St,
-) -> Io(Result(Stop(St, R), A)) =>
-    let go(from: St, seen: Nat) -> Io(Result(Stop(St, R), A)) =>
+) -> Try((A: Type) => Io/Read/On(@S, A), Stop(St, R), A) =>
+    let go(from: St, seen: Nat) -> Try((A: Type) => Io/Read/On(@S, A), Stop(St, R), A) =>
         let (step, cuts) =
             Box/change(r.ahead, (now: Held) => looked(piece, state, from, seen, now))!;
         match step
-        | took(a, _) => Io/pure(Result/success(a))
-        | refused(why) => Io/pure(Result/failure(Stop/refused(why)))
+        | took(a, _) => Try/pure(a)
+        | refused(why) => Try/raise(Stop/refused(why))
         | more(next, bytes) =>
-            let arrived = Try/run(Io/read(@S, r.stream, 65536))!;
+            let arrived = Try/outcome(Io/read(@S, r.stream, 65536))!;
             match arrived
             | success(bytes(fresh)) =>
                 let () =
@@ -154,13 +154,13 @@ pub let take(
                 let moved = touched(r, cuts, bytes)!;
                 match moved
                 | true => go(next, cuts)
-                | false => Io/pure(Result/failure(Stop/ended(next)))
+                | false => Try/raise(Stop/ended(next))
                 end
             | failure(e) =>
                 let moved = touched(r, cuts, bytes)!;
                 match moved
                 | true => go(next, cuts)
-                | false => Io/pure(Result/failure(Stop/failed(next, e)))
+                | false => Try/raise(Stop/failed(next, e))
                 end
             end
         end;
@@ -190,10 +190,15 @@ let settled(
     end;
 
 --- One line without its line ending — a newline, or a carriage return and a newline. Where the stream ends, what is held is the last line, and `none` where nothing is. A line past `r`'s bound is `too_long`, and its bytes stay held.
-pub let line(@S: Type, use Io/Read(S), r: Reader(S)) -> Try(Io, Error, Option(Bytes)) =>
-    let read() -> Io(Result(Error, Option(Bytes))) =>
-        let got =
-            take(r, (searched: Nat, bytes: Bytes) => piece/line(r.limit, searched, bytes), 0)!;
+pub let line(
+    @S: Type,
+    use Io/Read(S),
+    r: Reader(S),
+) -> Try((A: Type) => Io/Read/On(@S, A), Error, Option(Bytes)) =>
+    let got =
+        Try/outcome(
+            take(r, (searched: Nat, bytes: Bytes) => piece/line(r.limit, searched, bytes), 0))!;
+    let ending =
         settled(
             r,
             got,
@@ -202,11 +207,15 @@ pub let line(@S: Type, use Io/Read(S), r: Reader(S)) -> Try(Io, Error, Option(By
                 match Bytes/is_empty(last)
                 | true => Option/none()
                 | false => Option/some(last)
-                end);
-    Try/attempt(read());
+                end)!;
+    Monad/lift(ending);
 
 --- One line as text: `line`, its bytes read as UTF-8. A line that is not text is `not_text` with the length of its longest prefix that is, and is taken as the bytes it was.
-pub let line_text(@S: Type, use Io/Read(S), r: Reader(S)) -> Try(Io, Error, Option(Str)) =>
+pub let line_text(
+    @S: Type,
+    use Io/Read(S),
+    r: Reader(S),
+) -> Try((A: Type) => Io/Read/On(@S, A), Error, Option(Str)) =>
     let found = line(r)!;
     match found
     | none() => Try/pure(Option/none())
@@ -223,19 +232,20 @@ pub let until(
     use Io/Read(S),
     r: Reader(S),
     delimiter: Byte,
-) -> Try(Io, Error, {bytes: Bytes, met: Bool}) =>
-    let read() -> Io(Result(Error, {bytes: Bytes, met: Bool})) =>
-        let got =
+) -> Try((A: Type) => Io/Read/On(@S, A), Error, {bytes: Bytes, met: Bool}) =>
+    let got =
+        Try/outcome(
             take(
                 r,
                 (searched: Nat, bytes: Bytes) => piece/until(r.limit, delimiter, searched, bytes),
-                0)!;
+                0))!;
+    let ending =
         settled(
             r,
             got,
             (found: Bytes) => (bytes = found, met = true),
-            (last: Bytes) => (bytes = last, met = false));
-    Try/attempt(read());
+            (last: Bytes) => (bytes = last, met = false))!;
+    Monad/lift(ending);
 
 --- `n` bytes, and whether there were that many: where the stream ends short of them, what arrived and `false`. A count past `r`'s bound is `too_long` before any of it is read.
 pub let exactly(
@@ -243,19 +253,22 @@ pub let exactly(
     use Io/Read(S),
     r: Reader(S),
     n: Nat,
-) -> Try(Io, Error, {bytes: Bytes, whole: Bool}) =>
-    let read() -> Io(Result(Error, {bytes: Bytes, whole: Bool})) =>
-        let got = take(r, ((): {}, bytes: Bytes) => piece/exactly(r.limit, n, bytes), ())!;
+) -> Try((A: Type) => Io/Read/On(@S, A), Error, {bytes: Bytes, whole: Bool}) =>
+    let got = Try/outcome(take(r, ((): {}, bytes: Bytes) => piece/exactly(r.limit, n, bytes), ()))!;
+    let ending =
         settled(
             r,
             got,
             (found: Bytes) => (bytes = found, whole = true),
-            (last: Bytes) => (bytes = last, whole = false));
-    Try/attempt(read());
+            (last: Bytes) => (bytes = last, whole = false))!;
+    Monad/lift(ending);
 
 --- Everything up to the end of the stream, the bytes held first. More than `r`'s bound is `too_long`, and stays held.
-pub let rest(@S: Type, use Io/Read(S), r: Reader(S)) -> Try(Io, Error, Bytes) =>
-    let read() -> Io(Result(Error, Bytes)) =>
-        let got = take(r, ((): {}, bytes: Bytes) => piece/rest(r.limit, bytes), ())!;
-        settled(r, got, (found: Bytes) => found, (last: Bytes) => last);
-    Try/attempt(read());
+pub let rest(
+    @S: Type,
+    use Io/Read(S),
+    r: Reader(S),
+) -> Try((A: Type) => Io/Read/On(@S, A), Error, Bytes) =>
+    let got = Try/outcome(take(r, ((): {}, bytes: Bytes) => piece/rest(r.limit, bytes), ()))!;
+    let ending = settled(r, got, (found: Bytes) => found, (last: Bytes) => last)!;
+    Monad/lift(ending);

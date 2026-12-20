@@ -1,6 +1,6 @@
 # A resource used past its scope is refused by its type
 
-**A wart on a critical path, and one that costs more to mend the longer it stands.** A resource is typed by the scope it is opened into, `File(s)`, so a value whose type names its scope does not leave it. A read of it, or any other use, names no scope, so one that reaches the resource another way is accepted, and is met only when it runs. Each program written against today's types is one more to rewrite.
+**A wart on a critical path, and one that costs more to mend the longer it stands.** A terminal, a serial port and a child process are each typed by the scope they are opened into, `Serial(s)`, so a value whose type names its scope does not leave it. A read of one, or any other use, names no scope, so one that reaches the resource another way is accepted, and is met only when it runs. Each program written against today's types is one more to rewrite.
 
 **Its next step is delivery**, stage by stage. It waits on no other specification.
 
@@ -8,9 +8,10 @@
 
 Shown by the compiler built from `b154eb799`, each beside a control that uses the resource inside its scope.
 
-- **An action returned from its scope** that reads a file answers `closed` where it is run.
-- **A child of an outer scope** that reads a file of an inner one answers `closed`.
-- **A scope stored beside what it holds**, `struct Held: Type { s: Io/Scope, f: File(s) }`, names no scope, so it leaves, and the file is read outside.
+- **An action returned from its scope** that reads what a child process printed answers `closed` where it is run.
+- **A child process's streams name no scope.** `Proc/Child/stdout(c)` answers a `Proc/Input`, so the stream is itself returned from the scope its child was started into, and a read of it there answers `closed`.
+
+A terminal and a serial port are read and written in `Io` as a child's streams are, their witnesses naming no scope.
 
 ## Settled
 
@@ -31,7 +32,6 @@ Shown by the compiler built from `b154eb799`, each beside a control that uses th
 
 ## Stages
 
-4. **Streams, files and the network.** `Io/Read`, `Io/Write`, `Io/Finish`, `Reader`, `File`, `fs/temp_dir`, `Socket`, `Listener` and `http`. Check: the three routes of a file are each refused beside a control, and a caller of `http/serve` writes what it did.
 5. **Terminals, serial ports and child processes.** `Tty`, `Serial`, `Proc/Child` and `Tui`. Check: each is refused past its scope beside a control.
 
 ## Verification and retirement

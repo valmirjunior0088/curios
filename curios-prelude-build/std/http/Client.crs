@@ -3,6 +3,7 @@ mod tests
 use /std/{Bytes, Str, Nat, Bool, List, Option, Result, Try, Io, Fmt}
 use /std/Io/{Reader}
 use /std/time/{Duration}
+use /std/ops/{Monad}
 use /std/tcp/{Socket}
 use /std/http/{Error, Method, Url, Request, Response, Limits, read, stream, Field}
 
@@ -26,15 +27,17 @@ let reply(
     limits: Limits,
     method: Method,
     r: Reader(Socket(o)),
-) -> Io(Result(Error, Response)) =>
+) -> Io/Within(o, Result(Error, Response)) =>
     let first =
-        Reader/take(
-            r,
-            (searched: read/Searched, bytes: Bytes) => read/head(limits, false, searched, bytes),
-            read/unsearched)!;
+        Try/run(
+            Reader/take(
+                r,
+                (searched: read/Searched, bytes: Bytes) =>
+                    read/head(limits, false, searched, bytes),
+                read/unsearched))!;
     match first
     | failure(stop) =>
-        Io/pure(
+        Monad/pure(
             Result/failure(
                 match stop
                 | refused(why) => Error/refused(why)
@@ -43,16 +46,16 @@ let reply(
                 end))
     | success(lines) =>
         match Response/head_of(lines)
-        | failure(why) => Io/pure(Result/failure(Error/refused(why)))
+        | failure(why) => Monad/pure(Result/failure(Error/refused(why)))
         | success(head) =>
             match head.status.code < 200
             | true => reply(limits, method, r)
             | false =>
                 match Response/framing(method, head)
-                | failure(why) => Io/pure(Result/failure(Error/refused(why)))
+                | failure(why) => Monad/pure(Result/failure(Error/refused(why)))
                 | success(framing) =>
                     let content = stream/body(limits, r, framing)!;
-                    Io/pure(
+                    Monad/pure(
                         match content
                         | success(body) =>
                             Result/map_failure(

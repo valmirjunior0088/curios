@@ -59,12 +59,14 @@ satisfy (@s: Io/Scope) -> Io/Close(File(s)) {
 }
 
 satisfy (@s: Io/Scope) -> Io/Read(File(s)) {
-    read(f, n, @positive) => Io/read(@Handle, f.0, n, @positive),
+    On(A) => Io/Within(s, A),
+    read(f, n, @positive) => Monad/lift(Io/read(@Handle, f.0, n, @positive)),
 }
 
 satisfy (@s: Io/Scope) -> Io/Write(File(s)) {
-    write(f, b) => Io/write(f.0, b),
-    flush(f) => Io/flush(f.0),
+    On(A) => Io/Within(s, A),
+    write(f, b) => Monad/lift(Io/write(f.0, b)),
+    flush(f) => Monad/lift(Io/flush(f.0)),
 }
 
 --- The whole file at `path`.

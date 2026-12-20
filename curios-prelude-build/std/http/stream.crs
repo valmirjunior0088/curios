@@ -1,6 +1,7 @@
-use /std/{Bytes, Result, Io}
+use /std/{Bytes, Result, Try, Io}
 use /std/Io/{Reader}
 use /std/tcp/{Socket}
+use /std/ops/{Monad}
 use /std/http/{Limits, Refusal, Framing, read}
 
 --- The body `framing` delimits, read through `r`, or how it went unread. A body framed by the close is whole when the peer closes; any other the peer closes on is cut short, and what stopped the reading holds the content that had arrived: the octets of a stated length, the whole chunks of a chunked body.
@@ -9,21 +10,22 @@ pub let body(
     limits: Limits,
     r: Reader(Socket(o)),
     framing: Framing,
-) -> Io(Result(Reader/Stop(Bytes, Refusal), Bytes)) =>
+) -> Io/Within(o, Result(Reader/Stop(Bytes, Refusal), Bytes)) =>
     let read =
-        Reader/take(
-            r,
-            (decoded: read/Decoded, bytes: Bytes) => read/body(limits, framing, decoded, bytes),
-            read/undecoded)!;
+        Try/run(
+            Reader/take(
+                r,
+                (decoded: read/Decoded, bytes: Bytes) => read/body(limits, framing, decoded, bytes),
+                read/undecoded))!;
     match read
-    | success(taken) => Io/pure(Result/success(taken))
+    | success(taken) => Monad/pure(Result/success(taken))
     | failure(stop) =>
         match stop
-        | refused(why) => Io/pure(Result/failure(Reader/Stop/refused(why)))
-        | failed(decoded, e) => Io/pure(Result/failure(Reader/Stop/failed(decoded.content, e)))
+        | refused(why) => Monad/pure(Result/failure(Reader/Stop/refused(why)))
+        | failed(decoded, e) => Monad/pure(Result/failure(Reader/Stop/failed(decoded.content, e)))
         | ended(decoded) =>
             let held = Reader/held(r)!;
-            Io/pure(
+            Monad/pure(
                 match framing
                 | close() => Result/success(held)
                 | chunked() => Result/failure(Reader/Stop/ended(decoded.content))

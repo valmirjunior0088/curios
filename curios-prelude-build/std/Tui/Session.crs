@@ -91,7 +91,7 @@ let answered(
     replies: List(Reply),
 ) -> Try(Io, Io/Error, {inputs: List(Input), replies: List(Reply)}) =>
     let so_far = (inputs = inputs, replies = replies);
-    let next = Io/timeout(patience, Reader/take(input, arrival, false))!;
+    let next = Io/timeout(patience, Try/run(Reader/take(input, arrival, false)))!;
     match next
     | none() => Try/pure(so_far)
     | some(failure(stop)) =>
@@ -218,7 +218,7 @@ let kept_pending(@at: Io/Scope, s: Session(at), inputs: List(Input)) -> Io({}) =
 let arrived(@at: Io/Scope, s: Session(at)) -> Try(Io, Io/Error, Option(List(Input))) =>
     -- A take of the reader is an `Io` action by its declaration, which is what a `Try` region embeds it by.
     let arrival: Io(Result(Reader/Stop(Bool, {}), List(Input))) =
-        Reader/take(s.input, burst, false);
+        Try/run(Reader/take(s.input, burst, false));
     let got = arrival!;
     match got
     | failure(stop) =>
@@ -243,10 +243,12 @@ let arrived(@at: Io/Scope, s: Session(at)) -> Try(Io, Io/Error, Option(List(Inpu
             | _ =>
                 -- Nothing more came: what is held is read as it stands, and taken.
                 let flushing: Io(Result(Reader/Stop({}, {}), List(Input))) =
-                    Reader/take(
-                        s.input,
-                        ((): {}, held: Bytes) => Reader/Step/took(Input/flush(held).inputs, 0x[]),
-                        ());
+                    Try/run(
+                        Reader/take(
+                            s.input,
+                            ((): {}, held: Bytes) =>
+                                Reader/Step/took(Input/flush(held).inputs, 0x[]),
+                            ()));
                 let flushed = flushing!;
                 match flushed
                 | success(last) => Try/pure(Option/some([..decoded, ..last]))

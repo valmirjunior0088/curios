@@ -76,6 +76,7 @@ fn a_rest_surfaces_a_read_failure_instead_of_a_partial_prefix() {
     let source = r#"
         use /std/{Nat, Bytes, Bool, Result, Str, Try, Io, print}
         use /std/Io/{Latch}
+        use /std/ops/{Monad}
         let show(r : Result(Io/Error, Bytes)) -> Str =>
             match r
             | success(bytes) => Str/concat("ok:", Nat/to_str(Bytes/length(bytes)))
@@ -83,10 +84,12 @@ fn a_rest_surfaces_a_read_failure_instead_of_a_partial_prefix() {
             end;
         struct Failing: Type { code: Nat }
         satisfy Io/Read(Failing) {
+            On(A) => Io(A),
             read(s, _) => Try/raise(Io/Error/other(s.code)),
         }
         struct Twice: Type { calls: Latch, fails: Bool }
         satisfy Io/Read(Twice) {
+            On(A) => Io(A),
             read(s, _) =>
                 let again = Latch/tripped(s.calls)!;
                 let () = Latch/trip(s.calls)!;
@@ -102,8 +105,8 @@ fn a_rest_surfaces_a_read_failure_instead_of_a_partial_prefix() {
         let twice(fails: Bool) -> Io(Twice) =>
             let calls = Latch/new()!;
             Io/pure(Twice { calls = calls, fails = fails });
-        let rest(@S: Type, use Io/Read(S), s: S) -> Io(Result(Io/Error, Bytes)) =>
-            let r = Io/Reader/new(s)!;
+        let rest(@S: Type, use Io/Read(S), s: S) -> Io/Read/On(@S, Result(Io/Error, Bytes)) =>
+            let r = Monad/lift(Io/Reader/new(s))!;
             Try/run(Io/Reader/rest(r));
         let entry() -> /std/Io({}) =>
             let _ = print(show(rest(Failing { code = 247 })!))!;
@@ -140,6 +143,7 @@ fn a_program_s_own_stream_proves_every_chunk_holds_a_byte() {
                     end
                 end;
             satisfy Io/Read(Pieces) {
+                On(A) => Io(A),
                 read(s, n) => next(s.0),
             }
             let piece(b: Bytes) -> Io({Latch, Bytes}) =>

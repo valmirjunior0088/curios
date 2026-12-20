@@ -223,8 +223,8 @@ fn an_accepted_connection_is_closed() {
 #[test]
 fn served_connections_are_closed() {
     swept(
-        "use /std/tcp/{Listener}",
-        r#"Try/raise(Listener/serve("0.0.0.0", /std/tcp/Port/of_nat(8080), (_) => Io/bind(Io/yield(), (()) => Io/yield()))!)"#,
+        "use /std/tcp/{Listener}\n        use /std/ops/{Monad}",
+        r#"Try/raise(Io/scope((o) => Listener/serve(o, "0.0.0.0", /std/tcp/Port/of_nat(8080), (_) => Monad/lift(Io/bind(Io/yield(), (()) => Io/yield()))))!)"#,
         || MockHost::builder().inbound(["ping", "pong"]),
         true,
     );
@@ -235,10 +235,13 @@ const SERVER_CUT: &str = r#"
     use /std/{Nat, List, Io, Proc}
     use /std/tcp/{Listener, Socket}
     use /std/time/{Duration}
-    let handler(@s: Io/Scope, c: Socket(s)) -> Io({}) =>
-        Io/sleep(Duration/of_secs(3600));
+    use /std/ops/{Monad}
+    let handler(@s: Io/Scope, c: Socket(s)) -> Io/Within(s, {}) =>
+        Monad/lift(Io/sleep(Duration/of_secs(3600)));
     let served() -> Io({}) =>
-        Io/bind(Listener/serve("0.0.0.0", /std/tcp/Port/of_nat(8080), handler), (_) => Io/pure(()));
+        Io/bind(
+            Io/scope((o) => Listener/serve(o, "0.0.0.0", /std/tcp/Port/of_nat(8080), (c) => handler(c))),
+            (_) => Io/pure(()));
     let cutter(k: Nat) -> Io({}) =>
         match k
         | 0 => Io/pure(())
@@ -271,14 +274,15 @@ fn a_server_cut_at_any_pass_leaves_no_connection_open() {
 #[test]
 fn served_tls_connections_and_their_configuration_are_closed() {
     swept(
-        "use /std/{Str}\n        use /std/tcp/{Listener}",
+        "use /std/{Str}\n        use /std/tcp/{Listener}\n        use /std/ops/{Monad}",
         r#"Try/raise(
-                Listener/serve_tls(
+                Io/scope((o) => Listener/serve_tls(
+                    o,
                     "0.0.0.0",
                     /std/tcp/Port/of_nat(8443),
                     Str/to_bytes("CERT"),
                     Str/to_bytes("KEY"),
-                    (_) => Io/bind(Io/yield(), (()) => Io/yield()))!)"#,
+                    (_) => Monad/lift(Io/bind(Io/yield(), (()) => Io/yield()))))!)"#,
         || MockHost::builder().inbound(["ping", "pong"]),
         true,
     );

@@ -170,6 +170,7 @@ pub let stderr: Output =
     Output { Handle/stderr };
 
 satisfy Io/Read(Input) {
+    On(A) => Io(A),
     read(i, n, @positive) =>
         match i
         | standard() => Io/read(Handle/stdin, n, @positive)
@@ -178,6 +179,7 @@ satisfy Io/Read(Input) {
 }
 
 satisfy Io/Write(Output) {
+    On(A) => Io(A),
     write(o, b) => Io/write(o.0, b),
     flush(o) => Io/flush(o.0),
 }
@@ -203,5 +205,6 @@ let ended(o: Output) -> Try(Io, Io/Error, {}) =>
 
 --- The reader at the other end reads the end of the stream: what the stream still holds of its writes is handed on, and the stream is closed, which is the one way a pipe or a standard stream tells its reader it has ended. Writing it after answers `closed`, as a closed handle does.
 satisfy Io/Finish(Output) {
+    On(A) => Io(A),
     finish(o) => ended(o),
 }

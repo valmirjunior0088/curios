@@ -160,15 +160,18 @@ let finish_waiting(h: Handle) -> Io(Result(Error, {})) =>
         (_, settled) => Try/run(Status/answer(settled)));
 
 satisfy Io/Read(Handle) {
+    On(A) => Io(A),
     read(h, n, @positive) => Try/attempt(read_waiting(h, n, @positive)),
 }
 
 satisfy Io/Write(Handle) {
+    On(A) => Io(A),
     write(h, b) => Try/attempt(write_waiting(h, b)),
     flush(h) => Try/attempt(flush_waiting(h)),
 }
 
 --- `h`'s sending half ended and its receiving half left as it is, waiting while the host would block: the peer reads the end of the stream, a TLS stream's closure alert ahead of it, and `h` still reads what the peer sends. Only a connected socket has a sending half of its own to end, and any other handle is `not_found`.
 satisfy Io/Finish(Handle) {
+    On(A) => Io(A),
     finish(h) => Try/attempt(finish_waiting(h)),
 }

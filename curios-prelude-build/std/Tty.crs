@@ -24,10 +24,12 @@ satisfy (@at: Io/Scope) -> Io/Close(Tty(at)) {
 }
 
 satisfy (@at: Io/Scope) -> Io/Read(Tty(at)) {
+    On(A) => Io(A),
     read(t, n, @positive) => Io/read(@Handle, t.0, n, @positive),
 }
 
 satisfy (@at: Io/Scope) -> Io/Write(Tty(at)) {
+    On(A) => Io(A),
     write(t, b) => Io/write(t.0, b),
     flush(t) => Io/flush(t.0),
 }

@@ -16,7 +16,7 @@ const EXCHANGE: &str = r#"
     use /std/{Str, Bytes, Show, Try, Io, Proc}
     use /std/tcp/{Socket}
     use /std/ops/{Monad}
-    let exchange(@s: Io/Scope, c: Socket(s)) -> Try(Io, Io/Error, Bytes) =>
+    let exchange(@s: Io/Scope, c: Socket(s)) -> Try(Io/Scoped(s), Io/Error, Bytes) =>
         let () = Io/write(c, Str/to_bytes("GET /\r\n\r\n"))!;
         let r = Io/Reader/new(c)!;
         Io/Reader/rest(r);
@@ -189,13 +189,14 @@ fn echo_server(listener: &str, prefix: &str) -> String {
         r#"
         use /std/{Str, Bytes, Show, Try, Io}
         use /std/tcp/{Listener, Socket}
-        let handler(@s: Io/Scope, c: Socket(s)) -> Io({}) =>
+        use /std/ops/{Monad}
+        let handler(@s: Io/Scope, c: Socket(s)) -> Io/Within(s, {}) =>
             let r = Try/run(Io/read(c, 64))!;
             match r
             | success(bytes(bytes, @_)) =>
                 let _ = Try/run(Io/write(c, 0x[..Str/to_bytes("${prefix}"), ..bytes]))!;
-                Io/pure(())
-            | _ => Io/pure(())
+                Monad/pure(())
+            | _ => Monad/pure(())
             end;
         let program() -> Io({}) =>
             let why = ${listener}!;
@@ -211,7 +212,7 @@ fn echo_server(listener: &str, prefix: &str) -> String {
 #[test]
 fn serve_handles_a_scripted_inbound_connection() {
     let source = echo_server(
-        r#"Listener/serve("0.0.0.0", /std/tcp/Port/of_nat(8080), handler)"#,
+        r#"Io/scope((o) => Listener/serve(o, "0.0.0.0", /std/tcp/Port/of_nat(8080), (c) => handler(c)))"#,
         "echo: ",
     );
 
@@ -224,7 +225,7 @@ fn serve_handles_a_scripted_inbound_connection() {
 #[test]
 fn serve_answers_the_failure_its_accept_stopped_on() {
     let source = echo_server(
-        r#"Listener/serve("0.0.0.0", /std/tcp/Port/of_nat(8080), handler)"#,
+        r#"Io/scope((o) => Listener/serve(o, "0.0.0.0", /std/tcp/Port/of_nat(8080), (c) => handler(c)))"#,
         "echo: ",
     );
 
@@ -238,7 +239,7 @@ fn serve_answers_the_failure_its_accept_stopped_on() {
 #[test]
 fn serve_finishes_a_connection_before_it_closes_it() {
     let source = echo_server(
-        r#"Listener/serve("0.0.0.0", /std/tcp/Port/of_nat(8080), handler)"#,
+        r#"Io/scope((o) => Listener/serve(o, "0.0.0.0", /std/tcp/Port/of_nat(8080), (c) => handler(c)))"#,
         "echo: ",
     );
 
@@ -255,11 +256,51 @@ fn serve_finishes_a_connection_before_it_closes_it() {
     );
 }
 
+// A handler runs in its connection's scope, inside the one the server is asked for in, so it writes to a file the program holds open around the server.
+#[test]
+fn a_handler_writes_to_a_file_open_around_its_server() {
+    let source = r#"
+        use /std/{File, Path, Str, Try, Io}
+        use /std/tcp/{Listener}
+        use /std/ops/{Monad}
+        let program() -> Try(Io, Io/Error, {}) =>
+            Try/scope((s) =>
+                let log = File/open(s, Path/of_str("log.txt"), File/Mode/write())!;
+                let _ = Listener/serve(s, "0.0.0.0", /std/tcp/Port/of_nat(8080), (_) =>
+                    let _ = Try/run(Io/write(log, Str/to_bytes("served;")))!;
+                    Monad/pure(()))!;
+                Try/pure(()));
+        Io/bind(Try/run(program()), (_) => Io/pure(()))
+        "#;
+
+    let (system, io) = MockHost::builder().inbound(["ping", "pong"]).build();
+    run_text(source, system).expect("expected result");
+    assert_eq!(io.file(b"log.txt"), Some(b"served;served;".to_vec()));
+}
+
+// A server waits for its own connections and no other child of the scope it is asked for in: it answers while one that never ends still runs.
+#[test]
+fn serve_answers_while_a_child_of_its_caller_still_runs() {
+    let source = r#"
+        use /std/{Show, Io}
+        use /std/tcp/{Listener}
+        use /std/ops/{Monad}
+        Io/scope((s) =>
+            let _ = Io/Scope/spawn(s, Io/select(@{}, []))!;
+            let why = Listener/serve(s, "0.0.0.0", /std/tcp/Port/of_nat(8080), (_) => Monad/pure(()))!;
+            Monad/lift(/std/print(Show/show(why))))
+        "#;
+
+    let (system, io) = MockHost::builder().inbound(["ping"]).build();
+    run_text(source, system).expect("the server answers");
+    assert_eq!(io.output(), b"not_found");
+}
+
 // Server TLS termination: `serve_tls` builds a config token, then files the server session on each accepted connection before the handler runs. The mock host runs cleartext, so the upgrade is a no-op identity and the handler echoes the scripted request the host captures.
 #[test]
 fn serve_tls_handles_a_scripted_inbound_connection() {
     let source = echo_server(
-        r#"Listener/serve_tls("0.0.0.0", /std/tcp/Port/of_nat(8443), Str/to_bytes("CERT"), Str/to_bytes("KEY"), handler)"#,
+        r#"Io/scope((o) => Listener/serve_tls(o, "0.0.0.0", /std/tcp/Port/of_nat(8443), Str/to_bytes("CERT"), Str/to_bytes("KEY"), (c) => handler(c)))"#,
         "tls: ",
     );
 

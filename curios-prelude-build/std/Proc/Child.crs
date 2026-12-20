@@ -1,8 +1,8 @@
 use /std/{Bool, Byte, Bytes, Nat, List, Option, Result, Path, Try, Io, Proc}
 use /std/internal/{Handle, Status, invalid}
+use /std/ops/{Monad}
 use /std/Proc/{mod Pipe}
 use /std/Proc/Pipe/{let Pipe}
-use /std/ops/{Monad}
 
 --- What this process holds of a child's stream wired as `s`: `Piped`, the end of its pipe, where it was piped, and nothing where the child shares this process's stream or reads the null device.
 pub let End(s: Proc/Stdio, Piped: Type) -> Type =>

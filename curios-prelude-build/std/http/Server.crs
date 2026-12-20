@@ -1,6 +1,7 @@
 use /std/{Bytes, Str, Nat, Bool, List, Option, Result, Try, Io}
 use /std/Io/{Reader}
 use /std/time/{Duration, Timestamp}
+use /std/ops/{Monad}
 use /std/tcp/{Port, Socket, Listener}
 use /std/http/{Method, Url, Field, Status, Request, Response, Version, Limits, Refusal, Framing,
     read, stream}
@@ -20,9 +21,9 @@ pub let default: Server =
     Server { limits = Limits/server, timeout = Duration/of_secs(30), quiet = Duration/of_secs(1) };
 
 -- A handler answers every request: a failure it could hand back would reach a server that can do nothing with it but drop it, where the program can log it, retry or answer it.
---- The handler a server runs per request: given the request, it answers with the response to send, a failure of its own work answered as the program decides. The server writes it and ends the connection.
-pub let Handler: Type =
-    (Request) -> Io(Response);
+--- The handler a server runs per request: given the request, it answers with the response to send, a failure of its own work answered as the program decides. The server writes it and ends the connection. It answers in `N`, a monad that embeds into `o`, the scope the server is asked for in: `Io` where it uses nothing a scope holds, and `Io/Scoped(o)` where it uses what is open in `o`.
+pub let Handler(N: (Type) -> Type) -> Type =>
+    (Request) -> N(Response);
 
 -- Whether the request `head` expects `100 Continue` before it sends its content (RFC 9110 §10.1.1): an HTTP/1.1 request whose `Expect` lists it.
 let expects_continue(head: Request/Head) -> Bool =>
@@ -76,14 +77,14 @@ let invite(
     c: Socket(at),
     r: Reader(Socket(at)),
     o: Opened,
-) -> Io(Result(Io/Error, {})) =>
+) -> Io/Within(at, Result(Io/Error, {})) =>
     match expects_continue(o.head)
-    | false => Io/pure(Result/success(()))
+    | false => Monad/pure(Result/success(()))
     | true =>
         let held = Reader/held(r)!;
         match read/body(limits, o.framing, read/undecoded, held)
         | more(_, _) => Try/run(Io/write(c, Str/to_bytes("HTTP/1.1 100 Continue\r\n\r\n")))
-        | _ => Io/pure(Result/success(()))
+        | _ => Monad/pure(Result/success(()))
         end
     end;
 
@@ -94,20 +95,21 @@ let request(
     scheme: Url/Scheme,
     c: Socket(at),
     r: Reader(Socket(at)),
-) -> Io(Result(Unread, Request)) =>
+) -> Io/Within(at, Result(Unread, Request)) =>
     let first =
-        Reader/take(
-            r,
-            (searched: read/Searched, held: Bytes) => read/head(limits, true, searched, held),
-            read/unsearched)!;
+        Try/run(
+            Reader/take(
+                r,
+                (searched: read/Searched, held: Bytes) => read/head(limits, true, searched, held),
+                read/unsearched))!;
     match first
     | failure(stop) =>
         match stop
-        | refused(why) => Io/pure(Result/failure(Unread/refused(why)))
-        | failed(_, _) => Io/pure(Result/failure(Unread/silent()))
+        | refused(why) => Monad/pure(Result/failure(Unread/refused(why)))
+        | failed(_, _) => Monad/pure(Result/failure(Unread/silent()))
         | ended(_) =>
             let held = Reader/held(r)!;
-            Io/pure(
+            Monad/pure(
                 Result/failure(
                     match Bytes/length(held)
                     | 0 => Unread/silent()
@@ -116,14 +118,14 @@ let request(
         end
     | success(lines) =>
         match opened(scheme, lines)
-        | failure(why) => Io/pure(Result/failure(why))
+        | failure(why) => Monad/pure(Result/failure(why))
         | success(o) =>
             let invited = invite(limits, c, r, o)!;
             match invited
-            | failure(_) => Io/pure(Result/failure(Unread/silent()))
+            | failure(_) => Monad/pure(Result/failure(Unread/silent()))
             | success(()) =>
                 let content = stream/body(limits, r, o.framing)!;
-                Io/pure(
+                Monad/pure(
                     match content
                     | success(body) =>
                         Result/success(
@@ -145,17 +147,17 @@ let request(
     end;
 
 -- What `c`'s peer still sends, read and dropped until the peer closes, sends nothing for `quiet`, or has sent `left` octets.
-let drain(@at: Io/Scope, c: Socket(at), quiet: Duration, left: Nat) -> Io({}) =>
+let drain(@at: Io/Scope, c: Socket(at), quiet: Duration, left: Nat) -> Io/Within(at, {}) =>
     match left
-    | 0 => Io/pure(())
+    | 0 => Monad/pure(())
     | _ =>
-        let arrived = Io/timeout(quiet, Try/run(Io/read(c, 65536)))!;
+        let arrived = Io/Scope/timeout(at, quiet, Try/run(Io/read(c, 65536)))!;
         match arrived
-        | none() => Io/pure(())
+        | none() => Monad/pure(())
         | some(read) =>
             match read
             | success(bytes(b)) => drain(c, quiet, left - Nat/min(left, Bytes/length(b)))
-            | success(ended()) | failure(_) => Io/pure(())
+            | success(ended()) | failure(_) => Monad/pure(())
             end
         end
     end;
@@ -179,7 +181,13 @@ let stamped(reply: Response, date: Option(Field/Value)) -> Response =>
     end;
 
 -- `reply` written to `c` in answer to a request of `method` — its head alone where the method is `HEAD`, stating the length its body has — and the connection ended as RFC 9112 §9.6 asks: the sending half first, then what the peer still sends read on, since a close over unread bytes would reset the connection under the reply.
-let send(@at: Io/Scope, s: Server, c: Socket(at), method: Method, reply: Response) -> Io({}) =>
+let send(
+    @at: Io/Scope,
+    s: Server,
+    c: Socket(at),
+    method: Method,
+    reply: Response,
+) -> Io/Within(at, {}) =>
     let stamped = dated(reply)!;
     let bytes =
         match method
@@ -188,7 +196,7 @@ let send(@at: Io/Scope, s: Server, c: Socket(at), method: Method, reply: Respons
         end;
     let wrote = Try/run(Io/write(c, bytes))!;
     match wrote
-    | failure(_) => Io/pure(())
+    | failure(_) => Monad/pure(())
     | success(()) =>
         let _ = Try/run(Io/flush(c))!;
         let _ = Try/run(Io/finish(c))!;
@@ -202,15 +210,18 @@ let allowed: Response =
         headers = [Field/of("allow", "GET, HEAD, POST, PUT, DELETE, PATCH, OPTIONS")],
         body = 0x[] };
 
---- What a server does with one connection of `scheme`: read a request as its framing delimits it, hand it to `handler`, write the reply, and end the connection as HTTP asks — the sending half ended, what the peer still sends read until it closes or falls quiet, and the close left to whoever opened the connection. A request the reader refuses is answered with the status its refusal names, and one that has not arrived whole within `s.timeout` 408; `OPTIONS *`, which asks about the server and no resource, is answered by the server with the methods it reads, and no handler sees it; a peer that sends nothing is told nothing. Every reply carries the `Date` it is sent at, unless its handler dated it. `serve` and `serve_tls` run it over a listener of their own, and a program with a listener of its own hands it each socket it accepts.
+--- What a server does with one connection of `scheme`: read a request as its framing delimits it, hand it to `handler`, write the reply, and end the connection as HTTP asks — the sending half ended, what the peer still sends read until it closes or falls quiet, and the close left to whoever opened the connection. A request the reader refuses is answered with the status its refusal names, and one that has not arrived whole within `s.timeout` 408; `OPTIONS *`, which asks about the server and no resource, is answered by the server with the methods it reads, and no handler sees it; a peer that sends nothing is told nothing. Every reply carries the `Date` it is sent at, unless its handler dated it. `serve` and `serve_tls` run it over a listener of their own, and a program with a listener of its own hands it each socket it accepts. `o` is the scope whose resources `handler` may use, the connection's or one around it.
 pub let answer(
+    o: Io/Scope,
+    @N: (Type) -> Type,
     s: Server,
     scheme: Url/Scheme,
-    handler: Handler,
-) -> (@at: Io/Scope, Socket(at)) -> Io({}) =>
-    (@_, c) =>
+    use Monad/Lift(N, Io/Scoped(o)),
+    handler: Handler(N),
+) -> (@at: Io/Scope, Socket(at), @_: Io/Scope/Outlives(o, at)) -> Io/Within(at, {}) =>
+    (@at, c, @_) =>
         let r = Reader/new(c)!;
-        let arrived = Io/timeout(s.timeout, request(s.limits, scheme, c, r))!;
+        let arrived = Io/Scope/timeout(at, s.timeout, request(s.limits, scheme, c, r))!;
         match arrived
         | none() => send(s, c, Method/get(), Response/of_refusal(Refusal/timed_out()))
         | some(read) =>
@@ -219,25 +230,37 @@ pub let answer(
                 match why
                 | refused(reason) => send(s, c, Method/get(), Response/of_refusal(reason))
                 | of_server() => send(s, c, Method/options(), allowed)
-                | silent() => Io/pure(())
+                | silent() => Monad/pure(())
                 end
             | success(asked) =>
-                let reply = handler(asked)!;
+                let replying: Io/Within(o, Response) = Monad/lift(handler(asked));
+                let reply = replying!;
                 send(s, c, asked.method, reply)
             end
         end;
 
---- Every connection to `host` at `port` answered by `handler` as `answer` answers one, in the clear: one request per connection in a branch of its own, until an accept fails, when the connections still open are answered. The answer is why the serving stopped, as `Listener/serve` answers it. A slow request holds up no other connection.
-pub let serve(s: Server, host: Str, port: Port, handler: Handler) -> Io(Io/Error) =>
-    Listener/serve(host, port, answer(s, Url/Scheme/http(), handler));
+--- Every connection to `host` at `port` answered by `handler` as `answer` answers one, in the clear: one request per connection in a branch of its own, until an accept fails, when the connections still open are answered. The answer is why the serving stopped, as `Listener/serve` answers it, and `handler` may use what is open in `o`, as a handler of `Listener/serve` may. A slow request holds up no other connection.
+pub let serve(
+    o: Io/Scope,
+    @N: (Type) -> Type,
+    s: Server,
+    host: Str,
+    port: Port,
+    use Monad/Lift(N, Io/Scoped(o)),
+    handler: Handler(N),
+) -> Io/Within(o, Io/Error) =>
+    Listener/serve(o, host, port, answer(o, s, Url/Scheme/http(), handler));
 
 --- `serve` under TLS: every connection is upgraded with the certificate chain `cert` and the private key `key` before a request is read from it.
 pub let serve_tls(
+    o: Io/Scope,
+    @N: (Type) -> Type,
     s: Server,
     host: Str,
     port: Port,
     cert: Bytes,
     key: Bytes,
-    handler: Handler,
-) -> Io(Io/Error) =>
-    Listener/serve_tls(host, port, cert, key, answer(s, Url/Scheme/https(), handler));
+    use Monad/Lift(N, Io/Scoped(o)),
+    handler: Handler(N),
+) -> Io/Within(o, Io/Error) =>
+    Listener/serve_tls(o, host, port, cert, key, answer(o, s, Url/Scheme/https(), handler));

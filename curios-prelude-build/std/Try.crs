@@ -99,6 +99,17 @@ pub let all(
     let answers = first_failure(failed, Io/all(guards.list))!;
     pure(Vec { list = answers.list });
 
+--- How `m` ended, as data, in a region that may fail otherwise.
+pub let outcome(
+    @M: (Type) -> Type,
+    @E: Type,
+    @F: Type,
+    @A: Type,
+    use Monad(M),
+    m: Try(M, E, A),
+) -> Try(M, F, Result(E, A)) =>
+    Try { Monad/bind(m.0, (r: Result(E, A)) => Monad/pure(Result/success(r))) };
+
 --- A failure handed to `handler`; a success passes through.
 pub let rescue(
     @M: (Type) -> Type,
