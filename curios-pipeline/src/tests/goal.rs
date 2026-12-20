@@ -530,3 +530,25 @@ fn an_action_of_a_monad_whose_witness_is_held_is_embedded_still() {
         .expect("the witness is refused");
     assert_eq!(refused.matches("type mismatch").count(), 1, "{refused}");
 }
+
+// A goal's type may be a sort only where it is met: `F(b)` is stuck where the goal is written, and `Type` where `g` is applied to `true`.
+#[test]
+fn a_goal_whose_type_is_a_sort_only_where_it_is_met_is_reported() {
+    let source = r#"
+        use /std/{Bool, Nat}
+        let F(b: Bool) -> Type => match b | true => Type | false => Nat end;
+        let at(n: Nat) -> Nat =>
+            let g(b: Bool) -> F(b) => ?;
+            let keep(@x: g(true), m: Nat) -> Nat => m;
+            keep(n);
+        /std/Io/pure(())
+    "#;
+
+    let error = compile(source).unwrap_err();
+
+    assert!(error.contains("└─ [goal]"), "unexpected error: {error}");
+    assert!(
+        error.contains("`F(b)` expected"),
+        "unexpected error: {error}"
+    );
+}

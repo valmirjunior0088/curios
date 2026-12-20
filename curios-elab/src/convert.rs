@@ -2740,10 +2740,10 @@ impl Convert {
         metavar: &Metavar,
         arity: usize,
     ) -> Result<Option<CandidateBinders>, ReduceError> {
-        let Some(entry) = context.metavar_entry(metavar.id) else {
+        let Some(type_) = context.metavar_type_at(metavar) else {
             return Ok(None);
         };
-        let result = reduce(context, entry.result().clone())?;
+        let result = reduce(context, type_)?;
         let Subterm::FuncType(func_type) = &*result else {
             return Ok(None);
         };

@@ -72,3 +72,44 @@ fn an_implicit_born_under_two_guards_is_solved_from_an_arm_inside() {
 
     assert_eq!(output, b"4");
 }
+
+// An implicit's type may be a sort only where it is met: `F(b)` is stuck once `b`'s binder is gone, and `Type` at `true`.
+#[test]
+fn an_implicit_whose_type_is_a_sort_only_where_it_is_met_is_solved() {
+    assert_eq!(
+        typecheck(
+            r#"
+            use /std/{Bool, Eq, Io, Nat}
+            let F(b: Bool) -> Type => match b | true => Type | false => Nat end;
+            let omitted(b: Bool, @x: F(b)) -> F(b) => x;
+            let at(n: Nat) -> Nat =>
+                let t() -> Type => let b = true; omitted(b);
+                let keep(@x: t(), e: Eq()(x, x)) -> Nat => 0;
+                let e: Eq()(n, n) = Eq/refl();
+                keep(e);
+            Io/pure(())
+            "#
+        ),
+        Ok(())
+    );
+}
+
+// A function left out is born under `t` and first met under `u`, and its binder is typed there, at `Key(u)`.
+#[test]
+fn an_implicit_function_is_typed_where_it_is_met() {
+    assert_eq!(
+        typecheck(
+            r#"
+            use /std/{Io, Nat}
+            struct Tag: pub Type { Nat }
+            struct Key(t: Tag): pub Type { Nat }
+            struct Fam(t: Tag, k: Key(t)): pub Type { Nat }
+            let fam(@t: Tag, k: Key(t)) -> Fam(t, k) => Fam { k.0 };
+            let Over(t: Tag, @F: (Key(t)) -> Type) -> Type => (k: Key(t)) -> F(k);
+            let both(g: (t: Tag) -> Type, _: (u: Tag) -> g(u)) -> Io({}) => Io/pure(());
+            both((t) => Over(t), (u) => (k) => fam(@u, k))
+            "#
+        ),
+        Ok(())
+    );
+}

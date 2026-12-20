@@ -335,13 +335,10 @@ fn classify_under(
         Subterm::Sort(Sort { level, .. }) => {
             Sort::type_at(level.succ().map_err(ReduceError::Universe)?)
         }
-        // An unsolved metavariable is classified by the sort its own type states, which no solution changes: one whose type is `Prop` is a proposition before it is solved, so `@P: Prop, @p: P` makes `p` a bound before `P` is known, and one whose type's quality is open has that quality, for a reader that decides it or takes its own safe answer. A solved one never reaches here, since reduction substitutes its solution, and a sort is closed, so the spine an occurrence carries changes nothing. Its level is the one that sort states: the solution is held under it where it is committed, so a former over the metavariable is sized by a level that follows what the metavariable comes to. Read as zero, a list of an open element is small whatever the element is, and a level the list is handed to never learns the element's.
+        // An unsolved metavariable is classified by the sort its own type states, which no solution changes: one whose type is `Prop` is a proposition before it is solved, so `@P: Prop, @p: P` makes `p` a bound before `P` is known, and one whose type's quality is open has that quality, for a reader that decides it or takes its own safe answer. A solved one never reaches here, since reduction substitutes its solution. Its type is read at the occurrence, since it may come to a sort only through what the spine gives a binder, as `F(b)` does at `true`. Its level is the one that sort states: the solution is held under it where it is committed, so a former over the metavariable is sized by a level that follows what the metavariable comes to. Read as zero, a list of an open element is small whatever the element is, and a level the list is handed to never learns the element's.
         Subterm::Metavar(metavar) => {
-            let result = context
-                .metavar_entry(metavar.id)
-                .map(|entry| entry.result().clone());
-            let stated = match result {
-                Some(result) => match &*reduce(context, result)? {
+            let stated = match context.metavar_type_at(metavar) {
+                Some(type_) => match &*reduce(context, type_)? {
                     Subterm::Sort(Sort { quality, level }) => {
                         Some((context.universes().quality(*quality), level.clone()))
                     }
