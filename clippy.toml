@@ -1,6 +1,9 @@
 # The one entry: `Term`'s `Node` caches (`ScalarCache`, `FreeCache`) are lazily filled derivations of the term, never identity — hash and equality are stable across a fill — so a map keyed on `Term` is sound and `mutable_key_type` has nothing to warn about. Stated here once instead of as an `#[allow]` at every keyed map; the lint stays armed for any genuinely mutable key.
 ignore-interior-mutability = ["curios_core::term::Term"]
 
+# A test function's own name states what it holds, so an `unwrap` in its body names its invariant already; a helper or a `test_support` module, which many tests share, names nothing of its own, and states its invariant as production does. Why, in `documentation/design/a-panic-is-a-broken-invariant-and-nothing-a-user-brings-about-is-one.md`.
+allow-unwrap-in-tests = true
+
 # The release profile compiles debug assertions out, so a check of ours stated as one would hold where the suite runs and nowhere a user does. Why, in `documentation/design/every-profile-compiles-optimized-and-checks-overflow.md`.
 disallowed-macros = [
     { path = "std::debug_assert", reason = "the release profile compiles it out: hold the invariant by structure, by `assert!`, or by a test" },

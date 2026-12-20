@@ -59,9 +59,11 @@ allow_attributes = "warn"
 allow_attributes_without_reason = "warn"
 field_scoped_visibility_modifiers = "warn"
 iter_over_hash_type = "warn"
+missing_assert_message = "warn"
 partial_pub_fields = "warn"
 redundant_pub_crate = "warn"
 unused_self = "warn"
+unwrap_used = "warn"
 
 [workspace.lints.rustdoc]
 all = "deny"
