@@ -49,7 +49,10 @@ fn climbs(source: &str) -> u64 {
     let checked = trace(capture.clone(), Recorded::Costs(TALLIES), || {
         typecheck_with_prelude(&Judging::default(), &entrypoint, &RootSource::none())
     });
-    assert!(checked.is_ok(), "the chain checks");
+    assert!(
+        checked.is_ok_and(|checked| checked.obligations.is_empty()),
+        "the chain checks"
+    );
 
     capture.timeline().named(GROUP_HELD).count() as u64
 }

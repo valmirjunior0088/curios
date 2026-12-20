@@ -137,7 +137,14 @@ fn elaborated(name: &str, program: &str, claims: &[&str]) -> Vec<bool> {
     let entrypoint = program.parse::<Entrypoint>().expect("the rows parse");
     let refused =
         match typecheck_with_prelude(&Judging::default(), &entrypoint, &RootSource::none()) {
-            Ok(_) => return vec![true; claims.len()],
+            Ok(checked) => {
+                assert!(
+                    checked.obligations.is_empty(),
+                    "{name}: the elaborator takes the rows and raises an obligation: {:?}",
+                    checked.obligations
+                );
+                return vec![true; claims.len()];
+            }
             Err(refused) => refused,
         };
     let Some(error) = refused.error.as_deref() else {

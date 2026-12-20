@@ -219,18 +219,33 @@ fn a_match_settles_each_fact_above_its_arms_once() {
     assert_eq!(elaborates_within(&guard_chain(40), 920_000), Ok(()));
 }
 
-/// How many nodes checking `source` looks at, both checkers' walks, the prelude's restore left out.
-fn looks_checking(source: &str) -> u64 {
+/// How many nodes each checker looks at as it checks `source`, the elaborator and then the certifier, the prelude's restore left out.
+fn looks_checking(source: &str) -> [u64; 2] {
+    let looked = |source: &str| {
+        let entrypoint = source.parse::<Entrypoint>().expect("a growth parses");
+        let before = looks();
+        // A refusal is counted, never printed: its terms are the growth's whole graph, which a printout would walk as a tree.
+        let Ok(checked) =
+            typecheck_with_prelude(&Judging::default(), &entrypoint, &RootSource::none())
+        else {
+            panic!("the growth is refused by the elaborator");
+        };
+        let elaborated = looks();
+        let refusals = recheck_with_prelude(&checked.program, &Judging::default());
+        let certified = looks();
+        assert!(
+            checked.obligations.is_empty() && refusals.is_empty(),
+            "the growth breaks {} obligations and is refused by the certifier {} times",
+            checked.obligations.len(),
+            refusals.len()
+        );
+
+        [elaborated - before, certified - elaborated]
+    };
     // The prelude is restored once a thread, and its restore is no part of the check.
-    let warm = grown(Growth::Matches, 1)
-        .parse::<Entrypoint>()
-        .expect("a growth parses");
-    let _ = typecheck_with_prelude(&Judging::default(), &warm, &RootSource::none());
-    let entrypoint = source.parse::<Entrypoint>().expect("a growth parses");
-    let before = looks();
-    let checked = typecheck_with_prelude(&Judging::default(), &entrypoint, &RootSource::none());
-    assert!(checked.is_ok(), "the growth checks: {checked:?}");
-    looks() - before
+    looked(&grown(Growth::Matches, 1));
+
+    looked(source)
 }
 
 /// Matches nested in one another's catch-all arm, each splitting on the same parameter, check in their size: eight hundred look at fewer than two and a half times what four hundred do, where the certifier recording each checked term by value before it knew the term's half walked every nested match again at each depth.
@@ -238,10 +253,15 @@ fn looks_checking(source: &str) -> u64 {
 fn matches_nested_in_one_another_s_arms_check_in_their_size() {
     let fewer = looks_checking(&grown(Growth::Matches, 400));
     let more = looks_checking(&grown(Growth::Matches, 800));
-    assert!(
-        more * 2 < fewer * 5,
-        "eight hundred matches looked at {more} nodes, four hundred at {fewer}"
-    );
+    for (checker, (fewer, more)) in ["the elaborator", "the certifier"]
+        .into_iter()
+        .zip(fewer.into_iter().zip(more))
+    {
+        assert!(
+            more * 2 < fewer * 5,
+            "{checker} looked at {more} nodes of eight hundred matches and {fewer} of four hundred"
+        );
+    }
 }
 
 /// `class(code)`, a classifier of `size` ranges with a gap between each two, each guard a range check and no arm discharging a bound.

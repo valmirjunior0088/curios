@@ -82,6 +82,7 @@ fn a_refused_program_tells_the_declarations_that_elaborated() {
 fn a_refused_recompile_tells_what_its_walk_made_and_kept() {
     let cache = Keeping::default();
     told(PROGRAM, Some(&cache));
+    assert!(cache.kept.borrow().is_some(), "the accepted unit was kept");
     let refused = PROGRAM.replace("n + n", "true").replace("= 8;", "= 9;");
 
     assert_eq!(

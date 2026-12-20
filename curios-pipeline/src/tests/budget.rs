@@ -112,7 +112,7 @@ fn checks(source: &str, budget: u64, scope: &[&Unit]) -> bool {
             progress: &mut |_| {},
         },
     )
-    .is_ok()
+    .is_ok_and(|checked| checked.verdict.is_ok())
 }
 
 /// Whether `source`, elaborated under the default budget, erases under `budget`.

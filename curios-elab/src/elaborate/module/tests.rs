@@ -246,8 +246,9 @@ fn the_concept_a_proof_crosses_to_an_equation_by_is_settled_before_the_lemmas_ar
             None,
         )
     })
-    .expect("nothing was refused");
+    .expect("the walk ends");
 
+    assert!(suffix.refusals.is_empty(), "{:?}", suffix.refusals);
     assert_eq!(*suffix.traces.before(), BTreeSet::from([crossing]));
 }
 

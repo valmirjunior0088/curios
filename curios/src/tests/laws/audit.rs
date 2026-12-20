@@ -696,13 +696,18 @@ fn a_metavariable_is_solved_through_every_law_that_can_solve_it() {
     let solving = solving.iter().map(|(_, item)| item).collect::<Vec<_>>();
     // The laws that solve are put to one program, and only on its failure to one each, to name them.
     let mut misplaced = Vec::new();
-    if check(&solving).is_err() {
+    if let Err(refused) = check(&solving) {
         misplaced.extend(
             solving
                 .iter()
                 .filter(|item| check(&[item]).is_err())
                 .map(|item| format!("{item}\ndoes not solve its metavariable")),
         );
+        if misplaced.is_empty() {
+            misplaced.push(format!(
+                "the laws that solve are refused together, and none alone:\n{refused}"
+            ));
+        }
     }
     misplaced.extend(
         refusing

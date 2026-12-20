@@ -9,7 +9,7 @@ use {
     curios_module::Overlay,
     curios_profile::{Recorded, test_support::*, trace},
     curios_verdict::Session,
-    curios_wonder::test_support::editor_checked,
+    curios_wonder::{Diagnosed, Severity, test_support::editor_checked},
     std::{collections::BTreeMap, fs, path::Path, thread},
 };
 
@@ -49,6 +49,17 @@ fn keyed(document: &Path, text: &str, count: u32) -> Overlay {
     )]))
 }
 
+/// [`editor_checked`], of a text nothing refuses: keystrokes refused alike would spend alike over any opening.
+fn accepted(root: &Path, document: &Path, overlay: &Overlay, session: &Session) {
+    let Diagnosed { diagnostics, .. } = editor_checked(root, document, overlay, session);
+    assert!(
+        diagnostics
+            .iter()
+            .all(|diagnosis| diagnosis.severity != Severity::Error),
+        "{diagnostics:?}"
+    );
+}
+
 /// What the check of the second keystroke a session makes over `root` spends, after it opened `root` and checked one keystroke: the budget each checker's judgments consumed, and the terms each declaration's judgment looked at, by its span and group.
 ///
 /// The spans that lower, revise the order of and place the unit look at a carried declaration's source extents, which a unit compiled whole keeps on its terms and one restored from the cabinet does not, so they are no figure of a judgment.
@@ -67,12 +78,12 @@ fn spent(root: &Path) -> (BTreeMap<String, u64>, BTreeMap<String, u64>) {
     let document = root.join("lib.crs");
     let text = fs::read_to_string(&document).expect("the library is read");
     let session = Session::default();
-    editor_checked(root, &document, &Overlay::default(), &session);
-    editor_checked(root, &document, &keyed(&document, &text, 1), &session);
+    accepted(root, &document, &Overlay::default(), &session);
+    accepted(root, &document, &keyed(&document, &text, 1), &session);
 
     let capture = Capture::default();
     trace(capture.clone(), Recorded::Costs(TALLIES), || {
-        editor_checked(root, &document, &keyed(&document, &text, 2), &session)
+        accepted(root, &document, &keyed(&document, &text, 2), &session)
     });
     let timeline = capture.timeline();
     let mut consumed = BTreeMap::<String, u64>::new();
@@ -110,7 +121,7 @@ fn spent(root: &Path) -> (BTreeMap<String, u64>, BTreeMap<String, u64>) {
 fn a_keystroke_after_the_first_spends_alike_over_a_warm_opening_and_a_cold_one() {
     let cold = package("keystroke-cold");
     let warm = package("keystroke-warm");
-    editor_checked(
+    accepted(
         &warm,
         &warm.join("lib.crs"),
         &Overlay::default(),

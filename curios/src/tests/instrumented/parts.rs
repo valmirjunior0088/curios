@@ -44,7 +44,10 @@ fn parts_opened(source: &str) -> Vec<u64> {
     let checked = trace(capture.clone(), Recorded::Costs(TALLIES), || {
         typecheck_with_prelude(&Judging::default(), &entrypoint, &RootSource::none())
     });
-    assert!(checked.is_ok(), "the chain checks");
+    assert!(
+        checked.is_ok_and(|checked| checked.obligations.is_empty()),
+        "the chain checks"
+    );
 
     capture.timeline().observed(TOTALITY_PARTS).collect()
 }
