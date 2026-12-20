@@ -44,7 +44,7 @@ impl Eraser<'_> {
         let outcome = outcome?;
         let atom = match outcome {
             Outcome::Emitted(atom) => atom,
-            // A diverging initializer (a vacuous elimination) has no result operand; give it the computed-member encoding — a value whose init block seals with the divergence terminator — so the program traps at initialization, matching the entry-block convention.
+            // A diverging initializer (a vacuous elimination) has no result operand; give it the computed-member encoding — a value whose init block seals with the divergence terminator — so a read of it traps: a top-level value is computed where it is first read.
             Outcome::Diverged(terminator) => {
                 let value = self.builder.value(Some(name.faithful().to_string()));
                 self.builder.open_block();

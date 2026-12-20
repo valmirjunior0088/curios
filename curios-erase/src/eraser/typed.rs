@@ -18,7 +18,7 @@ use {
 impl Eraser<'_> {
     /// Whether a value of type `type_` carries nothing at run time: a type, a proof, or a function that ultimately answers one, read past its parameters, each opened as a binder, to the half the certifier classifies its end in. The empty tuple is none of them, so `{}`, `{ .., {} }` and `X -> {}` are kept.
     ///
-    /// **One reading's answer.** A domain that is a variable here is a proof where the variable is instantiated at a proposition, so a `false` says only that this reading keeps the value, and decides what a slot holds, never whether the slot is there; a `true` holds at every instantiation, since a sort, a proposition and a function into one stay what they are under any substitution.
+    /// **One reading's answer.** A domain that is a variable here is a type where the variable is instantiated at a universe, so a `false` says only that this reading keeps the value, and decides what a slot holds, never whether the slot is there; a `true` holds at every instantiation, since a sort, a proposition and a function into one stay what they are under any substitution.
     ///
     /// **Read once a telescope.** The answer is the end's, so a function type and every codomain its walk passes on the way to its end have the one answer, and each is filed with it beside the item's types ([`Readings`](super::Readings)): a curried chain applied in turn asks it of each partial application's type, the arrows that remain, which its first reading has filed.
     pub fn is_erasable(

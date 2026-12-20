@@ -95,7 +95,7 @@ enum Rows {
 
 /// What a nominal declaration's row says a value of it is, read off the row's mask: no relevant field, exactly one, at its place in the declaration, which the value is, or a row of two or more.
 ///
-/// A mask is the declaration's, so the answer holds at every instantiation: one reading that erases a field the declaration keeps, a parameter instantiated at a proposition, holds the value as the declaration lays it out all the same.
+/// A mask is the declaration's, so the answer holds at every instantiation: one reading that erases a field the declaration keeps, a parameter instantiated at a universe, holds the value as the declaration lays it out all the same.
 #[derive(Clone, Copy)]
 pub enum Relevance {
     None,

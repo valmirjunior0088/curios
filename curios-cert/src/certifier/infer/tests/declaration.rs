@@ -48,7 +48,7 @@ fn an_elimination_has_the_type_its_goal_states() {
     );
 }
 
-/// Cumulativity: a small type stands where a larger universe is wanted, and `Prop` stands wherever a `Type` is. The reverse does not hold.
+/// Cumulativity: a small type stands where a larger universe is wanted, and not the reverse.
 #[test]
 fn a_small_universe_is_admitted_where_a_larger_one_is_wanted() {
     let mut certifier = certifier();

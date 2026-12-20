@@ -24,7 +24,7 @@ Curios/Core: the term representation both checkers build on — what a term *is*
 
 ### A foreign call is typed through the signature an intrinsic is
 
-**Decision.** `foreign_signature` states a host call's operands and result in the `Signature` vocabulary `Intrinsic::signature` uses: a returning row's operands `Operand::At` their wire types and its result `Produced::Fixed(Io(…))` over its wire results, and a row declared `-> Never`, as exit is, a type operand ahead of its own producing `Io(A)`. Both checkers walk that signature with the operand handling they share with intrinsics, and erasure drops the type operand as it drops an intrinsic's. The row is the one its declaration states, carried on the term, so nothing written beside it reaches the type.
+**Decision.** `foreign_signature` states a host call's operands and result in the `Signature` vocabulary `Intrinsic::signature` uses: a returning row's operands `Operand::At` their wire types and its result `Produced::Fixed(Io(…))` over its wire results, and a row declared `-> Never` a type operand ahead of its own producing `Io(A)`. Both checkers walk that signature with the operand handling they share with intrinsics, and erasure drops the type operand as it drops an intrinsic's. The row is the one its declaration states, carried on the term, so nothing written beside it reaches the type.
 
 **Rationale.** A rule of each checker's own reading a signature off the term let a term say what its row did not and two checkers disagree; typed as an intrinsic, a call has one statement and one walk ([A host operation is a foreign declaration whose types are its whole contract](../documentation/design/runtime/a-host-operation-is-a-foreign-declaration-whose-types-are-its-whole-contract.md)).
 

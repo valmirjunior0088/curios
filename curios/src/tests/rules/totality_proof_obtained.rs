@@ -383,7 +383,7 @@ fn a_loop_written_in_a_type_argument_is_refused() {
 //
 // Erasure deletes more than types and proofs. Each of these sites drops a whole construct, arguments included, and those arguments are ordinary values — neither a type nor a proof, so nothing seeds them directly. What makes that safe is containment rather than coverage: the *enclosing* term is a proof position, and the reachability closure walks into it. Each fixture therefore hides a partial `Nat` computation inside one deleted construct, and each must be rejected for reaching it.
 
-// `erase_apply`'s proof-valued callee: the application collapses to the unit constant, discarding every argument unevaluated. Each of the four is derived from a control whose `spin` answers at once.
+// A call bound by `let` at a proposition: the binding is a kept slot, filled with a stand-in, and the call is never walked, nor its arguments. Each of the four is derived from a control whose `spin` answers at once.
 #[test]
 fn a_partial_argument_to_an_erased_call_is_still_reached() {
     control(
@@ -427,7 +427,7 @@ fn a_partial_argument_to_an_erased_call_is_still_reached() {
     });
 }
 
-// `is_proof_constructor`: a `Prop` family's constructor is the one direct call erasure drops whole, on a predicate that never consults `is_erasable`.
+// A `Prop` family's constructor bound by `let`: the same kept slot, so the constructor's argument is dropped with it.
 #[test]
 fn a_partial_argument_to_a_proof_constructor_is_still_reached() {
     control(
