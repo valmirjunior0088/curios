@@ -267,7 +267,9 @@ impl Qualifier {
 
     /// The final segment — a binding's own name, with [`Qualifier::without_last`] as its declaring module. Panics on the empty qualifier.
     pub fn last(&self) -> &str {
-        self.segments_slice().last().unwrap()
+        self.segments_slice()
+            .last()
+            .expect("a qualifier whose last segment is read has one")
     }
 
     /// The segments in order, as `&str`.

@@ -20,8 +20,9 @@ fn temporary(name: &str) -> Temporary {
 
 fn write(root: &Path, path: &str, contents: &str) {
     let path = root.join(path);
-    fs::create_dir_all(path.parent().unwrap()).unwrap();
-    fs::write(path, contents).unwrap();
+    fs::create_dir_all(path.parent().expect("a file written has a parent"))
+        .expect("the test's directory is made");
+    fs::write(path, contents).expect("the test's file is written");
 }
 
 /// Run the compiler in `root`, with the arguments given and `stdin` on its standard input.
@@ -38,9 +39,9 @@ fn curios(root: &Path, arguments: &[&str], stdin: &str) -> Output {
     child
         .stdin
         .take()
-        .unwrap()
+        .expect("the command's stream is piped")
         .write_all(stdin.as_bytes())
-        .unwrap();
+        .expect("the program is written to the command");
     child.wait_with_output().expect("the compiler exits")
 }
 

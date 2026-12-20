@@ -51,13 +51,13 @@ fn sampled(workload: &str, source: &str) {
             .run(host, ForeignBindings::empty())
             .expect("workload runs")
     });
-    assert_eq!(ran.answer, 0);
+    assert_eq!(ran.answer, 0, "the workload answers 0");
     ran.read(&format!("{workload}/run"), None);
     if workload == "tui" {
         assert_listing(&io);
     } else {
-        assert_eq!(io.output(), b"30000\n");
-        assert!(io.errors().is_empty());
+        assert_eq!(io.output(), b"30000\n", "the workload prints its count");
+        assert!(io.errors().is_empty(), "the workload writes no error");
     }
 
     read(

@@ -462,7 +462,10 @@ impl Lying {
 
     /// The lie, when `op` is the lying row, its honest calls are spent and it has not been told yet.
     fn lie<R: 'static>(&self, op: HostOp) -> Option<R> {
-        let mut lie = self.lie.lock().unwrap();
+        let mut lie = self
+            .lie
+            .lock()
+            .expect("a lock of the host's is poisoned only by a test that has failed");
 
         match lie.take() {
             Some(told) if told.op == op && told.honest == 0 => Some(

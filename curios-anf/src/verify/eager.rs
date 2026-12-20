@@ -189,7 +189,10 @@ fn cycle_from(
     for &next in evaluates[start].keys() {
         match state[next] {
             Visit::Open => {
-                let from = path.iter().position(|&member| member == next).unwrap();
+                let from = path
+                    .iter()
+                    .position(|&member| member == next)
+                    .expect("an open node is on the path");
                 let mut cycle = path[from..].to_vec();
                 cycle.push(next);
                 return Some(cycle);

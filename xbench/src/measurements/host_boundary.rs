@@ -85,8 +85,12 @@ fn stream_host() -> (MockHost, MockIo) {
 }
 
 fn assert_stream(io: &MockIo) {
-    assert_eq!(io.output(), stream_chunks().concat());
-    assert!(io.errors().is_empty());
+    assert_eq!(
+        io.output(),
+        stream_chunks().concat(),
+        "the copy writes each chunk it read"
+    );
+    assert!(io.errors().is_empty(), "the workload writes no error");
 }
 
 /// A loop read over the real host: its name among the figures, the imports its turn needs past the loop's own, and the action a turn makes.
@@ -297,7 +301,7 @@ fn recorded(
             .expect("the pipe's reader ends")
             .expect("the pipe is read");
     }
-    assert_eq!(ran.answer.expect("the loop runs"), 0);
+    assert_eq!(ran.answer.expect("the loop runs"), 0, "the loop answers 0");
 
     ran.profile
 }
@@ -484,7 +488,7 @@ fn sampled(workload: &str, source: &str) {
             .run(host, ForeignBindings::empty())
             .expect("workload runs")
     });
-    assert_eq!(ran.answer, 0);
+    assert_eq!(ran.answer, 0, "the workload answers 0");
     ran.read(&format!("{workload}/run"), None);
     for summary in ran
         .profile
@@ -500,17 +504,21 @@ fn sampled(workload: &str, source: &str) {
     }
     match workload {
         "monad_io" => {
-            assert_eq!(io.output(), b"30000\n");
-            assert!(io.errors().is_empty());
+            assert_eq!(io.output(), b"30000\n", "the workload prints its count");
+            assert!(io.errors().is_empty(), "the workload writes no error");
         }
         "stream_copy" => assert_stream(&io),
         "print_loop" => {
-            assert_eq!(io.output(), "line\n".repeat(200_000).as_bytes());
-            assert!(io.errors().is_empty());
+            assert_eq!(
+                io.output(),
+                "line\n".repeat(200_000).as_bytes(),
+                "the loop prints each line"
+            );
+            assert!(io.errors().is_empty(), "the workload writes no error");
         }
         "pure_loop" => {
-            assert!(io.output().is_empty());
-            assert!(io.errors().is_empty());
+            assert!(io.output().is_empty(), "the loop prints nothing");
+            assert!(io.errors().is_empty(), "the workload writes no error");
         }
         _ => assert_listing(&io),
     }

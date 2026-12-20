@@ -985,11 +985,19 @@ impl Cli {
             let omitted = words[..start].last().is_some_and(|word| word == "--");
             if !omitted && !args.is_empty() {
                 let mut tail = mem::take(args).into_iter().peekable();
-                *subject = Some(tail.next().unwrap().into_string().map_err(|_| {
-                    let mut command = Self::command();
-                    Error::new(ErrorKind::InvalidUtf8)
-                        .with_cmd(command.find_subcommand_mut("run").unwrap())
-                })?);
+                *subject = Some(
+                    tail.next()
+                        .expect("the trailing words are not empty")
+                        .into_string()
+                        .map_err(|_| {
+                            let mut command = Self::command();
+                            Error::new(ErrorKind::InvalidUtf8).with_cmd(
+                                command
+                                    .find_subcommand_mut("run")
+                                    .expect("the command has `run`"),
+                            )
+                        })?,
+                );
                 if tail.peek().is_some_and(|word| word == "--") {
                     tail.next();
                 }

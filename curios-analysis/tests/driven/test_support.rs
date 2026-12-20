@@ -35,7 +35,7 @@ pub fn declare(certifier: &mut Certifier, path: &str, result_sort: Term) -> Glob
                         })
                         .collect::<Vec<_>>(),
                 )
-                .unwrap(),
+                .expect("each constructor's tag is its own"),
                 result_sort,
                 true,
             ),
@@ -67,7 +67,7 @@ pub fn single_payload(payload_type: Term, result_sort: Term) -> InductDecl {
             Atom::from("c"),
             InductParam::over::<Free>(&[], Telescope::build([(binder, payload_type)], Vec::new())),
         )])
-        .unwrap(),
+        .expect("each constructor's tag is its own"),
         result_sort,
         true,
     )

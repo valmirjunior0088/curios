@@ -74,7 +74,7 @@ fn family(
                 Telescope::build(held, targets),
             ),
         )])
-        .unwrap(),
+        .expect("each constructor's tag is its own"),
         Term::type_ground(),
         true,
     )

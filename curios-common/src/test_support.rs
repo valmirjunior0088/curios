@@ -38,7 +38,7 @@ impl Temporary {
             process::id(),
             SystemTime::now()
                 .duration_since(UNIX_EPOCH)
-                .unwrap()
+                .expect("the clock reads past the epoch")
                 .as_millis(),
             MADE.fetch_add(1, Ordering::Relaxed)
         )))

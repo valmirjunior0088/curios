@@ -271,7 +271,11 @@ pub struct InductArm<T: Shaped = Term> {
 impl<T: Shaped> InductArm<T> {
     /// The one construction door outside this crate: one mark per payload binder, asserted here rather than at every use.
     pub fn new(body: Scope<Many, T, T::Place>, plicities: Vec<Plicity>) -> Self {
-        assert_eq!(plicities.len(), body.arity());
+        assert_eq!(
+            plicities.len(),
+            body.arity(),
+            "an arm marks each of its payload binders"
+        );
         Self { body, plicities }
     }
 

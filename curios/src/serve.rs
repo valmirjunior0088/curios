@@ -122,6 +122,7 @@ impl<'a> Run<'a> {
         }
     }
 
+    /// Where the run is, held past a poison: a socket's thread that panicked lets the run go as it unwinds, and the run's other sockets go on, and a panic leaves the step in hand where it stood, each field set in one step.
     fn state(&self) -> std::sync::MutexGuard<'_, State<'a>> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }

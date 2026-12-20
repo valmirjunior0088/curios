@@ -27,7 +27,7 @@ entry()
 "#;
 
 fn package(root: &Path) {
-    fs::create_dir_all(root).unwrap();
+    fs::create_dir_all(root).expect("the test's directory is made");
     fs::write(
         root.join("curios.toml"),
         concat!(
@@ -36,9 +36,10 @@ fn package(root: &Path) {
             "\"\nname = \"echo\"\ndefault = \"chosen\"\n[executables]\nchosen = {}\nother = {}\n"
         ),
     )
-    .unwrap();
-    fs::write(root.join("chosen.crs"), ECHO).unwrap();
-    fs::write(root.join("other.crs"), "/std/print(\"wrong executable\")").unwrap();
+    .expect("the test's file is written");
+    fs::write(root.join("chosen.crs"), ECHO).expect("the test's file is written");
+    fs::write(root.join("other.crs"), "/std/print(\"wrong executable\")")
+        .expect("the test's file is written");
 }
 
 #[test]
@@ -153,7 +154,7 @@ fn a_non_utf8_argument_reaches_the_default_program_as_bytes() {
 
 /// A package of one executable, `main`, whose source is `program`.
 fn single(root: &Path, program: &str) {
-    fs::create_dir_all(root).unwrap();
+    fs::create_dir_all(root).expect("the test's directory is made");
     fs::write(
         root.join("curios.toml"),
         concat!(
@@ -162,8 +163,8 @@ fn single(root: &Path, program: &str) {
             "\"\nname = \"streams\"\ndefault = \"main\"\n[executables]\nmain = {}\n"
         ),
     )
-    .unwrap();
-    fs::write(root.join("main.crs"), program).unwrap();
+    .expect("the test's file is written");
+    fs::write(root.join("main.crs"), program).expect("the test's file is written");
 }
 
 const FINISHED: &str = r#"

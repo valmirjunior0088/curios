@@ -43,7 +43,7 @@ use {
         },
         slice, str,
         sync::{
-            Arc, LazyLock, Mutex, OnceLock, PoisonError, Weak,
+            Arc, LazyLock, Mutex, MutexGuard, OnceLock, PoisonError, Weak,
             atomic::{AtomicBool, Ordering},
         },
         task::{Context, Poll, Wake, Waker},
@@ -188,6 +188,11 @@ enum Streams {
     Handed([Mutex<Option<Arc<OwnedFd>>>; 3]),
 }
 
+/// A standard stream the host was handed, held past a poison: the host's drop, which a panic's unwinding runs, reads it to hand on what the host holds of the program's output, and the slot is cloned or emptied in one step, so it is whole wherever a panic strikes.
+fn held_stream(slot: &Mutex<Option<Arc<OwnedFd>>>) -> MutexGuard<'_, Option<Arc<OwnedFd>>> {
+    slot.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 /// A standard stream's place among input, output and error, or none for any other handle.
 fn standard(handle: &Handle) -> Option<usize> {
     match handle {
@@ -240,7 +245,10 @@ fn locked<R>(handle: &Handle, apply: impl FnOnce(&mut Held) -> R) -> Option<R> {
     let Handle::Held(held) = handle else {
         return None;
     };
-    let mut held = held.downcast_ref::<Mutex<Held>>()?.lock().unwrap();
+    let mut held = held
+        .downcast_ref::<Mutex<Held>>()?
+        .lock()
+        .expect("a resource is poisoned only by a panic that ended its host's run");
 
     Some(apply(&mut held))
 }
@@ -741,6 +749,13 @@ impl OsHost {
         }
     }
 
+    /// What the host still holds of the writes to standard output, at `stream` 0, or to standard error, at 1, held past a poison: the host's drop, which a panic's unwinding runs, hands it on, and bytes are appended to it and drained from it in whole steps, so it is whole wherever a panic strikes.
+    fn outbound(&self, stream: usize) -> MutexGuard<'_, VecDeque<u8>> {
+        self.outbound[stream]
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
     /// What keeps the standard stream at `place` open while it is read, written or polled with nothing locked: none once the program closed one it was handed.
     fn standard_stream(&self, place: usize) -> Option<Owner> {
         match &self.streams {
@@ -749,9 +764,7 @@ impl OsHost {
                 1 => stdout(),
                 _ => stderr(),
             })),
-            Streams::Handed(handed) => handed[place]
-                .lock()
-                .unwrap()
+            Streams::Handed(handed) => held_stream(&handed[place])
                 .clone()
                 .map(|fd| Owner::Shared(fd)),
         }
@@ -845,14 +858,14 @@ impl OsHost {
             return;
         }
 
-        let mut records = self.taken.lock().unwrap();
+        let mut records = records(&self.taken);
         if let Some(index) = records.iter().position(|taken| taken.handle == *io) {
             let _ = give_back(&records.remove(index));
         }
         drop(records);
 
         match &self.streams {
-            Streams::Handed(handed) => drop(handed[place].lock().unwrap().take()),
+            Streams::Handed(handed) => drop(held_stream(&handed[place]).take()),
             Streams::Process => {
                 let access = match place {
                     0 => rustix::fs::OFlags::RDONLY,
@@ -920,7 +933,7 @@ impl OsHost {
                 continue;
             };
             let fd = owner.fd();
-            let mut held = self.outbound[stream].lock().unwrap();
+            let mut held = self.outbound(stream);
             if held.is_empty() {
                 continue;
             }
@@ -1041,6 +1054,8 @@ struct Taken {
 const ENDING: [i32; 4] = [SIGTERM, SIGHUP, SIGQUIT, SIGINT];
 
 /// What a terminating signal is met with before it ends the process: the terminals every host still holds, then what the last write through [`standard_error_leaving`] left for standard error.
+///
+/// Its lock is taken past a poison: the thread that meets a signal reads it however the program ended, and each field is pushed to or replaced in one step, so it is whole wherever a panic strikes.
 struct Endings {
     taken: Vec<Weak<Mutex<Vec<Taken>>>>,
     farewell: Vec<u8>,
@@ -1110,9 +1125,14 @@ fn watch_endings() {
     });
 }
 
+/// The terminals a host took and has not given back, held past a poison: the host's drop, which a panic's unwinding runs, and the thread that meets a terminating signal each give every one back whatever struck, and a record is pushed or removed in one step, so the list is whole wherever a panic strikes.
+fn records(taken: &Mutex<Vec<Taken>>) -> MutexGuard<'_, Vec<Taken>> {
+    taken.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 /// Give back every terminal `taken` holds, emptying it.
 fn give_back_all(taken: &Mutex<Vec<Taken>>) {
-    let records = mem::take(&mut *taken.lock().unwrap());
+    let records = mem::take(&mut *records(taken));
 
     for record in records {
         let _ = give_back(&record);
@@ -1473,7 +1493,7 @@ impl HostOps for OsHost {
         match standard(&io) {
             Some(place) => {
                 if let Some(stream) = place.checked_sub(1) {
-                    *self.outbound[stream].lock().unwrap() = VecDeque::new();
+                    *self.outbound(stream) = VecDeque::new();
                 }
                 self.close_standard(&io, place);
             }
@@ -1607,7 +1627,7 @@ impl HostOps for OsHost {
             // Output's place is one and error's two: a write to input was refused above.
             Some(place) => {
                 let stream = place - 1;
-                let mut held = self.outbound[stream].lock().unwrap();
+                let mut held = self.outbound(stream);
                 taken_in(&mut held, bytes)?;
 
                 self.standard_handed_on(stream, &mut held)
@@ -1628,7 +1648,7 @@ impl HostOps for OsHost {
             Some(place) => {
                 let stream = place - 1;
 
-                self.standard_handed_on(stream, &mut self.outbound[stream].lock().unwrap())
+                self.standard_handed_on(stream, &mut self.outbound(stream))
             }
             None => found(&io, Held::handed_on),
         }
@@ -1713,7 +1733,7 @@ impl HostOps for OsHost {
         let leave = leave.into_vec();
         let outcome = self.with_fd(&io, |fd| {
             let current = tcgetattr(fd)?;
-            let mut records = self.taken.lock().unwrap();
+            let mut records = records(&self.taken);
 
             match records.iter_mut().find(|taken| taken.handle == io) {
                 // Taken again: the termios first recorded stays, so raw settings never stand for the ones the program found.
@@ -1744,7 +1764,7 @@ impl HostOps for OsHost {
 
     fn tty_give(&self, io: Handle) -> Result<(), Failure> {
         let outcome = self.with_fd(&io, |_| {
-            let mut records = self.taken.lock().unwrap();
+            let mut records = records(&self.taken);
 
             match records.iter().position(|taken| taken.handle == io) {
                 Some(index) => give_back(&records.remove(index)),

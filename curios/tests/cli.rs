@@ -13,7 +13,7 @@ fn curios(args: &[&str]) -> Output {
         .env_remove(CABINET)
         .args(args)
         .output()
-        .unwrap()
+        .expect("the command runs")
 }
 
 /// A line that does not parse exits 1, as a command that could not run does, with its refusal as a report on standard error: 2 is the tri-state's own, saying written goals stopped a program.
@@ -62,9 +62,9 @@ fn narrated(args: &[&str], named: Option<&str>) -> Output {
     child
         .stdin
         .take()
-        .unwrap()
+        .expect("the command's stream is piped")
         .write_all(b"/std/print(\"\")\n")
-        .unwrap();
+        .expect("the program is written to the command");
 
     child.wait_with_output().expect("the compiler exits")
 }

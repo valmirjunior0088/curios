@@ -20,21 +20,22 @@ const GATEWAY: &[u8] = b"export const double = (n) => n * 2n;\n";
 
 /// A package `clock` whose program prints what its one row's gateway answers, so its page holds the gateway beside the three files of its own.
 fn package(root: &Path) {
-    fs::create_dir_all(root.join("web")).unwrap();
-    fs::write(root.join("web/double.js"), GATEWAY).unwrap();
+    fs::create_dir_all(root.join("web")).expect("the test's directory is made");
+    fs::write(root.join("web/double.js"), GATEWAY).expect("the test's file is written");
     fs::write(
         root.join("curios.toml"),
         format!(
             "compiler = \"{compiler}\"\nname = \"clock\"\n\n[foreign.page.browser]\npath = \"web/double.js\"\nhash = \"f1:{}\"\n\n[foreign.page.answers]\ndouble = \"double\"\n",
             digest(GATEWAY), compiler = env!("CARGO_PKG_VERSION")),
     )
-    .unwrap();
-    fs::write(root.join("lib.crs"), "pub foreign double(Nat) -> Nat;\n").unwrap();
+    .expect("the test's file is written");
+    fs::write(root.join("lib.crs"), "pub foreign double(Nat) -> Nat;\n")
+        .expect("the test's file is written");
     fs::write(
         root.join("exe.crs"),
         "let main() -> /std/Io({}) => let doubled = /clock/double(3)!;\n/std/print(/std/Nat/to_str(doubled));\nmain()\n",
     )
-    .unwrap();
+    .expect("the test's file is written");
 }
 
 /// The port the line that says the address served names, where `line` is one.
@@ -75,12 +76,14 @@ impl Serving {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
-            .unwrap();
-        let out = child.stdout.take().unwrap();
-        let err = child.stderr.take().unwrap();
+            .expect("the command starts");
+        let out = child.stdout.take().expect("the command's stream is piped");
+        let err = child.stderr.take().expect("the command's stream is piped");
         let stdout = thread::spawn(move || {
             let mut bytes = Vec::new();
-            BufReader::new(out).read_to_end(&mut bytes).unwrap();
+            BufReader::new(out)
+                .read_to_end(&mut bytes)
+                .expect("the stream is read");
 
             bytes
         });
@@ -90,7 +93,7 @@ impl Serving {
             let mut bytes = Vec::new();
             let mut line = String::new();
 
-            while reader.read_line(&mut line).unwrap() > 0 {
+            while reader.read_line(&mut line).expect("the stream is read") > 0 {
                 bytes.extend_from_slice(line.as_bytes());
                 if let Some(port) = port_of(&line) {
                     let _ = announced.send(port);
@@ -112,21 +115,22 @@ impl Serving {
 
     /// What the server answers `request`, written as a client writes it, as its status line, its headers and its body.
     fn asked(&self, request: &[u8]) -> (String, Vec<String>, Vec<u8>) {
-        let mut stream = TcpStream::connect((Ipv4Addr::LOCALHOST, self.port)).unwrap();
-        stream.write_all(request).unwrap();
+        let mut stream = TcpStream::connect((Ipv4Addr::LOCALHOST, self.port))
+            .expect("the server accepts a connection");
+        stream.write_all(request).expect("the stream is written");
 
         let mut reply = Vec::new();
-        stream.read_to_end(&mut reply).unwrap();
+        stream.read_to_end(&mut reply).expect("the stream is read");
 
         let split = reply
             .windows(4)
             .position(|window| window == b"\r\n\r\n")
             .expect("a reply's head ends in a blank line");
-        let head = String::from_utf8(reply[..split].to_vec()).unwrap();
+        let head = String::from_utf8(reply[..split].to_vec()).expect("the text is UTF-8");
         let mut lines = head.split("\r\n").map(str::to_string);
 
         (
-            lines.next().unwrap(),
+            lines.next().expect("the reply has a status line"),
             lines.collect(),
             reply[split + 4..].to_vec(),
         )
@@ -172,20 +176,31 @@ impl Serving {
 
     /// Stop a command that serves until stopped, and take what it wrote.
     fn stopped(mut self) -> (Vec<u8>, Vec<u8>) {
-        self.served.child.kill().unwrap();
-        self.served.child.wait().unwrap();
+        self.served.child.kill().expect("the command is stopped");
+        self.served.child.wait().expect("the command is waited on");
 
-        (self.stdout.join().unwrap(), self.stderr.join().unwrap())
+        (
+            self.stdout
+                .join()
+                .expect("the reading thread ends without a panic"),
+            self.stderr
+                .join()
+                .expect("the reading thread ends without a panic"),
+        )
     }
 
     /// Wait for a command that serves until its run is complete, and take its exit code and what it wrote.
     fn ended(mut self) -> (Option<i32>, Vec<u8>, Vec<u8>) {
-        let status = self.served.child.wait().unwrap();
+        let status = self.served.child.wait().expect("the command is waited on");
 
         (
             status.code(),
-            self.stdout.join().unwrap(),
-            self.stderr.join().unwrap(),
+            self.stdout
+                .join()
+                .expect("the reading thread ends without a panic"),
+            self.stderr
+                .join()
+                .expect("the reading thread ends without a panic"),
         )
     }
 }
@@ -252,7 +267,7 @@ fn run_serves_the_page_at_the_root_until_stopped() {
 
 /// A package `app` with a library of three outcomes, an executable `app` with a test of its own, and an executable `quiet` with none.
 fn tested(root: &Path) {
-    fs::create_dir_all(root).unwrap();
+    fs::create_dir_all(root).expect("the test's directory is made");
     fs::write(
         root.join("curios.toml"),
         concat!(
@@ -261,18 +276,19 @@ fn tested(root: &Path) {
             "\"\nname = \"app\"\n\n[executables]\napp = {}\nquiet = {}\n"
         ),
     )
-    .unwrap();
+    .expect("the test's file is written");
     fs::write(
         root.join("lib.crs"),
         "use /std/{Test}\n\ntest holds =>\n    Test/assert(\"it holds\", true);\n\ntest fails =>\n    Test/equal(1, 2);\n\ntest exits =>\n    let _ = /std/Proc/exit(@{}, 7)!; Test/assert(\"it holds\", true);\n",
     )
-    .unwrap();
+    .expect("the test's file is written");
     fs::write(
         root.join("app.crs"),
         "use /std/{Test}\n\ntest own =>\n    Test/assert(\"it holds\", true);\n\n/std/print(\"ran\\n\")\n",
     )
-    .unwrap();
-    fs::write(root.join("quiet.crs"), "/std/print(\"quiet\\n\")\n").unwrap();
+    .expect("the test's file is written");
+    fs::write(root.join("quiet.crs"), "/std/print(\"quiet\\n\")\n")
+        .expect("the test's file is written");
 }
 
 /// An outcome as a runner sends one over the run's socket: the records its test reported, each in base64, given encoded as the JSON list or `null` they are sent as, and the rest as the harness resolves it.
@@ -329,7 +345,7 @@ fn reply(socket: &mut WebSocket<MaybeTlsStream<TcpStream>>) -> (String, Option<S
     let reply = Reply::parse(text.as_bytes()).expect("a reply");
 
     (
-        String::from_utf8(reply.decoded().expect("base64")).unwrap(),
+        String::from_utf8(reply.decoded().expect("base64")).expect("the text is UTF-8"),
         reply.next,
     )
 }

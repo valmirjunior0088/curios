@@ -21,8 +21,9 @@ fn temporary(name: &str) -> Temporary {
 
 fn write(root: &Path, path: &str, contents: &str) {
     let path = root.join(path);
-    fs::create_dir_all(path.parent().unwrap()).unwrap();
-    fs::write(path, contents).unwrap();
+    fs::create_dir_all(path.parent().expect("a file written has a parent"))
+        .expect("the test's directory is made");
+    fs::write(path, contents).expect("the test's file is written");
 }
 
 /// The six-outcome package: every rung the report can print, declared in the library, beside an executable with no tests of its own.
@@ -76,7 +77,7 @@ fn curios(root: &Path, arguments: &[&str]) -> Output {
         .current_dir(root)
         .args(arguments)
         .output()
-        .unwrap()
+        .expect("the command runs")
 }
 
 /// [`curios`], with `stdin` on the compiler's standard input.
@@ -93,16 +94,16 @@ fn fed(root: &Path, arguments: &[&str], stdin: &str) -> Output {
     child
         .stdin
         .take()
-        .unwrap()
+        .expect("the command's stream is piped")
         .write_all(stdin.as_bytes())
-        .unwrap();
+        .expect("the program is written to the command");
 
     child.wait_with_output().expect("the compiler exits")
 }
 
 /// [`fed`], with both of the compiler's output streams on one pipe, as a terminal shows them: how it exited, and what it wrote in the order it wrote it.
 fn merged(root: &Path, arguments: &[&str], stdin: &str) -> (ExitStatus, String) {
-    let (mut merged, writer) = pipe().unwrap();
+    let (mut merged, writer) = pipe().expect("a pipe is made");
     // The command holds the parent's copies of the write end until it is dropped, and the read below ends only once every copy is closed.
     let mut child = {
         let mut command = Command::new(env!("CARGO_BIN_EXE_curios"));
@@ -111,30 +112,33 @@ fn merged(root: &Path, arguments: &[&str], stdin: &str) -> (ExitStatus, String) 
             .current_dir(root)
             .args(arguments)
             .stdin(Stdio::piped())
-            .stdout(writer.try_clone().unwrap())
+            .stdout(writer.try_clone().expect("the pipe's end is cloned"))
             .stderr(writer);
         command.spawn().expect("run the compiler")
     };
     child
         .stdin
         .take()
-        .unwrap()
+        .expect("the command's stream is piped")
         .write_all(stdin.as_bytes())
-        .unwrap();
+        .expect("the program is written to the command");
 
     let mut output = Vec::new();
-    merged.read_to_end(&mut output).unwrap();
-    let status = child.wait().unwrap();
+    merged.read_to_end(&mut output).expect("the stream is read");
+    let status = child.wait().expect("the command is waited on");
 
-    (status, String::from_utf8(output).unwrap())
+    (
+        status,
+        String::from_utf8(output).expect("the text is UTF-8"),
+    )
 }
 
 fn stdout(output: &Output) -> String {
-    String::from_utf8(output.stdout.clone()).unwrap()
+    String::from_utf8(output.stdout.clone()).expect("the text is UTF-8")
 }
 
 fn stderr(output: &Output) -> String {
-    String::from_utf8(output.stderr.clone()).unwrap()
+    String::from_utf8(output.stderr.clone()).expect("the text is UTF-8")
 }
 
 /// Each needle's first occurrence sits after the previous one's — the report keeps declaration order.

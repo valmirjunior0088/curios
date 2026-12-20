@@ -40,7 +40,9 @@ fn handed<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> (Job,
     let job: Job = Box::new(move |thread: io::Result<()>| {
         let value = thread.map(|()| panic::catch_unwind(AssertUnwindSafe(work)));
         let waker = {
-            let mut outcome = delivered.lock().unwrap();
+            let mut outcome = delivered
+                .lock()
+                .expect("no thread panics while it holds a piece of work's outcome");
             outcome.value = Some(value);
             outcome.waker.take()
         };
@@ -66,11 +68,18 @@ impl<T> Future for Blocking<T> {
     type Output = io::Result<T>;
 
     fn poll(self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<io::Result<T>> {
-        let mut outcome = self.0.lock().unwrap();
+        let mut outcome = self
+            .0
+            .lock()
+            .expect("no thread panics while it holds a piece of work's outcome");
 
         match outcome.value.take() {
             Some(Ok(Ok(value))) => Poll::Ready(Ok(value)),
-            Some(Ok(Err(payload))) => panic::resume_unwind(payload),
+            // Let go before the panic is raised again, which would otherwise poison the outcome as it unwinds.
+            Some(Ok(Err(payload))) => {
+                drop(outcome);
+                panic::resume_unwind(payload)
+            }
             Some(Err(refused)) => Poll::Ready(Err(refused)),
             None => {
                 outcome.waker = Some(context.waker().clone());
@@ -128,7 +137,10 @@ impl Pool {
 
     /// Queue `job`, and answer whether a thread is to be started for it, counted among the pool's already: none where an idle one takes it or the pool is at its bound.
     fn queued(&self, job: Job) -> bool {
-        let mut state = self.state.lock().unwrap();
+        let mut state = self
+            .state
+            .lock()
+            .expect("no thread panics while it holds the pool's state");
         state.queue.push_back(job);
 
         if state.queue.len() <= state.idle {
@@ -147,7 +159,10 @@ impl Pool {
     /// Give up the thread [`queued`](Self::queued) counted, which the system refused with `error`, and where the pool has no other, refuse every job queued with that error: no thread would ever take them, and the thread that asked never waits on one.
     fn refused(&self, error: &io::Error) {
         let stranded = {
-            let mut state = self.state.lock().unwrap();
+            let mut state = self
+                .state
+                .lock()
+                .expect("no thread panics while it holds the pool's state");
             state.threads -= 1;
 
             if state.threads > 0 {
@@ -165,7 +180,10 @@ impl Pool {
     fn serve(&self) {
         loop {
             let job = {
-                let mut state = self.state.lock().unwrap();
+                let mut state = self
+                    .state
+                    .lock()
+                    .expect("no thread panics while it holds the pool's state");
 
                 loop {
                     if let Some(job) = state.queue.pop_front() {
@@ -173,7 +191,10 @@ impl Pool {
                     }
 
                     state.idle += 1;
-                    let (waited, timeout) = self.arrived.wait_timeout(state, KEEP_ALIVE).unwrap();
+                    let (waited, timeout) = self
+                        .arrived
+                        .wait_timeout(state, KEEP_ALIVE)
+                        .expect("no thread panics while it holds the pool's state");
                     state = waited;
                     state.idle -= 1;
 

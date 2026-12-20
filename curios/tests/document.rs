@@ -19,8 +19,9 @@ fn temporary(name: &str) -> Temporary {
 
 fn write(root: &Path, path: &str, contents: &str) {
     let path = root.join(path);
-    fs::create_dir_all(path.parent().unwrap()).unwrap();
-    fs::write(path, contents).unwrap();
+    fs::create_dir_all(path.parent().expect("a file written has a parent"))
+        .expect("the test's directory is made");
+    fs::write(path, contents).expect("the test's file is written");
 }
 
 /// A package with a described library of two modules, the child documented on its `mod`.

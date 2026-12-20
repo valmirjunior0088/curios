@@ -27,6 +27,7 @@ pub enum NameSection {
 pub fn optimize(mut bytes: Vec<u8>, names: NameSection) -> Vec<u8> {
     profile!(BINARYEN_OPTIMIZE);
     static LOCK: Mutex<()> = Mutex::new(());
+    // Taken past a poison: the lock guards no value, and each call sets every process-wide setting it reads, so one that panicked leaves nothing the next reads.
     let _guard = LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
 
     unsafe {

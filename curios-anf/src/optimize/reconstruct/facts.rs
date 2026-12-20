@@ -335,8 +335,14 @@ impl ValueFacts {
                     i
                 }
                 (Selection::Payload(constructor, _), Shape::Constructor(actual))
-                    if module.constructor(constructor).unwrap().family
-                        == module.constructor(actual).unwrap().family =>
+                    if module
+                        .constructor(constructor)
+                        .expect("a selection names a constructor of its module")
+                        .family
+                        == module
+                            .constructor(actual)
+                            .expect("a shape names a constructor of its module")
+                            .family =>
                 {
                     continue;
                 }

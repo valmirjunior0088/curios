@@ -430,7 +430,11 @@ fn answered_otherwise(
         scalars.iter().map(|&scalar| u32::from(scalar).to_string()),
     );
     let lines: Vec<&str> = printed.lines().collect();
-    assert_eq!(lines.len(), scalars.len());
+    assert_eq!(
+        lines.len(),
+        scalars.len(),
+        "the program answers each scalar on a line of its own"
+    );
 
     scalars
         .iter()

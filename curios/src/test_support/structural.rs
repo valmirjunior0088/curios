@@ -724,7 +724,7 @@ fn loop_at(wat: &str, needle_offset: usize) -> &str {
     let needle_line = lines
         .iter()
         .rposition(|&(start, _)| start <= needle_offset)
-        .unwrap();
+        .expect("a line starts at or before the needle");
 
     // Backward to the enclosing `loop ` opener.
     let mut depth = 0usize;

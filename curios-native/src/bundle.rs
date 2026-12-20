@@ -66,7 +66,11 @@ pub fn extract_bundle(image: &[u8]) -> Result<Bundle, Stop> {
         return Err(unbundled());
     }
 
-    let len = u64::from_le_bytes(len_bytes.try_into().unwrap()) as usize;
+    let len = u64::from_le_bytes(
+        len_bytes
+            .try_into()
+            .expect("a footer's length is its first eight bytes"),
+    ) as usize;
 
     if len > body.len() {
         return Err(Stop::of(

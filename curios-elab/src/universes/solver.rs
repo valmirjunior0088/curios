@@ -352,7 +352,10 @@ impl UniverseSolver {
     /// Restore both stores to `mark`. Solutions are unwound first: the constraint journal's pre-images were taken *before* the assignments that rewrote them, so the two unwind in the same direction. A weak equation met since the mark goes with what met it.
     pub fn rollback(&mut self, mark: UniverseMark) {
         while self.solution_log.len() > mark.solution_log_len {
-            let meta = self.solution_log.pop().unwrap();
+            let meta = self
+                .solution_log
+                .pop()
+                .expect("a log longer than the mark holds an entry past it");
             self.metas[meta.0].solution = None;
         }
         self.zonked.get_mut().unwind(mark.solution_log_len);
@@ -992,8 +995,16 @@ impl UniverseSolver {
                     if !inequalities.contains(&(*upper, *lower)) {
                         continue;
                     }
-                    let (&lower_head, &lower_offset) = lower.atoms.iter().next().unwrap();
-                    let (&upper_head, &upper_offset) = upper.atoms.iter().next().unwrap();
+                    let (&lower_head, &lower_offset) = lower
+                        .atoms
+                        .iter()
+                        .next()
+                        .expect("each side kept holds one atom");
+                    let (&upper_head, &upper_offset) = upper
+                        .atoms
+                        .iter()
+                        .next()
+                        .expect("each side kept holds one atom");
                     if lower_offset != upper_offset || lower_head == upper_head {
                         continue;
                     }

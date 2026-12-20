@@ -18,8 +18,9 @@ pub fn temporary(name: &str) -> Temporary {
 
 pub fn write(root: &Path, path: &str, contents: &str) {
     let path = root.join(path);
-    fs::create_dir_all(path.parent().unwrap()).unwrap();
-    fs::write(path, contents).unwrap();
+    fs::create_dir_all(path.parent().expect("a file written has a parent"))
+        .expect("the test's directory is made");
+    fs::write(path, contents).expect("the test's file is written");
 }
 
 /// A package whose library spreads over two files and whose executable uses it, each file laid out as the formatter writes it, so a check of it says nothing.
@@ -58,9 +59,9 @@ pub fn curios(root: &Path, arguments: &[&str], stdin: &str) -> Output {
     child
         .stdin
         .take()
-        .unwrap()
+        .expect("the command's stream is piped")
         .write_all(stdin.as_bytes())
-        .unwrap();
+        .expect("the program is written to the command");
 
     child.wait_with_output().expect("the compiler exits")
 }

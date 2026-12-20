@@ -29,6 +29,9 @@ struct MockDisk {
     dirs: BTreeSet<Vec<u8>>,
 }
 
+/// A lock of the mock's is poisoned only by a panic of the test that holds it, which has failed, and nothing reads the mock after it.
+const UNPOISONED: &str = "a lock of the mock's is poisoned only by a test that has failed";
+
 /// The root directory as a path names it. Its children have the empty parent, since the separator before them is the whole of it.
 const ROOT: &[u8] = b"/";
 
@@ -157,7 +160,7 @@ impl MockFileSystem {
 
     /// Reset `path` to empty, creating it if absent — `file_open` in write mode.
     fn truncate(&self, path: &[u8]) -> Result<(), Failure> {
-        let mut disk = self.inner.lock().unwrap();
+        let mut disk = self.inner.lock().expect(UNPOISONED);
         disk.writable(path)?;
         disk.files.insert(path.to_vec(), vec![]);
 
@@ -166,7 +169,7 @@ impl MockFileSystem {
 
     /// Create `path` empty if absent, leaving any existing contents — `file_open` in append mode.
     fn ensure(&self, path: &[u8]) -> Result<(), Failure> {
-        let mut disk = self.inner.lock().unwrap();
+        let mut disk = self.inner.lock().expect(UNPOISONED);
         disk.writable(path)?;
         disk.files.entry(path.to_vec()).or_default();
 
@@ -177,7 +180,7 @@ impl MockFileSystem {
     fn append(&self, path: &[u8], bytes: &[u8]) {
         self.inner
             .lock()
-            .unwrap()
+            .expect(UNPOISONED)
             .files
             .entry(path.to_vec())
             .or_default()
@@ -190,7 +193,7 @@ impl MockFileSystem {
         path: &[u8],
         serve: impl FnOnce(&[u8]) -> Result<R, Failure>,
     ) -> Result<R, Failure> {
-        let disk = self.inner.lock().unwrap();
+        let disk = self.inner.lock().expect(UNPOISONED);
 
         match disk.is_dir(path) {
             true => Err(Failure::IsDirectory),
@@ -200,12 +203,17 @@ impl MockFileSystem {
 
     /// A clone of `path`'s contents, or `None` if absent — post-run inspection.
     fn get(&self, path: &[u8]) -> Option<Vec<u8>> {
-        self.inner.lock().unwrap().files.get(path).cloned()
+        self.inner
+            .lock()
+            .expect(UNPOISONED)
+            .files
+            .get(path)
+            .cloned()
     }
 
     /// `file_stat`: the kind and the size of what is at `path`.
     fn stat(&self, path: &[u8]) -> Option<(FileKind, usize)> {
-        let disk = self.inner.lock().unwrap();
+        let disk = self.inner.lock().expect(UNPOISONED);
 
         match disk.files.get(path) {
             Some(contents) => Some((FileKind::File, contents.len())),
@@ -214,7 +222,7 @@ impl MockFileSystem {
     }
 
     fn remove_file(&self, path: &[u8]) -> Result<(), Failure> {
-        let mut disk = self.inner.lock().unwrap();
+        let mut disk = self.inner.lock().expect(UNPOISONED);
 
         match disk.files.remove(path) {
             Some(_) => Ok(()),
@@ -225,7 +233,7 @@ impl MockFileSystem {
 
     /// A file moves alone; a directory moves with everything beneath it, as `rename(2)` does, and refuses what `rename(2)` refuses: the root at either end, a destination nothing can be made at, a directory moved into itself, a file over a directory, and a directory over a file or over one that holds anything.
     fn rename(&self, from: &[u8], to: &[u8]) -> Result<(), Failure> {
-        let mut disk = self.inner.lock().unwrap();
+        let mut disk = self.inner.lock().expect(UNPOISONED);
         let prefixed = |path: &[u8]| path.starts_with(from) && path.get(from.len()) == Some(&b'/');
 
         if from == ROOT || to == ROOT {
@@ -278,7 +286,7 @@ impl MockFileSystem {
     }
 
     fn list(&self, path: &[u8]) -> Result<Vec<Vec<u8>>, Failure> {
-        let disk = self.inner.lock().unwrap();
+        let disk = self.inner.lock().expect(UNPOISONED);
 
         match () {
             () if disk.files.contains_key(path) => Err(Failure::NotDirectory),
@@ -289,7 +297,7 @@ impl MockFileSystem {
 
     /// Every path beneath the directory at `path` ([`MockDisk::tree`]), refused where [`list`](Self::list) refuses one.
     fn walk(&self, path: &[u8]) -> Result<Vec<Vec<u8>>, Failure> {
-        let disk = self.inner.lock().unwrap();
+        let disk = self.inner.lock().expect(UNPOISONED);
 
         match () {
             () if disk.files.contains_key(path) => Err(Failure::NotDirectory),
@@ -299,7 +307,7 @@ impl MockFileSystem {
     }
 
     fn create_dir(&self, path: &[u8]) -> Result<(), Failure> {
-        let mut disk = self.inner.lock().unwrap();
+        let mut disk = self.inner.lock().expect(UNPOISONED);
 
         if disk.files.contains_key(path) || disk.is_dir(path) {
             return Err(Failure::AlreadyExists);
@@ -311,7 +319,7 @@ impl MockFileSystem {
     }
 
     fn remove_dir(&self, path: &[u8]) -> Result<(), Failure> {
-        let mut disk = self.inner.lock().unwrap();
+        let mut disk = self.inner.lock().expect(UNPOISONED);
 
         match () {
             () if disk.files.contains_key(path) => Err(Failure::NotDirectory),
@@ -329,7 +337,7 @@ impl MockFileSystem {
 
     /// A directory removed with everything beneath it, refused where `remove_dir` refuses one that is empty: a file, nothing, the root.
     fn remove_tree(&self, path: &[u8]) -> Result<(), Failure> {
-        let mut disk = self.inner.lock().unwrap();
+        let mut disk = self.inner.lock().expect(UNPOISONED);
         let beneath =
             |entry: &[u8]| entry.starts_with(path) && entry.get(path.len()) == Some(&b'/');
 
@@ -594,7 +602,7 @@ fn locked<R>(handle: &Handle, apply: impl FnOnce(&mut Option<MockResource>) -> R
     let Handle::Held(filed) = handle else {
         return None;
     };
-    let mut resource = filed.downcast_ref::<Filed>()?.lock().unwrap();
+    let mut resource = filed.downcast_ref::<Filed>()?.lock().expect(UNPOISONED);
 
     Some(apply(&mut resource))
 }
@@ -796,7 +804,7 @@ impl Wake for MockNudge {
 
     fn wake_by_ref(self: &Arc<Self>) {
         self.woken.store(true, Ordering::Release);
-        *self.wakes.count.lock().unwrap() += 1;
+        *self.wakes.count.lock().expect(UNPOISONED) += 1;
         self.wakes.rang.notify_all();
     }
 }
@@ -842,7 +850,7 @@ impl<T: Unpin> Future for Looked<T> {
 }
 
 /// `SIGKILL`, the signal a killed child ends by — `9` on both release targets, Linux and macOS.
-const SIGKILL: NonZeroU32 = NonZeroU32::new(9).unwrap();
+const SIGKILL: NonZeroU32 = NonZeroU32::new(9).expect("9 is not zero");
 
 /// `ENOTTY`, the errno a terminal `ioctl` reports on a descriptor that is not a terminal — `25` on both release targets, Linux and macOS.
 const ENOTTY: u32 = 25;
@@ -872,7 +880,7 @@ impl MockHost {
 
     /// Whether `handle` is a standard stream the program closed.
     fn closed(&self, handle: &Handle) -> bool {
-        standard(handle).is_some_and(|place| self.closed.lock().unwrap()[place])
+        standard(handle).is_some_and(|place| self.closed.lock().expect(UNPOISONED)[place])
     }
 
     /// Whether `handle` names a stream that moves bytes in `direction`, as the native host answers it: a stream open only the other way — a standard stream, a file opened for the other, a child's pipe — is `EBADF`, a stream closed is `Closed`, and anything that is not a stream at all is `NotFound`.
@@ -918,7 +926,10 @@ impl MockHost {
     /// A scripted connection's read as it answered, recorded where it answered the end of the stream.
     fn ended(&self, read: Result<Option<Vec<u8>>, Failure>) -> Result<Option<Vec<u8>>, Failure> {
         if read == Ok(None) {
-            self.socket_events.lock().unwrap().push(SocketEvent::Ended);
+            self.socket_events
+                .lock()
+                .expect(UNPOISONED)
+                .push(SocketEvent::Ended);
         }
 
         read
@@ -928,7 +939,7 @@ impl MockHost {
     fn wrote(&self, count: usize) {
         self.socket_events
             .lock()
-            .unwrap()
+            .expect(UNPOISONED)
             .push(SocketEvent::Wrote(count));
     }
 
@@ -936,7 +947,7 @@ impl MockHost {
     fn mint(&self, resource: MockResource) -> Handle {
         let filed: Filed = Mutex::new(Some(resource));
         let handle = Handle::Held(Arc::new(filed));
-        self.minted.lock().unwrap().push(handle.clone());
+        self.minted.lock().expect(UNPOISONED).push(handle.clone());
 
         handle
     }
@@ -974,9 +985,14 @@ impl MockHost {
 
     /// Whether scripted standard input is ready to read, as the stream or the terminal behind it. It is armed like a scripted stream, so one look of a watch is one chunk of progress and a reader waiting on `WouldBlock` resumes into the next chunk.
     fn input_ready(&self) -> bool {
-        let mut input = self.input.lock().unwrap();
-        let now = *self.clock.lock().unwrap();
-        if self.input_pauses.lock().unwrap().holds(input.left(), now) {
+        let mut input = self.input.lock().expect(UNPOISONED);
+        let now = *self.clock.lock().expect(UNPOISONED);
+        if self
+            .input_pauses
+            .lock()
+            .expect(UNPOISONED)
+            .holds(input.left(), now)
+        {
             return false;
         }
         input.arm();
@@ -986,12 +1002,15 @@ impl MockHost {
 
     /// Give back the terminal `io` names where it is still taken: its leave bytes are written where the terminal writes, and the switch is recorded.
     fn give_back(&self, io: &Handle) {
-        let mut taken = self.taken.lock().unwrap();
+        let mut taken = self.taken.lock().expect(UNPOISONED);
 
         if let Some(index) = taken.iter().position(|(held, _)| held == io) {
             let (_, leave) = taken.remove(index);
-            self.output.lock().unwrap().extend_from_slice(&leave);
-            self.raw_modes.lock().unwrap().push(false);
+            self.output
+                .lock()
+                .expect(UNPOISONED)
+                .extend_from_slice(&leave);
+            self.raw_modes.lock().expect(UNPOISONED).push(false);
         }
     }
 
@@ -1012,7 +1031,7 @@ impl MockHost {
         }
 
         locked(handle, |resource| match resource {
-            Some(MockResource::Deadline { at }) => *at <= *self.clock.lock().unwrap(),
+            Some(MockResource::Deadline { at }) => *at <= *self.clock.lock().expect(UNPOISONED),
             resource => has_come(resource),
         })
         .unwrap_or(true)
@@ -1022,11 +1041,14 @@ impl MockHost {
 /// Give back every terminal still taken, as the native host does when it is dropped, so a trap or an `exit` writes the leave bytes a scope that never ended did not.
 impl Drop for MockHost {
     fn drop(&mut self) {
-        let taken = std::mem::take(&mut *self.taken.lock().unwrap());
+        let taken = std::mem::take(&mut *self.taken.lock().expect(UNPOISONED));
 
         for (_, leave) in taken {
-            self.output.lock().unwrap().extend_from_slice(&leave);
-            self.raw_modes.lock().unwrap().push(false);
+            self.output
+                .lock()
+                .expect(UNPOISONED)
+                .extend_from_slice(&leave);
+            self.raw_modes.lock().expect(UNPOISONED).push(false);
         }
     }
 }
@@ -1037,7 +1059,7 @@ impl HostOps for MockHost {
         let path = path.into_vec();
         // A host scripted with a terminal size has a controlling terminal; one with none answers as a process outside any session does.
         if path == CONTROLLING_TERMINAL {
-            return match self.tty_sizes.lock().unwrap().is_empty() {
+            return match self.tty_sizes.lock().expect(UNPOISONED).is_empty() {
                 true => Err(Failure::Other(ENXIO)),
                 false => Ok(self.mint(MockResource::Terminal)),
             };
@@ -1163,13 +1185,13 @@ impl HostOps for MockHost {
         named(&io, |resource| matches!(resource, MockResource::Listener))?;
 
         // Pull the next scripted request. An exhausted queue fails the accept, ending the serve loop, where a real one answers `WouldBlock` and the program waits on.
-        let request = match self.inbound.lock().unwrap().pop_front() {
+        let request = match self.inbound.lock().expect(UNPOISONED).pop_front() {
             Some(request) => request,
             None => return Err(Failure::NotFound),
         };
 
         let capture = {
-            let mut captures = self.captures.lock().unwrap();
+            let mut captures = self.captures.lock().expect(UNPOISONED);
             let index = captures.len();
             captures.push(Vec::new());
             index
@@ -1190,7 +1212,7 @@ impl HostOps for MockHost {
             };
 
             // The scripted host ends a sending half at once — unless the script says a finish waits, as a TLS stream's does while its closure alert waits for the socket.
-            let mut pending = self.pending_finishes.lock().unwrap();
+            let mut pending = self.pending_finishes.lock().expect(UNPOISONED);
 
             if *pending > 0 {
                 *pending -= 1;
@@ -1201,7 +1223,7 @@ impl HostOps for MockHost {
             stream.finish();
             self.socket_events
                 .lock()
-                .unwrap()
+                .expect(UNPOISONED)
                 .push(SocketEvent::Finished);
 
             Ok(())
@@ -1220,11 +1242,11 @@ impl HostOps for MockHost {
 
         self.socket_events
             .lock()
-            .unwrap()
+            .expect(UNPOISONED)
             .push(SocketEvent::Flushed);
 
         // The scripted host holds nothing of what it accepted, so a flush drains at once — unless the script says a flush waits, as a TLS stream's does while its records wait for the socket.
-        let mut pending = self.pending_flushes.lock().unwrap();
+        let mut pending = self.pending_flushes.lock().expect(UNPOISONED);
 
         match *pending {
             0 => Ok(()),
@@ -1253,7 +1275,7 @@ impl HostOps for MockHost {
 
     fn wait(&self, on: Vec<Handle>) -> Result<(), Refusal> {
         loop {
-            let seen = *self.wakes.count.lock().unwrap();
+            let seen = *self.wakes.count.lock().expect(UNPOISONED);
 
             if on.iter().any(|handle| self.ready(handle)) {
                 return Ok(());
@@ -1272,7 +1294,7 @@ impl HostOps for MockHost {
                 .min();
 
             if let Some(at) = soonest {
-                let mut clock = self.clock.lock().unwrap();
+                let mut clock = self.clock.lock().expect(UNPOISONED);
                 *clock = (*clock).max(at);
 
                 return Ok(());
@@ -1290,12 +1312,12 @@ impl HostOps for MockHost {
                 ));
             }
 
-            let count = self.wakes.count.lock().unwrap();
+            let count = self.wakes.count.lock().expect(UNPOISONED);
             let (count, waited) = self
                 .wakes
                 .rang
                 .wait_timeout_while(count, LATER_LIMIT, |count| *count == seen)
-                .unwrap();
+                .expect(UNPOISONED);
             drop(count);
 
             if waited.timed_out() {
@@ -1350,7 +1372,7 @@ impl HostOps for MockHost {
 
     fn handle_close(&self, io: Handle) {
         if let Some(place) = standard(&io) {
-            self.closed.lock().unwrap()[place] = true;
+            self.closed.lock().expect(UNPOISONED)[place] = true;
 
             return;
         }
@@ -1362,7 +1384,10 @@ impl HostOps for MockHost {
             let_go(&io),
             Some(MockResource::Inbound(_) | MockResource::Outbound(_))
         ) {
-            self.socket_events.lock().unwrap().push(SocketEvent::Closed);
+            self.socket_events
+                .lock()
+                .expect(UNPOISONED)
+                .push(SocketEvent::Closed);
         }
     }
 
@@ -1379,7 +1404,7 @@ impl HostOps for MockHost {
             return self
                 .input
                 .lock()
-                .unwrap()
+                .expect(UNPOISONED)
                 .read(count)
                 .map(|read| read.map(Vec::into_boxed_slice));
         }
@@ -1394,7 +1419,7 @@ impl HostOps for MockHost {
             // A serial port: serve the device's scripted chunks.
             Some(MockResource::Serial(port)) => port.bytes.read(count),
             // The controlling terminal: its keys are the scripted standard input.
-            Some(MockResource::Terminal) => self.input.lock().unwrap().read(count),
+            Some(MockResource::Terminal) => self.input.lock().expect(UNPOISONED).read(count),
             // Outbound connection: serve the scripted reply.
             Some(MockResource::Outbound(stream)) => self.ended(stream.read(count)),
             // A child's piped output: serve the scripted chunks.
@@ -1415,10 +1440,16 @@ impl HostOps for MockHost {
 
         // The in-memory sink hands on every message whole as it takes it, so it holds nothing for a flush to hand on.
         if matches!(io, Handle::Stdout | Handle::Stderr) {
-            self.output.lock().unwrap().extend_from_slice(&bytes);
+            self.output
+                .lock()
+                .expect(UNPOISONED)
+                .extend_from_slice(&bytes);
 
             if matches!(io, Handle::Stderr) {
-                self.errors.lock().unwrap().extend_from_slice(&bytes);
+                self.errors
+                    .lock()
+                    .expect(UNPOISONED)
+                    .extend_from_slice(&bytes);
             }
 
             return Ok(());
@@ -1433,7 +1464,7 @@ impl HostOps for MockHost {
             }
             // Inbound (accepted) connection: capture the response bytes so a test can inspect what the server wrote back.
             Some(MockResource::Inbound(conn)) => {
-                self.captures.lock().unwrap()[conn.capture].extend_from_slice(&bytes);
+                self.captures.lock().expect(UNPOISONED)[conn.capture].extend_from_slice(&bytes);
                 self.wrote(bytes.len());
 
                 Ok(())
@@ -1452,7 +1483,7 @@ impl HostOps for MockHost {
             Some(MockResource::Serial(port)) => {
                 self.serial_written
                     .lock()
-                    .unwrap()
+                    .expect(UNPOISONED)
                     .entry(port.path.clone())
                     .or_default()
                     .extend_from_slice(&bytes);
@@ -1461,7 +1492,10 @@ impl HostOps for MockHost {
             }
             // The controlling terminal: written where standard output writes, as the terminal behind it.
             Some(MockResource::Terminal) => {
-                self.output.lock().unwrap().extend_from_slice(&bytes);
+                self.output
+                    .lock()
+                    .expect(UNPOISONED)
+                    .extend_from_slice(&bytes);
 
                 Ok(())
             }
@@ -1469,7 +1503,7 @@ impl HostOps for MockHost {
         })?;
 
         // The scripted host holds nothing of what it accepted, so a write answers that nothing is held, unless the script says a flush waits: then the write says something is, as a TLS stream's does while its records wait for the socket.
-        match *self.pending_flushes.lock().unwrap() {
+        match *self.pending_flushes.lock().expect(UNPOISONED) {
             0 => Ok(()),
             _ => Err(Failure::WouldBlock),
         }
@@ -1479,7 +1513,7 @@ impl HostOps for MockHost {
         let scripted = self
             .clock_wall_seq
             .lock()
-            .unwrap()
+            .expect(UNPOISONED)
             .pop_front()
             .unwrap_or((0, 0));
 
@@ -1493,8 +1527,8 @@ impl HostOps for MockHost {
     }
 
     fn clock_mono(&self) -> Result<ClockReading, Refusal> {
-        let mut clock = self.clock.lock().unwrap();
-        if let Some(scripted) = self.clock_mono_seq.lock().unwrap().pop_front() {
+        let mut clock = self.clock.lock().expect(UNPOISONED);
+        if let Some(scripted) = self.clock_mono_seq.lock().expect(UNPOISONED).pop_front() {
             *clock = (*clock).max(nanoseconds(scripted));
         }
 
@@ -1502,7 +1536,7 @@ impl HostOps for MockHost {
     }
 
     fn rand_word(&self) -> Result<u64, Refusal> {
-        let mut state = self.rng.lock().unwrap();
+        let mut state = self.rng.lock().expect(UNPOISONED);
 
         // xorshift64: deterministic and reproducible across runs.
         let mut x = *state;
@@ -1540,13 +1574,13 @@ impl HostOps for MockHost {
         let leave = leave.into_vec();
         terminal(&io)?;
 
-        let mut taken = self.taken.lock().unwrap();
+        let mut taken = self.taken.lock().expect(UNPOISONED);
 
         match taken.iter_mut().find(|(held, _)| *held == io) {
             Some((_, held)) => *held = leave,
             None => taken.push((io, leave)),
         }
-        self.raw_modes.lock().unwrap().push(true);
+        self.raw_modes.lock().expect(UNPOISONED).push(true);
 
         Ok(())
     }
@@ -1563,7 +1597,7 @@ impl HostOps for MockHost {
     fn tty_size(&self, io: Handle) -> Result<TtySize, Failure> {
         terminal(&io)?;
 
-        let mut sizes = self.tty_sizes.lock().unwrap();
+        let mut sizes = self.tty_sizes.lock().expect(UNPOISONED);
         let size = if sizes.len() > 1 {
             sizes.pop_front()
         } else {
@@ -1598,7 +1632,7 @@ impl HostOps for MockHost {
             return Err(Failure::NotFound);
         };
 
-        self.serial_opens.lock().unwrap().push((
+        self.serial_opens.lock().expect(UNPOISONED).push((
             path.clone(),
             [baud, data_bits, parity.code(), stop_bits, flow.code()],
         ));
@@ -1620,7 +1654,10 @@ impl HostOps for MockHost {
                 port.bytes.discard();
             }
 
-            self.serial_controls.lock().unwrap().push((op.code(), on));
+            self.serial_controls
+                .lock()
+                .expect(UNPOISONED)
+                .push((op.code(), on));
 
             Ok(())
         })
@@ -1634,7 +1671,7 @@ impl HostOps for MockHost {
 
         match path {
             Ok(path) => {
-                self.serial_drains.lock().unwrap().push(path);
+                self.serial_drains.lock().expect(UNPOISONED).push(path);
 
                 // The in-memory port takes every write whole, so nothing is ever left to send: the wait is over once looked at.
                 Looked::later(Ok(()))
@@ -1766,7 +1803,10 @@ impl HostOps for MockHost {
             // A running child ends by the signal, which is recorded; an ended one is not signaled at all, as the native host never signals a pid it has reaped.
             Some(MockResource::Child(scripted)) => {
                 if scripted.exit.is_none() {
-                    self.kills.lock().unwrap().push(scripted.program.clone());
+                    self.kills
+                        .lock()
+                        .expect(UNPOISONED)
+                        .push(scripted.program.clone());
                     scripted.exit = Some(ChildExit::Signal(SIGKILL));
                 }
 
@@ -1851,7 +1891,7 @@ pub struct MockIo {
 impl MockIo {
     /// What the guest was answered a handle to and the host still files, each by its kind, in the order they were made: empty once a program has closed everything it opened. A standard stream is no such handle.
     pub fn held(&self) -> Vec<&'static str> {
-        let minted = self.minted.lock().unwrap();
+        let minted = self.minted.lock().expect(UNPOISONED);
 
         minted
             .iter()
@@ -1863,12 +1903,12 @@ impl MockIo {
 
     /// Every byte the guest wrote to stdout and stderr, concatenated in write order.
     pub fn output(&self) -> Vec<u8> {
-        self.output.lock().unwrap().clone()
+        self.output.lock().expect(UNPOISONED).clone()
     }
 
     /// The stderr half of [`output`](Self::output) alone, in write order. Reading both is how a fixture shows which stream a byte went to — a diagnostic belongs on this one and a result on the other, and the concatenation cannot tell them apart.
     pub fn errors(&self) -> Vec<u8> {
-        self.errors.lock().unwrap().clone()
+        self.errors.lock().expect(UNPOISONED).clone()
     }
 
     /// The contents of `path` in the in-memory filesystem after the run, or `None` if it was never seeded or written.
@@ -1878,44 +1918,44 @@ impl MockIo {
 
     /// The captured server responses: one entry per accepted connection, the concatenation of the bytes its handler wrote back.
     pub fn captures(&self) -> Vec<Vec<u8>> {
-        self.captures.lock().unwrap().clone()
+        self.captures.lock().expect(UNPOISONED).clone()
     }
 
     /// What happened on the scripted connections, in order: each write, each flush, each read that met the end of the stream, each finish and each close.
     pub fn socket_events(&self) -> Vec<SocketEvent> {
-        self.socket_events.lock().unwrap().clone()
+        self.socket_events.lock().expect(UNPOISONED).clone()
     }
 
     /// Every switch of the terminal, in order: `true` where the guest took it, `false` where it was given back, by the guest or as the host was dropped.
     pub fn raw_modes(&self) -> Vec<bool> {
-        self.raw_modes.lock().unwrap().clone()
+        self.raw_modes.lock().expect(UNPOISONED).clone()
     }
 
     /// The program names of the children the guest killed, in order.
     pub fn kills(&self) -> Vec<Vec<u8>> {
-        self.kills.lock().unwrap().clone()
+        self.kills.lock().expect(UNPOISONED).clone()
     }
 
     /// Every serial port the guest opened, in order: its path and `[baud, data_bits, parity, stop_bits, flow]`.
     pub fn serial_opens(&self) -> Vec<(Vec<u8>, [u64; 5])> {
-        self.serial_opens.lock().unwrap().clone()
+        self.serial_opens.lock().expect(UNPOISONED).clone()
     }
 
     /// Every control the guest applied to an open serial port, in order: the [`SerialOp`] code and the level.
     pub fn serial_controls(&self) -> Vec<(u64, bool)> {
-        self.serial_controls.lock().unwrap().clone()
+        self.serial_controls.lock().expect(UNPOISONED).clone()
     }
 
     /// Every drain the guest started on an open serial port, in order, by the port's path.
     pub fn serial_drains(&self) -> Vec<Vec<u8>> {
-        self.serial_drains.lock().unwrap().clone()
+        self.serial_drains.lock().expect(UNPOISONED).clone()
     }
 
     /// What the guest wrote to the serial port at `path`, concatenated in write order.
     pub fn serial_written(&self, path: &[u8]) -> Vec<u8> {
         self.serial_written
             .lock()
-            .unwrap()
+            .expect(UNPOISONED)
             .get(path)
             .cloned()
             .unwrap_or_default()

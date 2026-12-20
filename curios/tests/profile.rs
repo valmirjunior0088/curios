@@ -32,9 +32,9 @@ const PROGRAM: &str = "/std/print(\"profiled\\n\")\n";
 
 /// `curios run` over `program` in `root`, with `before` written ahead of the command: what it answered, and where the engine's agent files its process's map.
 fn run(root: &Path, program: &str, before: &[&str]) -> (Output, PathBuf) {
-    fs::create_dir_all(root).unwrap();
+    fs::create_dir_all(root).expect("the test's directory is made");
     let written = root.join("program.crs");
-    fs::write(&written, program).unwrap();
+    fs::write(&written, program).expect("the test's file is written");
     let child = Command::new(env!("CARGO_BIN_EXE_curios"))
         .env_remove(CABINET)
         .current_dir(root)
@@ -44,11 +44,14 @@ fn run(root: &Path, program: &str, before: &[&str]) -> (Output, PathBuf) {
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .unwrap();
+        .expect("the command starts");
     // The one place the agent files a map, which offers no other: the process's id names it.
     let map = PathBuf::from(format!("/tmp/perf-{}.map", child.id()));
 
-    (child.wait_with_output().unwrap(), map)
+    (
+        child.wait_with_output().expect("the command is waited on"),
+        map,
+    )
 }
 
 /// The stream filed at `stream`, read back.
@@ -152,7 +155,11 @@ fn a_profile_reads_each_witness_of_a_module_as_a_group_of_its_own() {
 fn taken(name: &str, program: &str, span: &str) -> u64 {
     let root = Temporary::new("profile", name);
     let stream = root.join("stream.pftrace");
-    let (output, map) = run(&root, program, &["--profile", stream.to_str().unwrap()]);
+    let (output, map) = run(
+        &root,
+        program,
+        &["--profile", stream.to_str().expect("the path is UTF-8")],
+    );
     let _ = fs::remove_file(&map);
     assert!(output.status.success(), "{output:?}");
 
@@ -223,7 +230,7 @@ const JUDGED: &str = "pub let Count: Type = /std/Nat;\npub let three: Count = 3;
 
 /// `curios wonder --stage` at `rung` over `program` on standard input in `root`, under `--profile` filed at `stream`: what it answered.
 fn staged(root: &Path, stream: &Path, rung: &str, program: &str) -> Output {
-    fs::create_dir_all(root).unwrap();
+    fs::create_dir_all(root).expect("the test's directory is made");
     let mut child = Command::new(env!("CARGO_BIN_EXE_curios"))
         .env_remove(CABINET)
         .current_dir(root)
@@ -234,15 +241,15 @@ fn staged(root: &Path, stream: &Path, rung: &str, program: &str) -> Output {
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .unwrap();
+        .expect("the command starts");
     child
         .stdin
         .take()
-        .unwrap()
+        .expect("the command's stream is piped")
         .write_all(program.as_bytes())
-        .unwrap();
+        .expect("the program is written to the command");
 
-    child.wait_with_output().unwrap()
+    child.wait_with_output().expect("the command is waited on")
 }
 
 // A rung before the back half is reached by the check, which stops where the verdicts stop: `core-elab` lowers nothing from ANF, where `anf`, which the back half opens with, does.
@@ -264,7 +271,7 @@ fn a_rung_before_the_back_half_is_answered_without_it() {
 
 /// `curios check` over `program` on standard input in `root`, filing the judgments of `asked` at `stream`: what it answered.
 fn judged(root: &Path, stream: &Path, asked: &str, program: &str) -> Output {
-    fs::create_dir_all(root).unwrap();
+    fs::create_dir_all(root).expect("the test's directory is made");
     let mut child = Command::new(env!("CARGO_BIN_EXE_curios"))
         .env_remove(CABINET)
         .current_dir(root)
@@ -276,15 +283,15 @@ fn judged(root: &Path, stream: &Path, asked: &str, program: &str) -> Output {
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .unwrap();
+        .expect("the command starts");
     child
         .stdin
         .take()
-        .unwrap()
+        .expect("the command's stream is piped")
         .write_all(program.as_bytes())
-        .unwrap();
+        .expect("the program is written to the command");
 
-    child.wait_with_output().unwrap()
+    child.wait_with_output().expect("the command is waited on")
 }
 
 // The judgments both checkers make in the declaration asked are read back from the stream, and nothing else: each holds the value to the type it names by one subsumption, which the certifier decides by a conversion asked inside it.

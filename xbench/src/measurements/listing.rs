@@ -35,18 +35,26 @@ pub fn assert_listing(io: &MockIo) {
     let output = String::from_utf8(io.output()).expect("terminal output is UTF-8");
     assert!(output.starts_with(
         "\x1b[?u\x1b[?2026$p\x1b[?2027$p\x1b[?2048$p\x1b[c\x1b[?1049h\x1b[?25l\x1b[?2004h\x1b[?1004h"
-    ));
+    ), "the listing takes the terminal first");
     assert!(
         output.ends_with(
             "\x1b[<u\x1b[?2048l\x1b[?2027l\x1b[?1004l\x1b[?2004l\x1b[?25h\x1b[?1049lone"
-        )
+        ),
+        "the listing gives the terminal back last"
     );
     assert_eq!(
         output.matches("\x1b[2J").count(),
         3,
         "initial frame and two resizes"
     );
-    assert!(output.contains("┌\x1b[1;2Hpick"));
-    assert_eq!(io.raw_modes(), [true, false]);
-    assert!(io.errors().is_empty());
+    assert!(
+        output.contains("┌\x1b[1;2Hpick"),
+        "the listing draws its box"
+    );
+    assert_eq!(
+        io.raw_modes(),
+        [true, false],
+        "the terminal is taken raw and given back"
+    );
+    assert!(io.errors().is_empty(), "the workload writes no error");
 }

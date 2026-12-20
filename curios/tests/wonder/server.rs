@@ -41,34 +41,48 @@ impl Editor {
             .stderr(Stdio::piped())
             .spawn()
             .expect("launch the server");
-        let reader = BufReader::new(child.stdout.take().unwrap());
+        let reader = BufReader::new(child.stdout.take().expect("the command's stream is piped"));
 
         Self { child, reader }
     }
 
     fn send(&mut self, body: &str) {
-        let stdin = self.child.stdin.as_mut().unwrap();
-        write!(stdin, "Content-Length: {}\r\n\r\n{body}", body.len()).unwrap();
-        stdin.flush().unwrap();
+        let stdin = self
+            .child
+            .stdin
+            .as_mut()
+            .expect("the command's input is piped");
+        write!(stdin, "Content-Length: {}\r\n\r\n{body}", body.len())
+            .expect("the stream is written");
+        stdin.flush().expect("the stream is flushed");
     }
 
     fn receive(&mut self) -> String {
         let mut length = None;
         loop {
             let mut line = String::new();
-            self.reader.read_line(&mut line).unwrap();
+            self.reader
+                .read_line(&mut line)
+                .expect("the stream is read");
             let line = line.trim_end();
             if line.is_empty() {
                 break;
             }
             if let Some(value) = line.strip_prefix("Content-Length:") {
-                length = Some(value.trim().parse::<usize>().unwrap());
+                length = Some(
+                    value
+                        .trim()
+                        .parse::<usize>()
+                        .expect("the length is a number"),
+                );
             }
         }
         let mut body = vec![0; length.expect("a Content-Length header")];
-        self.reader.read_exact(&mut body).unwrap();
+        self.reader
+            .read_exact(&mut body)
+            .expect("the stream is read");
 
-        String::from_utf8(body).unwrap()
+        String::from_utf8(body).expect("the text is UTF-8")
     }
 
     /// The response to the request `id`, whatever the server sent ahead of it.
@@ -121,7 +135,9 @@ impl Editor {
         let mut rest = String::new();
         self.reader.read_to_string(&mut rest).ok();
 
-        self.child.wait_with_output().unwrap()
+        self.child
+            .wait_with_output()
+            .expect("the command is waited on")
     }
 }
 

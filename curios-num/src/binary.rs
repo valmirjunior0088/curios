@@ -66,7 +66,10 @@ impl Binary {
     }
 
     pub fn slice(&self, start: usize, end: usize) -> Option<Self> {
-        (start <= end && end <= self.length).then(|| self.window(start, end - start).unwrap())
+        (start <= end && end <= self.length).then(|| {
+            self.window(start, end - start)
+                .expect("a slice within the length is a window of it")
+        })
     }
 
     pub fn concat<'a>(values: impl IntoIterator<Item = &'a Self>) -> Self {

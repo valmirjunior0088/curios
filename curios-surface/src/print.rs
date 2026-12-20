@@ -376,7 +376,10 @@ impl<D: Layout> TreePrinter<D> {
             Pattern::Tuple(tuple) => {
                 let TuplePattern { fields, .. } = D::into_sugared(tuple);
                 if fields.len() == 1 {
-                    let field = fields.into_iter().next().unwrap();
+                    let field = fields
+                        .into_iter()
+                        .next()
+                        .expect("a tuple of one field holds it");
                     // A tuple pattern of one field takes its comma, labeled or not: `(x)` is a grouped pattern.
                     flat([pure("("), self.pattern_field(field), pure(",)")])
                 } else {
@@ -510,7 +513,10 @@ impl<D: Layout> TreePrinter<D> {
             MatchPattern::Tuple(fields) => {
                 let fields = D::into_sugared(fields);
                 if fields.len() == 1 {
-                    let field = fields.into_iter().next().unwrap();
+                    let field = fields
+                        .into_iter()
+                        .next()
+                        .expect("a tuple of one field holds it");
                     // A tuple pattern of one field takes its comma, labeled or not: `(x)` is a grouped pattern.
                     flat([pure("("), self.match_pattern_field(field), pure(",)")])
                 } else {
@@ -1285,7 +1291,10 @@ impl<D: Layout> TreePrinter<D> {
             Subterm::Form(form) => return D::form(self, form, suffix),
             Subterm::Tuple(Tuple { fields }) => {
                 if fields.len() == 1 {
-                    let field = fields.into_iter().next().unwrap();
+                    let field = fields
+                        .into_iter()
+                        .next()
+                        .expect("a tuple of one field holds it");
                     // A tuple of one field takes its comma, labeled or not: `(x)` is a parenthesized term.
                     flat([
                         pure("("),

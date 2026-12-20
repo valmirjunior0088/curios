@@ -433,7 +433,7 @@ enum Raised {
 
 /// What the last check of each document left to answer a place from: every text of the document, with the names and terms written in it, and what each declaration they name is answered with ([`Placed`]).
 ///
-/// Written by the analyst once a check has published and read by the protocol thread, each holding the lock for an insertion or a pointer's copy. Bounded by the documents a session has open: an entry is replaced by the next check of its document and dropped when the document closes, and a check that ends after its document closed leaves one until the document is opened again.
+/// Written by the analyst once a check has published and read by the protocol thread, each holding the lock for an insertion or a pointer's copy, so a panic leaves it whole and its poison is passed over: the server answers a check that panicked and goes on. Bounded by the documents a session has open: an entry is replaced by the next check of its document and dropped when the document closes, and a check that ends after its document closed leaves one until the document is opened again.
 type Answers = Arc<Mutex<BTreeMap<PathBuf, Arc<Placed>>>>;
 
 /// The protocol thread's state: the overlay, what the last checks left, and the channel to the analyst.

@@ -723,7 +723,7 @@ pub fn resolve_witness(
         match matched.len() {
             0 => {}
             1 => {
-                let projection = matched.into_iter().next().unwrap();
+                let projection = matched.into_iter().next().expect("one projection matched");
                 // Re-run committing: the probe rolled its solutions back.
                 match commit_match(context, &projection.type_, &goal_whnf)? {
                     Probe::Yes => return Ok(Resolution::Solved(projection.term)),

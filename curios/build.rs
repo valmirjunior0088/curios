@@ -56,8 +56,11 @@ fn dep_info_sources(text: &str, workspace: &Path) -> Option<Vec<PathBuf>> {
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
 
-    let target_triple = env::var("TARGET").unwrap();
-    let artifacts = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap()).join(".artifacts");
+    let target_triple = env::var("TARGET").expect("Cargo sets `TARGET` for a build script");
+    let artifacts = PathBuf::from(
+        env::var("CARGO_MANIFEST_DIR").expect("Cargo sets `CARGO_MANIFEST_DIR` for a build script"),
+    )
+    .join(".artifacts");
     let launcher = artifacts.join(&target_triple);
     let dep_info = artifacts.join(format!("{target_triple}.d"));
 
@@ -77,10 +80,12 @@ fn main() {
     // Nothing rebuilds the launcher when its sources change, because it is produced by a separate Cargo invocation this build cannot trigger. Without this check that staleness is *silent*: the file is unchanged, so this script does not re-run, and the old bytes are embedded again. The guards do not catch it either — a stale launcher is still slim and still marker-free.
     //
     // The sources are what cargo's dep-info for the binary lists — every file rustc read for it, across every workspace crate it embeds, and nothing rustc did not read — filed beside the launcher by `cargo xtask compiler launcher`. Both are filed with the times cargo gave them, so a launcher cargo built again after an edit is newer than what it read, whether or not its bytes moved, and the warning below is one `cargo xtask compiler launcher` always clears. The dep-info names no registry crate, so a dependency bump is not watched here: it reaches the launcher through `xtask`, where every step that builds this crate runs the launcher's build first, and only a bare `cargo build` of this crate after a bump embeds the old launcher without a word.
-    let workspace = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap())
-        .parent()
-        .expect("the workspace root is this crate's parent")
-        .to_path_buf();
+    let workspace = PathBuf::from(
+        env::var("CARGO_MANIFEST_DIR").expect("Cargo sets `CARGO_MANIFEST_DIR` for a build script"),
+    )
+    .parent()
+    .expect("the workspace root is this crate's parent")
+    .to_path_buf();
     let Some(sources) = fs::read_to_string(&dep_info)
         .ok()
         .and_then(|text| dep_info_sources(&text, &workspace))

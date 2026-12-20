@@ -34,12 +34,18 @@ pub struct Running {
 impl Running {
     /// How the child ended, once the reaper has recorded it.
     pub fn end(&self) -> End {
-        *self.end.lock().unwrap()
+        *self
+            .end
+            .lock()
+            .expect("no thread panics while it holds a child's end")
     }
 
     /// `SIGKILL` the child if no end is recorded, under the lock the reaper records one under — so a pid the reaper has reaped, and the OS may have handed to another process, is never signaled. An ended child answers `ok` unsignaled.
     pub fn kill(&self) -> Result<(), Failure> {
-        let end = self.end.lock().unwrap();
+        let end = self
+            .end
+            .lock()
+            .expect("no thread panics while it holds a child's end");
 
         if end.is_some() {
             return Ok(());
@@ -140,7 +146,9 @@ fn reap(mut child: std::process::Child, end: &Mutex<End>) {
         }
     };
 
-    let mut recorded = end.lock().unwrap();
+    let mut recorded = end
+        .lock()
+        .expect("no thread panics while it holds a child's end");
 
     *recorded =
         Some(exited.and_then(|()| child.wait().map(child_exit).map_err(failure_from_error)));

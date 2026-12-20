@@ -408,12 +408,16 @@ pub fn parse_char_value<'a>(state: ParserState<'a>) -> Parsed<'a, char> {
                     "a lone backslash is written `'\\\\'`",
                 ]))),
         )
-        .or(
-            take_n(1).flat_map(|string| match string.chars().next().unwrap() {
+        .or(take_n(1).flat_map(|string| {
+            match string
+                .chars()
+                .next()
+                .expect("`take_n(1)` takes one character")
+            {
                 '\'' => fail("write `\\'` for a single quote in a character literal").boxed(),
                 char => pure(char).boxed(),
-            }),
-        )
+            }
+        }))
         .parse(state)
 }
 

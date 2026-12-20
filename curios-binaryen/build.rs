@@ -51,7 +51,7 @@ fn toolchain() -> String {
 
 fn build_marker() -> String {
     let schema = build_schema();
-    let target = env::var("TARGET").unwrap();
+    let target = env::var("TARGET").expect("Cargo sets `TARGET` for a build script");
     let toolchain = toolchain();
 
     format!("version={BINARYEN_VERSION}\nschema={schema}\ntarget={target}\ntoolchain={toolchain}\n")
@@ -101,9 +101,11 @@ fn fresh(directory: &Path) {
 
 /// Where the source is kept, which a build reads only where it has a library to make: beside this crate, under its name and version in the task files, where `cargo xtask` files it.
 fn source() -> PathBuf {
-    let kept = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap())
-        .join(".artifacts")
-        .join(format!("binaryen-{BINARYEN_VERSION}"));
+    let kept = PathBuf::from(
+        env::var("CARGO_MANIFEST_DIR").expect("Cargo sets `CARGO_MANIFEST_DIR` for a build script"),
+    )
+    .join(".artifacts")
+    .join(format!("binaryen-{BINARYEN_VERSION}"));
     assert!(
         kept.join("CMakeLists.txt").is_file(),
         "the Binaryen source is not kept at {}\n\nEvery `cargo xtask` run fetches it before its first step, at the release and the digest `xtask/tasks.toml` pins, and no build fetches: run `cargo xtask compiler launcher`, then build again. This crate builds release {BINARYEN_VERSION}.",
@@ -159,8 +161,15 @@ fn build(entry: &Path, mut lock: &File, out: &Path) {
             )
         });
     fs::create_dir_all(&cached).expect("create the cached Binaryen library's directory");
-    fs::copy(&installed, cached.join(installed.file_name().unwrap()))
-        .expect("keep the Binaryen library in the cache");
+    fs::copy(
+        &installed,
+        cached.join(
+            installed
+                .file_name()
+                .expect("the installed library is a file"),
+        ),
+    )
+    .expect("keep the Binaryen library in the cache");
     lock.seek(SeekFrom::Start(0))
         .and_then(|_| lock.write_all(marker.as_bytes()))
         .expect("mark Binaryen cache done");
@@ -173,10 +182,12 @@ fn main() {
     // The cache marker carries the C++ toolchain's own identity, and `toolchain()` reads `CXX` to find it — but a build script only re-runs on an environment change it declares. Without this, switching `CXX` replays the cached link directives and the marker is never consulted, which is precisely the case the probe exists for.
     println!("cargo:rerun-if-env-changed=CXX");
 
-    let target_triple = env::var("TARGET").unwrap();
-    let binaryen_dir = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap())
-        .join(".artifacts")
-        .join(&target_triple);
+    let target_triple = env::var("TARGET").expect("Cargo sets `TARGET` for a build script");
+    let binaryen_dir = PathBuf::from(
+        env::var("CARGO_MANIFEST_DIR").expect("Cargo sets `CARGO_MANIFEST_DIR` for a build script"),
+    )
+    .join(".artifacts")
+    .join(&target_triple);
     // Every directive this script emits is an absolute path into the entry below, and the entry sits outside Cargo's target tree — so nothing else tells Cargo when it goes away. Without this, deleting `.artifacts` by hand replays stale `-L` paths into a directory that no longer exists instead of rebuilding it. `curios/build.rs` declares its launcher for the same reason, and states it.
     println!(
         "cargo:rerun-if-changed={}",
@@ -189,7 +200,7 @@ fn main() {
     build(
         &binaryen_dir,
         &held,
-        &PathBuf::from(env::var("OUT_DIR").unwrap()),
+        &PathBuf::from(env::var("OUT_DIR").expect("Cargo sets `OUT_DIR` for a build script")),
     );
 
     println!(
