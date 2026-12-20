@@ -22,7 +22,7 @@ pub fn elaborate_metavar(
     let id = metavar.id;
 
     match mode {
-        // Birth: freeze the local context as Γ and record the type the hole is checked against. Births happen once per id, but a re-traversal in the same mode is idempotent — re-check the recorded type against the (identical) `expected`.
+        // Birth: freeze the local context as Γ and record the type the hole is checked against. Births happen once per id; a later traversal checks the type the hole has where it stands, its recorded type read through this occurrence's spine, against `expected`, which may name binders a second traversal opened under new names, as an action under a `!` is read twice.
         Mode::Check(expectation) => {
             let expected = expectation.type_.clone();
             if let Some(entry) = context.metavar_entry(id) {
@@ -70,7 +70,7 @@ pub fn elaborate_metavar(
                 Ok((rebuilt, expected))
             }
         }
-        // A hole in synthesis position has no type to offer — unless it was already born in a checking position, in which case report that type.
+        // A hole in synthesis position has no type to offer — unless it was already born in a checking position, in which case report its type where it stands.
         Mode::Infer => match context.metavar_type_at(metavar) {
             Some(type_) => Ok((occurrence(term), type_)),
             // A written goal, though, must survive to zonk's report rather than die here: a fresh silent hole stands in as its type (a hole so only the goal itself reports; the report then shows the stand-in — `?N` — if nothing ever pins it). Birth mirrors the checking arm, with the stand-in as `result`.

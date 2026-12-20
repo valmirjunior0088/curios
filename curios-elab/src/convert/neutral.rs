@@ -607,7 +607,7 @@ pub fn synth_neutral(
         }
         // A stuck elimination's type is its goal as written. The elimination was checked against it where it was typed, so this reads what typing established, as a variable's type is read off its binder; the certifier's lookup reads the same.
         Subterm::Match(Match { goal, .. }) => Ok(Some(goal.clone())),
-        // A metavariable's type is the one it was born at, which no solution changes, so a neutral it heads is typed before it is solved: a method read off a witness resolution has not answered yet, whose bound is a proposition by the concept's word whichever witness arrives.
+        // A metavariable's type is the one it was born at, read where it stands, which no solution changes, so a neutral it heads is typed before it is solved: a method read off a witness resolution has not answered yet, whose bound is a proposition by the concept's word whichever witness arrives.
         Subterm::Metavar(metavar) => Ok(context.metavar_type_at(metavar)),
         // An operation stuck on its operands is a neutral of the type they state, which is its signature's, as typing read it.
         Subterm::Intrinsic(intrinsic) => Ok(intrinsic.stated_type(&context.syntax())),

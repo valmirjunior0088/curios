@@ -2734,7 +2734,7 @@ impl Convert {
         Ok(true)
     }
 
-    /// The binders a candidate for `metavar` applied to `arity` arguments abstracts: those of its frozen birth type, each opened at a fresh label under the mark that type gives it — plicity is part of a function's identity (see `compare_func`), so a candidate convertible with that type copies them. `None` where there is no birth record, or the type does not reduce to a function type of that arity.
+    /// The binders a candidate for `metavar` applied to `arity` arguments abstracts: those of its type where it stands, its birth type read through the occurrence's spine (`Context::metavar_type_at`), each opened at a fresh label under the mark that type gives it — plicity is part of a function's identity (see `compare_func`), so a candidate convertible with that type copies them. `None` where there is no birth record, or the type does not reduce to a function type of that arity.
     fn birth_binders(
         context: &mut Context,
         metavar: &Metavar,
@@ -2786,7 +2786,7 @@ impl Convert {
         Ok(at_birth == *rigid)
     }
 
-    /// Flex-apply abstraction — the pattern rule under an application: for `?m(x₁ … xₖ) ≡ t` where each `xᵢ` is a distinct local variable `?m`'s own spine does not carry ([`pattern_variables`]), `?m := λx₁…xₖ. t` is the one solution, and it is offered to [`Self::solve`] over the binders of `?m`'s frozen birth type. `None` where `flex` is no such pattern, or no candidate can be built for it — no birth type of that arity, a spelling that holds only under refinements `?m` was not born under — and the pair then goes on to the rules that stood before this one.
+    /// Flex-apply abstraction — the pattern rule under an application: for `?m(x₁ … xₖ) ≡ t` where each `xᵢ` is a distinct local variable `?m`'s own spine does not carry ([`pattern_variables`]), `?m := λx₁…xₖ. t` is the one solution, and it is offered to [`Self::solve`] over the binders of `?m`'s type where it stands ([`Self::birth_binders`]). `None` where `flex` is no such pattern, or no candidate can be built for it — no such type of that arity, a spelling that holds only under refinements `?m` was not born under — and the pair then goes on to the rules that stood before this one.
     ///
     /// Ahead of [`Self::imitate_flex_apply`], which stays the rule for arguments that are no such variables. For a pattern the abstraction is what the equation states and imitation a guess at it: against `Option(Nat)`, `?m(n)` is imitated as `(n) => Option(n)`, which then holds `n` to `Nat`.
     fn abstract_flex_apply(
@@ -2929,7 +2929,7 @@ impl Convert {
             return self.block(problem);
         }
 
-        // The candidate's binders come from `?m`'s frozen birth type, which must itself reduce to a function type of the spine's arity.
+        // The candidate's binders come from `?m`'s type where it stands, which must itself reduce to a function type of the spine's arity.
         let Some(domains) = Self::birth_binders(context, &metavar, spine)? else {
             return self.block(problem);
         };
