@@ -370,3 +370,20 @@ fn two_members_met_again_where_one_takes_a_constructor_apart_convert() {
         Ok(())
     );
 }
+
+/// A type that is a local recursion held at a stuck `match` has the sort its tail has, asked where two applications at it are compared.
+#[test]
+fn a_type_that_is_a_local_recursion_held_at_a_match_is_compared_at() {
+    assert_eq!(
+        run(r#"
+        use /std/{Nat, Eq, print}
+        let T(n: Nat) -> Type =>
+            let R(j: Nat) -> Type => match j | 0 => Nat | s + 1 => R(s) end;
+            match n | 0 => Nat | _ => R(n) end;
+        let id(@A: Type, a: A) -> A => a;
+        let _same(n: Nat, f: (T(n)) -> T(n), x: T(n)) -> Eq()(f(id(x)), f(x)) => Eq/refl();
+        print("ok")
+        "#),
+        b"ok"
+    );
+}

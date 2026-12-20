@@ -632,3 +632,54 @@ fn a_fact_is_read_by_the_variables_its_own_arm_refines() {
     judged_claim_by_claim(&[number, proof], number_first);
     judged_claim_by_claim(&[proof, proof, number, proof], around_an_arm);
 }
+
+/// `S(k(0))` is `Type` in the arm of `k(0)`'s truth, so a value's type may be a binder of it there. A reader outside the arm's equation reads no sort of that binder, and goes on as for a type.
+#[test]
+fn a_type_an_arm_reveals_types_a_binder_in_it() {
+    let program = |body: &str| {
+        fill!(
+            r#"
+            use /std/{Bool, Nat, print}
+            let S(b: Bool) -> Type => match b | true => Type | false => Nat end;
+            let f(k: (Nat) -> Bool) -> Nat => match k(0) | true => ${body} | false => 0 end;
+            print(Nat/to_str(f((_) => true)))
+            "#,
+            body
+        )
+    };
+
+    assert_eq!(
+        run(&program(
+            "let keep(t: S(k(0)), x: t) -> t => x; keep(Nat, 3)"
+        )),
+        b"3"
+    );
+    assert_eq!(
+        run(&program(
+            "let both(t: S(k(0)), g: (t) -> Bool, x: t, y: t) -> Nat =>
+                match g(x) | true => match g(y) | true => 1 | false => 2 end | false => 3 end;
+            both(Nat, (_) => true, 3, 4)"
+        )),
+        b"1"
+    );
+}
+
+/// Two arms apart in what they answer at a type only their equation reveals are two terms, and the proof that they are one is refused.
+#[test]
+fn two_arms_that_differ_at_a_type_they_reveal_are_apart() {
+    let report = error(
+        r#"
+        use /std/{Bool, Nat, Eq, print}
+        let S(b: Bool) -> Type => match b | true => Type | false => Nat end;
+        let same(k: (Nat) -> Bool, h: (A: Type, a: A) -> Nat)
+            -> Eq()(
+                match k(0) | true => h((t: S(k(0)), x: t, y: t) -> t, (t, x, y) => x) | false => 0 end,
+                match k(0) | true => h((t: S(k(0)), x: t, y: t) -> t, (t, x, y) => y) | false => 0 end)
+            => Eq/refl();
+        print("unreachable")
+        "#,
+    );
+
+    assert!(report.contains("type mismatch"), "{report}");
+    assert!(report.contains("differ"), "{report}");
+}

@@ -63,7 +63,7 @@ pub fn sort_of_under(
 enum NoSort {
     /// Reduction refused: the budget ran out, or a universe instance did not fit its scheme.
     Refused(ReduceError),
-    /// The type is headed by a local or a declaration whose type is not in hand, or is built over a type that is.
+    /// The type is headed by a local or a declaration whose type is not in hand, or is no sort where the reading stands, or is built over a type that is.
     Untyped,
 }
 
@@ -295,9 +295,7 @@ fn classify_under(
                         quality: context.universes().quality(*quality),
                         level: level.clone(),
                     },
-                    _ => unreachable!(
-                        "a type is asked its sort, and an operation producing no sort is none"
-                    ),
+                    _ => return Err(NoSort::Untyped),
                 }
             }
         },
@@ -325,13 +323,15 @@ fn classify_under(
         }
         // A type-valued match (`Lt = match _ | ..` at `Prop`): its sort is its goal — `Prop` when the arms are propositions.
         Subterm::Match(m) => sort_from_universe(context, &m.goal)?,
-        // A neutral type (a `Prop` hypothesis, or a stuck family application): its synthesized type is its sort, and one whose head has no type in hand is read none.
-        Subterm::Var(_) | Subterm::Instance(_) | Subterm::Apply(_) | Subterm::Proj(_) => {
-            match synth_neutral(context, binders, opened, &reduced)? {
-                Some(sort) => sort_from_universe(context, &sort)?,
-                None => return Err(NoSort::Untyped),
-            }
-        }
+        // A neutral type (a `Prop` hypothesis, a stuck family application, or a group forcing kept whole, its own tail the stuck form): its synthesized type is its sort, and one whose head has no type in hand is read none.
+        Subterm::Var(_)
+        | Subterm::Instance(_)
+        | Subterm::Apply(_)
+        | Subterm::Proj(_)
+        | Subterm::Rec(_) => match synth_neutral(context, binders, opened, &reduced)? {
+            Some(sort) => sort_from_universe(context, &sort)?,
+            None => return Err(NoSort::Untyped),
+        },
         Subterm::Sort(Sort { level, .. }) => {
             Sort::type_at(level.succ().map_err(ReduceError::Universe)?)
         }
@@ -348,9 +348,7 @@ fn classify_under(
             };
             match stated {
                 Some((quality, level)) => Sort { quality, level },
-                None => unreachable!(
-                    "a metavariable standing for a type is made with a sort for its type"
-                ),
+                None => return Err(NoSort::Untyped),
             }
         }
         _ => unreachable!("a type is asked its sort, and every former of one is read above"),
@@ -425,17 +423,23 @@ pub fn published_sort(context: &mut Context, type_: &Term) -> Result<Option<Sort
     };
     let sort = instantiate_universes(&sort, universes).map_err(ReduceError::Universe)?;
 
-    sort_from_universe(context, &sort).map(Some)
+    match sort_from_universe(context, &sort) {
+        Ok(sort) => Ok(Some(sort)),
+        Err(NoSort::Untyped) => Ok(None),
+        Err(NoSort::Refused(refusal)) => Err(refusal),
+    }
 }
 
 /// Decode a universe term — a kind's codomain, a match's goal, or a synthesized neutral type — into its sort. Distinct from [`sort_of`], which classifies an arbitrary *type*: `from_universe(Prop) = Prop`, whereas `of(Prop) = Type` (the universe `Prop` is itself `Type`-sorted).
-fn sort_from_universe(context: &mut Context, universe: &Term) -> Result<Sort, ReduceError> {
+///
+/// A type only an arm's equation reveals is stuck where that equation is not in force, and gives what stands at it no sort.
+fn sort_from_universe(context: &mut Context, universe: &Term) -> Result<Sort, NoSort> {
     let reduced = reduce(context, universe.clone())?;
     Ok(match &*reduced {
         Subterm::Sort(Sort { quality, level }) => Sort {
             quality: context.universes().quality(*quality),
             level: level.clone(),
         },
-        _ => unreachable!("a type's type reduces to a sort"),
+        _ => return Err(NoSort::Untyped),
     })
 }

@@ -958,3 +958,44 @@ pub let Small(n: Nat) -> /std/Bool/True =>
         heaviest.units()
     );
 }
+
+// A proposition only an arm's equation reveals: outside the arm no sort is read of `t`, and the recursion that answers a proof of it without ending is refused all the same, where the proof is kept.
+#[test]
+fn a_proof_at_a_proposition_an_arm_reveals_is_held_to_end() {
+    control(
+        r#"
+        use /std/{Bool, Nat, print}
+        use /std/Bool/{True}
+        let P(b: Bool) -> Type => match b | true => Prop | false => Nat end;
+        let f(k: (Nat) -> Bool) -> Nat =>
+            match k(0)
+            | true =>
+                let hold(t: P(k(0)), held: t, n: Nat) -> t => held;
+                let _kept: True = hold(True, True/qed(), 0);
+                1
+            | false => 0
+            end;
+        print(Nat/to_str(f((_) => true)))
+        "#,
+        b"1",
+    )
+    .refused(&[("-> t => held;", "-> t => hold(t, held, n);")])
+    .by_elaborator_in("/f", |error| {
+        matches!(
+            error,
+            curios_elab::Error::PartialInErasedPosition {
+                erased: Erased::Proof,
+                ..
+            }
+        )
+    })
+    .by_certifier_in("/f", |error| {
+        matches!(
+            error,
+            curios_cert::Error::NotTotal {
+                erased: Erased::Proof,
+                ..
+            }
+        )
+    });
+}
