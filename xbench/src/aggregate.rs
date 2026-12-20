@@ -306,11 +306,10 @@ fn text(reading: &Reading) -> String {
     }
 }
 
-/// A reading as a magnitude, a count no less than nought, where it is a number.
+/// A reading as a magnitude, a count no less than nought, where it is one: a number recorded unsigned, as `curios_tracing::sample!` records every value. A signed reading is none, as a `Bool` and a text are none: one below nought has no magnitude to add.
 fn magnitude(reading: &Reading) -> Option<u64> {
     match reading {
         Reading::Unsigned(value) => Some(*value),
-        Reading::Signed(value) => Some((*value).max(0) as u64),
-        Reading::Bool(_) | Reading::Text(_) => None,
+        Reading::Signed(_) | Reading::Bool(_) | Reading::Text(_) => None,
     }
 }

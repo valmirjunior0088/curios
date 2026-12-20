@@ -237,6 +237,25 @@ fn an_instant_carrying_a_value_is_an_observation_of_its_site() {
     assert_eq!(observed, [("width", 3, 13, 9)]);
 }
 
+// A `value` recorded signed is no magnitude, whatever its sign: the site reads no observation, where one summed as nought would count a reading nobody took.
+#[test]
+fn an_instant_whose_value_is_signed_is_no_observation() {
+    let here = thread::current();
+    let mut aggregate = Aggregate::above(0);
+    for value in [-3, 9] {
+        let fields = [Value {
+            name: "value",
+            reading: Reading::Signed(value),
+        }];
+        aggregate.recorded(&Record {
+            fields: &fields,
+            ..marked(Mark::Instant, &here, 0, "width")
+        });
+    }
+
+    assert!(aggregate.profile().samples.is_empty());
+}
+
 // An end its thread holds no beginning for ends a slice the recording does not hold, and nothing is invented for it: the slices it does hold keep their own time.
 #[test]
 fn an_end_with_nothing_begun_on_its_thread_is_read_as_nothing() {
