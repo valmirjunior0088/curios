@@ -102,15 +102,9 @@ fn a_proposition_with_one_bare_constructor_eliminates_into_a_universe() {
         &mut certifier,
         &fill!("subject: ${one}", one = family_at("One", "0")),
         &fill!(
-            "${matched},",
-            matched = eliminating(
-                "One",
-                "Prop",
-                &[&fill!(
-                    "it() => ${target}",
-                    target = family_at("Target", "0")
-                )]
-            )
+            "#{goal = Prop, cases = {family = /One, stated = ${one}}} match subject | it() => ${target} end,",
+            one = family_at("One", "0"),
+            target = family_at("Target", "0")
         ),
     );
 

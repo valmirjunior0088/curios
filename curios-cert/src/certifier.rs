@@ -205,7 +205,7 @@ pub enum Error {
     ForeignFamily { named: Global, family: Global },
     /// A match stating the instance it eliminates over a family that is no proposition: a match that states one reads nothing of its closed scrutinee, which a proof's totality licenses and a value's does not, so a stated instance stands on a proposition alone.
     StatedOverData { family: Global },
-    /// A match that takes a proposition into data, names its arm's payload and states no instance of the family it eliminates: stating none it would read the payload off its scrutinee's value, a proof irrelevance lets another stand in for, so a match that names a proof's payload in data states the instance the payload is read off.
+    /// A match that takes a proposition into data and is not one arm at a stated instance of the family it eliminates: it would be taken by its scrutinee's value, a proof irrelevance lets another stand in for, so a match into data states the instance it fires on.
     UnstatedOverProposition { family: Global },
     /// A recursive member whose type yields a sort, in a group whose recursion does not descend: typing reads a type's value, so assuming such a member at its declared type reads an unfolding that may not end, as `rec Bad : Type = Bad` would. A non-descending proof is proof totality's, which its obligation refuses as [`Error::NotTotal`], and a non-descending *value* recursion is not an error: `rec` is general recursion by design, and a program that loops is only a program that loops.
     NotDescending { type_: Box<Term> },
@@ -514,7 +514,7 @@ impl fmt::Display for Displayed<'_> {
             ),
             Error::UnstatedOverProposition { family } => write!(
                 formatter,
-                "a match reads the payload of the proposition `{}` into data and states no instance of it",
+                "a match takes the proposition `{}` into data and is not one arm at a stated instance of it",
                 family.faithful()
             ),
             Error::NotDescending { type_ } => {

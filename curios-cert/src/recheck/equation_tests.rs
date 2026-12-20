@@ -421,12 +421,12 @@ let /f : (x: #NatType, h: /std/Bool/Holds(#NatLe(#NatAdd(/G(x), 1), 5))) -> #Boo
             | 0 =>
                 let l: #BoolType = ((z: #BoolType) => z)(true);
                 ((k: /std/Bool/Holds(#NatEql(#NatSub(
-                    #{goal = #NatType, cases = {family = /std/Bool/True}}
+                    #{goal = #NatType, cases = {family = /std/Bool/True, stated = #{node = InductType} /std/Bool/True()}}
                     match h
                     | qed() =>
                         3
                     end,
-                    #{goal = #NatType, cases = {family = /std/Bool/True}}
+                    #{goal = #NatType, cases = {family = /std/Bool/True, stated = #{node = InductType} /std/Bool/True()}}
                     match h
                     | qed() =>
                         3

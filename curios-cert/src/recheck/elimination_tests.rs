@@ -94,7 +94,7 @@ end
 
 let /extract: (p: #{node = InductType, universes = {levels = [${level}]}} /P()(0)) -> #NatType =
     (p: #{node = InductType, universes = {levels = [${level}]}} /P()(0)) =>
-        #{goal = #{goal = Type} match 0 | 0 => #NatType | _ => #NatType end, cases = {family = /P}} match p
+        #{goal = #{goal = Type} match 0 | 0 => #NatType | _ => #NatType end, cases = {family = /P, stated = #{node = InductType, universes = {levels = [${level}]}} /P()(0)}} match p
         ${arms}
         end;
 "#;
@@ -708,6 +708,48 @@ let /read: (X: Type, Y: Type, h: #{node = InductType} /TEq()(X, Y)) -> Type =
         )),
         "{verdicts:?}",
     );
+}
+
+/// A match that takes a one-constructor proposition into data fires on a constructor in hand and on a declared proof alike, which irrelevance makes one value: it is one arm at the instance it states, whether or not the arm names a payload, and with no instance stated or beside a catch-all it is refused over both.
+#[test]
+fn a_match_taking_a_proposition_into_data_is_judged_alike_over_any_proof_of_it() {
+    let reads = |proof: &str, stated: &str, default: &str| {
+        text_refusals(&fill!(
+            r#"
+induct /Q: (i: #NatType) -> pub Prop
+| q(): (0)
+end
+
+induct /Seven: (i: #NatType) -> pub Prop
+| seven(): (7)
+end
+
+let /lemma: #{node = InductType} /Q()(0) =
+    #{node = Variant} /Q/q();
+
+let /reads: #{node = InductType} /Seven()(#{goal = #NatType, cases = {family = /Q${stated}}} match ${proof} | q() => 7${default} end) =
+    #{node = Variant} /Seven/seven();
+"#,
+            proof,
+            stated,
+            default
+        ))
+    };
+    const STATED: &str = ", stated = #{node = InductType} /Q()(0)";
+
+    for proof in ["#{node = Variant} /Q/q()", "/lemma"] {
+        assert_eq!(reads(proof, STATED, ""), Vec::new(), "{proof}");
+        for (stated, default) in [("", ""), (STATED, " | _ => 7")] {
+            let verdicts = reads(proof, stated, default);
+            assert!(
+                refuses(&verdicts, Some("reads"), |error| matches!(
+                    error,
+                    Error::UnstatedOverProposition { .. }
+                )),
+                "{proof}{stated}{default}: {verdicts:?}",
+            );
+        }
+    }
 }
 
 /// `Shape(f: F) -> Type` is `{}` at `stop` and `Sink(Shape(rest))` past it, where `Sink(A)` holds a function from `A` to `False`; `/Trap(f)` holds a `Shape(f)`, and `/delta` takes a `Trap(instance)` apart twice, to hand its function a unit. `/inf` is `F/more(/inf)`, which does not descend.

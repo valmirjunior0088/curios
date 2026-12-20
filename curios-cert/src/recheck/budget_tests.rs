@@ -169,12 +169,6 @@ fn no_budget_accepts_a_proof_typed_group_that_does_not_descend() {
     }
 }
 
-/// A match on `lemma(0)` into data that states no instance, in a type.
-const A_MATCH_ON_THE_PROOF: &str = r#"
-let /reads: #{node = InductType} /Seven()(#{goal = #NatType, cases = {family = /Q}} match /lemma(0) | q() => 7 end) =
-    #{node = Variant} /Seven/seven();
-"#;
-
 /// `lemma` at a recursion that does not descend, as a proof.
 const THE_PROOF_PAST_A_RECURSION: &str = r#"
 #{node = Rec, descends = false}
@@ -221,15 +215,6 @@ fn a_group_accepted_states_its_proofs_as_a_larger_budget_does() {
         );
     }
     for budget in [least, LARGE] {
-        let verdicts = told(A_MATCH_ON_THE_PROOF, budget);
-        assert!(
-            verdicts.len() == 1
-                && refuses(&verdicts, Some("reads"), |error| matches!(
-                    error,
-                    Error::Mismatch { .. }
-                )),
-            "{budget}: {verdicts:?}"
-        );
         let verdicts = told(THE_PROOF_PAST_A_RECURSION, budget);
         assert!(
             verdicts.len() == 1

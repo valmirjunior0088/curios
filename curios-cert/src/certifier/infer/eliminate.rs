@@ -299,7 +299,7 @@ fn open_payload<T, B: Bound>(
     body(certifier, &binders, &payload, &constructed)
 }
 
-/// Refuse eliminating a proposition into a relevant result unless the family declares no constructor, or one whose every payload its index targets pin, read off the instance the match states: `stated` is whether the match states the instance it eliminates or its arms name none of the payload.
+/// Refuse eliminating a proposition into a relevant result unless the family declares no constructor, or one whose every payload its index targets pin, read off the instance the match states: `stated` is whether the match is one arm, with no catch-all, at an instance it states.
 ///
 /// The guard fires only when both halves hold: the scrutinee's family is `Prop`-sorted, and the goal lands in `Type`. A proposition eliminated into another proposition is always fine — irrelevance makes the result indistinguishable either way.
 pub fn guard_large_elimination(
@@ -339,7 +339,7 @@ pub fn guard_large_elimination(
                 )
             });
 
-            // Pinned, the arm's payload is what the instance's indices say, and a match that names it is its arm only where it states that instance: one that states none would read the payload off the proof's value, which no reader of a stuck match reads and irrelevance lets another proof stand in for.
+            // Pinned, the arm's payload is what the instance's indices say, and the match is its arm only where it states that instance: one that states none is taken by the proof's value, which irrelevance lets another proof stand in for and a declared proof's name does not have.
             match (pinned?, stated) {
                 (true, true) => Ok(()),
                 (true, false) => Err(Error::UnstatedOverProposition {
