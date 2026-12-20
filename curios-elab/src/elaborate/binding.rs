@@ -1360,7 +1360,7 @@ pub fn elaborate_func_infer(
         let mut cursor = telescope.cursor();
 
         while let Some(Entry { hint, domain, .. }) = cursor.entry() {
-            let domain = check_is_sort(context, &domain)?.0;
+            let (domain, sort) = check_is_sort(context, &domain)?;
 
             // A domain nothing pins is refused here rather than left to fail obscurely downstream — but only a silent hole is: a written `?` domain is the author asking what the domain is, and it rides on to zonk's report (`MetavarOrigin` states the rule). A lambda being settled instead admits the hole as a named domain metavariable, per the function's contract above.
             // It is asked of the domain as it stands and never of its reduct: a member of the group being checked reduces to its slot, a hole its group alone fills.
@@ -1376,10 +1376,8 @@ pub fn elaborate_func_infer(
                         return Err(Error::domain_never_determined(hint.map(str::to_string)));
                     }
                     Some((lambda, scope)) => {
-                        let result = context
-                            .metavar_entry(metavar.id)
-                            .map(|entry| entry.result().clone())
-                            .unwrap_or_else(Term::type_ground);
+                        // The hole was checked at this sort a few lines up, so the metavariable named in its place is born at it.
+                        let result = Term::from(Subterm::Sort(sort));
                         let binder = hint.map(str::to_string);
                         let named =
                             context.fresh_domain_metavar(scope, result, lambda.extent(), binder);
