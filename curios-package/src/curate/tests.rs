@@ -142,7 +142,62 @@ fn a_pin_of_a_live_member_is_not_acquired() {
 
     let governing = Governing::of(&root.join("app"), None).unwrap();
 
-    assert!(curate(&governing, |_| {}).unwrap().is_empty());
+    let mut fetches = 0;
+    let refused =
+        curate(&governing, |_| fetches += 1).expect_err("a direct pin of a live member is refused");
+    assert_eq!(fetches, 0);
+    assert_eq!(
+        refused.render(),
+        order(&governing)
+            .err()
+            .expect("the graph is refused")
+            .render()
+    );
+}
+
+/// A manifest the walk cannot read is refused once nothing is left to fetch, as a compilation refuses it: what a graph is refused for is `order`'s to say, and `curate` asks it.
+#[test]
+fn a_manifest_that_does_not_read_is_refused_as_a_compilation_refuses_it() {
+    let root = tree(
+        "curate-unread-manifest",
+        &[
+            (
+                "app/curios.toml",
+                concat!(
+                    "compiler = \"",
+                    env!("CARGO_PKG_VERSION"),
+                    "\"\nname = \"app\"\n\n[dependencies]\nbase = { path = \"../base\" }\n"
+                ),
+            ),
+            ("app/lib.crs", ""),
+            (
+                "base/curios.toml",
+                concat!(
+                    "compiler = \"",
+                    env!("CARGO_PKG_VERSION"),
+                    "\"\nname = \"base\"\n\n[dependencies]\njson = 3\n"
+                ),
+            ),
+            ("base/lib.crs", ""),
+        ],
+    );
+
+    let governing = Governing::of(&root.join("app"), None).unwrap();
+
+    let refused = curate(&governing, |_| {})
+        .expect_err("the dependency's manifest does not read")
+        .render();
+    assert!(
+        refused.contains("`json` is a table"),
+        "unexpected refusal: {refused}"
+    );
+    assert_eq!(
+        refused,
+        order(&governing)
+            .err()
+            .expect("the graph is refused")
+            .render()
+    );
 }
 
 /// **A fetchable catalog row is acquired.** A marker resolved *after* the dispatch that decides what to fetch would land in the cabinet at a hash nothing had put there: `curate` would acquire nothing, `order` would refuse the dependency naming `curate`, and running it would change nothing — a dead end whose error message names the command that cannot escape it.

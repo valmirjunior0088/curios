@@ -9,7 +9,7 @@ use {
     crate::{
         Cabinet, Delivered, Delivering, Dependency, FileHash, Foreign, Governing, MANIFEST,
         Manifest, Module, Refused, Row, Snapshot, Subject, Target, TreeHash, deliver_module,
-        deliver_tree,
+        deliver_tree, order,
     },
     curios_common::{Code, Report},
     std::{collections::BTreeSet, fmt, path::PathBuf},
@@ -166,6 +166,9 @@ pub fn curate(
         }
     };
 
+    // The walk looks only as far as the manifests that read, and what a graph is refused for is `order`'s to say: asked once nothing is left to fetch, so a manifest the walk passed over is refused here as a compilation refuses it.
+    order(governing)?;
+
     // Content-keyed like a tree, so two packages naming one module fetch it once and every project on the machine shares the entry. One the cabinet does not hold, missing or no longer hashing to its name, is fetched again.
     for acquisition in named {
         if cabinet.module(&acquisition.hash).is_ok() {
@@ -239,7 +242,7 @@ pub fn pins(governing: &Governing) -> Result<Pins, Box<Report>> {
 
 /// Every acquisition reachable through manifests that are readable *now*, a delivered tree's only where the cabinet holds it, and every foreign module those manifests name.
 ///
-/// Unreadable ones are not an error here: a dependency that has not been materialized is precisely what this walk exists to discover, and refusing on it would make the first round the only round.
+/// A manifest that does not read is passed over, this walk needing only somewhere further to look: refusing it is `order`'s, which [`curate`] asks once nothing is left to fetch and every other reader of this walk stands behind.
 ///
 /// Both are collected in the one walk because both are read off the same manifests. A second traversal would have to resolve each dependency row a second time to find them, and resolution is where a cabinet path comes from — so the two walks could disagree about which tree a row meant.
 fn acquisitions(governing: &Governing) -> Result<Reachable, Box<Report>> {
@@ -357,6 +360,7 @@ fn acquisitions(governing: &Governing) -> Result<Reachable, Box<Report>> {
                 Dependency::Catalog => continue,
             };
 
+            // One that is no package's, or does not read, is `order`'s to refuse.
             if let Ok(Manifest::Package(package)) = Manifest::from_path(&resolved.join(MANIFEST)) {
                 frontier.push((package, resolved, delivery));
             }
