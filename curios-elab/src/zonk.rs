@@ -1093,6 +1093,10 @@ pub fn report_goals(
         // A candidate is written already but for the terms it holds, each read and written as any other term of the report is.
         let candidates = context.reporting(|context| {
             context.standing_on(&frames, |context| {
+                // What the procedure said of the goal was made while the goal was tried, so its terms are shown here, as the report's others were where they were read.
+                if let Some(answer) = &mut answer {
+                    answer.show(context);
+                }
                 let terms = scope
                     .iter_mut()
                     .map(|(_, type_)| type_)

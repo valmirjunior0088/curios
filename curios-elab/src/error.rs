@@ -5,7 +5,7 @@ use display::*;
 mod tests;
 
 use {
-    super::{Answer, Context, HeldFrames, Pending, Refusal, normalize, written},
+    super::{Answer, Context, HeldFrames, Pending, Refusal, goal_shown, normalize, written},
     curios_analysis::{DeclaredPart, Erased, Undescended},
     curios_common::{
         Code, InfixOp, Note, Plicity, Qualifier, Report, Said, Span, SyntaxRegistry, variants,
@@ -2780,7 +2780,7 @@ impl Error {
             .unwrap_or_default();
         context.reporting(|context| {
             context.standing_on(&frames, |context| {
-                error.evaluate_reducts(context);
+                error.show_refusals(context);
                 error.write_terms(context);
             });
         });
@@ -2789,8 +2789,10 @@ impl Error {
         error
     }
 
-    /// Each undischarged bound's reduct taken again from its bound, solved by now, and evaluated ([`normalize`]), so its report reads the arguments of the proposition the bound came to as the values they are: the reduct noted when the bound was tried is weak-head, and may predate a solution its arguments wait on. One past the budget, or that comes to no proposition, is left as noted.
-    fn evaluate_reducts(&mut self, context: &mut Context) {
+    /// What the procedure that proves a bound left in this error, shown as every other term of a report is ([`goal_shown`]), which gives a recursive call its name back: a refusal is made while its bound is tried, in an attempt that may be dropped, and a reduct is what reduction answered, so neither was shown where it was made.
+    ///
+    /// Each undischarged bound's reduct is first taken again from its bound, solved by now, and evaluated ([`normalize`]), so its report reads the arguments of the proposition the bound came to as the values they are: the reduct noted when the bound was tried is weak-head, and may predate a solution its arguments wait on. One past the budget, or that comes to no proposition, is left as noted.
+    fn show_refusals(&mut self, context: &mut Context) {
         match self {
             Self::Located { error, .. }
             | Self::InDeclaration { error, .. }
@@ -2801,20 +2803,30 @@ impl Error {
             | Self::KeptFolded { error, .. }
             | Self::BeingDeclared { error, .. }
             | Self::InScope { error, .. }
-            | Self::RejectedCandidate { error, .. } => error.evaluate_reducts(context),
+            | Self::RejectedCandidate { error, .. } => error.show_refusals(context),
             Self::Batch(errors) => errors
                 .iter_mut()
-                .for_each(|error| error.evaluate_reducts(context)),
+                .for_each(|error| error.show_refusals(context)),
             Self::UndischargedBound {
                 bound,
-                reduct: Some(reduct),
+                reduct,
+                refusal,
                 ..
             } => {
-                if let Ok(evaluated) = normalize(context, bound.held().clone())
-                    && matches!(&*evaluated, Subterm::InductType(_))
-                {
-                    reduct.rewrite(|_| evaluated);
+                if let Some(reduct) = reduct {
+                    if let Ok(evaluated) = normalize(context, bound.held().clone())
+                        && matches!(&*evaluated, Subterm::InductType(_))
+                    {
+                        reduct.rewrite(|_| evaluated);
+                    }
+                    reduct.rewrite(|held| goal_shown(context, held));
                 }
+                if let Some(refusal) = refusal {
+                    refusal.show(context);
+                }
+            }
+            Self::MatrixUncovered { refusal, .. } | Self::MatrixGuarded { refusal, .. } => {
+                refusal.show(context);
             }
             _ => {}
         }

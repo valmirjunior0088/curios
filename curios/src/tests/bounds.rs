@@ -1541,6 +1541,57 @@ fn a_counterexample_spells_an_atom_as_the_bound_states_it() {
     }
 }
 
+/// A recursive call the procedure read one unfolding past is named wherever a report shows it, as every other term of a report is, and never spelled as the group it unfolds to: an atom of a counterexample, under a refused bound and under a goal standing at one, a fact and an atom of a case no arm takes, and the proposition a bound reduces to.
+#[test]
+fn a_refusal_names_a_recursive_call_the_procedure_unfolded() {
+    let refused = |items: &str, why: &str| {
+        typecheck(&format!(
+            "{HEADER}\npub let double(n: Nat) -> Nat => match n | 0 => 0 | p + 1 => double(p) + 2 end;\n{items}\nIo/pure(())"
+        ))
+        .expect_err(why)
+    };
+
+    let bound = refused(
+        "pub let one(n: Nat) -> Byte => Byte/of_nat(double(n + 1));",
+        "a double past 255 is no byte",
+    );
+    assert!(
+        bound.contains("the search finds it failing at `double(n) = 254`"),
+        "{bound}"
+    );
+
+    let goal = refused(
+        "pub let one(n: Nat) -> Byte => Byte/of_nat(double(n + 1), @?);",
+        "a goal stands at the bound",
+    );
+    assert!(
+        goal.contains("the search finds it failing at `double(n) = 254`"),
+        "{goal}"
+    );
+
+    let case = refused(
+        "pub let f(n: Nat, q: Holds(double(n + 1) < 5)) -> Nat => match double(n + 1) < 3 | true => 0 end;",
+        "the false case is left out",
+    );
+    assert!(
+        case.contains("a guard's false arm, `double(n + 1) < 3`: `1 <= double(n)`"),
+        "{case}"
+    );
+    assert!(
+        case.contains("the search finds them all holding at `double(n) = 1`"),
+        "{case}"
+    );
+
+    let reduct = refused(
+        "pub induct Missing: (Nat) -> pub Prop end\npub let Doubled(n: Nat) -> Prop => Missing(double(n + 1));\npub let doubled(n: Nat, @_: Doubled(n)) -> Nat => n;\npub let ask(n: Nat) -> Nat => doubled(n);",
+        "nothing proves a family of no constructors",
+    );
+    assert!(
+        reduct.contains("which reduces to `Missing(double(n) + 2)`"),
+        "{reduct}"
+    );
+}
+
 /// A function with no answer at a value states its domain, and a call outside it is refused where it is written: zero has no logarithm, so `Nat/log2(0)` names the bound nothing discharged, where `Nat/bit_length`, total with nothing chosen, is taken at zero.
 #[test]
 fn a_logarithm_of_zero_is_refused_where_it_is_written() {

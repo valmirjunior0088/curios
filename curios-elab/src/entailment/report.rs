@@ -4,7 +4,7 @@
 
 use {
     super::{Facts, Origin, Rational, Respelling},
-    crate::{Context, LinearViews, Reported, reduce_with},
+    crate::{Context, LinearViews, Reported, goal_shown, reduce_with},
     curios_algebra::Monomial,
     curios_common::Said,
     curios_core::{Build, Free, Intrinsic, Nat, Subterm, Term},
@@ -182,6 +182,13 @@ impl Refusal {
             .chain(goal.as_deref_mut())
     }
 
+    /// Show every term the refusal spells as a report shows a term ([`goal_shown`]), the context standing where the report's reader does. A refusal is made while its bound is tried, in an attempt that may be dropped, so its terms are shown where the report that holds it is made, after its atoms are respelled ([`Refusal::respelled`]), which reads them as they are held.
+    pub(crate) fn show(&mut self, context: &mut Context) {
+        for term in self.terms_mut() {
+            term.rewrite(|held| goal_shown(context, held));
+        }
+    }
+
     /// The refusal with its counterexample's atoms written through `spelled`, each reduct as the operand stated beside it, in one pass ([`Respelling`]): an outer reduct is replaced before one inside it, whichever reading found either.
     pub(super) fn respelled(self, spelled: &[(Term, Term)]) -> Self {
         let respelling = Respelling::of(spelled);
@@ -283,6 +290,13 @@ impl Answer {
             .iter()
             .flat_map(|(from, statement)| from.terms().chain([statement]))
             .chain(refusal.into_iter().flat_map(Refusal::terms))
+    }
+
+    /// Show every term the answer spells as a report shows a term ([`goal_shown`]), as a refusal's are shown ([`Refusal::show`]).
+    pub(crate) fn show(&mut self, context: &mut Context) {
+        for term in self.terms_mut() {
+            term.rewrite(|held| goal_shown(context, held));
+        }
     }
 
     /// [`Answer::terms`], each to be written over.
