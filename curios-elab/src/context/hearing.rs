@@ -1,6 +1,6 @@
 //! The context's door to the hearing it was handed: the one declaration whose judgments are written, open only while an item declaring it is judged ([`Hearing`]), and where the context stands among the judgments it writes there.
 //!
-//! **Work that waits is retried as a judgment of its own.** Work parked to wait — a check whose expected type is not yet known, a bound whose statement is not, a comparison a metavariable holds up — waits in the judgment in force as it parks, which concludes `blocked` where such work waits in the store still as it closes, and a flow leads to its retry out of that judgment's end, or, for a comparison, out of the attempt that waited on its problem ([`Problem`](crate::Problem)). Whatever runs the work again opens a `retry` asking what the work asks, which ends that flow where it begins and is in force while the work runs, so the work's judgments are read beneath it and work that parks again waits in it ([`FLOW_OUT`](curios_tracing::FLOW_OUT), [`FLOW_IN`](curios_tracing::FLOW_IN)). Witness resolution writes no judgment, and is retried as none.
+//! **Work that waits is retried as a judgment of its own.** Work parked to wait — a check whose expected type is not yet known, a bound whose statement is not, a comparison a metavariable holds up — waits in the judgment in force as it parks, which concludes `blocked` where such work waits in the store still as it closes, and a flow leads to its retry out of that judgment's end, or, for a comparison, out of the attempt that waited on its problem ([`Problem`](crate::Problem)). Whatever runs the work again opens a `retry` asking what the work asks, which ends that flow where it begins and is in force while the work runs, so the work's judgments are read beneath it and work that parks again waits in it ([`Held::flow_out`], [`Opening::flow_in`](curios_tracing::Opening::flow_in)). Witness resolution writes no judgment, and is retried as none.
 
 use {
     crate::{Context, Entailed, Error, ParkedWork, Refusal, level_judged},
@@ -172,7 +172,7 @@ impl Context<'_> {
         self.conclude(entailment, outcome);
     }
 
-    /// Judge hole `id`, born of `origin`, which the item judged closes on unsolved, where the hearing is in force: a `solution` of none, `?m : T` as the hole was born, refused, ending the flow out of the judgment that refused its bound where one did, so that refusal is read beneath it ([`FLOW_IN`](curios_tracing::FLOW_IN)). It is written outside every other judgment, the item's judgments having closed.
+    /// Judge hole `id`, born of `origin`, which the item judged closes on unsolved, where the hearing is in force: a `solution` of none, `?m : T` as the hole was born, refused, ending the flow out of the judgment that refused its bound where one did, so that refusal is read beneath it ([`Opening::flow_in`](curios_tracing::Opening::flow_in)). It is written outside every other judgment, the item's judgments having closed.
     pub(crate) fn judge_unsolved(&self, id: MetavarId, origin: &MetavarOrigin) {
         let Some(hearing) = self.hearing_in_force() else {
             return;

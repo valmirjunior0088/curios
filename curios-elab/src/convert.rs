@@ -740,7 +740,7 @@ pub struct Problem {
     pub pairs: Pairs,
     /// The relation it is asked at, which a problem that waits keeps: one parked at below resumes at below.
     pub relation: Relation,
-    /// The flow its judgment ends, where a hearing drew one: out of the step that posed it, or out of the attempt that waited on it, where it is taken up after that one ended, which reads it beneath itself ([`FLOW_IN`](curios_tracing::FLOW_IN)). One taken up inside the judgment that posed it is read beneath that one with none, and one parked hands its flow to the retry that runs it again ([`Context::retrying`]).
+    /// The flow its judgment ends, where a hearing drew one: out of the step that posed it, or out of the attempt that waited on it, where it is taken up after that one ended, which reads it beneath itself ([`Opening::flow_in`](curios_tracing::Opening::flow_in)). One taken up inside the judgment that posed it is read beneath that one with none, and one parked hands its flow to the retry that runs it again ([`Context::retrying`]).
     pub flow: Option<u64>,
 }
 

@@ -6,7 +6,7 @@
 //!
 //! **A judgment is written in one form, whichever checker makes it**: named by its rule, its question written by this type, and what it concludes as one of `curios-tracing`'s outcomes (`curios_tracing::Outcome`), so the judgments both checkers make are told alike by their text. A rule's name is no function's, so a judgment nests in the span that times the function deciding it without repeating that span's name.
 //!
-//! **A link is numbered, once in the run.** Every hearing made for one ask hands out numbers from one count, so a number names one link whichever checker and thread drew it: the elaborator's queue takes a problem up after the step that posed it returned, and the flow that step's judgment leads out of by that number is the one the problem's judgment ends (`curios_tracing::FLOW_OUT`, `curios_tracing::FLOW_IN`). The elaborator numbers the judgments it holds in force from the same count.
+//! **A link is numbered, once in the run.** Every hearing made for one ask hands out numbers from one count, so a number names one link whichever checker and thread drew it: the elaborator's queue takes a problem up after the step that posed it returned, and the flow that step's judgment leads out of by that number is the one the problem's judgment ends (`curios_tracing::Held::flow_out`, `curios_tracing::Opening::flow_in`). The elaborator numbers the judgments it holds in force from the same count.
 //!
 //! **A term is written once a hearing.** A declaration's judgments ask about the same terms over and over, a type at every comparison under it, so each term is written the first time it is asked about and read back after, by the term it holds.
 

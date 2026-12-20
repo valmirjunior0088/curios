@@ -6,7 +6,7 @@
 
 ## What is wrong today
 
-At `c63d65473`. A line is counted where it is neither blank nor a `//` comment, in the files `git ls-files <crate>/src` lists outside `tests.rs`, a `tests` directory, a name ending `_tests.rs` and `test_support`:
+At `c63d65473`, and `curios-tracing` as it took a site and a recorder of its own. A line is counted where it is neither blank nor a `//` comment, in the files `git ls-files <crate>/src` lists outside `tests.rs`, a `tests` directory, a name ending `_tests.rs` and `test_support`:
 
 | Crate | Lines | Files | Takes of the workspace | Takes of others |
 | --- | --- | --- | --- | --- |
@@ -17,12 +17,12 @@ At `c63d65473`. A line is counted where it is neither blank nor a `//` comment, 
 | `curios-algebra` | 1,807 | 14 | `num` | |
 | `curios-abi` | 1,458 | 7 | `archive` | |
 | `curios-num` | 1,443 | 8 | `archive` | `num-bigint`, `num-traits` |
+| `curios-tracing` | 601 | 4 | | `tracing`, `tracing-core` |
 | `curios-unicode` | 408 | 4 | | |
 | `curios-archive` | 391 | 6 | `archive-derive` | `rkyv` |
 | `curios-archive-derive` | 167 | 1 | | |
-| `curios-tracing` | 51 | 1 | | `tracing` |
 
-That is 55,158 lines in eleven crates, and thirty-five crates of others beneath them. None of the eleven writes `unsafe`, and the closure holds one lint waiver, in `curios-core/src/order.rs`.
+That is 55,708 lines in eleven crates, and thirty-five crates of others beneath them. None of the eleven writes `unsafe`, and the closure holds one lint waiver, in `curios-core/src/order.rs`.
 
 ### Code the closure links and no judgment reads
 
@@ -68,7 +68,7 @@ A recursion through a definition that is no list operation is no longer known to
 
 - **`stacker`, with `psm`**, which grows the native stack for a walk whose depth is its data's (`recurse`, `grown`, `curios-common/src/recurse.rs`). `psm` switches stacks in assembly. Without it a walk keeps frames of its own, which [Depth is bought with stack, not with hand-rolled frames](../../design/compilation/depth-is-bought-with-stack-not-with-hand-rolled-frames.md) turns down, or a stage runs on a thread spawned with a large stack, where depth has a ceiling.
 
-- **`tracing`, with three crates beneath it**, which the closure links for instrumentation alone: `curios-tracing` is 51 lines of macros over it, written in 29 files of `curios-core`, `curios-cert` and `curios-analysis`, and a site evaluates nothing unless a recorder listens. Leaving it takes a facility of the workspace's own, which is more code to trust, or instrumentation behind a feature, which makes the certifier tested another than the one shipped. [A crate that seals a dependency speaks its own language](../100-a-crate-that-seals-a-dependency-speaks-its-own-language.md) grows `curios-tracing` into the site, the judgment's value and the recorder's trait over `tracing-core`, which this reading takes again when it lands.
+- **`tracing` and `tracing-core`, with two crates beneath them**, which the closure links for instrumentation alone: `curios-tracing` is 601 lines over them — its macros, the site each writes, the judgment `judged!` opens and the recorder's trait — written in 27 files of `curios-core`, `curios-cert` and `curios-analysis`, and a site evaluates nothing unless a recorder listens. Leaving them takes a facility of the workspace's own, which is more code to trust, or instrumentation behind a feature, which makes the certifier tested another than the one shipped.
 
 ## Beside it
 
@@ -78,7 +78,7 @@ A recursion through a definition that is no list operation is no longer known to
 
 ## Where the reading stands
 
-Read whole: `curios-archive` and its derive, whose every entry is the checked one; `curios-tracing`; `curios-num` but for `floating.rs` past its rounding; and of `curios-common`, the persistent maps, the digest, `Keyed`, `recurse`, `Entropy`, the interner, `Symbol` and the search for strongly connected components. Of `curios-cert`, the budget and the context's doors, and how a verdict is taken from a cabinet's record: the record's input is held to the item's identity and each part it read to the digest it had. Of `curios-core`, a term's node, its equality, its hash and its drop, and a scope's closing, opening and consing, whose key holds each binder's labels, the mark that it binds a proof among them. Of `curios-abi`, the signature's half, where the cut between a row and its carriers runs through `host/store.rs`. Of `curios-analysis`, the seam (`Driver`, `Judge`). Still to read: the syntax registry and the small modules of `curios-common`, `curios-unicode`, and the bulk of `curios-core`, `curios-analysis` and `curios-cert` outside what the specifications above remove.
+Read whole: `curios-archive` and its derive, whose every entry is the checked one; `curios-num` but for `floating.rs` past its rounding; and of `curios-common`, the persistent maps, the digest, `Keyed`, `recurse`, `Entropy`, the interner, `Symbol` and the search for strongly connected components. Of `curios-cert`, the budget and the context's doors, and how a verdict is taken from a cabinet's record: the record's input is held to the item's identity and each part it read to the digest it had. Of `curios-core`, a term's node, its equality, its hash and its drop, and a scope's closing, opening and consing, whose key holds each binder's labels, the mark that it binds a proof among them. Of `curios-abi`, the signature's half, where the cut between a row and its carriers runs through `host/store.rs`. Of `curios-analysis`, the seam (`Driver`, `Judge`). Still to read: `curios-tracing`, since it took its site, its judgment and its recorder's trait; the syntax registry and the small modules of `curios-common`, `curios-unicode`, and the bulk of `curios-core`, `curios-analysis` and `curios-cert` outside what the specifications above remove.
 
 ## Peers
 

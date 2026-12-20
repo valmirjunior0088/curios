@@ -4,11 +4,10 @@
 
 **A wart on a critical path.** Every judgment the checkers record and every type a unit stores goes through `curios-tracing` or `curios-archive`. Each exists so that one crate alone depends on `tracing` and on `rkyv`, and the manifests hold that: each dependency stands in its sealing crate's alone. What the workspace writes does not: whoever instruments a judgment writes `tracing`'s field syntax and names its types through the wrapper, and whoever declares a stored type writes `rkyv`'s clauses inside the wrapper's attribute. A reader of either learns the dependency and the wrapper for one job, a field misspelt in a record is one no recorder writes and nothing refuses, and replacing either dependency is a change of every site and not of one crate.
 
-**Its next step is a delivery, stage 1.** `curios-tracing` is in the certifier's closure, which [The certifier's closure holds what a judgment reads](soundness/100-the-certifiers-closure-holds-what-a-judgment-reads.md) reads whole: stage 1 adds to it the site, the judgment's value and the recorder's trait, and restates that specification's row and reading of the crate.
+**Its next step is a delivery, stage 2.**
 
 ## What is wrong today
 
-- **What instruments writes `tracing`'s own language.** `curios-tracing/src/lib.rs` ends in `pub use tracing;`, the path its macros expand through, and four production files of the checkers name `tracing`'s types by that path: `Empty` in `curios-analysis/src/conversion.rs` and `curios-cert/src/certifier/infer.rs`, `Span` and `EnteredSpan` beside it in `curios-elab/src/convert.rs` and `curios-elab/src/context/hearing.rs`. The sites that name none still write its forms: `group = %row`, `{ FLOW_IN } = flow`, `"type" = Empty`, `judged!(…).entered()`, then `record(OUTCOME, …)`. The checkers record nine things of a judgment: its question, its outcome, the flow into it and the flows out, the type it found, the algebra's step, how classing asked, a solution's check and the name a solution would carry out of its scope; each recorded after the judgment opens is declared `Empty` where it opens, and each is written by its name as a string. A flow written in `tracing`'s syntax is read back by its name, and one not recorded as a number is dropped (`flowing`, `curios-profile/src/trace.rs`). `curios-profile`'s recorder implements `tracing`'s `Subscriber`, and `curios-native/src/engine/tests.rs` a second one, to ask which recorder a thread hears. The macros expand to `tracing`'s, which write a callsite in the crate that calls them and so need a path to it there.
 - **A stored type names one of `rkyv`'s adapters.** `About::Path` is archived `with(curios_archive::rkyv::with::AsString)` (`curios-common/src/span.rs`), the one place outside `curios-archive` and its derive that writes `rkyv`'s name, and the crate's rustdoc and README offer the path for it, where `Proxy` and `Via` exist so that a type's owner names no mechanism of `rkyv`'s.
 - **A stored type is declared in `rkyv`'s clauses.** What `curios-archive-derive` does not read it forwards "verbatim into rkyv's own clause" (`curios-archive`'s rustdoc), and a field reaching its own type is marked `archived_omit_bounds`, for what `rkyv`'s derive must be told and not for what is true of the field. The workspace asks two things by them: that an archived form compares, orders and hashes as the value does, spelled `derive(PartialEq, Eq, PartialOrd, Ord, Hash)` at nineteen types and shorter at two, each an identity a stored table is keyed by; and that a type reaches itself, `recursive` with the marker.
 
@@ -35,12 +34,6 @@
 - **A site is a static of this crate's own type** (decided by the user on 2026-12-20), over the hidden `FieldSet::value_set_all`, rather than an expansion through `tracing`'s macros behind a hidden re-export.
 - **A field is a number or a bool by value, or anything shown by reference** (decided by the user on 2026-12-20), rather than `%` and `?` kept as this crate's words.
 - **An outcome is an `Outcome`** (decided by the user on 2026-12-20), rather than five constants of text.
-
-## Stage 1: what instruments is `curios-tracing`'s
-
-The site, the field rule, the judgment's value and `Outcome`, the recorder's trait and its scoping, and every caller moved to them; the re-export and its three stated exceptions go.
-
-**Check.** No file outside `curios-tracing` names the crate `tracing` or `tracing-core`. A site no recorder listens to reads the maximum level inline and evaluates no field, as a test of `curios-tracing` holds, its machine code read against a `tracing` site's. The streams `--profile` and `--judgments` write over a program that holds an algebra's step, a solution and a retried comparison hold the slices and the arguments they held, compared with the compiler of the base. The suites of `curios-tracing`, `curios-profile`, `curios-native`, `curios-analysis`, `curios-cert`, `curios-elab`, `curios-erase`, `curios-parse`, `curios-core` and `curios`, and the jig's; `curios-tracing`'s and `curios-profile`'s READMEs and rustdoc restated, and the closure's row and reading of the crate.
 
 ## Stage 2: a stored type names nothing of `rkyv`'s
 

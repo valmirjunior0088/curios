@@ -1,10 +1,10 @@
-//! What the writer puts in the file: a sequence a thread, opened with its defaults and stamped in steps, a span's slices on its thread's track, a name and a string interned once, the fields a span and an event carry, what a span concluded written where its slice ends, a link recorded onto it a flow out of that end, the allocator's readings where it counts and a thread's own allocations, a tally its program hands it, a filed stream kept whole and started over, and a stream ended at the first write that fails.
+//! What the writer puts in the file: a sequence a thread, opened with its defaults and stamped in steps, a span's slices on its thread's track, a name and a string interned once, the fields a span and a sample carry, what a span concluded written where its slice ends, a link recorded onto it a flow out of that end, the allocator's readings where it counts and a thread's own allocations, a tally its program hands it, a filed stream kept whole and started over, and a stream ended at the first write that fails.
 
 use {
     super::*,
     crate::test_support::*,
     curios_common::test_support::*,
-    curios_tracing::{OUTCOME, Outcome, judged, sample},
+    curios_tracing::{OUTCOME, Outcome, QUESTION, judged, profile, sample},
     std::{
         cell::Cell,
         collections::BTreeSet,
@@ -134,7 +134,7 @@ fn interned(packets: &[TracePacket]) -> InternedData {
 fn a_span_is_written_as_a_slice_begun_and_ended_on_its_thread_s_track() {
     let buffer = Buffer::default();
     trace(buffer.perfetto(), Recorded::Costs(&[]), || {
-        let _span = tracing::trace_span!("outer").entered();
+        profile!("outer");
     });
 
     let packets = buffer.packets();
@@ -183,7 +183,7 @@ fn a_name_is_interned_once_however_many_spans_it_names() {
     let buffer = Buffer::default();
     trace(buffer.perfetto(), Recorded::Costs(&[]), || {
         for _ in 0..3 {
-            let _span = tracing::trace_span!("repeated").entered();
+            profile!("repeated");
         }
     });
 
@@ -200,10 +200,10 @@ fn a_name_is_interned_once_however_many_spans_it_names() {
 
 // Every field is written, whatever its type and whatever its name, so a field added at a call site cannot be silently discarded; and a magnitude is written as `sample!` writes it, an instant carrying `value`.
 #[test]
-fn every_field_a_span_or_an_event_carries_is_written() {
+fn every_field_a_span_or_a_sample_carries_is_written() {
     let buffer = Buffer::default();
     trace(buffer.perfetto(), Recorded::Costs(&[]), || {
-        let _span = tracing::trace_span!("grouped", group = %"Nat/add", extra = 7).entered();
+        profile!("grouped", group = "Nat/add", extra = 7_u64);
         sample!("magnitude", 42_u64);
     });
 
@@ -236,7 +236,6 @@ fn every_field_a_span_or_an_event_carries_is_written() {
             let value = match annotation.value {
                 Some(debug_annotation::Value::StringValueIid(iid)) => text(iid),
                 Some(debug_annotation::Value::UintValue(value)) => value.to_string(),
-                Some(debug_annotation::Value::IntValue(value)) => value.to_string(),
                 ref other => panic!("an unexpected value {other:?}"),
             };
             (name(iid), value)
@@ -258,7 +257,7 @@ fn a_string_value_many_spans_carry_is_written_once() {
     let buffer = Buffer::default();
     trace(buffer.perfetto(), Recorded::Costs(&[]), || {
         for _ in 0..3 {
-            let _span = tracing::trace_span!("settled", key = %"the same term").entered();
+            profile!("settled", key = "the same term");
         }
     });
 
@@ -275,7 +274,7 @@ fn a_slice_carries_the_allocator_readings() {
 
     let buffer = Buffer::default();
     trace(buffer.perfetto(), Recorded::Costs(&[]), || {
-        let _span = tracing::trace_span!("holds").entered();
+        profile!("holds");
         let held = vec![0_u8; HELD];
 
         drop(held);
@@ -316,9 +315,9 @@ fn a_slice_carries_the_allocator_readings() {
 fn a_span_is_charged_nothing_the_recorder_takes() {
     let buffer = Buffer::default();
     trace(buffer.perfetto(), Recorded::Costs(&[]), || {
-        let _span = tracing::trace_span!("around").entered();
+        profile!("around");
         for round in 0..64_u64 {
-            let _inside = tracing::trace_span!("inside", round).entered();
+            profile!("inside", round = round);
             sample!("inside::round", round);
         }
     });
@@ -348,10 +347,10 @@ fn a_span_is_charged_nothing_the_recorder_takes() {
 fn a_span_carries_what_its_work_added_to_each_tally() {
     let buffer = Buffer::default();
     trace(buffer.perfetto(), Recorded::Costs(COUNTED), || {
-        let _outer = tracing::trace_span!("outer").entered();
+        profile!("outer");
         keep(3);
         for _ in 0..2 {
-            let _inner = tracing::trace_span!("inner").entered();
+            profile!("inner");
             keep(5);
         }
     });
@@ -380,16 +379,14 @@ fn a_span_is_charged_what_its_own_thread_allocated() {
 
     let buffer = Buffer::default();
     trace(buffer.perfetto(), Recorded::Costs(&[]), || {
-        let dispatch = tracing::dispatcher::get_default(Clone::clone);
+        let there = curios_tracing::heard(|| {
+            profile!("there");
+            drop(std::hint::black_box(vec![0_u8; HELD]));
+        });
         drop(std::hint::black_box(vec![0_u8; 2 * HELD]));
-        let _span = tracing::trace_span!("here").entered();
+        profile!("here");
         std::thread::scope(|scope| {
-            scope.spawn(|| {
-                tracing::dispatcher::with_default(&dispatch, || {
-                    let _span = tracing::trace_span!("there").entered();
-                    drop(std::hint::black_box(vec![0_u8; HELD]));
-                });
-            });
+            scope.spawn(there);
         });
     });
 
@@ -417,7 +414,7 @@ fn a_thread_s_packets_are_stamped_as_steps_from_the_one_before() {
     let began = Instant::now();
     trace(buffer.perfetto(), Recorded::Costs(&[]), || {
         for _ in 0..2 {
-            let _span = tracing::trace_span!("sleeps").entered();
+            profile!("sleeps");
             std::thread::sleep(SLEPT);
         }
     });
@@ -441,8 +438,8 @@ fn a_thread_s_packets_are_stamped_as_steps_from_the_one_before() {
 fn a_recorder_whose_allocator_does_not_count_carries_no_reading() {
     let buffer = Buffer::default();
     let recorder = Recorder::new(Box::new(buffer.perfetto()), Recorded::Costs(&[]), false);
-    tracing::subscriber::with_default(recorder, || {
-        let _span = tracing::trace_span!("uncounted").entered();
+    curios_tracing::heard_by(recorder, || {
+        profile!("uncounted");
     });
 
     let packets = buffer.packets();
@@ -464,14 +461,12 @@ fn a_recorder_whose_allocator_does_not_count_carries_no_reading() {
 fn two_threads_record_on_two_sequences_and_two_tracks() {
     let buffer = Buffer::default();
     trace(buffer.perfetto(), Recorded::Costs(&[]), || {
-        let dispatch = tracing::dispatcher::get_default(Clone::clone);
-        let _span = tracing::trace_span!("here").entered();
+        let there = curios_tracing::heard(|| {
+            profile!("there");
+        });
+        profile!("here");
         std::thread::scope(|scope| {
-            scope.spawn(|| {
-                tracing::dispatcher::with_default(&dispatch, || {
-                    let _span = tracing::trace_span!("there").entered();
-                });
-            });
+            scope.spawn(there);
         });
     });
 
@@ -517,7 +512,7 @@ fn a_filed_stream_keeps_every_packet_its_run_wrote() {
         Recorded::Costs(&[]),
         || {
             for _ in 0..SPANS {
-                let _span = tracing::trace_span!("churn").entered();
+                profile!("churn");
             }
         },
     );
@@ -556,7 +551,7 @@ fn opening_a_file_destination_starts_the_stream_over() {
         Perfetto::new(Destination::File(path.clone())).expect("a file destination opens"),
         Recorded::Costs(&[]),
         || {
-            let _span = tracing::trace_span!("earlier").entered();
+            profile!("earlier");
         },
     );
 
@@ -564,7 +559,7 @@ fn opening_a_file_destination_starts_the_stream_over() {
         Perfetto::new(Destination::File(path.clone())).expect("a file destination opens"),
         Recorded::Costs(&[]),
         || {
-            let _span = tracing::trace_span!("later").entered();
+            profile!("later");
         },
     );
 
@@ -622,7 +617,7 @@ fn a_write_that_fails_ends_the_stream_and_the_run_goes_on() {
         Recorded::Costs(&[]),
         || {
             for _ in 0..200 {
-                let _span = tracing::trace_span!("fills", group = %"the disk").entered();
+                profile!("fills", group = "the disk");
             }
             "returned"
         },
@@ -698,13 +693,6 @@ fn a_link_recorded_onto_a_span_is_a_flow_out_of_its_slice_s_end() {
         timeline.flows,
         [Flow { from: 0, to: 1 }, Flow { from: 0, to: 2 }]
     );
-    assert_eq!(
-        timeline
-            .slices
-            .iter()
-            .find_map(|slice| slice.field(FLOW_OUT).or(slice.field(FLOW_IN))),
-        None
-    );
 }
 
 // A recorder takes a run's costs or a declaration's judgments, and what one takes the other leaves out: a judgment's slice is never charged as a cost, nor a cost read as a judgment.
@@ -713,7 +701,7 @@ fn a_recorder_takes_the_costs_or_the_judgments_and_leaves_out_the_other() {
     let recorded = |recorded: Recorded| {
         let buffer = Buffer::default();
         trace(buffer.perfetto(), recorded, || {
-            let _compiles = tracing::trace_span!("compiles").entered();
+            profile!("compiles");
             judged!("convert", "Nat ≡ Nat").outcome(Outcome::Holds);
         });
 

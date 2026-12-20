@@ -5,6 +5,7 @@
 //! **A site's values are made by the one constructor `tracing-core` hides.** A span's or an event's values are a `ValueSet`, which `FieldSet::value_set` and `FieldSet::value_set_all` alone make, both hidden from its documentation as its macros' own; every expansion of a `tracing` 0.1 macro calls one in the crate that instruments, so neither can go within 0.1. A site takes `value_set_all`, one value or none for each of its fields in their order.
 
 use {
+    crate::{FLOW_IN, FLOW_OUT, QUESTION},
     std::fmt,
     tracing::{Span, level_filters::STATIC_MAX_LEVEL, span::EnteredSpan},
     tracing_core::{
@@ -20,6 +21,9 @@ use {
 /// The field a sample's event holds its magnitude in, the one reading a recorder holds a magnitude by.
 pub const VALUE: &str = "value";
 
+/// The fields a recorder tells a judgment and its flows by ([`Instrument`](crate::Instrument)), which no site but a judgment's declares.
+const JUDGMENTS_OWN: &[&str] = &[QUESTION, FLOW_IN, FLOW_OUT];
+
 /// One instrumented place: a callsite, and the metadata a recorder is told of it — its name, the module it is in, and its fields. A macro of this crate writes it as a `static` that names itself, so its callsite and its metadata point at each other where they stand.
 pub struct Site {
     callsite: DefaultCallsite,
@@ -27,13 +31,26 @@ pub struct Site {
 }
 
 impl Site {
-    /// The site of a span named `name` in module `target`, holding `fields`, standing at `itself`.
+    /// The site of a span named `name` in module `target`, holding `fields`, standing at `itself`; refused where the site's static is built, a compile error, where a field is named as one of a judgment's own.
     pub const fn span(
         name: &'static str,
         target: &'static str,
         fields: &'static [&'static str],
         itself: &'static Site,
     ) -> Self {
+        let mut field = 0;
+        while field < fields.len() {
+            let mut own = 0;
+            while own < JUDGMENTS_OWN.len() {
+                assert!(
+                    !same(fields[field], JUDGMENTS_OWN[own]),
+                    "a span's field is named `question`, `flow_in` or `flow_out`, a judgment's own, which a recorder tells a judgment and its flows by",
+                );
+                own += 1;
+            }
+            field += 1;
+        }
+
         Self::of(name, target, fields, Kind::SPAN, itself)
     }
 
@@ -73,7 +90,7 @@ impl Site {
             && self.interested()
     }
 
-    /// Whether the recorder the calling thread hears takes this site: asked once of every recorder as the site is first reached, and then of the one in hand only where the answer was that it depends. Out of line, so the level read is all a site nobody listens to inlines.
+    /// Whether the recorder the calling thread hears takes this site: asked of every recorder standing as the site is first reached and again whenever a recorder is set, and then of the one in hand only where they answered apart. What they answered is kept until a recorder is next set, so a site a recorder heard is taken after that recorder is gone, its values made for nobody, as `tracing`'s own sites are. Out of line, so the level read is all a site nobody listens to inlines.
     #[inline(never)]
     fn interested(&'static self) -> bool {
         let interest = self.callsite.interest();
@@ -125,6 +142,23 @@ impl Timed {
             _entered: Span::none().entered(),
         }
     }
+}
+
+/// Whether `left` and `right` are the same text, compared as a constant can.
+const fn same(left: &str, right: &str) -> bool {
+    let (left, right) = (left.as_bytes(), right.as_bytes());
+    if left.len() != right.len() {
+        return false;
+    }
+    let mut at = 0;
+    while at < left.len() {
+        if left[at] != right[at] {
+            return false;
+        }
+        at += 1;
+    }
+
+    true
 }
 
 /// A value a site writes into one of its fields: a number or a bool by value, a text, or anything shown by its `Display`, by reference and unformatted, which a recorder formats only where it listens, inside its own work.

@@ -1,6 +1,9 @@
 use {
     crate::*,
-    std::cell::Cell,
+    std::{
+        cell::Cell,
+        sync::{Arc, Mutex},
+    },
     tracing_core::{
         Dispatch, Event, Interest, LevelFilter, Metadata, Subscriber, dispatcher,
         span::{Attributes, Id, Record},
@@ -64,4 +67,60 @@ fn a_site_a_recorder_listens_to_evaluates_each_value_once() {
     dispatcher::with_default(&Dispatch::new(Everything), || instrumented(&evaluated));
 
     assert_eq!(evaluated.get(), 4);
+}
+
+/// A recorder that keeps what it reads of each span's values, as it was created and as it was recorded onto.
+#[derive(Clone, Default)]
+struct Kept(Arc<Mutex<Vec<Written>>>);
+
+impl Kept {
+    fn keep(&self, values: &Values<'_>) {
+        self.0.lock().expect("what is kept").push(values.read());
+    }
+}
+
+impl Recorder for Kept {
+    fn hears(&self, _: Instrument) -> bool {
+        true
+    }
+
+    fn created(&self, _: u64, _: Origin, values: Values<'_>) {
+        self.keep(&values);
+    }
+
+    fn recorded(&self, _: u64, values: Values<'_>) {
+        self.keep(&values);
+    }
+
+    fn entered(&self, _: u64) {}
+
+    fn exited(&self, _: u64) {}
+
+    fn closed(&self, _: u64) {}
+
+    fn sampled(&self, _: Origin, _: Values<'_>) {}
+}
+
+#[test]
+fn a_flow_is_read_apart_from_every_value() {
+    let kept = Kept::default();
+    heard_by(kept.clone(), || {
+        let judged = judged!("flowing", "asked", flow_in = Some(1));
+        judged.held().flow_out(2);
+    });
+
+    let written = kept.0.lock().expect("what is kept");
+    assert_eq!(
+        written
+            .iter()
+            .map(|written| (written.flows_in.clone(), written.flows_out.clone()))
+            .collect::<Vec<_>>(),
+        [(vec![1], vec![]), (vec![], vec![2])]
+    );
+    assert!(
+        written
+            .iter()
+            .flat_map(|written| &written.values)
+            .all(|value| value.name != FLOW_IN && value.name != FLOW_OUT)
+    );
 }

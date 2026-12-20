@@ -237,15 +237,15 @@ fn an_instant_carrying_a_value_is_an_observation_of_its_site() {
     assert_eq!(observed, [("width", 3, 13, 9)]);
 }
 
-// A `value` recorded signed is no magnitude, whatever its sign: the site reads no observation, where one summed as nought would count a reading nobody took.
+// A `value` recorded as no unsigned number is no magnitude, as an event a dependency's own `tracing` site sends may carry: the site reads no observation, where one summed as nought would count a reading nobody took.
 #[test]
-fn an_instant_whose_value_is_signed_is_no_observation() {
+fn an_instant_whose_value_is_not_unsigned_is_no_observation() {
     let here = thread::current();
     let mut aggregate = Aggregate::above(0);
-    for value in [-3, 9] {
+    for reading in [Reading::Bool(true), Reading::Text("9".to_string())] {
         let fields = [Value {
             name: "value",
-            reading: Reading::Signed(value),
+            reading,
         }];
         aggregate.recorded(&Record {
             fields: &fields,

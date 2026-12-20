@@ -28,7 +28,7 @@ pub struct Refusal {
     conjunct: Option<Box<Reported>>,
     /// The decision the bound asks for, as the bound spells it, where it is one: what a guard that decides the bound writes.
     goal: Option<Box<Reported>>,
-    /// The flow out of the judgment of the bound that concluded with this refusal, where a hearing drew one ([`curios_tracing::FLOW_OUT`]): what the judgment of the hole the bound leaves ends, reading the refusal beneath itself.
+    /// The flow out of the judgment of the bound that concluded with this refusal, where a hearing drew one ([`Held::flow_out`](curios_tracing::Held::flow_out)): what the judgment of the hole the bound leaves ends, reading the refusal beneath itself.
     flow: Option<u64>,
 }
 

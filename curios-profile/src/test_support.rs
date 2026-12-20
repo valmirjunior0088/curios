@@ -13,12 +13,13 @@ mod tests;
 
 use {
     crate::{
-        Counter, Counts, Mark, Reading, Record, Sink, Tally,
+        Counter, Counts, Mark, Record, Sink, Tally,
         perfetto::{
             BuiltinClock, ClockSnapshot, TracePacket, TrackDescriptor, TrackEvent,
             debug_annotation, trace_packet, track_descriptor, track_event,
         },
     },
+    curios_tracing::{Reading, VALUE},
     prost::Message,
     std::{
         collections::HashMap,
@@ -80,7 +81,7 @@ impl Timeline {
         self.instants
             .iter()
             .filter(move |instant| instant.name == name)
-            .filter_map(|instant| instant.field("value")?.parse().ok())
+            .filter_map(|instant| instant.field(VALUE)?.parse().ok())
     }
 }
 
@@ -156,14 +157,14 @@ impl Boundary {
     }
 }
 
-/// One instant: an event recorded on one thread, a magnitude where it carries a `value`.
+/// One instant: a sample recorded on one thread, a magnitude where it carries `curios_tracing::VALUE`.
 #[derive(Debug, Clone)]
 pub struct InstantEvent {
     /// The thread it was recorded on, numbered as [`Slice::thread`] numbers it.
     pub thread: u64,
-    /// The module that owns the event.
+    /// The module that owns the sample.
     pub target: String,
-    /// The event's name.
+    /// The sample's name.
     pub name: String,
     /// The slice open on its thread as it was recorded, by its place among [`Timeline::slices`].
     pub parent: Option<usize>,
@@ -355,7 +356,6 @@ fn read(reading: &Reading) -> String {
     match reading {
         Reading::Bool(value) => value.to_string(),
         Reading::Unsigned(value) => value.to_string(),
-        Reading::Signed(value) => value.to_string(),
         Reading::Text(text) => text.clone(),
     }
 }

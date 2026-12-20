@@ -4,18 +4,21 @@
 //! - [`sample!`](macro@crate::sample) records a *magnitude* — how many, how wide, how deep. It is for a number that varies; a site that would always record the same number is a call counter, and a span already counts its calls.
 //! - [`judged!`](macro@crate::judged) opens one [`Judgment`] a checker makes, holding its question and, once its rule returns, what it concluded, the judgments it asks in turn opened inside it.
 //!
-//! Nothing here records: `curios-profile` is the recorder a program installs, whose README states why every build carries these sites and what each instrument answers, and [`heard`] carries the recorder a thread hears to the threads it spawns. Why a span is a macro of this crate rather than `tracing::instrument` is `README.md`'s decision.
+//! Nothing here records: a [`Recorder`] hears the sites, set for a thread by [`heard_by`] or for the process by [`install`], and [`heard`] carries the recorder a thread hears to the threads it spawns. `curios-profile` is the recorder a program installs, whose README states why every build carries these sites and what each instrument answers. Why a span is a macro of this crate rather than `tracing::instrument` is `README.md`'s decision.
 
 mod judgment;
-pub use judgment::{FLOW_IN, FLOW_OUT, Held, Judgment, OUTCOME, Opening, Outcome, QUESTION};
+use judgment::*;
+pub use judgment::{Held, Judgment, OUTCOME, Opening, Outcome, QUESTION};
+
+mod recorder;
+pub use recorder::{
+    Installed, Instrument, Origin, Reading, Recorder, Value, Values, Written, heard_by, install,
+};
 
 mod site;
 pub use site::{Given, Magnitude, Site, Timed, VALUE};
 
-// The subscriber interface the recorder implements, until this crate offers a recorder's trait of its own.
-pub use tracing;
-
-use tracing::{Dispatch, dispatcher};
+use tracing_core::{Dispatch, dispatcher};
 
 #[cfg(test)]
 mod tests;
@@ -118,7 +121,7 @@ macro_rules! sample {
 ///
 /// **A rule's name is the constant both checkers write it by**, never the name of the function deciding it: the judgments the two make are told alike, and a judgment nests in the span that times its function without repeating that span's name.
 ///
-/// A judgment the rule recurses into is opened while this one is entered, so the slices nest as the rule asked them: the tree of questions that reached a verdict is the stream's nesting, and a flow where a judgment is taken up after the one it is linked to has ended ([`FLOW_OUT`], [`FLOW_IN`]).
+/// A judgment the rule recurses into is opened while this one is entered, so the slices nest as the rule asked them: the tree of questions that reached a verdict is the stream's nesting, and a flow where a judgment is taken up after the one it is linked to has ended ([`Held::flow_out`], [`Opening::flow_in`]).
 ///
 /// **A flow's kind is its source's outcome.** Out of a judgment that handed its verdict on, [`Outcome::Reduced`] or [`Outcome::Blocked`], a flow leads to the judgment that continues it — what its step posed, or the retry of work that waited in it — which is read beneath it. Out of one that refused, it leads to the judgment that reports that refusal — a hole a declaration closes on unsolved, of the bound that judgment refused — which reads the refusal beneath itself.
 #[macro_export]

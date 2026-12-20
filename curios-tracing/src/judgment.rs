@@ -18,10 +18,10 @@ pub const QUESTION: &str = "question";
 /// The field a judgment's span holds what its rule concluded in, an [`Outcome`]'s name, recorded once the rule returns, which the recorder writes where the slice ends.
 pub const OUTCOME: &str = "outcome";
 
-/// The field a span records the id of each flow its slice leads out of, once a flow, while the slice is open: the recorder writes them where the slice ends, as flows that slice opens, each to the slice whose beginning ends it ([`FLOW_IN`]). An id is drawn where the link it stands for is made, one a link, so a slice leads out to as many as it links to, and a flow nothing ends draws nothing.
+/// The field a judgment's span records each flow out of it in ([`Held::flow_out`]), which a recorder is handed apart from every value.
 pub const FLOW_OUT: &str = "flow_out";
 
-/// The field a span is created with holding the id of the flow its slice ends where it begins: the link into it from the slice whose end opened that flow ([`FLOW_OUT`]).
+/// The field a judgment's span is created holding the flow into it in ([`Opening::flow_in`]), which a recorder is handed apart from every value.
 pub const FLOW_IN: &str = "flow_in";
 
 /// The field a typing records the type it inferred in.
@@ -93,7 +93,7 @@ impl<'a> Opening<'a> {
         }
     }
 
-    /// The flow the judgment ends where it begins, where one leads to it ([`FLOW_IN`]).
+    /// The flow the judgment ends where it begins, where one leads to it: the link into its slice from the slice whose end opened that flow ([`Held::flow_out`]).
     pub fn flow_in(self, flow: Option<u64>) -> Self {
         Self {
             flow_in: flow,
@@ -180,7 +180,7 @@ impl Judgment {
 pub struct Held(Span);
 
 impl Held {
-    /// A flow out of the judgment's end, by its id ([`FLOW_OUT`]).
+    /// A flow out of the judgment, by its id: the recorder writes it where the judgment's slice open now ends, or where none is, where its next one ends, as a flow that slice opens to the slice whose beginning ends it ([`Opening::flow_in`]). An id is drawn where the link it stands for is made, one a link, so a slice leads out to as many as it links to, and a flow nothing ends draws nothing.
     #[inline]
     pub fn flow_out(&self, flow: u64) {
         self.0.record(FLOW_OUT, flow);

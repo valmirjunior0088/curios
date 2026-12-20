@@ -7,11 +7,11 @@ use {
         ForeignFunction, ForeignStore, HostOp, Termination, WireResults, WireReturn, WireSignature,
         WireType,
     },
-    curios_tracing::tracing::{
-        Dispatch, Event, Metadata, Subscriber, dispatcher,
-        span::{Attributes, Id, Record},
+    curios_tracing::{Instrument, Origin, Recorder, Values, heard_by, profile},
+    std::sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
     },
-    std::sync::Arc,
     wasmtime::Linker,
 };
 
@@ -182,36 +182,40 @@ fn a_start_with_the_other_choice_is_refused() {
     assert!(start_engine(GuestMap::Written).is_err());
 }
 
-/// A recorder that keeps nothing, told from every other by its type.
-struct Marked;
+/// A recorder that hears every site and counts the spans it hears created.
+#[derive(Clone, Default)]
+struct Counting(Arc<AtomicU64>);
 
-impl Subscriber for Marked {
-    fn enabled(&self, _: &Metadata<'_>) -> bool {
-        false
+impl Recorder for Counting {
+    fn hears(&self, _: Instrument) -> bool {
+        true
     }
 
-    fn new_span(&self, _: &Attributes<'_>) -> Id {
-        Id::from_u64(1)
+    fn created(&self, _: u64, _: Origin, _: Values<'_>) {
+        self.0.fetch_add(1, Ordering::Relaxed);
     }
 
-    fn record(&self, _: &Id, _: &Record<'_>) {}
+    fn recorded(&self, _: u64, _: Values<'_>) {}
 
-    fn record_follows_from(&self, _: &Id, _: &Id) {}
+    fn entered(&self, _: u64) {}
 
-    fn event(&self, _: &Event<'_>) {}
+    fn exited(&self, _: u64) {}
 
-    fn enter(&self, _: &Id) {}
+    fn closed(&self, _: u64) {}
 
-    fn exit(&self, _: &Id) {}
+    fn sampled(&self, _: Origin, _: Values<'_>) {}
 }
 
 /// A recorder its caller set for its own thread alone is the one a module runs under on the thread built for it, so a measurement's phase and a test hear the module's host calls.
 #[test]
 fn a_module_runs_under_the_recorder_its_caller_set() {
-    let recorder = Dispatch::new(Marked);
-    let heard = dispatcher::with_default(&recorder, || {
-        on_guest_stack(|| dispatcher::get_default(|current| current.is::<Marked>()))
-    });
+    let counting = Counting::default();
+    heard_by(counting.clone(), || {
+        on_guest_stack(|| {
+            profile!("on_the_guest_stack");
+        })
+    })
+    .expect("the guest's stack is built");
 
-    assert_eq!(heard.ok(), Some(true));
+    assert_eq!(counting.0.load(Ordering::Relaxed), 1);
 }

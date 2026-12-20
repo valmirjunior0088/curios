@@ -12,7 +12,7 @@ use {
         trace,
     },
     curios_common::test_support::*,
-    curios_tracing::{FLOW_IN, FLOW_OUT, tracing},
+    curios_tracing::{Outcome, judged, profile, sample},
 };
 
 /// The track a synthetic stream's first thread records on, and a second thread's; each thread's two counters take the ids after its track.
@@ -333,9 +333,9 @@ fn names(timeline: &Timeline) -> Vec<&str> {
 fn a_written_stream_decodes_back_into_its_slices() {
     let buffer = Buffer::default();
     trace(buffer.perfetto(), Recorded::Costs(&[]), || {
-        let _outer = tracing::trace_span!("outer").entered();
+        profile!("outer");
         for _ in 0..2 {
-            let _inner = tracing::trace_span!("inner").entered();
+            profile!("inner");
         }
     });
 
@@ -601,34 +601,9 @@ fn a_filed_stream_decodes_from_its_path() {
     assert_eq!(names(&timeline), ["only"]);
 }
 
-// A capture lays a recording out as the decoder lays out the stream the same recording writes: the same slices, each begun inside the same one and carrying the same fields at each boundary, the same instants and the same flows, so a test reads either alike.
+// A capture lays a recording out as the decoder lays out the stream the same recording writes: the same slices, each begun inside the same one and carrying the same fields at each boundary, the same instants and the same flows, so a test reads either alike. A run's costs hold the instants, and one declaration's judgments the flows.
 #[test]
 fn a_capture_lays_a_recording_out_as_its_stream_decodes() {
-    let buffer = Buffer::default();
-    let capture = Capture::default();
-    trace(
-        (buffer.perfetto(), capture.clone()),
-        Recorded::Costs(&[]),
-        || {
-            let _outer = tracing::trace_span!("outer", group = "one").entered();
-            for round in 0..2_u64 {
-                let inner = tracing::trace_span!(
-                    "inner",
-                    round,
-                    outcome = tracing::field::Empty,
-                    { FLOW_OUT } = tracing::field::Empty,
-                    { FLOW_IN } = (round == 1).then_some(5_u64)
-                )
-                .entered();
-                curios_tracing::sample!("inner::round", round);
-                inner.record("outcome", "kept");
-                if round == 0 {
-                    inner.record(FLOW_OUT, 5_u64);
-                }
-            }
-        },
-    );
-
     let laid = |timeline: &Timeline| {
         let slices = timeline
             .slices
@@ -650,9 +625,36 @@ fn a_capture_lays_a_recording_out_as_its_stream_decodes() {
             .collect::<Vec<_>>();
         (slices, instants, timeline.flows.clone())
     };
-    let captured = laid(&capture.timeline());
+    let recorded = |recorded: Recorded, run: fn()| {
+        let buffer = Buffer::default();
+        let capture = Capture::default();
+        trace((buffer.perfetto(), capture.clone()), recorded, run);
+
+        (laid(&capture.timeline()), laid(&buffer.decoded()))
+    };
+
+    let (captured, decoded) = recorded(Recorded::Costs(&[]), || {
+        profile!("outer", group = "one");
+        for round in 0..2_u64 {
+            profile!("inner", round = round);
+            sample!("inner::round", round);
+        }
+    });
     assert_eq!(captured.0.len(), 3, "{captured:#?}");
     assert_eq!(captured.1.len(), 2, "{captured:#?}");
+    assert_eq!(captured, decoded);
+
+    let (captured, decoded) = recorded(Recorded::Judgments, || {
+        let _outer = judged!("outer", "one");
+        for round in 0..2_u64 {
+            let inner = judged!("inner", round, flow_in = (round == 1).then_some(5));
+            inner.outcome(Outcome::Holds);
+            if round == 0 {
+                inner.held().flow_out(5);
+            }
+        }
+    });
+    assert_eq!(captured.0.len(), 3, "{captured:#?}");
     assert_eq!(captured.2, [Flow { from: 1, to: 2 }]);
-    assert_eq!(captured, laid(&buffer.decoded()));
+    assert_eq!(captured, decoded);
 }

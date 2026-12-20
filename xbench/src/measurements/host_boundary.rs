@@ -417,7 +417,7 @@ fn counted_loops(root: &Path) {
 ///
 /// A sample's compile and its run are two phases under the recorder: the compile includes parsing, all compiler stages, Binaryen and Cranelift precompilation, and the run deserialization, instantiation and execution. Host setup and output assertions are outside them. A phase is charged its own thread's allocations, and none of Wasmtime's, Binaryen's or Cranelift's threads'.
 ///
-/// These are wall-clock timings under built-in tracing, with its overhead included.
+/// These are wall-clock timings under the recorder, with its overhead included.
 ///
 /// ## Over the real host
 ///

@@ -10,7 +10,8 @@
 mod tests;
 
 use {
-    curios_profile::{Counts, Mark, Reading, Record, Sink, Tally, Value},
+    curios_profile::{Counts, Mark, Record, Sink, Tally},
+    curios_tracing::{Reading, VALUE, Value},
     std::{
         cmp::Reverse,
         collections::BTreeMap,
@@ -223,7 +224,7 @@ impl Aggregation {
 
     /// An instant: an observation where it carries a `value`, and nothing aggregated otherwise.
     fn instant(&mut self, record: &Record<'_>) {
-        let Some(value) = field(record.fields, "value").and_then(magnitude) else {
+        let Some(value) = field(record.fields, VALUE).and_then(magnitude) else {
             return;
         };
         let observed = self
@@ -301,15 +302,14 @@ fn text(reading: &Reading) -> String {
     match reading {
         Reading::Bool(value) => value.to_string(),
         Reading::Unsigned(value) => value.to_string(),
-        Reading::Signed(value) => value.to_string(),
         Reading::Text(text) => text.clone(),
     }
 }
 
-/// A reading as a magnitude, a count no less than nought, where it is one: a number recorded unsigned, as `curios_tracing::sample!` records every value. A signed reading is none, as a `Bool` and a text are none: one below nought has no magnitude to add.
+/// A reading as a magnitude, a count no less than nought, where it is one: a number, as `curios_tracing::sample!` records every value unsigned. A `Bool` and a text are none.
 fn magnitude(reading: &Reading) -> Option<u64> {
     match reading {
         Reading::Unsigned(value) => Some(*value),
-        Reading::Signed(_) | Reading::Bool(_) | Reading::Text(_) => None,
+        Reading::Bool(_) | Reading::Text(_) => None,
     }
 }
