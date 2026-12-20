@@ -128,11 +128,8 @@ pub struct Plugin {
 
 impl Plugin {
     /// This module as a bundle carries it: its machine code written out by `written`, beside the answers it was held to.
-    pub fn bundled(
-        &self,
-        written: &impl Fn(&MachineCode) -> Result<Vec<u8>, String>,
-    ) -> Result<BundledPlugin, Unlinked> {
-        Ok(BundledPlugin {
+    pub fn bundled(&self, written: &impl Fn(&MachineCode) -> Vec<u8>) -> BundledPlugin {
+        BundledPlugin {
             package: self.subject.package.clone(),
             name: self.subject.name.clone(),
             answers: self
@@ -140,13 +137,8 @@ impl Plugin {
                 .iter()
                 .map(|row| (row.function.name().to_string(), row.export.clone()))
                 .collect(),
-            payload: written(&self.compiled).map_err(|error| {
-                self.subject
-                    .refused("compiler fault")
-                    .stating(format_args!("{} could not be written out", self.subject))
-                    .stating(error)
-            })?,
-        })
+            payload: written(&self.compiled),
+        }
     }
 
     /// Refuse a `module` that is not a plugin before it can become one.
@@ -246,28 +238,24 @@ impl Plugin {
             })?;
 
         // What `of` read off the module's types is found again on the instance: a failure here is this file's own.
-        let missing = |what: &str| {
-            Stop::of(
-                "compiler fault",
-                format_args!("{subject} lost its `{what}` between its types and its instance"),
-            )
-        };
+        let missing =
+            |what: &str| format!("{subject} lost its `{what}` between its types and its instance");
         // A module that exports no memory, or no allocator to write one through, answers rows of scalars alone, as `Row::of` held each of its rows to.
         let instantiated = match (self.memory, self.convention) {
             (true, Some(convention)) => Some(Instantiated {
                 memory: instance
                     .get_memory(&mut *store, MEMORY)
-                    .ok_or_else(|| missing(MEMORY))?,
+                    .unwrap_or_else(|| panic!("{}", missing(MEMORY))),
                 allocator: match convention {
                     Convention::Canonical => Allocator::Canonical(
                         instance
                             .get_typed_func(&mut *store, REALLOC)
-                            .map_err(|_| missing(REALLOC))?,
+                            .unwrap_or_else(|_| panic!("{}", missing(REALLOC))),
                     ),
                     Convention::Own => Allocator::Own(
                         instance
                             .get_typed_func(&mut *store, ALLOC)
-                            .map_err(|_| missing(ALLOC))?,
+                            .unwrap_or_else(|_| panic!("{}", missing(ALLOC))),
                     ),
                 },
             }),
@@ -278,7 +266,7 @@ impl Plugin {
             let entry = Entry {
                 function: instance
                     .get_func(&mut *store, &row.export)
-                    .ok_or_else(|| missing(&row.export))?,
+                    .unwrap_or_else(|| panic!("{}", missing(&row.export))),
                 released: instance.get_func(&mut *store, &format!("cabi_post_{}", row.export)),
             };
             let plugin = Arc::clone(self);
@@ -394,18 +382,17 @@ impl Instantiated {
     }
 }
 
-/// The memory and the allocator of `instantiated`, which a module holds wherever a row it answers crosses a byte string or several results, as `Row::of` resolved each row: a call without them is this file's own fault.
+/// The memory and the allocator of `instantiated`, which a module holds wherever a row it answers crosses a byte string or several results, as `Row::of` resolved each row: a call without them is this file's own defect.
 fn reached<'a>(
     instantiated: Option<&'a Instantiated>,
     subject: &Subject,
     export: &str,
-) -> wasmtime::Result<&'a Instantiated> {
-    instantiated.ok_or_else(|| {
-        raised(
-            "compiler fault",
-            format_args!("{subject} answers `{export}` across a memory it was resolved without"),
-        )
-    })
+) -> &'a Instantiated {
+    let Some(instantiated) = instantiated else {
+        panic!("{subject} answers `{export}` across a memory it was resolved without");
+    };
+
+    instantiated
 }
 
 /// What one wire type costs a plugin's signature, and how a value of it crosses.
@@ -672,7 +659,7 @@ impl Row {
                 Crossing::Bytes => {
                     let bytes = Box::<[u8]>::lift(caller, slot)?;
                     let offset =
-                        reached(instantiated, subject, export)?.write(subject, caller, &bytes)?;
+                        reached(instantiated, subject, export).write(subject, caller, &bytes)?;
 
                     arguments.push(Val::I32(offset as i32));
                     arguments.push(Val::I32(bytes.len() as i32));
@@ -696,14 +683,14 @@ impl Row {
                 let offset = returned[0].unwrap_i32() as u32;
                 let length = returned[1].unwrap_i32() as u32;
 
-                reached(instantiated, subject, export)?
+                reached(instantiated, subject, export)
                     .read(subject, export, caller, u64::from(offset), length)?
                     .into_boxed_slice()
                     .lower(caller, answers)
             }
             // Each field where the canonical ABI lays it: after the ones before it, at its own alignment. The module is told once every field is read, so it may release what the area holds.
             Returns::Area(fields) => {
-                let instantiated = reached(instantiated, subject, export)?;
+                let instantiated = reached(instantiated, subject, export);
                 let area = returned[0].unwrap_i32() as u32;
                 let mut offset = 0;
 

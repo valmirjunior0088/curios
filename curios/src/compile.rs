@@ -7,8 +7,7 @@
 use {
     curios_binaryen::NameSection,
     curios_common::{Fingerprint, Report},
-    curios_package::Refused,
-    std::{fmt, sync::LazyLock},
+    std::sync::LazyLock,
 };
 
 /// What decides whether a payload compiled on this machine runs on another, as a key part — computed once, since it is a property of the process, and handed to `curios-verdict`'s payload family beside every program it files.
@@ -49,18 +48,10 @@ pub fn optimize(module: &curios_wasm::Module) -> Result<Vec<u8>, Box<Report>> {
 pub fn to_cwasm(module: &curios_wasm::Module) -> Result<Vec<u8>, Box<Report>> {
     let bytes = optimize(module)?;
 
-    curios_cranelift::precompile(&bytes).map_err(|error| {
-        fault(
-            "the emitted module could not be compiled to machine code",
-            error,
-        )
-    })
-}
+    // The envelope admits only a module every engine compiles, so a refusal here is the compiler's.
+    let cwasm = curios_cranelift::precompile(&bytes).unwrap_or_else(|error| {
+        panic!("Cranelift refused a module the engines' envelope admitted: {error}")
+    });
 
-/// A fault of the compiler's own, about the program it was building: `what` failed, in the `words` of whatever refused it. Nothing a program wrote earns one, which is why it names no place in the program.
-pub fn fault(what: &str, words: impl fmt::Display) -> Box<Report> {
-    Refused::of("compiler fault")
-        .stating(what)
-        .stating(words)
-        .about_named("the program")
+    Ok(cwasm)
 }

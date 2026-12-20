@@ -16,7 +16,8 @@ use {
         parse_for_format, print_core_entry, print_core_item, print_term, print_top_item,
     },
     curios_common::{
-        About, MAX_LINE_WIDTH, OsError, Report, Said, Source, Span, SyntaxRegistry, series,
+        About, DEFECT_LINE, MAX_LINE_WIDTH, OsError, Report, Said, Source, Span, SyntaxRegistry,
+        series,
     },
     curios_parse::is_blank,
     curios_print::{Original, Owed, Printer, flat, hard_line, reached, run_printer_placing},
@@ -318,12 +319,13 @@ fn core_text_formatted(
     Ok(Formatted::Changed(output))
 }
 
-/// The refusal of an output that failed its verification, which is the formatter's own fault and no fault of `source`: about the file it was read from, where it was read from one, and the text it is named as otherwise.
+/// The refusal of an output that failed its verification, which is the formatter's own defect and no fault of `source`: about the file it was read from, where it was read from one, and the text it is named as otherwise. It is a refusal rather than a panic since nothing was written: the text stands as it was, and whoever asked, an editor's session or a run over many files, goes on.
 fn unverified(source: &Source, words: &str) -> Box<Report> {
-    let mut said = Said::line("compiler fault");
+    let mut said = Said::line("formatter refusal");
     said.stating("the formatter's output does not read back as the text it formatted");
     said.stating(words);
     said.stating("nothing was written");
+    said.stating(DEFECT_LINE);
 
     Box::new(match (source.file(), source.name()) {
         (Some(file), _) => Report::about(About::Path(file.to_path_buf()), said),

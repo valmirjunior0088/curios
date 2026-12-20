@@ -193,14 +193,6 @@ impl CompileError {
         }
     }
 
-    /// A fault of the compiler's own, which nothing a program wrote earns: `what` failed, said under the tag every such fault takes and about no place in the program.
-    pub fn fault(what: impl fmt::Display) -> Self {
-        let mut said = Said::line("compiler fault");
-        said.stating(what);
-
-        Self::Failure(vec![Report::of(None, said)])
-    }
-
     /// What was said, located, whichever way it was classified.
     pub fn reports(&self) -> &[Report] {
         match self {
@@ -1547,12 +1539,12 @@ fn close_over(
         Some(_) => Vec::new(),
     };
     let closed = elaborated
-        .and_then(|(_, entry)| {
+        .map(|(_, entry)| {
             let entry = entry.expect(WITHHELD_ONLY_WHEN_BROKEN);
             // Held to the schemes of the declarations it names, which the module it was elaborated beside holds none of.
-            validate_entry_universes(unit.core(), &entry)?;
+            validate_entry_universes(unit.core(), &entry);
 
-            Ok(entry)
+            entry
         })
         .map_err(|error| {
             elaborator_refusal(

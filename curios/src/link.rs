@@ -142,25 +142,6 @@ fn written(directory: &Path, row: &str) -> Row {
     Row::of(directory.join(MANIFEST), ["foreign", row])
 }
 
-/// The report of what linking refused of the program the package at `manifest` declares, for whoever links it past [`bindings_of`]: at the row that declares the module it is said of, read off the package's graph again, since a refusal is the path that can afford the walk.
-pub fn unlinked(
-    unlinked: Unlinked,
-    manifest: Option<&Path>,
-    cabinet: Option<&Path>,
-) -> Box<Report> {
-    let providers = manifest
-        .and_then(|manifest| Governing::at(manifest, cabinet).ok())
-        .and_then(|governing| declared_modules(&governing).ok())
-        .unwrap_or_default();
-
-    refused(
-        unlinked,
-        &providers.iter().collect::<Vec<_>>(),
-        manifest,
-        Target::Native,
-    )
-}
-
 /// The report of what linking refused for `target`: of a declaration nothing answers, by what among `providers` would have ([`unanswered`]); otherwise at the row that declares the module it is said of, found among `providers` by its package and its name, and about the manifest, or the program where it has none.
 fn refused(
     unlinked: Unlinked,

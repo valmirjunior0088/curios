@@ -877,7 +877,6 @@ pub enum Error {
         /// Whether a slot on the cycle is a call of a member of the group whose levels it closes, which that member's own calls constrain and never choose afresh: what the elaborator, which holds the group, knows where the levels settle.
         recursive: bool,
     },
-    UniverseInvariant(String),
     ByteLiteralOutOfRange {
         value: String,
     },
@@ -1540,7 +1539,6 @@ variants!(Error {
     ReduceExhausted,
     ConvertExhausted,
     UniverseInconsistency,
-    UniverseInvariant,
     ByteLiteralOutOfRange,
     BoolLiteralOutOfRange,
     FltLiteralOutOfRange,
@@ -3324,6 +3322,7 @@ impl Exhaustion for Error {
     }
 }
 
+/// A program's universe inconsistency, which is its refusal; every other error of the solver is a state it does not keep, which panics here, where each crosses into a refusal.
 impl From<UniverseError> for Error {
     fn from(error: UniverseError) -> Self {
         match error {
@@ -3333,7 +3332,10 @@ impl From<UniverseError> for Error {
                 path,
                 recursive: false,
             },
-            other => Self::UniverseInvariant(other.faithful()),
+            other => panic!(
+                "the universe solver left a state it does not keep: {}",
+                other.faithful()
+            ),
         }
     }
 }

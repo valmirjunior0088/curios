@@ -8,6 +8,7 @@ mod description;
 mod file;
 mod fs;
 mod http;
+mod link;
 mod net;
 mod os;
 mod outcome;

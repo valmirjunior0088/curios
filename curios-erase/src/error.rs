@@ -2,12 +2,12 @@
 //!
 //! **Erasure's refusals are what only erasing the program shows.** Two recursion rules `curios-anf`'s verifier holds a fragment to — values whose initializers evaluate one another, and an initializer that performs an effect — each named by the source names erasure minted the verifier's identities for; and the budget erasing an item spends, run out on a term it was reading. Each is worded as erasure's: the program was certified, and only erasing it stopped.
 //!
-//! **Anything else the certifier refuses of a term erasure reads is a fault of the compiler's**, since the certifier accepted the term: reported as a term erasure could not read, with the certifier's refusal beneath it, and never as the certifier's verdict on the program.
+//! **Anything else the certifier refuses of a term erasure reads is a defect of the compiler's**, since the certifier accepted the term: erasure panics naming the certifier's refusal, and never reports it as the certifier's verdict on the program.
 
 use {
     crate::ErasedNames,
-    curios_common::{Code, Note, Report, Said, series},
-    curios_surface::{Anchors, Spellable},
+    curios_common::{Code, Note, Report, Said, Variants, series},
+    curios_surface::{Anchors, FaithfulUniverse, Spellable},
     std::{collections::BTreeMap, rc::Rc},
 };
 
@@ -67,11 +67,6 @@ pub enum Error {
         term: Box<curios_core::Term>,
         refusal: curios_core::ReduceError,
     },
-    /// A term the certifier accepted and refused when erasure read it, with what it refused: a fault of the compiler's. `term` is absent where what was read is a declaration at an instance rather than a term.
-    Unreadable {
-        term: Option<Box<curios_core::Term>>,
-        refusal: Box<curios_cert::Error>,
-    },
     /// Computed recursive members whose initializers evaluate one another, so no order of forcing them by need can initialize them. Each step is a member by its source name and the call it reads the next member through, when the read goes through one; a single step is a member evaluating itself.
     EvaluationCycle {
         steps: Vec<(ErasedName, Option<ErasedCallee>)>,
@@ -88,17 +83,19 @@ pub enum Error {
     },
 }
 
+/// A declaration erasure reads at an instance the certifier accepted it at, which the universe solver refuses: a defect, which panics here, where each such refusal crosses into erasure's.
 impl From<curios_core::UniverseError> for Error {
     fn from(error: curios_core::UniverseError) -> Self {
-        Self::Unreadable {
-            term: None,
-            refusal: Box::new(error.into()),
-        }
+        panic!(
+            "erasure could not read a declaration at its instance, which the certifier accepted: {}",
+            error.faithful()
+        )
     }
 }
 
 impl Error {
-    /// What the certifier refused while erasure read `term`: the budget's exhaustion, erasure's own, and anything else a fault.
+    /// What the certifier refused while erasure read `term`: the budget's exhaustion, erasure's own. Anything else it refuses of a term it accepted is the compiler's defect, which panics naming the refusal.
+    #[track_caller]
     pub fn reading(term: &curios_core::Term, refusal: curios_cert::Error) -> Self {
         use curios_core::Exhaustion;
         match refusal.refusal() {
@@ -106,14 +103,15 @@ impl Error {
                 term: Box::new(term.clone()),
                 refusal: exhausted.clone(),
             },
-            None => Self::Unreadable {
-                term: Some(Box::new(term.clone())),
-                refusal: Box::new(refusal),
-            },
+            None => panic!(
+                "erasure could not read a term the certifier accepted, which it refused as `{}`",
+                refusal.variant_name()
+            ),
         }
     }
 
     /// [`Error::reading`] for a refusal of the certifier's reduction.
+    #[track_caller]
     pub fn reducing(term: &curios_core::Term, refusal: curios_core::ReduceError) -> Self {
         Self::reading(term, refusal.into())
     }
@@ -232,22 +230,6 @@ impl Error {
                         "{category} needed {attempted} units with {remaining} left"
                     ));
                 }
-
-                said
-            }
-            Self::Unreadable { term, refusal } => {
-                let mut said = Said::line("compiler fault");
-                said.stating(match term {
-                    Some(term) => format!(
-                        "erasure could not read {}, which the certifier accepted",
-                        term.spelled(spelling)
-                    ),
-                    None => "erasure could not read a declaration at its instance, which the certifier accepted".to_string(),
-                });
-                said.stating(format_args!(
-                    "the certifier refused it: {}",
-                    refusal.rendered(&spelling.unabbreviated())
-                ));
 
                 said
             }

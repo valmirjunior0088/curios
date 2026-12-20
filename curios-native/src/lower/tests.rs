@@ -28,9 +28,10 @@ impl WirePayload for Overlong {
     }
 }
 
-/// A reply with more values than its type states refuses the call, naming its row, and panics nothing: the process that embeds the program goes on.
+/// A reply with more values than its type states is the host's own defect, since the program hands no reply: it panics, out of the call that met it.
 #[test]
-fn a_reply_with_more_values_than_its_type_states_refuses_the_call() {
+#[should_panic(expected = "a reply has more values than its type states")]
+fn a_reply_with_more_values_than_its_type_states_panics() {
     start_test_engine();
     let mut store = guest_store(shared_engine(), GUEST_HEAP);
     let call = Func::new(
@@ -45,14 +46,6 @@ fn a_reply_with_more_values_than_its_type_states_refuses_the_call() {
         },
     );
 
-    let refused = call
-        .call(&mut store, &[], &mut [Val::I64(0)])
-        .expect_err("a value with no slot is refused");
-    let said = format!("{refused:?}");
-
-    assert!(
-        said.contains(&HostOp::ClockMono.declared())
-            && said.contains("a reply has more values than its type states"),
-        "{said}"
-    );
+    call.call(&mut store, &[], &mut [Val::I64(0)])
+        .expect_err("the call panics before it answers");
 }

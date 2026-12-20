@@ -128,21 +128,57 @@ fn refused<T: Lift + Send + Sync + 'static>(wire: WireType, value: Val) -> Strin
     format!("{refusal:?}")
 }
 
-/// A word past a `Bool`'s and past a `Byte`'s, and a closed code outside its table, are refused rather than read as something nearby.
+/// A word past a `Bool`'s and past a `Byte`'s, and a closed code outside its table, are refused rather than read as something nearby: the run stops as a defect of Curios's own, saying whose it is.
 #[test]
 fn a_value_its_type_does_not_admit_is_refused() {
-    assert!(refused::<bool>(WireType::Bool, Val::I32(2)).contains("2 is not a Bool"));
+    assert!(
+        refused::<bool>(WireType::Bool, Val::I32(2))
+            .contains("runtime refusal: 2 is not a Bool; a bug in Curios: report it at ")
+    );
     assert!(refused::<u8>(WireType::Byte, Val::I32(256)).contains("256 is not a byte"));
     assert!(
         refused::<curios_abi::Mode>(WireType::Nat, Val::I64(99)).contains("99 is not an open mode")
     );
 }
 
-/// A value of another kind than the type reads is refused as a compiler fault, where reading it as its kind would panic inside the call.
+/// A value of another kind than its carrier reads is the host's own defect, since the engine hands a host each value at the type its import states: it panics, out of the call that met it.
 #[test]
-fn a_value_of_another_kind_is_refused_with_no_panic() {
-    assert!(refused::<u64>(WireType::Bool, Val::I32(1)).contains("a value is no i64"));
-    assert!(refused::<f64>(WireType::Nat, Val::I64(1)).contains("a value is no f64"));
+#[should_panic(
+    expected = "the engine hands a host a value of the type its import or its array states"
+)]
+fn a_value_of_another_kind_than_its_carrier_panics() {
+    refused::<u64>(WireType::Bool, Val::I32(1));
+}
+
+/// An element of a list of byte strings is a reference the program chose, so an array of another element standing there is refused, saying whose the defect is, rather than read at its own element type.
+#[test]
+fn an_array_of_another_element_where_a_byte_string_stands_is_refused() {
+    let mut store = store();
+    let arrays = store.data().arrays();
+    let longs = ArrayRef::new_fixed(&mut store, &arrays.longs, &[Val::I64(1)])
+        .expect("an array of one i64");
+    let list = ArrayRef::new_fixed(
+        &mut store,
+        &arrays.elems,
+        &[Val::AnyRef(Some(longs.to_anyref()))],
+    )
+    .expect("a list holding it");
+    let reads = typed(
+        &mut store,
+        &[WireType::List(WireLeaf::Bytes)],
+        &[],
+        |caller, params, _| Vec::<Box<[u8]>>::lift(caller, params).map(drop),
+    );
+
+    let refusal = reads
+        .call(&mut store, &[Val::AnyRef(Some(list.to_anyref()))], &mut [])
+        .expect_err("refused");
+
+    assert!(
+        format!("{refusal:?}")
+            .contains("runtime refusal: an array of another element is no byte string"),
+        "{refusal:?}"
+    );
 }
 
 /// An option of a scalar holds one value, so its list of two is refused.

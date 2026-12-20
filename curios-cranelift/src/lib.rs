@@ -29,8 +29,10 @@ pub fn compile(bytes: &[u8]) -> Result<MachineCode, String> {
 }
 
 /// Write `code` out as the `.cwasm` payload [`MachineCode::deserialize`] reads back: [`precompile`]'s bytes, for a module that is already compiled.
-pub fn serialize(code: &MachineCode) -> Result<Vec<u8>, String> {
-    code.module().serialize().map_err(|error| error.to_string())
+pub fn serialize(code: &MachineCode) -> Vec<u8> {
+    code.module()
+        .serialize()
+        .expect("the engine writes out a module it compiled")
 }
 
 /// The names `bytes` exports, for a caller describing a module it is about to pin.

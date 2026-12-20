@@ -1,5 +1,5 @@
 use {
-    super::{CarrierOf, Guest, Raw, Single, Within, raised},
+    super::{CarrierOf, Guest, Raw, Single, Within, raised_defect},
     curios_abi::{Handle, Held, WireOperand, WireType},
     std::{any::Any, sync::Arc},
     wasmtime::{AnyRef, AsContextMut, Caller, ExternRef, Rooted, Val},
@@ -101,12 +101,9 @@ where
 
         match count {
             1 => held_at::<T, OneOf<T>>(caller, &opened, 0).map(Some),
-            length => Err(raised(
-                "compiler fault",
-                format_args!(
-                    "an option holds one value where it holds any, and this one holds {length}"
-                ),
-            )),
+            length => Err(raised_defect(format_args!(
+                "an option holds one value where it holds any, and this one holds {length}"
+            ))),
         }
     }
 }
@@ -139,7 +136,7 @@ pub fn handle_of(
     mut store: impl AsContextMut,
     anyref: Option<&Rooted<AnyRef>>,
 ) -> Result<Handle, wasmtime::Error> {
-    let refused = || raised("compiler fault", "expected a handle");
+    let refused = || raised_defect("expected a handle");
     let anyref = anyref.ok_or_else(refused)?;
     if let Some(constant) = anyref.as_i31(&store)? {
         return Handle::standard(constant.get_u32()).ok_or_else(refused);

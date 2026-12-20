@@ -39,15 +39,14 @@ pub struct Bundle {
 }
 
 /// Append `bundle` and a `(len: u64 LE) ++ MAGIC` footer to `image`, forming the tail [`extract_bundle`] recovers.
-pub fn append_bundle(image: &mut Vec<u8>, bundle: &Bundle) -> Result<(), String> {
-    let archived = curios_archive::to_bytes(bundle)
-        .map_err(|error| format!("failed to archive the bundle: {error}"))?;
+pub fn append_bundle(image: &mut Vec<u8>, bundle: &Bundle) {
+    let archived = curios_archive::to_bytes(bundle).unwrap_or_else(|error| {
+        panic!("a bundle the compiler made could not be archived: {error}")
+    });
 
     image.extend_from_slice(&archived);
     image.extend_from_slice(&(archived.len() as u64).to_le_bytes());
     image.extend_from_slice(MAGIC);
-
-    Ok(())
 }
 
 /// Recover the [`Bundle`] that [`append_bundle`] appended to `image`.

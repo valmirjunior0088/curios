@@ -3,6 +3,7 @@ name = "curios-native"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
 description = "The runtime-only Curios engine: .cwasm deserialization, host bindings, and the slim launcher"
 
 [lints]

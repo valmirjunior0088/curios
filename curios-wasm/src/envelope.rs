@@ -275,9 +275,9 @@ impl fmt::Display for Exceeded {
 }
 
 impl Exceeded {
-    /// The refusal as it is shown: a fault of the compiler's own, about the program it was building, since no program is refused for its size.
+    /// The refusal as it is shown, about the program it was building: a program large enough reaches a limit of the engines, so it is the program's refusal and no defect of the compiler's.
     pub fn report(&self) -> Box<Report> {
-        let mut said = Said::line("compiler fault");
+        let mut said = Said::line("engine limit");
         said.stating("the emitted module passes a limit of the engines that run it");
         said.stating(self);
 

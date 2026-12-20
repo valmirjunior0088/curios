@@ -23,7 +23,7 @@ pub struct FailedCheck {
 }
 
 impl Outcome {
-    /// The outcome `records` spell, in the order the test reported them: each the text a derived `Spell` writes of one of `/std/Test`'s failures, a structure literal read back as Curios, and none where the test held. `Err` says what of a record is no failed check, which a test program never reports, so its runner reports it as its own fault.
+    /// The outcome `records` spell, in the order the test reported them: each the text a derived `Spell` writes of one of `/std/Test`'s failures, a structure literal read back as Curios, and none where the test held. `Err` says what of a record is no failed check, which a test program never reports, so its runner reports it as an outcome it could not read.
     pub fn of(records: &[Vec<u8>]) -> Result<Self, String> {
         let failures = records
             .iter()

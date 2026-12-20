@@ -13,7 +13,7 @@ use {
         Step, Target, deliver_module, deliver_tree, misshapen, nearest_manifest, plain,
         umbrella_over,
     },
-    curios_common::{Code, OsError, Report, Source, identity, rewrite_whole},
+    curios_common::{Code, DEFECT_LINE, OsError, Report, Source, identity, rewrite_whole},
     std::{
         fs,
         path::{Path, PathBuf},
@@ -320,7 +320,7 @@ pub fn pin(
     })
 }
 
-/// Refuse a write that changed anything but the row it was asked about.
+/// Refuse a write that changed anything but the row it was asked about: the crate's own defect, refused rather than raised since nothing was written and the manifest stands as it was.
 ///
 /// **The write is checked rather than trusted.** `toml_edit` reproduces every byte it was not asked to change, which is why it is the writer here — but "is supposed to" is not evidence, and a manifest is the file a project cannot afford to have quietly rearranged. Comparing the two documents key by key is cheap and makes the guarantee this crate's rather than the library's.
 fn undisturbed(
@@ -340,13 +340,14 @@ fn undisturbed(
             .filter(|key| before.get(key).is_none()),
     ) {
         if key != touched && rendered(before, &key) != rendered(after, &key) {
-            return Err(Refused::of("compiler fault")
+            return Err(Refused::of("pin refusal")
                 .stating(format_args!(
                     "writing the {} `{name}` would have changed `{key}`",
                     subject.noun()
                 ))
                 .stating("the pin was not asked about it")
-                .stating("nothing was written"));
+                .stating("nothing was written")
+                .stating(DEFECT_LINE));
         }
     }
 
@@ -367,12 +368,13 @@ fn undisturbed(
 
     match others(before) == others(after) {
         true => Ok(()),
-        false => Err(Refused::of("compiler fault")
+        false => Err(Refused::of("pin refusal")
             .stating(format_args!(
                 "writing the {} `{name}` would have changed another row in `{touched}`",
                 subject.noun()
             ))
-            .stating("nothing was written")),
+            .stating("nothing was written")
+            .stating(DEFECT_LINE)),
     }
 }
 

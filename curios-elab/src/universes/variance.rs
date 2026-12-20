@@ -472,13 +472,13 @@ pub fn hold_variances(context: &mut Context, published: &Published) -> Result<()
             *carried == Variance::Irrelevant && *settled == Variance::Invariant
         });
         if let Some(level) = denied {
-            return Err(match exhausted {
-                Some((walked, error)) => error.in_declaration([walked]),
-                None => Error::UniverseInvariant(format!(
+            let Some((walked, error)) = exhausted else {
+                panic!(
                     "{}: universe level {level} is carried as irrelevant, and its declaration mentions it",
                     name.faithful()
-                )),
-            });
+                );
+            };
+            return Err(error.in_declaration([walked]));
         }
     }
     sample!(

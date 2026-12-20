@@ -1,7 +1,7 @@
 use {
     super::{
-        BundledPlugin, Lift, Lower, Plugin, Raised, Replied, Reply, Stop, Unlinked, bool_of,
-        filled, raised,
+        BundledPlugin, DEFECT, Lift, Lower, Plugin, Raised, Replied, Reply, Stop, Unlinked,
+        bool_of, filled, raised, raised_defect,
     },
     curios_abi::{
         Answer, Answered, Carrier, ENTRY, ForeignFunction, ForeignStore, Handle, HostOp, HostOps,
@@ -10,7 +10,7 @@ use {
     },
     curios_tracing::profile,
     std::{
-        collections::{HashMap, hash_map::Entry},
+        collections::{BTreeSet, HashMap, hash_map::Entry},
         error::Error,
         fmt, mem, panic,
         sync::{Arc, LazyLock, Mutex, OnceLock},
@@ -219,7 +219,7 @@ impl Arrays<ArrayType> {
 }
 
 /// The type of each array the wire crosses as, which a lowering allocates under and an import is typed by: registered with the engine once, beside it, since making a type takes the registry's lock and memory each time.
-fn array_types() -> &'static Arrays<ArrayType> {
+pub fn array_types() -> &'static Arrays<ArrayType> {
     static TYPES: LazyLock<Arrays<ArrayType>> = LazyLock::new(|| {
         let array =
             |element| ArrayType::new(shared_engine(), FieldType::new(Mutability::Var, element));
@@ -320,8 +320,7 @@ impl Entered {
                 trampoline(caller, params, results).map(|()| None)
             }),
             settle: Arc::new(|_, _, _| {
-                Err(raised(
-                    "compiler fault",
+                Err(raised_defect(
                     "the call asks again for an answer given at once",
                 ))
             }),
@@ -343,10 +342,7 @@ impl Entered {
             ask: Arc::new(ask),
             settle: Arc::new(move |caller, settled, results| {
                 let settled = settled.downcast::<R>().map_err(|_| {
-                    raised(
-                        "compiler fault",
-                        "the call asks again for an answer another call left",
-                    )
+                    raised_defect("the call asks again for an answer another call left")
                 })?;
 
                 reply(caller, *settled, results)
@@ -554,10 +550,7 @@ pub struct ForeignBindings {
 
 impl ForeignBindings {
     /// The modules resolved here as a bundle carries them, each as the machine code a launcher reads back, written out by `written`: writing machine code out is a compiler's operation, so the crate that links one supplies it. What was resolved and held to the program's rows is what travels, each module beside the answers it was held to: nothing is compiled a second time, no other module can stand in the executable for the one that was checked, and a claim on a row the program does not reach is left behind.
-    pub fn bundled(
-        &self,
-        written: impl Fn(&MachineCode) -> Result<Vec<u8>, String>,
-    ) -> Result<Vec<BundledPlugin>, Unlinked> {
+    pub fn bundled(&self, written: impl Fn(&MachineCode) -> Vec<u8>) -> Vec<BundledPlugin> {
         self.modules
             .iter()
             .map(|module| module.bundled(&written))
@@ -690,9 +683,11 @@ fn answering<'a, T>(
     name: &str,
 ) -> Result<(&'a Arc<ForeignFunction>, &'a T), Unlinked> {
     let declared = foreigns.get(name).ok_or_else(|| {
-        Unlinked::of("compiler fault").stating(format_args!(
-            "the program imports `{name}`, which the rows it carries do not describe"
-        ))
+        Unlinked::of("runtime refusal")
+            .stating(format_args!(
+                "the program imports `{name}`, which the rows it carries do not describe"
+            ))
+            .stating(DEFECT)
     })?;
     let ((stated, entered), answerer) = bindings
         .rows
@@ -804,14 +799,12 @@ fn link(
 
             Arc::new(
                 move |caller: &mut Caller<'_, Guest>, params: &[Val], results: &mut [Val]| {
+                    // What answers a row is held to it where the two are linked, and a reply that comes later answers a row that returns.
                     match ask(caller, params, results)? {
                         None => Ok(()),
-                        Some(_) => Err(raised(
-                            "compiler fault",
-                            format_args!(
-                                "{name}: a call that does not return cannot be answered later"
-                            ),
-                        )),
+                        Some(_) => {
+                            panic!("{name}: a call that does not return cannot be answered later")
+                        }
                     }
                 },
             ) as Trampoline
@@ -830,13 +823,11 @@ fn link(
                 trampoline(&mut caller, params, results)
             },
         )
-        .map(|_| ())
-        .map_err(|error| {
-            Stop::of(
-                "compiler fault",
-                format_args!("`{name}` could not be defined: {error}"),
-            )
-        })
+        .unwrap_or_else(|error| {
+            panic!("the linker refused `{name}`, defined once at its row's type: {error}")
+        });
+
+    Ok(())
 }
 
 /// Answer every row of the table under the name the standard library declares it by ([`HostOp::declared`]). Each import lifts its operands as the row types them, calls the method, and lowers the reply through [`Replied`], at once or once it has come. Generated from the rows it binds, so no row goes unanswered, none is answered twice, and no answer's types can differ from the row's.
@@ -1088,7 +1079,16 @@ fn entered<E: Ended>(
     const FFI: &str = Namespace::Ffi.as_str();
 
     // Pull-based linking: the module's own import section drives what gets defined, so only the functions the program calls are wired and a demand the registry cannot meet is a named error.
+    let mut imported = BTreeSet::new();
     for import in module.imports() {
+        // Each name is defined once: the compiler writes each import once, and a second one is the program and the runtime disagreeing.
+        if !imported.insert((import.module(), import.name())) {
+            return Err(Stop::defect(format_args!(
+                "the program imports `{}.{}` more than once",
+                import.module(),
+                import.name()
+            )));
+        }
         match import.module() {
             SYS => match import.name() {
                 // `panic` is the emitter's own refusal, `exit` with a message: the byte string it hands over is lifted as any `Bytes` operand is, and carried out as the trap the caller below renders.
@@ -1105,20 +1105,14 @@ fn entered<E: Ended>(
 
                             Err(wasmtime::Error::from(PanicTrap(message.into_vec())))
                         })
-                        .map_err(|error| {
-                            Stop::of(
-                                "compiler fault",
-                                format_args!("`{PANIC}` could not be defined: {error}"),
-                            )
-                        })?;
+                        .unwrap_or_else(|error| {
+                            panic!("the linker refused `{PANIC}`, defined once at its own type: {error}")
+                        });
                 }
                 name => {
-                    return Err(Stop::of(
-                        "compiler fault",
-                        format_args!(
-                            "the program imports `{SYS}.{name}`, and `{SYS}` holds `{PANIC}` alone"
-                        ),
-                    ));
+                    return Err(Stop::defect(format_args!(
+                        "the program imports `{SYS}.{name}`, and `{SYS}` holds `{PANIC}` alone"
+                    )));
                 }
             },
             FFI => link(
@@ -1131,43 +1125,34 @@ fn entered<E: Ended>(
                 import.name(),
             )?,
             namespace => {
-                return Err(Stop::of(
-                    "compiler fault",
-                    format_args!(
-                        "the program imports `{namespace}.{}`, and host imports live in `{SYS}` or `{FFI}`",
-                        import.name()
-                    ),
-                ));
+                return Err(Stop::defect(format_args!(
+                    "the program imports `{namespace}.{}`, and host imports live in `{SYS}` or `{FFI}`",
+                    import.name()
+                )));
             }
         }
     }
 
-    let instance = linker.instantiate(&mut store, module).map_err(|error| {
-        Stop::of(
-            "compiler fault",
-            format_args!(
-                "the program could not be instantiated: {}",
+    // The imports' types are checked first, apart from what instantiating asks of the machine: an import the runtime defines at another type is the program and the runtime disagreeing, and a store that cannot be set up is the machine's refusal or a trap of the program's, as `stopped` reads either.
+    let instance = linker
+        .instantiate_pre(module)
+        .map_err(|error| {
+            Stop::defect(format_args!(
+                "the program imports what the runtime does not define at the type it imports: {}",
                 error.root_cause()
-            ),
-        )
-    })?;
+            ))
+        })?
+        .instantiate(&mut store)
+        .map_err(|error| stopped(&error))?;
 
-    let entry = instance.get_func(&mut store, ENTRY).ok_or_else(|| {
-        Stop::of(
-            "compiler fault",
-            format_args!("the program exports no `{ENTRY}`"),
-        )
-    })?;
+    let entry = instance
+        .get_func(&mut store, ENTRY)
+        .ok_or_else(|| Stop::defect(format_args!("the program exports no `{ENTRY}`")))?;
     // A program that can suspend answers turns, advanced until it yields; one that cannot answers what it yields at once.
     let ended = match entry.ty(&store).results().len() {
         1 => entry
             .typed::<(), Option<Rooted<AnyRef>>>(&store)
-            .map_err(|error| {
-                Stop::of(
-                    "compiler fault",
-                    format_args!("`{ENTRY}` is no entry: {error}"),
-                )
-            })?
+            .map_err(|error| Stop::defect(format_args!("`{ENTRY}` is no entry: {error}")))?
             .call(&mut store, ()),
         _ => run_turns(&mut store, &instance, entry, &*waiter),
     };
@@ -1219,7 +1204,8 @@ fn stopped(error: &wasmtime::Error) -> Stop {
         Some(Trap::IntegerDivisionByZero) => {
             Stop::of("division by zero", "an integer was divided by zero")
         }
-        Some(trap) => Stop::of("compiler fault", trap),
+        // A trap no arm above names is one only a defect of Curios's own reaches: a null reference, a failed cast, an index past its array.
+        Some(trap) => Stop::defect(trap),
         None => Stop::of("host failure", error.root_cause()),
     }
 }

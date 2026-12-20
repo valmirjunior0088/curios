@@ -38,7 +38,7 @@ By the user on 2026-12-16.
 
 By the user on 2026-12-20.
 
-- **A panic's report is one**, built in `curios-common`, and said by the command line's panic hook, the executable's, the language server's diagnostic and the browser build's `faulted`:
+- **A panic's report is one**, built in `curios-common`, and said by the command line's panic hook, the language server's diagnostic and the browser build's `faulted`:
 
   ```text
   compiler fault
@@ -47,7 +47,7 @@ By the user on 2026-12-20.
   │  a bug of the compiler's: report it at https://github.com/valmirjunior0088/curios/issues
   ```
 
-  A backtrace follows only where `RUST_BACKTRACE` asks for one. The command ends with 101, which the exit codes state. The executable `compile` writes says it on its one line, `compiler fault: the runtime stopped on a defect of its own at <file>:<line>:<column>: <what the panic said>; report it at <the same address>`, and ends with 101. `compiler fault` is a panic's tag alone.
+  A backtrace follows only where `RUST_BACKTRACE` asks for one. The command ends with 101, which the exit codes state. The executable `compile` writes says it on its one line, in the runtime's own words, since the launcher takes nothing of the compiler's, `compiler fault: the runtime stopped on a defect of its own at <file>:<line>:<column>: <what the panic said>; report it at <the same address>`, and ends with 101. `compiler fault` is a panic's tag alone.
 
 - **The engines' limit is an error tagged `engine limit`**, its lines as they are.
 
@@ -56,6 +56,10 @@ By the user on 2026-12-20.
 - **Cranelift refusing a module the envelope admitted is a panic**: the envelope states that a module it admits is one every engine compiles.
 
 - **A refusal of the certifier is a verdict**, headed `certifier refusal`, and no panic: the certifier is the check that refuses what the compiler got wrong. Erasure meeting a refusal of a declaration the certifier accepted is a panic.
+
+- **A defect met by a check that declines its effect stays a refusal**, settled while stage 2 was drafted: a panic is for a defect past which nothing honest can be said, and a check of the compiler's own work that declines its effect has an honest answer, that nothing was done, the user's work standing as it was and whoever asked going on. Each is tagged by what it declines and closes on the line that says the defect is the compiler's and where to report it: the formatter's output that does not read back as `formatter refusal`, a manifest write that would change what the pin was not asked about as `pin refusal`, and a test's record the runner cannot read as `unread outcome`.
+
+- **The runtime refuses the run for what the program hands it**, settled with the native README's decision weighed: where the program and the runtime disagree, as no program the compiler writes and the runtime that runs it do, and at a trap only a defect reaches, the run stops as `runtime refusal`, closing on "a bug in Curios" and where to report it, since the runtime cannot tell which side is at fault, so that whoever hosts the run goes on; the host's own invariants panic. The runtime takes no dependency to say it.
 
 - **An executable checks each payload's digest before it deserializes one**, and answers a mismatch as `corrupt bundle`; `curios-native` takes the workspace's `sha2` row.
 
@@ -68,6 +72,7 @@ By the user on 2026-12-20.
 - **Every invariant as an error**: a `Result` arm through every signature that no caller can handle, about 1,150 explicit sites, and still none of the implicit ones or a library's.
 - **A panic caught per declaration**, so that a broken invariant costs one declaration's reports: the elaborator's state is half-written where the panic struck, and restoring it would be a second undo beside `ItemMark`'s.
 - **Aborting on a panic**: no catch is then possible, and the language server ends with every editor's session.
+- **Every defect as a panic**, the formatter's read-back among them: where a check already declined the effect, a panic protects nothing and ends whoever asked, the language server's session or the rest of a run over many files.
 
 ## Peers
 
@@ -75,7 +80,7 @@ rustc writes a broken invariant as a panic (`bug!`, `span_bug!`), and its driver
 
 ## Stages
 
-2. **What comes from outside is an error, and what does not is a panic.** Every `compiler fault` that reports a defect of ours panics where it is met, its variant of an `Error` going with it, the cabinet's read-back and Cranelift's refusal among them; the engines' limit is tagged `engine limit`; the engine's creation answers a refused host as an error naming why, and the command and the executable stop with it as `host failure`; an executable checks each payload's digest. Check: a test that damages an executable's program past its header and reads `corrupt bundle`; one that makes a plugin trap and reads the plugin named; the engines' limit's tests read `engine limit`; no error stands under `compiler fault`.
+2. **What comes from outside is an error, and what does not is a panic.** Every `compiler fault` that reports a defect of ours panics where it is met, its variant of an `Error` going with it, the cabinet's read-back and Cranelift's refusal among them, and a check that declines its effect keeps its refusal under a tag of its own; the engines' limit is tagged `engine limit`; the engine's creation answers a refused host as an error naming why, and the command and the executable stop with it as `host failure`; an executable checks each payload's digest. Check: a test that damages an executable's program past its header and reads `corrupt bundle`; one that makes a plugin trap and reads the plugin named; the engines' limit's tests read `engine limit`; no error stands under `compiler fault`.
 3. **A panic says whose it is.** The report above, said by the command line's hook and the executable's, and worded into the language server's diagnostic and the browser build's `faulted`; the exit codes state 101. Check: a test that makes the command line panic reads the report and 101, and one that makes an executable panic reads its line and 101.
 
 ## Verification and retirement

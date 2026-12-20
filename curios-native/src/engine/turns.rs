@@ -4,7 +4,7 @@
 
 use {
     super::{ExitTrap, Guest},
-    crate::{handle_of, raised},
+    crate::{handle_of, raised, raised_defect},
     curios_abi::{ADVANCE, DEADLOCK, Handle, HostOps},
     wasmtime::{
         AnyRef, AsContextMut, Func, Instance, OwnedRooted, RootScope, Rooted, Store, TypedFunc,
@@ -149,7 +149,7 @@ fn handles(
     mut store: impl AsContextMut,
     on: Option<Rooted<AnyRef>>,
 ) -> Result<Vec<Handle>, wasmtime::Error> {
-    let not_a_list = || raised("compiler fault", "a turn's handles are not a list");
+    let not_a_list = || raised_defect("a turn's handles are not a list");
     let on = on
         .ok_or_else(not_a_list)?
         .as_array(&store)?

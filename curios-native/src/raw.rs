@@ -1,15 +1,15 @@
 //! The raw form each carrier crosses in, and how a type that crosses as one value is made from it and becomes it.
 //!
-//! A carrier one value crosses in ([`Carrier`](curios_abi::Carrier)) is given its raw form once, with the one piece of code that reads it from a `Val` and the one that writes it ([`Raw`]); a `Val` of another kind is refused as a compiler fault. A type that crosses as one value ([`Single`]) names its wire type alone, by [`WireOperand`], and says how it is made from that wire type's raw form and becomes it, its checks there: the form is computed from the wire type and stated nowhere else. A carrier that holds other values, an array of numbers or of references, has no form of its own: how one value stands in what a list or an option of it is carried by is stated once for each pair of carriers ([`Within`]), a value at a time, so `Lift` and `Lower` are one implementation each over a single value, a list and an option, and neither builds a list a second time.
+//! A carrier one value crosses in ([`Carrier`](curios_abi::Carrier)) is given its raw form once, with the one piece of code that reads it from a `Val` and the one that writes it ([`Raw`]); a `Val` of another kind is the host's own defect, since the engine hands a host each value at the type its import or its array states, and panics; what the program chooses within that type — null or another reference where an array is read, a word its type holds no value for — refuses the run as a defect of Curios's own ([`Stop::defect`](crate::Stop::defect)). A type that crosses as one value ([`Single`]) names its wire type alone, by [`WireOperand`], and says how it is made from that wire type's raw form and becomes it, its checks there: the form is computed from the wire type and stated nowhere else. A carrier that holds other values, an array of numbers or of references, has no form of its own: how one value stands in what a list or an option of it is carried by is stated once for each pair of carriers ([`Within`]), a value at a time, so `Lift` and `Lower` are one implementation each over a single value, a list and an option, and neither builds a list a second time.
 
 use {
-    super::{Arrays, Guest, handle_of, handle_ref, raised},
+    super::{Arrays, Guest, array_types, handle_of, handle_ref, raised_defect},
     curios_abi::{
         AnyCarrier, BytesCarrier, ClosedCode, ElemsCarrier, F64Carrier, Handle, I32Carrier,
         I64Carrier, LongsCarrier, Mode, SerialFlow, SerialOp, SerialParity, StdioMode, WireOperand,
         Wired, WordsCarrier,
     },
-    wasmtime::{AnyRef, ArrayRef, ArrayRefPre, Caller, Rooted, Val},
+    wasmtime::{AnyRef, ArrayRef, ArrayRefPre, ArrayType, Caller, Rooted, Val},
 };
 
 #[cfg(test)]
@@ -27,24 +27,32 @@ pub trait Raw {
 /// The raw form of what carries `T`'s wire type.
 pub type Form<T> = <<<T as WireOperand>::Wire as Wired>::Carrier as Raw>::Form;
 
+/// Why a `Val` is of the kind its carrier reads: the engine hands a host each value at the type its import states, and an array's elements at the array's type, which [`array()`] holds to its carrier's.
+const TYPED: &str = "the engine hands a host a value of the type its import or its array states, which is its carrier's";
+
 /// What carries `T`'s wire type.
 pub type CarrierOf<T> = <<T as WireOperand>::Wire as Wired>::Carrier;
 
-/// The array a reference carrier crosses as, refused where the value is null or no array.
+/// The array a reference carrier crosses as, of the type `of` reads off the engine's array types, which its elements are then read at: refused where the value is null, no array, or an array of another type, which the program chose within the reference type its import states.
 fn array(
     caller: &Caller<'_, Guest>,
     value: &Val,
+    of: fn(&Arrays<ArrayType>) -> &ArrayType,
     what: &str,
 ) -> Result<Rooted<ArrayRef>, wasmtime::Error> {
-    match value {
+    let array = match value {
         Val::AnyRef(Some(any)) => any
             .as_array(caller)?
-            .ok_or_else(|| raised("compiler fault", format_args!("a reference is no {what}"))),
-        Val::AnyRef(None) => Err(raised("compiler fault", format_args!("null is no {what}"))),
-        _ => Err(raised(
-            "compiler fault",
-            format_args!("a number is no {what}"),
-        )),
+            .ok_or_else(|| raised_defect(format_args!("a reference is no {what}")))?,
+        Val::AnyRef(None) => return Err(raised_defect(format_args!("null is no {what}"))),
+        _ => panic!("a number is no {what}: {TYPED}"),
+    };
+
+    match array.matches_ty(caller, of(array_types()))? {
+        true => Ok(array),
+        false => Err(raised_defect(format_args!(
+            "an array of another element is no {what}"
+        ))),
     }
 }
 
@@ -65,9 +73,7 @@ impl Raw for I64Carrier {
     type Form = i64;
 
     fn read(_: &mut Caller<'_, Guest>, value: &Val) -> Result<i64, wasmtime::Error> {
-        value
-            .i64()
-            .ok_or_else(|| raised("compiler fault", "a value is no i64"))
+        Ok(value.i64().expect(TYPED))
     }
 
     fn write(_: &mut Caller<'_, Guest>, form: i64) -> Result<Val, wasmtime::Error> {
@@ -79,9 +85,7 @@ impl Raw for I32Carrier {
     type Form = i32;
 
     fn read(_: &mut Caller<'_, Guest>, value: &Val) -> Result<i32, wasmtime::Error> {
-        value
-            .i32()
-            .ok_or_else(|| raised("compiler fault", "a value is no i32"))
+        Ok(value.i32().expect(TYPED))
     }
 
     fn write(_: &mut Caller<'_, Guest>, form: i32) -> Result<Val, wasmtime::Error> {
@@ -93,9 +97,7 @@ impl Raw for F64Carrier {
     type Form = f64;
 
     fn read(_: &mut Caller<'_, Guest>, value: &Val) -> Result<f64, wasmtime::Error> {
-        value
-            .f64()
-            .ok_or_else(|| raised("compiler fault", "a value is no f64"))
+        Ok(value.f64().expect(TYPED))
     }
 
     fn write(_: &mut Caller<'_, Guest>, form: f64) -> Result<Val, wasmtime::Error> {
@@ -108,7 +110,7 @@ impl Raw for BytesCarrier {
     type Form = Box<[u8]>;
 
     fn read(caller: &mut Caller<'_, Guest>, value: &Val) -> Result<Box<[u8]>, wasmtime::Error> {
-        let array = array(caller, value, "byte string")?;
+        let array = array(caller, value, |arrays| &arrays.bytes, "byte string")?;
         let mut bytes = vec![0; array.len(&*caller)? as usize];
         array.copy_to_i8_slice(&mut *caller, &mut bytes)?;
 
@@ -131,7 +133,8 @@ impl Raw for AnyCarrier {
     fn read(_: &mut Caller<'_, Guest>, value: &Val) -> Result<Rooted<AnyRef>, wasmtime::Error> {
         match value {
             Val::AnyRef(Some(any)) => Ok(*any),
-            _ => Err(raised("compiler fault", "a value is no reference")),
+            Val::AnyRef(None) => Err(raised_defect("null is no reference")),
+            _ => panic!("a number is no reference: {TYPED}"),
         }
     }
 
@@ -180,11 +183,10 @@ impl Single for bool {
     }
 }
 
-/// A `Byte`, a word below `256`: a word past it comes from a module this compiler did not emit, and is refused rather than truncated into a different byte.
+/// A `Byte`, a word below `256`: a word past it is a defect of Curios's own, refused rather than truncated into a different byte.
 impl Single for u8 {
     fn made(_: &mut Caller<'_, Guest>, form: i32) -> Result<Self, wasmtime::Error> {
-        u8::try_from(form)
-            .map_err(|_| raised("compiler fault", format_args!("{form} is not a byte")))
+        u8::try_from(form).map_err(|_| raised_defect(format_args!("{form} is not a byte")))
     }
 
     fn form(self, _: &mut Caller<'_, Guest>) -> Result<i32, wasmtime::Error> {
@@ -229,10 +231,7 @@ pub fn bool_of(word: i32) -> Result<bool, wasmtime::Error> {
     match word {
         0 => Ok(false),
         1 => Ok(true),
-        word => Err(raised(
-            "compiler fault",
-            format_args!("{word} is not a Bool"),
-        )),
+        word => Err(raised_defect(format_args!("{word} is not a Bool"))),
     }
 }
 
@@ -245,7 +244,7 @@ macro_rules! closed_codes {
                     let code = form.cast_unsigned();
 
                     <$code>::from_code(code).ok_or_else(|| {
-                        raised("compiler fault", format_args!("{code} is not {}", $what))
+                        raised_defect(format_args!("{code} is not {}", $what))
                     })
                 }
 
@@ -295,7 +294,7 @@ macro_rules! within_arrays {
                 type Opened = Rooted<ArrayRef>;
 
                 fn opened(caller: &mut Caller<'_, Guest>, whole: &Val) -> Result<(Rooted<ArrayRef>, u32), wasmtime::Error> {
-                    let array = array(caller, whole, $what)?;
+                    let array = array(caller, whole, |arrays| &arrays.$pre, $what)?;
                     let length = array.len(&*caller)?;
 
                     Ok((array, length))
@@ -338,10 +337,7 @@ macro_rules! within_itself {
                 fn holding(_: &mut Caller<'_, Guest>, values: &[Val]) -> Result<Val, wasmtime::Error> {
                     match values {
                         [value] => Ok(*value),
-                        values => Err(raised(
-                            "compiler fault",
-                            format_args!("a reference stands as one value, and it was handed {}", values.len()),
-                        )),
+                        values => panic!("a reference stands as one value, and its carrier wrote {}", values.len()),
                     }
                 }
             }

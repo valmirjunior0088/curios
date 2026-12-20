@@ -18,7 +18,7 @@ use {
     },
     curios::{BrowserModule, Cwasm, Outcome, TargetPayload, TestSubject, Tested, test_subjects},
     curios_browser::{Posted, Stream},
-    curios_common::{Code, Qualifier, Report},
+    curios_common::{Code, DEFECT_LINE, Qualifier, Report},
     curios_native::{OsHost, Stop, TestEnd},
     curios_package::{Refused, Selection},
     curios_pipeline::{CompileError, Judging, ScheduledTest, TestModule},
@@ -88,12 +88,12 @@ pub enum Ending {
 }
 
 impl Ending {
-    /// The ending of a test whose run returned having reported `records`, each the text `/std/Test` writes of one check that failed: a record that spells none, which a test program never reports, is reported as the trap of the compiler's own fault.
+    /// The ending of a test whose run returned having reported `records`, each the text `/std/Test` writes of one check that failed: a record that spells none, which a test program never reports, is the compiler's own defect, reported as an outcome the runner could not read, after which the run goes on to the next test.
     fn returned(records: &[Vec<u8>]) -> Self {
         match Outcome::of(records) {
             Ok(outcome) => Ending::Returned(outcome),
             Err(why) => Ending::Trapped(format!(
-                "compiler fault: the test reported no failed check: {why}"
+                "unread outcome: the runner could not read what the test reported: {why}\n{DEFECT_LINE}"
             )),
         }
     }

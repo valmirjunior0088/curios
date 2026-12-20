@@ -13,7 +13,7 @@ use {
 
 /// The standard library's record, off the prelude the compiler was built with — exactly what `document --std` renders.
 fn standard_library() -> curios_document::Documentation {
-    std_documentation().expect("the standard library documents")
+    std_documentation()
 }
 
 /// A tree of `(relative path, contents)` pairs, in a directory of its own that goes away with the test.

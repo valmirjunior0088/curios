@@ -264,15 +264,13 @@ impl<R: WireReply> Reply for Replied<R> {
 
         let mut slots = results.iter_mut();
         let encoded = self.reply.encode(&mut |value| {
-            let slot = slots.next().ok_or_else(|| {
-                raised(
-                    "compiler fault",
-                    format_args!(
-                        "{}: a reply has more values than its type states",
-                        self.op.declared()
-                    ),
-                )
-            })?;
+            // The slots are the results the row's type states, and the reply is encoded by that type.
+            let Some(slot) = slots.next() else {
+                panic!(
+                    "{}: a reply has more values than its type states",
+                    self.op.declared()
+                );
+            };
 
             written(value, caller, slot)
         })?;

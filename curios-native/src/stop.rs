@@ -22,6 +22,11 @@ impl Stop {
             said: said.to_string(),
         }
     }
+
+    /// The refusal of a run where the program and the runtime disagree, as no program the compiler writes and the runtime that runs it do: a defect of Curios's own, which the runtime cannot lay at either side, under `runtime refusal`, saying whose it is and where it is reported. A refusal and no panic, since the run ends here and whoever hosts it goes on.
+    pub fn defect(said: impl fmt::Display) -> Self {
+        Self::of("runtime refusal", format_args!("{said}; {DEFECT}"))
+    }
 }
 
 impl fmt::Display for Stop {
@@ -59,3 +64,15 @@ impl Error for Raised {}
 pub fn raised(tag: &'static str, said: impl fmt::Display) -> wasmtime::Error {
     wasmtime::Error::from(Raised(Stop::of(tag, said)))
 }
+
+/// The trap that stops the run as [`Stop::defect`] says.
+pub fn raised_defect(said: impl fmt::Display) -> wasmtime::Error {
+    wasmtime::Error::from(Raised(Stop::defect(said)))
+}
+
+/// What closes a stop only a defect of Curios's own brings about: whose it is, and where it is reported, at the repository this crate's manifest takes from the workspace's. The runtime's own words, since a stop is said on its one line, the launcher takes nothing of the compiler's to say it, and the runtime cannot tell the program the compiler wrote from itself as the side at fault.
+pub const DEFECT: &str = concat!(
+    "a bug in Curios: report it at ",
+    env!("CARGO_PKG_REPOSITORY"),
+    "/issues"
+);

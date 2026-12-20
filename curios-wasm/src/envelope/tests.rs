@@ -270,6 +270,6 @@ fn a_limit_passed_is_reported_as_a_fault_of_the_compilers() {
 
     assert_eq!(
         exceeded.report().message(),
-        "compiler fault\n  the emitted module passes a limit of the engines that run it\n  the type `t` has 2 parameters, where an engine takes at most 1"
+        "engine limit\n  the emitted module passes a limit of the engines that run it\n  the type `t` has 2 parameters, where an engine takes at most 1"
     );
 }

@@ -1,7 +1,7 @@
 //! Emitting a self-contained native executable: the embedded slim launcher with the program's payload, the modules answering its `foreign` declarations, and the record naming them appended. The trailing tail layout lives in `curios_native::bundle` (shared with the launcher that recovers it); this module only appends it to the launcher image the library embeds and writes the result to disk.
 
 use {
-    crate::{LAUNCHER, fault},
+    crate::LAUNCHER,
     curios_common::{OsError, Report, write_whole_prepared},
     curios_native::{Bundle, append_bundle},
     curios_package::Refused,
@@ -15,8 +15,7 @@ pub fn emit_exe(bundle: &Bundle, output: &Path) -> Result<(), Box<Report>> {
         Refused::of(tag).stating(OsError(&error)).about_path(path)
     };
 
-    append_bundle(&mut bytes, bundle)
-        .map_err(|error| fault("the executable's bundle could not be archived", error))?;
+    append_bundle(&mut bytes, bundle);
 
     // A declared executable lands inside `.curios/`, nested under its package, so the directories below it are this write's to create — nothing else has had reason to.
     if let Some(directory) = output.parent()

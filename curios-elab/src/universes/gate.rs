@@ -4,7 +4,7 @@
 mod tests;
 
 use {
-    crate::{Error, universe_context_validate},
+    crate::universe_context_validate,
     curios_core::{
         Bound, Definitions, Entrypoint, Global, InductDecl, Item, Place, Places, StructDecl,
         Subterm, Visit, rewrite_universe_levels,
@@ -13,11 +13,7 @@ use {
     std::{cell::RefCell, collections::BTreeMap, rc::Rc},
 };
 
-fn validate_bound_universes<B: Bound>(
-    value: &B,
-    parameter_count: usize,
-    owner: &str,
-) -> Result<(), Error> {
+fn validate_bound_universes<B: Bound>(value: &B, parameter_count: usize, owner: &str) {
     let owner = owner.to_string();
     let _: B = rewrite_universe_levels(value, move |level| {
         if level.is_closed(parameter_count) {
@@ -41,15 +37,10 @@ fn validate_bound_universes<B: Bound>(
             ))
         }
     })
-    .map_err(Error::UniverseInvariant)?;
-    Ok(())
+    .unwrap_or_else(|escaping| panic!("{escaping}"));
 }
 
-fn validate_instance_arities<B: Bound>(
-    value: &B,
-    schemes: &Schemes,
-    owner: &str,
-) -> Result<(), Error> {
+fn validate_instance_arities<B: Bound>(value: &B, schemes: &Schemes, owner: &str) {
     // Shared with the hook, never copied: a table holds a count for every name of the module, and this runs once for each term a module holds.
     let definitions = Rc::clone(&schemes.definitions);
     let inducts = Rc::clone(&schemes.inducts);
@@ -123,9 +114,8 @@ fn validate_instance_arities<B: Bound>(
         }),
     );
     let _: B = value.traverse(&mut visit);
-    match error.borrow_mut().take() {
-        Some(error) => Err(Error::UniverseInvariant(error)),
-        None => Ok(()),
+    if let Some(error) = error.borrow_mut().take() {
+        panic!("{error}");
     }
 }
 
@@ -206,7 +196,7 @@ impl Schemes {
         }
     }
 
-    fn validate<B: Bound>(&self, value: &B, owner: &str) -> Result<(), Error> {
+    fn validate<B: Bound>(&self, value: &B, owner: &str) {
         validate_instance_arities(value, self, owner)
     }
 }
@@ -235,7 +225,7 @@ fn validate_definitions_instance_arities(
     definitions: &Definitions,
     places: &Places,
     items: &[&Item],
-) -> Result<(), Error> {
+) {
     let schemes = Schemes::among(definitions, places, items);
     macro_rules! validate {
         ($value:expr, $owner:expr $(,)?) => {
@@ -248,37 +238,36 @@ fn validate_definitions_instance_arities(
             validate!(
                 &definition.type_,
                 &format!("definition {} type", definition.name.faithful()),
-            )?;
+            );
             validate!(
                 &definition.body,
                 &format!("definition {} body", definition.name.faithful()),
-            )?;
+            );
         }
     }
     let (inducts, structs) = entries_of(items);
     for (name, declaration) in &inducts {
         let shown = name.faithful();
-        validate!(declaration.arity(), &format!("inductive {shown} arity"))?;
+        validate!(declaration.arity(), &format!("inductive {shown} arity"));
         validate!(
             declaration.result_sort(),
             &format!("inductive {shown} result sort"),
-        )?;
+        );
         for (constructor, signature) in declaration.constructors() {
             validate!(
                 signature.payload(),
                 &format!("inductive {shown} constructor {constructor}"),
-            )?;
+            );
         }
     }
     for (name, declaration) in &structs {
         let shown = name.faithful();
-        validate!(&declaration.arity, &format!("structure {shown} arity"))?;
+        validate!(&declaration.arity, &format!("structure {shown} arity"));
         validate!(
             &declaration.result_sort,
             &format!("structure {shown} result sort"),
-        )?;
+        );
     }
-    Ok(())
 }
 
 /// The registry entries `items` hold that state a scheme, each under the name of its former: the families, and the records — a structure's or a concept's, a concept's scheme being its record's.
@@ -302,7 +291,7 @@ fn entries_of<'a>(items: &[&'a Item]) -> (Entries<'a, InductDecl>, Entries<'a, S
 }
 
 /// Hold every universe `definitions` states to the scheme it is stated under: each definition's and registry entry's context, the levels its terms mention, and each instance's arity against the scheme of the name it instantiates.
-pub fn validate_universes(definitions: &Definitions) -> Result<(), Error> {
+pub fn validate_universes(definitions: &Definitions) {
     validate_universes_in(
         definitions,
         &Places::of(definitions),
@@ -311,100 +300,91 @@ pub fn validate_universes(definitions: &Definitions) -> Result<(), Error> {
 }
 
 /// [`validate_universes`] for `items`, some of `definitions`', each held to the schemes `definitions` declares where `places` says it holds each name: what a unit compiled over a baseline validates of what it made again, every other item having been validated where the baseline was compiled.
-pub fn validate_universes_in(
-    definitions: &Definitions,
-    places: &Places,
-    items: &[&Item],
-) -> Result<(), Error> {
+pub fn validate_universes_in(definitions: &Definitions, places: &Places, items: &[&Item]) {
     if items.is_empty() {
-        return Ok(());
+        return;
     }
 
     for item in items {
         for definition in item.definitions() {
-            universe_context_validate(&definition.universe_context).map_err(|error| {
-                Error::UniverseInvariant(format!(
+            universe_context_validate(&definition.universe_context).unwrap_or_else(|error| {
+                panic!(
                     "definition {} has an invalid universe context: {}",
                     definition.name.faithful(),
                     error.faithful()
-                ))
-            })?;
+                )
+            });
             let parameter_count = definition.universe_context.parameter_count;
             validate_bound_universes(
                 &definition.type_,
                 parameter_count,
                 &format!("definition {} type", definition.name.faithful()),
-            )?;
+            );
             validate_bound_universes(
                 &definition.body,
                 parameter_count,
                 &format!("definition {} body", definition.name.faithful()),
-            )?;
+            );
         }
     }
     let (inducts, structs) = entries_of(items);
     for (name, induct_decl) in &inducts {
         let shown = name.faithful();
-        universe_context_validate(induct_decl.universe_context()).map_err(|error| {
-            Error::UniverseInvariant(format!(
+        universe_context_validate(induct_decl.universe_context()).unwrap_or_else(|error| {
+            panic!(
                 "inductive {shown} has an invalid universe context: {}",
                 error.faithful()
-            ))
-        })?;
+            )
+        });
         let parameter_count = induct_decl.universe_context().parameter_count;
         validate_bound_universes(
             induct_decl.arity(),
             parameter_count,
             &format!("inductive {shown} arity"),
-        )?;
+        );
         validate_bound_universes(
             induct_decl.result_sort(),
             parameter_count,
             &format!("inductive {shown} result sort"),
-        )?;
+        );
         for (constructor_name, constructor) in induct_decl.constructors() {
             validate_bound_universes(
                 constructor.payload(),
                 parameter_count,
                 &format!("inductive {shown} constructor {constructor_name}"),
-            )?;
+            );
         }
     }
     for (name, struct_decl) in &structs {
         let shown = name.faithful();
-        universe_context_validate(&struct_decl.universe_context).map_err(|error| {
-            Error::UniverseInvariant(format!(
+        universe_context_validate(&struct_decl.universe_context).unwrap_or_else(|error| {
+            panic!(
                 "structure {shown} has an invalid universe context: {}",
                 error.faithful()
-            ))
-        })?;
+            )
+        });
         let parameter_count = struct_decl.universe_context.parameter_count;
         validate_bound_universes(
             &struct_decl.arity,
             parameter_count,
             &format!("structure {shown} arity"),
-        )?;
+        );
         validate_bound_universes(
             &struct_decl.result_sort,
             parameter_count,
             &format!("structure {shown} result sort"),
-        )?;
+        );
     }
-    validate_definitions_instance_arities(definitions, places, items)?;
-    Ok(())
+    validate_definitions_instance_arities(definitions, places, items);
 }
 
 /// [`validate_universes`] for a program's entry: its body and the type it states are under no scheme, and every instance in them is held to the one `definitions` declares for the name it instantiates.
-pub fn validate_entry_universes(
-    definitions: &Definitions,
-    entry: &Entrypoint,
-) -> Result<(), Error> {
+pub fn validate_entry_universes(definitions: &Definitions, entry: &Entrypoint) {
     let schemes = Schemes::of(definitions);
-    validate_bound_universes(&entry.body, 0, "module body")?;
-    schemes.validate(&entry.body, "module body")?;
+    validate_bound_universes(&entry.body, 0, "module body");
+    schemes.validate(&entry.body, "module body");
     if let Some(type_) = &entry.type_ {
-        validate_bound_universes(type_, 0, "module body type")?;
-        schemes.validate(type_, "module body type")?;
+        validate_bound_universes(type_, 0, "module body type");
+        schemes.validate(type_, "module body type");
     }
-    Ok(())
 }

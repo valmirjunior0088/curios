@@ -1219,11 +1219,6 @@ impl Displayed<'_> {
                     );
                 }
             }
-            Error::UniverseInvariant(message) => {
-                f.text("compiler fault");
-                f.stating("the inferred universe state is invalid");
-                f.stating(message);
-            }
             Error::NotAFunction { head_type, reduced } => {
                 f.text("not a function");
                 let written = Code(head_type.spelled(spelling));
@@ -2997,8 +2992,7 @@ impl Displayed<'_> {
                 f.stating("a term here would wait for what nothing has decided yet");
             }
             Error::Pending(_) => {
-                f.text("compiler fault");
-                f.stating("a refusal's report was not built");
+                panic!("a refusal's report is built where it is reported, before it is said")
             }
             // A wrapper says what it wraps, and what it adds of its own after.
             Error::InDeclaration { error, .. }

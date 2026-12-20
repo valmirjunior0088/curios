@@ -2217,12 +2217,11 @@ fn finalize_and_check(
         ));
     }
 
-    validate_universes(&definitions)?;
+    validate_universes(&definitions);
     // The order the unit is stored in, given once: every walk after this one takes the items as they come.
     let (definitions, order) = definitions.in_order();
-    // A refusal of the entry's terms is settled for its reader here, the state it arose in still standing.
     if let Some(entry) = &entry {
-        validate_entry_universes(&definitions, entry).map_err(|error| error.settled(context))?;
+        validate_entry_universes(&definitions, entry);
     }
 
     Ok(Finalized {
@@ -2543,7 +2542,7 @@ fn elaborate_and_zonk<'s>(
 
         // What was finalized holds the declarations elaborated now, so the entry's universes were held to their schemes alone: here to every declaration's, the kept ones' with them.
         if let Some(entry) = &entry {
-            validate_entry_universes(&definitions, entry)?;
+            validate_entry_universes(&definitions, entry);
         }
 
         Ok(FinishedUnit {

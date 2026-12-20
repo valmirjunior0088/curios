@@ -526,9 +526,9 @@ impl<'a> Fold<'a> {
             Listeners::default(),
             progress,
             |prelude, sources, produced, _| {
-                let (source, offered) = sources.last().ok_or_else(|| {
-                    CompileError::fault("there is nothing to read: the scope holds no unit")
-                })?;
+                let (source, offered) = sources
+                    .last()
+                    .expect("a unit is lowered out of a scope that holds one");
                 let scope = prelude
                     .iter()
                     .copied()
@@ -555,15 +555,10 @@ impl<'a> Fold<'a> {
         P: FnMut(Progress<'_>),
     {
         self.scoped(progress, |roots, sources, produced, _| {
-            let undocumented = || {
-                CompileError::fault(
-                    "there is nothing to document: the scope's last unit carries no interface",
-                )
-            };
             let ((source, _), (unit, earlier)) = sources
                 .last()
                 .zip(produced.split_last())
-                .ok_or_else(undocumented)?;
+                .expect("a unit is documented out of a scope that holds one");
             let predecessors = roots
                 .iter()
                 .copied()
@@ -582,13 +577,13 @@ impl<'a> Fold<'a> {
                 })
                 .collect::<Vec<_>>();
 
-            // A unit read from Curios/Core holds no lowering, which is what a unit is documented from.
-            let Some(written) = unit.text() else {
-                return Err(undocumented());
-            };
+            // A unit read from Curios/Core holds no lowering, which is what a unit is documented from, and a text of Curios/Core is compiled loose, into no fold.
+            let written = unit
+                .text()
+                .expect("a library is lowered from a program, and no fold holds a unit read from Curios/Core");
 
             // The unit's checked module and the certifier's record of it say which of its declarations are proven total.
-            document_unit(
+            let documented = document_unit(
                 source,
                 written,
                 &predecessors,
@@ -596,8 +591,9 @@ impl<'a> Fold<'a> {
                 unit.core(),
                 unit.certification(),
             )
-            .map_err(|error| CompileError::Failure(vec![error.report()]))?
-            .ok_or_else(undocumented)
+            .map_err(|error| CompileError::Failure(vec![error.report()]))?;
+
+            Ok(documented.expect("a fold documents a library, whose source marks its mount documented"))
         })
     }
 

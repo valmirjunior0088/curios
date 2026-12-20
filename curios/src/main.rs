@@ -26,7 +26,7 @@ mod test_runner;
 use test_runner::*;
 
 use {
-    curios::{CABINET, TALLIES, bindings_of, emit_exe, fault, unlinked},
+    curios::{CABINET, TALLIES, bindings_of, emit_exe},
     curios_abi::RunAs,
     curios_common::{Code, Kind, OsError, Report, Source, SourceName, Style, rewrite_whole},
     curios_cranelift::module_exports,
@@ -388,9 +388,10 @@ fn dispatch() -> Result<(), Failure> {
             settle();
 
             // SAFETY: `payload_of` precompiled the payload in this process or read it back from the project's own cabinet, where a compilation of this compiler filed it.
-            let compiled = unsafe { Compiled::deserialize(&cwasm, foreigns) }.map_err(|error| {
-                fault("the program's machine code could not be read back", error)
-            })?;
+            let compiled =
+                unsafe { Compiled::deserialize(&cwasm, foreigns) }.unwrap_or_else(|error| {
+                    panic!("the engine refuses machine code this compiler made: {error}")
+                });
             let code = compiled.run(
                 OsHost::with_args(
                     iter::once(entry)
@@ -580,9 +581,7 @@ fn dispatch() -> Result<(), Failure> {
                         bindings_of(manifest.as_deref(), &foreigns, cabinet, RunAs::Program)?;
 
                     // Written out here, where Cranelift is, so the launcher only ever deserializes: that is what lets a program declaring `foreign` reach a machine with no compiler, no manifest and no sources, carrying the modules answering it inside its own image.
-                    let plugins = bindings
-                        .bundled(curios_cranelift::serialize)
-                        .map_err(|refusal| unlinked(refusal, manifest.as_deref(), cabinet))?;
+                    let plugins = bindings.bundled(curios_cranelift::serialize);
 
                     tree.open(Step::Write, true);
 
@@ -633,7 +632,7 @@ fn dispatch() -> Result<(), Failure> {
             let (record, directory, mut tree) = match std {
                 // The standard library has no package to file its pages under, so the flag names where they go rather than a directory being guessed. Nothing is compiled for it, so its tree is its subject's alone.
                 Some(directory) => {
-                    let record = std_documentation()?;
+                    let record = std_documentation();
                     let tree = Tree::of(&Subject::Mounted(record.prefix), None);
 
                     (record, directory, tree)
