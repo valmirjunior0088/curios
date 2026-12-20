@@ -12,6 +12,8 @@
 
 **A line blames a function for the recursion of a local in it.** `let f(b: Nat) -> Nat => let d: Nat = d; b;`, then `let p: Eq()(f(3), 3) = Eq/refl();`, is refused with `` `f` is kept folded: its recursion does not descend, so no type unfolds it ``. `f` has no recursion, and `d` has: the verdict is the rule's, and its reader is sent to look for a call that is not there.
 
+**A line blames a definition the type does not wait on.** Seen with the compiler built from `2b3d0a3bf` and erasure's change after it: over `pub concept Held(S: Type): pub Type { On(Type) -> Type, run(S) -> Io(Nat) }`, `let spin(n: Nat) -> Io(Nat) => spin(n);` and `satisfy Held(Nat) { On(A) => A, run(n) => spin(n) }`, a `Str` given where `Held/On(@Nat, Nat)` is wanted is refused, rightly, "`Str` and `Nat` differ", and told that the witness of `Held` reaches `spin`, "which is kept folded", though `On` unfolds and nothing waits on `run`. Control: with `run(n) => Io/pure(n)` the same mismatch carries no such line. Cause: `kept_folded` (`curios-elab/src/report.rs`) searches the names of a side as it is held, and takes a name that stands as written for one the side stands on.
+
 **A search whose budget is spent names no cause, and does not say so.** Why a definition is not total is found on a budget restored for the report, and each step of the search reads a failure, the budget's among them, as nothing found: a group that does not descend, looked for through what a position writes (`undescending_group`), answers none where a judgment of a group on the way fails, and `divergence_written` with it; a circuit is none where its search fails (`circuit_through`, and the causes `classify_totality` files); and `followed` ends with no reason where no cause was filed. Read in the code, with no program shown: a refusal with no reason reads as the rule having none.
 
 **A term a report cannot reduce is shown as it is held, and nothing says so.** Read in the code at `f5a315b8f`: `resolved_for_display` (`curios-elab/src/report.rs`), which shows every term of a report, contracts its redexes and, where its reader cannot write what that leaves, normalizes it. A contraction refused shows the term as it is held (`held_contracted`, `Err(_refused) => held`), and so does a normalization refused (`evaluated`, `normalize(…).unwrap_or(held)`), a spent budget among the refusals: the reader is shown the spelling `reader_writes` judged one they cannot write, with nothing saying it was not reduced. No program is known whose report reaches either arm.
@@ -45,9 +47,9 @@
 
 ## Stage 2: every refusal that rests on one states it
 
-The bound's refusal and the comparison's ask the one question, through a stuck operation's operands; the line on a definition kept folded is the account's, naming the binding.
+The bound's refusal and the comparison's ask the one question, through a stuck operation's operands; the line on a definition kept folded is the account's, naming the binding, and is told only of a definition that still stands in what the side reduces to.
 
-**Check.** Both programs over `g` and `h`, each with `h` written first and with `g` written first, name `g` and its circuit, and a bound over a parameter still names the value it fails at. `f` over its local `d` reads that `d` in it calls itself and does not descend, beside a function whose recursion is its own, told as today.
+**Check.** Both programs over `g` and `h`, each with `h` written first and with `g` written first, name `g` and its circuit, and a bound over a parameter still names the value it fails at. `f` over its local `d` reads that `d` in it calls itself and does not descend, beside a function whose recursion is its own, told as today. The mismatch at `Held/On(@Nat, Nat)` carries no line of `spin`, and `a_monadic_type_computation_that_does_not_descend_stays_folded` keeps its own.
 
 ## Stage 3: a search that runs out says so
 
