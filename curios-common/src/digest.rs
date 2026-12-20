@@ -1,6 +1,6 @@
 //! SHA-256 as the workspace's one content digest: the hex digest of some bytes, the [`Digest`] a cabinet names a [`Blob`] by, and a [`Hasher`] that finishes into one.
 //!
-//! Every digest a record is checked against, every cabinet key and every tree hash is spelled through here, and every part of a key is framed the one way [`Fingerprint::feed`] states — so no crate above this one calls the algorithm, and no two keys can disagree about how their parts are separated. One names it: a page's integrity attribute opens with `sha256-` (`curios-browser`), so a digest of another algorithm changes it too.
+//! Every digest a record is checked against, every cabinet key and every tree hash is spelled through here, and every part of a key is framed the one way [`Fingerprint::feed`] states — so no crate above this one calls the algorithm, and no two keys can disagree about how their parts are separated. The one other caller is beside it rather than above: `curios-native` checks a bundled executable's tail against its digest itself, since the launcher takes nothing of the compiler's. One names it: a page's integrity attribute opens with `sha256-` (`curios-browser`), so a digest of another algorithm changes it too.
 
 #[cfg(test)]
 mod tests;

@@ -102,6 +102,15 @@ fn plugin() -> Vec<u8> {
         ],
     );
 
+    // A trap, for a module that fails while it answers.
+    export(
+        &mut module,
+        "trapping",
+        vec![i64_type()],
+        vec![i64_type()],
+        vec![Instr::Unreachable],
+    );
+
     // A word where a `Nat` is declared: an `i32`, which no `Nat` crosses to a module as.
     export(
         &mut module,
@@ -633,4 +642,49 @@ fn a_compiled_executable_carries_the_modules_answering_its_foreign_declarations(
         "the bundled plugin did not answer: {}",
         String::from_utf8_lossy(&run.stderr)
     );
+}
+
+/// A module that traps while it answers ends the program, naming the module and the export it failed in, as `curios run` does.
+#[test]
+fn a_module_that_traps_is_named_with_the_export_it_failed_in() {
+    let root = Temporary::new("cli-bundle", "trapped");
+    let package = calling_double(&root, "trapped", &[("probe", "trapping")]);
+    let output = root.join("trapped.out");
+
+    compile(&package, &output);
+
+    let run = Command::new(&output).output().expect("exec the bundle");
+    let said = String::from_utf8_lossy(&run.stderr);
+
+    assert_eq!(run.status.code(), Some(1), "{said}");
+    assert!(
+        said.starts_with("module failure: the module `probe` of `/trapped` failed in `trapping`: "),
+        "{said}"
+    );
+}
+
+/// A byte of the program's machine code damaged after `compile` wrote it is refused before anything runs. Past a payload's header nothing else reads machine code, so the damaged byte would run as code nobody compiled.
+#[test]
+fn a_payload_damaged_after_it_was_written_is_refused_before_it_runs() {
+    let root = Temporary::new("cli-bundle", "damaged");
+    let output = printer(&root);
+
+    let mut image = fs::read(&output).expect("read the executable");
+    // The program's payload is the last object in the image, since a program reaching no `foreign` carries no module but its own.
+    let payload = image
+        .windows(4)
+        .rposition(|window| window == b"\x7fELF")
+        .expect("the engine writes machine code as an ELF object");
+    let damaged = payload + (image.len() - payload) / 2;
+    image[damaged] ^= 0xff;
+    fs::write(&output, image).expect("write the damaged executable");
+
+    let run = Command::new(&output).output().expect("exec the bundle");
+
+    assert_eq!(
+        String::from_utf8_lossy(&run.stderr),
+        "corrupt bundle: this executable's payload is not what it was written with\n"
+    );
+    assert_eq!(run.status.code(), Some(1));
+    assert!(run.stdout.is_empty(), "the damaged program ran");
 }
