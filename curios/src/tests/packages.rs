@@ -12,6 +12,7 @@ use {
     curios_verdict::Verdicts,
     std::{
         fs,
+        os::unix,
         path::{Path, PathBuf},
     },
 };
@@ -549,6 +550,22 @@ fn a_unit_reached_after_different_others_is_filed_once() {
         folded(&root.join("left"), None, &filed()),
         ["reused /alpha", "reused /beta"]
     );
+}
+
+/// A library header that is there and cannot be followed is the package's library still: `curios test` takes it as a subject, whose compilation reports the file, where a package with no header has no subject to run.
+#[test]
+fn a_library_header_that_leads_nowhere_is_still_a_test_subject() {
+    let manifest = format!(
+        "compiler = \"{}\"\nname = \"app\"\n",
+        env!("CARGO_PKG_VERSION")
+    );
+    let root = tree("e2e-test-dangling-header", &[("curios.toml", &manifest)]);
+    unix::fs::symlink("nowhere.crs", root.join("lib.crs")).unwrap();
+    let selection = Selection::of(Sought::Nothing, None, &root, &Overlay::default(), None)
+        .expect("a governed package");
+
+    let subjects = test_subjects(selection).expect("the package's subjects");
+    assert_eq!(subjects.len(), 1);
 }
 
 /// The one test subject of the package at `root`, as `curios test` selects it: its library.

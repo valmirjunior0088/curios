@@ -13,7 +13,8 @@ mod tests;
 
 use {
     crate::{
-        EXTENSION, LIBRARY, MANIFEST, Manifest, Package, Refused, require_compiler, umbrella_over,
+        EXTENSION, LIBRARY, MANIFEST, Manifest, Package, Refused, anything_at, require_compiler,
+        umbrella_over,
     },
     curios_common::{Qualifier, Report, RootKind, is_identifier},
     curios_module::{PackageRoot, RootSource, SYNTAX, open_entrypoint},
@@ -127,7 +128,7 @@ pub fn package_source(
     let root = PackageRoot::new(&package.name, directory);
 
     // A package of nothing but programs has no body, and no vestigial file to write saying so. Only absence is an answer: a header that fails to *parse* is still mounted, and its refusal is discovery's — it reads the same file through the unit's own loader and reports the failure as a located diagnostic, where a refusal raised here would be text with a snippet in it. The library is what a package documents, described as the manifest describes it, and what its modules answer: each claim travels with the unit, which is where it is held to a declaration.
-    let source = header.is_file().then(|| {
+    let source = anything_at(&header).then(|| {
         RootSource::mounted(
             &package.name,
             RootKind::Ordinary,

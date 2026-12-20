@@ -1,7 +1,7 @@
 use {
     super::*,
     curios_common::{Qualifier, test_support::*},
-    std::fs,
+    std::{fs, os::unix},
 };
 
 /// A package in a directory of its own that goes away with the test, holding `manifest` and the files `files` names, relative to it.
@@ -80,6 +80,24 @@ fn an_unparsable_library_header_is_mounted_for_discovery_to_refuse() {
         ),
         &[("lib.crs", "pub let x : = ;")],
     );
+
+    let (_, source) = package_at(&directory).expect("the layout is not what is wrong");
+    assert!(source.is_some(), "the header is there to be read");
+}
+
+/// A header that is there and cannot be followed is the package's library still: a link that leads nowhere is mounted as an unparsable header is, for its read to refuse, where taking it for no header would check the package without its library.
+#[test]
+fn a_library_header_that_leads_nowhere_is_mounted_for_its_read_to_refuse() {
+    let directory = package(
+        "layout-dangling-header",
+        concat!(
+            "compiler = \"",
+            env!("CARGO_PKG_VERSION"),
+            "\"\nname = \"json\"\n"
+        ),
+        &[],
+    );
+    unix::fs::symlink("nowhere.crs", directory.join(LIBRARY)).unwrap();
 
     let (_, source) = package_at(&directory).expect("the layout is not what is wrong");
     assert!(source.is_some(), "the header is there to be read");

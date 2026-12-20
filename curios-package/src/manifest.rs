@@ -24,11 +24,21 @@ use {
     serde::Deserialize,
     std::{
         collections::BTreeMap,
-        fmt, fs,
+        fmt, fs, io,
         path::{Component, Path, PathBuf},
         str::FromStr,
     },
 };
+
+/// Whether anything is at `path`: a file, a directory, or a link wherever it leads. The one way this crate asks whether a file whose presence declares something is there.
+///
+/// **Only absence is a no**: the system answering that nothing is there, or that a segment above it is no directory, so nothing can be. Whatever else it answers, something is, and the read that follows reports it in its own words: a link that leads nowhere, a directory in a file's place and a file the system will not open are each a fault of what is there, never the absence of a library, a program or a manifest.
+pub fn anything_at(path: &Path) -> bool {
+    !matches!(
+        fs::symlink_metadata(path),
+        Err(error) if matches!(error.kind(), io::ErrorKind::NotFound | io::ErrorKind::NotADirectory)
+    )
+}
 
 /// The file a project is declared in.
 pub const MANIFEST: &str = "curios.toml";
@@ -123,7 +133,7 @@ impl Package {
     ///
     /// A key wins over the file: somebody who wrote this name in `[executables]` meant the path it gives.
     fn discovered(mut self, directory: &Path) -> Self {
-        if !self.executables.contains_key(&self.name) && directory.join(EXECUTABLE).is_file() {
+        if !self.executables.contains_key(&self.name) && anything_at(&directory.join(EXECUTABLE)) {
             self.executables.insert(
                 self.name.clone(),
                 Executable {

@@ -15,7 +15,7 @@ use {
     curios_module::{PackageRoot, RootSource},
     curios_native::{Compiled, Stop, TestEnd},
     curios_package::{
-        Cabinet, Entry, LIBRARY, Named, Runs, Selection, Spelling, Target, order, tests_filed_as,
+        Cabinet, Entry, LIBRARY, Named, Runs, Selection, Spelling, Target, tests_filed_as,
     },
     curios_pipeline::{
         Cache, CompileError, Fold, Judging, Progress, ScheduledTest, Stage, TestModule,
@@ -79,15 +79,14 @@ fn invoked(entry: &Entry) -> PathBuf {
 pub fn test_subjects(selection: Selection) -> Result<Vec<TestSubject>, CompileError> {
     match selection {
         Selection::Entire(entire) => {
-            let governing = &entire.governing;
             let mut subjects = Vec::new();
-            if governing.directory.join(LIBRARY).is_file() {
+            if let Some(library) = entire.library()? {
                 // The library is tested in its own subject and built in every executable's, each over the dependency graph with the governing package's own library last — the order `wonder` walks and `run` compiles.
                 subjects.push(TestSubject::library(
-                    order(governing)?,
-                    &governing.package.name,
-                    &governing.cabinet,
-                    &governing.manifest,
+                    library.units,
+                    &library.package,
+                    &library.cabinet,
+                    &library.manifest,
                 ));
             }
             for program in entire.programs()? {

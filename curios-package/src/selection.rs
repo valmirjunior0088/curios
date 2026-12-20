@@ -14,7 +14,7 @@ mod tests;
 use {
     crate::{
         Cabinet, EXECUTABLE, Executable, Governing, LIBRARY, Package, Products, Refused, Target,
-        module_below, module_of, order, reachable,
+        anything_at, module_below, module_of, order, reachable,
     },
     curios_common::{Qualifier, Report, RootKind, Source, SourceName, identity, is_identifier},
     curios_module::{
@@ -140,7 +140,7 @@ pub struct Entire {
 impl Entire {
     /// Its library, compiled against everything it depends on — `None` when no `lib.crs` sits beside the manifest.
     pub fn library(&self) -> Result<Option<Library>, Box<Report>> {
-        if !self.governing.directory.join(LIBRARY).is_file() {
+        if !anything_at(&self.governing.directory.join(LIBRARY)) {
             return Ok(None);
         }
 
@@ -473,7 +473,7 @@ fn placed(
     }
 
     // Everything else the package's directory holds is its library's to declare, when it has one.
-    if header.is_file()
+    if anything_at(&header)
         && let Some(module) = module_of(&governing.package, &directory, &spelled)
     {
         // Placement reads only the module chain: a file no chain reaches inherits neither this package's dependencies nor its compiler requirement.

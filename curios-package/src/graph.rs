@@ -10,7 +10,7 @@ mod tests;
 use {
     crate::{
         Covered, Dependency, Governing, MANIFEST, Manifest, Package, Refused, Row, Snapshot,
-        package_source,
+        anything_at, package_source,
     },
     curios_common::{OsError, Report},
     curios_module::RootSource,
@@ -272,7 +272,7 @@ impl Walk<'_> {
 
         // Asked before the read, for the reason `members` asks: the read's refusal names the file it could not open and nothing else, and the reader has to be sent to the row that pointed there. A fetched tree with no manifest lands here too — this is the refusal `curate`'s doc promises for it.
         let manifest = directory.join(MANIFEST);
-        if !manifest.is_file() {
+        if !anything_at(&manifest) {
             return Err(written.refuse(
                 Refused::of("not a package")
                     .stating(format_args!("`{name}` resolves to {}", directory.display()))

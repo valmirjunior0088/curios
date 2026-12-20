@@ -7,6 +7,7 @@ use {
     std::{
         fs,
         io::Write,
+        os::unix,
         path::Path,
         process::{Command, Output, Stdio},
     },
@@ -45,6 +46,31 @@ fn curios(root: &Path, arguments: &[&str], stdin: &str) -> Output {
 
 fn stdout(output: &Output) -> String {
     String::from_utf8_lossy(&output.stdout).into_owned()
+}
+
+/// A library header that is there and cannot be followed refuses the package for the file: a link that leads nowhere is no absence of a library, which would check the package without it and report nothing.
+#[test]
+fn a_library_header_that_leads_nowhere_refuses_the_package() {
+    let root = temporary("dangling_header");
+    write(
+        &root,
+        "curios.toml",
+        concat!(
+            "compiler = \"",
+            env!("CARGO_PKG_VERSION"),
+            "\"\nname = \"app\"\n"
+        ),
+    );
+    unix::fs::symlink("nowhere.crs", root.join("lib.crs")).unwrap();
+
+    let output = curios(&root, &["check"], "");
+    let said = format!(
+        "{}{}",
+        stdout(&output),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(output.status.code(), Some(1), "{said}");
+    assert!(said.contains("unreadable file"), "{said}");
 }
 
 /// A file a package holds and no `mod` declares is checked on its own, with nothing said of that: a clean one exits 0 and reports nothing.

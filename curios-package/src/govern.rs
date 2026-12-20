@@ -11,7 +11,7 @@ mod tests;
 
 use {
     crate::{
-        Cabinet, FormatSettings, MANIFEST, Manifest, Package, Refused, Step, Umbrella,
+        Cabinet, FormatSettings, MANIFEST, Manifest, Package, Refused, Step, Umbrella, anything_at,
         compiler_requirement, format_owner, require_compiler,
     },
     curios_common::{OsError, Report, identity},
@@ -225,7 +225,7 @@ fn members(root: &Path, umbrella: &Umbrella) -> Result<BTreeMap<String, PathBuf>
         };
 
         // Asked before the read, because the read's refusal names the file it could not open and nothing else: an entry somebody mistyped is a fault in the umbrella's row (law 4), and the reader has to be sent there rather than to a path they never spelled.
-        if !manifest.is_file() {
+        if !anything_at(&manifest) {
             return Err(listed(
                 Refused::of("missing member")
                     .stating(format_args!(
@@ -328,7 +328,7 @@ fn nearest_package(directory: &Path) -> Result<(Package, PathBuf), Box<Report>> 
 pub fn nearest_manifest(directory: &Path) -> Option<PathBuf> {
     directory
         .ancestors()
-        .find(|at| at.join(MANIFEST).is_file())
+        .find(|at| anything_at(&at.join(MANIFEST)))
         .map(Path::to_path_buf)
 }
 
@@ -343,7 +343,7 @@ pub fn umbrella_over(directory: &Path) -> Result<Option<(Umbrella, PathBuf)>, Bo
         .map_err(|error| unreadable(directory, &error))?;
     for at in directory.ancestors().skip(1) {
         let path = at.join(MANIFEST);
-        if !path.is_file() {
+        if !anything_at(&path) {
             continue;
         }
 

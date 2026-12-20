@@ -9,8 +9,8 @@ mod tests;
 
 use {
     crate::{
-        CompilerVersion, EXECUTABLE, LIBRARY, MANIFEST, PRODUCTS, Refused, package_name,
-        umbrella_over,
+        CompilerVersion, EXECUTABLE, LIBRARY, MANIFEST, PRODUCTS, Refused, anything_at,
+        package_name, umbrella_over,
     },
     curios_common::{OsError, Report},
     std::{
@@ -38,10 +38,10 @@ pub fn scaffold(directory: &Path) -> Result<Vec<PathBuf>, Box<Report>> {
     package_name(&name).map_err(|refused| refused.about_path(directory))?;
 
     let manifest = directory.join(MANIFEST);
-    if manifest.exists() {
+    if anything_at(&manifest) {
         return Err(Refused::of("directory in use")
-            .stating("this directory already holds a package")
-            .stating("`new` starts one and adopts none")
+            .stating(format_args!("this directory already holds a `{MANIFEST}`"))
+            .stating("`new` starts a package and adopts none")
             .about_path(directory));
     }
 
@@ -55,7 +55,7 @@ pub fn scaffold(directory: &Path) -> Result<Vec<PathBuf>, Box<Report>> {
         (&program, EXECUTABLE),
         (&ignore, IGNORE),
     ] {
-        if path.exists() {
+        if anything_at(path) {
             return Err(Refused::of("directory in use")
                 .stating(format_args!("this directory already holds a `{name}`"))
                 .stating("`new` writes one and adopts none")
