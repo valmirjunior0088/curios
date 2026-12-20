@@ -1,5 +1,6 @@
 use {
     crate::{Kind, SourceName, Style},
+    curios_archive::PathText,
     curios_unicode::{
         EastAsianWidth, GraphemeBreak, east_asian_width, grapheme_break, graphemes,
         is_emoji_presentation,
@@ -379,7 +380,7 @@ pub struct Report {
 #[curios_archive::archived]
 pub enum About {
     Place(Span),
-    Path(#[archived_with(curios_archive::rkyv::with::AsString)] PathBuf),
+    Path(#[archived_with(PathText)] PathBuf),
     Named(String),
 }
 

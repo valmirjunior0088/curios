@@ -1,6 +1,6 @@
 # curios-archive
 
-Zero-copy archiving for the workspace: the crate that wraps rkyv ([A dependency is stated once and taken where it is needed](../documentation/design/a-dependency-is-stated-once-and-taken-where-it-is-needed.md)), the `archived` attribute every stored type carries, the `Proxy`/`Via` adapter for a type rkyv cannot archive directly, and the four entry points — `to_bytes`, `from_bytes`, `access`, `deserialize` — with the error type fixed. rkyv is reached through this crate's re-export alone, by `curios-archive-derive`'s expansion and by a field that takes one of rkyv's own adapters (`#[archived_with(curios_archive::rkyv::with::AsString)]`), so no manifest but this crate's takes it. How to annotate a type and what each entry point returns belong to the crate rustdoc; the macro's own decisions are `curios-archive-derive/README.md`'s.
+Zero-copy archiving for the workspace: the crate that wraps rkyv ([A dependency is stated once and taken where it is needed](../documentation/design/a-dependency-is-stated-once-and-taken-where-it-is-needed.md)), the `archived` attribute every stored type carries, the `Proxy`/`Via` adapter for a type rkyv cannot archive directly, and the four entry points — `to_bytes`, `from_bytes`, `access`, `deserialize` — with the error type fixed. rkyv is reached through this crate's re-export alone, by `curios-archive-derive`'s expansion and by nothing else, so no manifest but this crate's takes it, and no caller names it: a path stored as its text takes `PathText`. How to annotate a type and what each entry point returns belong to the crate rustdoc; the macro's own decisions are `curios-archive-derive/README.md`'s.
 
 ## Design
 
@@ -14,7 +14,7 @@ Zero-copy archiving for the workspace: the crate that wraps rkyv ([A dependency 
 
 ### A type rkyv cannot archive is described by a stand-in, once
 
-**Decision.** `Proxy<Value>` states one conversion — this value converts to an archivable one, and back — and `Via<P>` supplies the three rkyv adapter impls (`ArchiveWith`, `SerializeWith`, `DeserializeWith`) from it. A bignum is its little-endian bytes, a hash map its sorted entries, and an interned path or spelling the segments or text the process table already holds.
+**Decision.** `Proxy<Value>` states one conversion — this value converts to an archivable one, and back — and `Via<P>` supplies the three rkyv adapter impls (`ArchiveWith`, `SerializeWith`, `DeserializeWith`) from it. A bignum is its little-endian bytes, a hash map its sorted entries, and an interned path or spelling the segments or text the process table already holds. A path held by value is its text, `PathText`, in the bytes rkyv's own adapter writes for one: a path that is no text has no stand-in, so writing one is refused, which a stand-in's conversion, which cannot fail, has no way to say.
 
 **Rationale.** A hand-written field adapter is that three-impl shape around one idea; written once here, a crate declaring a proxy names no rkyv trait. The stand-in is handed over borrowed rather than by value because the fixed prelude holds on the order of a hundred thousand qualifier occurrences over a couple of thousand distinct paths, and a by-value signature would clone once per occurrence on the way out.
 

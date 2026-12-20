@@ -2,7 +2,7 @@
 //!
 //! Why the dependency is named here and nowhere else, why a type rkyv cannot archive is described by a stand-in written once, and why the entry points fix rkyv's error type are `README.md`'s decisions.
 //!
-//! **Nothing outside this crate and its `curios-archive-derive` companion names `rkyv` but through this crate's door**, `curios_archive::rkyv`, which the derive's expansion writes and a field taking one of rkyv's own adapters names — not a type, not a trait, not a function, not the helper attribute otherwise.
+//! **Nothing outside this crate and its `curios-archive-derive` companion names `rkyv`**: the derive's expansion reaches it through this crate's re-export, hidden from its documentation, and nothing else does — not a type, not a trait, not a function, not an adapter, not the helper attribute.
 //!
 //! # Using it
 //!
@@ -22,7 +22,7 @@
 //!
 //! # When rkyv cannot archive a type directly
 //!
-//! Implement [`Proxy`] to say what stands in for it — a bignum its little-endian bytes, a hash map its sorted entries, an interned path or spelling the content the process table holds — and use [`Via`] as the adapter. The three `ArchiveWith`/`SerializeWith`/`DeserializeWith` impls are supplied once, here, which is what keeps rkyv's trait vocabulary from leaking into the crate that owns the type.
+//! Implement [`Proxy`] to say what stands in for it — a bignum its little-endian bytes, a hash map its sorted entries, an interned path or spelling the content the process table holds — and use [`Via`] as the adapter. The three `ArchiveWith`/`SerializeWith`/`DeserializeWith` impls are supplied once, here, which is what keeps rkyv's trait vocabulary from leaking into the crate that owns the type. A path is archived as its text by [`PathText`].
 //!
 //! # Reading and writing
 //!
@@ -37,7 +37,7 @@ mod pooled;
 pub use pooled::Pooled;
 
 mod proxy;
-pub use proxy::{Proxy, Shared, Sharing, Via, rising};
+pub use proxy::{PathText, Proxy, Shared, Sharing, Via, rising};
 
 mod spelled;
 pub use spelled::{BySpelling, ByText, Segments, Spelled, SpelledText};
@@ -45,5 +45,6 @@ pub use spelled::{BySpelling, ByText, Segments, Spelled, SpelledText};
 mod serialize;
 pub use serialize::{Serialized, access, deserialize, from_bytes, to_bytes};
 
-// The door [`archived`]'s expansion names rkyv through, and a field one of rkyv's own adapters, `#[archived_with(curios_archive::rkyv::with::AsString)]`: the crate this one seals, once and whole.
+// The path [`archived`]'s expansion names rkyv through, which resolves in the crate that declares a stored type: the expansion's, and no caller's, so it stands outside this crate's documentation.
+#[doc(hidden)]
 pub use rkyv;

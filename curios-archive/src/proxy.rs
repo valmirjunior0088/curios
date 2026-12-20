@@ -1,14 +1,15 @@
 //! Archiving a type through a stand-in rkyv already understands.
 //!
-//! A field adapter is one idea around rkyv's three-impl shape — `ArchiveWith`, `SerializeWith`, `DeserializeWith`: *this value is not archivable, but it converts to one that is.* A bignum is its little-endian bytes, a hash map a sorted vector of pairs, an interned path the segments the process table holds. [`Proxy`] states just that conversion, and [`Via`] supplies the three impls.
+//! A field adapter is one idea around rkyv's three-impl shape — `ArchiveWith`, `SerializeWith`, `DeserializeWith`: *this value is not archivable, but it converts to one that is.* A bignum is its little-endian bytes, a hash map a sorted vector of pairs, an interned path the segments the process table holds. [`Proxy`] states just that conversion, and [`Via`] supplies the three impls. A path is its text, which [`PathText`] writes as rkyv itself does.
 
 use {
     crate::rkyv::{
         Archive, Archived, Deserialize, Place, Resolver, Serialize,
         rancor::{Fallible, Source},
-        with::{ArchiveWith, DeserializeWith, SerializeWith},
+        string::{ArchivedString, StringResolver},
+        with::{ArchiveWith, AsString, DeserializeWith, SerializeWith},
     },
-    std::{borrow::Borrow, io, marker::PhantomData, rc::Rc},
+    std::{borrow::Borrow, io, marker::PhantomData, path::PathBuf, rc::Rc},
 };
 
 /// How a `Value` rkyv cannot archive is represented by an [`Archivable`](Proxy::Archivable) it can.
@@ -102,3 +103,41 @@ impl<T> Proxy<Rc<T>> for Sharing {
         Ok(Rc::new(archivable))
     }
 }
+
+/// The field adapter that archives a path as its text, `#[archived_with(PathText)]`, in the bytes rkyv's own `AsString` writes for one. No [`Proxy`]: a path that is no text has no stand-in, and writing one is refused, as `AsString` refuses it.
+pub struct PathText;
+
+impl ArchiveWith<PathBuf> for PathText {
+    type Archived = ArchivedString;
+    type Resolver = StringResolver;
+
+    fn resolve_with(path: &PathBuf, resolver: StringResolver, out: Place<ArchivedString>) {
+        AsString::resolve_with(path, resolver, out);
+    }
+}
+
+impl<S> SerializeWith<PathBuf, S> for PathText
+where
+    AsString: SerializeWith<PathBuf, S>,
+    S: Fallible + ?Sized,
+{
+    fn serialize_with(path: &PathBuf, serializer: &mut S) -> Result<StringResolver, S::Error> {
+        AsString::serialize_with(path, serializer)
+    }
+}
+
+impl<D> DeserializeWith<ArchivedString, PathBuf, D> for PathText
+where
+    AsString: DeserializeWith<ArchivedString, PathBuf, D>,
+    D: Fallible + ?Sized,
+{
+    fn deserialize_with(
+        archived: &ArchivedString,
+        deserializer: &mut D,
+    ) -> Result<PathBuf, D::Error> {
+        AsString::deserialize_with(archived, deserializer)
+    }
+}
+
+#[cfg(test)]
+mod tests;
