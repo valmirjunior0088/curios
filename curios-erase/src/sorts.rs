@@ -6,7 +6,7 @@
 ///
 /// Bits rather than a list, so a form's name is a copy: [`curios_core::UniverseContext::QUALITY_LIMIT`] bounds what a declaration may leave, and the certifier refuses one past it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
-#[curios_archive::archived(derive(PartialEq, Eq, PartialOrd, Ord, Hash))]
+#[curios_archive::archived(key)]
 pub struct Sorts {
     count: u8,
     types: u8,

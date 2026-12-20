@@ -63,10 +63,10 @@ pub enum HeadTag {
 ///
 /// The caches are derivations, never identity: hash and equality answer the same before and after a fill, so a map keyed on `Term` is sound. The workspace `clippy.toml` states exactly that to `mutable_key_type`, which is why no `Term`-keyed map carries an `#[allow]` for it.
 #[derive(Debug, Clone)]
-#[curios_archive::archived(recursive)]
+#[curios_archive::archived]
 pub struct Term {
     extent: Option<Extent>,
-    #[archived_omit_bounds]
+    #[archived_recursive]
     inner: Rc<Node>,
 }
 

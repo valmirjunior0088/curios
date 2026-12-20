@@ -20,7 +20,7 @@ pub enum Telescope<B, T: Shaped = Term> {
     Cons(
         Plicity,
         T,
-        #[archived_omit_bounds] Scope<One, Telescope<B, T>, T::Place>,
+        #[archived_recursive] Scope<One, Telescope<B, T>, T::Place>,
         Width,
     ),
 }

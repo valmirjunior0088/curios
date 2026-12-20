@@ -112,7 +112,7 @@ impl Imports {
 ///
 /// Archived as what an item of a stored unit erased to. The constant interning index is skipped — it is exactly the inverse of the `constants` arena — so the serialized bytes stay deterministic (a hash map's iteration order is not), and so is the index of imported constructors by position, the inverse of the positions [`Imports`] states. A restored module is linked from and never built on, so nothing rebuilds either: linking interns a fragment's constants into the program that takes them, and imports a row into the module that holds it as one.
 #[derive(Debug, Clone, Default)]
-#[curios_archive::archived(recursive)]
+#[curios_archive::archived]
 pub struct Module {
     values: Arena<ValueId, ValueDef>,
     functions: Arena<FunctionId, Function>,
@@ -123,7 +123,7 @@ pub struct Module {
     products: Vec<ProductSchema>,
     families: Vec<VariantFamily>,
     constructors: Vec<Constructor>,
-    #[archived_omit_bounds]
+    #[archived_recursive]
     foreigns: Vec<Arc<ForeignFunction>>,
     items: Vec<StatementId>,
     entry: Option<BlockId>,

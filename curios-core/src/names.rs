@@ -78,7 +78,7 @@ impl hash::Hash for Mint {
 ///
 /// The two cases are a sum rather than a qualifier with an optional disambiguator, because a witness's declaring module is not its name. Folding both into one field would make [`Qualifier`] mean "module plus the item's own name" for one case and "the declaring module alone" for the other — one field with two readings, which is the defect this vocabulary exists to remove.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-#[curios_archive::archived(derive(PartialEq, Eq, PartialOrd, Ord, Hash))]
+#[curios_archive::archived(key)]
 pub enum Global {
     /// A name a programmer wrote, at its resolved module path.
     Authored(Qualifier),
@@ -152,7 +152,7 @@ pub struct ArgumentSite {
 
 /// A free variable's identity: a binder some scope opened. A declaration is no variable — a term names one by its instance ([`Instance`](crate::Instance)) — so a name a term mentions is a [`Mention`], of which a free variable is one kind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-#[curios_archive::archived(derive(PartialEq, Eq, PartialOrd, Ord, Hash))]
+#[curios_archive::archived(key)]
 pub struct Free(Mint);
 
 impl Free {
@@ -205,7 +205,7 @@ impl Free {
 ///
 /// Ordered declarations first, then the locals by mint, so a set of them reads its locals from the least without passing the declarations.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-#[curios_archive::archived(derive(PartialEq, Eq, PartialOrd, Ord, Hash))]
+#[curios_archive::archived(key)]
 pub enum Mention {
     Declaration(Global),
     Local(Free),

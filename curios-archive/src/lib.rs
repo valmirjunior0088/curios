@@ -16,9 +16,9 @@
 //! }
 //! ```
 //!
-//! [`archived`] takes one keyword, `recursive`, which emits the serialize/deserialize/bytecheck bounds a type that reaches itself needs, and beside them those of each type it names, `recursive(T::Place)`: one the field omitting its bounds holds and no parameter of the item bounds. Anything else is forwarded verbatim into rkyv's own clause, which is how `derive(PartialEq, Eq, Hash)` reaches the archived type.
+//! [`archived`] takes two words: `key`, for a type a stored table is keyed by, whose archived form compares, orders and hashes as the value does; and `recursive(T::Place)`, naming a type the field through which a type reaches itself holds and no parameter of the item bounds. Anything else is refused where it is written.
 //!
-//! Fields say `#[archived_with(Adapter)]`, `#[archived_skip]` and `#[archived_omit_bounds]`. Each is an inert marker the macro consumes; nothing declares them, so one written outside an `#[archived]` item is an unresolved-attribute error rather than a line that silently does nothing.
+//! Fields say `#[archived_with(Adapter)]`, `#[archived_skip]` and `#[archived_recursive]`, the last on the field through which a type reaches itself, from which the type takes the serialize/deserialize/bytecheck bounds rkyv cannot infer for one. Each is an inert marker the macro consumes, refusing one written otherwise or on the type itself; nothing declares them, so one written outside an `#[archived]` item is an unresolved-attribute error rather than a line that silently does nothing.
 //!
 //! # When rkyv cannot archive a type directly
 //!

@@ -28,7 +28,7 @@ use {
 
 /// What an anchor is the text of.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-#[curios_archive::archived(derive(PartialEq, Eq, PartialOrd, Ord, Hash))]
+#[curios_archive::archived(key)]
 pub enum Anchored {
     /// A source declaration, by the path of the first name it declares: a `let`, a group, a type with the constructors and methods it lowers to, a test.
     Declaration(Qualifier),
@@ -44,7 +44,7 @@ pub enum Anchored {
 ///
 /// **A reference to the one allocation of what it anchors**, so a copy is a pointer copy and equality the pointer's.
 #[derive(Clone, Copy)]
-#[curios_archive::archived(derive(PartialEq, Eq, PartialOrd, Ord, Hash))]
+#[curios_archive::archived(key)]
 pub struct Anchor {
     /// Held behind a shared pointer for the archive's sake: every position of a declaration names its anchor, and a shared pointer is written once for an image however many times it is held, where what it anchors would be written at each. Archived through that pointer, so the archived comparisons agree with the live ones by construction, and read back through the process table — see [`InternedAnchor`].
     #[archived_with(InternedAnchor)]

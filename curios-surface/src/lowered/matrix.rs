@@ -215,7 +215,7 @@ impl<T: Shaped> LoweredGuard<T> {
 
 /// A match arm's pattern as it is written. A constructor is the tag it is spelled by, since the scrutinee's type supplies its namespace, and a binder is a place among its row's binders: a pattern's binders are counted left to right, a successor's predecessor, a run's elements and then its rest. A `_` is a wildcard and no binder, so a row binds nothing for it.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-#[curios_archive::archived(recursive)]
+#[curios_archive::archived]
 pub enum LoweredPattern {
     /// A name, a place among its row's binders.
     Binder,
@@ -225,16 +225,16 @@ pub enum LoweredPattern {
     Variant {
         tag: Atom,
         at: WrittenAt,
-        #[archived_omit_bounds]
+        #[archived_recursive]
         args: Vec<(Plicity, LoweredPattern)>,
     },
     /// A tuple pattern, each field under the label it is written with.
-    Tuple(#[archived_omit_bounds] Vec<(Option<FieldLabel>, LoweredPattern)>),
+    Tuple(#[archived_recursive] Vec<(Option<FieldLabel>, LoweredPattern)>),
     /// A struct pattern: the head it is written with, which a report prints, the structure that head resolved to, or the binder it lowered to where it names none, and each field under the mark and the label it is written with.
     Struct {
         head: String,
         structure: Mention,
-        #[archived_omit_bounds]
+        #[archived_recursive]
         fields: Vec<(Plicity, Option<FieldLabel>, LoweredPattern)>,
     },
     Bool(bool),
@@ -248,22 +248,22 @@ pub enum LoweredPattern {
     /// A string literal, which takes a `Str` apart by its bytes.
     Str(String),
     /// A run over a list: `[]`, `[a, b]` or `[a, b, ..rest]`.
-    List(#[archived_omit_bounds] LoweredElements),
+    List(#[archived_recursive] LoweredElements),
     /// A run over a packed sequence: `0x[]`, `0x[a, b]` or `0x[a, b, ..rest]`.
-    Bytes(#[archived_omit_bounds] LoweredElements),
+    Bytes(#[archived_recursive] LoweredElements),
 }
 
 /// A sequence pattern's elements as the literal that builds the value writes them, each a pattern at the element's type, taken from the front. An open run writes one element at least: one of none would be the binder its rest is, so it has no node.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-#[curios_archive::archived(recursive)]
+#[curios_archive::archived]
 pub enum LoweredElements {
     /// `[]` or `[a, b]`: a sequence of exactly these elements.
-    Closed(#[archived_omit_bounds] Vec<LoweredPattern>),
+    Closed(#[archived_recursive] Vec<LoweredPattern>),
     /// `[a, b, ..rest]`: a sequence these elements begin, and what follows them, which its rest binds.
     Open {
-        #[archived_omit_bounds]
+        #[archived_recursive]
         first: Box<LoweredPattern>,
-        #[archived_omit_bounds]
+        #[archived_recursive]
         then: Vec<LoweredPattern>,
         rest: LoweredSlot,
     },

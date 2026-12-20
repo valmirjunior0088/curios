@@ -51,10 +51,10 @@ use {
 
 /// A lowered term: an `Rc`-shared [`Node`] with its derivations, and the extent of the occurrence. See the module documentation.
 #[derive(Clone)]
-#[curios_archive::archived(recursive)]
+#[curios_archive::archived]
 pub struct Lowered {
     extent: Option<Extent>,
-    #[archived_omit_bounds]
+    #[archived_recursive]
     inner: Rc<Shared>,
 }
 

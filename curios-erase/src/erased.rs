@@ -30,9 +30,9 @@ use {
 
 /// One item's erased form — see the module documentation.
 #[derive(Debug, Clone)]
-#[curios_archive::archived(recursive)]
+#[curios_archive::archived]
 pub struct ErasedItem {
-    #[archived_omit_bounds]
+    #[archived_recursive]
     module: curios_anf::Module,
     /// What each name the item declares is bound to, in the fragment's identities, and the fragment's schemas by the declaration each is the row of, the ones it declares told from the ones it imports.
     environment: Environment,

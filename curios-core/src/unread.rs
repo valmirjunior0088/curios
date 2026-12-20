@@ -69,7 +69,7 @@ impl Unread {
 
 /// A written binder, by the definition it is written in and its place among that definition's written binders: what the label of the lowered scope closed over it keeps for elaboration (`curios-surface`'s `WrittenPlace`), and what a later lowering of the declaration unchanged gives it too — so one key names it to the elaborator's credits and to a recompile over a baseline. Neither half is a counter another compilation shares.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-#[curios_archive::archived(derive(PartialEq, Eq, PartialOrd, Ord))]
+#[curios_archive::archived(key)]
 pub struct WrittenBinder {
     /// `None` for the term a program closes with, which declares nothing.
     pub declaration: Option<Global>,

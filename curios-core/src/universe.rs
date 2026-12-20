@@ -14,7 +14,7 @@ use {
 
 /// A lowering- or elaboration-minted universe metavariable.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-#[curios_archive::archived(derive(PartialEq, Eq, PartialOrd, Ord, Hash))]
+#[curios_archive::archived(key)]
 pub struct UniverseMetaId(pub usize);
 
 impl From<usize> for UniverseMetaId {
@@ -37,12 +37,12 @@ impl fmt::Display for UniverseMetaId {
 
 /// A declaration-local, de Bruijn-indexed universe parameter.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-#[curios_archive::archived(derive(PartialEq, Eq, PartialOrd, Ord, Hash))]
+#[curios_archive::archived(key)]
 pub struct UniverseParam(pub usize);
 
 /// The head of one non-constant level atom.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-#[curios_archive::archived(derive(PartialEq, Eq, PartialOrd, Ord, Hash))]
+#[curios_archive::archived(key)]
 pub enum LevelHead {
     Param(UniverseParam),
     Meta(UniverseMetaId),
@@ -253,12 +253,12 @@ impl Level {
 ///
 /// Flat, where a [`UniverseParam`] is scoped: only a top-level item binds a quality, so one names the same parameter at every depth beneath it and nothing shifts it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-#[curios_archive::archived(derive(PartialEq, Eq, PartialOrd, Ord, Hash))]
+#[curios_archive::archived(key)]
 pub struct QualityParam(pub usize);
 
 /// An elaboration-minted quality metavariable.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-#[curios_archive::archived(derive(PartialEq, Eq, PartialOrd, Ord, Hash))]
+#[curios_archive::archived(key)]
 pub struct QualityMetaId(pub usize);
 
 impl fmt::Display for QualityMetaId {
@@ -271,7 +271,7 @@ impl fmt::Display for QualityMetaId {
 ///
 /// Any two inhabitants of a proposition are one to conversion and a type's are not, so every judgment that reads a sort reads its quality. An open quality is neither: a parameter is a sort its declaration leaves to each caller, and a metavariable one its elaboration has not solved. The certifier judges no term that holds one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-#[curios_archive::archived(derive(PartialEq, Eq, PartialOrd, Ord, Hash))]
+#[curios_archive::archived(key)]
 pub enum Quality {
     Prop,
     Type,

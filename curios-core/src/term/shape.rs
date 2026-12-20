@@ -978,7 +978,7 @@ pub enum MetavarOrigin {
 
 /// A metavariable's identity: a dense index into the elaborator's solution store (`Solutions`), minted monotonically by an `Entropy`. A newtype so it can never be confused with the other `usize`-shaped notions the certifier juggles (de Bruijn indices, telescope arities, variant tags, `Nat` magnitudes).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-#[curios_archive::archived(derive(PartialEq, Eq, PartialOrd, Ord, Hash))]
+#[curios_archive::archived(key)]
 pub struct MetavarId(pub usize);
 
 impl From<usize> for MetavarId {

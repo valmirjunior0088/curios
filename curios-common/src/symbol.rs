@@ -19,7 +19,7 @@ use {
 ///
 /// Equal spellings are one allocation, so equality is an address comparison; ordering and hashing read the spelling, so both come out the same in every process.
 #[derive(Clone, Copy)]
-#[curios_archive::archived(derive(PartialEq, Eq, PartialOrd, Ord, Hash))]
+#[curios_archive::archived(key)]
 pub struct Symbol {
     /// Archived as the bare spelling, and read back through the process table — see [`InternedText`].
     #[archived_with(InternedText)]

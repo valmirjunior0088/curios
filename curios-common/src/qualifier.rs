@@ -43,7 +43,7 @@ pub fn is_identifier(word: &str) -> bool {
 ///
 /// **A reference to the one allocation of its path**, interned once per process. A qualifier is copied and compared far more often than it is built: every reference in every Core term names one, and the mentions memoized on every node are keyed by them, so an owned clone would put the cost on the certifier's hottest structure, and a shared `Rc` would keep every term on one thread. Interning makes a copy a pointer copy and equality a pointer comparison — exact rather than a fast path, since two equal paths are one allocation.
 #[derive(Clone, Copy)]
-#[curios_archive::archived(derive(PartialEq, Eq, PartialOrd, Ord, Hash))]
+#[curios_archive::archived(key)]
 pub struct Qualifier {
     /// Archived as the bare segment sequence, so its derived comparisons agree with the live ones by construction; read back through the process table — see [`Interned`].
     #[archived_with(Interned)]

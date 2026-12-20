@@ -6,7 +6,7 @@
 
 ## What is wrong today
 
-At `c63d65473`, and `curios-tracing` as it took a site and a recorder of its own, and `curios-archive` as it took an adapter of its own. A line is counted where it is neither blank nor a `//` comment, in the files `git ls-files <crate>/src` lists outside `tests.rs`, a `tests` directory, a name ending `_tests.rs` and `test_support`:
+At `c63d65473`, and `curios-tracing` as it took a site and a recorder of its own, and `curios-archive` and its derive as they took an adapter and words of their own. A line is counted where it is neither blank nor a `//` comment, in the files `git ls-files <crate>/src` lists outside `tests.rs`, a `tests` directory, a name ending `_tests.rs` and `test_support`:
 
 | Crate | Lines | Files | Takes of the workspace | Takes of others |
 | --- | --- | --- | --- | --- |
@@ -20,9 +20,9 @@ At `c63d65473`, and `curios-tracing` as it took a site and a recorder of its own
 | `curios-tracing` | 601 | 4 | | `tracing`, `tracing-core` |
 | `curios-archive` | 433 | 6 | `archive-derive` | `rkyv` |
 | `curios-unicode` | 408 | 4 | | |
-| `curios-archive-derive` | 167 | 1 | | |
+| `curios-archive-derive` | 269 | 1 | | |
 
-That is 55,750 lines in eleven crates, and thirty-five crates of others beneath them. None of the eleven writes `unsafe`, and the closure holds one lint waiver, in `curios-core/src/order.rs`.
+That is 55,852 lines in eleven crates, and thirty-five crates of others beneath them. None of the eleven writes `unsafe`, and the closure holds one lint waiver, in `curios-core/src/order.rs`.
 
 ### Code the closure links and no judgment reads
 
@@ -78,7 +78,7 @@ A recursion through a definition that is no list operation is no longer known to
 
 ## Where the reading stands
 
-Read whole: `curios-archive` but for `PathText`, and its derive, whose every entry is the checked one; `curios-num` but for `floating.rs` past its rounding; and of `curios-common`, the persistent maps, the digest, `Keyed`, `recurse`, `Entropy`, the interner, `Symbol` and the search for strongly connected components. Of `curios-cert`, the budget and the context's doors, and how a verdict is taken from a cabinet's record: the record's input is held to the item's identity and each part it read to the digest it had. Of `curios-core`, a term's node, its equality, its hash and its drop, and a scope's closing, opening and consing, whose key holds each binder's labels, the mark that it binds a proof among them. Of `curios-abi`, the signature's half, where the cut between a row and its carriers runs through `host/store.rs`. Of `curios-analysis`, the seam (`Driver`, `Judge`). Still to read: `curios-tracing`, since it took its site, its judgment and its recorder's trait; `curios-archive`'s `PathText`; the syntax registry and the small modules of `curios-common`, `curios-unicode`, and the bulk of `curios-core`, `curios-analysis` and `curios-cert` outside what the specifications above remove.
+Read whole: `curios-archive` but for `PathText`, whose every entry is the checked one; `curios-num` but for `floating.rs` past its rounding; and of `curios-common`, the persistent maps, the digest, `Keyed`, `recurse`, `Entropy`, the interner, `Symbol` and the search for strongly connected components. Of `curios-cert`, the budget and the context's doors, and how a verdict is taken from a cabinet's record: the record's input is held to the item's identity and each part it read to the digest it had. Of `curios-core`, a term's node, its equality, its hash and its drop, and a scope's closing, opening and consing, whose key holds each binder's labels, the mark that it binds a proof among them. Of `curios-abi`, the signature's half, where the cut between a row and its carriers runs through `host/store.rs`. Of `curios-analysis`, the seam (`Driver`, `Judge`). Still to read: `curios-tracing`, since it took its site, its judgment and its recorder's trait; `curios-archive`'s `PathText`, and its derive, since it took words of its own and refuses every other; the syntax registry and the small modules of `curios-common`, `curios-unicode`, and the bulk of `curios-core`, `curios-analysis` and `curios-cert` outside what the specifications above remove.
 
 ## Peers
 

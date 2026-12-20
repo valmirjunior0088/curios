@@ -50,14 +50,14 @@ pub struct Interface {
 ///
 /// A `mod` written inline holds its items' heads, so the type reaches itself and its archived bounds are the ones a recursive type states.
 #[derive(Debug, Clone)]
-#[curios_archive::archived(recursive)]
+#[curios_archive::archived]
 pub enum Head {
     /// A `mod`: its name, whether it is `pub`, where the whole declaration is written, and its items' heads where its body is written inline. A file-backed module's are its file's.
     Mod {
         label: Label,
         vis_pub: bool,
         span: Option<Span>,
-        #[archived_omit_bounds]
+        #[archived_recursive]
         inline: Option<Vec<Headed>>,
     },
     /// A `use`, whole: it is the scope the declarations after it are lowered in.

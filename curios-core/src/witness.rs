@@ -26,7 +26,7 @@ use {
 ///
 /// **A reference to the one allocation of its heads**, interned once per process as a [`Qualifier`] is, and for its reason: a witness's name holds its key ([`WitnessId`]), a name is copied and compared far more often than it is built, and an owned key would make [`Global`] a clone at every free variable. Two keys of equal heads are one allocation, so equality is the pointer's.
 #[derive(Clone, Copy)]
-#[curios_archive::archived(derive(PartialEq, Eq, PartialOrd, Ord, Hash))]
+#[curios_archive::archived(key)]
 pub struct WitnessKey {
     /// Archived as the bare heads, so the archived comparisons agree with the live ones by construction; read back through the process table — see [`InternedHeads`].
     #[archived_with(InternedHeads)]
@@ -140,9 +140,9 @@ impl curios_archive::Proxy<&'static Vec<HeadKey>> for InterningHeads {
 ///
 /// A nominal head holds a name, and a witness's name holds a key: the type reaches itself, so its archived bounds are the ones a recursive type states.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
-#[curios_archive::archived(recursive, derive(PartialEq, Eq, PartialOrd, Ord, Hash))]
+#[curios_archive::archived(key)]
 pub enum HeadKey {
-    Nominal(#[archived_omit_bounds] Global),
+    Nominal(#[archived_recursive] Global),
     Nat,
     Byte,
     Int,
@@ -261,7 +261,7 @@ impl fmt::Display for HeadKey {
 ///
 /// **The module, though coherence makes a concept and a key one witness's.** Two units that each declare a witness at one concept and key are refused by the elaborator, and a name is stored before it runs: with the module in it, the two are two names for the refusal to cite, disjoint by the argument mount disjointness already carries. It is also what lets a witness be *placed*: an import scope is keyed by `Global`, and a documentation page asks which declarations belong to the module it is rendering.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-#[curios_archive::archived(derive(PartialEq, Eq, PartialOrd, Ord, Hash))]
+#[curios_archive::archived(key)]
 pub enum WitnessId {
     /// A witness whose signature spells its concept and key.
     ///
