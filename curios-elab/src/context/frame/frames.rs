@@ -425,7 +425,7 @@ impl<'s> Frames<'s> {
             .map(|(_, witness)| witness)
     }
 
-    /// Replace the type of an existing assumption in place — the innermost binding of `label`. Used by the `rec` elaborators: a group's signatures must be assumed (lowered) before they can be elaborated, since members reference each other, and are then upgraded here to their rebuilt forms — implicit insertion makes the two no longer interchangeable, and a lowered type must never leak into later reduction. Panics if `label` has no prior assumption — every caller is expected to have `assume`d it earlier in the same scope (a construction bug otherwise, not a user-facing case).
+    /// Replace the type of an existing assumption in place: the innermost binding of `name`. Used by the `rec` elaborators: a member is assumed at the type its signature elaborated to, then held at that type reading the group through its slots while the bodies are checked, and a local group's member at its type with what is solved of it materialized once the group has closed. Panics if `name` has no prior assumption: every caller has assumed it earlier in the same frame.
     pub fn reassume(&mut self, name: &Free, type_: &Term) {
         self.binder_of(name)
             .unwrap_or_else(|| {
