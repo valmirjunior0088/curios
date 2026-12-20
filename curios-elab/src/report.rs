@@ -797,7 +797,7 @@ fn stated_types(error: &Error) -> Vec<&Term> {
     }
 }
 
-/// The definition kept folded that `side` stands on: the first it names whose record files it `Unfounded`, which no checker unfolds, and short of one the first that the first definition not known to terminate it names reaches, through the bodies of the definitions not known to terminate, each read once. Shown as a mismatch's side is, a name stands in it as written or where its unfolding stalled, so such a name is one the side stands on, and the reason a reader looking for what the side reduces to is told. A definition that is partial only for calling a host row that diverges reaches none, and is no reason.
+/// The definition kept folded that `side` stands on: the first it names whose record files it `Unfounded`, which no checker unfolds, and short of one the first that the first definition not known to terminate it names reaches, through the bodies of the definitions not known to terminate, each read once. Shown as a mismatch's side is, a name stands in it as written or where its unfolding stalled, so such a name is one the side stands on, and the reason a reader looking for what the side reduces to is told.
 fn kept_folded(reporting: &Reporting, side: &Term) -> Option<Folded> {
     let verdict = |name: &Global| reporting.definition_totality(name);
     let unfounded = |name: &Global| verdict(name).is_some_and(Totality::is_unfounded);

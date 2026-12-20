@@ -230,7 +230,7 @@ pub enum Error {
     VarianceDenied { name: Global, level: usize },
     /// A constructor payload, uniform parameter, or field whose level exceeds the declaring family's result sort — the size condition that keeps an inductive from containing the universe it lives in.
     Oversized { domain: Level, bound: Level },
-    /// A proof or a type that reaches something not known to terminate, or that is such a thing itself — an inline `rec` group that does not descend, or a call to a host row that diverges. Erasure deletes both halves, so a proof that may not terminate proves anything and a type that may not terminate reties the negative knot positivity forbids. `reached` names the offending definition, or is absent when the position is partial in itself and there is no name to blame.
+    /// A proof or a type that reaches something not known to terminate, or that is such a thing itself — an inline `rec` group that does not descend. Erasure deletes both halves, so a proof that may not terminate proves anything and a type that may not terminate reties the negative knot positivity forbids. `reached` names the offending definition, or is absent when the position is partial in itself and there is no name to blame.
     NotTotal {
         erased: Erased,
         reached: Option<Global>,
@@ -567,7 +567,7 @@ impl fmt::Display for Displayed<'_> {
                 reached: None,
             } => write!(
                 formatter,
-                "a {erased} position is not known to terminate: it is a non-descending recursion or an exit",
+                "a {erased} position is not known to terminate: it is a non-descending recursion",
             ),
             Error::NotPositive {
                 name,

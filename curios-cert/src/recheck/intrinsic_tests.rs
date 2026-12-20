@@ -76,7 +76,7 @@ let /gone : #NatType = 0;
 )
 "#;
 
-// What the suspension is, whatever it waits on, is a description of a proof of `False`, `Io(False)`, which nothing eliminates: the closing term is refused where a proof of `False` is asked, and as reaching an exit besides.
+// What the suspension is, whatever it waits on, is a description of a proof of `False`, `Io(False)`, which nothing eliminates: the closing term is refused where a proof of `False` is asked.
 #[test]
 fn a_description_waiting_on_a_handle_no_host_gave_proves_nothing() {
     let verdicts = core_text_refusals(&fill!(
@@ -149,7 +149,7 @@ let /gone : #NatType = 0;
 /matched(#{node = Foreign} /gone(@#{node = InductType} /std/Bool/False()))
 "#;
 
-// `Io` has no eliminator: its scrutinee is no family's occurrence and no `Bool`, so each case form refuses it as unclassified, and a projection finds no components in it. The closing term, which types through `matched`'s stated type, is refused all the same, by proof totality, the row that does not return standing in a proof with no definition to blame. `curios`'s `tests::rules::effect` puts the program to the elaborator under this name.
+// `Io` has no eliminator: its scrutinee is no family's occurrence and no `Bool`, so each case form refuses it as unclassified, and a projection finds no components in it. `curios`'s `tests::rules::effect` puts the program to the elaborator under this name.
 #[test]
 fn a_description_is_taken_apart_by_no_elimination() {
     let verdicts = core_text_refusals(&fill!(
@@ -157,38 +157,22 @@ fn a_description_is_taken_apart_by_no_elimination() {
         PROPOSITIONS,
         A_DESCRIPTION_TAKEN_APART
     ));
-    let refused = |name: Option<&str>, pattern: fn(&Error) -> bool| {
+    let refused = |name: &str, pattern: fn(&Error) -> bool| {
         verdicts
             .iter()
-            .any(|verdict| verdict.name == name.map(global) && pattern(&verdict.error))
+            .any(|verdict| verdict.name == Some(global(name)) && pattern(&verdict.error))
     };
 
     assert!(
-        refused(Some("matched"), |error| matches!(
-            error,
-            Error::Unclassified(_)
-        )),
+        refused("matched", |error| matches!(error, Error::Unclassified(_))),
         "{verdicts:?}"
     );
     assert!(
-        refused(Some("projected"), |error| matches!(
-            error,
-            Error::NotATuple(_)
-        )),
+        refused("projected", |error| matches!(error, Error::NotATuple(_))),
         "{verdicts:?}"
     );
     assert!(
-        refused(Some("split"), |error| matches!(
-            error,
-            Error::Unclassified(_)
-        )),
-        "{verdicts:?}"
-    );
-    assert!(
-        refused(None, |error| matches!(
-            error,
-            Error::NotTotal { reached: None, .. }
-        )),
+        refused("split", |error| matches!(error, Error::Unclassified(_))),
         "{verdicts:?}"
     );
 }

@@ -213,27 +213,14 @@ pub struct Classified {
 
 /// Why a definition is not known to terminate, as elaboration concluded it where the definition was published, placed by the extents of the declaration's own text, which its item holds there and no reader of it does.
 ///
-/// **One step a record.** A definition that reaches another not known to terminate names that one, and the record of each says the next, so a refusal follows records to what diverges ([`Divergence`]). Each names a definition filed not known to terminate before it, so the chain ends, and a step through another unit is read off that unit's own record, as it stands.
+/// **One step a record.** A definition that reaches another not known to terminate names that one, and the record of each says the next, so a refusal follows records to what diverges ([`Undescended`]). Each names a definition filed not known to terminate before it, so the chain ends, and a step through another unit is read off that unit's own record, as it stands.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[curios_archive::archived]
 pub enum Cause {
     /// The first definition not known to terminate it reaches, as it is written, and where.
     Reaches { name: Global, at: Option<Extent> },
-    /// What it writes that may not return.
-    Diverges(Divergence),
-}
-
-/// What a definition or a position writes that may not return: why it is not known to terminate on its own account.
-#[derive(Debug, Clone, PartialEq, Eq)]
-#[curios_archive::archived]
-pub enum Divergence {
-    /// A recursion that does not descend, its item's or one it writes: the circuit its calls go round, or why none is shown.
-    Undescended(Undescended),
-    /// A call of a host row that does not return, by the `foreign` declaration that states the row, and where it is made.
-    Host {
-        declared: Global,
-        at: Option<Extent>,
-    },
+    /// What it writes that may not return, its item's recursion or one it writes: the circuit its calls go round, or why none is shown.
+    Diverges(Undescended),
 }
 
 /// Where a definition's universe parameters reach its value, as elaboration read it off the definition's final terms: what the elaborator's level alignment compares two instances of the definition by. A vector says something only where it holds an irrelevant level, so one that holds none is filed as none.

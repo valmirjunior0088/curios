@@ -5,7 +5,7 @@ use display::*;
 mod tests;
 
 use {
-    super::{Answer, Context, Divergence, HeldFrames, Pending, Refusal, normalize, written},
+    super::{Answer, Context, HeldFrames, Pending, Refusal, normalize, written},
     curios_analysis::{DeclaredPart, Erased, Undescended},
     curios_common::{
         Code, InfixOp, Note, Plicity, Qualifier, Report, Said, Span, SyntaxRegistry, variants,
@@ -284,12 +284,12 @@ pub struct Folded {
     pub through: Option<Global>,
 }
 
-/// What a refusal of a position follows to say why the position may not terminate: the definition not known to terminate it reaches, `None` where the position is partial on its own account, an inline `rec` that does not descend or an exit, which have no name to blame; each definition whose record says it reaches the next ([`crate::Cause`]); and what the last writes that may not return, where its record says.
+/// What a refusal of a position follows to say why the position may not terminate: the definition not known to terminate it reaches, `None` where the position is partial on its own account, an inline `rec` that does not descend, which has no name to blame; each definition whose record says it reaches the next ([`crate::Cause`]); and what the last writes that may not return, where its record says.
 #[derive(Debug, Default)]
 pub struct Followed {
     pub offender: Option<Global>,
     pub hops: Vec<Hop>,
-    pub divergence: Option<Divergence>,
+    pub divergence: Option<Undescended>,
 }
 
 /// A definition not known to terminate reaching the next a refusal follows, at the place its text writes it.

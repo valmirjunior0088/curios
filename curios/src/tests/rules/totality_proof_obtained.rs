@@ -1,12 +1,12 @@
 //! The erasure obligation: a partial value may not reach a proof, at any head a program can spell.
 
 use {
-    super::test_support::*, crate::test_support::*, curios_analysis::Erased,
+    super::test_support::*, crate::test_support::*, curios_analysis::Erased, curios_common::fill,
     curios_elab::DEFAULT_BUDGET, curios_module::RootSource, curios_pipeline::Judging,
     curios_pipeline::test_support::*, curios_surface::Entrypoint,
 };
 
-// The second route type totality cannot see, and the one that needs no `exit` at all. `forge` is an ordinary partial *value* at a `Type`-sorted carrier — nothing about `Box` or its type mentions a partial definition — and the certificate escapes through an arm binder, so `boom`'s body reaches `forge` without naming a partial type anywhere. The control's `Box` carries `True` and `forge` builds one at once.
+// A route type totality cannot see. `forge` is an ordinary partial *value* at a `Type`-sorted carrier — nothing about `Box` or its type mentions a partial definition — and the certificate escapes through an arm binder, so `boom`'s body reaches `forge` without naming a partial type anywhere. The control's `Box` carries `True` and `forge` builds one at once.
 #[test]
 fn a_proof_obtained_from_a_partial_carrier_is_rejected() {
     control(
@@ -699,6 +699,53 @@ fn a_proof_carrying_a_loop_its_reduction_discards_is_accepted() {
         "#;
 
     assert_eq!(run(source), b"ok");
+}
+
+// A call of a host row that does not return is a description, so a proof may hold one as it may hold any: at the head of what it is handed, beneath a bind, and under a lambda. Both checkers accept each, and with a loop in the row's place both refuse it.
+#[test]
+fn a_proof_holding_a_call_of_a_row_that_does_not_return_is_accepted() {
+    let over = |proof: &str| {
+        fill!(
+            r#"
+        use /std/{Byte, Io, Nat}
+        use /std/Bool/{True}
+
+        foreign abort(Byte) -> Never;
+
+        pub let spin(n: Nat) -> Io(Nat) => spin(n);
+
+        pub let of_io(_: Io(Nat)) -> True => True/qed();
+
+        pub let of_call(_: (Byte, Byte) -> Io(Nat)) -> True => True/qed();
+
+        pub let p: True = ${proof};
+
+        /std/print("ok")
+        "#,
+            proof
+        )
+    };
+    let refused = |proof: &str| {
+        let entrypoint = over(proof)
+            .parse::<Entrypoint>()
+            .expect("the program parses");
+        let checked = typecheck_with_prelude(&Judging::default(), &entrypoint, &RootSource::none())
+            .expect("the program elaborates, its obligations reported");
+
+        (
+            !checked.obligations.is_empty(),
+            !recheck_with_prelude(&checked.program, &Judging::default()).is_empty(),
+        )
+    };
+
+    for proof in [
+        "of_io(abort(0))",
+        "of_io(Io/bind(abort(0), (n: Nat) => Io/pure(n)))",
+        "of_call((code: Byte, _other: Byte) => abort(code))",
+    ] {
+        assert_eq!(refused(proof), (false, false), "{proof}");
+    }
+    assert_eq!(refused("of_io(spin(0))"), (true, true));
 }
 
 // A proof's arguments are read as parts of it, never passed over: `ex_falso` is total, and handed a loop folded at `Empty` it would prove `False` by a term that never reduces to one, since the loop is no value a model of `Empty` holds. Reduction leaves `loop(())` standing, so both checkers refuse `held` by its name, and the certifier `loop` itself, of whose type it builds no value. The control takes the `Empty` as a parameter.

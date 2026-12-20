@@ -5,7 +5,7 @@
 use {
     crate::Driver,
     curios_common::recurse,
-    curios_core::{Bound, Exhaustion, Foreign, Global, Instance, Match, Subterm, Term},
+    curios_core::{Bound, Exhaustion, Global, Instance, Match, Subterm, Term},
     std::collections::HashSet,
 };
 
@@ -27,7 +27,7 @@ impl std::fmt::Display for Erased {
 
 /// The first definition not known to terminate that `term` reaches as the checkers reduce it, `partial` saying of a definition, by the driver's own record, whether it is one: `None` where reduction discards every one `term` names.
 ///
-/// A part under no binder is forced through [`Driver::force`] and read again as it reduces, so a definition reduction discards is no reach, and a reduct headed by one, which no checker unfolds or whose unfolding stalled, is. A part that reads a binder `term` writes is read by the names it writes: forced, a recursion that descends on the binder would unfold once for every arm the walk opened, without end. A match's scrutinee is read as a part of its own before the match is reduced, so the step that reads past a proposition's closed scrutinee passes over none that loops. A reduct that keeps a host row that diverges reaches the first definition the part that reduced to it names.
+/// A part under no binder is forced through [`Driver::force`] and read again as it reduces, so a definition reduction discards is no reach, and a reduct headed by one, which no checker unfolds or whose unfolding stalled, is. A part that reads a binder `term` writes is read by the names it writes: forced, a recursion that descends on the binder would unfold once for every arm the walk opened, without end. A match's scrutinee is read as a part of its own before the match is reduced, so the step that reads past a proposition's closed scrutinee passes over none that loops.
 ///
 /// The budget's refusal is handed back, which refuses the declaration for the budget; any other failure to reduce a part reads it by the names it writes here.
 pub fn reached_as_reduced<D: Driver>(
@@ -76,14 +76,10 @@ impl<D: Driver> Reading<'_, D> {
             Err(error) if error.is_exhausted() => return Err(error),
             Err(_) => return Ok(Some(named)),
         };
-        match &*reduct {
-            Subterm::Instance(Instance { name, .. }) if (self.partial)(&*self.driver, name) => {
-                return Ok(Some(*name));
-            }
-            Subterm::Foreign(Foreign { function, .. }) if function.diverges() => {
-                return Ok(Some(named));
-            }
-            _ => {}
+        if let Subterm::Instance(Instance { name, .. }) = &*reduct
+            && (self.partial)(&*self.driver, name)
+        {
+            return Ok(Some(*name));
         }
 
         let mut reached = Ok(None);

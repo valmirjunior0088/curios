@@ -245,33 +245,33 @@ fn a_loop_written_in_the_refused_position_is_named() {
     );
 }
 
-/// Each definition a refusal reaches on the way is noted where it reaches the next, each in its own text: `leave` reaches `quit`, which calls a row of the program's own that does not return.
+/// Each definition a refusal reaches on the way is noted where it reaches the next, each in its own text: `leave` reaches `quit`, which reaches `spin`, whose own call is noted last. The proof hands `leave` a parameter of its own lambda, so it is read by the names it writes; under none, it would reduce to `spin`'s call and be refused by `spin` alone.
 #[test]
 fn a_definition_reached_on_the_way_is_noted_in_its_own_text() {
     let report = error(
         r#"
-        use /std/{Byte, Io, Nat}
+        use /std/{Io, Nat}
         use /std/Bool/{True}
-        foreign abort(Byte) -> Never;
-        pub let quit(code: Byte) -> Io(Nat) => abort(code);
-        pub let leave(code: Byte) -> Io(Nat) => quit(code);
-        pub let lemma(_: Io(Nat)) -> True => True/qed();
-        pub let p(code: Byte) -> True => lemma(leave(code));
+        pub let spin(n: Nat) -> Io(Nat) => spin(n);
+        pub let quit(n: Nat) -> Io(Nat) => spin(n);
+        pub let leave(n: Nat) -> Io(Nat) => quit(n);
+        pub let lemma(_: (Nat, Nat) -> Io(Nat)) -> True => True/qed();
+        pub let p: True = lemma((n: Nat, _other: Nat) => leave(n));
         /std/print("unreachable")
         "#,
     );
 
-    assert!(
-        report.contains("`abort` is a host function, and does not return"),
-        "{report}"
-    );
-    let (_, after) = report
-        .split_once("├─ `leave` reaches `quit` here; ")
-        .unwrap_or_else(|| panic!("no note at `leave`'s call: {report}"));
-    assert!(
-        after.contains("├─ `quit` reaches `abort` here; "),
-        "{report}"
-    );
+    let mut rest = report.as_str();
+    for note in [
+        "`leave` reaches `quit` here",
+        "`quit` reaches `spin` here",
+        "`spin` calls `spin` here, `n` at most `n`",
+    ] {
+        let (_, after) = rest
+            .split_once(&format!("├─ {note}; "))
+            .unwrap_or_else(|| panic!("no note `{note}` in order: {report}"));
+        rest = after;
+    }
 }
 
 /// A loop of the standard library is named in the library's text, where its calls are written, by the arguments its calls write: `bind`'s `@A` and `@B` are filled by unification, and neither its line nor its note lists them.

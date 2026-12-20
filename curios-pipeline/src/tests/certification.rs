@@ -21,7 +21,7 @@ pub let spin(n: Nat) -> Nat => spin(n);
 pub let twice: Nat = double(2);
 ";
 
-/// Each way an item's recursion fails to descend, and each way a definition is partial with its own recursion descending: a group of two whose calls come back to where they started, a definition enclosing a group that calls itself unchanged, a definition reaching one that loops, and one calling a host row that never returns.
+/// Each way an item's recursion fails to descend, and two definitions whose own recursion descends: a group of two whose calls come back to where they started, a definition enclosing a group that calls itself unchanged, a definition reaching one that loops, which is partial, and one calling a host row that never returns, which is total.
 const VERDICTS: &str = "use /std/{Nat, Byte, Io}
 
 pub let looping(n: Nat) -> Nat => sibling(n + 1)
@@ -128,7 +128,7 @@ fn a_compiled_unit_files_the_certifiers_record_of_every_definition() {
     assert_eq!(classified(&unit, "twice"), Some(Totality::Total));
 }
 
-/// An item whose recursion does not descend is `Unfounded` in both checkers' records, each of its definitions alike, the member whose own calls descend among them, and so is a definition enclosing a group that does not; a definition that reaches one, or calls a host row that never returns, is `Partial`, its own recursion descending.
+/// An item whose recursion does not descend is `Unfounded` in both checkers' records, each of its definitions alike, the member whose own calls descend among them, and so is a definition enclosing a group that does not; a definition that reaches one is `Partial`, its own recursion descending, and one that calls a host row that never returns is `Total`, the call being a description.
 #[test]
 fn an_item_whose_recursion_does_not_descend_is_unfounded_in_both_records() {
     let unit = unit_of(VERDICTS);
@@ -143,7 +143,7 @@ fn an_item_whose_recursion_does_not_descend_is_unfounded_in_both_records() {
         ("sibling", Totality::Unfounded),
         ("encloses", Totality::Unfounded),
         ("reaches", Totality::Partial),
-        ("quits", Totality::Partial),
+        ("quits", Totality::Total),
     ] {
         assert_eq!(classified(&unit, symbol), Some(totality), "{symbol}");
         assert_eq!(elaborated(symbol), Some(totality), "{symbol}");

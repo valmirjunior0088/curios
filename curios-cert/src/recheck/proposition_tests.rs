@@ -104,26 +104,23 @@ fn bad_refused_with_no_definition_to_blame(verdicts: &[Refusal]) -> bool {
     })
 }
 
-/// Proof totality has two routes to a refusal, and no program reaches the second. `check_positions` first asks whether a recorded position *reaches a definition known partial* — the named route, which blames a global — and failing that asks whether the position is partial in itself, which blames nothing: whether it encloses a `rec` group the walk typed and found not to descend, or calls a host row that diverges.
-///
-/// Across a certifier walk of the whole prelude and every program in `curios`'s test corpus the anonymous route refuses nothing: every surface spelling that would reach it is refused during elaboration, so no module carries it here — `rec b : False = b; b`, the shape `curios`'s `tests::rules` totality fixtures use, never arrives.
-///
-/// A call of a row that does not return is the trigger that isolates this route rather than merely reaching it. A non-descending `rec` at a proof type is refused by `check_group`'s own local gate before the position walk runs, so it demonstrates that gate instead; an exit meets no gate of its own. `exit` here yields `Io({})`, the type `qed` holds, and `Held/qed(exit(@{}, 0))` is therefore well typed at a proposition while carrying a computation that does not terminate. That is proof totality's whole subject: erasure deletes the proof, the exit never fires, and the program continues holding a certificate for something no total term established.
-///
-/// The control is the same module with `Io/pure(())` in place of the exit, which must stay accepted — a rule refusing every `Prop`-typed constructor application would satisfy the assertion above and nothing else here would notice.
+/// A proof may hold a description of any effect: a call of a row that does not return, at the `Io({})` that `qed` holds, is a value nothing performs where the proof stands and nothing eliminates.
 #[test]
-fn an_exit_inside_a_proof_is_refused_with_no_definition_to_blame() {
-    let verdicts = carried_refusals("#{node = Foreign} /exit(@{}, #Byte(0))");
-
-    assert!(
-        bad_refused_with_no_definition_to_blame(&verdicts),
-        "the certifier accepted a proof carrying an exit: {verdicts:?}",
+fn an_exit_inside_a_proof_is_accepted() {
+    assert_eq!(
+        carried_refusals("#{node = Foreign} /exit(@{}, #Byte(0))"),
+        Vec::new(),
+        "a proof holding a description of an exit was refused",
     );
 }
 
-/// The anonymous route's other trigger: a group that never descends, enclosed by a proof. `wait` is at `Io({})`, a relevant type, so `check_group`'s own gate lets it stand, and nothing else refuses it but the proof around it.
+/// Proof totality has two routes to a refusal, and no program reaches the second. `check_positions` first asks whether a recorded position *reaches a definition known partial*, the named route, which blames a global, and failing that asks whether the position is partial in itself, which blames nothing: whether it encloses a `rec` group the walk typed and found not to descend.
 ///
-/// The walk types the group with the binders around it opened, and notes the verdict against every position and definition it was typed within — the only place the two can be joined, since the term holding the group spells it closed.
+/// Across a certifier walk of the whole prelude and every program in `curios`'s test corpus the anonymous route refuses nothing: every surface spelling that would reach it is refused during elaboration, so no module carries it here: `rec b : False = b; b`, the shape `curios`'s `tests::rules` totality fixtures use, never arrives.
+///
+/// `wait` is at `Io({})`, a relevant type, so `check_group`'s own gate lets it stand, and nothing else refuses it but the proof around it.
+///
+/// The walk types the group with the binders around it opened, and notes the verdict against every position and definition it was typed within: the only place the two can be joined, since the term holding the group spells it closed.
 #[test]
 fn a_wait_inside_a_proof_is_refused_with_no_definition_to_blame() {
     let verdicts = carried_refusals("#{node = Rec} (let wait: #IoType({}) = wait; wait)");
@@ -134,7 +131,7 @@ fn a_wait_inside_a_proof_is_refused_with_no_definition_to_blame() {
     );
 }
 
-/// The control for the fixtures above: the same proposition built from a description that does nothing stays accepted.
+/// The control for the fixture above: the same proposition built from a description that does nothing stays accepted.
 #[test]
 fn a_proof_carrying_the_unit_value_is_accepted() {
     assert_eq!(

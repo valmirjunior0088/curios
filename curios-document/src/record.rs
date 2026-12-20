@@ -80,7 +80,7 @@ pub enum Kind {
 pub enum Totality {
     /// Proven to terminate on every input.
     Total,
-    /// Not proven total, through what it reaches or a host row it calls; its own recursion descends.
+    /// Not proven total, through what it reaches; its own recursion descends.
     Partial,
     /// Its own recursion is not shown to descend, so no type computes through it.
     Unfounded,

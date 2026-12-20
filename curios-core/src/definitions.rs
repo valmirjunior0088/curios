@@ -36,9 +36,9 @@ use {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 #[curios_archive::archived]
 pub enum Totality {
-    /// Every recursive group this definition contains descends, it calls no diverging host row, and neither does anything it reaches.
+    /// Every recursive group this definition contains descends, and so does every one of what it reaches.
     Total,
-    /// Not proven total, through what it reaches or a host row it calls, its own recursion descending. The conservative default: a definition whose classification is unknown is `Partial`, never `Total`.
+    /// Not proven total, through what it reaches, its own recursion descending. The conservative default: a definition whose classification is unknown is `Partial`, never `Total`.
     #[default]
     Partial,
     /// Its item's recursion does not descend: the item's group's calls do not close to a descent, or a definition it holds encloses a group that does not. Partial too, and the verdict a checker withholds a definition's value by.

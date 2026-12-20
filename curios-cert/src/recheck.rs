@@ -91,8 +91,8 @@ mod variance_tests;
 
 use {
     super::{
-        Adopting, Certifier, CheckedGroup, Error, Filed, Globals, PositionVerdicts, Stated, Totals,
-        Unvisited, bytes_of, carried_marks, check_case_counts, check_definition, check_entrypoint,
+        Adopting, Certifier, CheckedGroup, Error, Filed, Globals, Stated, Totals, Unvisited,
+        bytes_of, carried_marks, check_case_counts, check_definition, check_entrypoint,
         check_induct_decl, check_positions, check_rec_group, check_struct_decl, define_as_stated,
         held_digest, read_digest, state_definition, state_rec_group, stated_entrypoint,
         stated_marks, universe_verdict, unstated_entry,
@@ -1073,7 +1073,6 @@ pub fn verdicts_visiting<'s>(
     certifier.take_reads();
     // The definitions not known to terminate, as the walk comes to know them: the environment's, then each item's as it is judged.
     let mut totals = Totals::seeded(globals);
-    let mut local_memo = PositionVerdicts::default();
     // The vector the walk filed for each registry entry it accepted.
     let mut polarities: BTreeMap<Global, Vec<Polarity>> = BTreeMap::new();
     let mut variances: BTreeMap<Global, Vec<Variance>> = BTreeMap::new();
@@ -1455,15 +1454,7 @@ pub fn verdicts_visiting<'s>(
                 });
                 stand
             }
-            .and_then(|()| {
-                check_positions(
-                    certifier,
-                    &drained,
-                    &totals,
-                    &item.declared_names(),
-                    &mut local_memo,
-                )
-            })
+            .and_then(|()| check_positions(certifier, &drained, &totals, &item.declared_names()))
         {
             verdicts.push(Refusal {
                 name: item_name,
@@ -1543,7 +1534,7 @@ pub fn verdicts_visiting<'s>(
             .flat_map(|entry| [Some(&entry.body), entry.type_.as_ref()])
             .flatten()
             .try_for_each(|term| entries_stand(certifier, term))
-            .and_then(|()| check_positions(certifier, &drained, &totals, &[], &mut local_memo))
+            .and_then(|()| check_positions(certifier, &drained, &totals, &[]))
     {
         verdicts.push(Refusal { name: None, error });
     }

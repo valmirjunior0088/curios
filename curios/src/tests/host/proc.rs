@@ -149,7 +149,7 @@ fn exit_halts_with_code() {
     assert!(io.output().is_empty());
 }
 
-// A proof that reaches an exit is refused, as one that may not terminate: the exit waits on nothing once it has asked, and erasure would delete the proof with the exit in it.
+// A proof that reaches an exit is refused, as one that may not terminate: once it has asked, the exit waits in a recursion that never descends, and a proof reaches none.
 #[test]
 fn a_proof_that_reaches_an_exit_is_refused_as_one_that_may_not_terminate() {
     let report = error(

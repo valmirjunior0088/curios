@@ -7,9 +7,9 @@ mod tests;
 
 use {
     super::{
-        BinderSite, Callee, CycleMember, DeadArm, Declined, Divergence, ErasedSite, Error,
-        FieldReading, Followed, GoalReport, Need, Parted, PatternShape, RecordKeyword, Reported,
-        ShapeDiagnosis, Underivable, Watched, WrittenLiteral,
+        BinderSite, Callee, CycleMember, DeadArm, Declined, ErasedSite, Error, FieldReading,
+        Followed, GoalReport, Need, Parted, PatternShape, RecordKeyword, Reported, ShapeDiagnosis,
+        Underivable, Watched, WrittenLiteral,
     },
     crate::{Answer, Conclusion, Origin, Refusal, ordinal, premise_label},
     curios_analysis::{
@@ -573,19 +573,6 @@ fn reached(declaration: &Global, spelling: &Rc<Spelling>) -> String {
     }
 }
 
-/// What a refusal of a position says of what may not return, the places it names standing in its notes ([`followed_notes`]).
-fn divergence_stated(f: &mut Said, divergence: &Divergence, spelling: &Rc<Spelling>) {
-    match divergence {
-        Divergence::Undescended(undescended) => undescended_stated(f, undescended),
-        Divergence::Host { declared, .. } => {
-            f.stating(format_args!(
-                "{} is a host function, and does not return",
-                reached(declared, spelling)
-            ));
-        }
-    }
-}
-
 /// What a refusal says of a recursion that does not descend, the calls it names standing in its notes ([`undescended_notes`]).
 fn undescended_stated(f: &mut Said, undescended: &Undescended) {
     match undescended {
@@ -625,7 +612,7 @@ fn round_said(circuit: &Circuit) -> String {
     }
 }
 
-/// The places a refusal of a position names on the way to why it may not terminate, each with what stands there: each definition followed reaching the next, then each call of the circuit in the order it goes round, or the call of a host row.
+/// The places a refusal of a position names on the way to why it may not terminate, each with what stands there: each definition followed reaching the next, then each call of the circuit in the order it goes round.
 pub fn followed_notes(
     followed: &Followed,
     spelling: &Rc<Spelling>,
@@ -644,13 +631,8 @@ pub fn followed_notes(
             )
         })
         .collect::<Vec<_>>();
-    match &followed.divergence {
-        Some(Divergence::Undescended(undescended)) => notes.extend(undescended_notes(undescended)),
-        Some(Divergence::Host { declared, at }) => notes.push((
-            *at,
-            format!("{} is called here", reached(declared, spelling)),
-        )),
-        None => {}
+    if let Some(undescended) = &followed.divergence {
+        notes.extend(undescended_notes(undescended));
     }
     notes
 }
@@ -1680,7 +1662,7 @@ impl Displayed<'_> {
                     )),
                 }
                 if let Some(divergence) = &followed.divergence {
-                    divergence_stated(f, divergence, spelling);
+                    undescended_stated(f, divergence);
                 }
                 f.stating(advice);
             }

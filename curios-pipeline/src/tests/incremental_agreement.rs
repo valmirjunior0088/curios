@@ -296,10 +296,10 @@ pub let make(n: Nat) -> Pair => Pair { n = n };
     answers_as_the_whole_compile_does(&edited, &baseline);
 }
 
-const A_PROOF_REACHING_A_ROW: &str = "use /std/{Byte, Io, Nat}
+const A_PROOF_REACHING_A_LOOP: &str = "use /std/{Byte, Io, Nat}
 use /std/Bool/{True}
 
-foreign abort(Byte) -> Never;
+pub let abort(code: Byte) -> Io(Nat) => abort(code);
 
 pub let quit(code: Byte) -> Io(Nat) => abort(code);
 
@@ -311,18 +311,18 @@ pub let lemma(_: (Byte, Byte) -> Io(Nat)) -> True => True/qed();
 /// A refused proof's report follows each step to what does not terminate, through declarations the baseline keeps and the proof's own judgment read nothing of: every step is told, as the whole compile tells it.
 #[test]
 fn a_refused_proofs_steps_through_kept_declarations_are_told_as_the_whole_compile_tells_them() {
-    let baseline = unit_of(A_PROOF_REACHING_A_ROW);
+    let baseline = unit_of(A_PROOF_REACHING_A_LOOP);
 
     for ahead in ["", "pub let also(code: Byte) -> Io(Nat) => quit(code);\n\n"] {
         let edited = fill!(
             "${base}\n${ahead}pub let p: True = lemma((code: Byte, _other: Byte) => leave(code));\n",
-            base = A_PROOF_REACHING_A_ROW,
+            base = A_PROOF_REACHING_A_LOOP,
             ahead
         );
 
         assert!(
             recompile_over(&edited, &baseline).is_err(),
-            "a proof reaching a row that does not return was compiled"
+            "a proof reaching a loop was compiled"
         );
         answers_as_the_whole_compile_does(&edited, &baseline);
     }
@@ -410,14 +410,14 @@ pub let limit: Nat = base + 2;
 /// A declaration whose first attempt a need made void files each place it settled once, as the whole compile files it.
 #[test]
 fn a_declaration_a_need_made_void_files_its_settled_places_once() {
-    let base = "use /std/{Byte, Io, Nat}
+    let base = "use /std/{Nat}
 use /std/Bool/{True}
 
-foreign abort(Byte) -> Never;
+pub let spin(n: Nat) -> Nat => spin(n);
 
-pub let quit(code: Byte) -> Io(Nat) => abort(code);
+pub let quit(n: Nat) -> Nat => spin(n);
 
-pub let first(a: Nat, _: Io(Nat)) -> Nat => a;
+pub let first(a: Nat, _: Nat) -> Nat => a;
 
 pub let closed(_: Nat) -> True => True/qed();
 ";

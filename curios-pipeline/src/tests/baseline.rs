@@ -449,7 +449,7 @@ fn a_unit_compiled_over_another_holds_its_own_closing_terms_text_alone() {
 const A_PROOF_TAKEN: &str = "use /std/{Byte, Io, Nat}
 use /std/Bool/{True}
 
-foreign abort(Byte) -> Never;
+let abort(code: Byte) -> Io(Nat) => abort(code);
 
 let quit(code: Byte) -> Io(Nat) => abort(code);
 
@@ -464,7 +464,7 @@ let take(_p: True) -> Io({}) => Io/pure(());
 Io/pure(())
 ";
 
-/// A proof the closing term writes is judged total or not through declarations the cache's unit keeps, as the whole compile judges it: refused by the elaborator, each step of the way told.
+/// A proof the closing term writes is judged total or not through declarations the cache's unit keeps, as the whole compile judges it: refused by the elaborator, each step of the way told where the proof is read by the names it writes.
 #[test]
 fn an_edited_closing_terms_proof_is_refused_as_the_whole_compile_refuses_it() {
     for proof in [

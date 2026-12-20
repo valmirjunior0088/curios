@@ -1,6 +1,6 @@
 //! The elaborator's driver for the shared size-change totality analysis.
 //!
-//! The analysis itself lives in `curios-analysis/src/totality.rs` (see that module for the size-change principle and its rationale) and is run by both checkers; what belongs here is the driving, a declaration at a time as each is published: classifying its definitions against the group verdicts, with diverging host calls and the partiality of what they mention folded in, and seeding the two erased-half obligations — type totality from its written type positions, proof totality from the proof positions its elaboration recorded.
+//! The analysis itself lives in `curios-analysis/src/totality.rs` (see that module for the size-change principle and its rationale) and is run by both checkers; what belongs here is the driving, a declaration at a time as each is published: classifying its definitions against the group verdicts, with the partiality of what they mention folded in, and seeding the two erased-half obligations — type totality from its written type positions, proof totality from the proof positions its elaboration recorded.
 //!
 //! Rejection is a **classification, not an error**. `/std/Json/decode`'s parsers are nullary and productive; none passes this check and none needs to. They stay usable everywhere erasure keeps them. Only [`crate::check_type_totality`] and [`crate::check_proof_totality`] turn a `Partial` classification into a rejection, and only for the positions that erase.
 
@@ -12,9 +12,8 @@ mod tests;
 
 use {
     super::{
-        Binders, Cause, Context, Divergence, ErasedSite, Error, Followed, Hop, Opened,
-        SettledPlace, ZonkPass, declared_quality, pending, proof_position, reduce,
-        zonk_solved_term_metas,
+        Binders, Cause, Context, ErasedSite, Error, Followed, Hop, Opened, SettledPlace, ZonkPass,
+        declared_quality, pending, proof_position, reduce, zonk_solved_term_metas,
     },
     curios_analysis::{
         Erased, Undescended, blocker, group_totality, reached_as_reduced, undescended,
@@ -92,7 +91,7 @@ fn reaching(context: &Context, erased: Erased, site: ErasedSite, offender: Globa
     }
 }
 
-/// The refusal of a position erasure deletes, `site`, that is partial on its own account, `term` being what stands there, followed to why where the report is built: the first group it writes that does not descend, and short of one the first call it makes of a host row that does not return.
+/// The refusal of a position erasure deletes, `site`, that is partial on its own account, `term` being what stands there, followed to why where the report is built: the first group it writes that does not descend.
 fn partial_in_itself(context: &mut Context, erased: Erased, site: ErasedSite, term: Term) -> Error {
     pending(context, [], move |reporting, []| {
         let divergence = reporting.reporting(|context| divergence_written(context, &term));
@@ -140,12 +139,10 @@ fn followed(context: &Context, offender: Global) -> Followed {
     }
 }
 
-/// What `term` writes that may not return: the first group it writes, outermost first, that does not descend, and short of one the first call it makes of a host row that does not return. `None` where the budget is spent before one is found.
-fn divergence_written(context: &mut Context, term: &Term) -> Option<Divergence> {
-    let Some(group) = undescending_group(context, term) else {
-        return host_call(term);
-    };
-    circuit_through(context, &group, None).map(Divergence::Undescended)
+/// What `term` writes that may not return: the first group it writes, outermost first, that does not descend. `None` where it writes none, or the budget is spent before one is found.
+fn divergence_written(context: &mut Context, term: &Term) -> Option<Undescended> {
+    let group = undescending_group(context, term)?;
+    circuit_through(context, &group, None)
 }
 
 /// Why `group`, which does not descend, does not, through the member `through` names where it names one ([`undescended`]): `None` where the budget is spent first.
@@ -182,29 +179,6 @@ fn undescending_group(context: &mut Context, term: &Term) -> Option<RecGroup> {
 
     match found {
         ControlFlow::Break(group) => group,
-        ControlFlow::Continue(()) => None,
-    }
-}
-
-/// The first call `term` makes, as written, of a host row that does not return, at the place it is made.
-fn host_call(term: &Term) -> Option<Divergence> {
-    let found = term.try_walk(
-        &mut HashSet::new(),
-        |seen: &mut HashSet<Term>, term| match &**term {
-            Subterm::Foreign(foreign) if foreign.function.diverges() => {
-                ControlFlow::Break(Divergence::Host {
-                    declared: foreign.declared,
-                    at: term.extent(),
-                })
-            }
-            _ if seen.insert(term.clone()) => ControlFlow::Continue(Enter::Descend),
-            _ => ControlFlow::Continue(Enter::Skip(())),
-        },
-        |_, _, _| (),
-    );
-
-    match found {
-        ControlFlow::Break(cause) => Some(cause),
         ControlFlow::Continue(()) => None,
     }
 }
@@ -276,9 +250,9 @@ pub fn bound_over_a_loop(context: &Context, reduced: &Term, site: ErasedSite) ->
         .map(|offender| reaching(context, Erased::Proof, site, offender))
 }
 
-/// Classify a published item and record each of its definitions' verdict, the one every other declaration reads and the one the unit files ([`crate::Classified::totality`]), with why one is not total ([`crate::Classified::cause`]): the first definition not known to terminate it reaches, as its verdict was raised by it, or what it writes that may not return, the circuit of the group that does not descend or the call of a host row.
+/// Classify a published item and record each of its definitions' verdict, the one every other declaration reads and the one the unit files ([`crate::Classified::totality`]), with why one is not total ([`crate::Classified::cause`]): the first definition not known to terminate it reaches, as its verdict was raised by it, or what it writes that may not return, the circuit of the group that does not descend.
 ///
-/// The item's own recursion is one verdict: where its group does not descend, or a definition it holds encloses a group that does not, every definition it holds is `Unfounded`, a sibling reaching the loop through the group's own spelling as readily as by its name. Short of that, a definition is `Partial` if it calls a host row that diverges — which erasure drops, so an exit behind a nullary proof never fires — or if it mentions anything not known to terminate. That last clause is a transitive closure, and it is what makes the verdict a usable summary across declarations and across units: "this definition is partial" means something partial is in its closure, so a proof mentioning it inherits the same.
+/// The item's own recursion is one verdict: where its group does not descend, or a definition it holds encloses a group that does not, every definition it holds is `Unfounded`, a sibling reaching the loop through the group's own spelling as readily as by its name. Short of that, a definition is `Partial` if it mentions anything not known to terminate. That is a transitive closure, and it is what makes the verdict a usable summary across declarations and across units: "this definition is partial" means something partial is in its closure, so a proof mentioning it inherits the same.
 ///
 /// Runs as the item is published, where its terms are final and meta-free, so no metavariable can be solved to a partial term after the fact. Everything the item mentions outside itself has finished, a declaration elaborating after what it reads, so its verdict is recorded and is a closure already, and the walk stops there: at a predecessor unit's definition, which is why the standard library is not analyzed again on every compilation, and at an earlier declaration's of this unit alike. Among the members of one group the closure is iterated, since each may mention the others. A name with no verdict is a declaration that holds a written goal, published by its types alone: it is taken as total, and no obligation of what reads it is told until the goal is filled.
 pub fn classify_totality(context: &mut Context, item: &Item) -> Result<(), Error> {
@@ -318,13 +292,13 @@ pub fn classify_totality(context: &mut Context, item: &Item) -> Result<(), Error
         let verdict = verdicts
             .get_mut(&definition.name)
             .expect("each definition was classified on its own");
-        if !unfounded && reaches_partial && verdict.is_total() {
+        if !unfounded && reaches_partial {
             reached.extend(first_written(definition, not_total).map(|to| (definition.name, to)));
         }
         *verdict = match (unfounded, reaches_partial) {
             (true, _) => Totality::Unfounded,
-            (false, true) => (*verdict).max(Totality::Partial),
-            (false, false) => *verdict,
+            (false, true) => Totality::Partial,
+            (false, false) => Totality::Total,
         };
         mentions.push((definition, named));
     }
@@ -362,9 +336,7 @@ pub fn classify_totality(context: &mut Context, item: &Item) -> Result<(), Error
             own_account[&definition.name].is_total(),
             reached.get(&definition.name),
         ) {
-            (Some(circuits), _, _) => Some(Cause::Diverges(Divergence::Undescended(
-                circuits[index].clone(),
-            ))),
+            (Some(circuits), _, _) => Some(Cause::Diverges(circuits[index].clone())),
             (None, false, _) => divergence_written(context, &definition.body)
                 .or_else(|| divergence_written(context, &definition.type_))
                 .map(Cause::Diverges),
@@ -413,7 +385,7 @@ fn written_at(definition: &Definition, name: &Global) -> Option<Extent> {
 
 /// Every way the given positions fail to be total, with the site of each and where it was written, for a position that kept one.
 ///
-/// Two ways, and a position can fail either: it reaches a definition whose verdict the obligation `reaches` holds to be a fault, or it *is* partial with no name to blame — an inline `rec` that does not descend, or a call to a host row that diverges. A verdict is a closure already ([`classify_totality`]), so what a position reaches through a total definition is total, and the definitions it reaches are all there is to ask: a type's, the ones it names; a proof's, the ones it reaches as the checkers reduce it ([`reached_as_reduced`]), read so only where the proof names one.
+/// Two ways, and a position can fail either: it reaches a definition whose verdict the obligation `reaches` holds to be a fault, or it *is* partial with no name to blame — an inline `rec` that does not descend. A verdict is a closure already ([`classify_totality`]), so what a position reaches through a total definition is total, and the definitions it reaches are all there is to ask: a type's, the ones it names; a proof's, the ones it reaches as the checkers reduce it ([`reached_as_reduced`]), read so only where the proof names one.
 fn faults(
     context: &mut Context,
     positions: &[Position],
@@ -619,7 +591,7 @@ fn by_value(term: &Term, labels: &[(Free, Term)]) -> Term {
 
 /// **Proof totality**: everything a `Prop`-checked term reaches as the checkers reduce it must be total ([`reached_as_reduced`]).
 ///
-/// A divergent proof proves anything, and erasure deletes it — so an `exit` behind a proposition never fires and the program continues with a forged invariant. Independent of [`check_type_totality`]: neither obligation subsumes the other. Decided where that one is, over the terms recorded since `mark`, which it takes, with the locals assumed since.
+/// A divergent proof proves anything, and erasure deletes it — so the program would go on with what no total term established. Independent of [`check_type_totality`]: neither obligation subsumes the other. Decided where that one is, over the terms recorded since `mark`, which it takes, with the locals assumed since.
 pub fn check_proof_totality(
     context: &mut Context,
     mark: usize,
@@ -824,9 +796,7 @@ impl Settling {
         let site = site(&extractable);
         let group = group.clone();
         Err(pending(context, [], move |reporting, []| {
-            let divergence = reporting
-                .reporting(|context| circuit_through(context, &group, None))
-                .map(Divergence::Undescended);
+            let divergence = reporting.reporting(|context| circuit_through(context, &group, None));
             Error::PartialInErasedPosition {
                 erased: Erased::Type,
                 site,
@@ -845,7 +815,7 @@ impl Settling {
 /// Keyed on the term, whose hash is cached on the node and whose equality is already a worklist walk, so a lookup does not re-traverse what it is looking up. Where the terms classified were built apart — the positions' types, each zonked from its own recorded term — they are keyed by their canonical nodes, since two equal terms in two allocations are compared node by node at every probe that finds one.
 type LocalMemo = HashMap<Term, Totality>;
 
-/// What `term` is on its own account: `Unfounded` where it contains a `rec` group that does not descend, `Partial` where it contains a call to a diverging host row and no such group, `Total` where it contains neither — the test both obligations apply one level below a definition.
+/// What `term` is on its own account: `Unfounded` where it contains a `rec` group that does not descend and `Total` where it contains none: the test both obligations apply one level below a definition.
 ///
 /// **Iterative and memoized, and both are load-bearing.** Proof totality seeds one position per link of a `Str` literal's UTF-8 derivation, and those links share their tails, so a native per-node recursion would cost one stack frame per byte *and* re-walk the shared tail once per position — quadratic in the literal's length. Depth is not steps, so the reduction budget cannot bound either one.
 ///
@@ -872,13 +842,7 @@ fn on_its_own(context: &mut Context, term: &Term, memo: &mut LocalMemo) -> Resul
             ControlFlow::Continue(Enter::Descend)
         },
         |state, term, children| {
-            let own = match &**term {
-                Subterm::Foreign(curios_core::Foreign { function, .. }) if function.diverges() => {
-                    Totality::Partial
-                }
-                _ => Totality::Total,
-            };
-            let own = children.fold(own, Totality::max);
+            let own = children.fold(Totality::Total, Totality::max);
             state.1.insert(term.clone(), own);
             own
         },

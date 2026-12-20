@@ -88,11 +88,10 @@ pub use lints::binder_lints;
 mod traces;
 use traces::*;
 pub use traces::{
-    ArchivedCause, ArchivedClassifications, ArchivedClassified, ArchivedDivergence,
-    ArchivedSettledPlace, ArchivedSiteClass, ArchivedTraceTable, ArchivedTraces, ArchivedVectors,
-    Cause, Classifications, Classified, Concluded, Divergence, HeldTrace, KeyAnswers, Keyed, Made,
-    Parts, Readers, Resolved, SettledPlace, SiteClass, TraceRecord, TraceTable, Traced,
-    TracedEntry, Traces, Vectors,
+    ArchivedCause, ArchivedClassifications, ArchivedClassified, ArchivedSettledPlace,
+    ArchivedSiteClass, ArchivedTraceTable, ArchivedTraces, ArchivedVectors, Cause, Classifications,
+    Classified, Concluded, HeldTrace, KeyAnswers, Keyed, Made, Parts, Readers, Resolved,
+    SettledPlace, SiteClass, TraceRecord, TraceTable, Traced, TracedEntry, Traces, Vectors,
 };
 
 mod same;

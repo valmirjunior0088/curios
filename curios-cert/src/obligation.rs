@@ -15,33 +15,10 @@
 use {
     super::{ByValue, Certifier, Error, Globals, ItemPositions, declared_into_prop},
     curios_analysis::{Erased, reached_as_reduced},
-    curios_core::{
-        Enter, Entry, Foreign, FuncType, Global, Item, Reducer, Sharing, Subterm, Term, Totality,
-    },
+    curios_core::{Entry, FuncType, Global, Item, Reducer, Subterm, Term, Totality},
     curios_tracing::profile,
-    std::collections::{BTreeMap, BTreeSet, HashMap},
+    std::collections::{BTreeMap, BTreeSet},
 };
-
-/// Whether a term calls a host row that diverges — partial in itself, with no name to blame.
-///
-/// Post-order over the term's DAG on the shared [`Term::walk`] driver. The memo is structural and caller-owned, carried across the whole module rather than per walk — definitions share subterms heavily, and a node settled for one is settled for all.
-///
-/// The other way a term is partial in itself, an inline group that does not descend, is not read here: the walk notes it where it typed the group, against the definition and the positions that enclosed it, because the group is typed with the binders around it opened and a term holds it closed — the two spellings meet in no lookup.
-fn calls_a_diverging_row(term: &Term, memo: &mut HashMap<Term, bool>) -> bool {
-    term.walk(
-        memo,
-        |memo, term| match memo.get(term) {
-            Some(&diverges) => Enter::Skip(diverges),
-            None => Enter::Descend,
-        },
-        |memo, term, mut children| {
-            let diverges = matches!(&**term, Subterm::Foreign(Foreign { function, .. }) if function.diverges())
-                || children.any(|child| child);
-            memo.insert(term.clone(), diverges);
-            diverges
-        },
-    )
-}
 
 /// The verdict on every name a walk reads, as it comes to know them: the environment's, then each item's as the walk settles it.
 ///
@@ -55,8 +32,6 @@ pub struct Totals<'g> {
     scope: &'g Globals<'g>,
     /// The verdict on every name this walk has settled, `Total` among them: what it judged, what it adopted and what it took from a cabinet.
     settled: BTreeMap<Global, Totality>,
-    /// Which terms call a diverging host row, carried across every item the walk classifies: definitions share subterms heavily, and a node settled for one is settled for all.
-    memo: HashMap<Term, bool>,
 }
 
 /// What a read of [`Totals`] that misses a name is.
@@ -69,7 +44,6 @@ impl<'g> Totals<'g> {
         Self {
             scope: globals,
             settled: BTreeMap::new(),
-            memo: HashMap::new(),
         }
     }
 
@@ -131,7 +105,7 @@ impl<'g> Totals<'g> {
 
     /// Classify a judged `item`, recording a verdict for every name it declares: what it reaches outside itself not known to terminate is `outside` ([`Totals::outside`]), and `unfounded` says whether its recursion does not descend — its group does not, or a definition it holds encloses a group that does not, as its check found.
     ///
-    /// A former and a constructor are `Total`, each being made of an entry the walk accepted. A definition is `Unfounded` where the item's recursion is, a sibling reaching the loop through the group's own spelling as readily as by its name; `Partial` where it calls a host row that diverges, the row being no recursion a checker could unfold, or mentions a name of `outside`; and the item's definitions are then closed over one another.
+    /// A former and a constructor are `Total`, each being made of an entry the walk accepted. A definition is `Unfounded` where the item's recursion is, a sibling reaching the loop through the group's own spelling as readily as by its name; `Partial` where it mentions a name of `outside`; and the item's definitions are then closed over one another.
     pub fn classify(&mut self, item: &Item, outside: &BTreeSet<Global>, unfounded: bool) {
         if let Item::Nominal(_) = item {
             for name in item.declared_names() {
@@ -151,10 +125,7 @@ impl<'g> Totals<'g> {
             let mentioned = definition.mentions();
             let verdict = if unfounded {
                 Totality::Unfounded
-            } else if calls_a_diverging_row(&definition.body, &mut self.memo)
-                || calls_a_diverging_row(&definition.type_, &mut self.memo)
-                || mentioned.iter().any(|name| outside.contains(name))
-            {
+            } else if mentioned.iter().any(|name| outside.contains(name)) {
                 Totality::Partial
             } else {
                 Totality::Total
@@ -192,14 +163,7 @@ fn close(verdicts: &mut [Totality], siblings: &[Vec<usize>]) {
     }
 }
 
-/// What [`calls_a_diverging_row`] found of each node of the positions a walk records, carried across the whole walk and keyed by the positions' canonical nodes: a position's term is recorded where it was typed, built there, so a type recorded at every level of a nesting is a copy at each, and two copies are compared node by node at every probe that finds one.
-#[derive(Default)]
-pub struct PositionVerdicts {
-    keys: Sharing,
-    verdicts: HashMap<Term, bool>,
-}
-
-/// Type totality and proof totality over the positions one item's check recorded: each must reach nothing its obligation holds partial, and must not be partial in itself — enclose no group that does not descend, as the walk noted where it typed one, and call no host row that diverges.
+/// Type totality and proof totality over the positions one item's check recorded: each must reach nothing its obligation holds partial, and must not be partial in itself — enclose no group that does not descend, as the walk noted where it typed one.
 ///
 /// A proof reaches the definitions not known to terminate that it reaches as the checkers reduce it ([`reached_as_reduced`]), read so only where it names one, and a type only `own`'s, the names of the item whose check recorded it, where one does not descend: a finished declaration whose recursion does not descend unfolds to nothing ([`define_as_stated`](crate::define_as_stated)), so a type naming it reaches nothing that loops.
 pub fn check_positions(
@@ -207,7 +171,6 @@ pub fn check_positions(
     recorded: &ItemPositions,
     totals: &Totals<'_>,
     own: &[Global],
-    memo: &mut PositionVerdicts,
 ) -> Result<(), Error> {
     profile!("check_positions");
     let partial = |certifier: &Certifier, name: &Global| totals.partial(certifier, name);
@@ -221,11 +184,9 @@ pub fn check_positions(
                 }
                 Erased::Proof => partial(certifier, name),
             });
-        let partial_in_itself = position.encloses_partial
-            || calls_a_diverging_row(&memo.keys.share(&position.term), &mut memo.verdicts);
         // A proof is read as the checkers reduce it, where it names a definition not known to terminate, and by the first it names where it is partial in itself, a group it encloses that does not descend unfolding without end; a budget spent reading it refuses the item for the budget.
         let reached = match (position.erased, written) {
-            (Erased::Proof, Some(_)) if !partial_in_itself => {
+            (Erased::Proof, Some(_)) if !position.encloses_partial => {
                 reached_as_reduced(certifier, &position.term, &partial)?
             }
             (_, written) => written,
@@ -236,7 +197,7 @@ pub fn check_positions(
                 reached: Some(reached),
             });
         }
-        if partial_in_itself {
+        if position.encloses_partial {
             return Err(Error::NotTotal {
                 erased: position.erased,
                 reached: None,

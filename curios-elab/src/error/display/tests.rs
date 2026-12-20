@@ -209,7 +209,7 @@ fn a_watched_slot_with_no_name_is_described_rather_than_quoted() {
 }
 
 /// A refusal of a position reaching `offender`, which diverges as `divergence` says, as its reader reads it.
-fn diverging(divergence: Divergence) -> String {
+fn diverging(divergence: Undescended) -> String {
     let offender = Global::Authored(Qualifier::from(["spin"]));
     let error = Error::PartialInErasedPosition {
         erased: Erased::Proof,
@@ -227,11 +227,11 @@ fn diverging(divergence: Divergence) -> String {
 #[test]
 fn a_recursion_no_circuit_is_shown_of_says_why() {
     assert!(
-        diverging(Divergence::Undescended(Undescended::Outgrown))
+        diverging(Undescended::Outgrown)
             .contains("its calls compose to more call paths than the check follows")
     );
     assert!(
-        diverging(Divergence::Undescended(Undescended::Ungraded(Vec::new())))
+        diverging(Undescended::Ungraded(Vec::new()))
             .contains("the check could not read what the calls below hand on")
     );
 }

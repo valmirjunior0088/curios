@@ -1,10 +1,10 @@
 //! What the erased half of a program names: type totality's seeding, and the positions both obligations ask the verdicts of.
 //!
-//! **Type totality** is seeded here, from every type position, and asks of each only the recursion its own declaration writes: a member of its own item that does not descend, which its signatures spell by the group's own selections, a group written inline that does not, and a host row that diverges. A finished declaration whose recursion does not descend is withheld from both checkers' reduction, so a type naming it, or naming one that reaches it, reaches nothing that loops: a *total* type-level function applied to a *partial value*, `Shape(inf)`, is a stuck application, never the negative knot that strict positivity exists to forbid.
+//! **Type totality** is seeded here, from every type position, and asks of each only the recursion its own declaration writes: a member of its own item that does not descend, which its signatures spell by the group's own selections, and a group written inline that does not. A finished declaration whose recursion does not descend is withheld from both checkers' reduction, so a type naming it, or naming one that reaches it, reaches nothing that loops: a *total* type-level function applied to a *partial value*, `Shape(inf)`, is a stuck application, never the negative knot that strict positivity exists to forbid.
 //!
 //! **Proof totality is not seeded here**, and the difference is the point. Type totality asks a *syntactic* question — which written positions are types — and answers it more generously than any typing judgment would: it seeds the body of every definition whose type ends in a sort, which is where a declaration writes a type-level recursion of its own, `let Bad: Type = Sink(Bad)` among them. A walk can answer that completely. Proof totality asks a *typing* question — which terms are propositions — and a walk can only re-derive it from the finished term, incompletely; elaboration already decided it for every term in the program. So proof totality is seeded where that answer is known, by [`Context::record_checked`](crate::Context), and arrives here as positions rather than being reconstructed. See [`super::checked_proof_positions`].
 //!
-//! Neither obligation subsumes the other. The type-level `rec` route violates only type totality; the partial-carrier and `exit` routes violate only proof totality.
+//! Neither obligation subsumes the other. The type-level `rec` route violates only type totality; the partial-carrier route violates only proof totality.
 //!
 //! A seed's verdict covers its **body**, not only its type: a definition is partial where anything it mentions is, through either. That is easy to overlook and load-bearing, for the same `Canonical` reason.
 //!
@@ -182,7 +182,7 @@ fn annotate_node(term: &Term, site: &Rc<ErasedSite>, positions: &mut Vec<Positio
 
 /// Why one position fails its obligation.
 ///
-/// A position can fail without naming anything: an inline `rec` that does not descend, or a call to a diverging host row, is partial on its own account, and is held by the term that stands there. Reporting only reached names would miss exactly the shapes that need no name.
+/// A position can fail without naming anything: an inline `rec` that does not descend is partial on its own account, and is held by the term that stands there. Reporting only reached names would miss exactly the shapes that need no name.
 pub enum Fault {
     Named(Global),
     Inline(Term),
