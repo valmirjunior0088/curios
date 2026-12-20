@@ -97,7 +97,7 @@ fn clock_mono_reads_scripted_elapsed() {
     assert_eq!(io.output(), b"+3");
 }
 
-// A handle wrapper is built beneath the module that declares it and nowhere else, so a `Socket`, a child or a stream a program holds came from a connection, a spawn or this process's own standard streams: none is made of a file's handle or a terminal's, by its literal or by a builder its module publishes. A process's `Input` and `Output` have no module of their own, and so nowhere to publish one: the pipe a child's output arrives through has, which is `Proc`'s own and reached by no program.
+// A handle wrapper is built beneath the module that declares it and nowhere else, so a `Socket`, a child or a stream a program holds came from a connection, a spawn or this process's own standard streams: none is made of a file's handle or a terminal's, by its literal or by a builder its module publishes. A process's `Input` and `Output` have no module of their own, and so nowhere to publish one.
 #[test]
 fn a_handle_wrapper_is_built_only_beneath_its_module() {
     // Each wrapper's imports, its type, its literal, and the module that would publish a builder of it, where it has one.
@@ -108,12 +108,18 @@ fn a_handle_wrapper_is_built_only_beneath_its_module() {
             "Socket { h }",
             Some("Socket"),
         ),
-        ("use /std/{Proc}", "Proc/Input", "Proc/Input/piped(h)", None),
+        ("use /std/{Proc}", "Proc/Input", "Proc/Input { h }", None),
         ("use /std/{Proc}", "Proc/Output", "Proc/Output { h }", None),
         (
             "use /std/{Proc}",
             "Proc/Child(s, Proc/Stdio/inherit(), Proc/Stdio/inherit(), Proc/Stdio/inherit())",
             "Proc/Child { handle = h, to_stdin = (), from_stdout = (), from_stderr = () }",
+            Some("Proc/Child"),
+        ),
+        (
+            "use /std/{Proc}",
+            "Proc/Child/Sink(s)",
+            "Proc/Child/Sink { h }",
             Some("Proc/Child"),
         ),
     ];

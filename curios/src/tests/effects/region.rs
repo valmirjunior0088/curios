@@ -303,3 +303,131 @@ fn a_stranded_sequencing_leaves_its_result_a_goal() {
         "unexpected error: {stranded}"
     );
 }
+
+// Each kind of resource is used in the scope it was opened into and nowhere past it: an action over it is the answer of no scope but its own, where the same action run there is.
+#[test]
+fn an_action_over_a_resource_leaves_its_scope_for_none_of_them() {
+    let child = "Proc/Child/spawn(s, Proc { ..Proc/new(\"x\", []), stdin = Proc/Stdio/piped(), stdout = Proc/Stdio/piped() })";
+    let serial = "Serial/open(s, Path/of_str(\"/dev/x\"), Serial/config(9600))";
+    let uses = [
+        ("Tty/open(s)", "Tty/size(r)"),
+        ("Tty/open(s)", "Io/read(r, 8)"),
+        (serial, "Serial/drain(r)"),
+        (serial, "Io/read(r, 8)"),
+        (child, "Proc/Child/wait(r)"),
+        (child, "Io/read(Proc/Child/stdout(r), 8)"),
+        (child, "Io/write(Proc/Child/stdin(r), 0x[1])"),
+        ("Tui/Session/open(s)", "Tui/Session/read(r)"),
+        (
+            "tcp/Socket/connect(s, \"h\", tcp/Port/of_nat(80))",
+            "Io/read(r, 8)",
+        ),
+        (
+            "tcp/Listener/listen(s, \"h\", tcp/Port/of_nat(80))",
+            "Try/bind(tcp/Listener/accept(s, r), (_) => Try/pure(()))",
+        ),
+    ];
+
+    for (open, used) in uses {
+        let answering = |answer: &str| {
+            typecheck(&fill!(
+                "use /std/{Io, Path, Proc, Serial, Try, Tty, Tui, tcp}
+                use /std/ops/{Monad}
+                let entry() -> Try(Io, Io/Error, {}) =>
+                    let _ = Try/scope((s) =>
+                        let r = ${open}!;
+                        ${answer})!;
+                    Try/pure(());
+                entry()",
+                open,
+                answer
+            ))
+        };
+
+        assert_eq!(answering(used), Ok(()), "{used}");
+        let refused = answering(&format!("Monad/pure({used})"))
+            .expect_err("an action over a resource leaves the scope it was opened into");
+        assert!(refused.contains("binder out of scope"), "{used}: {refused}");
+    }
+}
+
+/// A program that opens `open` into a scope and into one inside it, `around` and `within`, and runs `used` in the inner one.
+fn nested(open: &str, used: &str) -> Result<(), String> {
+    let opened = |scope: &str| open.replace("SCOPE", scope);
+    typecheck(&fill!(
+        "use /std/{File, Io, Nat, Path, Try, Tty, Tui, http, tcp}
+        use /std/ops/{Monad}
+        let entry() -> Try(Io, Io/Error, {}) =>
+            Try/scope((outer) =>
+                let around = ${around}!;
+                Try/inside(outer, (inner) =>
+                    let within = ${within}!;
+                    let _ = ${used}!;
+                    Try/pure(())));
+        entry()",
+        around = opened("outer"),
+        within = opened("inner"),
+        used
+    ))
+}
+
+// What takes a resource of one scope into another takes it inward alone: a terminal is raw, and a connection accepted, for no longer than the scope the terminal or the listener is open in.
+#[test]
+fn a_resource_is_taken_into_a_scope_inside_its_own_and_not_out_of_it() {
+    let listener = "tcp/Listener/listen(SCOPE, \"h\", tcp/Port/of_nat(80))";
+    let taken = [
+        (
+            "Tty/open(SCOPE)",
+            "Tty/raw(inner, around, 0x[])",
+            "Monad/lift(Tty/raw(outer, within, 0x[]))",
+        ),
+        (
+            listener,
+            "tcp/Listener/accept(inner, around)",
+            "Monad/lift(tcp/Listener/accept(outer, within))",
+        ),
+    ];
+
+    for (open, inward, outward) in taken {
+        assert_eq!(nested(open, inward), Ok(()), "{inward}");
+        let refused = nested(open, outward).expect_err("a resource is not taken outward");
+        assert!(
+            refused.contains("Io/Scope/Outlives(inner, outer)"),
+            "{outward}: {refused}"
+        );
+    }
+}
+
+// What a program hands `/std` to run in a scope of its own uses what is open in the scope it asked in, and nothing of a scope opened inside that one, which may end while it runs.
+#[test]
+fn a_callback_uses_the_scope_it_is_asked_in_and_none_inside_it() {
+    let log = "File/open(SCOPE, Path/of_str(\"log.txt\"), File/Mode/write())";
+    let callbacks = [
+        "tcp/Listener/serve(outer, \"h\", tcp/Port/of_nat(80), (_) =>
+            let _ = Try/run(Io/write(LOG, 0x[1]))!;
+            Monad/pure(()))",
+        "http/Server/serve(outer, http/Server/default, \"h\", tcp/Port/of_nat(80), (_) =>
+            Monad/bind(Try/run(Io/write(LOG, 0x[1])), (_) => Monad/pure(http/Response/of_text(200, \"ok\"))))",
+        "Tui/main(outer, Tui {
+            init = (0, Tui/Directive/perform(Monad/bind(Try/run(Io/write(LOG, 0x[1])), (_) => Monad/pure(0)))),
+            update(model: Nat, _) => (model, Tui/Directive/none()),
+            view(_) => Tui/Pane/paragraph(Tui/Style/plain, \"\") })",
+    ];
+
+    for callback in callbacks {
+        let used = |scope: &str| {
+            nested(
+                log,
+                &format!("Monad/lift({})", callback.replace("LOG", scope)),
+            )
+        };
+
+        assert_eq!(used("around"), Ok(()), "{callback}");
+        let refused =
+            used("within").expect_err("a callback uses no scope inside the one it is asked in");
+        assert!(
+            refused.contains("Io/Scope/Outlives(inner, "),
+            "{callback}: {refused}"
+        );
+    }
+}

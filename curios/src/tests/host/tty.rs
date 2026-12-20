@@ -9,7 +9,7 @@ fn size_reads_the_scripted_dimensions_and_reports_no_terminal_otherwise() {
         use /std/{Str, Nat, Show, Try, Io, Tty}
         use /std/ops/{Monad}
         let entry() -> /std/Io({}) =>
-            match Try/run(Try/scope((s) => let opened = Tty/open(s)!; Monad/lift(Tty/size(opened))))!
+            match Try/run(Try/scope((s) => let opened = Tty/open(s)!; Tty/size(opened)))!
             | success(s) => /std/print(Show/show(s))
             | failure(e) => match e | other(n) => /std/print(Str/concat("other ", Nat/to_str(n))) | _ => /std/print("error") end
             end;
@@ -32,7 +32,7 @@ fn a_size_past_the_i31_crosses_back_whole() {
         use /std/{Show, Try, Io, Tty}
         use /std/ops/{Monad}
         let entry() -> /std/Io({}) =>
-            match Try/run(Try/scope((s) => let opened = Tty/open(s)!; Monad/lift(Tty/size(opened))))!
+            match Try/run(Try/scope((s) => let opened = Tty/open(s)!; Tty/size(opened)))!
             | success(s) => /std/print(Show/show(s))
             | failure(e) => /std/print(Show/show(e))
             end;
@@ -135,8 +135,8 @@ fn the_terminal_is_read_and_written_as_a_stream() {
             let t = Tty/open(s)!;
             let chunk = Io/read(t, 8)!;
             match chunk
-            | bytes(b) => Monad/lift(Io/write(t, 0x['>', ..b]))
-            | ended() => Monad/lift(Io/write(t, 0x['.']))
+            | bytes(b) => Io/write(t, 0x['>', ..b])
+            | ended() => Io/write(t, 0x['.'])
             end;
         let entry() -> /std/Io({}) =>
             match Try/run(Try/scope(echoed))!

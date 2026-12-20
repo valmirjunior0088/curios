@@ -8,11 +8,9 @@ pub use Child/{let Child}
 
 -- The pipe a child's output arrives through, and what a wait for the child holds of it.
 mod Pipe
-use Pipe/{let Pipe}
 
 use /std/{Byte, Bytes, Str, List, Option, Path, Try, Io}
 use /std/internal/{Handle, Status, read_to_end, wait_tripped}
-use /std/ops/{Monad}
 
 --- How a child's standard stream is wired: shared with this process, piped to the parent, or attached to the null device.
 pub induct Stdio: pub Type
@@ -57,12 +55,12 @@ pub let of_bytes(program: Path, args: List(Bytes)) -> Proc =>
         stdout = Stdio/inherit(),
         stderr = Stdio/inherit() };
 
-let fed(i: Output, input: Bytes) -> Try(Io, Io/Error, {}) =>
+let fed(@at: Io/Scope, i: Child/Sink(at), input: Bytes) -> Try(Io/Scoped(at), Io/Error, {}) =>
     let () = Io/write(i, input)!;
     Io/finish(i);
 
 -- A child that stops reading before its input is all written leaves the rest unread, which is its own to answer for: the broken pipe is no failure of the run.
-let feed(i: Output, input: Bytes) -> Try(Io, Io/Error, {}) =>
+let feed(@at: Io/Scope, i: Child/Sink(at), input: Bytes) -> Try(Io/Scoped(at), Io/Error, {}) =>
     Try/rescue(
         fed(i, input),
         (e) => match e | broken_pipe() => Try/pure(()) | _ => Try/raise(e) end);
@@ -72,11 +70,12 @@ let exchange(
     @at: Io/Scope,
     c: Child(at, Stdio/piped(), Stdio/piped(), Stdio/piped()),
     input: Bytes,
-) -> Try(Io, Io/Error, {exit: Exit, stdout: Bytes, stderr: Bytes}) =>
+) -> Try(Io/Scoped(at), Io/Error, {exit: Exit, stdout: Bytes, stderr: Bytes}) =>
     let ((), (stdout, stderr)) =
-        Try/both(
+        Io/Scope/try_both(
+            at,
             feed(Child/stdin(c), input),
-            Try/both(read_to_end(Child/stdout(c)), read_to_end(Child/stderr(c))))!;
+            Io/Scope/try_both(at, read_to_end(Child/stdout(c)), read_to_end(Child/stderr(c))))!;
     let exit = Child/wait(c)!;
     Try/pure((exit = exit, stdout = stdout, stderr = stderr));
 
@@ -89,13 +88,13 @@ pub let run(
         let piped =
             Proc { ..p, stdin = Stdio/piped(), stdout = Stdio/piped(), stderr = Stdio/piped() };
         let c = Child/spawn(s, piped)!;
-        Monad/lift(exchange(c, input)));
+        exchange(c, input));
 
 --- `p` run with its streams as wired, and how it ended. Nothing is left to read an output `p` pipes: what the child writes to it is held until the child has ended, and then dropped. Wired `Stdio/null()`, it is not held at all.
 pub let status(p: Proc) -> Try(Io, Io/Error, Exit) =>
     Try/scope((s) =>
         let c = Child/spawn(s, p)!;
-        Monad/lift(Child/wait(c)));
+        Child/wait(c));
 
 --- The name the process was started under, and its arguments after it.
 foreign proc_args() -> {program: Bytes, arguments: List(Bytes)};
@@ -144,22 +143,19 @@ let halted(@A: Type) -> Io(A) =>
     let () = wait_tripped([])!;
     halted();
 
---- A stream this process reads: its own standard input, or the output of a child it started, piped to it.
-pub induct Input: Type
--- This process's standard input.
-| standard()
--- A child's output.
-| piped(Pipe)
-end
+--- This process's standard input, which it reads.
+pub struct Input: Type {
+    Handle,
+}
 
---- A stream this process writes: its own standard output or error, or the input of a child it started, piped from it.
+--- A stream this process writes: its own standard output or error.
 pub struct Output: Type {
     Handle,
 }
 
 --- This process's standard input.
 pub let stdin: Input =
-    Input/standard();
+    Input { Handle/stdin };
 
 --- This process's standard output.
 pub let stdout: Output =
@@ -171,11 +167,7 @@ pub let stderr: Output =
 
 satisfy Io/Read(Input) {
     On(A) => Io(A),
-    read(i, n, @positive) =>
-        match i
-        | standard() => Io/read(Handle/stdin, n, @positive)
-        | piped(p) => Pipe/read(p, n, @positive)
-        end,
+    read(i, n, @positive) => Io/read(@Handle, i.0, n, @positive),
 }
 
 satisfy Io/Write(Output) {
@@ -184,16 +176,12 @@ satisfy Io/Write(Output) {
     flush(o) => Io/flush(o.0),
 }
 
---- Close this input before its scope or the process's end does: a read of it answers `closed` from then on, whatever a wait for its child held of it.
+--- Close this input before the process's end does: a read of it answers `closed` from then on.
 satisfy Io/Close(Input) {
-    close(i) =>
-        match i
-        | standard() => Io/close(Handle/stdin)
-        | piped(p) => Pipe/close(p)
-        end,
+    close(i) => Io/close(i.0),
 }
 
---- Close this output before its scope or the process's end does: its reader reads the end of the stream.
+--- Close this output before the process's end does: its reader reads the end of the stream.
 satisfy Io/Close(Output) {
     close(o) => Io/close(o.0),
 }
@@ -203,7 +191,7 @@ let ended(o: Output) -> Try(Io, Io/Error, {}) =>
     let () = Io/close(o)!;
     Try/pure(());
 
---- The reader at the other end reads the end of the stream: what the stream still holds of its writes is handed on, and the stream is closed, which is the one way a pipe or a standard stream tells its reader it has ended. Writing it after answers `closed`, as a closed handle does.
+--- The reader at the other end reads the end of the stream: what the stream still holds of its writes is handed on, and the stream is closed, which is the one way a standard stream tells its reader it has ended. Writing it after answers `closed`, as a closed handle does.
 satisfy Io/Finish(Output) {
     On(A) => Io(A),
     finish(o) => ended(o),

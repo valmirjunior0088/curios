@@ -328,8 +328,10 @@ const WAIT_CUT: &str = r#"
     let program(passes: Nat) -> Try(Io, Io/Error, {}) =>
         Try/scope((s) =>
             let c = Proc/Child/spawn(s, Proc { ..Proc/new("greet", []), stdout = Proc/Stdio/piped() })!;
-            let waits() -> Io({}) => Io/bind(Try/run(Proc/Child/wait(c)), (_) => Io/pure(()));
-            let () = Io/select([waits(), cutter(passes)])!;
+            let waits() -> Io/Within(s, {}) =>
+                let _ = Try/run(Proc/Child/wait(c))!;
+                Monad/pure(());
+            let () = Io/Scope/select(s, [waits(), Monad/lift(cutter(passes))])!;
             let output = Io/Reader/new(Proc/Child/stdout(c))!;
             let read = Io/Reader/rest(output)!;
             Monad/lift(Io/write(Proc/stdout, read)));

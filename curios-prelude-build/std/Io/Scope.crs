@@ -1,7 +1,7 @@
 --- Waiting for a task's answer.
 pub mod Task
 
-use /std/{List, Option, Box, Io, Vec}
+use /std/{List, Option, Box, Io, Try, Vec}
 use /std/ops/{Monad}
 use /std/time/{Duration}
 use /std/Bool/{Holds}
@@ -32,6 +32,18 @@ pub let inside(
 --- `a` and `b` side by side in `s`, as `Io/both` runs two actions of no scope.
 pub let both(@A: Type, @B: Type, s: Scope, a: Within(s, A), b: Within(s, B)) -> Within(s, {A, B}) =>
     Within { Io/both(a.0, b.0) };
+
+--- `a` and `b` side by side in `s`, the first to fail answering for both, as `Try/both` runs two actions of no scope.
+pub let try_both(
+    @E: Type,
+    @A: Type,
+    @B: Type,
+    s: Scope,
+    a: Try(Scoped(s), E, A),
+    b: Try(Scoped(s), E, B),
+) -> Try(Scoped(s), E, {A, B}) =>
+    let bare(@C: Type, x: Try(Scoped(s), E, C)) -> Try(Io, E, C) => Try/attempt(Try/run(x).0);
+    Try/attempt(Within { Try/run(Try/both(bare(a), bare(b))) });
 
 --- Every action of `actions` side by side in `s`, as `Io/all` runs actions of no scope.
 pub let all(

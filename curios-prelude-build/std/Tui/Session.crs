@@ -89,9 +89,9 @@ let answered(
     input: Reader(Tty(at)),
     inputs: List(Input),
     replies: List(Reply),
-) -> Try(Io, Io/Error, {inputs: List(Input), replies: List(Reply)}) =>
+) -> Try(Io/Scoped(at), Io/Error, {inputs: List(Input), replies: List(Reply)}) =>
     let so_far = (inputs = inputs, replies = replies);
-    let next = Io/timeout(patience, Try/run(Reader/take(input, arrival, false)))!;
+    let next = Io/Scope/timeout(at, patience, Try/run(Reader/take(input, arrival, false)))!;
     match next
     | none() => Try/pure(so_far)
     | some(failure(stop)) =>
@@ -131,18 +131,18 @@ pub let open(s: Io/Scope) -> Try(Io/Scoped(s), Io/Error, Session(s)) =>
     Try/pure(Session { tty = t, input = input, support = support, kept = kept });
 
 --- The size the session last knew the terminal at: the one it was opened at, asked since, or reported in the terminal's input.
-pub let size(@at: Io/Scope, s: Session(at)) -> Try(Io, Io/Error, Tty/Size) =>
+pub let size(@at: Io/Scope, s: Session(at)) -> Try(Io/Scoped(at), Io/Error, Tty/Size) =>
     let kept = Box/get(s.kept)!;
     Try/pure(kept.size);
 
 --- The terminal's size now, asked of it and kept.
-pub let measure(@at: Io/Scope, s: Session(at)) -> Try(Io, Io/Error, Tty/Size) =>
+pub let measure(@at: Io/Scope, s: Session(at)) -> Try(Io/Scoped(at), Io/Error, Tty/Size) =>
     let now = Tty/size(s.tty)!;
     let () = Box/update(s.kept, (kept: Kept) => Kept { ..kept, size = now })!;
     Try/pure(now);
 
 --- Keep `now` as the terminal's size, as a resize the terminal reported states it.
-pub let resized(@at: Io/Scope, s: Session(at), now: Tty/Size) -> Try(Io, Io/Error, {}) =>
+pub let resized(@at: Io/Scope, s: Session(at), now: Tty/Size) -> Try(Io/Scoped(at), Io/Error, {}) =>
     Monad/lift(Box/update(s.kept, (kept: Kept) => Kept { ..kept, size = now }));
 
 --- Whether the terminal reports its size in its input as it changes, so nothing need ask it.
@@ -150,7 +150,7 @@ pub let reports_size(@at: Io/Scope, s: Session(at)) -> Bool =>
     s.support.resize;
 
 --- Take the terminal's screen as unknown, so the next draw writes it whole.
-pub let forget(@at: Io/Scope, s: Session(at)) -> Try(Io, Io/Error, {}) =>
+pub let forget(@at: Io/Scope, s: Session(at)) -> Try(Io/Scoped(at), Io/Error, {}) =>
     Monad/lift(Box/update(s.kept, (kept: Kept) => Kept { ..kept, shown = Option/none() }));
 
 -- The frame `shown` holds, where it was drawn at `w` by `h`.
@@ -170,7 +170,7 @@ pub let draw(
     @h: Nat,
     s: Session(at),
     v: View/Sized(w, h),
-) -> Try(Io, Io/Error, {}) =>
+) -> Try(Io/Scoped(at), Io/Error, {}) =>
     let frame = Frame/of_view(v);
     let before: Option(Frame(w, h)) =
         Box/change(s.kept, (kept: Kept) =>
@@ -199,7 +199,7 @@ let burst(arrived: Bool, held: Bytes) -> Reader/Step(Bool, {}, List(Input)) =>
     end;
 
 --- The next burst of input, waiting until one arrives; `none` once the terminal's input has ended. What arrived where the session opened is the first burst. A read that fails is raised, the one a burst opens with and the one it waits on for the rest of a key alike. Where the terminal speaks the kitty keyboard protocol its Escape key is a sequence of its own, so bytes a burst leaves held are always the start of one and wait for the next; elsewhere a lone Escape is the key once nothing more comes.
-pub let read(@at: Io/Scope, s: Session(at)) -> Try(Io, Io/Error, Option(List(Input))) =>
+pub let read(@at: Io/Scope, s: Session(at)) -> Try(Io/Scoped(at), Io/Error, Option(List(Input))) =>
     let pending = taken_pending(s)!;
     match pending
     | [_, .._] => Try/pure(Option/some(pending))
@@ -215,9 +215,9 @@ let kept_pending(@at: Io/Scope, s: Session(at), inputs: List(Input)) -> Io({}) =
     Box/update(s.kept, (kept: Kept) => Kept { ..kept, pending = [..kept.pending, ..inputs] });
 
 -- The next burst read from the terminal itself.
-let arrived(@at: Io/Scope, s: Session(at)) -> Try(Io, Io/Error, Option(List(Input))) =>
-    -- A take of the reader is an `Io` action by its declaration, which is what a `Try` region embeds it by.
-    let arrival: Io(Result(Reader/Stop(Bool, {}), List(Input))) =
+let arrived(@at: Io/Scope, s: Session(at)) -> Try(Io/Scoped(at), Io/Error, Option(List(Input))) =>
+    -- A take of the reader is an action of its scope by its declaration, which is what a `Try` region embeds it by.
+    let arrival: Io/Within(at, Result(Reader/Stop(Bool, {}), List(Input))) =
         Try/run(Reader/take(s.input, burst, false));
     let got = arrival!;
     match got
@@ -233,7 +233,7 @@ let arrived(@at: Io/Scope, s: Session(at)) -> Try(Io, Io/Error, Option(List(Inpu
         | false =>
             -- What the burst decoded is kept for the next read before the wait for the rest of a key, so a read dropped in that wait has lost none of it.
             let () = kept_pending(s, inputs)!;
-            let more = Io/timeout(Duration/of_millis(30), arrival)!;
+            let more = Io/Scope/timeout(at, Duration/of_millis(30), arrival)!;
             let decoded = taken_pending(s)!;
             match more
             | some(success(settled)) => Try/pure(Option/some([..decoded, ..settled]))
@@ -242,7 +242,7 @@ let arrived(@at: Io/Scope, s: Session(at)) -> Try(Io, Io/Error, Option(List(Inpu
                 Try/raise(why)
             | _ =>
                 -- Nothing more came: what is held is read as it stands, and taken.
-                let flushing: Io(Result(Reader/Stop({}, {}), List(Input))) =
+                let flushing: Io/Within(at, Result(Reader/Stop({}, {}), List(Input))) =
                     Try/run(
                         Reader/take(
                             s.input,
@@ -263,7 +263,14 @@ let arrived(@at: Io/Scope, s: Session(at)) -> Try(Io, Io/Error, Option(List(Inpu
     end;
 
 --- `action` run with the terminal given back — its modes undone and its settings restored — and taken again once it answers, set up as it was where the session opened; the next draw is whole, and the size is asked again.
-pub let release(@at: Io/Scope, @A: Type, s: Session(at), action: Io(A)) -> Try(Io, Io/Error, A) =>
+pub let release(
+    @at: Io/Scope,
+    @A: Type,
+    @N: (Type) -> Type,
+    s: Session(at),
+    use Monad/Lift(N, Io/Scoped(at)),
+    action: N(A),
+) -> Try(Io/Scoped(at), Io/Error, A) =>
     let answer = Tty/released(s.tty, leaving, action)!;
     let () = Io/write(s.tty, entering(s.support))!;
     let now = Tty/size(s.tty)!;

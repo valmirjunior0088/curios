@@ -317,12 +317,12 @@ fn a_write_a_timeout_cuts_reaches_its_reader_whole() {
                 let into = Proc/Child/stdin(c);
                 let back = Proc/Child/stdout(c);
                 let echo = Io/Reader/within(back, 2097152)!;
-                let writes() -> Try(Io, Io/Error, Str) =>
-                    let timed = Io/timeout(Duration/of_millis(10), Try/run(Io/write(into, mebibyte)))!;
+                let writes() -> Try(Io/Scoped(s), Io/Error, Str) =>
+                    let timed = Io/Scope/timeout(s, Duration/of_millis(10), Try/run(Io/write(into, mebibyte)))!;
                     let () = Io/write(into, Str/to_bytes("END"))!;
                     let () = Io/finish(into)!;
                     Try/pure(cut(timed));
-                let (how, echoed) = Try/both(writes(), Io/Reader/rest(echo))!;
+                let (how, echoed) = Io/Scope/try_both(s, writes(), Io/Reader/rest(echo))!;
                 Monad/lift(File/write_all(Path/of_str("${path}"), 0x[..Str/to_bytes(how), ..Str/to_bytes("|"), ..echoed])));
         "#,
     );
@@ -348,7 +348,7 @@ fn a_copy_a_timeout_cuts_loses_nothing() {
                 let sink = started(s, "sleep 0.5; wc -c", Proc/Stdio/piped(), Proc/Stdio/piped())!;
                 let from = Proc/Child/stdout(source);
                 let into = Proc/Child/stdin(sink);
-                let timed = Io/timeout(Duration/of_millis(10), Try/run(Io/copy(from, into)))!;
+                let timed = Io/Scope/timeout(s, Duration/of_millis(10), Try/run(Io/copy(from, into)))!;
                 let () = Io/copy(from, into)!;
                 let () = Io/finish(into)!;
                 let back = Proc/Child/stdout(sink);
@@ -375,7 +375,7 @@ fn a_drain_that_fails_after_a_cut_write_is_answered_by_the_next_flush() {
             Try/scope((s) =>
                 let c = started(s, "sleep 0.3", Proc/Stdio/piped(), Proc/Stdio/null())!;
                 let into = Proc/Child/stdin(c);
-                let timed = Io/timeout(Duration/of_millis(10), Try/run(Io/write(into, mebibyte)))!;
+                let timed = Io/Scope/timeout(s, Duration/of_millis(10), Try/run(Io/write(into, mebibyte)))!;
                 let () = Io/sleep(Duration/of_millis(800))!;
                 let flushed = Try/run(Io/flush(into))!;
                 let answered = match flushed | success(()) => "flushed" | failure(e) => Show/show(e) end;
@@ -397,7 +397,7 @@ fn a_rest_a_timeout_cuts_loses_nothing() {
                 let c = started(s, "printf abc; sleep 0.3; printf def", Proc/Stdio/null(), Proc/Stdio/piped())!;
                 let out = Proc/Child/stdout(c);
                 let r = Io/Reader/new(out)!;
-                let timed = Io/timeout(Duration/of_millis(100), Try/run(Io/Reader/rest(r)))!;
+                let timed = Io/Scope/timeout(s, Duration/of_millis(100), Try/run(Io/Reader/rest(r)))!;
                 let read = Io/Reader/rest(r)!;
                 Monad/lift(File/write_all(Path/of_str("${path}"), 0x[..Str/to_bytes(cut(timed)), ..Str/to_bytes("|"), ..read])));
         "#,
@@ -477,7 +477,7 @@ fn a_reader_beside_a_wait_reads_in_order() {
             Try/scope((s) =>
                 let c = started(s, "for i in 1 2 3 4 5 6 7 8 9; do echo $i; sleep 0.02; done; echo end", Proc/Stdio/null(), Proc/Stdio/piped())!;
                 let output = Io/Reader/new(Proc/Child/stdout(c))!;
-                let (exit, read) = Try/both(Proc/Child/wait(c), Io/Reader/rest(output))!;
+                let (exit, read) = Io/Scope/try_both(s, Proc/Child/wait(c), Io/Reader/rest(output))!;
                 Monad/lift(File/write_all(Path/of_str("${path}"), 0x[..Str/to_bytes(Show/show(exit)), '|', ..read])));
         "#,
     );
@@ -497,13 +497,13 @@ fn a_reader_beside_a_wait_is_woken_by_what_the_wait_takes() {
         let program() -> Try(Io, Io/Error, {}) =>
             Try/scope((s) =>
                 let c = started(s, "sleep 0.1; echo early; sleep 2", Proc/Stdio/null(), Proc/Stdio/piped())!;
-                let waits() -> Try(Io, Io/Error, Bytes) =>
+                let waits() -> Try(Io/Scoped(s), Io/Error, Bytes) =>
                     let exit = Proc/Child/wait(c)!;
                     Try/pure(Str/to_bytes(Show/show(exit)));
-                let reads() -> Try(Io, Io/Error, Bytes) =>
+                let reads() -> Try(Io/Scoped(s), Io/Error, Bytes) =>
                     let chunk = Io/read(Proc/Child/stdout(c), 100)!;
                     Try/pure(match chunk | bytes(b) => b | ended() => Str/to_bytes("ended") end);
-                let first = Try/attempt(Io/select([Try/run(waits()), Try/run(reads())]))!;
+                let first = Try/attempt(Io/Scope/select(s, [Try/run(waits()), Try/run(reads())]))!;
                 Monad/lift(File/write_all(Path/of_str("${path}"), first)));
         "#,
     );

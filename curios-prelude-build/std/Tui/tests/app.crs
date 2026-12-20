@@ -3,7 +3,7 @@ use /std/{Nat, Char, List, Io, Test, Tty, Tui}
 use /std/Tui/{Style, Frame, Pane, Key, Input, Event, Directive}
 
 -- A counter: `+` and `-` change it, `q` quits, `!` asks for an `Io` that answers the count doubled.
-let counter: Tui(Nat, Nat) =
+let counter: Tui(Io, Nat, Nat) =
     Tui {
         init = (0, Directive/none()),
         update(model, event) =>

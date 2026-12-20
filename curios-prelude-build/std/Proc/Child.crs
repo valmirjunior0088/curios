@@ -8,10 +8,51 @@ use /std/Proc/Pipe/{let Pipe}
 pub let End(s: Proc/Stdio, Piped: Type) -> Type =>
     match s | piped() => Piped | inherit() | null() => {} end;
 
+--- What this process writes a child's standard input through, the end of its pipe, for as long as the scope the child was started in.
+pub struct Sink(s: Io/Scope): Type {
+    Handle,
+}
+
+--- What this process reads a child's standard output or error through, the end of its pipe, for as long as the scope the child was started in.
+pub struct Source(s: Io/Scope): Type {
+    Pipe,
+}
+
+satisfy (@at: Io/Scope) -> Io/Read(Source(at)) {
+    On(A) => Io/Within(at, A),
+    read(o, n, @positive) => Monad/lift(Pipe/read(o.0, n, @positive)),
+}
+
+satisfy (@at: Io/Scope) -> Io/Write(Sink(at)) {
+    On(A) => Io/Within(at, A),
+    write(i, b) => Monad/lift(Io/write(i.0, b)),
+    flush(i) => Monad/lift(Io/flush(i.0)),
+}
+
+--- Close this output before its scope does: a read of it answers `closed` from then on, whatever a wait for its child held of it.
+satisfy (@at: Io/Scope) -> Io/Close(Source(at)) {
+    close(o) => Pipe/close(o.0),
+}
+
+--- Close this input before its scope does: the child reads the end of the stream.
+satisfy (@at: Io/Scope) -> Io/Close(Sink(at)) {
+    close(i) => Io/close(i.0),
+}
+
+let finished(@at: Io/Scope, i: Sink(at)) -> Try(Io, Io/Error, {}) =>
+    let () = Io/flush(i.0)!;
+    Monad/lift(Io/close(i.0));
+
+--- The child reads the end of its input: what the stream still holds of its writes is handed on, and the stream is closed, which is the one way a pipe tells its reader it has ended. Writing it after answers `closed`, as a closed handle does.
+satisfy (@at: Io/Scope) -> Io/Finish(Sink(at)) {
+    On(A) => Io/Within(at, A),
+    finish(i) => Monad/lift(finished(i)),
+}
+
 --- A running child, by how its standard input, output and error were each wired: it holds the end of each pipe it was started with, and nothing of a stream that was not piped.
 pub struct Child(s: Io/Scope, input: Proc/Stdio, output: Proc/Stdio, errors: Proc/Stdio): Type {
     handle: Handle,
-    to_stdin: End(input, Proc/Output),
+    to_stdin: End(input, Handle),
     from_stdout: End(output, Pipe),
     from_stderr: End(errors, Pipe),
 }
@@ -52,10 +93,14 @@ let end_of(
     | inherit() | null() => Io/pure(())
     end;
 
+-- What a program writes the pipe held of a child's input wired as `s` through, where it was piped.
+let written_through(@at: Io/Scope, s: Proc/Stdio, held: End(s, Handle)) -> End(s, Sink(at)) =>
+    match s | piped() => Sink(at) { held } | inherit() | null() => () end;
+
 -- What a program reads the pipe held of a child's stream wired as `s` through, where it was piped.
-let read_through(s: Proc/Stdio, held: End(s, Pipe)) -> End(s, Proc/Input) =>
+let read_through(@at: Io/Scope, s: Proc/Stdio, held: End(s, Pipe)) -> End(s, Source(at)) =>
     match s
-    | piped() => Proc/Input/piped(held)
+    | piped() => Source(at) { held }
     | inherit() | null() => ()
     end;
 
@@ -82,7 +127,7 @@ pub let spawn(
             stdio_of(p.stdout),
             stdio_of(p.stderr))!;
     let () = Status/succeeded(reply.status)!;
-    let to_stdin = end_of(p.stdin, reply.stdin, (h) => Io/pure(Proc/Output { h }))!;
+    let to_stdin = end_of(p.stdin, reply.stdin, (h) => Io/pure(h))!;
     let from_stdout = end_of(p.stdout, reply.stdout, Pipe/of_handle)!;
     let from_stderr = end_of(p.stderr, reply.stderr, Pipe/of_handle)!;
     let c =
@@ -101,8 +146,8 @@ pub let stdin(
     @output: Proc/Stdio,
     @errors: Proc/Stdio,
     c: Child(at, input, output, errors),
-) -> End(input, Proc/Output) =>
-    c.to_stdin;
+) -> End(input, Sink(at)) =>
+    written_through(input, c.to_stdin);
 
 --- What this process reads the child's standard output through: the pipe's end where it was piped, and nothing where it was not.
 pub let stdout(
@@ -111,7 +156,7 @@ pub let stdout(
     @output: Proc/Stdio,
     @errors: Proc/Stdio,
     c: Child(at, input, output, errors),
-) -> End(output, Proc/Input) =>
+) -> End(output, Source(at)) =>
     read_through(output, c.from_stdout);
 
 --- What this process reads the child's standard error through: the pipe's end where it was piped, and nothing where it was not.
@@ -121,7 +166,7 @@ pub let stderr(
     @output: Proc/Stdio,
     @errors: Proc/Stdio,
     c: Child(at, input, output, errors),
-) -> End(errors, Proc/Input) =>
+) -> End(errors, Source(at)) =>
     read_through(errors, c.from_stderr);
 
 -- `act` done with what this process holds of a child's stream wired as `s`, where it was piped.
@@ -172,9 +217,9 @@ pub let kill(
     @output: Proc/Stdio,
     @errors: Proc/Stdio,
     c: Child(at, input, output, errors),
-) -> Io({}) =>
+) -> Io/Within(at, {}) =>
     let () = killed(c)!;
-    close_pipes(c);
+    Monad/lift(close_pipes(c));
 
 --- How this child ended: `ok` beside its exit code and the signal that ended it, or the status of the failure.
 foreign proc_wait(Handle) -> {status: Nat, code: Byte, signal: Nat};
@@ -196,7 +241,7 @@ pub let wait(
     @output: Proc/Stdio,
     @errors: Proc/Stdio,
     c: Child(at, input, output, errors),
-) -> Try(Io, Io/Error, Proc/Exit) =>
+) -> Try(Io/Scoped(at), Io/Error, Proc/Exit) =>
     let () = on_end(input, c.to_stdin, Io/close)!;
     let (reply, settled) =
         Io/scope((taking) =>

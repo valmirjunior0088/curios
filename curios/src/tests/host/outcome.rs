@@ -209,7 +209,7 @@ fn a_device_row_s_failure_is_the_error_it_names() {
             denying(bare(), HostOp::SerialList),
         ),
         (
-            &format!("let port = {open}!; Monad/lift(Serial/set_dtr(port, true))"),
+            &format!("let port = {open}!; Serial/set_dtr(port, true)"),
             denying(with_port(), HostOp::SerialControl),
         ),
     ]);
@@ -218,7 +218,7 @@ fn a_device_row_s_failure_is_the_error_it_names() {
 #[test]
 fn a_serial_drain_s_failure_is_the_error_it_names() {
     each_fails(vec![(
-        r#"let port = Serial/open(s, Path/of_str("/dev/x"), Serial/config(9600))!; Monad/lift(Serial/drain(port))"#,
+        r#"let port = Serial/open(s, Path/of_str("/dev/x"), Serial/config(9600))!; Serial/drain(port)"#,
         // A drain hands on what the host holds of the port's writes before the device's wait, which the port answers.
         denying(with_port(), HostOp::SerialDrain),
     )]);

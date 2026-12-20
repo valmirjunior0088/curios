@@ -24,14 +24,14 @@ satisfy (@at: Io/Scope) -> Io/Close(Tty(at)) {
 }
 
 satisfy (@at: Io/Scope) -> Io/Read(Tty(at)) {
-    On(A) => Io(A),
-    read(t, n, @positive) => Io/read(@Handle, t.0, n, @positive),
+    On(A) => Io/Within(at, A),
+    read(t, n, @positive) => Monad/lift(Io/read(@Handle, t.0, n, @positive)),
 }
 
 satisfy (@at: Io/Scope) -> Io/Write(Tty(at)) {
-    On(A) => Io(A),
-    write(t, b) => Io/write(t.0, b),
-    flush(t) => Io/flush(t.0),
+    On(A) => Io/Within(at, A),
+    write(t, b) => Monad/lift(Io/write(t.0, b)),
+    flush(t) => Monad/lift(Io/flush(t.0)),
 }
 
 --- Take this terminal with the bytes that undo what the program will set on it, and put it in raw mode: `ok`, or the status of the failure.
@@ -40,8 +40,9 @@ foreign tty_take(Handle, Bytes) -> Nat;
 --- Give this terminal back, its leave bytes written and its settings restored: `ok`, or the status of the failure.
 foreign tty_give(Handle) -> Nat;
 
-let give_back(@at: Io/Scope, t: Tty(at)) -> Io({}) =>
-    Io/bind(tty_give(t.0), (_) => Io/pure(()));
+let give_back(@at: Io/Scope, t: Tty(at)) -> Io/Within(at, {}) =>
+    let _ = tty_give(t.0)!;
+    Monad/pure(());
 
 --- Raw mode on `t` for the rest of `s`, with `leave` the bytes that undo what the program sets on the terminal meanwhile: when `s` ends, however it ends, `leave` is written and the settings `t` had are restored. The host holds both, so a trap or a terminating signal undoes the terminal too, where no release of `s` runs.
 pub let raw(
@@ -49,6 +50,7 @@ pub let raw(
     s: Io/Scope,
     t: Tty(at),
     leave: Bytes,
+    @_: Io/Scope/Outlives(at, s),
 ) -> Try(Io/Scoped(s), Io/Error, {}) =>
     let status = tty_take(t.0, leave)!;
     let () = Status/succeeded(status)!;
@@ -58,13 +60,15 @@ pub let raw(
 pub let released(
     @at: Io/Scope,
     @A: Type,
+    @N: (Type) -> Type,
     t: Tty(at),
     leave: Bytes,
-    action: Io(A),
-) -> Try(Io, Io/Error, A) =>
+    use Monad/Lift(N, Io/Scoped(at)),
+    action: N(A),
+) -> Try(Io/Scoped(at), Io/Error, A) =>
     let gave = tty_give(t.0)!;
     let () = Status/succeeded(gave)!;
-    let answer = action!;
+    let answer = Monad/lift(Monad/lift(@N, @Io/Scoped(at), action))!;
     let took = tty_take(t.0, leave)!;
     let () = Status/succeeded(took)!;
     Try/pure(answer);
@@ -73,7 +77,7 @@ pub let released(
 foreign tty_size(Handle) -> {status: Nat, cols: Nat, rows: Nat};
 
 --- The terminal's size now.
-pub let size(@at: Io/Scope, t: Tty(at)) -> Try(Io, Io/Error, Size) =>
+pub let size(@at: Io/Scope, t: Tty(at)) -> Try(Io/Scoped(at), Io/Error, Size) =>
     let reply = tty_size(t.0)!;
     let () = Status/succeeded(reply.status)!;
     Try/pure(Size { w = reply.cols, h = reply.rows });

@@ -1,17 +1,17 @@
-use /std/{List, Io}
+use /std/{List}
 
---- What an `update` asks the loop to do beside the new model.
-pub induct Directive(E: Type): pub Type
+--- What an `update` asks the loop to do beside the new model. Its work is in `N`, a monad that embeds into `o`, the scope the loop is asked for in: `Io` where it uses nothing a scope holds, and `Io/Scoped(o)` where it uses what is open in `o`.
+pub induct Directive(N: (Type) -> Type, E: Type): pub Type
 --- Nothing.
 | none()
 --- Run this beside the loop, and hand its answer back as `Event/custom`.
-| perform(Io(E))
+| perform(N(E))
 --- Every one of these, in order.
-| batch(List(Directive(E)))
+| batch(List(Directive(N, E)))
 --- Draw the next frame whole, whatever the terminal is known to show.
 | redraw()
 --- Run this with the terminal given back, and take it again once it answers: what a program hands its terminal to another program by. Its answer is handed back as `Event/custom`.
-| release(Io(E))
+| release(N(E))
 --- End the program once the work this update asked for has answered. Work an earlier update asked for and still running is cancelled where it waits.
 | quit()
 end

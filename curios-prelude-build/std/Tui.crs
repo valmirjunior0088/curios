@@ -82,28 +82,28 @@ use /std/{Nat, Bool, List, Option, Result, Io, Try, Tty, Channel}
 use /std/ops/{Monad}
 use /std/time/{Duration}
 
---- A program the loop drives: a model, how an event changes it, and what it looks like.
-pub struct Tui(M: Type, E: Type): pub Type {
+--- A program the loop drives: a model, how an event changes it, and what it looks like. `N` is the monad the work it asks for is in, as `Directive` says.
+pub struct Tui(N: (Type) -> Type, M: Type, E: Type): pub Type {
     --- The first model, and the first thing asked of the loop.
-    init: {M, Directive(E)},
+    init: {M, Directive(N, E)},
     --- The model after an event, and what it asks of the loop.
-    update: (model: M, event: Event(E)) -> {M, Directive(E)},
+    update: (model: M, event: Event(E)) -> {M, Directive(N, E)},
     --- The model as a pane, drawn at the terminal's size: a view of exactly that size, its cursor where it asks for one.
     view: (model: M) -> Pane,
 }
 
 -- What a directive asks for, in its order: the work it performs, the work it runs with the terminal given back, whether it asks for a whole frame, and whether it quits.
-struct Asked(E: Type): Type {
-    work: List(Io(E)),
-    released: List(Io(E)),
+struct Asked(N: (Type) -> Type, E: Type): Type {
+    work: List(N(E)),
+    released: List(N(E)),
     redraw: Bool,
     quit: Bool,
 }
 
-let nothing(@E: Type) -> Asked(E) =>
+let nothing(@N: (Type) -> Type, @E: Type) -> Asked(N, E) =>
     Asked { work = [], released = [], redraw = false, quit = false };
 
-let asked(@E: Type, d: Directive(E)) -> Asked(E) =>
+let asked(@N: (Type) -> Type, @E: Type, d: Directive(N, E)) -> Asked(N, E) =>
     match d
     | none() => nothing()
     | perform(a) => Asked { ..nothing(), work = [a] }
@@ -112,7 +112,7 @@ let asked(@E: Type, d: Directive(E)) -> Asked(E) =>
     | release(a) => Asked { ..nothing(), released = [a] }
     | quit() => Asked { ..nothing(), quit = true }
     end
-and all(@E: Type, ds: List(Directive(E))) -> Asked(E) =>
+and all(@N: (Type) -> Type, @E: Type, ds: List(Directive(N, E))) -> Asked(N, E) =>
     match ds
     | [] => nothing()
     | [d, ..more] =>
@@ -127,9 +127,10 @@ and all(@E: Type, ds: List(Directive(E))) -> Asked(E) =>
 
 --- The program's fold without a terminal, for tests: `events` go through `update` from the initial model until the first `quit`, at `w` by `h` until an event resizes. It answers the model, whether it quit, its final size, its view there, and every action it asked for, unrun, in order: what it performs and what it runs with the terminal handed back.
 pub let drive(
+    @N: (Type) -> Type,
     @M: Type,
     @E: Type,
-    app: Tui(M, E),
+    app: Tui(N, M, E),
     w: Nat,
     h: Nat,
     events: List(Event(E)),
@@ -138,7 +139,7 @@ pub let drive(
     quit: Bool,
     size: Tty/Size,
     view: View/Sized(size.w, size.h),
-    pending: List(Io(E))} =>
+    pending: List(N(E))} =>
     let start = asked(app.init.1);
     let state =
         List/fold(
@@ -175,18 +176,72 @@ induct Wake(E: Type): Type
 | tick()
 end
 
---- Run the program until it quits, answering its last model. One task races a read of the terminal, the answers of the work the program's directives asked for and, where the terminal does not report its size, a deadline for asking it that passes every tenth of a second, whatever else wakes the loop meanwhile, and is served before what arrived as it passed; what wakes it is folded through `update`, with every answer already waiting, and the screen drawn once. Work runs beside the loop, and a quit waits for the work its own update asked for and cancels the rest where it waits. A read of the terminal that fails ends the run with its error, and so do a query of its size and a draw. The end of the terminal's input ends the reading alone, and the program runs on until it quits.
-pub let main(@M: Type, @E: Type, app: Tui(M, E)) -> Try(Io, Io/Error, M) =>
-    Try/scope((children) =>
+--- Run the program until it quits, answering its last model. It runs in a scope of its own inside `o`, so the work it asks for may use what is open in `o`. One task races a read of the terminal, the answers of the work the program's directives asked for and, where the terminal does not report its size, a deadline for asking it that passes every tenth of a second, whatever else wakes the loop meanwhile, and is served before what arrived as it passed; what wakes it is folded through `update`, with every answer already waiting, and the screen drawn once. Work runs beside the loop, and a quit waits for the work its own update asked for and cancels the rest where it waits. A read of the terminal that fails ends the run with its error, and so do a query of its size and a draw. The end of the terminal's input ends the reading alone, and the program runs on until it quits.
+pub let main(
+    @N: (Type) -> Type,
+    @M: Type,
+    @E: Type,
+    o: Io/Scope,
+    use Monad/Lift(N, Io/Scoped(o)),
+    app: Tui(N, M, E),
+) -> Try(Io/Scoped(o), Io/Error, M) =>
+    Try/inside(o, (children) =>
         let s = Session/open(children)!;
-        running(app, s, children));
+        let into(@A: Type, a: N(A)) -> Io/Within(children, A) =>
+            let inside: Io/Within(o, A) = Monad/lift(a);
+            Monad/lift(inside);
+        running(carried(into, app), s));
+
+-- `d` with the work it asks for carried by `into`.
+let carried_directive(
+    @N: (Type) -> Type,
+    @O: (Type) -> Type,
+    @E: Type,
+    into: (@A: Type, N(A)) -> O(A),
+    d: Directive(N, E),
+) -> Directive(O, E) =>
+    match d
+    | none() => Directive/none()
+    | perform(a) => Directive/perform(into(a))
+    | batch(ds) => Directive/batch(carried_all(into, ds))
+    | redraw() => Directive/redraw()
+    | release(a) => Directive/release(into(a))
+    | quit() => Directive/quit()
+    end
+and carried_all(
+    @N: (Type) -> Type,
+    @O: (Type) -> Type,
+    @E: Type,
+    into: (@A: Type, N(A)) -> O(A),
+    ds: List(Directive(N, E)),
+) -> List(Directive(O, E)) =>
+    match ds
+    | [] => []
+    | [d, ..more] => [carried_directive(into, d), ..carried_all(into, more)]
+    end;
+
+-- `app` with the work each of its directives asks for carried by `into`.
+let carried(
+    @N: (Type) -> Type,
+    @O: (Type) -> Type,
+    @M: Type,
+    @E: Type,
+    into: (@A: Type, N(A)) -> O(A),
+    app: Tui(N, M, E),
+) -> Tui(O, M, E) =>
+    Tui {
+        init = (app.init.0, carried_directive(into, app.init.1)),
+        update(model, event) =>
+            let next = app.update(model, event);
+            (next.0, carried_directive(into, next.1)),
+        view = app.view };
 
 --- `a` run beside the loop in `children`, and a second child handing its answer to the loop through `answers`: a quit waits on the first, never on the queue the second may wait on.
 let performed(
     @E: Type,
     children: Io/Scope,
     answers: Channel(E),
-    a: Io(E),
+    a: Io/Within(children, E),
 ) -> Io/Within(children, Io/Scope/Task(children, E)) =>
     let task = Io/Scope/spawn(children, a)!;
     let handed() -> Io/Within(children, {}) =>
@@ -206,8 +261,8 @@ let released(
     @at: Io/Scope,
     @E: Type,
     s: Session(at),
-    rs: List(Io(E)),
-) -> Try(Io, Io/Error, List(E)) =>
+    rs: List(Io/Within(at, E)),
+) -> Try(Io/Scoped(at), Io/Error, List(E)) =>
     match rs
     | [] => Try/pure([])
     | [r, ..more] =>
@@ -218,12 +273,11 @@ let released(
 
 --- What `d` asks for done: its work started in `children`, what it runs with the terminal of `s` given back run now, and the screen forgotten where it asks for a whole frame. Answers the work it started, what the work it ran now answered, in its order, and whether it quits.
 let issue(
-    @at: Io/Scope,
+    @children: Io/Scope,
     @E: Type,
-    s: Session(at),
-    children: Io/Scope,
+    s: Session(children),
     answers: Channel(E),
-    d: Directive(E),
+    d: Directive(Io/Scoped(children), E),
 ) -> Try(
     Io/Scoped(children),
     Io/Error,
@@ -240,12 +294,11 @@ let issue(
 
 --- `events` through `app`'s `update` from `m`, a size the terminal of `s` reported kept as it passes, and each answer of the work an update ran with the terminal given back after the events before it; stopping at the first quit, with the work its update asked for.
 let fold(
-    @at: Io/Scope,
+    @children: Io/Scope,
     @M: Type,
     @E: Type,
-    app: Tui(M, E),
-    s: Session(at),
-    children: Io/Scope,
+    app: Tui(Io/Scoped(children), M, E),
+    s: Session(children),
     answers: Channel(E),
     m: M,
     events: List(Event(E)),
@@ -262,13 +315,11 @@ let fold(
             | _ => Try/pure(())
             end!;
         let next = app.update(m, e);
-        let issued = issue(s, children, answers, next.1)!;
+        let issued = issue(s, answers, next.1)!;
         match issued.quit
         | true => Try/pure((model = next.0, tasks = issued.tasks, quit = true))
         | false =>
-            fold(app, s, children, answers, next.0, [
-                ..more,
-                ..List/map(issued.answered, Event/custom)])
+            fold(app, s, answers, next.0, [..more, ..List/map(issued.answered, Event/custom)])
         end
     end;
 
@@ -283,12 +334,13 @@ let waiting(@E: Type, answers: Channel(E), acc: List(Event(E))) -> Io(List(Event
 --- `app`'s view of `m`, drawn on the terminal of `s` at its size.
 let draw(
     @at: Io/Scope,
+    @N: (Type) -> Type,
     @M: Type,
     @E: Type,
-    app: Tui(M, E),
+    app: Tui(N, M, E),
     s: Session(at),
     m: M,
-) -> Try(Io, Io/Error, {}) =>
+) -> Try(Io/Scoped(at), Io/Error, {}) =>
     let size = Session/size(s)!;
     Session/draw(s, app.view(m)(size.w, size.h));
 
@@ -309,9 +361,8 @@ let quitting(
 
 --- The next deadline for asking the terminal of `s` its size, a tenth of a second off, where the terminal does not report it: a child of `children`, so a wake the loop has meanwhile cancels the loop's wait on it and not the sleep, and it passes when it is due whatever wakes the loop before it.
 let deadline(
-    @at: Io/Scope,
-    s: Session(at),
-    children: Io/Scope,
+    @children: Io/Scope,
+    s: Session(children),
 ) -> Io/Within(children, Option(Io/Scope/Task(children, {}))) =>
     match Session/reports_size(s)
     | true => Monad/pure(Option/none())
@@ -322,12 +373,11 @@ let deadline(
 
 -- The loop of `app` over the session `s`, with the work its directives ask for spawned into `children`.
 let running(
-    @at: Io/Scope,
+    @children: Io/Scope,
     @M: Type,
     @E: Type,
-    app: Tui(M, E),
-    s: Session(at),
-    children: Io/Scope,
+    app: Tui(Io/Scoped(children), M, E),
+    s: Session(children),
 ) -> Try(Io/Scoped(children), Io/Error, M) =>
     let answers: Channel(E) = Channel/new(256)!;
     let never: Io/Within(children, Wake(E)) = Monad/lift(Io/select([]));
@@ -338,7 +388,7 @@ let running(
         due: Option(Io/Scope/Task(children, {})),
     ) -> Try(Io/Scoped(children), Io/Error, M) =>
         let queued = waiting(answers, events)!;
-        let folded = fold(app, s, children, answers, m, queued)!;
+        let folded = fold(app, s, answers, m, queued)!;
         match folded.quit
         | true => quitting(folded.model, folded.tasks)
         | false =>
@@ -381,7 +431,7 @@ let running(
         | read(success(some(inputs))) => after(m, List/map(inputs, Event/input), reading, due)
         | answer(e) => after(m, [Event/custom(e)], reading, due)
         | tick() =>
-            let next = deadline(s, children)!;
+            let next = deadline(s)!;
             let known = Session/size(s)!;
             let now = Session/measure(s)!;
             match now == known
@@ -389,10 +439,10 @@ let running(
             | false => after(m, [Event/input(Input/resize(now))], reading, next)
             end
         end;
-    let first = issue(s, children, answers, app.init.1)!;
+    let first = issue(s, answers, app.init.1)!;
     match first.quit
     | true => quitting(app.init.0, first.tasks)
     | false =>
-        let due = deadline(s, children)!;
+        let due = deadline(s)!;
         after(app.init.0, List/map(first.answered, Event/custom), true, due)
     end;

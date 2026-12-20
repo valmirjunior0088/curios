@@ -393,16 +393,15 @@ fn a_cancelled_scope_kills_the_child_spawned_into_it() {
     assert_eq!(io.kills(), vec![b"sleepy".to_vec()]);
 }
 
-// A scope whose body returns without waiting still ends with its child released: a child that has already ended is not signaled, and its handle is closed, so a wait the body hands out, run after the scope, is told it is closed.
+// A scope whose body returns without waiting still ends with its child released: a child that has already ended is not signaled, and its handle is closed.
 #[test]
 fn a_scope_releases_its_child_and_kills_nothing_that_has_ended() {
     let source = child_program(
         r#"
-            let waiting = Try/scope((inner) =>
-                let child = Proc/Child/spawn(inner, Proc/new("done", []))!;
-                Try/pure(Proc/Child/wait(child)))!;
-            let late = Try/run(waiting)!;
-            Try/pure(match late | success(e) => Show/show(e) | failure(e) => Show/show(e) end)
+            let () = Try/scope((inner) =>
+                let _ = Proc/Child/spawn(inner, Proc/new("done", []))!;
+                Try/pure(()))!;
+            Try/pure("returned")
         "#,
     );
 
@@ -410,11 +409,12 @@ fn a_scope_releases_its_child_and_kills_nothing_that_has_ended() {
         .children([("done", "", "", ChildExit::Code(0))])
         .build();
     run_text(&source, system).expect("expected result");
-    assert_eq!(io.output(), b"closed");
+    assert_eq!(io.output(), b"returned");
     assert!(io.kills().is_empty(), "an ended child is not signaled");
+    assert_eq!(io.held(), Vec::<&str>::new());
 }
 
-// A child's pipes are streams: `spawn` with piped output hands back a child whose `stdout` is the `Proc/Input` a reader's `rest` drains through the `Read` witness, and `wait` reaps the child afterwards.
+// A child's pipes are streams: `spawn` with piped output hands back a child whose `stdout` is the stream a reader's `rest` drains through the `Read` witness, and `wait` reaps the child afterwards.
 #[test]
 fn a_piped_output_is_read_through_the_stream_witness() {
     let source = child_program(
@@ -503,7 +503,7 @@ fn a_wait_answers_though_the_output_never_stops() {
     assert_eq!(io.output(), b"exited(0)");
 }
 
-// An output that was closed answers `closed` whatever a wait held of it, and whoever closed it: the program, the kill of its child, or the end of the scope the child was started into.
+// An output that was closed answers `closed` whatever a wait held of it, and whoever closed it: the program, or the kill of its child.
 #[test]
 fn an_output_closed_after_a_wait_answers_nothing_the_wait_held() {
     let source = child_program(
@@ -512,7 +512,7 @@ fn an_output_closed_after_a_wait_answers_nothing_the_wait_held() {
                 let child = Proc/Child/spawn(s, Proc { ..Proc/new("greet", []), stdout = Proc/Stdio/piped() })!;
                 let _ = Proc/Child/wait(child)!;
                 Try/pure(child);
-            let answered(i: Proc/Input) -> Try(Io, Io/Error, Str) =>
+            let answered(i: Proc/Child/Source(scope)) -> Try(Io/Scoped(scope), Io/Error, Str) =>
                 let r = Try/run(Io/read(i, 100))!;
                 Try/pure(match r | success(bytes(b)) => text(b) | success(ended()) => "ended" | failure(e) => Show/show(e) end);
             let held = greeted(scope)!;
@@ -523,9 +523,7 @@ fn an_output_closed_after_a_wait_answers_nothing_the_wait_held() {
             let killed = greeted(scope)!;
             let () = Proc/Child/kill(killed)!;
             let by_the_kill = answered(Proc/Child/stdout(killed))!;
-            let left = Try/scope((inner) => let child = greeted(inner)!; Try/pure(Proc/Child/stdout(child)))!;
-            let by_the_scope = answered(left)!;
-            Try/pure(Str/join([by_the_program, by_the_kill, by_the_scope, read], " "))
+            Try/pure(Str/join([by_the_program, by_the_kill, read], " "))
         "#,
     );
 
@@ -533,7 +531,7 @@ fn an_output_closed_after_a_wait_answers_nothing_the_wait_held() {
         .children([("greet", "hello\n", "", ChildExit::Code(0))])
         .build();
     run_text(&source, system).expect("expected result");
-    assert_eq!(io.output(), b"closed closed closed hello\n");
+    assert_eq!(io.output(), b"closed closed hello\n");
 }
 
 // A child holds a pipe for exactly the streams its `Proc` piped, whichever of the three they are, and its type says which: the end of a piped stream is the stream, and an inherited stream's and a null one's are the unit.
@@ -542,13 +540,13 @@ fn a_child_holds_a_pipe_for_exactly_the_streams_it_piped() {
     let source = child_program(
         r#"
             let c = Proc/Child/spawn(scope, Proc { ..Proc/new("greet", []), stdin = Proc/Stdio/piped(), stdout = Proc/Stdio/null() })!;
-            let _: Proc/Output = Proc/Child/stdin(c);
+            let _: Proc/Child/Sink(scope) = Proc/Child/stdin(c);
             let (): {} = Proc/Child/stdout(c);
             let (): {} = Proc/Child/stderr(c);
             let d = Proc/Child/spawn(scope, Proc { ..Proc/new("greet", []), stdin = Proc/Stdio/null(), stdout = Proc/Stdio/piped(), stderr = Proc/Stdio/piped() })!;
             let (): {} = Proc/Child/stdin(d);
-            let _: Proc/Input = Proc/Child/stdout(d);
-            let _: Proc/Input = Proc/Child/stderr(d);
+            let _: Proc/Child/Source(scope) = Proc/Child/stdout(d);
+            let _: Proc/Child/Source(scope) = Proc/Child/stderr(d);
             Try/pure("typed")
         "#,
     );
@@ -566,15 +564,16 @@ fn an_end_that_was_not_piped_is_refused_as_a_stream() {
     let refused = error(&child_program(
         r#"
             let c = Proc/Child/spawn(scope, Proc/new("greet", []))!;
-            let out: Proc/Input = Proc/Child/stdout(c);
+            let out: Proc/Child/Source(scope) = Proc/Child/stdout(c);
             let bytes = Try/bind(/std/Io/Reader/new(out), /std/Io/Reader/rest)!;
             Try/pure(text(bytes))
         "#,
     ));
 
     assert!(
-        refused.contains(r#"inferred: `Proc/Child/End(Proc/new("greet", []).stdout, Proc/Input)`"#)
-            && refused.contains("expected: `Proc/Input`"),
+        refused.contains(
+            r#"inferred: `Proc/Child/End(Proc/new("greet", []).stdout, Proc/Child/Source(scope))`"#
+        ) && refused.contains("expected: `Proc/Child/Source(scope)`"),
         "{refused}"
     );
 }
