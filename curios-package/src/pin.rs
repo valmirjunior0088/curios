@@ -61,9 +61,11 @@ impl Pinning {
                     .join(MANIFEST)
             }
         };
+        // Read before the directory over it is taken, as `Governing::at` reads the manifest it is handed, and for its text alone: one that cannot be read is refused in the system's words, a path with nothing over it among them, since no such path is a file.
+        read(&manifest)?;
         let directory = manifest
             .parent()
-            .expect("a manifest's path names the directory it sits in")
+            .expect("a manifest that was read sits in a directory")
             .to_path_buf();
         let root = umbrella_over(&directory)?.map_or_else(|| directory.clone(), |(_, root)| root);
 
@@ -73,6 +75,15 @@ impl Pinning {
             cabinet: Cabinet::of(&root, cabinet),
         })
     }
+}
+
+/// The text of the manifest at `manifest`, or the refusal of one that cannot be read, in the system's words.
+fn read(manifest: &Path) -> Result<String, Box<Report>> {
+    fs::read_to_string(manifest).map_err(|error| {
+        Refused::of("unreadable file")
+            .stating(OsError(&error))
+            .about_path(manifest)
+    })
 }
 
 /// Which of a manifest's two pinned tables a row belongs to.
@@ -207,11 +218,7 @@ pub fn pin(
     mut told: impl FnMut(Delivering<'_>),
 ) -> Result<Pinned, Box<Report>> {
     let written = subject.written(&pinning.manifest, name);
-    let text = fs::read_to_string(&pinning.manifest).map_err(|error| {
-        Refused::of("unreadable file")
-            .stating(OsError(&error))
-            .about_path(&pinning.manifest)
-    })?;
+    let text = read(&pinning.manifest)?;
     let before = text.parse::<DocumentMut>().map_err(|error| {
         let refused = Refused::of("syntax error").stating(error.message());
 

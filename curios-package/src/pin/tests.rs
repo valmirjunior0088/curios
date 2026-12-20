@@ -6,6 +6,16 @@ use {
     std::{collections::BTreeMap, fs, os::unix, process::Command},
 };
 
+/// A manifest named at a path with nothing over it is refused as any manifest that cannot be read is, in the system's words: the read comes before its directory is taken.
+#[test]
+fn a_named_manifest_with_nothing_over_it_is_refused_as_unreadable() {
+    let refusal = Pinning::found(Some(Path::new("/")), Path::new("/"), None)
+        .err()
+        .expect("the root is no manifest")
+        .render();
+    assert!(refusal.contains("unreadable file"), "{refusal}");
+}
+
 /// A package whose manifest holds `manifest`, and where a pin standing in it writes.
 ///
 /// `name` is the test's own, because `Temporary` separates fixtures by process and millisecond and these run in parallel in one process — two sharing a name would share a directory.
