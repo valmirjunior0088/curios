@@ -1294,7 +1294,7 @@ Io/pure(())";
 
 #[test]
 fn a_row_filled_on_a_retry_files_the_same_proof_every_time() {
-    // `prove()` learns its proposition from the parameter it is passed to, so the bound is filled on a retry, where the two guards it follows from are restored together into one frame. They are read back in the order they were met, whatever the run, which `curios-elab`'s `a_frames_guards_are_read_back_in_the_order_they_were_recorded` holds at the store; this holds the proof it gives.
+    // `prove()` learns its proposition from the parameter it is passed to, so the bound is filled on a retry, which stands on the frames the two guards it follows from were registered in. They are read back in the order they were met, whatever the run, which `curios-elab`'s `a_frames_guards_are_read_back_in_the_order_they_were_recorded` holds at the store; this holds the proof it gives.
     let pinned = "use /std/{Nat, Io, prove}
 use /std/Bool/{Holds}
 let above(n: Nat, p: Holds(128 <= n)) -> Nat => n;
