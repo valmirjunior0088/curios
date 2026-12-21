@@ -695,6 +695,32 @@ fn a_link_recorded_onto_a_span_is_a_flow_out_of_its_slice_s_end() {
     );
 }
 
+// A span is heard of only between its creation and its close, and the tracing layer creates each span it closes: a close of a number no live span holds is a defect, and stops naming the rule where a silent one would pass as a span forgotten.
+#[test]
+#[should_panic(expected = "a span is heard of only between its creation and its close")]
+fn a_span_closing_that_was_never_created_stops_naming_the_rule() {
+    let recorder = Recorder::new(
+        Box::new(Buffer::default().perfetto()),
+        Recorded::Costs(&[]),
+        false,
+    );
+
+    curios_tracing::Recorder::closed(&recorder, 1);
+}
+
+// A flow drawn out of a judgment whose slice has ended is opened where its next slice ends, so one drawn out of a judgment entered as no other has no slice to open it: the recorder stops where that span closes, naming its site.
+#[test]
+#[should_panic(expected = "the span `conversion` of")]
+fn a_span_closing_with_a_flow_no_slice_wrote_stops_naming_it() {
+    trace(Buffer::default().perfetto(), Recorded::Judgments, || {
+        let poser = judged!("conversion", "(?a, 1) ≡ (1, ?b)");
+        let held = poser.held();
+        poser.outcome(Outcome::Reduced);
+        drop(poser);
+        held.flow_out(1);
+    });
+}
+
 // A recorder takes a run's costs or a declaration's judgments, and what one takes the other leaves out: a judgment's slice is never charged as a cost, nor a cost read as a judgment.
 #[test]
 fn a_recorder_takes_the_costs_or_the_judgments_and_leaves_out_the_other() {

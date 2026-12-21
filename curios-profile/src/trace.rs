@@ -259,7 +259,18 @@ impl curios_tracing::Recorder for Recorder {
     }
 
     fn closed(&self, id: u64) {
-        self.recording().closed(id);
+        // Read under the lock and stopped on past it: a panic under it would poison it for the slices the unwinding ends.
+        let closing = self.recording().closed(id);
+        match closing {
+            Closing::Written => {}
+            Closing::Unwritten(origin) => panic!(
+                "what is recorded onto a span is written by a slice of it, open then or begun after: the span `{}` of `{}` closes holding a value or a flow no slice wrote",
+                origin.name, origin.target
+            ),
+            Closing::Unheard => {
+                panic!("a span is heard of only between its creation and its close")
+            }
+        }
     }
 
     fn sampled(&self, origin: Origin, values: Values<'_>) {
@@ -295,6 +306,8 @@ struct Created {
     origin: Origin,
     fields: Vec<Value>,
     flows_in: Vec<u64>,
+    /// How many of `fields` and `flows_in` no slice has carried yet: those the span was created with or took since its last slice began, which its next one writes.
+    unbegun: usize,
     entered: usize,
     ending: Vec<Value>,
     flows_out: Vec<u64>,
@@ -363,6 +376,16 @@ struct Recording {
     sink: Box<dyn Sink>,
 }
 
+/// How a span's close found it.
+enum Closing {
+    /// Every value and every flow recorded onto it was written by a slice of it.
+    Written,
+    /// It holds a value or a flow no slice of it wrote: the span's site.
+    Unwritten(Origin),
+    /// No span of that number is live, where a span is heard of only between its creation and its close.
+    Unheard,
+}
+
 impl Recording {
     /// A recording opened now, its sink told so.
     fn opened(mut sink: Box<dyn Sink>, counted: bool, tallies: &'static [Tally]) -> Self {
@@ -388,6 +411,7 @@ impl Recording {
             id,
             Created {
                 origin,
+                unbegun: written.values.len() + written.flows_in.len(),
                 fields: written.values,
                 flows_in: written.flows_in,
                 entered: 0,
@@ -407,16 +431,28 @@ impl Recording {
     /// What was recorded onto a live span after its creation: a value, while a slice of it is open, handed where that slice ends, as what its work concluded, and otherwise on every slice it is entered as from here on; a flow out of it opened where its next slice ends.
     fn recorded(&mut self, id: u64, written: Written) {
         let span = self.span(id);
+        span.unbegun += written.flows_in.len();
         match span.entered {
-            0 => span.fields.extend(written.values),
+            0 => {
+                span.unbegun += written.values.len();
+                span.fields.extend(written.values);
+            }
             _ => span.ending.extend(written.values),
         }
         span.flows_in.extend(written.flows_in);
         span.flows_out.extend(written.flows_out);
     }
 
-    fn closed(&mut self, id: u64) {
-        self.spans.remove(&id);
+    /// Forget the span numbered `id`, which closes, answering how the close found it.
+    fn closed(&mut self, id: u64) -> Closing {
+        let Some(span) = self.spans.remove(&id) else {
+            return Closing::Unheard;
+        };
+
+        match span.unbegun == 0 && span.ending.is_empty() && span.flows_out.is_empty() {
+            true => Closing::Written,
+            false => Closing::Unwritten(span.origin),
+        }
     }
 
     /// A span entered or exited: a slice begun or ended on the thread's track, the allocator's readings beside it where it counts, and each tally's.
@@ -433,6 +469,7 @@ impl Recording {
         let (fields, flows) = match mark {
             Mark::Begin => {
                 span.entered += 1;
+                span.unbegun = 0;
                 (span.fields.clone(), span.flows_in.clone())
             }
             _ => {
