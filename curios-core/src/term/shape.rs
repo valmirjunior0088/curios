@@ -939,6 +939,8 @@ pub enum WitnessRole {
         ordinal: usize,
         premise: Option<Rc<WantedPremise>>,
     },
+    /// A derived body's read of a witness of its key that is neither a premise nor a superclass of the concept derived, by the method it reads, a concept's field: what a derived `Cmp` reads of its key's `Ord`.
+    Read { concept: Global, field: Symbol },
 }
 
 impl WitnessRole {

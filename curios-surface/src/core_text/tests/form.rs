@@ -3,13 +3,13 @@
 use {
     super::test_support::*,
     crate::{CoreText, Faithful, Refusal, Spellable, Spelling, parse_whole_term},
-    curios_common::{Qualifier, Source},
+    curios_common::{Qualifier, Source, Symbol},
     curios_core::{
         Build, CalleeId, Cases, Definitions, Field, Free, Func, FuncType, Global, HeadKey,
-        Intrinsic, Item, Let, Level, Many, Match, MetavarId, MetavarOrigin, Nat, Nominal, Nominals,
-        Proj, Quality, QualityParam, RecMember, Scope, Sort, StructDecl, Subterm, Telescope, Term,
-        TupleType, UniverseContext, UniverseParam, Universes, Var, WitnessId, WitnessKey,
-        WitnessOrigin, test_support::descending_rec,
+        Intrinsic, Item, Let, Level, Many, Match, Mention, MetavarId, MetavarOrigin, Nat, Nominal,
+        Nominals, Proj, Quality, QualityParam, RecMember, Scope, Sort, StructDecl, Subterm,
+        Telescope, Term, TupleType, UniverseContext, UniverseParam, Universes, Var, WitnessId,
+        WitnessKey, WitnessOrigin, WitnessRole, test_support::descending_rec,
     },
     curios_module::SYNTAX,
     curios_num::{Floating, Integer, Rounding},
@@ -211,6 +211,28 @@ fn a_goal_a_method_opened_states_its_concept_and_field() {
         written(&goal),
         "#{id = 3, origin = Witness { func = Method { concept = /std/Show/Show, field = \"show\" } }} ?"
     );
+}
+
+/// A goal a derived body's read opened states the concept derived as its callee and the method read as its role, the method by its concept and field as a callee's is.
+#[test]
+fn a_goal_a_derived_body_s_read_opened_states_the_method_read() {
+    let goal = Term::metavar_birthed(
+        MetavarId(3),
+        MetavarOrigin::Witness(WitnessOrigin {
+            func: CalleeId::Function(Mention::Declaration(global(&["std", "ops", "Cmp"]))),
+            role: Some(WitnessRole::Read {
+                concept: global(&["std", "ops", "Ord"]),
+                field: Symbol::new("ord"),
+            }),
+        }),
+        Vec::new(),
+    );
+
+    let read = whole_round_trip(
+        &goal,
+        "#{\n    id = 3,\n    origin = Witness {\n        func = Function(Declaration(/std/ops/Cmp)),\n        role = Read { concept = /std/ops/Ord, field = \"ord\" } }}\n?",
+    );
+    assert_eq!(read, goal);
 }
 
 /// A family is written in its form, whose entry its former and its constructors are made of, so neither is written.

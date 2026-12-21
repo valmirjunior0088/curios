@@ -86,8 +86,14 @@ fn a_derived_comparison_and_its_order_are_one_group() {
         "{apart}"
     );
 
+    // The order is read by the body a derivation wrote, so its lack is told of that body and never as an argument of a call the reader wrote.
     let unordered = error(&program("satisfy Cmp(Two) { .. }"));
-    assert!(unordered.contains("wanted: `Ord(Two)`"), "{unordered}");
+    assert!(
+        unordered.contains(
+            "wanted: `Ord(Two)`\n│  needed by `Cmp` for its derived body, which reads `Ord/ord`"
+        ),
+        "{unordered}"
+    );
 
     let uncompared = error(&program("satisfy Ord(Two) { .. }"));
     assert!(

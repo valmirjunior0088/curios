@@ -541,12 +541,65 @@ fn witness_goal(
         func: payload.callee.clone(),
         role: Some(role),
     };
+
+    goal_born(context, site, provenance)
+}
+
+/// The goal a call a derivation writes takes for its `use` argument, born with `provenance`: what the derivation wants the witness for, which a missing one is reported by. A call left to fill the slot itself is told as an argument its reader wrote, and the reader of a derived body wrote none.
+fn goal_born(context: &mut Context, site: &Site<'_>, provenance: WitnessOrigin) -> Lowered {
     // Placed like the application around it: a goal deferred to the module's drain reports at the term it was born from, and that term is the declaration.
     site.at(Lowered::metavar_birthed(
         context.mint_metavar(),
         MetavarOrigin::Witness(provenance),
         Vec::new(),
     ))
+}
+
+/// What a read the derivation of `derived` makes of its key's own witness is wanted for: `derived`, named as a record of it a reader writes names it, and what the witness is to it, `role`.
+fn wanted_by(derived: SyntaxName, role: WitnessRole) -> WitnessOrigin {
+    WitnessOrigin {
+        func: CalleeId::Function(Mention::Declaration(Global::Authored(derived.qualifier()))),
+        role: Some(role),
+    }
+}
+
+/// The role of a read of `field` in a derived body whose concept holds `field`'s neither as a premise nor as a superclass.
+fn read_of(field: ConceptField) -> WitnessRole {
+    WitnessRole::Read {
+        concept: Global::Authored(field.concept.qualifier()),
+        field: Symbol::new(field.field),
+    }
+}
+
+/// `C/method(@_, …, use ?w, args…)` over the key's own witness: the concept's method applied to `args`, its `use` argument a goal born with `wanted`, what the derivation reads the witness for.
+fn key_read(
+    context: &mut Context,
+    site: &Site<'_>,
+    field: ConceptField,
+    wanted: &WitnessOrigin,
+    args: Vec<Lowered>,
+) -> Lowered {
+    let goal = goal_born(context, site, wanted.clone());
+
+    method_call(context, site, field, goal, args)
+}
+
+/// `C/method(@_, …, use goal, args…)`: the concept's method applied to `args`, each of the concept's own parameters a hole and its `use` argument `goal`.
+fn method_call(
+    context: &mut Context,
+    site: &Site<'_>,
+    field: ConceptField,
+    goal: Lowered,
+    args: Vec<Lowered>,
+) -> Lowered {
+    let method = Lowered::registered_method(field);
+    let arguments = concept_parameters(context, field)
+        .into_iter()
+        .map(|mark| (mark, Lowered::hole(context.mint_metavar())))
+        .chain(std::iter::once((Plicity::Witness, goal)))
+        .chain(args.into_iter().map(|arg| (Plicity::Explicit, arg)))
+        .collect::<Vec<_>>();
+    site.at(Lowered::apply_marked(method, arguments))
 }
 
 /// `lemma(@_, …, use ?w, args…)`: a lemma over a witness of `field`'s concept at one type, which it takes after that concept's own parameters as the concept's methods do, each a hole a dictionary among them, applied at a payload with the goal a method's call there takes ([`witness_goal`]).
@@ -581,14 +634,8 @@ fn witness_call(
     args: Vec<Lowered>,
 ) -> Lowered {
     let goal = witness_goal(context, site, field.concept, classified, premise);
-    let method = Lowered::registered_method(field);
-    let arguments = concept_parameters(context, field)
-        .into_iter()
-        .map(|mark| (mark, Lowered::hole(context.mint_metavar())))
-        .chain(std::iter::once((Plicity::Witness, goal)))
-        .chain(args.into_iter().map(|arg| (Plicity::Explicit, arg)))
-        .collect::<Vec<_>>();
-    site.at(Lowered::apply_marked(method, arguments))
+
+    method_call(context, site, field, goal, args)
 }
 
 /// The `Spell` witness record: `spell` as a one-parameter function over the derived rendering.
@@ -836,7 +883,7 @@ fn key_body(
 ) -> Result<Lowered, Error> {
     // Ahead of the superclasses, which are held to the comparison a derivation writes: that one is elaborated, and would meet such a payload as a mismatch.
     comparable(context, site, subject)?;
-    if let Some(concept) = departing(context, site, subject, ord, hash)? {
+    if let Some(concept) = departing(context, site, subject, row, ord, hash)? {
         return Err(site.refuse(Underivable::Departs { concept }));
     }
 
@@ -933,23 +980,30 @@ fn departing(
     context: &mut Context,
     site: &Site<'_>,
     subject: &Subject,
+    key: KeyDerivation,
     ord: OrdDerivation,
     hash: HashDerivation,
 ) -> Result<Option<Global>, Error> {
-    if order_departs(context, site, subject, ord)? {
+    // Both are superclasses of a key, so each read is wanted as a written key's superclass is.
+    let superclass = |field: ConceptField| {
+        wanted_by(
+            key.mono.concept,
+            WitnessRole::Superclass(Global::Authored(field.concept.qualifier())),
+        )
+    };
+    if order_departs(context, site, subject, ord, &superclass(ord.ord))? {
         return Ok(Some(Global::Authored(ord.ord.concept.qualifier())));
     }
 
     let value = context.fresh(None);
-    let resolved = operation(
+    let read = key_read(
         context,
         site,
-        &[value],
-        Lowered::apply(
-            Lowered::registered_method(hash.hash),
-            [Lowered::free_var(&value)],
-        ),
-    )?;
+        hash.hash,
+        &superclass(hash.hash),
+        vec![Lowered::free_var(&value)],
+    );
+    let resolved = operation(context, site, &[value], read)?;
     let written = encoding(context, site, subject, hash, &value)?;
     let written = operation(context, site, &[value], written)?;
     if computes_otherwise(context, &resolved, &written)? {
@@ -1071,24 +1125,24 @@ fn read_alike<B: Bound>(
     })
 }
 
-/// Whether the key's `ord` certainly computes otherwise than the one a derivation writes ([`order`]).
+/// Whether the key's `ord` certainly computes otherwise than the one a derivation writes ([`order`]), the key's `Ord` read as `wanted` says the derivation asking wants it.
 fn order_departs(
     context: &mut Context,
     site: &Site<'_>,
     subject: &Subject,
     row: OrdDerivation,
+    wanted: &WitnessOrigin,
 ) -> Result<bool, Error> {
     let left = context.fresh(None);
     let right = context.fresh(None);
-    let resolved = operation(
+    let read = key_read(
         context,
         site,
-        &[left, right],
-        Lowered::apply(
-            Lowered::registered_method(row.ord),
-            [Lowered::free_var(&left), Lowered::free_var(&right)],
-        ),
-    )?;
+        row.ord,
+        wanted,
+        vec![Lowered::free_var(&left), Lowered::free_var(&right)],
+    );
+    let resolved = operation(context, site, &[left, right], read)?;
     let written = order(context, site, subject, row, &left, &right)?;
     let written = operation(context, site, &[left, right], written)?;
 
@@ -1102,7 +1156,10 @@ fn departing_order(
     subject: &Subject,
     row: OrdDerivation,
 ) -> Result<Option<Global>, Error> {
-    if order_departs(context, site, subject, row)? {
+    // The laws are of the `Ord` the concept takes as its first premise; the comparisons beneath that order are neither a premise nor a superclass of the laws.
+    let lawful = row.laws.flips.concept;
+    let premise = wanted_by(lawful, WitnessRole::Premise(0));
+    if order_departs(context, site, subject, row, &premise)? {
         return Ok(Some(Global::Authored(row.ord.concept.qualifier())));
     }
 
@@ -1110,15 +1167,14 @@ fn departing_order(
     let left = context.fresh(None);
     let right = context.fresh(None);
     for (method, read) in [(operator.lt, cmp.is_lt), (operator.le, cmp.is_le)] {
-        let resolved = operation(
+        let compared = key_read(
             context,
             site,
-            &[left, right],
-            Lowered::apply(
-                Lowered::registered_method(method),
-                [Lowered::free_var(&left), Lowered::free_var(&right)],
-            ),
-        )?;
+            method,
+            &wanted_by(lawful, read_of(method)),
+            vec![Lowered::free_var(&left), Lowered::free_var(&right)],
+        );
+        let resolved = operation(context, site, &[left, right], compared)?;
         let written = order(context, site, subject, row, &left, &right)?;
         let written = operation(
             context,
@@ -1207,15 +1263,15 @@ fn eql_lawful_body(
 
     let left = context.fresh(None);
     let right = context.fresh(None);
-    let resolved = operation(
+    // The laws are of the `Eql` the concept takes as its first premise.
+    let read = key_read(
         context,
         site,
-        &[left, right],
-        Lowered::apply(
-            Lowered::registered_method(row.eql),
-            [Lowered::free_var(&left), Lowered::free_var(&right)],
-        ),
-    )?;
+        row.eql,
+        &wanted_by(row.lawful.eq.concept, WitnessRole::Premise(0)),
+        vec![Lowered::free_var(&left), Lowered::free_var(&right)],
+    );
+    let resolved = operation(context, site, &[left, right], read)?;
     let written = compare(context, site, subject, row, &left, &right)?;
     let written = operation(context, site, &[left, right], written)?;
     if computes_otherwise(context, &resolved, &written)? {
@@ -1706,13 +1762,18 @@ fn cmp_body(
     row: CmpDerivation,
     ord: OrdDerivation,
 ) -> Result<Lowered, Error> {
+    // `Ord` holds `Cmp` as its superclass, and not the other way round, so the order is wanted as what this body reads.
+    let wanted = wanted_by(row.lt.concept, read_of(ord.ord));
     let read = |context: &mut Context, read: SyntaxName| {
         let left = context.fresh(None);
         let right = context.fresh(None);
-        let answer = site.at(Lowered::apply(
-            Lowered::registered_method(ord.ord),
-            [Lowered::free_var(&left), Lowered::free_var(&right)],
-        ));
+        let answer = key_read(
+            context,
+            site,
+            ord.ord,
+            &wanted,
+            vec![Lowered::free_var(&left), Lowered::free_var(&right)],
+        );
 
         Lowered::func(
             [

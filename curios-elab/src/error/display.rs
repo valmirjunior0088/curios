@@ -831,6 +831,12 @@ fn role_said(role: &WitnessRole, callee: &Callee, spelling: &Rc<Spelling>) -> St
                 None => described,
             }
         }
+        // The body is the derivation's, so the method is named as what it reads and never as a call its reader wrote.
+        WitnessRole::Read { concept, field } => format!(
+            "its derived body, which reads `{}/{}`",
+            spelling.symbol(concept),
+            field.as_str()
+        ),
     }
 }
 

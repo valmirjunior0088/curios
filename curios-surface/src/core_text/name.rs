@@ -228,6 +228,13 @@ fn role_written<D: Rendered>(role: &WitnessRole, frame: Frame<'_, D>) -> CoreVal
                 }))
                 .collect(),
         ),
+        WitnessRole::Read { concept, field } => record(
+            "Read",
+            vec![
+                ("concept", value(frame.global(concept))),
+                ("field", text_value(field.as_str())),
+            ],
+        ),
     }
 }
 
@@ -432,6 +439,10 @@ fn role_read(value: &CoreValue, reader: &mut Reader<'_>) -> Result<WitnessRole, 
                     .take("premise")
                     .map(|premise| premise_read(premise, reader))
                     .transpose()?,
+            },
+            "Read" => WitnessRole::Read {
+                concept: value_global(fields.required("concept")?)?,
+                field: Symbol::new(&value_text(fields.required("field")?)?),
             },
             _ => return Err(refused()),
         };

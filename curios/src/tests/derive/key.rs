@@ -194,6 +194,41 @@ fn a_payload_with_no_key_is_reported_against_the_payload() {
     );
 }
 
+/// A derived key reads the order and the encoding its key resolves before it writes its law, and each is a superclass of `Hash/Key`: a type with neither is told the one it lacks as a written key's superclass is, and never as an argument of a call the reader wrote.
+#[test]
+fn a_key_lacking_a_superclass_is_told_it_as_a_written_key_s_is() {
+    let program = |witnesses: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Hash}
+            use /std/ops/{Cmp, Eql, Ord}
+            induct Colour: pub Type | red() | green() end
+            satisfy Eql(Colour) { .. }
+            ${witnesses}
+            satisfy Hash/Key(Colour) { .. }
+            /std/print("")
+            "#,
+            witnesses
+        )
+    };
+
+    let unordered = error(&program(""));
+    assert!(
+        unordered
+            .contains("wanted: `Ord(Colour)`\n│  needed by `Hash/Key` for its `Ord` superclass"),
+        "{unordered}"
+    );
+
+    let unencoded = error(&program(
+        "satisfy Cmp(Colour) { .. } and Ord(Colour) { .. }",
+    ));
+    assert!(
+        unencoded
+            .contains("wanted: `Hash(Colour)`\n│  needed by `Hash/Key` for its `Hash` superclass"),
+        "{unencoded}"
+    );
+}
+
 /// A derived key's law is proved of the order a derivation writes, so a key over a written order that compares otherwise, here the declaration's reversed, is refused at its `satisfy`, naming the order.
 #[test]
 fn a_key_over_a_written_order_is_refused_naming_the_order() {
