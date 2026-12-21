@@ -363,8 +363,12 @@ impl<D: Layout> TreePrinter<D> {
 
     fn pattern_field(self, field: PatternField<D>) -> Printer {
         match field.label {
-            Some(label) => flat([pure(label), pure(" = "), self.pattern(field.value)]),
-            None => self.pattern(field.value),
+            Some(label) => flat([
+                pure(label),
+                pure(" = "),
+                self.pattern(field.value.into_inner()),
+            ]),
+            None => self.pattern(field.value.into_inner()),
         }
     }
 
@@ -418,7 +422,7 @@ impl<D: Layout> TreePrinter<D> {
                         "(",
                         args.into_iter()
                             .map(|(plicity, pattern)| {
-                                flat([print_plicity(plicity), self.pattern(pattern)])
+                                flat([print_plicity(plicity), self.pattern(pattern.into_inner())])
                             })
                             .collect(),
                         ")",
@@ -430,8 +434,12 @@ impl<D: Layout> TreePrinter<D> {
 
     fn match_pattern_field(self, field: MatchPatternField<D>) -> Printer {
         match field.label {
-            Some(label) => flat([pure(label), pure(" = "), self.match_pattern(field.value)]),
-            None => self.match_pattern(field.value),
+            Some(label) => flat([
+                pure(label),
+                pure(" = "),
+                self.match_pattern(field.value.into_inner()),
+            ]),
+            None => self.match_pattern(field.value.into_inner()),
         }
     }
 
@@ -589,7 +597,7 @@ impl<D: Layout> TreePrinter<D> {
     fn nested(self, nested: Nested<D>) -> Printer {
         match nested {
             Nested::Slot(slot) => self.slot(slot),
-            Nested::Pattern(pattern) => self.match_pattern(*D::into_sugared(pattern)),
+            Nested::Pattern(pattern) => self.match_pattern(D::into_sugared(pattern).into_inner()),
         }
     }
 }

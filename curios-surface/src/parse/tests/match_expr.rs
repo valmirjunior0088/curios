@@ -412,7 +412,7 @@ fn an_underscore_is_the_wildcard_wherever_a_pattern_binds() {
     let Pattern::Tuple(TuplePattern { fields, .. }) = &func.params[1].pattern else {
         panic!("a tuple pattern");
     };
-    assert!(matches!(fields[1].value, Pattern::Wildcard(_)));
+    assert!(matches!(*fields[1].value, Pattern::Wildcard(_)));
 
     let term = "let _ = 1; 0".parse::<Term>().unwrap();
     let Subterm::Let(let_) = &*term else {
@@ -528,11 +528,11 @@ fn an_arm_writes_each_alternative_after_a_bar() {
             MatchPattern::Tuple(vec![
                 MatchPatternField {
                     label: None,
-                    value: MatchPattern::Binder("y".into()),
+                    value: MatchPattern::Binder("y".into()).into(),
                 },
                 MatchPatternField {
                     label: None,
-                    value: MatchPattern::Bool(true),
+                    value: MatchPattern::Bool(true).into(),
                 },
             ]),
         ]

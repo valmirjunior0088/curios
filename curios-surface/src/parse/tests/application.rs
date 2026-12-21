@@ -350,7 +350,7 @@ fn a_binder_spans_its_word_alone() {
     };
     let leaves = fields
         .iter()
-        .map(|field| match &field.value {
+        .map(|field| match &*field.value {
             Pattern::Binder(label) => spelled(label),
             other => panic!("a binder leaf, not {other:?}"),
         })

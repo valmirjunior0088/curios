@@ -83,8 +83,8 @@ swept! {
     matches: Matches at 2_500 while MATCHES_NEST;
     headless_matches: HeadlessMatches at 1_250 while MATCHES_NEST;
     bind_guards: BindGuards at 1_250 while MATCHES_NEST;
-    tuples: Tuples at 4_000 while PATTERNS_NEST;
-    projections: Projections at 4_000 while PATTERNS_NEST;
+    tuples: Tuples;
+    projections: Projections;
     tuple_patterns: TuplePatterns at 1_000 while PATTERNS_NEST;
     struct_patterns: StructPatterns at 1_000 while PATTERNS_TAKEN_APART;
     struct_match_patterns: StructMatchPatterns at 1_000 while PATTERNS_TAKEN_APART;

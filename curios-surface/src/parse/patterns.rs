@@ -9,9 +9,10 @@ use {
         unbindable,
     },
     crate::{
-        Binder, Blank, Dialect, Elements, FuncParam, FuncType, FuncTypeParam, Label, MatchPattern,
-        MatchPatternField, NatLiteral, Nested, Pattern, PatternField, Slot, StructMatchPattern,
-        StructPattern, Subterm, Term, TuplePattern, VariantPattern, parse_term, parse_whitespace,
+        Binder, Blank, Child, Dialect, Elements, FuncParam, FuncType, FuncTypeParam, Label,
+        MatchPattern, MatchPatternField, NatLiteral, Nested, Pattern, PatternField, Slot,
+        StructMatchPattern, StructPattern, Subterm, Term, TuplePattern, VariantPattern, parse_term,
+        parse_whitespace,
     },
     curios_common::{Keyword, Plicity, Standing, recurse},
     curios_parse::{
@@ -106,9 +107,12 @@ pub fn parse_pattern_field<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a,
         .and(parse_pattern::<D>)
         .map(|(label, value)| PatternField {
             label: Some(label),
-            value,
+            value: value.into(),
         })
-        .or(parse_pattern::<D>.map(|value| PatternField { label: None, value }))
+        .or(parse_pattern::<D>.map(|value| PatternField {
+            label: None,
+            value: value.into(),
+        }))
         .parse(state)
 }
 
@@ -236,7 +240,7 @@ fn parse_ctor_pattern<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Patt
             .flat_map(|plicity| match plicity {
                 Plicity::Witness => fail(PATTERN_TAKES_NO_USE[0]).boxed(),
                 Plicity::Explicit | Plicity::Implicit => parse_pattern::<D>
-                    .map(move |pattern| (plicity, pattern))
+                    .map(move |pattern| (plicity, pattern.into()))
                     .boxed(),
             })
             .parse(state)
@@ -261,9 +265,12 @@ pub fn parse_match_pattern_field<'a, D: Grammar>(
         .and(parse_match_pattern::<D>)
         .map(|(label, value)| MatchPatternField {
             label: Some(label),
-            value,
+            value: value.into(),
         })
-        .or(parse_match_pattern::<D>.map(|value| MatchPatternField { label: None, value }))
+        .or(parse_match_pattern::<D>.map(|value| MatchPatternField {
+            label: None,
+            value: value.into(),
+        }))
         .parse(state)
 }
 
@@ -328,7 +335,7 @@ pub fn parse_ctor_arg<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, (Pli
 
 // What stands where a pattern nests in another, a payload or a run's element: in a program any pattern, a binder or `_` held as the slot it is, and in Curios/Core a slot alone, which is all Core holds there.
 fn parse_nested<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Nested<D>> {
-    sugar::<D, _>(parse_match_pattern::<D>.map(Box::new))
+    sugar::<D, _>(parse_match_pattern::<D>.map(Child::from))
         .map(Nested::of)
         .or(parse_slot::<D>.map(Nested::Slot))
         .parse(state)

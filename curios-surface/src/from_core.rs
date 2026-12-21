@@ -711,7 +711,7 @@ fn written_nested<D: Dialect>(
 ) -> Nested<D> {
     Nested::of(D::sugar(
         leave,
-        Box::new(written_pattern(leave, pattern, names)),
+        written_pattern(leave, pattern, names).into(),
     ))
 }
 
@@ -768,7 +768,7 @@ fn written_pattern_field<D: Dialect>(
 ) -> MatchPatternField<D> {
     MatchPatternField {
         label: label.map(|label| Label::from(label.as_str())),
-        value: written_pattern(leave, field, names),
+        value: written_pattern(leave, field, names).into(),
     }
 }
 

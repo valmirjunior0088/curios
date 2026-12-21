@@ -9,16 +9,149 @@ use {
     curios_common::{InfixOp, Plicity, Source, Span, recurse},
     curios_num::Floating,
     curios_parse::ParserError,
-    std::{borrow::Cow, iter, mem, ops::Deref, rc::Rc, str::FromStr, sync::Arc},
+    std::{borrow::Cow, fmt, iter, mem, ops::Deref, rc::Rc, str::FromStr, sync::Arc},
 };
 
 /// The unit of the surface syntax tree: a [`Subterm`] plus an optional source span. The span is deliberately excluded from `PartialEq` — tests build spanless expected trees and compare structure — and is read through `Term::span`; `Deref<Target = Subterm>` lets consumers match on the structure directly.
 ///
-/// `Rc`-backed like `curios-core`'s `Term`, and for the same reason: a clone must be a pointer bump, never a tree copy. The packrat cache stores a clone of every memoized success, so a `Box`-backed tree would be cloned once per cached offset — O(N²) over nested programs — and the root entry's clone of the whole program would recurse once per level, overflowing on deep operator chains however iterative the parser.
+/// Held through a [`Child`], so a clone is a pointer bump and a deep tree is freed on any thread's stack.
 #[derive(Debug, Clone)]
 pub struct Term<D: Dialect = Program> {
     span: Option<Span>,
-    inner: Rc<Subterm<D>>,
+    inner: Child<Subterm<D>>,
+}
+
+/// A form of the tree that holds its own kind beneath it, as deep as a text nests: what a [`Child`] needs to free one inside [`recurse`].
+pub trait Nests: Sized {
+    /// A form that holds nothing, left where one is taken out.
+    fn husk() -> Self;
+
+    /// Whether this form holds none beneath it, so that freeing it goes no deeper.
+    fn is_leaf(&self) -> bool;
+}
+
+/// A form of the tree where another holds it, `Rc`-backed like `curios-core`'s `Term`, and for the same reason: a clone must be a pointer bump, never a tree copy. The packrat cache stores a clone of every memoized success, so a `Box`-backed tree would be cloned once per cached offset — O(N²) over nested programs — and the root entry's clone of the whole program would recurse once per level, overflowing on deep operator chains however iterative the parser.
+pub struct Child<T: Nests>(Rc<T>);
+
+impl<T: Nests> Child<T> {
+    /// What stands here, taken out. A uniquely held node moves out, leaving a husk its drop passes over; a shared one (a packrat cache entry, a spread base) is copied one level — its own children are `Rc` bumps, so the copy never recurses.
+    pub(crate) fn into_inner(mut self) -> T
+    where
+        T: Clone,
+    {
+        match Rc::get_mut(&mut self.0) {
+            Some(held) => mem::replace(held, T::husk()),
+            None => T::clone(&self.0),
+        }
+    }
+}
+
+impl<T: Nests> From<T> for Child<T> {
+    fn from(held: T) -> Self {
+        Self(Rc::new(held))
+    }
+}
+
+impl<T: Nests> Deref for Child<T> {
+    type Target = T;
+
+    fn deref(&self) -> &T {
+        &self.0
+    }
+}
+
+impl<T: Nests> Clone for Child<T> {
+    fn clone(&self) -> Self {
+        Self(Rc::clone(&self.0))
+    }
+}
+
+impl<T: Nests + PartialEq> PartialEq for Child<T> {
+    fn eq(&self, other: &Self) -> bool {
+        self.0 == other.0
+    }
+}
+
+/// Written as what it holds: the handle is no part of the tree.
+impl<T: Nests + fmt::Debug> fmt::Debug for Child<T> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.0.fmt(formatter)
+    }
+}
+
+/// Freed inside [`recurse`]: a tree nests as deep as the text it was read from, and the derived drop descends one native frame per level. A node this drop holds alone gives what it holds up for a husk, and that is freed inside the bracket; a shared one only loses a reference.
+impl<T: Nests> Drop for Child<T> {
+    fn drop(&mut self) {
+        let Some(held) = Rc::get_mut(&mut self.0) else {
+            return;
+        };
+        // A form that holds none beneath it frees nothing deep, so it takes no bracket, which on a thread short of the reserve maps a segment; a husk is one.
+        if held.is_leaf() {
+            return;
+        }
+
+        let detached = mem::replace(held, T::husk());
+        recurse(|| drop(detached));
+    }
+}
+
+impl<D: Dialect> Nests for Subterm<D> {
+    fn husk() -> Self {
+        Self::Type
+    }
+
+    fn is_leaf(&self) -> bool {
+        matches!(
+            self,
+            Subterm::Type
+                | Subterm::Prop
+                | Subterm::Sort
+                | Subterm::Name(_)
+                | Subterm::Hole(_)
+                | Subterm::Held(_)
+                | Subterm::Goal(_)
+                | Subterm::Derive(_)
+                | Subterm::ProofLiteral(_)
+                | Subterm::NumLit(_)
+        )
+    }
+}
+
+impl<D: Dialect> Nests for Pattern<D> {
+    fn husk() -> Self {
+        Self::Wildcard(Blank::default())
+    }
+
+    fn is_leaf(&self) -> bool {
+        match self {
+            Self::Binder(_) | Self::Wildcard(_) => true,
+            Self::Tuple(_) | Self::Struct(_) | Self::Variant(_) => false,
+        }
+    }
+}
+
+impl<D: Dialect> Nests for MatchPattern<D> {
+    fn husk() -> Self {
+        Self::Bool(false)
+    }
+
+    fn is_leaf(&self) -> bool {
+        match self {
+            Self::Binder(_)
+            | Self::Wildcard(_)
+            | Self::Bool(_)
+            | Self::Char(_)
+            | Self::Str(_)
+            | Self::Numeral(_)
+            | Self::Form(_)
+            | Self::Successor { .. } => true,
+            Self::Variant { .. }
+            | Self::Tuple(_)
+            | Self::Struct(_)
+            | Self::List(_)
+            | Self::Bytes(_) => false,
+        }
+    }
 }
 
 impl<D: Dialect> Term<D> {
@@ -35,44 +168,12 @@ impl<D: Dialect> Term<D> {
         self.span.as_ref()
     }
 
-    pub(crate) fn into_subterm(mut self) -> Subterm<D> {
-        // A uniquely held node moves out, leaving a husk its drop passes over; a shared one (a packrat cache entry, a spread base) is copied one level — its own `Term` fields are `Rc` bumps, so the copy never recurses.
-        match Rc::get_mut(&mut self.inner) {
-            Some(subterm) => mem::replace(subterm, Subterm::Type),
-            None => Subterm::clone(&self.inner),
-        }
+    pub(crate) fn into_subterm(self) -> Subterm<D> {
+        self.inner.into_inner()
     }
 
     pub fn as_subterm(&self) -> &Subterm<D> {
         &self.inner
-    }
-}
-
-/// Freed inside [`recurse`]: a tree nests as deep as the text it was read from, and the derived drop descends one native frame per level. A node this drop holds alone gives its subterm up for a husk holding no term, and the subterm is freed inside the bracket; a shared one only loses a reference.
-impl<D: Dialect> Drop for Term<D> {
-    fn drop(&mut self) {
-        let Some(subterm) = Rc::get_mut(&mut self.inner) else {
-            return;
-        };
-        // A form holding no term frees nothing deep, so it takes no bracket, which on a thread short of the reserve maps a segment; a husk is one.
-        if matches!(
-            subterm,
-            Subterm::Type
-                | Subterm::Prop
-                | Subterm::Sort
-                | Subterm::Name(_)
-                | Subterm::Hole(_)
-                | Subterm::Held(_)
-                | Subterm::Goal(_)
-                | Subterm::Derive(_)
-                | Subterm::ProofLiteral(_)
-                | Subterm::NumLit(_)
-        ) {
-            return;
-        }
-
-        let detached = mem::replace(subterm, Subterm::Type);
-        recurse(|| drop(detached));
     }
 }
 
@@ -94,7 +195,7 @@ impl<D: Dialect> From<Subterm<D>> for Term<D> {
     fn from(subterm: Subterm<D>) -> Self {
         Self {
             span: None,
-            inner: Rc::new(subterm),
+            inner: subterm.into(),
         }
     }
 }
@@ -255,7 +356,7 @@ pub struct Tuple<D: Dialect = Program> {
 }
 
 /// A binder pattern at `let`, lambda-parameter, or function-definition-sugar parameter position: a plain name, a tuple/struct destructuring that desugars — at lowering, in `into_core` — into a fresh synthetic binder plus a chain of ordinary projection `let`s, exactly what a person would hand-write, or a constructor, which holds its value to the one case as a match's lone arm does. Irrefutable by coverage rather than by grammar: a constructor whose value's type has another case is refused as a match missing that arm is. Core binds a variable alone, so every pattern but a binder is a program's sugar.
-#[derive(Debug, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Pattern<D: Dialect = Program> {
     /// A name. A member with no binder at all — a `use` premise — is not a pattern: the site that admits one holds it apart ([`FuncSugarParam::Premise`]).
     Binder(Binder<D>),
@@ -264,19 +365,6 @@ pub enum Pattern<D: Dialect = Program> {
     Tuple(D::Sugar<TuplePattern<D>>),
     Struct(D::Sugar<StructPattern<D>>),
     Variant(D::Sugar<VariantPattern<D>>),
-}
-
-/// Copied inside [`recurse`]: a pattern is a tree as deep as its text nests, and the parser's memo copies each one it holds.
-impl<D: Dialect> Clone for Pattern<D> {
-    fn clone(&self) -> Self {
-        recurse(|| match self {
-            Self::Binder(binder) => Self::Binder(binder.clone()),
-            Self::Wildcard(blank) => Self::Wildcard(blank.clone()),
-            Self::Tuple(tuple) => Self::Tuple(tuple.clone()),
-            Self::Struct(structure) => Self::Struct(structure.clone()),
-            Self::Variant(variant) => Self::Variant(variant.clone()),
-        })
-    }
 }
 
 /// A structure's fields under the name the structure is written by, kept as written for the lowering to resolve: the pattern is held to the structure its binder is. Each field stands under the mark it is written under, a hidden one under `@`, as a literal's entry does.
@@ -290,7 +378,7 @@ pub struct StructPattern<D: Dialect = Program> {
 #[derive(Debug, Clone, PartialEq)]
 pub struct VariantPattern<D: Dialect = Program> {
     pub tag: Label,
-    pub args: Vec<(Plicity, Pattern<D>)>,
+    pub args: Vec<(Plicity, Child<Pattern<D>>)>,
 }
 
 /// A tuple pattern's fields, and where its parentheses are written: what a refusal of its shape points at, since `()` has no leaf to point at. A location, as a [`Term`]'s span is, and no part of what the pattern is.
@@ -415,7 +503,7 @@ impl<D: Dialect> From<Slot<D>> for MatchPattern<D> {
 #[derive(Debug, Clone, PartialEq)]
 pub struct PatternField<D: Dialect = Program> {
     pub label: Option<Label>,
-    pub value: Pattern<D>,
+    pub value: Child<Pattern<D>>,
 }
 
 /// A projection names its field either positionally (`p.0`) or by the tuple type's label (`p.status`). Labels are resolved to positions during core elaboration; they never survive past it, so a label is a program's sugar.
@@ -562,7 +650,7 @@ impl<D: Dialect> PartialEq for Alternative<D> {
 }
 
 /// A match-arm pattern: genuinely refutable, unlike [`Pattern`] (which is always irrefutable — see its own doc comment). Distinct from `Pattern` on purpose, even though `Tuple`/`Struct` mirror its field grammar exactly: a `let`/lambda/function-sugar binder site never dispatches on shape, but a match arm's whole point is dispatching on shape, so the two must never be conflated.
-#[derive(Debug, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum MatchPattern<D: Dialect = Program> {
     /// A plain name — never splits a column by itself: where another row takes the column apart, a row that writes one is under every case of it (see `curios-elab`'s matrix compiler).
     Binder(Binder<D>),
@@ -599,33 +687,6 @@ pub enum MatchPattern<D: Dialect = Program> {
     Bytes(Elements<D>),
 }
 
-/// Copied inside [`recurse`], as a [`Pattern`] is.
-impl<D: Dialect> Clone for MatchPattern<D> {
-    fn clone(&self) -> Self {
-        recurse(|| match self {
-            Self::Binder(binder) => Self::Binder(binder.clone()),
-            Self::Wildcard(blank) => Self::Wildcard(blank.clone()),
-            Self::Variant { tag, args } => Self::Variant {
-                tag: tag.clone(),
-                args: args.clone(),
-            },
-            Self::Tuple(fields) => Self::Tuple(fields.clone()),
-            Self::Struct(structure) => Self::Struct(structure.clone()),
-            Self::Bool(value) => Self::Bool(*value),
-            Self::Char(char) => Self::Char(char.clone()),
-            Self::Str(string) => Self::Str(string.clone()),
-            Self::Numeral(numeral) => Self::Numeral(numeral.clone()),
-            Self::Form(form) => Self::Form(form.clone()),
-            Self::Successor { predecessor, step } => Self::Successor {
-                predecessor: predecessor.clone(),
-                step: step.clone(),
-            },
-            Self::List(elements) => Self::List(elements.clone()),
-            Self::Bytes(elements) => Self::Bytes(elements.clone()),
-        })
-    }
-}
-
 impl<D: Dialect> MatchPattern<D> {
     /// Whether this leaf is a genuine single-dispatch shape (`Variant`/`Bool`/`Char`/`Numeral`/`Successor`/`List`/`Bytes`), as opposed to `Binder`/`Wildcard`/`Tuple`/`Struct`, which never produce a core `Match` node at all (a binder or `_` never splits, a tuple/struct explodes into projections). The lowering (`curios-module`'s `match_compile`) reads a final `_` after arms that each dispatch as their default.
     pub fn is_dispatchable(&self) -> bool {
@@ -650,12 +711,12 @@ pub struct StructMatchPattern<D: Dialect = Program> {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Nested<D: Dialect = Program> {
     Slot(Slot<D>),
-    Pattern(D::Sugar<Box<MatchPattern<D>>>),
+    Pattern(D::Sugar<Child<MatchPattern<D>>>),
 }
 
 impl<D: Dialect> Nested<D> {
     /// `pattern` where it nests: the binder or `_` it is, or the program's nesting of any other.
-    pub fn of(pattern: D::Sugar<Box<MatchPattern<D>>>) -> Self {
+    pub fn of(pattern: D::Sugar<Child<MatchPattern<D>>>) -> Self {
         match &**D::sugared(&pattern) {
             MatchPattern::Binder(binder) => Nested::Slot(Slot::Binder(binder.clone())),
             MatchPattern::Wildcard(blank) => Nested::Slot(Slot::Wildcard(blank.clone())),
@@ -722,7 +783,7 @@ impl<D: Dialect> Elements<D> {
 #[derive(Debug, Clone, PartialEq)]
 pub struct MatchPatternField<D: Dialect = Program> {
     pub label: Option<Label>,
-    pub value: MatchPattern<D>,
+    pub value: Child<MatchPattern<D>>,
 }
 
 /// One parameter of the function-definition sugar `let f(x : T, …) -> R => body`. A plain-name (`Pattern::Binder`) binder flows into both the Π-type binder and the lambda parameter. A compound (tuple/struct) pattern has no single name to give the Π-type binder, so it lowers to an *anonymous* Π-binder (see `LetSignature::type_`) — its destructured leaves are visible only in the function's value body, never in a later parameter's type or the output type.

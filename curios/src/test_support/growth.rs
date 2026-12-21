@@ -233,8 +233,8 @@ pub const LEVELS_ARE_PAID: &str = "soundness's decisions, A reduction step costs
 /// The entry that holds the cost of a term whose type nests with it.
 pub const TYPES_NEST: &str = "compilation's findings, A term whose type nests as deep as the term does is checked in about the cube of its depth, and erased in about its square";
 
-/// The entries that hold the cost of a pattern tree: the one the lowering reads again at each level, and the one the parser copies at each level it tries one, a nest of tuples of names among them.
-pub const PATTERNS_NEST: &str = "compilation's findings, A tuple pattern a `let` takes apart, nested n deep, is lowered in about the cube of n and reads Core nodes in its square, and A pattern nested n deep is parsed holding about the square of n nodes";
+/// The entry that holds the cost of a pattern tree the lowering reads again at each level.
+pub const PATTERNS_NEST: &str = "compilation's findings, A tuple pattern a `let` takes apart, nested n deep, is lowered in about the cube of n and reads Core nodes in its square";
 
 /// The entry that holds the cost of a tuple pattern a `let` or a parameter takes apart level by level, and the certifier's over every nested pattern.
 pub const PATTERNS_TAKEN_APART: &str = "compilation's findings, Uncertain: a tuple pattern nested n deep under a `let` or a parameter is elaborated past the slope, and the certifier is read past it over every nested pattern";
