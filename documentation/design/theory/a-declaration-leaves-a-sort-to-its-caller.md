@@ -10,7 +10,7 @@ The elaborator checks once because it reports to a reader who wrote one declarat
 
 A family's own sort stays `Prop` or `Type`, so the rules read off a declaration, inversion's guard, the pinned payload and the elimination guard ([`Prop` is strict, proof-irrelevant, and definitionally K](prop-is-strict-proof-irrelevant-and-definitionally-k.md)), read a literal, and no relation between two unknown sorts has to say what one eliminates into. A quality is a parameter of a top-level declaration alone and is counted from no binder: a recursive group inside a term binds none, and reading a declaration at an instance states its qualities through every group it holds.
 
-Erasure keeps a slot for what a caller's variable types, a function a parameter for each binder and a tuple a field for each member, so a proof handed to a definition generic in a sort fills the slot a type's value would, and no runtime shape follows the sort.
+Erasure keeps a slot for what a caller's variable types, a function a parameter for each binder and a tuple a field for each member, so a proof handed to a definition generic in a sort fills the slot a type's value would. What fills it follows the sort, a stand-in at `Prop`, and so does a declaration's row, so a declaration erases to a form at each assignment ([Erasure walks the certified module at the sorts the certifier judged](../../../curios-erase/README.md#erasure-walks-the-certified-module-at-the-sorts-the-certifier-judged)).
 
 A `Sort` the declaration decides is refused because a caller could state the other sort and be answered by a term checked at this one; one in a body or a local definition has no caller to state it, every use standing inside one declaration.
 
