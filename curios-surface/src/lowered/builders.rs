@@ -196,7 +196,7 @@ impl Lowered {
             .flatten()
     }
 
-    /// Return the canonical target when this term is a straightforward transparent alias body: either a declaration's written name or its eta-expanded parameterized form `(xs) => Original(xs)`. The text-stage interface audit uses this after name resolution to preserve representation provenance; computed bodies are not classified as aliases.
+    /// Return the canonical target when this term is a straightforward transparent alias body: either a declaration's written name or its eta-expanded parameterized form `(xs) => Original(xs)`. The text-stage interface audit uses this after name resolution to follow an alias to the nominal whose representation it exposes; computed bodies are not classified as aliases.
     pub fn transparent_alias_target(&self) -> Option<Global> {
         match &**self {
             Node::Transient(Transient::Name(name)) => Some(*name),

@@ -491,12 +491,9 @@ fn nothing_exported() -> PublicInterface {
     }
 }
 
-/// An export of `target`, exposing no representation.
+/// An export of `target`.
 fn exported(target: Qualifier) -> Entry {
-    Entry {
-        target,
-        representation: None,
-    }
+    Entry { target }
 }
 
 /// `entries` as a table a scope layers.

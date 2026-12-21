@@ -244,6 +244,56 @@ fn a_binding_added_reaches_the_modules_that_re_export_it() {
     same_unit(&over, &whole);
 }
 
+/// A struct's representation made public is an edit to the struct's own text, so a unit lowered over a baseline audits a re-export of it again, as a whole lowering does, in a file the edit left as it was: the struct reaches the public through that re-export alone, its module being private, and the type of a field it now exposes, which the re-export leaves behind, is refused both ways. With that type re-exported beside it, the unit is the one a whole lowering gives.
+#[test]
+fn a_representation_made_public_is_audited_again_through_its_re_export() {
+    let closed =
+        "pub struct Hidden : Type { Type }\n\npub struct Open : Type { hidden : Hidden }\n";
+    let exposing =
+        "pub struct Hidden : Type { Type }\n\npub struct Open : pub Type { hidden : Hidden }\n";
+    let root = files(
+        "representation",
+        &[
+            ("lib.crs", "mod a\npub mod b\n"),
+            ("a.crs", closed),
+            ("b.crs", "pub use /lib/a/{Open}\n"),
+        ],
+    );
+    let baseline =
+        into_core_unit(&UnitSource::mounted(&library(&root)), &[], syntax(), None).unwrap();
+
+    fs::write(root.join("a.crs"), exposing).unwrap();
+    let source = library(&root);
+    baseline.paths();
+    for (lowering, lowered) in [
+        (
+            "over the baseline",
+            into_core_unit(
+                &UnitSource::mounted(&source),
+                &[],
+                syntax(),
+                Some((&baseline, true)),
+            ),
+        ),
+        (
+            "whole",
+            into_core_unit(&UnitSource::mounted(&source), &[], syntax(), None),
+        ),
+    ] {
+        let Err(unlowered) = lowered else {
+            panic!("a field's type the re-export leaves behind is refused, lowered {lowering}");
+        };
+        let error = unlowered.error.to_string();
+        assert!(
+            error.contains("the public `/lib/b/Open` names `/lib/a/Hidden`"),
+            "lowered {lowering}: {error}"
+        );
+    }
+
+    let (over, whole) = rewritten(&root, "b.crs", "pub use /lib/a/{Open, Hidden}\n", &baseline);
+    same_unit(&over, &whole);
+}
+
 /// A module the unit no longer declares leaves its tables, with every module under it.
 #[test]
 fn a_module_taken_away_leaves_the_tables() {

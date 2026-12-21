@@ -33,8 +33,6 @@ impl PublicInterface {
 #[curios_archive::archived]
 pub struct Entry {
     pub target: Qualifier,
-    /// The nominal declaration whose representation this export exposes. Kept distinct from `target` so re-exports cannot manufacture representation visibility and aliases can inherit it during the post-lowering audit.
-    pub representation: Option<Qualifier>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -1115,61 +1113,14 @@ fn seed_module(
 
     for label in info.public_children() {
         let target = prefix.with(&label);
-        interface.children.insert(
-            label,
-            Entry {
-                target,
-                representation: None,
-            },
-        );
+        interface.children.insert(label, Entry { target });
     }
 
     for label in info.public_bindings() {
         let target = prefix.with(&label);
-        interface.bindings.insert(
-            label,
-            Entry {
-                target,
-                representation: None,
-            },
-        );
+        interface.bindings.insert(label, Entry { target });
     }
 
-    // Attach declaration provenance to directly exposed nominal bindings. The fixed point copies this bit alongside the canonical target.
-    {
-        for headed in heads {
-            match &headed.head {
-                Head::Struct(group) => {
-                    for item in group.iter().filter(|item| item.vis_pub && item.rep_pub) {
-                        interface
-                            .bindings
-                            .get_mut(item.label.as_str())
-                            .expect("direct struct binding")
-                            .representation = Some(prefix.with(&item.label));
-                    }
-                }
-                Head::Induct(group) => {
-                    for item in group.iter().filter(|item| item.vis_pub && item.rep_pub) {
-                        interface
-                            .bindings
-                            .get_mut(item.label.as_str())
-                            .expect("direct inductive binding")
-                            .representation = Some(prefix.with(&item.label));
-                    }
-                }
-                Head::Concept(group) => {
-                    for item in group.iter().filter(|item| item.vis_pub) {
-                        interface
-                            .bindings
-                            .get_mut(item.label.as_str())
-                            .expect("direct concept binding")
-                            .representation = Some(prefix.with(&item.label));
-                    }
-                }
-                _ => {}
-            }
-        }
-    }
     public.insert(*prefix, interface);
 
     for headed in heads {
@@ -1196,13 +1147,9 @@ fn seed_module(
                     let mut interface = PublicInterface::new();
                     for case in &induct.cases {
                         let target = ctor.with(case);
-                        interface.bindings.insert(
-                            case.to_string(),
-                            Entry {
-                                target,
-                                representation: None,
-                            },
-                        );
+                        interface
+                            .bindings
+                            .insert(case.to_string(), Entry { target });
                     }
                     public.insert(ctor, interface);
                 }
@@ -1223,13 +1170,9 @@ fn seed_module(
                     let mut interface = PublicInterface::new();
                     for label in &concept.fields {
                         let target = namespace.with(label);
-                        interface.bindings.insert(
-                            label.to_string(),
-                            Entry {
-                                target,
-                                representation: None,
-                            },
-                        );
+                        interface
+                            .bindings
+                            .insert(label.to_string(), Entry { target });
                     }
                     public.insert(namespace, interface);
                 }
@@ -1252,11 +1195,8 @@ fn fixed_point(
         let mut changed = false;
 
         for use_ in pub_uses {
-            for (ns, label, target, representation) in resolvable(public, table, reach, use_) {
-                let entry = Entry {
-                    target,
-                    representation,
-                };
+            for (ns, label, target) in resolvable(public, table, reach, use_) {
+                let entry = Entry { target };
                 changed |= insert(public, &use_.module, ns, label, entry)
                     .map_err(|error| use_.placed(error))?;
             }
@@ -1276,7 +1216,7 @@ fn resolvable(
     table: &Scoped<'_, ModuleInfo>,
     reach: Reach<'_>,
     use_: &PubUse,
-) -> Vec<(Ns, String, Qualifier, Option<Qualifier>)> {
+) -> Vec<(Ns, String, Qualifier)> {
     let Some(provider) = provider(public, table, reach, &use_.module, &use_.name) else {
         return Vec::new();
     };
@@ -1293,17 +1233,12 @@ fn resolvable(
             let mut children = interface.children.iter().collect::<Vec<_>>();
             children.sort_by(|left, right| left.0.cmp(right.0));
             for (label, entry) in children {
-                out.push((Ns::Module, label.clone(), entry.target, None));
+                out.push((Ns::Module, label.clone(), entry.target));
             }
             let mut bindings = interface.bindings.iter().collect::<Vec<_>>();
             bindings.sort_by(|left, right| left.0.cmp(right.0));
             for (label, entry) in bindings {
-                out.push((
-                    Ns::Binding,
-                    label.clone(),
-                    entry.target,
-                    entry.representation,
-                ));
+                out.push((Ns::Binding, label.clone(), entry.target));
             }
         }
         UseGroup::Named(items) => {
@@ -1311,30 +1246,20 @@ fn resolvable(
                 match item {
                     GroupItem::Mod(label) => {
                         if let Some(entry) = interface.children.get(label.as_str()) {
-                            out.push((Ns::Module, label.to_string(), entry.target, None));
+                            out.push((Ns::Module, label.to_string(), entry.target));
                         }
                     }
                     GroupItem::Let(label) => {
                         if let Some(entry) = interface.bindings.get(label.as_str()) {
-                            out.push((
-                                Ns::Binding,
-                                label.to_string(),
-                                entry.target,
-                                entry.representation,
-                            ));
+                            out.push((Ns::Binding, label.to_string(), entry.target));
                         }
                     }
                     GroupItem::Both(label) => {
                         if let Some(entry) = interface.children.get(label.as_str()) {
-                            out.push((Ns::Module, label.to_string(), entry.target, None));
+                            out.push((Ns::Module, label.to_string(), entry.target));
                         }
                         if let Some(entry) = interface.bindings.get(label.as_str()) {
-                            out.push((
-                                Ns::Binding,
-                                label.to_string(),
-                                entry.target,
-                                entry.representation,
-                            ));
+                            out.push((Ns::Binding, label.to_string(), entry.target));
                         }
                     }
                 }
@@ -1370,7 +1295,7 @@ fn insert(
         Ns::Binding => &slots.bindings,
     };
 
-    // Conflict is about *what* a slot exports, not which `pub use` claimed it: two selectors (a glob and a named item, or two paths through different re-export chains) that land on the same declaration agree, so re-deriving one is idempotent. Only genuinely divergent targets are ambiguous. Keeping the first entry preserves its representation provenance, which is derived from the target and therefore identical across the agreeing paths.
+    // Conflict is about *what* a slot exports, not which `pub use` claimed it: two selectors (a glob and a named item, or two paths through different re-export chains) that land on the same declaration agree, so re-deriving one is idempotent. Only genuinely divergent targets are ambiguous.
     match slot.get(&label) {
         Some(existing) if existing.target == entry.target => Ok(false),
         Some(_) => Err(Error::ExportConflict { label }),

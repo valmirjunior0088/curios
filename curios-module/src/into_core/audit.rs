@@ -15,14 +15,13 @@ use {
     std::collections::{BTreeMap, BTreeSet, HashSet},
 };
 
-/// Follow a directly attached representation provenance or a chain of bare, transparent type aliases to the underlying nominal registry entry.
+/// Follow a chain of bare, transparent type aliases from an entry's target to the underlying nominal registry entry.
 fn exposed_nominal<'a>(
     entry: &Entry,
     aliases: &'a Aliases,
     scope: NominalScope<'_>,
 ) -> Option<(curios_core::Global, Vec<&'a AliasEdge>)> {
-    let mut current =
-        curios_core::Global::Authored(*entry.representation.as_ref().unwrap_or(&entry.target));
+    let mut current = curios_core::Global::Authored(entry.target);
     let mut seen = HashSet::new();
     let mut traversed = Vec::new();
 
@@ -222,7 +221,7 @@ pub struct Placing<'p> {
     pub refused: &'p dyn Fn(&Qualifier, &Unseen) -> Error,
 }
 
-/// Audit every declared signature and every exposed representation against the audience of the item carrying it. This runs after lowering because registry telescopes contain the complete signatures and transparent aliases have become canonical free-variable references. Re-export entries retain their representation provenance through the fixed point, so no `pub use` can upgrade an opaque declaration.
+/// Audit every declared signature and every exposed representation against the audience of the item carrying it. This runs after lowering because registry telescopes contain the complete signatures and transparent aliases have become canonical free-variable references. Whether a representation is open is read off the declaration an entry leads to, so no `pub use` can upgrade an opaque declaration.
 ///
 /// The declared type of every definition is audited here rather than during lowering: only the converged interface graph knows where a name ends up visible, so a signature naming an item re-exported out of a private child is accepted, while one naming something its own consumers cannot reach is not.
 ///

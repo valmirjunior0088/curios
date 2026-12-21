@@ -1,4 +1,4 @@
-//! Direct type aliases: the representation provenance each carries through the exposure audit, and the heads that are no direct alias.
+//! Direct type aliases: the nominal each leads the exposure audit to, and the heads that are no direct alias.
 
 use {crate::into_core::test_support::*, curios_common::fill};
 
@@ -22,7 +22,7 @@ fn transparent_alias_exposure_audits_the_complete_representation() {
 }
 
 #[test]
-fn parameterized_transparent_alias_preserves_representation_provenance() {
+fn parameterized_transparent_alias_exposure_audits_the_complete_representation() {
     let error = run_err(
         r#"
         mod M {
@@ -41,7 +41,7 @@ fn parameterized_transparent_alias_preserves_representation_provenance() {
 }
 
 #[test]
-fn specialized_direct_type_alias_preserves_representation_provenance() {
+fn specialized_direct_type_alias_exposure_audits_the_complete_representation() {
     let error = run_err(
         r#"
         mod M {
@@ -60,7 +60,7 @@ fn specialized_direct_type_alias_preserves_representation_provenance() {
 }
 
 #[test]
-fn reordered_direct_type_alias_preserves_representation_provenance() {
+fn reordered_direct_type_alias_exposure_audits_the_complete_representation() {
     let error = run_err(
         r#"
         mod M {
@@ -79,7 +79,7 @@ fn reordered_direct_type_alias_preserves_representation_provenance() {
 }
 
 #[test]
-fn chained_direct_type_aliases_preserve_representation_provenance() {
+fn chained_direct_type_aliases_expose_the_complete_representation_to_the_audit() {
     let error = run_err(
         r#"
         mod M {
@@ -118,7 +118,7 @@ fn a_chain_of_aliases_is_lowered_in_its_length() {
 }
 
 #[test]
-fn constant_direct_type_family_alias_preserves_representation_provenance() {
+fn constant_direct_type_family_alias_exposure_audits_the_complete_representation() {
     let error = run_err(
         r#"
         mod M {
@@ -238,7 +238,7 @@ fn cyclic_direct_type_aliases_terminate_without_nominal_exposure() {
 }
 
 #[test]
-fn non_type_identity_alias_still_preserves_representation_provenance() {
+fn non_type_identity_alias_exposure_still_audits_the_complete_representation() {
     let error = run_err(
         r#"
         mod M {
