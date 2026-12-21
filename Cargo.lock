@@ -939,6 +939,7 @@ dependencies = [
  "curios-module",
  "curios-prelude",
  "curios-prelude-build",
+ "curios-profile",
  "curios-surface",
  "curios-tracing",
  "curios-unit",

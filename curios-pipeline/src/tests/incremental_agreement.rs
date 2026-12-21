@@ -2,7 +2,21 @@
 //!
 //! Agreement is the differential predicate in `test_support`. Resource verdicts are deliberately outside it: a reused declaration stands on the verdict its baseline reached, under whatever budget that was, as `documentation/design/compilation/a-stored-unit-is-a-baseline-for-an-item-level-recompile.md` states.
 
-use {super::test_support::*, curios_common::fill, curios_unit::Unit};
+use {
+    super::test_support::*,
+    curios_common::fill,
+    curios_elab::DEMAND_VOID,
+    curios_profile::{Recorded, test_support::Capture, trace},
+    curios_unit::Unit,
+};
+
+/// What `compile` answers, beside the attempts a need made void while it ran: the elaborator's samples of them ([`DEMAND_VOID`]), counted.
+fn with_voids<T>(compile: impl FnOnce() -> T) -> (T, usize) {
+    let capture = Capture::default();
+    let answer = trace(capture.clone(), Recorded::Costs(&[]), compile);
+
+    (answer, capture.timeline().observed(DEMAND_VOID).count())
+}
 
 /// A baseline from unrelated text keeps nothing, and the recompile is then a whole compile by another route.
 #[test]
@@ -396,10 +410,13 @@ pub let limit: Nat = base + 2;
         base
     );
 
+    let baseline = unit_of(base);
     let whole = unit_of(&edited);
-    let over =
-        recompile_over(&edited, &unit_of(base)).expect("the edit compiles over the baseline");
+    let (over, voids) = with_voids(|| {
+        recompile_over(&edited, &baseline).expect("the edit compiles over the baseline")
+    });
 
+    assert!(voids > 0, "a need makes an attempt of the recompile void");
     assert_eq!(
         lints_of(&whole),
         ["unused-binder: unused binder\n  `q` is never used\n  write `_` in its name's place"]
@@ -432,9 +449,20 @@ pub let closed(_: Nat) -> True => True/qed();
             .collect::<Vec<_>>()
     };
 
+    let baseline = unit_of(base);
     let whole = unit_of(&edited);
-    let over =
-        recompile_over(&edited, &unit_of(base)).expect("the edit compiles over the baseline");
+    let (over, voids) = with_voids(|| {
+        recompile_over(&edited, &baseline).expect("the edit compiles over the baseline")
+    });
 
+    assert!(voids > 0, "a need makes an attempt of the recompile void");
+    let filed = places(&whole)
+        .iter()
+        .find(|(name, _)| name.faithful().to_string().ends_with("/p"))
+        .map(|(_, settled)| *settled);
+    assert!(
+        filed.is_some_and(|settled| settled > 0),
+        "`p` files a place it settled: {filed:?}"
+    );
     assert_eq!(places(&over), places(&whole));
 }

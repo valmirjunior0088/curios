@@ -36,6 +36,9 @@ use {
     },
 };
 
+/// The sample the walk takes of each attempt a need made void, its magnitude the needs the attempt met.
+pub const DEMAND_VOID: &str = "demand::void";
+
 /// Where one declaration stands in the walk.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Standing {
@@ -1541,7 +1544,7 @@ impl<'a> Demand<'a> {
                 return Ok(());
             }
 
-            sample!("demand::void", needs.len());
+            sample!(DEMAND_VOID, needs.len());
             mark.void(context, definitions, &names);
             let dependencies = self.owners(needs, declaration);
             assert!(

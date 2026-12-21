@@ -47,3 +47,5 @@ curios-module = { workspace = true, features = ["test-support"] }
 curios-common = { workspace = true, features = ["test-support"] }
 # The bytes a unit is stored as, which a suite compares across two compilations of it.
 curios-archive = { workspace = true }
+# The recording a suite hears the elaborator's samples through, which shows that the attempt a test is written for was made.
+curios-profile = { workspace = true, features = ["test-support"] }

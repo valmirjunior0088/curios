@@ -1,4 +1,5 @@
 mod demand;
+pub use demand::DEMAND_VOID;
 use demand::*;
 
 mod own_method;
