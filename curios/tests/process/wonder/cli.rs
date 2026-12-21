@@ -2,6 +2,7 @@
 
 use {
     super::test_support::*,
+    crate::standard_library,
     curios::CABINET,
     std::{
         fs,
@@ -214,7 +215,7 @@ fn a_place_answers_over_a_library_a_check_filed() {
 #[test]
 fn a_place_in_the_standard_librarys_package_answers() {
     let root = temporary("at-std");
-    crate::standard_library(&root);
+    standard_library(&root);
     let text = fs::read_to_string(root.join("Bool.crs")).unwrap();
     let line = 1 + text
         .lines()

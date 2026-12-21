@@ -1,6 +1,7 @@
 //! What `curios check` does at the command line: the report on stdout, the exit code it turns on, and the one lint decided over a package rather than a unit.
 
 use {
+    crate::standard_library,
     curios::CABINET,
     curios_common::{fill, test_support::*},
     curios_package::Cabinet,
@@ -78,12 +79,12 @@ fn a_library_header_that_leads_nowhere_refuses_the_package() {
 #[test]
 fn a_derived_cmp_with_no_ord_in_the_standard_library_names_the_witness_it_wants() {
     let root = temporary("std_cmp_without_ord");
-    crate::standard_library(&root);
+    standard_library(&root);
     let ordering = root.join("Ordering.crs");
     let text = fs::read_to_string(&ordering).unwrap();
     fs::write(
         &ordering,
-        format!("{text}\npub induct Probe: pub Type | one() | two() end\n\nsatisfy Cmp(Probe) {{\n    ..\n}}\n"),
+        fill!("${text}\npub induct Probe: pub Type | one() | two() end\n\nsatisfy Cmp(Probe) {\n    ..\n}\n", text),
     )
     .unwrap();
 
