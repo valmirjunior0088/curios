@@ -75,7 +75,7 @@ use {
     curios_archive::Bytes,
     curios_common::{
         Blob, Digest, Filed, Mount, Persistent, Qualifier, Recorded, Records as _, Report,
-        RootKind, Said, Source, SourceName, Span, SyntaxRegistry, grown,
+        RootKind, Said, Source, SourceName, Span, SyntaxRegistry, grown, recurse,
     },
     curios_document::Documentation,
     curios_surface::{
@@ -1431,8 +1431,10 @@ impl<'a> Resolved<'a> {
                 }
 
                 match inline {
-                    // An inline module's text is its parent's.
-                    Some(heads) => self.discover(heads, &path, standing, source, scans)?,
+                    // An inline module's text is its parent's. With room to recurse: a module is written in a module as deep as its program nests them.
+                    Some(heads) => {
+                        recurse(|| self.discover(heads, &path, standing, source, scans))?
+                    }
                     None => {
                         let module =
                             Loaded::of(source, scans, &path).map_err(|error| match span {

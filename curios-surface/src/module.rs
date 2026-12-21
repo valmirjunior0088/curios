@@ -46,7 +46,8 @@ impl PartialEq for TopMod {
         self.doc == other.doc
             && self.vis_pub == other.vis_pub
             && self.label == other.label
-            && self.module == other.module
+            // With room to recurse: a module is written in a module as deep as its program nests them.
+            && recurse(|| self.module == other.module)
     }
 }
 

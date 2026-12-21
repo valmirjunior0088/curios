@@ -15,6 +15,7 @@ use {
     curios_abi::{NEVER, WireType},
     curios_common::{
         Class, Keyword, MAX_LINE_WIDTH, Mount, Qualifier, RootKind, Source, SourceName, Span,
+        recurse,
     },
     curios_document::{
         Cut, Declaration, Documentation, Entry, ExposureLine, Kind, Mark, Marked, Member,
@@ -448,7 +449,8 @@ impl Reader<'_> {
         // An inline module's items are in the tree; a file-backed one's are in the map, where discovery filed them.
         for (child, prose, inline) in children {
             match inline {
-                Some(module) => self.visit_items(child, prose, &module.items, out),
+                // With room to recurse: a module is written in a module as deep as its program nests them.
+                Some(module) => recurse(|| self.visit_items(child, prose, &module.items, out)),
                 None => self.visit(child, prose, out),
             }
         }
@@ -729,7 +731,8 @@ impl Reader<'_> {
         if module.segments().len() <= self.prefix.segments().len() {
             return None;
         }
-        self.items_of(&module.without_last())?
+        // With room to recurse: a module is written in a module as deep as its program nests them.
+        recurse(|| self.items_of(&module.without_last()))?
             .iter()
             .find_map(|item| match item {
                 TopItem::Mod(declaration) if declaration.label.as_str() == module.last() => {

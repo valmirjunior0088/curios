@@ -5,7 +5,7 @@
 //! **A file's heads are a function of its text.** A unit keeps each of its files' heads with the text they were read from ([`Scan`]), and a later lowering of the same sources that reads a file as that text takes them: the file is parsed only where one of its declarations is lowered again.
 
 use {
-    curios_common::{Report, Source, SourceName, Span},
+    curios_common::{Report, Source, SourceName, Span, recurse},
     curios_surface::{Label, Module, TopItem, TopUse},
     std::{path::PathBuf, rc::Rc, sync::Arc},
 };
@@ -205,7 +205,11 @@ impl Head {
                 label: declaration.label.clone(),
                 vis_pub: declaration.vis_pub,
                 span: declaration.span.clone(),
-                inline: declaration.module.as_ref().map(Headed::of),
+                // With room to recurse: a module is written in a module as deep as its program nests them.
+                inline: declaration
+                    .module
+                    .as_ref()
+                    .map(|module| recurse(|| Headed::of(module))),
             },
             TopItem::Use(use_item) => Head::Use(use_item.clone()),
             TopItem::Let(group) => Head::Let(

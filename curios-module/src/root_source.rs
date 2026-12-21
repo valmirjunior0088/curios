@@ -8,7 +8,9 @@
 
 use {
     super::{Error, LoadError, PackageRoot},
-    curios_common::{Mount, Qualifier, RootKind, Source, SourceName, identity, is_identifier},
+    curios_common::{
+        Mount, Qualifier, RootKind, Source, SourceName, identity, is_identifier, recurse,
+    },
     curios_parse::ParserError,
     curios_surface::{Module, TopItem},
     std::{
@@ -538,7 +540,10 @@ impl RootSource {
             let path = prefix.with(&declaration.label.to_string());
 
             match declaration.module {
-                Some(module) => self.files_below(module.items, &path, files, unreadable)?,
+                // With room to recurse: a module is written in a module as deep as its program nests them.
+                Some(module) => {
+                    recurse(|| self.files_below(module.items, &path, files, unreadable))?
+                }
                 None => {
                     if let Some((mount, Base::Disk { directory, .. })) = self.owning(&path) {
                         files.push(file(directory, &path, mount.prefix.segments().len()));

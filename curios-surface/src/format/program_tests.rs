@@ -2,8 +2,11 @@
 
 use {
     super::{test_support::*, *},
+    crate::{FlatMatch, Module, print_module_items},
     curios_common::Source,
     curios_module::SYNTAX,
+    curios_print::{Printer, run_printer},
+    std::{cell::RefCell, fmt},
 };
 
 #[test]
@@ -220,4 +223,44 @@ fn a_literal_keeps_the_spelling_it_was_written_in() {
         formatted("let hidden: Str =\n    \"a\u{200B}b\tc\";\n\nhidden\n"),
         "let hidden: Str =\n    \"a\\u{200B}b\\tc\";\n\nhidden\n"
     );
+}
+
+/// Modules written one in another, `depth` of them, the innermost holding nothing.
+fn nested_modules(depth: usize) -> String {
+    format!("{}{}", "mod m {\n".repeat(depth), "}\n".repeat(depth))
+}
+
+/// A module is written in a module as deep as its program nests them, and formatting walks the nest three times, to print it, to read its output back and to hold the two trees equal, each with room to recurse on a test thread's stack. The depth is what the output leaves: a module's lines are indented once for each module around it, so the text grows in the square of the nest.
+#[test]
+fn modules_nested_deep_are_formatted_on_a_test_threads_stack() {
+    const DEPTH: usize = 2_500;
+
+    let formatted = formatted(&nested_modules(DEPTH));
+
+    assert_eq!(formatted.lines().count(), 2 * DEPTH + 1);
+    assert!(formatted.starts_with("mod m {\n    mod m {\n"));
+    assert!(formatted.ends_with("\n    }\n}\n"));
+}
+
+/// At twenty thousand levels the nest is printed at no indentation, which costs its depth alone, and reads back as the tree it was printed from.
+#[test]
+fn modules_nested_twenty_thousand_deep_are_printed_and_compared() {
+    struct Unindented(RefCell<Option<Printer>>);
+    impl fmt::Display for Unindented {
+        fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+            run_printer(self.0.take().expect("printed once"), formatter, 0)
+        }
+    }
+    const DEPTH: usize = 20_000;
+    let module = Module::parse(&Source::inline(nested_modules(DEPTH))).unwrap();
+
+    let printed = Unindented(RefCell::new(Some(print_module_items(
+        &module.items,
+        FlatMatch::DEFAULT,
+        SYNTAX.roots.sys,
+    ))))
+    .to_string();
+
+    assert_eq!(printed.lines().count(), 2 * DEPTH + 1);
+    assert!(Module::parse(&Source::inline(printed)).unwrap() == module);
 }

@@ -408,7 +408,7 @@ pub fn emit(
 
         // Marked at both ends, as a term is — see `print_term`.
         parts.push(reached(span.start));
-        parts.push(print_top_item(item.clone(), format.flat_match, sys));
+        parts.push(print_top_item(item, format.flat_match, sys));
         parts.push(reached(span.end));
         previous = Some(item);
     }

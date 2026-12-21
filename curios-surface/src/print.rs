@@ -2360,7 +2360,7 @@ impl fmt::Display for Printed<'_, Term> {
 impl fmt::Display for Printed<'_, Module> {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         run_printer(
-            print_module_items(self.tree.items.clone(), FlatMatch::DEFAULT, self.sys),
+            print_module_items(&self.tree.items, FlatMatch::DEFAULT, self.sys),
             formatter,
             4,
         )
@@ -2369,12 +2369,12 @@ impl fmt::Display for Printed<'_, Module> {
 
 impl fmt::Display for Printed<'_, Entrypoint> {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let Entrypoint { module, tail } = self.tree.clone();
-        let tail = print_term(tail, FlatMatch::DEFAULT, self.sys);
+        let Entrypoint { module, tail } = self.tree;
+        let tail = print_term(tail.clone(), FlatMatch::DEFAULT, self.sys);
         let printer = match module.items.is_empty() {
             true => tail,
             false => flat([
-                print_module_items(module.items, FlatMatch::DEFAULT, self.sys),
+                print_module_items(&module.items, FlatMatch::DEFAULT, self.sys),
                 pure("\n"),
                 tail,
             ]),
@@ -2469,23 +2469,24 @@ fn use_line(vis_pub: bool, path: Printer, names: Vec<Printer>) -> Printer {
     ])
 }
 
-fn print_top_mod(item: TopMod, flat_match: FlatMatch, sys: &'static str) -> Printer {
-    match item.module {
+fn print_top_mod(item: &TopMod, flat_match: FlatMatch, sys: &'static str) -> Printer {
+    match &item.module {
         None => flat([
-            print_doc(item.doc),
+            print_doc(item.doc.clone()),
             print_pub(item.vis_pub),
             lead(&[Keyword::Mod]),
-            pure(item.label),
+            pure(item.label.clone()),
         ]),
         Some(module) => flat([
-            print_doc(item.doc),
+            print_doc(item.doc.clone()),
             print_pub(item.vis_pub),
             lead(&[Keyword::Mod]),
-            pure(item.label),
+            pure(item.label.clone()),
             pure(" {"),
             hard_line(),
             indent(flat([
-                print_module_items(module.items, flat_match, sys),
+                // With room to recurse: a module is written in a module as deep as its program nests them.
+                recurse(|| print_module_items(&module.items, flat_match, sys)),
                 ends(),
             ])),
             hard_line(),
@@ -2520,17 +2521,13 @@ pub fn between_items(
 }
 
 /// A module's items, each apart from the one before as [`between_items`] says, keeping what `flat_match` says of a match on one line, each intrinsic under `sys`.
-pub fn print_module_items(
-    items: Vec<TopItem>,
-    flat_match: FlatMatch,
-    sys: &'static str,
-) -> Printer {
+pub fn print_module_items(items: &[TopItem], flat_match: FlatMatch, sys: &'static str) -> Printer {
     let mut parts = Vec::with_capacity(items.len() * 2);
     let mut previous: Option<&TopItem> = None;
 
-    for item in &items {
+    for item in items {
         parts.push(between_items(previous, item, None));
-        parts.push(print_top_item(item.clone(), flat_match, sys));
+        parts.push(print_top_item(item, flat_match, sys));
         previous = Some(item);
     }
 
@@ -2650,18 +2647,18 @@ fn print_witness_entry(printer: TreePrinter<Program>, field: WitnessField) -> Pr
 }
 
 /// A module's item, keeping what `flat_match` says of a match on one line.
-pub fn print_top_item(item: TopItem, flat_match: FlatMatch, sys: &'static str) -> Printer {
+pub fn print_top_item(item: &TopItem, flat_match: FlatMatch, sys: &'static str) -> Printer {
     let printer = program(flat_match, sys);
     match item {
         TopItem::Mod(m) => print_top_mod(m, flat_match, sys),
-        TopItem::Use(u) => print_top_use(u),
-        TopItem::Let(l) => printer.top_let(l),
-        TopItem::Induct(group) => printer.top_induct(group),
-        TopItem::Struct(s) => printer.top_struct(s),
-        TopItem::Concept(c) => printer.top_concept(c),
-        TopItem::Witness(w) => print_top_witness(printer, w),
-        TopItem::Foreign(f) => printer.top_foreign(f),
-        TopItem::Test(t) => printer.top_test(t),
+        TopItem::Use(u) => print_top_use(u.clone()),
+        TopItem::Let(l) => printer.top_let(l.clone()),
+        TopItem::Induct(group) => printer.top_induct(group.clone()),
+        TopItem::Struct(s) => printer.top_struct(s.clone()),
+        TopItem::Concept(c) => printer.top_concept(c.clone()),
+        TopItem::Witness(w) => print_top_witness(printer, w.clone()),
+        TopItem::Foreign(f) => printer.top_foreign(f.clone()),
+        TopItem::Test(t) => printer.top_test(t.clone()),
         // Verbatim: there is no tree to print, and the formatter never reaches here, since it refuses a module it could not read whole.
         TopItem::Broken(b) => pure(b.text().to_string()),
     }
