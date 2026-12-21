@@ -1,6 +1,6 @@
 //! A problem nothing wakes, and one the drain decides: what each refusal names, and an argument held to the value its call's type states.
 
-use crate::test_support::*;
+use {crate::test_support::*, curios_common::fill};
 
 // A lambda whose expectation never gains structure settles by synthesizing its own type — annotations state what they state, and an unannotated domain stands as a metavariable for the body, or whatever the settled type later meets, to pin. `(x) => x` pins nothing anywhere, so the survivor is the domain itself, and it is reported as the parameter it is rather than as an internal expectation.
 #[test]
@@ -290,4 +290,37 @@ fn a_literal_inside_an_argument_is_held_to_the_value_its_calls_type_states() {
         "#,
     );
     assert!(arm.contains("term mismatch"), "{arm}");
+}
+
+// A literal or a lambda checked at a type an implicit leaves open is settled where the item's choices drain, after the walk that places a refusal at each term it unwinds through. Its refusal is still about that term, and stands at it, as the same refusal of a term the walk checks does: the proof alone is the control, placed by the walk.
+#[test]
+fn a_choice_refused_at_the_drain_is_reported_where_it_is_written() {
+    let program = |value: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Bool}
+            use /std/Bool/{True}
+            let direct(b: Bool, @x: Type) -> Type => x;
+            let at(n: Nat) -> Nat =>
+                let t() -> Type => let b = true; direct(b);
+                let q: t() = ${value};
+                n;
+            /std/print(Nat/to_str(at(1)))
+            "#,
+            value
+        )
+    };
+
+    for value in [
+        "True/qed()",
+        "(True/qed(), True/qed())",
+        "(y: Nat) => True/qed()",
+    ] {
+        let report = error(&program(value));
+        assert!(
+            report.contains("the implicit argument `x` of `direct` cannot be")
+                && report.contains("[error] 7:30"),
+            "{value}:\n{report}"
+        );
+    }
 }

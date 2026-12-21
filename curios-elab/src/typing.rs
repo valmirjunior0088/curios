@@ -582,9 +582,7 @@ impl Context<'_> {
                         _ => None,
                     });
             let default = numeral_default(self, literals);
-            self.standing_on(&choice.frames, |context| {
-                expect_as(context, &choice.written, &default, &choice.expected)
-            })?;
+            expect_choice(self, choice, &default)?;
             return Ok(true);
         }
 
@@ -814,9 +812,7 @@ impl Context<'_> {
                 context.structure(part)?;
             }
 
-            context.standing_on(&choice.frames, |context| {
-                expect_as(context, &choice.written, &product, &choice.expected)
-            })?;
+            expect_choice(context, choice, &product)?;
             // Where the metavariable was declared a type, the product is read again once the item has settled its fields ([`Context::hold_shapes`]). Where its sort was left to inference there is nothing declared to hold it to.
             if declared == Some(Quality::Type) {
                 context.note_shaped(ShapedLiteral {
@@ -860,27 +856,32 @@ impl Context<'_> {
                     return Ok(None);
                 }
 
-                Ok::<_, Error>(Some(match &metavar.origin {
-                    MetavarOrigin::Implicit(site) => {
-                        let callee = callee(context, &site.callee);
-                        let binder = site.parameter.map(|name| name.as_str().to_string());
-                        pending(context, [&product], move |reporting, [product]| {
-                            Error::implicit_at_other_sort(
-                                callee,
-                                binder,
-                                resolved_for_display(reporting, &product),
-                                true,
-                            )
-                        })
+                Ok::<_, Error>(Some(
+                    match &metavar.origin {
+                        MetavarOrigin::Implicit(site) => {
+                            let callee = callee(context, &site.callee);
+                            let binder = site.parameter.map(|name| name.as_str().to_string());
+                            pending(context, [&product], move |reporting, [product]| {
+                                Error::implicit_at_other_sort(
+                                    callee,
+                                    binder,
+                                    resolved_for_display(reporting, &product),
+                                    true,
+                                )
+                            })
+                        }
+                        _ => {
+                            let sort = sort_term(context, &product)?;
+                            mismatch(context, &choice.written, None, &sort, &declared, None)
+                        }
                     }
-                    _ => {
-                        let sort = sort_term(context, &product)?;
-                        mismatch(context, &choice.written, None, &sort, &declared, None)
-                    }
-                }))
+                    // Placed inside the stand, as a choice's own refusal is ([`expect_choice`]): the reader stands where the literal does.
+                    .at_opt(choice.written.extent())
+                    .in_scope(context.reader_scope()),
+                ))
             })?;
             if let Some(error) = refused {
-                return Err(error.at_opt(choice.written.extent()));
+                return Err(error);
             }
         }
 
@@ -1326,11 +1327,24 @@ fn settled(
         elaborate_func_settle(context, func, &choice.written)
     })?;
     context.fill_placeholder(choice.placeholder, rebuilt.clone());
-    context.standing_on(&choice.frames, |context| {
-        expect_as(context, &choice.written, &stated, &choice.expected)
-    })?;
+    expect_choice(context, choice, &stated)?;
 
     Ok((rebuilt, stated))
+}
+
+/// The type `inferred` of `choice`'s term held to what the choice expects of it, where the term stands ([`expect_as`]). A choice is settled as the item's choices drain, outside the walk that places a refusal at each term it unwinds through, so its refusal is placed here, at the term the choice was written as and with its reader standing where that term does: unplaced, it would be told at the declaration the term is written in.
+fn expect_choice(
+    context: &mut Context,
+    choice: &ParkedChoice,
+    inferred: &Term,
+) -> Result<(), Error> {
+    context.standing_on(&choice.frames, |context| {
+        expect_as(context, &choice.written, inferred, &choice.expected).map_err(|error| {
+            error
+                .at_opt(choice.written.extent())
+                .in_scope(context.reader_scope())
+        })
+    })
 }
 
 fn retry_one(context: &mut Context, parked: ParkedProblem) -> Result<(), Error> {

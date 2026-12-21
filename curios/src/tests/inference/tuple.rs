@@ -396,6 +396,34 @@ fn a_tuple_of_open_functions_into_propositions_is_refused_where_a_type_is_declar
     );
 }
 
+// That refusal is made once the item has settled, outside the walk that places one at each term it unwinds through, and is spelled as its reader reads where the literal stands: behind a local that takes a name the product's type holds, the report spells that name past the local.
+#[test]
+fn a_tuple_refused_once_the_item_settled_is_spelled_where_its_literal_stands() {
+    let behind = |local: &str| {
+        error(&program(&fill!(
+            r#"
+            let at(n: Nat) -> Nat =>
+                ${local}
+                let r = g(((x) => p, (x) => p), ((x: Nat) => p, (x: Nat) => p));
+                n;
+            print("unreachable")
+            "#,
+            local
+        )))
+    };
+
+    let plain = behind("");
+    assert!(
+        plain.contains("given: `{(x: Nat) -> Holds(true), (x2: Nat) -> Holds(true)}`"),
+        "unexpected report:\n{plain}"
+    );
+    let hidden = behind("let Holds = n;");
+    assert!(
+        hidden.contains("given: `{(x: Nat) -> Bool/Holds(true), (x2: Nat) -> Bool/Holds(true)}`"),
+        "unexpected report:\n{hidden}"
+    );
+}
+
 // The implicit is the same one where the parameters reach it through a definition that reduces to it: the literal's check is typed by that definition applied to it, and the product is held to what the implicit declares all the same, and shown as the product it is.
 #[test]
 fn a_tuple_of_open_functions_into_propositions_is_refused_where_an_alias_reaches_the_declared_type()
