@@ -8,6 +8,13 @@ const NOTHING: Stated = Stated {
 
 /// Looks at three sizes growing linearly in every stage, but those `at` names by their labels.
 fn looks(at: &[(&str, [Option<u64>; 3])]) -> [[Option<u64>; 3]; 11] {
+    for (label, _) in at {
+        assert!(
+            STAGES.iter().any(|stage| stage.label == *label),
+            "`{label}` names no stage"
+        );
+    }
+
     STAGES.map(|stage| {
         at.iter()
             .find(|(label, _)| *label == stage.label)
