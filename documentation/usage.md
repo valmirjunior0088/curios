@@ -496,7 +496,7 @@ curios check -           # the program on standard input
 | `renaming-binder` | a final arm's name after arms that each take the scrutinee apart, or a match's one arm that binds the whole value, under a head written as a name: it names again what the head already names | reading the head, and writing `_` after arms, or nothing for the lone arm |
 | `unused-case` | a match of one arm — one alternative taking something apart, under no guard — whose body reads nothing its case states: no refinement or index solution the case makes, no goal an equation it matches moves, and no binder its pattern writes, what a match whose other arms the facts refute can come to; a body that asks the refinements in force reads its case, and a reported arm's binders are no `unused-binder`'s | writing the body without the match |
 
-Output is each diagnostic, goal and lint rendered as `run` reports it, a blank line between — and the exit is the tri-state: 1 when a lint or an error was reported, 2 when only goals were, 0 when nothing was. A program that does not lower reports its error alone; one that lowers and is then refused reports its lints beside the refusal. Each unit is checked as `curios test` compiles it, its tests included, so a declaration only a test reads is reached.
+Output is each diagnostic, goal and lint rendered as `run` reports it, a blank line between — and the exit is 1 when a lint or an error was reported, 2 when only goals were, 0 when nothing was. A program that does not lower reports its error alone; one that lowers and is then refused reports its lints beside the refusal. Each unit is checked as `curios test` compiles it, its tests included, so a declaration only a test reads is reached.
 
 Several subjects are each admitted alone, as `format` admits its, every one before any is compiled, and checked in the order they are named into one report: each distinct diagnostic once, one count over all of them, and the exit read off that count. No subject is the governing package entire.
 
@@ -709,21 +709,22 @@ json = { git = "https://github.com/you/json", rev = "…", hash = "c1:…" }
 
 ## Exit codes
 
-Exit status is a tri-state:
+Exit status is one of these:
 
 | Code | Meaning |
 | --- | --- |
 | `0` | compiled, and for `run`, the program itself exited 0; for [`wonder`](#wonder), the question was answered |
 | `1` | a hard error, alone or beside written goals; a command line that does not parse; for `check`, a lint; for `test`, any test that failed, trapped, exited or could not be built, and a `--filter` that matched nothing |
 | `2` | the program contains [written goals](language.md#written-goals) (`?`) and nothing else stopped it, and their report went to stderr — for a [`wonder`](#wonder) question too, when goals alone kept it from its answer |
+| `101` | the compiler stopped on a defect of its own, which no program, file or machine brings about, and said so on stderr under `compiler fault`, with where it stopped and where to report it ([A panic is a broken invariant, and nothing a user brings about is one](design/a-panic-is-a-broken-invariant-and-nothing-a-user-brings-about-is-one.md)); the frames it stopped in follow where `RUST_BACKTRACE` asks for them |
 
-A running program's own exit code passes through untouched: once the program has started, the code is the program's, which the tri-state cannot tell from the compiler's, since a program may exit 1 or 2 itself. Tooling that needs to know whether a program was ever started checks it first, with [`check`](#check), or runs the executable [`compile`](#compile) wrote.
+A running program's own exit code passes through untouched: once the program has started, the code is the program's, which the codes above cannot tell from the compiler's, since a program may exit 1, 2 or 101 itself. The executable [`compile`](#compile) writes ends with `101` too where the runtime stops on a defect of its own, said on one line under `compiler fault`. Tooling that needs to know whether a program was ever started checks it first, with [`check`](#check), or runs the executable [`compile`](#compile) wrote.
 
 `run --target browser` serves until it is stopped, so it ends by the signal that stops it, or with `1` before it serves: a page that cannot be built, a port that is taken. `test --target browser` serves until every selected test has an outcome, then exits as `test` exits, and ends with `1` before it serves for the same reasons.
 
 A command whose answer goes to standard output — a `wonder` query, `check`, `format -` — ends with `141`, and says nothing, once whatever reads the answer has gone, as `curios wonder --stage wasm | head` leaves early, the code a Curios program's own `print` ends with.
 
-The tri-state describes a command line that parsed. One that did not — an unknown command, an unknown flag, no command at all — exits 1, with a report naming the command whose `--help` says what it takes; `--help` and `--version` exit 0.
+These codes describe a command line that parsed. One that did not — an unknown command, an unknown flag, no command at all — exits 1, with a report naming the command whose `--help` says what it takes; `--help` and `--version` exit 0.
 
 ## Flags
 

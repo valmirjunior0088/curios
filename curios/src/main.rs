@@ -1013,6 +1013,7 @@ fn dispatch() -> Result<(), Failure> {
 
 /// The one place the process exits: the report of a command that could not get to its end, every [`Failure`]'s code, and the transcript's end, whatever the command came to.
 fn main() -> ExitCode {
+    report_faults();
     let code = exited(dispatch());
     finish();
 

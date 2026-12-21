@@ -45,10 +45,13 @@ use tree::*;
 pub use tree::{Quoted, Wrote};
 
 use {
-    curios_common::{Qualifier, STDIN_NAME, Style},
+    curios_common::{CompilerFault, Kind, Qualifier, STDIN_NAME, Style},
     curios_package::Named,
     std::{
+        backtrace::{Backtrace, BacktraceStatus},
         env, fmt,
+        io::{self, Write},
+        panic,
         path::{Path, PathBuf},
         sync::OnceLock,
         time::{Duration, Instant},
@@ -71,6 +74,23 @@ static ANSWERED: OnceLock<Style> = OnceLock::new();
 pub fn paint(reader: Style, answered: Style) {
     let _ = READER.set(reader);
     let _ = ANSWERED.set(answered);
+}
+
+/// Have a panic say whose it is from here on: its report on standard error, rendered as every report is ([`CompilerFault::report`]), the frames it stopped in after it where `RUST_BACKTRACE` asks for them, and where it stopped kept for a catch on its thread. Set once, as the command starts and before anything a panic could strike; a live drawing writes its farewell ahead of it ([`transcribe`]).
+///
+/// Written past the transcript, whose lock a panic inside a frame may hold. A standard error that refuses the report leaves the panic nobody to tell, as the farewell's does ([`curios_native::standard_error_farewell`]).
+pub fn report_faults() {
+    panic::set_hook(Box::new(|panicked| {
+        let told = CompilerFault::hooked(panicked)
+            .report()
+            .rendered(Kind::Error, reader());
+        let frames = Backtrace::capture();
+        let told = match frames.status() == BacktraceStatus::Captured {
+            true => format!("{told}\n{frames}\n"),
+            false => format!("{told}\n"),
+        };
+        let _ = io::stderr().write_all(told.as_bytes());
+    }));
 }
 
 /// Whoever reads standard error: what the transcript, and a report beside it, is written for.

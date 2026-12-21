@@ -1,7 +1,7 @@
 //! The Curios compiler in the browser, for a browser build (`cargo xtask bundle build`: `cargo build` for wasm32, then `--target web` bindings — no `wasm-pack`): a wasm-bindgen export of the pure compile pipeline, [`compile`]. Running what it compiles is `curios-browser`'s, whose `run` the same bundle exports, and the rows `compile` hands back are rendered by it, so the playground's two calls agree on one description of a program.
 
 use {
-    curios_common::{Kind, Report, Style, runs},
+    curios_common::{CompilerFault, Kind, Report, Style, runs},
     curios_module::RootSource,
     curios_pipeline::{Judging, compile_with_prelude},
     curios_surface::Entrypoint,
@@ -54,26 +54,24 @@ pub fn compile(source: &str, names: bool) -> Result<Object, JsValue> {
     Ok(compiled)
 }
 
-/// Set as each instance starts: a panic of the compiler's, which on `wasm32` ends in a trap, is first thrown to the page as `{ panicked }`, what the panic said, so the bundle's entry, `curios.mjs`, tells the compiler's own fault from a stop of the engine's by the hook having run, and never by what the engine threw.
+/// Set as each instance starts: a panic of the compiler's, which on `wasm32` ends in a trap, is first thrown to the page as `{ panicked, at }`, what the panic said and where it stopped, each `undefined` where the panic handed over none ([`CompilerFault::hooked`]), so the bundle's entry, `curios.mjs`, tells the compiler's own fault from a stop of the engine's by the hook having run, and never by what the engine threw.
 #[wasm_bindgen(start)]
 pub fn start() {
     panic::set_hook(Box::new(|panicked| {
+        let fault = CompilerFault::hooked(panicked);
         let thrown = Object::new();
-        set(
-            &thrown,
-            "panicked",
-            &JsValue::from_str(&panicked.to_string()),
-        );
+        set(&thrown, "panicked", &JsValue::from(fault.said));
+        set(&thrown, "at", &JsValue::from(fault.at));
         wasm_bindgen::throw_val(thrown.into());
     }));
 }
 
-/// The report of a compile the compiler's own panic ended, thrown by the bundle's entry from the fresh instance it starts: [`compile`]'s refusals' runs, quoting `said`, what the panic said. A fault no program earns, and no verdict on the program.
+/// The report of a compile the compiler's own panic ended, thrown by the bundle's entry from the fresh instance it starts: [`compile`]'s refusals' runs, the panic's report as the command line writes it ([`CompilerFault::report`]), from `said` and `at`, what the hook threw, and then what became of the program. A fault no program earns, and no verdict on the program.
 #[wasm_bindgen]
-pub fn faulted(said: &str) -> JsValue {
+pub fn faulted(said: Option<String>, at: Option<String>) -> JsValue {
     refused(
-        &Report::unlocated("compiler fault")
-            .stating(format!("the compiler failed before it finished: {said}"))
+        &CompilerFault { said, at }
+            .report()
             .stating("the program was not judged, and the next one is compiled from a fresh start")
             .rendered(Kind::Error, &PAINTED),
     )

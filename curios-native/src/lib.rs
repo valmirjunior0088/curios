@@ -21,8 +21,8 @@ mod unlinked;
 pub use unlinked::Unlinked;
 
 mod stop;
-pub use stop::Stop;
 use stop::*;
+pub use stop::{Stop, fault_line};
 
 mod host;
 use host::*;

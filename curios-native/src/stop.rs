@@ -1,8 +1,11 @@
 //! How a program that could not go on stopped.
 
+#[cfg(test)]
+mod tests;
+
 use {
     crate::Unlinked,
-    std::{error::Error, fmt},
+    std::{error::Error, fmt, panic::Location},
 };
 
 /// A program's stop, as whoever ran it says it on one line: the tag a reader knows the kind of stop by, and what there is to say of this one.
@@ -70,9 +73,27 @@ pub fn raised_defect(said: impl fmt::Display) -> wasmtime::Error {
     wasmtime::Error::from(Raised(Stop::defect(said)))
 }
 
-/// What closes a stop only a defect of Curios's own brings about: whose it is, and where it is reported, at the repository this crate's manifest takes from the workspace's. The runtime's own words, since a stop is said on its one line, the launcher takes nothing of the compiler's to say it, and the runtime cannot tell the program the compiler wrote from itself as the side at fault.
-pub const DEFECT: &str = concat!(
-    "a bug in Curios: report it at ",
-    env!("CARGO_PKG_REPOSITORY"),
-    "/issues"
-);
+/// Where a defect of Curios's own is reported: the issues of the repository this crate's manifest takes from the workspace's.
+macro_rules! issues {
+    () => {
+        concat!(env!("CARGO_PKG_REPOSITORY"), "/issues")
+    };
+}
+
+/// What closes a stop only a defect of Curios's own brings about: whose it is, and where it is reported. The runtime's own words, since a stop is said on its one line, the launcher takes nothing of the compiler's to say it, and the runtime cannot tell the program the compiler wrote from itself as the side at fault.
+pub const DEFECT: &str = concat!("a bug in Curios: report it at ", issues!());
+
+/// The one line a panic of the runtime's is said on where no compiler stands beside it, in the executable `compile` writes: under `compiler fault`, a panic's tag alone, what the panic said, or that it said nothing, where it stopped, where that is known, and where it is reported. The runtime's own words, as the line closing a defect's refusal is, `DEFECT`.
+pub fn fault_line(said: Option<&str>, at: Option<&Location<'_>>) -> String {
+    let mut line = String::from("compiler fault: the runtime stopped on a defect of its own");
+    if let Some(at) = at {
+        line.push_str(&format!(" at {at}"));
+    }
+    match said {
+        Some(said) => line.push_str(&format!(": {said}")),
+        None => line.push_str(", and its panic carried no message"),
+    }
+    line.push_str(concat!("; report it at ", issues!()));
+
+    line
+}

@@ -3,12 +3,13 @@
 use {
     super::test_support::*,
     crate::{server::*, *},
+    curios_common::{CompilerFault, DEFECT_LINE},
 };
 
 /// A check runs to its answer where nothing panics, and a panic inside it is caught with its message, whether the panic wrote it as a literal or formatted it; a panic carrying no text is caught as one that said nothing.
 #[test]
 fn a_panic_inside_a_check_is_caught_with_its_message() {
-    let said = |stopped: Result<(), Stopped>| stopped.err().map(|Stopped(said)| said);
+    let said = |stopped: Result<(), Stopped>| stopped.err().map(|Stopped(fault)| fault.said);
 
     assert_eq!(caught(|| 1).ok(), Some(1));
     assert_eq!(
@@ -46,24 +47,35 @@ fn a_progress_is_ended_where_its_check_stops_on_a_panic() {
     );
 }
 
-/// The document is told the compiler stopped on a defect of its own, with the panic's message or that it carried none, as an error about no place in the text.
+/// The document is shown the panic's report as an error about no place in the text, listed by what happened: what the panic said, or that it said nothing, where it stopped, and whose it is.
 #[test]
-fn a_stopped_check_is_shown_as_the_compiler_s_defect_with_its_message() {
-    let said = Stopped(Some("a defect of the compiler's".to_string())).diagnostic();
-    let mute = Stopped(None).diagnostic();
+fn a_stopped_check_is_shown_as_the_panic_s_report() {
+    let said = Stopped(CompilerFault {
+        said: Some("a defect of the compiler's".to_string()),
+        at: Some("curios-elab/src/check.rs:12:5".to_string()),
+    })
+    .diagnostic();
+    let mute = Stopped(CompilerFault {
+        said: None,
+        at: None,
+    })
+    .diagnostic();
 
     assert_eq!(said.severity, Some(DiagnosticSeverity::ERROR));
     assert_eq!(said.range, Range::default());
     assert_eq!(
         said.message.lines().collect::<Vec<_>>(),
         [
-            "the compiler stopped on a defect of its own while checking this file",
-            "its panic: a defect of the compiler's",
-            "where it stopped is in the server's log, a bug of the compiler's to report",
+            "compiler fault: the compiler stopped on a defect of its own: a defect of the compiler's",
+            "  it stopped at curios-elab/src/check.rs:12:5",
+            &format!("  {DEFECT_LINE}"),
         ]
     );
     assert_eq!(
-        mute.message.lines().nth(1),
-        Some("its panic carried no message")
+        mute.message.lines().collect::<Vec<_>>(),
+        [
+            "compiler fault: the compiler stopped on a defect of its own, and its panic carried no message",
+            &format!("  {DEFECT_LINE}"),
+        ]
     );
 }

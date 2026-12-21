@@ -34,7 +34,7 @@ use {
     crate::{
         Answer, Asked, Diagnosed, Diagnosis, Ended, Placed, Severity, Silent, Stands, Telling,
     },
-    curios_common::{Class, Source, Span, Style, is_identifier_char},
+    curios_common::{Class, CompilerFault, Source, Span, Style, is_identifier_char},
     curios_core::Declared,
     curios_module::{Overlay, SYNTAX},
     curios_package::{EXTENSION, FormatSettings, MANIFEST, Named, Selection, Sought},
@@ -1347,23 +1347,16 @@ fn refreshes(params: &InitializeParams) -> Vec<&'static str> {
     .collect()
 }
 
-/// A check the compiler panicked in: the panic's message, where the panic carried one as text. Where it stopped is the panic hook's to write, which the server's log holds.
-struct Stopped(Option<String>);
+/// A check the compiler panicked in, as the panic's report tells it.
+struct Stopped(CompilerFault);
 
 impl Stopped {
-    /// What the editor is shown of the document whose check stopped: one error, at its start, since it is about no place in the text.
+    /// What the editor is shown of the document whose check stopped: one error, at its start, since it is about no place in the text, saying the panic's report as an editor lists a diagnostic, by a first line that says what happened.
     fn diagnostic(&self) -> Diagnostic {
-        let said = match &self.0 {
-            Some(message) => format!("its panic: {message}"),
-            None => "its panic carried no message".to_string(),
-        };
-
         Diagnostic {
             range: Range::default(),
             severity: Some(DiagnosticSeverity::ERROR),
-            message: format!(
-                "the compiler stopped on a defect of its own while checking this file\n{said}\nwhere it stopped is in the server's log, a bug of the compiler's to report"
-            ),
+            message: self.0.report().listed(),
             ..Diagnostic::default()
         }
     }
@@ -1373,16 +1366,8 @@ impl Stopped {
 ///
 /// Unwind safety is the caller's to restore, and the analyst restores it: it makes anew the session a unit kept mid-check may be half-written in, and the rest of what the thread holds was whole when the panic struck: the restored prelude is never written, a cache of the compiler's holds only entries finished before it, and every lock passes over a poison.
 fn caught<T>(check: impl FnOnce() -> T) -> Result<T, Stopped> {
-    catch_unwind(AssertUnwindSafe(check)).map_err(|panicked| {
-        let said = match panicked.downcast::<String>() {
-            Ok(message) => Some(*message),
-            Err(panicked) => panicked
-                .downcast_ref::<&str>()
-                .map(|message| message.to_string()),
-        };
-
-        Stopped(said)
-    })
+    catch_unwind(AssertUnwindSafe(check))
+        .map_err(|panicked| Stopped(CompilerFault::caught(&*panicked)))
 }
 
 /// The analysis thread's state: the compiler's inputs, what it last published, what it leaves for a place to be answered from, and the way back to the editor.

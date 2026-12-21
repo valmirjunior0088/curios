@@ -6,7 +6,7 @@
 
 use {
     curios::CABINET,
-    curios_common::{fill, test_support::*},
+    curios_common::{DEFECT_LINE, digest, fill, test_support::*},
     curios_package::{Cabinet, Target},
     std::{
         fs,
@@ -124,6 +124,75 @@ fn one_payload_serves_run_and_compile() {
     assert!(
         root.join(".curios/native/app/app").exists(),
         "and the bundle was written from it"
+    );
+}
+
+/// Machine code the cabinet hands back past its digest that the engine refuses is the compiler's defect: the command stops on a panic, says it in the panic's report, which names no frame unless one is asked for, and ends with 101. Forged here as no compilation files one: a filed payload whose header is damaged, its record's digest written to agree with what it now holds.
+#[test]
+fn machine_code_refused_past_its_digest_is_told_as_the_compiler_s_panic() {
+    let root = project("refused");
+    assert_eq!(
+        curios(&root, &["run"]).status.code(),
+        Some(7),
+        "the program ran, and its payload is filed"
+    );
+
+    let filed = Cabinet::of(&root, None).payload_files(Target::Native);
+    let [path] = filed.as_slice() else {
+        panic!("one program files one payload: {filed:?}");
+    };
+    let file = fs::read(path).expect("the payload's file is read");
+    // The artifact is the file's tail from its ELF magic on: the digest found in the record ahead of it is that tail's, which is what says the tail was found.
+    let start = file
+        .windows(4)
+        .position(|window| window == b"\x7fELF")
+        .expect("a native payload is an ELF image");
+    let (head, artifact) = file.split_at(start);
+    let mut damaged = artifact.to_vec();
+    damaged[1] ^= 0xff;
+    let (was, now) = (digest(artifact), digest(&damaged));
+    let held = head
+        .windows(was.len())
+        .enumerate()
+        .filter_map(|(at, window)| (window == was.as_bytes()).then_some(at))
+        .collect::<Vec<_>>();
+    let [at] = held.as_slice() else {
+        panic!("the record holds the artifact's digest once, as text: {held:?}");
+    };
+    let mut head = head.to_vec();
+    head[*at..*at + was.len()].copy_from_slice(now.as_bytes());
+    fs::write(path, [head, damaged].concat()).expect("the forged payload is filed");
+
+    let stopped = Command::new(env!("CARGO_BIN_EXE_curios"))
+        .env_remove(CABINET)
+        .env_remove("RUST_BACKTRACE")
+        .env_remove("RUST_LIB_BACKTRACE")
+        .current_dir(&root)
+        .arg("run")
+        .output()
+        .expect("run the compiler");
+    let said = String::from_utf8_lossy(&stopped.stderr);
+
+    assert_eq!(stopped.status.code(), Some(101), "{said}");
+    assert!(stopped.stdout.is_empty(), "the program did not run");
+    let report = said
+        .split_once("compiler fault\n")
+        .map(|(_, report)| report.lines().collect::<Vec<_>>())
+        .unwrap_or_else(|| panic!("the panic is told as the compiler's: {said}"));
+    assert!(
+        report[0].starts_with(
+            "│  the compiler stopped on a defect of its own: the engine refuses machine code this compiler made: "
+        ),
+        "{said}"
+    );
+    assert!(
+        report[1].starts_with("│  it stopped at curios/src/main.rs:"),
+        "{said}"
+    );
+    assert_eq!(
+        report[2..],
+        [format!("│  {DEFECT_LINE}").as_str(), "└─ [error]"],
+        "and nothing after the report, no frame unless one is asked for: {said}"
     );
 }
 

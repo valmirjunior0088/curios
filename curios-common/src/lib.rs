@@ -106,7 +106,7 @@ mod strongly_connected;
 pub use strongly_connected::strongly_connected;
 
 mod defect;
-pub use defect::DEFECT_LINE;
+pub use defect::{CompilerFault, DEFECT_LINE};
 
 // A namespace rather than a root export, for `curios-native`'s `test_support` reason: `curios_common::test_support::Temporary` says at its use site that the caller reached for scaffolding rather than product API.
 #[cfg(any(test, feature = "test-support"))]
