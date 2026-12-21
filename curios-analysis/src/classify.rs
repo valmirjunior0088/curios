@@ -1187,7 +1187,6 @@ fn canonical(
         Some(Carrier::Integer) => int_normalize(reducer, term.clone())?,
         _ => term.clone(),
     };
-    sample!("classify::canonized", 1_u64);
     classes.stuck.insert(normal.clone(), false);
     classes.canonical.insert(term.clone(), normal.clone());
     Ok(normal)
