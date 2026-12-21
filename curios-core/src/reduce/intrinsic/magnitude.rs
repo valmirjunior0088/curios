@@ -34,7 +34,7 @@ struct Reading {
 impl Reading {
     /// Whether the operand's magnitude is what is left of it, nothing standing outside: a negation leaves the magnitude as it is, so a unit factor leading below zero leaves no product for a reducer to fold. A fold taken over operands no reducer reduces again, as a classing takes one, builds its own normal form.
     fn is_plain_magnitude(&self) -> bool {
-        self.scale.factor.is_one() && self.powers.is_empty()
+        self.scale.factor().is_one() && self.powers.is_empty()
     }
 }
 
@@ -151,7 +151,7 @@ pub fn reduce_int_abs(reducer: &mut impl Reducer, operand: &Term) -> Result<Subt
     // The factor, what is left and each power, as one `Nat` product in its normal form: charged as the nodes it is, and reduced, which folds a literal and merges like powers.
     reducer.spend(Cost::term(2).saturating_mul(reading.powers.len() as u64 + 1))?;
     let scaled = Term::intrinsic(Intrinsic::nat_mul(
-        Term::intrinsic(Intrinsic::Nat(Nat::new(reading.scale.factor))),
+        Term::intrinsic(Intrinsic::Nat(Nat::new(reading.scale.factor().clone()))),
         left,
     ));
     let product = reading.powers.into_iter().fold(scaled, |product, power| {

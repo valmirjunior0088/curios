@@ -8,29 +8,39 @@
 
 use curios_num::{Integer, Natural};
 
-/// The literal an integer combination is a multiple of, and whether it is read negated.
+/// The literal an integer combination is a multiple of, and whether it is read negated. [`Scale::of`] alone builds one, so a scale held is one whose factor is at least one.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Scale {
-    /// The greatest literal dividing every coefficient, at least one.
-    pub factor: Natural,
-    /// The leading coefficient is below zero, so the combination is read as the negation of one whose leading coefficient is above it.
-    pub negated: bool,
+    factor: Natural,
+    negated: bool,
 }
 
 impl Scale {
-    /// The scale of a combination with these coefficients — its constant, where it has one, and each monomial's, none of them zero — the first of them the one that leads. `None` for the combination with none, which is zero.
+    /// The scale of a combination with these coefficients, each monomial's and its constant where it has one, in the order they are handed — the first of them that is not zero the one that leads. `None` for the combination with none and for one whose coefficients are all zero: each is zero, which no literal above zero is the greatest to divide.
     pub fn of(coefficients: &[Integer]) -> Option<Scale> {
+        let leading = coefficients
+            .iter()
+            .find(|coefficient| !coefficient.is_zero())?;
         let factor = coefficients
             .iter()
             .fold(Natural::zero(), |factor, coefficient| {
                 factor.gcd(&coefficient.magnitude())
             });
-        let zero = Integer::from(Natural::zero());
-        let leading = coefficients.first()?;
+
         Some(Scale {
             factor,
-            negated: *leading < zero,
+            negated: *leading < Integer::from(Natural::zero()),
         })
+    }
+
+    /// The greatest literal dividing every coefficient, at least one.
+    pub fn factor(&self) -> &Natural {
+        &self.factor
+    }
+
+    /// Whether the leading coefficient is below zero, so the combination is read as the negation of one whose leading coefficient is above it.
+    pub fn negated(&self) -> bool {
+        self.negated
     }
 
     /// What every coefficient is divided by to leave what `abs` is read of: the factor, below zero where the combination is negated.
