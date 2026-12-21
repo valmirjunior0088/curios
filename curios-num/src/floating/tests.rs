@@ -618,7 +618,7 @@ impl Exact {
         match value.unpack() {
             Unpacked::Zero { .. } => Self::zero(),
             Unpacked::Infinite { negative } => Self::past_largest(negative),
-            Unpacked::Nan => panic!("a NaN has no value"),
+            Unpacked::Nan(_) => panic!("a NaN has no value"),
             Unpacked::Finite {
                 negative,
                 magnitude,

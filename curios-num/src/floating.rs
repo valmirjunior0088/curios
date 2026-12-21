@@ -53,7 +53,7 @@ pub struct Floating {
 
 /// What a bit pattern denotes: the four cases binary64 has, with a finite value carried as `(-1)^negative · magnitude · 2^exponent`.
 ///
-/// Written out rather than read off the fields at each use because every operation's special cases are stated over these four, and the arithmetic below is then one clause per pair rather than a mask per line. A NaN carries nothing here: which one an operation answers is read off the operands' bits by [`Floating::propagate`].
+/// Written out rather than read off the fields at each use because every operation's special cases are stated over these four, and the arithmetic below is then one clause per pair rather than a mask per line. A NaN carries its pattern, and which one an operation answers is [`Floating::propagate`]'s.
 #[derive(Debug, Clone)]
 enum Unpacked {
     Zero {
@@ -62,7 +62,7 @@ enum Unpacked {
     Infinite {
         negative: bool,
     },
-    Nan,
+    Nan(Floating),
     /// `magnitude` is nonzero and under `2^53`; `exponent` is at least [`MIN_EXPONENT`].
     Finite {
         negative: bool,
@@ -234,14 +234,16 @@ impl Floating {
         self.bits & SIGN_MASK != 0
     }
 
-    /// The NaN an operation with these operands answers when at least one is a NaN: the greatest of the NaN operands' quieted patterns, whatever order they arrive in. The default NaN when none is, which no caller relies on — each asks only once it has seen one.
-    fn propagate(operands: &[Self]) -> Self {
-        operands
+    /// The NaN an operation over `operands` answers, `self` being one of them that is a NaN: the greatest of the NaN operands' quieted patterns, whatever order they arrive in.
+    fn propagate(self, operands: &[Self]) -> Self {
+        let greatest = operands
             .iter()
             .filter(|operand| operand.is_nan())
-            .map(|operand| operand.bits | QUIET_BIT)
-            .max()
-            .map_or_else(Self::nan, Self::from_bits)
+            .fold(self.bits | QUIET_BIT, |greatest, operand| {
+                greatest.max(operand.bits | QUIET_BIT)
+            });
+
+        Self::from_bits(greatest)
     }
 
     /// Pack a finite value whose `magnitude` is either full-width (a normal) or sits at [`MIN_EXPONENT`] (a subnormal). Past the largest finite value it answers what `rounding` sends an overflow to at this sign (§7.4): the infinity, or that largest value.
@@ -291,7 +293,7 @@ impl Floating {
                 exponent: MIN_EXPONENT,
             },
             (INFINITE_FIELD, 0) => Unpacked::Infinite { negative },
-            (INFINITE_FIELD, _) => Unpacked::Nan,
+            (INFINITE_FIELD, _) => Unpacked::Nan(self),
             (field, mantissa) => Unpacked::Finite {
                 negative,
                 magnitude: Natural::from(mantissa + HIDDEN_BIT),
@@ -394,7 +396,7 @@ impl Floating {
     /// `self + other` under `rounding`: the exact sum, one rounding. An exact zero sum of opposite signs is `+0.0`, or `-0.0` rounding toward negative (§6.3); `∞ - ∞` is invalid.
     pub fn sum(self, other: Self, rounding: Rounding) -> Self {
         match (self.unpack(), other.unpack()) {
-            (Unpacked::Nan, _) | (_, Unpacked::Nan) => Self::propagate(&[self, other]),
+            (Unpacked::Nan(nan), _) | (_, Unpacked::Nan(nan)) => nan.propagate(&[self, other]),
 
             (Unpacked::Infinite { negative: left }, Unpacked::Infinite { negative: right }) => {
                 match left == right {
@@ -444,7 +446,7 @@ impl Floating {
         let negative = self.is_negative() != other.is_negative();
 
         match (self.unpack(), other.unpack()) {
-            (Unpacked::Nan, _) | (_, Unpacked::Nan) => Self::propagate(&[self, other]),
+            (Unpacked::Nan(nan), _) | (_, Unpacked::Nan(nan)) => nan.propagate(&[self, other]),
 
             (Unpacked::Infinite { .. }, Unpacked::Zero { .. })
             | (Unpacked::Zero { .. }, Unpacked::Infinite { .. }) => Self::nan(),
@@ -480,7 +482,7 @@ impl Floating {
         let negative = self.is_negative() != other.is_negative();
 
         match (self.unpack(), other.unpack()) {
-            (Unpacked::Nan, _) | (_, Unpacked::Nan) => Self::propagate(&[self, other]),
+            (Unpacked::Nan(nan), _) | (_, Unpacked::Nan(nan)) => nan.propagate(&[self, other]),
 
             (Unpacked::Infinite { .. }, Unpacked::Infinite { .. })
             | (Unpacked::Zero { .. }, Unpacked::Zero { .. }) => Self::nan(),
@@ -512,7 +514,7 @@ impl Floating {
     /// The square root under `rounding`. `sqrt(-0.0)` is `-0.0`; the root of any other negative is invalid.
     pub fn sqrt(self, rounding: Rounding) -> Self {
         match self.unpack() {
-            Unpacked::Nan => Self::propagate(&[self]),
+            Unpacked::Nan(nan) => nan.propagate(&[self]),
             Unpacked::Zero { negative } => Self::zero(negative),
             Unpacked::Infinite { negative: true } => Self::nan(),
             Unpacked::Infinite { negative: false } => self,
@@ -544,15 +546,15 @@ impl Floating {
 
     /// `self · multiplicand + addend` under `rounding`, the exact result rounded once (§5.4.1 fusedMultiplyAdd). A NaN operand answers first; otherwise `0 · ∞` is invalid whatever the addend, and so is an infinite product meeting the infinity of the other sign.
     pub fn fma(self, multiplicand: Self, addend: Self, rounding: Rounding) -> Self {
-        if addend.is_nan() {
-            return Self::propagate(&[self, multiplicand, addend]);
+        if let Unpacked::Nan(nan) = addend.unpack() {
+            return nan.propagate(&[self, multiplicand, addend]);
         }
 
         let negative = self.is_negative() != multiplicand.is_negative();
 
         match (self.unpack(), multiplicand.unpack()) {
-            (Unpacked::Nan, _) | (_, Unpacked::Nan) => {
-                Self::propagate(&[self, multiplicand, addend])
+            (Unpacked::Nan(nan), _) | (_, Unpacked::Nan(nan)) => {
+                nan.propagate(&[self, multiplicand, addend])
             }
 
             (Unpacked::Infinite { .. }, Unpacked::Zero { .. })
@@ -586,7 +588,8 @@ impl Floating {
 
                 match addend.unpack() {
                     Unpacked::Infinite { negative } => Self::infinite(negative),
-                    Unpacked::Zero { .. } | Unpacked::Nan => {
+                    Unpacked::Nan(nan) => nan.propagate(&[self, multiplicand, addend]),
+                    Unpacked::Zero { .. } => {
                         round(negative, &product, product_exponent, false, rounding)
                     }
                     Unpacked::Finite {
@@ -606,7 +609,7 @@ impl Floating {
     /// The integral value `self` rounds to under `rounding` (§5.3.1 roundToIntegral): `floor` is `TowardNegative`, `ceil` `TowardPositive`, `trunc` `TowardZero`, `nearest` `TiesToEven` and `round` `TiesToAway`. A zero result keeps the operand's sign, which is why `ceil(-0.5)` is `-0.0`.
     pub fn round_integral(self, rounding: Rounding) -> Self {
         let (negative, magnitude, exponent) = match self.unpack() {
-            Unpacked::Nan => return Self::propagate(&[self]),
+            Unpacked::Nan(nan) => return nan.propagate(&[self]),
             // A zero and an infinity are each their own integral part.
             Unpacked::Zero { .. } | Unpacked::Infinite { .. } => return self,
             Unpacked::Finite {
@@ -651,10 +654,10 @@ impl Floating {
     /// IEEE 754-2019 `minimum`: a NaN operand propagates, and an equal pair answers the negative-signed one, which is what tells the two zeros apart.
     pub fn min(self, other: Self) -> Self {
         match self.compare(other) {
-            None => Self::propagate(&[self, other]),
-            Some(Ordering::Less) => self,
-            Some(Ordering::Greater) => other,
-            Some(Ordering::Equal) => match self.is_negative() {
+            Err(nan) => nan.propagate(&[self, other]),
+            Ok(Ordering::Less) => self,
+            Ok(Ordering::Greater) => other,
+            Ok(Ordering::Equal) => match self.is_negative() {
                 true => self,
                 false => other,
             },
@@ -664,39 +667,39 @@ impl Floating {
     /// The twin of [`Floating::min`], with an equal pair answering the positive-signed one.
     pub fn max(self, other: Self) -> Self {
         match self.compare(other) {
-            None => Self::propagate(&[self, other]),
-            Some(Ordering::Greater) => self,
-            Some(Ordering::Less) => other,
-            Some(Ordering::Equal) => match self.is_negative() {
+            Err(nan) => nan.propagate(&[self, other]),
+            Ok(Ordering::Greater) => self,
+            Ok(Ordering::Less) => other,
+            Ok(Ordering::Equal) => match self.is_negative() {
                 true => other,
                 false => self,
             },
         }
     }
 
-    /// Numeric comparison — the two zeros equal — or `None` when either operand is a NaN, which is what makes every comparison but `neq` false against one.
-    fn compare(self, other: Self) -> Option<Ordering> {
+    /// Numeric comparison — the two zeros equal — or the NaN met when either operand is one, which is what makes every comparison but `neq` false against one.
+    fn compare(self, other: Self) -> Result<Ordering, Self> {
         let signed = |negative: bool, ordering: Ordering| match negative {
             true => ordering.reverse(),
             false => ordering,
         };
 
         match (self.unpack(), other.unpack()) {
-            (Unpacked::Nan, _) | (_, Unpacked::Nan) => None,
+            (Unpacked::Nan(nan), _) | (_, Unpacked::Nan(nan)) => Err(nan),
 
-            (Unpacked::Zero { .. }, Unpacked::Zero { .. }) => Some(Ordering::Equal),
+            (Unpacked::Zero { .. }, Unpacked::Zero { .. }) => Ok(Ordering::Equal),
 
             (Unpacked::Infinite { negative: left }, Unpacked::Infinite { negative: right }) => {
-                Some(right.cmp(&left))
+                Ok(right.cmp(&left))
             }
-            (Unpacked::Infinite { negative }, _) => Some(signed(negative, Ordering::Greater)),
-            (_, Unpacked::Infinite { negative }) => Some(signed(negative, Ordering::Less)),
+            (Unpacked::Infinite { negative }, _) => Ok(signed(negative, Ordering::Greater)),
+            (_, Unpacked::Infinite { negative }) => Ok(signed(negative, Ordering::Less)),
 
             (Unpacked::Zero { .. }, Unpacked::Finite { negative, .. }) => {
-                Some(signed(negative, Ordering::Less))
+                Ok(signed(negative, Ordering::Less))
             }
             (Unpacked::Finite { negative, .. }, Unpacked::Zero { .. }) => {
-                Some(signed(negative, Ordering::Greater))
+                Ok(signed(negative, Ordering::Greater))
             }
 
             (
@@ -711,19 +714,19 @@ impl Floating {
                     exponent: right_exponent,
                 },
             ) => match left_negative == right_negative {
-                false => Some(signed(left_negative, Ordering::Greater)),
+                false => Ok(signed(left_negative, Ordering::Greater)),
                 true => {
                     let (left, right, _) =
                         Self::align((&left, left_exponent), (&right, right_exponent));
 
-                    Some(signed(left_negative, left.cmp(&right)))
+                    Ok(signed(left_negative, left.cmp(&right)))
                 }
             },
         }
     }
 
     pub fn eql(self, other: Self) -> bool {
-        self.compare(other) == Some(Ordering::Equal)
+        self.compare(other) == Ok(Ordering::Equal)
     }
 
     pub fn neq(self, other: Self) -> bool {
@@ -731,11 +734,11 @@ impl Floating {
     }
 
     pub fn lt(self, other: Self) -> bool {
-        self.compare(other) == Some(Ordering::Less)
+        self.compare(other) == Ok(Ordering::Less)
     }
 
     pub fn le(self, other: Self) -> bool {
-        matches!(self.compare(other), Some(Ordering::Less | Ordering::Equal))
+        matches!(self.compare(other), Ok(Ordering::Less | Ordering::Equal))
     }
 
     /// The binary64 `value` rounds to under `rounding`, total: rounding is the canonical extension of the embedding, and a magnitude past the largest finite value answers what the direction sends an overflow to.
@@ -760,7 +763,7 @@ impl Floating {
 
     fn truncate_natural(self) -> Option<Natural> {
         match self.unpack() {
-            Unpacked::Nan | Unpacked::Infinite { .. } => None,
+            Unpacked::Nan(_) | Unpacked::Infinite { .. } => None,
             Unpacked::Zero { .. } => Some(Natural::zero()),
             Unpacked::Finite { negative: true, .. } => None,
             Unpacked::Finite {
@@ -779,7 +782,7 @@ impl Floating {
     /// The exact value as `mantissa · 2^exponent`, refusing a NaN or an infinity — outside the domain `/std/Flt/Finite` states. The decomposition IEEE's encoding holds: a signed mantissa under `2^53` in magnitude, and an exponent from `-1074`, the least subnormal's; a zero of either sign is `(0, 0)`.
     pub fn to_dyadic(self) -> Result<(Integer, i32), ScalarTrap> {
         match self.unpack() {
-            Unpacked::Nan | Unpacked::Infinite { .. } => Err(ScalarTrap::ConversionRange),
+            Unpacked::Nan(_) | Unpacked::Infinite { .. } => Err(ScalarTrap::ConversionRange),
             Unpacked::Zero { .. } => Ok((Integer::from(0u32), 0)),
             Unpacked::Finite {
                 negative,
@@ -801,7 +804,7 @@ impl Floating {
 
     fn truncate_integer(self) -> Option<Integer> {
         match self.unpack() {
-            Unpacked::Nan | Unpacked::Infinite { .. } => None,
+            Unpacked::Nan(_) | Unpacked::Infinite { .. } => None,
             Unpacked::Zero { .. } => Some(Integer::from(0u32)),
             Unpacked::Finite {
                 negative,
@@ -861,7 +864,7 @@ impl Floating {
     /// Exact `fmod`: the dividend's sign, never a rounding. `x % inf` is `x`, and an infinite dividend or a zero divisor is invalid.
     fn remainder(self, other: Self) -> Self {
         match (self.unpack(), other.unpack()) {
-            (Unpacked::Nan, _) | (_, Unpacked::Nan) => Self::propagate(&[self, other]),
+            (Unpacked::Nan(nan), _) | (_, Unpacked::Nan(nan)) => nan.propagate(&[self, other]),
             (Unpacked::Infinite { .. }, _) | (_, Unpacked::Zero { .. }) => Self::nan(),
             (Unpacked::Zero { .. }, _) | (_, Unpacked::Infinite { .. }) => self,
 
