@@ -99,12 +99,12 @@ impl Positions {
         }
     }
 
-    /// How many positions are recorded and whether a classification has failed, for a walk that may be refused to be taken back to.
+    /// How many positions are recorded and whether a classification has failed, for a walk that may be taken back.
     pub fn recorded(&self) -> (usize, bool) {
         (self.recorded.len(), self.failure.is_some())
     }
 
-    /// Take back what a refused walk recorded since `recorded`: its positions, and a classification that failed inside it.
+    /// Take back what a walk recorded since `recorded`: its positions, and a classification that failed inside it.
     pub fn take_back(&mut self, (positions, failed): (usize, bool)) {
         self.recorded.truncate(positions);
         if !failed {

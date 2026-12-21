@@ -751,6 +751,12 @@ struct Bracket {
     calls: CallsMark,
 }
 
+/// What the recorders held when a walk began, for [`Certifier::withdraw`] to take the walk back to.
+struct Walked {
+    calls: Recorded,
+    positions: (usize, bool),
+}
+
 impl<'s> Certifier<'s> {
     /// A certifier that may spend `budget` reduction steps per judgment, stating types through `syntax`.
     pub fn new(budget: u64, syntax: SyntaxRegistry) -> Self {
@@ -1300,40 +1306,49 @@ impl<'s> Certifier<'s> {
         typed
     }
 
+    /// What the recorders hold now, for a walk that may be taken back.
+    fn walked(&self) -> Walked {
+        Walked {
+            calls: self.calls.recorded(),
+            positions: self.positions.recorded(),
+        }
+    }
+
+    /// Take back what a walk recorded since `walked`, asked once the walk's bracket has closed: the calls it graded, the positions it classified and the groups it counted as not descending, and with them every remembered typing, since a hit answers for its term without the positions inside it ([`Memos::discard_typings`]). The one statement of what taking a walk back is: [`Certifier::tried`] asks it where its walk is refused, and [`Certifier::aside`] whatever its walk answers.
+    fn withdraw(&mut self, walked: Walked) {
+        self.calls.take_back(walked.calls);
+        self.positions.take_back(walked.positions);
+        self.memos.discard_typings();
+    }
+
     /// [`Certifier::scoped`] for a walk whose refusal is not its item's last word: where `walk` is refused, what it recorded is taken back, so the certifier stands as if it had not run.
     ///
     /// A refusal ordinarily ends the item it is reached in, and what the walk recorded on the way — the calls it graded, the positions it classified, the groups it counted as not descending — is drained with the item. A rule that accepts another way after a refusal has no such end to rely on: what it accepts must be accepted as though the refused way had never been tried, which is what `documentation/design/soundness/an-independent-certifier-re-checks-what-the-elaborator-accepts.md` asks of a rule that does not apply.
     ///
-    /// **The remembered typings go with the positions**, since a hit answers for its term without the positions inside it ([`Memos::discard_typings`]).
+    /// **What is taken back is one thing**, the calls, the positions and the remembered typings together ([`Certifier::withdraw`]).
     ///
     /// **What is not taken back is nothing a later judgment reads as the walk's.** Every other memo holds an answer that is true of its terms however the walk around them ended, records nothing, and is cleared where the scope it read moves. The budget spent is spent, which only ever refuses. What was read of the environment is filed for a walk that judged more than it had to, and adoption re-judges on more reads, never fewer.
     pub(crate) fn tried<T>(
         &mut self,
         walk: impl FnOnce(&mut Self) -> Result<T, Error>,
     ) -> Result<T, Error> {
-        let calls = self.calls.recorded();
-        let positions = self.positions.recorded();
+        let walked = self.walked();
         let outcome = self.scoped(walk);
         if outcome.is_err() {
-            self.calls.take_back(calls);
-            self.positions.take_back(positions);
-            self.memos.discard_typings();
+            self.withdraw(walked);
         }
 
         outcome
     }
 
-    /// [`Certifier::tried`] for a term no item holds: what its typing recorded taken back whatever it answers, and the typings it remembered with it ([`Memos::discard_typings`]). An accepted walk's typing is as bare of positions as a refused one's once they are taken back, so a term typed aside and met again in the item is typed there, and its positions recorded.
+    /// [`Certifier::tried`] for terms no item holds: what the walk recorded is taken back whatever it answers ([`Certifier::withdraw`]), so a term typed aside and met again in the item is typed there, and its positions recorded. The search for a value is one such walk: what a candidate in it recorded, accepted or refused, stands until the search ends, a typing beside the positions it answers for, and goes with them.
     pub(crate) fn aside<T>(
         &mut self,
         walk: impl FnOnce(&mut Self) -> Result<T, Error>,
     ) -> Result<T, Error> {
-        let calls = self.calls.recorded();
-        let positions = self.positions.recorded();
+        let walked = self.walked();
         let outcome = self.scoped(walk);
-        self.calls.take_back(calls);
-        self.positions.take_back(positions);
-        self.memos.discard_typings();
+        self.withdraw(walked);
 
         outcome
     }

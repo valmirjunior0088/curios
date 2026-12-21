@@ -124,7 +124,7 @@ impl Calls {
         established
     }
 
-    /// What the recorder holds now, for a walk that may be refused to be taken back to.
+    /// What the recorder holds now, for a walk that may be taken back.
     pub fn recorded(&self) -> Recorded {
         Recorded {
             frames: self
@@ -141,7 +141,7 @@ impl Calls {
         }
     }
 
-    /// Take back what a refused walk recorded since `recorded`: the calls it added to the frames that stood open, the parameters it bound, the groups it counted as not descending, and the two flags, which a refusal leaves as the judgment it interrupted had set them. Asked once the walk's bracket has closed the frames the walk opened ([`Calls::retract`]), so the frames left are the ones `recorded` counted.
+    /// Take back what a walk recorded since `recorded`: the calls it added to the frames that stood open, the parameters it bound, the groups it counted as not descending, and the two flags, which a refusal leaves as the judgment it interrupted had set them. Asked once the walk's bracket has closed the frames the walk opened ([`Calls::retract`]), so the frames left are the ones `recorded` counted.
     ///
     /// A group's verdict, and the terms whose typing closed a group that does not descend, stay: each is filed under what it is about and is true of it however the walk around it ended.
     pub fn take_back(&mut self, recorded: Recorded) {

@@ -1,12 +1,15 @@
 //! Whether a type has a value, shown by one: what a recursion not shown to end answers must have a value, so what a proof concludes of the recursion holds of a function that returns (`documentation/design/soundness/totality-of-the-erased-program.md`).
 //!
-//! **What is built is judged, never trusted.** Each candidate is typed by [`check`] at the type it is built for, in a scope whose records are taken back ([`Certifier::aside`]), so a value found here is one the certifier's own typing accepts, and a slip in building refuses and admits nothing.
+//! **What is built is judged, never trusted.** Each candidate is typed by [`check`] at the type it is built for, in a search whose records are all taken back as it ends ([`Certifier::aside`]), so a value found here is one the certifier's own typing accepts, and a slip in building refuses and admits nothing.
 //!
 //! **One fact is taken without a term**: a carrier of an effect has a value at every type — `Io`, a box, a latch, a handle — as `documentation/design/theory/effects-are-descriptions-and-the-carrier-has-no-eliminator.md` states. Each is a local assumed for the span of the search, at a function over the parameters opened around it applied to them, so a value built under those parameters is a term of the scope the search began in once they close.
 //!
 //! **An argument is read off the type asked.** Where what a constructor targets or a given function answers names one of its parameters, the argument is what stands at the same place in the type asked, read part for part through an application of as many arguments, a family or a structure of the same name and an intrinsic of the same kind, each forced at its head alone and no binder entered; a parameter it names nowhere is built. An argument read is typed at its parameter like any other, and one refused there gives no value, so a reading that goes wrong refuses.
 //!
 //! **A member of a group being checked gives nothing.** An inner recursion answering one in its place may call back the group around it, whose descent was shown with that recursion folded, and that group no longer descends once the recursion is read as the value it answers.
+
+#[cfg(test)]
+mod tests;
 
 use {
     super::{Certifier, Error, check, infer},
@@ -22,7 +25,7 @@ use {
 
 /// A value of `type_` the certifier's typing accepts in the scope as it stands, or `None` where none is built: from the type's formers, from what the scope's locals give but the members of a group being checked, and from the effects' carriers.
 pub fn witness(certifier: &mut Certifier, type_: &Term) -> Result<Option<Term>, Error> {
-    certifier.scoped(|certifier| {
+    certifier.aside(|certifier| {
         let open = certifier.open_members();
         let givens = certifier
             .local_names()
@@ -71,9 +74,7 @@ impl Building<'_, '_> {
 
     /// `candidate`, where the certifier's typing accepts it at `type_`.
     fn tested(&mut self, candidate: Term, type_: &Term) -> Result<Option<Term>, Error> {
-        Ok(self
-            .certifier
-            .aside(|certifier| check(certifier, &candidate, type_))
+        Ok(check(self.certifier, &candidate, type_)
             .probed()?
             .map(|()| candidate))
     }
@@ -345,11 +346,7 @@ impl Building<'_, '_> {
             if let Some(value) = self.tested(part.clone(), type_)? {
                 return Ok(Some(value));
             }
-            let Some(own) = self
-                .certifier
-                .aside(|certifier| infer(certifier, &part))
-                .probed()?
-            else {
+            let Some(own) = infer(self.certifier, &part).probed()? else {
                 return Ok(None);
             };
             let Some(own) = self.certifier.force(&own).probed()? else {
