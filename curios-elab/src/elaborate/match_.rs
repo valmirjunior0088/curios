@@ -166,7 +166,14 @@ impl Scrutinee {
 
         match carried {
             true => Ok((head, type_)),
-            false => Err(mismatch(context, &embed(&head), &written, &carrier, None)),
+            false => Err(mismatch(
+                context,
+                &embed(&head),
+                None,
+                &written,
+                &carrier,
+                None,
+            )),
         }
     }
 }

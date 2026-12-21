@@ -603,6 +603,15 @@ pub enum Declined {
     Unpaired,
 }
 
+/// A type standing where something of that very type was expected ([`Error::TypeMismatch`]): what a mismatch's report says was given, and what was wanted of it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TypeGiven {
+    /// A proposition, where a proof of it was expected: `Eq()(a, b)` in the seat of its own proof.
+    Proposition,
+    /// A type that is no proposition, where a value of it was expected: `Nat` in a number's seat.
+    Type,
+}
+
 /// Every term an error's message prints, handed to `$visit` in order, a nested error's through `$recurse` and a reason's or a refusal's through `$terms`: the one list both readings of an error's terms expand, so the terms a report renames by and the terms it settles are one set.
 macro_rules! shown_terms {
     ($error:expr, $visit:ident, $recurse:ident, $terms:ident) => {
@@ -887,6 +896,8 @@ pub enum Error {
         parted: Option<Box<Parted>>,
         /// Whether the two are terms a type states at one position, where neither is a type and neither was inferred: the argument a call was written with against what its declared type holds in that argument's place. A report then says that two terms differ, and names the one the program wrote as that.
         terms: bool,
+        /// What was given, where the term the mismatch is about is the very type expected of it, for all a comparison asked for the report can tell, and nothing of that type.
+        type_given: Option<TypeGiven>,
     },
     /// A conversion stuck on a read through a member of a recursive group that does not descend, which stands for nothing there, so its two sides could not agree: what disagrees is that member's recursion, not the program's terms (`Settling`). Reported at the read, with the member's declaration as a note.
     MemberNotKnownToTerminate {
@@ -1725,6 +1736,7 @@ impl Error {
             declined: None,
             parted: None,
             terms: false,
+            type_given: None,
         }
     }
 
@@ -1736,6 +1748,7 @@ impl Error {
             declined: None,
             parted: None,
             terms: true,
+            type_given: None,
         }
     }
 
@@ -1764,6 +1777,7 @@ impl Error {
                 expected,
                 parted,
                 terms,
+                type_given,
                 ..
             } => Self::TypeMismatch {
                 inferred,
@@ -1771,6 +1785,7 @@ impl Error {
                 declined,
                 parted,
                 terms,
+                type_given,
             },
             other => other,
         }

@@ -9,7 +9,7 @@ use {
     super::{
         BinderSite, Callee, CycleMember, DeadArm, Declined, ErasedSite, Error, FieldReading,
         Followed, GoalReport, Need, Parted, PatternShape, RecordKeyword, Reported, ShapeDiagnosis,
-        Underivable, Watched, WrittenLiteral,
+        TypeGiven, Underivable, Watched, WrittenLiteral,
     },
     crate::{Answer, Conclusion, Origin, Refusal, ordinal, premise_label},
     curios_analysis::{
@@ -20,8 +20,8 @@ use {
         Code, InfixOp, Kind, MAX_LINE_WIDTH, Plicity, Qualifier, Report, Said, Style, series,
     },
     curios_core::{
-        ArgumentSite, CallMatrix, CalleeId, Extent, Free, Global, HeadKey, Level, Mention, Quality,
-        ReduceError, Size, Sort, Subterm, Term, UniverseMetaId, WitnessKey, WitnessRole,
+        ArgumentSite, CallMatrix, CalleeId, Extent, Free, Global, HeadKey, Level, Mention,
+        ReduceError, Size, Subterm, Term, UniverseMetaId, WitnessKey, WitnessRole,
     },
     curios_surface::{Anchors, FaithfulUniverse, Lowered, Spellable, Spelling, written_operator},
     std::{collections::HashMap, fmt, rc::Rc},
@@ -1056,6 +1056,7 @@ impl Displayed<'_> {
                 declined,
                 parted,
                 terms,
+                type_given,
             } => {
                 let (tag, side) = match terms {
                     true => ("term mismatch", "written"),
@@ -1067,17 +1068,14 @@ impl Displayed<'_> {
                     parted_line(f, spelling, parted, [inferred, expected]);
                 }
                 // The collision every beginner meets once: a type handed over where a value of it belonged — `Eq/cong(f, Eq()(a, b))` with the statement in the proof's seat. The mismatch line already says `Prop` against `Eq()(…)`, but only to a reader who knows a proposition is a type and a proof is its inhabitant, which is the very thing they have not learned yet. One sentence names the level confusion; the `Type` twin is the same mistake with a type where a value belonged.
-                let inferred_is_sort = matches!(&**inferred.held(), Subterm::Sort(_));
-                let expected_is_sort = matches!(&**expected.held(), Subterm::Sort(_));
-                if !terms && inferred_is_sort && !expected_is_sort {
-                    let (what, held) = match &**inferred.held() {
-                        Subterm::Sort(Sort {
-                            quality: Quality::Prop,
-                            level: _,
-                        }) => ("a proposition", "a proof of it"),
-                        _ => ("a type", "a value of it"),
-                    };
-                    f.stating(format_args!("{what} was given where {held} was expected"));
+                match type_given {
+                    Some(TypeGiven::Proposition) => {
+                        f.stating("a proposition was given where a proof of it was expected");
+                    }
+                    Some(TypeGiven::Type) => {
+                        f.stating("a type was given where a value of it was expected");
+                    }
+                    None => {}
                 }
                 if let Some(Declined::Unpaired) = declined {
                     f.stating(

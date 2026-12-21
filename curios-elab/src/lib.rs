@@ -52,7 +52,7 @@ mod error;
 pub use error::{
     BinderSite, Callee, CycleMember, DeadArm, Declined, EmbeddingDiagnosis, ErasedSite, Error,
     FieldReading, Folded, Followed, FunctionTyped, GoalReport, Hop, Joining, Need, OpenKey, Parted,
-    PatternShape, ReaderScope, Reading, RecordKeyword, Reported, Runner, ShapeDiagnosis,
+    PatternShape, ReaderScope, Reading, RecordKeyword, Reported, Runner, ShapeDiagnosis, TypeGiven,
     Underivable, Unreached, Watched, WrittenLiteral,
 };
 

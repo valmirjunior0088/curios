@@ -3,7 +3,7 @@ use {
     crate::{
         BoundAt, Context, Entailed, ErasedSite, Error, Expectation, FunctionTyped, HeldFrames,
         Mode, ParkedWork, attempt_witness_goal, blocked_on_metavar, bound_over_a_loop, callee,
-        check_as, check_is_sort, dead_guard, elaborate, entail, exhausted_bound, expect_as,
+        check_as, check_is_sort, dead_guard, elaborate, entail, exhausted_bound, expect_elaborated,
         is_prop, pending, reduce_with, resolve_witness_goal, resolved_for_display,
         stuck_on_metavar, transitively_ground, zonk_solved_term_metas,
     },
@@ -584,23 +584,29 @@ pub fn elaborate_apply(
     }
     let output = cursor.body().expect("a cursor past every entry");
 
-    if let Mode::Check(expected) = &mode {
-        // The output carries any parked argument's placeholder, which *blocks* rather than manufacturing a raw substitution's false mismatches — conversion waits on a placeholder, never solving one to what the expectation states in its argument's place — so this turnaround runs unbracketed, a mismatch propagates as genuine, and its pins wake parked checks through the ordinary retry machinery with every discharged obligation's solutions kept.
-        expect_as(context, term, &output, expected)?;
-    }
+    // The output carries any parked argument's placeholder, which *blocks* rather than manufacturing a raw substitution's false mismatches — conversion waits on a placeholder, never solving one to what the expectation states in its argument's place — so this turnaround runs unbracketed, a mismatch propagates as genuine, and its pins wake parked checks through the ordinary retry machinery with every discharged obligation's solutions kept.
+    let held = |context: &mut Context, call: &Term| match &mode {
+        Mode::Check(expected) => expect_elaborated(context, term, call, &output, expected),
+        Mode::Infer => Ok(()),
+    };
 
-    // A method named by its path is its η-form, so its call is that form opened at the call's arguments: the projection off the witness the call fills, as an operator's is.
-    if method
-        && let Some(call) = method_call(context, &head, &elaborated.iter().collect::<Vec<_>>())
-    {
-        return Ok((call, output));
+    // A method named by its path is its η-form, so its call is that form opened at the call's arguments: the projection off the witness the call fills, as an operator's is. What is held to the expected type is the application it was written as.
+    if method {
+        let written = Term::apply_marked(
+            head.clone(),
+            marks.iter().copied().zip(elaborated.iter().cloned()),
+        );
+        held(context, &written)?;
+        let call = method_call(context, &head, &elaborated.iter().collect::<Vec<_>>());
+
+        return Ok((call.unwrap_or(written), output));
     }
 
     // The rebuilt application is fully saturated; each argument's mark is its binder's plicity (inserted metavariables recorded like any other argument), so re-elaborating the rebuilt node is stable: every slot is then written, in telescope order, and nothing is minted twice.
-    Ok((
-        Term::apply_marked(head, marks.iter().copied().zip(elaborated)),
-        output,
-    ))
+    let call = Term::apply_marked(head, marks.iter().copied().zip(elaborated));
+    held(context, &call)?;
+
+    Ok((call, output))
 }
 
 /// Whether a written hidden member is the placeholder `_`: a silent hole nothing has birthed, which is what lowering writes for it. A birthed one is a term the compiler supplies — the monad a bind is built at, a parked argument's stand-in — and is an argument like any other; a written `?` is a goal.

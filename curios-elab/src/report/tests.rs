@@ -56,6 +56,7 @@ fn a_mismatch_thrown_away_spends_and_mints_nothing() {
     let raised = mismatch(
         &mut context,
         &embed(&side),
+        None,
         &side,
         &Term::intrinsic(Intrinsic::BoolType),
         None,
@@ -73,6 +74,7 @@ fn a_mismatch_shown_builds_its_report_where_it_is_shown() {
     let raised = mismatch(
         &mut context,
         &embed(&side),
+        None,
         &side,
         &Term::intrinsic(Intrinsic::BoolType),
         None,
@@ -188,6 +190,7 @@ fn an_alias_beneath_a_former_parts_on_what_it_unfolds_to() {
     let raised = mismatch(
         &mut context,
         &embed(&alias(table)),
+        None,
         &alias(table),
         &expected,
         None,

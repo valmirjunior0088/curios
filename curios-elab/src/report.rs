@@ -12,10 +12,10 @@ mod tests;
 use {
     super::{
         Beside, Context, CycleMember, DeadArm, Error, Escaping, Folded, HeldFrames, Parted,
-        Rejected, Relation, Reported, applied_head, callee, circuit_through, contracted_redexes,
-        decided_sort_of, is_monad, monad_shape, normalize, numeral_default, parted, quality_of,
-        reduce_forced, refold_recs, settle_qualities, stuck_on_metavar, watched, writes_operation,
-        written, zonk_solved_term_metas,
+        Rejected, Relation, Reported, TypeGiven, applied_head, callee, circuit_through,
+        contracted_redexes, decided_sort_of, differ, is_monad, monad_shape, normalize,
+        numeral_default, parted, quality_of, reduce_forced, refold_recs, settle_qualities,
+        stuck_on_metavar, watched, writes_operation, written, zonk_solved_term_metas,
     },
     curios_analysis::{By, blocker},
     curios_core::{
@@ -78,15 +78,17 @@ pub fn pending<const N: usize>(
     }))
 }
 
-/// A mismatch between `this` and `that`, the sides of a conversion about `term`, with what the conversion said beside it: the report [`display_mismatch`] chooses, built where it is reported.
+/// A mismatch between `this` and `that`, the sides of a conversion about `term`, with what the conversion said beside it: the report [`display_mismatch`] chooses, built where it is reported. `given` is what `term` elaborated to, where the raise has it in hand: the report then says where it is the very type expected of it ([`with_type_given`]).
 pub fn mismatch(
     context: &mut Context,
     term: &Lowered,
+    given: Option<&Term>,
     this: &Term,
     that: &Term,
     beside: Option<Beside>,
 ) -> Error {
     let term = term.clone();
+    let given = given.map(|given| held(context, given));
     // A written `Sort` is told from the sort it was solved to only before qualities settle, so the sides are held unsettled as well.
     let sides = [
         zonk_solved_term_metas(context, this),
@@ -107,8 +109,42 @@ pub fn mismatch(
             Relation::Below,
             [&this, &that],
         );
+        let report = match &given {
+            Some(given) => with_type_given(reporting, report, given, [&this, &that]),
+            None => report,
+        };
         said_beside(reporting, report, beside)
     })
+}
+
+/// `report` saying that what was given is the very type expected of it ([`TypeGiven`]), where it is a mismatch of two types, `inferred` a sort, and `given`, what the term it is about elaborated to, is not apart from `expected` once the two are compared as the types they are, whatever is still open ([`differ`]): `Eq()(a, b)` against an `Eq` whose arguments nothing has solved is not. A comparison the budget refuses tells nothing, and neither does a report of another kind.
+fn with_type_given(
+    reporting: &mut Reporting,
+    mut report: Error,
+    given: &Term,
+    [inferred, expected]: [&Term; 2],
+) -> Error {
+    if let Error::TypeMismatch {
+        inferred: shown,
+        terms: false,
+        type_given,
+        ..
+    } = &mut report
+    {
+        let kind = match &**shown.held() {
+            Subterm::Sort(Sort {
+                quality: Quality::Prop,
+                level: _,
+            }) => Some(TypeGiven::Proposition),
+            Subterm::Sort(_) => Some(TypeGiven::Type),
+            _ => None,
+        };
+        *type_given = kind.filter(|_| {
+            reporting.asking(|context| differ(context, inferred, given, expected)) == Ok(false)
+        });
+    }
+
+    report
 }
 
 /// Two terms a type states at one position, which differ, with what the conversion that compared them said beside it ([`Error::terms_differ`]).
@@ -179,6 +215,7 @@ fn with_parting(
         expected,
         declined,
         terms,
+        type_given,
         ..
     } = report
     else {
@@ -192,6 +229,7 @@ fn with_parting(
         declined,
         parted,
         terms,
+        type_given,
     }
 }
 

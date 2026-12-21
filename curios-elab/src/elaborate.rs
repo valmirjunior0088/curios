@@ -40,7 +40,10 @@ mod test_support;
 mod tests;
 
 use {
-    super::{Context, Error, Occurrence, check, check_is_sort, elaborate_derive, expect_as},
+    super::{
+        Context, Error, Occurrence, check, check_is_sort, elaborate_derive, expect_as,
+        expect_elaborated,
+    },
     curios_common::{ConceptField, Plicity, recurse},
     curios_core::{
         ArgumentSite, Bound, Build, Entry, Extent, Func, FuncType, Global, Subterm, Term, Tuple,
@@ -336,7 +339,7 @@ fn elaborate_subterm(
     if let Mode::Check(expected) = &mode {
         let (rebuilt, type_) =
             insert_implicits_on_check(context, term, rebuilt, type_, &expected.type_)?;
-        expect_as(context, term, &type_, expected)?;
+        expect_elaborated(context, term, &rebuilt, &type_, expected)?;
         return Ok((rebuilt, type_));
     }
 

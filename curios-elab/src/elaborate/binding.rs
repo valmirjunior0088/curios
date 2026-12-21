@@ -425,8 +425,10 @@ pub fn elaborate_num_lit(
             } else {
                 default_type
             };
-            return Err(mismatch(context, term, &inferred, &expected.type_, None)
-                .checked_as(expected.site.as_ref()));
+            return Err(
+                mismatch(context, term, None, &inferred, &expected.type_, None)
+                    .checked_as(expected.site.as_ref()),
+            );
         }
         // Everything else — the `Char` default, an expected `/std/Char`, an unsolved metavariable, or a genuine mismatch — is answered by the certified value itself: elaborating it infers the `Char` struct type, solves a waiting metavariable to it, and reports any mismatch against the type the literal has.
         (None, LoweredNumLit::Character(character)) => {

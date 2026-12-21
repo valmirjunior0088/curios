@@ -25,6 +25,68 @@ fn a_proposition_where_a_proof_belongs_is_named_and_its_metavariables_are_not_nu
 }
 
 #[test]
+fn a_type_given_where_something_of_it_belongs_is_told_so() {
+    // The same collision with nothing left open: `True` where its own proof belongs, and `Nat` where a number does. What was given is the very type expected of it.
+    for (binding, told) in [
+        (
+            "let _m: True = True;",
+            "a proposition was given where a proof of it was expected",
+        ),
+        (
+            "let _z: Nat = Nat;",
+            "a type was given where a value of it was expected",
+        ),
+    ] {
+        let source = fill!(
+            r#"
+            use /std/{Nat, Io}
+            use /std/Bool/{True}
+
+            ${binding}
+
+            Io/pure(())
+            "#,
+            binding,
+        );
+        let error = compile(&source).map(|_| ()).unwrap_err();
+        assert!(
+            error.contains("type mismatch") && error.contains(told),
+            "unexpected report of `{binding}`: {error}"
+        );
+    }
+}
+
+#[test]
+fn a_type_given_where_something_of_another_type_belongs_is_told_by_its_two_sides_alone() {
+    // A proposition and a type where a number belongs: neither is `Nat`, so nothing of either was expected, and the report says no more than what was inferred and what was expected.
+    for (binding, inferred) in [
+        ("let _x: Nat = True;", "inferred: `Prop`"),
+        ("let _y: Nat = Str;", "inferred: `Type`"),
+    ] {
+        let source = fill!(
+            r#"
+            use /std/{Nat, Str, Io}
+            use /std/Bool/{True}
+
+            ${binding}
+
+            Io/pure(())
+            "#,
+            binding,
+        );
+        let error = compile(&source).map(|_| ()).unwrap_err();
+        assert!(
+            error.contains(inferred) && error.contains("expected: `Nat`"),
+            "unexpected report of `{binding}`: {error}"
+        );
+        assert!(
+            !error.contains("was given where"),
+            "unexpected report of `{binding}`: {error}"
+        );
+    }
+}
+
+#[test]
 fn a_proof_handed_to_an_implicit_type_is_reported_as_a_proposition() {
     // `A` is declared at `Type` and the one candidate the argument offers it is the proposition `True`, which no `Type` admits: the implicit stays unsolved, and a mismatch against it would say `expected: ?`.
     let source = r#"

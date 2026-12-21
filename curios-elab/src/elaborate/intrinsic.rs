@@ -2,7 +2,7 @@ use {
     super::{Expectation, Mode, elaborate, park_checking},
     crate::{
         Context, ErasedSite, Error, blocked_on_metavar, check_is_sort, exhausted_bound, expect_as,
-        reduce_with, sort_term,
+        expect_elaborated, reduce_with, sort_term,
     },
     curios_core::{Build, Free, Intrinsic, Operand, Produced, Subterm, Term},
     curios_surface::{Lowered, embed},
@@ -218,9 +218,10 @@ pub fn elaborate_intrinsic(
     }
 
     let (intrinsic, type_) = synth_intrinsic(context, intrinsic, term)?;
+    let elaborated = Term::intrinsic(intrinsic);
     if let Mode::Check(expected) = &mode {
-        expect_as(context, term, &type_, expected)?;
+        expect_elaborated(context, term, &elaborated, &type_, expected)?;
     }
 
-    Ok((Term::intrinsic(intrinsic), type_))
+    Ok((elaborated, type_))
 }

@@ -272,6 +272,28 @@ pub fn expect_as(
     inferred: &Term,
     expectation: &Expectation,
 ) -> Result<(), Error> {
+    expect_of(context, term, None, inferred, expectation)
+}
+
+/// [`expect_as`] of a term whose elaboration, `given`, is in hand, so a refusal says where what was given is the very type expected of it ([`mismatch`]).
+pub fn expect_elaborated(
+    context: &mut Context,
+    term: &Lowered,
+    given: &Term,
+    inferred: &Term,
+    expectation: &Expectation,
+) -> Result<(), Error> {
+    expect_of(context, term, Some(given), inferred, expectation)
+}
+
+/// [`expect_as`], with what `term` elaborated to where its caller has it in hand.
+fn expect_of(
+    context: &mut Context,
+    term: &Lowered,
+    given: Option<&Term>,
+    inferred: &Term,
+    expectation: &Expectation,
+) -> Result<(), Error> {
     profile!("typing::expect_as");
     let expected = &expectation.type_;
     let site = expectation.site.as_ref();
@@ -285,12 +307,12 @@ pub fn expect_as(
     match outcome {
         Outcome::Converts => context.retry_parked(),
         Outcome::Mismatch(beside) => {
-            Err(mismatch(context, term, inferred, expected, beside).checked_as(site))
+            Err(mismatch(context, term, given, inferred, expected, beside).checked_as(site))
         }
         // Undecided: blocked on unsolved metavariables. Park the goals to be retried when a watched metavariable is solved and succeed provisionally — unless this is inside an oracle, where provisional success may not leak into the answer: the turnaround fails there, and the oracle records that it would have parked.
         Outcome::Blocked(goals) => {
             if !context.may_park() {
-                return Err(mismatch(context, term, inferred, expected, None)
+                return Err(mismatch(context, term, given, inferred, expected, None)
                     .checked_as(site)
                     .undecided());
             }
@@ -853,7 +875,7 @@ impl Context<'_> {
                     }
                     _ => {
                         let sort = sort_term(context, &product)?;
-                        mismatch(context, &choice.written, &sort, &declared, None)
+                        mismatch(context, &choice.written, None, &sort, &declared, None)
                     }
                 }))
             })?;
@@ -1371,7 +1393,7 @@ fn retry_work(
                 Outcome::Mismatch(beside) => {
                     Retry::Mismatch(match goal.by.type_().map(|type_| &**type_) {
                         Some(Subterm::Sort(_)) => {
-                            mismatch(context, &origin, &goal.this, &goal.that, beside)
+                            mismatch(context, &origin, None, &goal.this, &goal.that, beside)
                         }
                         _ => terms_differ(context, &goal.this, &goal.that, beside),
                     })
