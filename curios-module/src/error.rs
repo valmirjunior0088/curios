@@ -69,7 +69,7 @@ pub enum Error {
         /// What it was written in instead.
         site: &'static str,
     },
-    /// A bind guard `pattern = value` whose `pattern` takes nothing apart: it always matches, so the arms after it are dead. A bind is for *refutable* matching; use a `let` for an unconditional binding.
+    /// A bind guard `let pattern = value` whose `pattern` takes nothing apart: it always matches, so the arms after it are dead. A guard's `let` is for *refutable* matching; an unconditional binding is a `let` of the arm's body.
     BindCannotFail,
     /// An arm whose alternatives do not all bind the same names: `name` is bound by one of them and not by the alternative the refusal stands at. The arm's body reads each name it binds, in each alternative.
     MatchAlternativeNames {
@@ -308,9 +308,9 @@ impl Error {
             }
             Error::BindCannotFail => {
                 f.text("irrefutable pattern");
-                f.stating("a bind, `pattern = value`, takes a pattern that can fail");
+                f.stating("a guard's `let` takes a pattern that can fail");
                 f.stating("this one takes nothing apart, and so matches every value");
-                f.stating("write a `let`");
+                f.stating("bind it in the arm's body, after `=>`");
             }
             Error::MatchAlternativeNames { name } => {
                 f.text("missing binder");

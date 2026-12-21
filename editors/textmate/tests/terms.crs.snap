@@ -460,24 +460,26 @@
 #       ^^ source.curios keyword.operator.arrow.curios
 #         ^ source.curios
 #          ^ source.curios constant.numeric.decimal.curios
->| some(value) = lookup(key) => value
+>| let some(value) = lookup(key) => value
 #^ source.curios punctuation.separator.curios
 # ^ source.curios
-#  ^^^^ source.curios entity.name.function.curios
-#      ^ source.curios punctuation.bracket.curios
-#       ^^^^^ source.curios variable.other.curios
-#            ^ source.curios punctuation.bracket.curios
-#             ^ source.curios
-#              ^ source.curios keyword.operator.assignment.curios
-#               ^ source.curios
-#                ^^^^^^ source.curios entity.name.function.curios
-#                      ^ source.curios punctuation.bracket.curios
-#                       ^^^ source.curios variable.other.curios
+#  ^^^ source.curios keyword.control.curios
+#     ^ source.curios
+#      ^^^^ source.curios entity.name.function.curios
+#          ^ source.curios punctuation.bracket.curios
+#           ^^^^^ source.curios variable.other.curios
+#                ^ source.curios punctuation.bracket.curios
+#                 ^ source.curios
+#                  ^ source.curios keyword.operator.assignment.curios
+#                   ^ source.curios
+#                    ^^^^^^ source.curios entity.name.function.curios
 #                          ^ source.curios punctuation.bracket.curios
-#                           ^ source.curios
-#                            ^^ source.curios keyword.operator.arrow.curios
-#                              ^ source.curios
-#                               ^^^^^ source.curios variable.other.curios
+#                           ^^^ source.curios variable.other.curios
+#                              ^ source.curios punctuation.bracket.curios
+#                               ^ source.curios
+#                                ^^ source.curios keyword.operator.arrow.curios
+#                                  ^ source.curios
+#                                   ^^^^^ source.curios variable.other.curios
 >| _ => 0
 #^ source.curios punctuation.separator.curios
 # ^ source.curios

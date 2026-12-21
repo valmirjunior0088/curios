@@ -268,7 +268,7 @@ let sent(bytes: Bytes, p: Sequence) -> Step =>
         | some(n) =>
             match
             | n == 200 => paste(bytes, p.next)
-            | some(code) = tilde(n) => pressed(modified(code, m), p.next)
+            | let some(code) = tilde(n) => pressed(modified(code, m), p.next)
             | _ => Step/skip(p.next)
             end
         end
@@ -293,7 +293,7 @@ let sent(bytes: Bytes, p: Sequence) -> Step =>
         end
     | 'I' => Step/input(Input/focus(true), p.next)
     | 'O' => Step/input(Input/focus(false), p.next)
-    | _, some(code) = final_code(p.final) => pressed(modified(code, m), p.next)
+    | _, let some(code) = final_code(p.final) => pressed(modified(code, m), p.next)
     | _ => Step/skip(p.next)
     end;
 

@@ -78,14 +78,14 @@ fn a_match_with_no_head_matches_hand_nested_bool_codegen() {
     assert_eq!(operations(ladder), operations(nested),);
 }
 
-/// A match with no head whose one guarded arm binds a single refutation, `| some(x) = o => …`, compiles to exactly the headed catch-all `match o | some(x) => … | _ => …` — both a single-row inductive match with the same default — so they emit identical operations.
+/// A match with no head whose one guarded arm binds a single refutation, `| let some(x) = o => …`, compiles to exactly the headed catch-all `match o | some(x) => … | _ => …` — both a single-row inductive match with the same default — so they emit identical operations.
 #[test]
 fn a_bind_guard_matches_headed_catch_all_codegen() {
     let bind = r#"
         use /std/{Option, Nat, List, Str, Proc}
         let f(o : Option(Nat)) -> Nat =>
             match
-            | some(x) = o => x + 10
+            | let some(x) = o => x + 10
             | _ => 99
             end;
         let entry() -> /std/Io({}) =>

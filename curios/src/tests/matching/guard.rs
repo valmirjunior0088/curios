@@ -34,7 +34,7 @@ fn a_bind_guard_binds_for_the_guards_after_it_and_the_body() {
         use /std/{Nat, Option, List, Proc}
         let inner(o: Option(Option(Nat))) -> Nat =>
             match o
-            | some(held), some(n) = held, n > 1 => n
+            | some(held), let some(n) = held, n > 1 => n
             | _ => 0
             end;
         let entry() -> /std/Io({}) =>
@@ -158,7 +158,7 @@ fn a_guarded_arm_typed_once_for_several_places_falls_through_at_each() {
     assert_eq!(run(source), b"902");
 }
 
-// A bind whose pattern takes nothing apart matches every value: it is a `let`, and is refused as a guard.
+// A bind whose pattern takes nothing apart matches every value: such a binding is a `let` of the arm's body, and is refused as a guard.
 #[test]
 fn a_bind_guard_that_cannot_fail_is_refused() {
     let report = error(
@@ -166,14 +166,14 @@ fn a_bind_guard_that_cannot_fail_is_refused() {
         use /std/{Nat, Option}
         let f(o: Option(Nat)) -> Nat =>
             match
-            | x = o => 0
+            | let x = o => 0
             | _ => 1
             end;
         /std/print(Nat/to_str(f(Option/none())))
         "#,
     );
     assert!(
-        report.contains("a bind, `pattern = value`, takes a pattern that can fail"),
+        report.contains("a guard's `let` takes a pattern that can fail"),
         "{report}"
     );
 }
@@ -256,7 +256,7 @@ fn a_bind_guard_takes_a_recursive_call_apart() {
         let last_big(l: List(Nat)) -> Option(Nat) =>
             match l
             | [] => Option/none()
-            | [_, ..t], some(v) = last_big(t) => Option/some(v)
+            | [_, ..t], let some(v) = last_big(t) => Option/some(v)
             | [h, .._], h > 2 => Option/some(h)
             | [_, .._] => Option/none()
             end;

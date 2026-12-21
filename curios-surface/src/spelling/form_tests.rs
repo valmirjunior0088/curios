@@ -552,7 +552,7 @@ fn a_rows_guards_print_after_its_pattern_and_a_match_over_the_unit_value_prints_
     });
     assert_eq!(
         headed.spelled(&spelling).to_string(),
-        "match 1 | x, true, 0 = x => x | _ => 1 end"
+        "match 1 | x, true, let 0 = x => x | _ => 1 end"
     );
 
     let headless = Lowered::matrix(Matrix {

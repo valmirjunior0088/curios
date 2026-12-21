@@ -202,7 +202,7 @@ let step(
         match
         | literal || token == 0x['-'] || numeric(token) => positional()
         | token == 0x['-', '-'] => step(lookup, raw, true, more, group)
-        | some(long) = Bytes/strip_prefix(token, 0x['-', '-']) =>
+        | let some(long) = Bytes/strip_prefix(token, 0x['-', '-']) =>
             let (name, attached) =
                 match Bytes/index_of(long, '=')
                 | none() => (long, Option/none())
@@ -232,7 +232,7 @@ let step(
                     step(lookup, next, false, remaining, group)
                 end
             end
-        | some(glued) = Bytes/strip_prefix(token, 0x['-']) =>
+        | let some(glued) = Bytes/strip_prefix(token, 0x['-']) =>
             let (next, remaining) = cluster(shorts(lookup), raw, glued, token, more);
             step(lookup, next, false, remaining, group)
         | _ => positional()

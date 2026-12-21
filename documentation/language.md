@@ -849,7 +849,7 @@ Alternatives stand at the top of an arm, and no pattern holds them: `some('a' | 
 
 ### Guards
 
-An arm may write guards after its patterns, each after a comma: a `Bool` term, which passes where it is `true`, or `pattern = term`, which passes where the term's value matches the pattern. An arm is taken by a value its pattern matches where every guard passes. Its guards run from the left, each only where the ones before it passed, and the names a bind guard binds are in scope in the guards after it and in the body.
+An arm may write guards after its patterns, each after a comma: a `Bool` term, which passes where it is `true`, or `let pattern = term`, which passes where the term's value matches the pattern. An arm is taken by a value its pattern matches where every guard passes. Its guards run from the left, each only where the ones before it passed, and the names a bind guard binds are in scope in the guards after it and in the body.
 
 ```crs
 use /std/{Nat, Option}
@@ -864,7 +864,7 @@ pub let size(value: Option(Nat)) -> Nat =>
 
 Where a guard fails, the value goes on to the arms after it, in the order they are written, and a value only guarded arms reach is a value no arm matches, unless the facts in scope, a lone condition's failure among them, rule it out. Guards never order patterns: two arms whose patterns meet are held to the rules of [Binders beside patterns](#binders-beside-patterns) as they would be with no guard.
 
-A bind guard whose pattern cannot fail is refused: a binding with no case to test is a `let`. A guard takes no [alternatives](#alternatives); the value they would test is written as the head. A guard's term is an operand, so a lambda or a function type stands in one in parentheses, and what a `let` would name is bound in the arm's body. A guard holds no `!`: it decides which arm is taken, so an action it would test is bound inside an arm, `| p => let held = action!; match | held => … | _ => … end`, and one written in a guard is refused as `action in a guard`.
+`let pattern = term` is one form in a guard and in a body: a body's pattern matches every value, and a guard's is one that can fail, so a bind guard whose pattern cannot fail is refused, a binding with no case to test being a `let` of the arm's body. A `=` binds only after `let`: a guard's term that one follows, `| x, n = m =>`, is refused at the `=`, a comparison being written `==`. A guard takes no [alternatives](#alternatives); the value they would test is written as the head. A guard's term is an operand, so a lambda or a function type stands in one in parentheses, and a `let` chain in none: what it would name is bound in the arm's body. A guard holds no `!`: it decides which arm is taken, so an action it would test is bound inside an arm, `| p => let held = action!; match | held => … | _ => … end`, and one written in a guard is refused as `action in a guard`.
 
 `&&` is no chain of guards: `a && b` evaluates both, and `| a, b =>` evaluates `b` only where `a` holds. Why: [An arm is taken by its patterns, then its guards](design/surface/an-arm-is-taken-by-its-patterns-then-its-guards.md).
 
@@ -891,7 +891,7 @@ use /std/{Bool, Map, Nat, Str}
 pub let found(condition: Bool, map: Map(Str, Nat), key: Str) -> Nat =>
     match
     | condition => 0
-    | some(value) = Map/try_get(map, key) => value
+    | let some(value) = Map/try_get(map, key) => value
     | _ => 1
     end;
 ```
@@ -1628,7 +1628,7 @@ A bound the facts do not imply is refused, the report naming the facts it read a
 | `struct Slot(K: Type, use Key(K)): …` | A type declared under a premise — the dictionary is an argument of the type |
 | `match term ... end` | Typed elimination or dispatch |
 | `[a, b, ..rest]` / `0x[a, ..rest]` | A run — a list or `Bytes` literal written as a pattern, its rest a binder |
-| `\| pattern, guard, … =>` | An arm taken where its pattern matches and each guard passes: a `Bool`, or `pattern = term` |
+| `\| pattern, guard, … =>` | An arm taken where its pattern matches and each guard passes: a `Bool`, or `let pattern = term` |
 | `match \| guard, … => … \| _ => … end` | A match with no head: guards alone, closed by a default |
 | `test name => body;` | Test — a `/std/Test` description, run by `curios test` |
 | `satisfy C(args) { ... }` | Registered witness, which has no name |

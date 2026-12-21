@@ -10,7 +10,7 @@ use {
     curios_common::Keyword,
     curios_parse::{
         Parsed, Parser, ParserState, commit, fail_from, look_ahead, many0, mark, not_ahead, placed,
-        pure, sep_by0_trailing, take_exact, uncommit,
+        pure, sep_by0_trailing, take_exact,
     },
 };
 
@@ -71,29 +71,52 @@ pub fn parse_induct_match_branch<'a, D: Grammar>(
         .parse(state)
 }
 
-// A guard's term: an operand, an infix chain and no wider, as an operator's operand is. The `=>` that ends an arm's guards would otherwise be read as a lambda's arrow wherever what precedes it can be a lambda's parameters — `(o, p) => x` — and a `let`, a lambda or a function type stands in a guard in parentheses, as it does beside an operator.
+// A guard's term: an operand, an infix chain and no wider, as an operator's operand is. The `=>` that ends an arm's guards would otherwise be read as a lambda's arrow wherever what precedes it can be a lambda's parameters — `(o, p) => x` — and a lambda or a function type stands in a guard in parentheses, as it does beside an operator.
 fn parse_guard_term<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Term<D>> {
     with_span(parse_infix_expr::<D>(0)).parse(state)
 }
 
-// A condition guard: a term no bind's `=` follows. Read first and uncommitted: a bind guard's pattern may begin as no term does — `some(_)`, whose `_` a call's arguments refuse once inside their parentheses — and the bind reading must still have its turn; a term that runs on into a `=` is no condition, the `=` being no operator. What else follows is the arm's to diagnose, as a missing `=>`.
+/// What refuses a guard's term that a `=` follows.
+const A_GUARD_BINDS_AFTER_LET: &[&str] = &[
+    "a guard's `=` binds only after `let`: a bind guard is written `let pattern = term`",
+    "a comparison is written `==`",
+];
+
+// The `=` of a bind: one `=`, neither the `=>` that ends an arm's guards nor `==`, each refused where it begins.
+fn parse_binds<'a>(state: ParserState<'a>) -> Parsed<'a, ()> {
+    not_ahead("=>")
+        .and_drop(not_ahead("=="))
+        .and_keep(take_exact("="))
+        .parse(state)
+}
+
+// What follows a condition guard's term: nothing of this reader's, save a bind's `=`, which is refused by name where it stands — the term before it is a bind written without its `let`, or a comparison written with one `=`. The refusal commits, so the arm reports it and not the `=>` it would otherwise miss.
+fn refuse_bind_without_let<'a>(state: ParserState<'a>) -> Parsed<'a, ()> {
+    look_ahead(parse_binds)
+        .and_keep(mark())
+        .and_drop(take_exact("="))
+        .flat_map(|start| commit(fail_from(&start, A_GUARD_BINDS_AFTER_LET)))
+        .or(pure(()))
+        .parse(state)
+}
+
+// A condition guard: a term. What follows it is the arm's to diagnose, as a missing `=>`, save a `=`.
 fn parse_holds_guard<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Guard<D>> {
-    uncommit(parse_guard_term::<D>)
-        .and_drop(not_ahead("=").or(look_ahead(take_exact("=>"))))
+    parse_guard_term::<D>
+        .and_drop(refuse_bind_without_let)
         .map(Guard::Holds)
         .parse(state)
 }
 
-// A bind guard `pattern = value`, committed once its `=` is read — guarded against `==` and `=>` as the bind arm's is. Read after the condition reading, so the pattern grammar keeps its commitments: a pattern it refuses by name, a qualified constructor above all, is the diagnosis.
+// A bind guard `let pattern = value`, a bind from its `let` on, so the pattern grammar keeps its commitments: a pattern it refuses by name, a qualified constructor above all, is the diagnosis.
 fn parse_bind_guard<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Guard<D>> {
-    parse_alternative::<D>
-        .and_drop(
-            take_exact("=")
-                .and_drop(not_ahead("="))
-                .and_drop(not_ahead(">")),
-        )
-        .and_drop(parse_whitespace)
-        .and(commit(parse_guard_term::<D>))
+    parse_keyword(Keyword::Let)
+        .and_keep(commit(
+            parse_alternative::<D>
+                .and_drop(parse_binds)
+                .and_drop(parse_whitespace)
+                .and(parse_guard_term::<D>),
+        ))
         .map(|(pattern, value)| Guard::Binds {
             pattern: Box::new(pattern),
             value,
@@ -101,10 +124,15 @@ fn parse_bind_guard<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Guard<
         .parse(state)
 }
 
-// One guard: a condition, or a bind where the text is a pattern and a `=`.
+// One guard: a bind where a `let` opens it, and a condition otherwise. The look ahead decides without failing, so each is diagnosed by its own grammar alone, and a word that begins neither is told the term's refusal and not a missing `let`.
 fn parse_guard<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Guard<D>> {
-    parse_holds_guard::<D>
-        .or(parse_bind_guard::<D>)
+    look_ahead(parse_keyword(Keyword::Let))
+        .map(|()| true)
+        .or(pure(false))
+        .flat_map(|binds| match binds {
+            true => parse_bind_guard::<D>.boxed(),
+            false => parse_holds_guard::<D>.boxed(),
+        })
         .parse(state)
 }
 
@@ -115,7 +143,7 @@ fn parse_later_guard<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Guard
         .parse(state)
 }
 
-// An arm of a match with no head, `| guard, … => body`. Its first guard is read uncommitted, so the default's `| _ =>` — no term, and a pattern that meets no `=` — leaves the arms for `parse_headless_default`; past it the arm is a guarded arm and nothing else.
+// An arm of a match with no head, `| guard, … => body`. Its first guard commits at nothing a default begins with, so the default's `| _ =>` — no `let`, and a `_`, which no term begins with — leaves the arms for `parse_headless_default`; past it the arm is a guarded arm and nothing else.
 fn parse_headless_arm<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, HeadlessArm<D>> {
     parse_literal("|")
         .and_keep(parse_guard::<D>)

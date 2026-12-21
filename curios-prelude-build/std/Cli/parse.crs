@@ -285,8 +285,8 @@ let leaf_values(
 let asked(@A: Type, raw: Raw, path: List(Str), version: Option(Str)) -> Option(Reading(A)) =>
     match
     | raw.help => Option/some(Reading/help(path))
-    | raw.version, some(text) = version => Option/some(Reading/version(text))
-    | some(f) = raw.failure => Option/some(Reading/refused(path, f))
+    | raw.version, let some(text) = version => Option/some(Reading/version(text))
+    | let some(f) = raw.failure => Option/some(Reading/refused(path, f))
     | _ => Option/none()
     end;
 

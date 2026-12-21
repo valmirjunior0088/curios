@@ -532,7 +532,7 @@ fn a_bind_guards_fall_through_is_checked_where_its_string_was_missed() {
 
         let bogus(s: Str, g: (Str) -> Str) -> Holds(true || g(s) == "ok") =>
             match s
-            | x, "ok" = g(x) => True/qed()
+            | x, let "ok" = g(x) => True/qed()
             | _ => True/qed()
             end;
 

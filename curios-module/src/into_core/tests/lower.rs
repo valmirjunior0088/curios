@@ -51,10 +51,11 @@ fn bang_lowers_to_the_bang_transient() {
 
 #[test]
 fn a_bind_guard_that_cannot_fail_is_rejected() {
-    // `| x = n =>` binds irrefutably — its arm takes every value, so the arms after it are dead. Rejected in favor of a `let`.
-    let error = run_err("match | x = n => x | _ => 0 end");
+    // `| let x = n =>` binds irrefutably — its arm takes every value, so the arms after it are dead. Refused: an unconditional binding is a `let` of the arm's body.
+    let error = run_err("match | let x = n => x | _ => 0 end");
     assert!(
-        error.contains("refutable") && error.contains("let"),
+        error.contains("irrefutable pattern")
+            && error.contains("bind it in the arm's body, after `=>`"),
         "unexpected error: {error}"
     );
 }
@@ -132,7 +133,10 @@ fn a_lone_non_sequence_spread_keeps_its_concat_wrapper() {
 /// A bind guard that takes nothing apart is refused at the binder it binds, the part of the arm the refusal is about.
 #[test]
 fn a_match_refusal_stands_at_the_binder_it_is_about() {
-    let (source, underlined) = ("match | some(x) = m => x | y = m => 0 | _ => 1 end", "y");
+    let (source, underlined) = (
+        "match | let some(x) = m => x | let y = m => 0 | _ => 1 end",
+        "y",
+    );
     let report = run_err_report(source);
     // The caret line under the source's one line: blanks to where the part begins, then a caret for each of its characters.
     let at = source.find(underlined).expect("the part is written");
@@ -183,7 +187,7 @@ fn alternatives_that_bind_different_names_are_refused() {
 #[test]
 fn a_guard_lowers_to_a_scope_over_the_names_written_before_it() {
     // Each guard is a scope over the names the pattern and the guards before it bind, and the body one over all of them: a bind guard adds its pattern's names for what follows it.
-    let term = run("match m | some(x), x > 1, some(y) = f(x), y > x => y | _ => 0 end");
+    let term = run("match m | some(x), x > 1, let some(y) = f(x), y > x => y | _ => 0 end");
 
     let Node::Transient(Transient::Matrix(matrix)) = &*term else {
         panic!("expected a matrix at the top, got {term:?}");
@@ -203,7 +207,7 @@ fn a_guard_lowers_to_a_scope_over_the_names_written_before_it() {
 #[test]
 fn a_match_with_no_head_lowers_to_a_matrix_over_the_unit_value() {
     // A match with no head is the match of no columns: its head is `()`, and every row writes `_`, a wildcard, which binds nothing, its guards being all it tests.
-    let term = run("match | p => a | some(x) = o => x | _ => 0 end");
+    let term = run("match | p => a | let some(x) = o => x | _ => 0 end");
 
     let Node::Transient(Transient::Matrix(matrix)) = &*term else {
         panic!("expected a matrix at the top, got {term:?}");

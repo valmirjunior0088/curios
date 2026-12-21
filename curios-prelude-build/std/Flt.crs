@@ -157,7 +157,7 @@ pub let finite_non_zero(f: Flt) -> Option(FiniteNonZero(f)) =>
 pub let remainder(x: Flt, y: Flt) -> Flt =>
     match
     | is_nan(x) || is_nan(y) => x + y
-    | (some(d), some(v)) = (Dyadic/try_of(x), Dyadic/try_of(y)) =>
+    | let (some(d), some(v)) = (Dyadic/try_of(x), Dyadic/try_of(y)) =>
         let e = Int/min(d.exponent, v.exponent);
         let a = Nat/shl(Int/abs(d.mantissa), Int/abs(d.exponent - e));
         let b = Nat/shl(Int/abs(v.mantissa), Int/abs(v.exponent - e));

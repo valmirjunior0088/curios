@@ -32,7 +32,7 @@ pub let add(r: Rounding, a: Flt, b: Flt) -> Exceptions =>
     match
     | Flt/is_signaling(a) || Flt/is_signaling(b) => invalid
     | Flt/is_nan(a) || Flt/is_nan(b) => Exceptions/none
-    | (some(x), some(y)) = (Dyadic/try_of(a), Dyadic/try_of(b)) =>
+    | let (some(x), some(y)) = (Dyadic/try_of(a), Dyadic/try_of(b)) =>
         from_exact(r, x + y, false, rounded/add(r, a, b))
     -- An infinity, exact unless it meets the other one.
     | _ =>
@@ -53,7 +53,7 @@ pub let mul(r: Rounding, a: Flt, b: Flt) -> Exceptions =>
     | Flt/is_nan(a) || Flt/is_nan(b) => Exceptions/none
     | Flt/is_infinite(a) && Flt/is_zero(b) || Flt/is_zero(a) && Flt/is_infinite(b) => invalid
     | Flt/is_zero(a) || Flt/is_zero(b) => Exceptions/none
-    | (some(x), some(y)) = (Dyadic/try_of(a), Dyadic/try_of(b)) =>
+    | let (some(x), some(y)) = (Dyadic/try_of(a), Dyadic/try_of(b)) =>
         from_exact(r, x * y, false, rounded/mul(r, a, b))
     -- An infinity times a nonzero value, which is exact.
     | _ => Exceptions/none
@@ -64,7 +64,7 @@ pub let div(r: Rounding, a: Flt, b: Flt) -> Exceptions =>
     match
     | Flt/is_signaling(a) || Flt/is_signaling(b) => invalid
     | Flt/is_nan(a) || Flt/is_nan(b) => Exceptions/none
-    | (some(x), some(y)) = (Dyadic/try_of(a), Dyadic/try_of(b)) =>
+    | let (some(x), some(y)) = (Dyadic/try_of(a), Dyadic/try_of(b)) =>
         match y.mantissa
         | +0 => match x.mantissa | +0 => invalid | _ => division_by_zero end
         | _ =>
@@ -91,7 +91,7 @@ pub let fma(r: Rounding, a: Flt, b: Flt, c: Flt) -> Exceptions =>
     | Flt/is_signaling(a) || Flt/is_signaling(b) || Flt/is_signaling(c) => invalid
     | zero_times_infinity && Bool/not(Flt/is_nan(c)) => invalid
     | Flt/is_nan(a) || Flt/is_nan(b) || Flt/is_nan(c) => Exceptions/none
-    | (some(x), some(y), some(z)) = (Dyadic/try_of(a), Dyadic/try_of(b), Dyadic/try_of(c)) =>
+    | let (some(x), some(y), some(z)) = (Dyadic/try_of(a), Dyadic/try_of(b), Dyadic/try_of(c)) =>
         match Flt/is_zero(a) || Flt/is_zero(b)
         | true => Exceptions/none
         | false => from_exact(r, x * y + z, false, rounded/fma(r, a, b, c))
@@ -111,7 +111,7 @@ pub let sqrt(r: Rounding, a: Flt) -> Exceptions =>
     | Flt/is_nan(a) => Exceptions/none
     | Flt/lt(a, +0.0) => invalid
     | Flt/is_zero(a) => Exceptions/none
-    | (some(root), some(x)) = (Dyadic/try_of(rounded/sqrt(r, a)), Dyadic/try_of(a)) =>
+    | let (some(root), some(x)) = (Dyadic/try_of(rounded/sqrt(r, a)), Dyadic/try_of(a)) =>
         Exceptions { ..Exceptions/none, inexact = root * root != x }
     -- `+inf`, its own root.
     | _ => Exceptions/none
@@ -145,7 +145,7 @@ pub let scale(r: Rounding, f: Flt, n: Int) -> Exceptions =>
     match
     | Flt/is_signaling(f) => invalid
     | Flt/is_zero(f) => Exceptions/none
-    | some(d) = Dyadic/try_of(f) =>
+    | let some(d) = Dyadic/try_of(f) =>
         from_exact(r, Dyadic { ..d, exponent = d.exponent + n }, false, rounded/scale(r, f, n))
     -- A quiet NaN or an infinity, its own scaling.
     | _ => Exceptions/none
@@ -262,7 +262,7 @@ pub let augmented_add(x: Flt, y: Flt) -> Exceptions =>
     match
     | Flt/is_signaling(x) || Flt/is_signaling(y) => invalid
     | Flt/is_nan(x) || Flt/is_nan(y) => Exceptions/none
-    | (some(a), some(b)) = (Dyadic/try_of(x), Dyadic/try_of(y)) =>
+    | let (some(a), some(b)) = (Dyadic/try_of(x), Dyadic/try_of(y)) =>
         let v = a + b;
         match v.mantissa | +0 => Exceptions/none | _ => augmented(v) end
     | _ =>
@@ -281,7 +281,7 @@ pub let augmented_mul(x: Flt, y: Flt) -> Exceptions =>
     match
     | Flt/is_signaling(x) || Flt/is_signaling(y) => invalid
     | Flt/is_nan(x) || Flt/is_nan(y) => Exceptions/none
-    | (some(a), some(b)) = (Dyadic/try_of(x), Dyadic/try_of(y)) =>
+    | let (some(a), some(b)) = (Dyadic/try_of(x), Dyadic/try_of(y)) =>
         let v = a * b;
         match v.mantissa | +0 => Exceptions/none | _ => augmented(v) end
     | _ =>

@@ -47,7 +47,7 @@ let magnitude(radix: Nat, digit_of: (Char) -> Option(Nat)) -> Parse(Str, Nat) =>
                     go(acc, seen, true)
                 | false => Parse/commit(Parse/fail("malformed underscore"))
                 end
-            | some(d) = digit_of(c) =>
+            | let some(d) = digit_of(c) =>
                 let next = acc * radix + d;
                 match next > magnitude_limit
                 | true => Parse/commit(Parse/fail("integer out of range"))

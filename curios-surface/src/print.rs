@@ -481,11 +481,13 @@ impl<D: Layout> TreePrinter<D> {
         )
     }
 
-    /// A guard: a condition, or a pattern and the value it matches, each term an operand, as the grammar reads it.
+    /// A guard: a condition, or `let`, a pattern and the value it matches, each term an operand, as the grammar reads it.
     fn guard(self, guard: Guard<D>) -> Printer {
         match guard {
             Guard::Holds(condition) => self.operand(condition, 0),
             Guard::Binds { pattern, value } => flat([
+                keyword(Keyword::Let),
+                pure(" "),
                 self.alternatives(*pattern, []),
                 pure(" = "),
                 self.operand(value, 0),

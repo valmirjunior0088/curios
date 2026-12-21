@@ -94,7 +94,7 @@ let port_number(s: Scheme) -> Parse(Str, Port) =>
     | Bool/not(ends_authority(next)) => Parse/fail("a port is a number")
     | Str/is_empty(digits) => Parse/pure(Scheme/default_port(s))
     | 5 < significant(digits) => Parse/fail("a port is at most 65535")
-    | some(n) = Nat/try_of_str(digits) =>
+    | let some(n) = Nat/try_of_str(digits) =>
         match Port/try_of_nat(n)
         | some(written) => Parse/pure(written)
         | none() => Parse/fail("a port is at most 65535")

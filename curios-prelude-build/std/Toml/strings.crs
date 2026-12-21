@@ -33,7 +33,7 @@ let escape() -> Parse(Str, Str) =>
         let _ = Parse/str/char()!;
         let code = Parse/str/hex_digits(8)!;
         scalar(code)
-    | some(c), some(text) = escaped(c) =>
+    | some(c), let some(text) = escaped(c) =>
         let _ = Parse/str/char()!;
         Parse/pure(text)
     | _ => Parse/fail("unknown escape")

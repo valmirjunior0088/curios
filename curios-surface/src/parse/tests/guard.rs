@@ -7,10 +7,10 @@ use {
     curios_module::SYNTAX,
 };
 
-// An arm writes its guards after its alternatives, each after a comma: a condition, or `pattern = value`.
+// An arm writes its guards after its alternatives, each after a comma: a condition, or `let pattern = value`.
 #[test]
 fn an_arm_writes_guards_after_its_patterns() {
-    let term = "match o | some(n), n > 1, some(m) = f(n) => m | _ => 0 end"
+    let term = "match o | some(n), n > 1, let some(m) = f(n) => m | _ => 0 end"
         .parse::<Term>()
         .unwrap();
     let Subterm::Match(matched) = term.as_subterm() else {
@@ -40,7 +40,7 @@ fn an_arm_writes_guards_after_its_patterns() {
 // A bar right after `match` is what tells a match with no head from a headed one: its arms are guards alone, and a default closes them.
 #[test]
 fn a_match_with_no_head_is_its_guards_and_its_default() {
-    let term = "match | p => 1 | some(x) = o, x > 0 => x | _ => 3 end"
+    let term = "match | p => 1 | let some(x) = o, x > 0 => x | _ => 3 end"
         .parse::<Term>()
         .unwrap();
     let Subterm::HeadlessMatch(headless) = term.as_subterm() else {
@@ -60,16 +60,16 @@ fn a_match_with_no_head_is_its_guards_and_its_default() {
 #[test]
 fn a_bind_guard_reads_a_pattern_no_term_spells_and_a_tuple_value() {
     for source in [
-        "match | some(_) = o => 0 | _ => 1 end",
-        "match | (some(x), some(y)) = (o, p) => x + y | _ => 1 end",
-        "match | (some(x), _) = ((o), p) => x | _ => 1 end",
+        "match | let some(_) = o => 0 | _ => 1 end",
+        "match | let (some(x), some(y)) = (o, p) => x + y | _ => 1 end",
+        "match | let (some(x), _) = ((o), p) => x | _ => 1 end",
         "match | _ready => 1 | _ => 2 end",
     ] {
         assert!(source.parse::<Term>().is_ok(), "{source:?}");
     }
 }
 
-// A condition may begin with a qualified name, which the bind reading would refuse as a constructor pattern: the condition is read first, and no `=` follows it.
+// A condition may begin with a qualified name, which a pattern would refuse as a constructor's: a bind opens with `let`, so a guard without one is read by the term grammar alone.
 #[test]
 fn a_condition_may_begin_with_a_qualified_name() {
     for source in [
@@ -97,7 +97,7 @@ fn a_match_with_no_head_may_be_its_default_alone() {
 // A match with no head ends with its default, and one that closes without it is refused by that rule, at the `end` standing in its place.
 #[test]
 fn a_match_with_no_head_and_no_default_is_refused_by_name() {
-    for source in ["match | n > 2 => 1 end", "match | some(x) = o => x end"] {
+    for source in ["match | n > 2 => 1 end", "match | let some(x) = o => x end"] {
         let report = source.parse::<Term>().unwrap_err().format();
         assert!(
             report.contains("a `match` with no head ends with a default arm")
@@ -113,7 +113,7 @@ fn a_match_with_no_head_and_no_default_is_refused_by_name() {
 fn a_malformed_guard_reports_the_guard() {
     for (source, expected) in [
         (
-            "match\n| some(v) = key v\n| _ => 0\nend",
+            "match\n| let some(v) = key v\n| _ => 0\nend",
             "obtained: `v`\n│  expected: `=>`",
         ),
         (
@@ -121,11 +121,11 @@ fn a_malformed_guard_reports_the_guard() {
             "obtained: `1`\n│  expected: `=>`",
         ),
         (
-            "match\n| Option/some(v) = key => v\n| _ => 0\nend",
+            "match\n| let Option/some(v) = key => v\n| _ => 0\nend",
             "a constructor pattern names its constructor bare",
         ),
         (
-            "match o\n| some(v), Option/some(w) = v => w\n| _ => 0\nend",
+            "match o\n| some(v), let Option/some(w) = v => w\n| _ => 0\nend",
             "a constructor pattern names its constructor bare",
         ),
     ] {
@@ -134,19 +134,78 @@ fn a_malformed_guard_reports_the_guard() {
     }
 }
 
-// A guard takes no alternatives: the grammar writes no bar inside one, so a bar after a guard is refused where it stands, as the arm's missing `=>`.
+// A guard takes no alternatives: the grammar writes no bar inside one, so a bar after a bind's pattern is refused where it stands, as the bind's missing `=`.
 #[test]
 fn a_guard_written_with_alternatives_is_refused_at_its_bar() {
     for source in [
-        "match\n| some(0) | some(1) = o => 1\n| _ => 0\nend",
-        "match\n| ready, some(0) | some(1) = o => 1\n| _ => 0\nend",
+        "match\n| let some(0) | some(1) = o => 1\n| _ => 0\nend",
+        "match\n| ready, let some(0) | some(1) = o => 1\n| _ => 0\nend",
     ] {
         let report = source.parse::<Term>().unwrap_err().format();
         assert!(
-            report.contains("obtained: `|`\n│  expected: `=>`"),
+            report.contains("obtained: `|`\n│  expected: `=`\n"),
             "{source:?} reported {report}"
         );
     }
+}
+
+// A bind opens with `let`, so a `=` after a guard's term is refused where it stands and told both things it can be: a bind written without its `let`, and a comparison written with one `=`, which read as a bind would pass for every value.
+#[test]
+fn a_guards_equals_without_let_is_refused_where_it_stands() {
+    for (source, at) in [
+        ("match | some(x) = o => x | _ => 0 end", "[error] 1:17"),
+        (
+            "match o | some(n), some(m) = f(n) => m | _ => 0 end",
+            "[error] 1:28",
+        ),
+        ("match n | m, n + 1 = m => 1 | _ => 0 end", "[error] 1:20"),
+    ] {
+        let report = source.parse::<Term>().unwrap_err().format();
+        assert!(
+            report.contains(
+                "a guard's `=` binds only after `let`: a bind guard is written `let pattern = term`"
+            ) && report.contains("a comparison is written `==`"),
+            "{source:?} reported {report}"
+        );
+        assert!(report.contains(at), "{source:?} reported {report}");
+    }
+}
+
+// A condition with a slip of its own is told that slip by the term grammar, and never the advice of a pattern grammar it was not written in: a pattern is read only after `let`.
+#[test]
+fn a_condition_with_a_slip_is_told_its_own_slip() {
+    for source in [
+        "match n | m, Nat/in_range(m, 1 9) => 1 | _ => 0 end",
+        "match n | m, m + n == Nat/gcd(m 2) => 1 | _ => 0 end",
+        "match y | y, 0.5 < pick(y 1.0) => 1 | _ => 0 end",
+        "match ys | ys, [pick(1 2)] == ys => 1 | _ => 0 end",
+    ] {
+        let report = source.parse::<Term>().unwrap_err().format();
+        assert!(
+            report.contains("two terms stand side by side with nothing that joins them"),
+            "{source:?} reported {report}"
+        );
+        for advice in [
+            "a constructor pattern names its constructor bare",
+            "a successor pattern's step is a numeral",
+            "a floating-point literal is no pattern",
+        ] {
+            assert!(!report.contains(advice), "{source:?} reported {report}");
+        }
+    }
+}
+
+// A hole in a condition is refused where it stands, in the term grammar's words: a condition is read as a term through to its end, so nothing of it is told at the arm's arrow.
+#[test]
+fn a_hole_in_a_condition_is_refused_where_it_stands() {
+    let report = "match ys | ys, has(ys, _) => 1 | _ => 0 end"
+        .parse::<Term>()
+        .unwrap_err()
+        .format();
+    assert!(
+        report.contains("obtained: `_`") && report.contains("[error] 1:24"),
+        "{report}"
+    );
 }
 
 // Guards and a match with no head print back as they are written.
@@ -154,11 +213,11 @@ fn a_guard_written_with_alternatives_is_refused_at_its_bar() {
 fn guards_round_trip() {
     for source in [
         "match o | some(n), n > 1 => n | _ => 0 end",
-        "match | p => 1 | some(x) = o, x > 0 => x | _ => 3 end",
-        "match | (some(x), some(y)) = (o, p) => x + y | _ => 1 end",
+        "match | p => 1 | let some(x) = o, x > 0 => x | _ => 3 end",
+        "match | let (some(x), some(y)) = (o, p) => x + y | _ => 1 end",
         "match | _ => 0 end",
         "match | a <= b => x | _ => y end",
-        "match | cons(h, t) = xs => h | ready => 1 | _ => 0 end",
+        "match | let cons(h, t) = xs => h | ready => 1 | _ => 0 end",
     ] {
         let term = source.parse::<Term>().unwrap();
         assert_eq!(term.printed(&SYNTAX).to_string(), source);

@@ -494,7 +494,7 @@ impl<D: Dialect> MatrixArm<D> {
     }
 }
 
-/// A guard an arm writes after its patterns, or one of those an arm of a [`HeadlessMatch`] is: a `Bool`, which passes where it is `true`, or `pattern = value`, which passes where the value matches the pattern and binds its names for the guards after it and the arm's body.
+/// A guard an arm writes after its patterns, or one of those an arm of a [`HeadlessMatch`] is: a `Bool`, which passes where it is `true`, or `let pattern = value`, which passes where the value matches the pattern and binds its names for the guards after it and the arm's body.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Guard<D: Dialect = Program> {
     Holds(Term<D>),

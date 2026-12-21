@@ -100,7 +100,7 @@ pub let scale(r: Rounding, f: Flt, n: Int) -> Flt =>
     match
     | Flt/is_nan(f) => f + f
     | Flt/is_zero(f) => f
-    | some(d) = Dyadic/try_of(f) => Dyadic/to_flt(r, Dyadic { ..d, exponent = d.exponent + n })
+    | let some(d) = Dyadic/try_of(f) => Dyadic/to_flt(r, Dyadic { ..d, exponent = d.exponent + n })
     -- An infinity, its own scaling.
     | _ => f
     end;

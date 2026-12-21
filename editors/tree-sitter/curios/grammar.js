@@ -443,11 +443,11 @@ module.exports = grammar({
         field("body", $._body),
       ),
 
-    // A bind's pattern is read as a term: every refutable pattern shape is also a term shape, and a highlighter has no need to tell them apart.
+    // A bind opens with `let`, and a condition is a term. A bind's pattern is read as a term: every refutable pattern shape is also a term shape, and a highlighter has no need to tell them apart.
     guard: ($) =>
-      seq(
+      choice(
+        seq("let", field("test", $._infix), "=", field("value", $._infix)),
         field("test", $._infix),
-        optional(seq("=", field("value", $._infix))),
       ),
 
     // A function type's result is a type, never a lambda, so a `=>` past it ends the type: `-> (A) -> () => …` is a stated result and a body.

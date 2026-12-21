@@ -236,7 +236,7 @@ Guards after an arm's patterns
 ================================================================================
 
 match o
-| some(n), n > 1, some(m) = f(n) => m
+| some(n), n > 1, let some(m) = f(n) => m
 | [h, .._], h > 9 => h
 | _ => 0
 end
@@ -295,7 +295,7 @@ A match with no head
 
 match
 | flag => 1
-| (some(x), _) = (lookup(key), p), x > 0 => x
+| let (some(x), _) = (lookup(key), p), x > 0 => x
 | _ => 0
 end
 

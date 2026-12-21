@@ -102,7 +102,7 @@ let notes(f: Field) -> List(Str) =>
         | option(v, presence) =>
             [
                 ..match presence
-                | default(a), some(text) = v.show(a) => [Fmt/render("[default: %]")(text)]
+                | default(a), let some(text) = v.show(a) => [Fmt/render("[default: %]")(text)]
                 | _ => []
                 end,
                 ..match v.choices
@@ -121,7 +121,7 @@ let notes(f: Field) -> List(Str) =>
                     | true => f.long
                     | false => Str/concat("no-", f.long)
                     end)]
-        | choice(_, _, default(a), shown), some(name) = shown(a) =>
+        | choice(_, _, default(a), shown), let some(name) = shown(a) =>
             [Fmt/render("[default: --%]")(name)]
         | _ => []
         end,

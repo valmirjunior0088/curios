@@ -458,7 +458,7 @@ fn a_chain_through_a_struct_whose_fields_guards_fix_converts() {
 
         let list(a: S, b: S) -> Bool =>
             match
-            | a.x, b.x, none() = a.next, none() = b.next =>
+            | a.x, b.x, let none() = a.next, let none() = b.next =>
                 let _: Eq()(a, S { x = true, next = Option/none() }) = Eq/refl();
                 let _: Eq()(S { x = true, next = Option/none() }, b) = Eq/refl();
                 let _: Eq()(a, b) = Eq/refl();
@@ -473,8 +473,8 @@ fn a_chain_through_a_struct_whose_fields_guards_fix_converts() {
     for (from, to, at) in [
         ("| a.x, a.y, b.x, b.y =>", "| a.x, a.y, b.x =>", "/pair"),
         (
-            "| a.x, b.x, none() = a.next, none() = b.next =>",
-            "| a.x, b.x, none() = a.next =>",
+            "| a.x, b.x, let none() = a.next, let none() = b.next =>",
+            "| a.x, b.x, let none() = a.next =>",
             "/list",
         ),
     ] {

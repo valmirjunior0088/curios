@@ -131,7 +131,7 @@ let escape_fields() -> Parse(Str, Str) =>
     | some('u') =>
         let _ = Parse/str/char()!;
         unicode_escape()
-    | some(c), some(text) = escaped(c) =>
+    | some(c), let some(text) = escaped(c) =>
         let _ = Parse/str/char()!;
         Parse/pure(text)
     | _ => Parse/fail("unknown escape")

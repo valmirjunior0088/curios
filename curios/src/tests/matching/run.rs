@@ -176,7 +176,7 @@ fn a_run_takes_guards_alternatives_and_a_bind() {
             end;
         let ending(l: List(Nat)) -> Nat =>
             match
-            | [last, .._] = List/reverse(l) => last
+            | let [last, .._] = List/reverse(l) => last
             | _ => 0
             end;
         /std/print(Str/join(List/map([gap([2, 7]), gap([7, 2]), gap([5]), gap([]), ending([1, 2, 3])], Nat/to_str), " "))

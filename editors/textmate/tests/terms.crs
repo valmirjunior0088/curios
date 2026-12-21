@@ -34,7 +34,7 @@ let path = a/b;
 let lambda = (x: Nat, y) => x;
 match
 | flag => 1
-| some(value) = lookup(key) => value
+| let some(value) = lookup(key) => value
 | _ => 0
 end
 let Point { x, y } = point;

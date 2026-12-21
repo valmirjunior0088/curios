@@ -698,7 +698,7 @@ pub fn grown(growth: Growth, size: usize) -> String {
             &format!(
                 "let f(a: Nat) -> Nat => {};\n",
                 nest(size, "a", |inner, index| format!(
-                    "match a | _, some(x{index}) = /std/Option/some({inner}) => x{index} | _ => 0 end"
+                    "match a | _, let some(x{index}) = /std/Option/some({inner}) => x{index} | _ => 0 end"
                 ))
             ),
             "f(a)",
@@ -789,7 +789,7 @@ pub fn grown(growth: Growth, size: usize) -> String {
         ),
         Growth::VariantMatchPatterns => program(
             &format!(
-                "pub let g(a: Nat, o: {}) -> Nat =>\n    match a | _, {} = o => 1 | _ => 0 end;\n",
+                "pub let g(a: Nat, o: {}) -> Nat =>\n    match a | _, let {} = o => 1 | _ => 0 end;\n",
                 nest(size, "Nat", |inner, _| format!("/std/Option({inner})")),
                 nest(size, "0", |inner, _| format!("some({inner})"))
             ),

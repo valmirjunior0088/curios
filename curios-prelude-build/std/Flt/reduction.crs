@@ -127,7 +127,7 @@ let zero_sum(r: Rounding, terms: List(Term)) -> Flt =>
 --- The sum of `terms` rounded once in `r`: a NaN term's NaN, the default NaN for an invalid term or the infinities of both signs, an infinity where one stands, and otherwise the exact sum rounded.
 pub let summed(r: Rounding, terms: List(Term)) -> Flt =>
     match
-    | some(n) = nan_of(terms) => n
+    | let some(n) = nan_of(terms) => n
     | any_invalid(terms) || any_infinite(terms, false) && any_infinite(terms, true) => +nan.0
     | any_infinite(terms, false) => +inf.0
     | any_infinite(terms, true) => -inf.0
@@ -156,7 +156,7 @@ pub let scale_of(d: Dyadic, @ok: Int/NonZero(d.mantissa)) -> Int =>
 pub let scaled(r: Rounding, factors: List(Term)) -> {Flt, Int} =>
     let negative = negative_product(factors);
     match
-    | some(n) = nan_of(factors) => (n, +0)
+    | let some(n) = nan_of(factors) => (n, +0)
     | any_invalid(factors) || any_infinity(factors) && any_zero(factors) => (+nan.0, +0)
     | any_infinity(factors) => (
         match negative | true => -inf.0 | false => +inf.0 end,
