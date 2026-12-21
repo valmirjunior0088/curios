@@ -37,16 +37,19 @@ fn a_self_recursion(total: bool) -> curios_anf::Module {
 /// A function ANF finds droppable whatever it is handed crosses as droppable always, and one it does not as never: the claim is carried, never decided here.
 #[test]
 fn a_function_droppable_whatever_it_is_handed_crosses_as_droppable_always() {
-    for (total, always) in [(true, true), (false, false)] {
+    for (total, claim) in [
+        (true, curios_cps::Droppable::ALWAYS),
+        (false, curios_cps::Droppable::Never),
+    ] {
         let cps = explicated(&a_self_recursion(total));
         let claims = cps
             .functions()
             .iter()
             .flatten()
             .filter(|function| function.debug_name.as_deref() == Some("loop"))
-            .map(|function| function.droppable.always())
+            .map(|function| function.droppable.clone())
             .collect::<Vec<_>>();
 
-        assert_eq!(claims, [always], "total: {total}");
+        assert_eq!(claims, [claim], "total: {total}");
     }
 }
