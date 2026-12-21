@@ -42,6 +42,43 @@ fn the_same_bytes_split_into_different_parts_are_different_keys() {
     );
 }
 
+/// A part read from a reader is framed as the same part handed whole, however much of it one read takes, so a tree hashed as it is read spells the key it spelled held in memory.
+#[test]
+fn a_part_read_from_a_reader_is_framed_as_the_part_handed_whole() {
+    let part = vec![7_u8; 3 * Fingerprint::READ + 5];
+    let whole = |part: &[u8]| {
+        let mut fingerprint = Fingerprint::new();
+        fingerprint.feed("path");
+        fingerprint.feed(part);
+
+        fingerprint.hex()
+    };
+    let read = |part: &[u8]| {
+        let mut fingerprint = Fingerprint::new();
+        fingerprint.feed("path");
+
+        fingerprint.fed_from(part.len() as u64, part).unwrap().hex()
+    };
+
+    assert_eq!(read(&part), whole(&part));
+    assert_eq!(read(b""), whole(b""));
+}
+
+/// The frame states a length before the part is read, so a part that ends short of it or runs past it is refused, and no fingerprint is handed back for a frame its part did not fill.
+#[test]
+fn a_part_of_another_length_than_stated_is_refused() {
+    let fed = |length: u64, part: &[u8]| {
+        Fingerprint::new()
+            .fed_from(length, part)
+            .map(Fingerprint::hex)
+    };
+
+    assert!(matches!(fed(4, b"abc"), Err(Unfed::Misframed)));
+    assert!(matches!(fed(2, b"abc"), Err(Unfed::Misframed)));
+    assert!(matches!(fed(0, b"a"), Err(Unfed::Misframed)));
+    assert!(fed(3, b"abc").is_ok());
+}
+
 /// A digest kept as its bytes is the digest a record spells in hex, and is read back from them.
 #[test]
 fn a_digest_kept_as_bytes_is_the_one_spelled_in_hex() {

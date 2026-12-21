@@ -5,8 +5,14 @@ mod tests;
 
 use {
     crate::Refused,
-    curios_common::{Fingerprint, OsError, Report, Said, digest},
-    std::{ffi::OsStr, fmt, fs, io, path::Path},
+    curios_common::{Fingerprint, OsError, Report, Said, Unfed, digest},
+    std::{
+        ffi::OsStr,
+        fmt,
+        fs::{self, File},
+        io,
+        path::{Path, PathBuf},
+    },
 };
 
 /// The scheme a delivered source tree is accepted against.
@@ -109,31 +115,58 @@ impl TreeHash {
     ///
     /// **Both halves are length-framed**, which the scheme has to do and [`Fingerprint::feed`] is how: without it a file `ab` holding `c` and a file `a` holding `bc` feed the digest identical bytes, and two different trees would share a cabinet key. The frame is the byte length as a little-endian `u64` before each half, the one frame every key in the workspace uses.
     ///
+    /// **No file is held whole.** The paths are sorted alone, and each file is then fed as it is read, under the length the walk read for it ([`Fingerprint::fed_from`]). One whose bytes run to another length changed while the tree was hashed, and the tree is refused rather than hashed as neither of its states.
+    ///
     /// A symlink is refused rather than followed or recorded. Following one lets a delivered tree reach outside itself; recording one puts a path in the hash whose meaning depends on where it is unpacked. Neither is a criterion a delivery can be accepted against. A name that is not UTF-8 is refused for the same reason: the scheme spells every path in UTF-8 whatever the platform, so a name it cannot spell is one it could only hash by replacing bytes, and two names that differ only in the bytes replaced would share a key.
     pub fn of(directory: &Path) -> Result<Self, Box<Report>> {
         let mut files = Vec::new();
         collect(directory, &mut Vec::new(), &mut files)?;
-        files.sort();
+        files.sort_by(|left, right| left.spelling.cmp(&right.spelling));
 
         let mut fingerprint = Fingerprint::new();
-        for (path, contents) in &files {
-            fingerprint.feed(path);
-            fingerprint.feed(contents);
+        for Leaf {
+            spelling,
+            path,
+            length,
+        } in &files
+        {
+            fingerprint.feed(spelling);
+
+            let file =
+                File::open(path).map_err(|error| unreadable("unreadable file", path, error))?;
+            fingerprint = fingerprint
+                .fed_from(*length, file)
+                .map_err(|unfed| match unfed {
+                    Unfed::Unread(error) => unreadable("unreadable file", path, error),
+                    Unfed::Misframed => Refused::of("changed file")
+                        .stating("this file's length changed while its tree was hashed")
+                        .stating("a tree is accepted by the hash of one state of it")
+                        .about_path(path),
+                })?;
         }
 
         Ok(Self(format!("{TREE_SCHEME}{}", fingerprint.hex())))
     }
 }
 
-/// Every regular file under `directory`, as its `/`-spelled path relative to the tree root and its contents. `at` is the path from the root to `directory`, one checked segment per component, which is what lets the spelling be joined rather than converted.
+/// A regular file of a tree being hashed: its `/`-spelled path relative to the tree's root, where it lies, and the length the walk read for it.
+struct Leaf {
+    spelling: String,
+    path: PathBuf,
+    length: u64,
+}
+
+/// The refusal of a tree for what could not be read at `path`, under `tag`, with what the system said.
+fn unreadable(tag: &str, path: &Path, error: io::Error) -> Box<Report> {
+    Refused::of(tag).stating(OsError(&error)).about_path(path)
+}
+
+/// Every regular file under `directory` ([`Leaf`]). `at` is the path from the root to `directory`, one checked segment per component, which is what lets the spelling be joined rather than converted.
 fn collect(
     directory: &Path,
     at: &mut Vec<String>,
-    files: &mut Vec<(String, Vec<u8>)>,
+    files: &mut Vec<Leaf>,
 ) -> Result<(), Box<Report>> {
-    let unreadable = |tag: &str, path: &Path, error: io::Error| {
-        Refused::of(tag).stating(OsError(&error)).about_path(path)
-    };
     let entries = fs::read_dir(directory)
         .map_err(|error| unreadable("unreadable directory", directory, error))?;
 
@@ -142,9 +175,9 @@ fn collect(
         let path = entry.path();
 
         // `symlink_metadata` rather than `metadata`, because the question is what the entry *is*, not what it points at.
-        let kind = fs::symlink_metadata(&path)
-            .map_err(|error| unreadable("unreadable file", &path, error))?
-            .file_type();
+        let metadata = fs::symlink_metadata(&path)
+            .map_err(|error| unreadable("unreadable file", &path, error))?;
+        let kind = metadata.file_type();
 
         if kind.is_symlink() {
             return Err(Refused::of("symbolic link")
@@ -160,10 +193,11 @@ fn collect(
 
         match kind.is_dir() {
             true => collect(&path, at, files)?,
-            false => files.push((
-                at.join("/"),
-                fs::read(&path).map_err(|error| unreadable("unreadable file", &path, error))?,
-            )),
+            false => files.push(Leaf {
+                spelling: at.join("/"),
+                length: metadata.len(),
+                path,
+            }),
         }
 
         at.pop();

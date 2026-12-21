@@ -8,7 +8,7 @@ mod tests;
 use {
     curios_archive::Bytes,
     sha2::Sha256,
-    std::{fmt, hash::Hasher},
+    std::{fmt, hash::Hasher, io},
 };
 
 /// The digest of `bytes`, for a caller checking one thing against a record of it.
@@ -107,6 +107,9 @@ impl Blob {
 pub struct Fingerprint(Sha256);
 
 impl Fingerprint {
+    /// How many bytes of a part read from a reader are held at once ([`Fingerprint::fed_from`]).
+    const READ: usize = 64 * 1024;
+
     /// A fingerprint with nothing folded into it yet.
     pub fn new() -> Self {
         Self(Sha256::default())
@@ -122,6 +125,31 @@ impl Fingerprint {
         sha2::Digest::update(&mut self.0, part);
     }
 
+    /// [`Fingerprint::feed`] for a part read from `part`, whose `length` in bytes its caller states: the same frame, the length and then the bytes, with no more of the part held at once than one buffer of it.
+    ///
+    /// The frame is written before the first byte is read, so a part that ends short of `length` or runs past it has spent the fingerprint: this takes it, and hands it back only where the part was what its caller stated ([`Unfed`]).
+    pub fn fed_from(mut self, length: u64, mut part: impl io::Read) -> Result<Self, Unfed> {
+        sha2::Digest::update(&mut self.0, length.to_le_bytes());
+
+        let mut buffer = vec![0; Self::READ];
+        let mut owed = length;
+        loop {
+            let read = match part.read(&mut buffer) {
+                Ok(0) => break,
+                Ok(read) => read,
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+                Err(error) => return Err(Unfed::Unread(error)),
+            };
+            owed = owed.checked_sub(read as u64).ok_or(Unfed::Misframed)?;
+            sha2::Digest::update(&mut self.0, &buffer[..read]);
+        }
+
+        match owed {
+            0 => Ok(self),
+            _ => Err(Unfed::Misframed),
+        }
+    }
+
     /// Everything written so far, as the hex digest a key part is spelled in.
     pub fn hex(self) -> String {
         Digest(sha2::Digest::finalize(self.0).into()).hex()
@@ -132,6 +160,15 @@ impl Default for Fingerprint {
     fn default() -> Self {
         Self::new()
     }
+}
+
+/// Why a part read from a reader was not fed ([`Fingerprint::fed_from`]).
+#[derive(Debug)]
+pub enum Unfed {
+    /// The reader failed, with what it said.
+    Unread(io::Error),
+    /// The part ended short of the length its caller stated, or ran past it.
+    Misframed,
 }
 
 impl Hasher for Fingerprint {
