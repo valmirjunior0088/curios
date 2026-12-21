@@ -15,7 +15,7 @@ pub fn places_past(broken: Breakage<'_>) -> impl Iterator<Item = usize> {
     places(broken, false)
 }
 
-/// [`places_past`] for an item of an inline module, the `}` that ends the module among them: the one that balances its `{`, or one that begins its line nearer the margin than the module's first item, which says that a brace within was left open.
+/// [`places_past`] for an item of an inline module, the `}` that ends the module among them: the one that balances its `{`, or one that begins its line nearer the margin than the module's first item and whose line goes on as a module's end may ([`ends_a_module`]), which says that a brace within was left open.
 pub fn places_in_module(broken: Breakage<'_>) -> impl Iterator<Item = usize> {
     places(broken, true)
 }
@@ -46,7 +46,7 @@ fn places(
                         (indentation(text, here), margin),
                         (Some(here), Some(margin)) if here < margin
                     );
-                    if open == 0 || nearer {
+                    if open == 0 || nearer && ends_a_module(&text[at..]) {
                         return Some(here);
                     }
                     open -= 1;
@@ -70,6 +70,16 @@ fn places(
             }
         }
     })
+}
+
+/// Whether the line `rest` opens with goes on as one may past the `}` that ends a module: with nothing but blanks and a comment, with another `}`, or with an item's head. What goes on with an item, an `=` or a `,`, says the `}` before it was that item's own, wherever on its line it was written.
+fn ends_a_module(rest: &str) -> bool {
+    let rest = rest.trim_start_matches([' ', '\t', '\r']);
+
+    rest.is_empty()
+        || rest.starts_with(['\n', '}'])
+        || comment_extent(rest).is_some()
+        || begins_item(rest)
 }
 
 /// Whether an inline module was left open before `state`: something stands there no deeper than the module and nearer the margin than its first item, and the `}`s ahead are too few to close it and the `within` modules around it. `head` is the module's text from its first word to its first item.

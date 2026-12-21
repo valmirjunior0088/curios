@@ -215,6 +215,10 @@ fn a_broken_item_ends_no_later_than_its_module() {
             "a brace of the item's own",
             "mod m {\n    let x : { a : Nat } = ;\n    let y : Nat = 1;\n}\nlet z : Nat = 2;\n",
         ),
+        (
+            "a brace of the item's own, written at the margin",
+            "mod m {\n    let x : { a : Nat\n} = ;\n    let y : Nat = 1;\n}\nlet z : Nat = 2;\n",
+        ),
     ] {
         assert_eq!(declared(text), ["m { broken x, y }", "z"], "{broken}");
     }
@@ -235,6 +239,15 @@ fn a_broken_item_ends_no_later_than_its_module() {
     ] {
         assert_eq!(declared(text), ["m { y, broken x }", "z"], "{broken}");
     }
+}
+
+/// Two modules closed on one line, past a brace the inner one's last item left open: each `}` is followed by what may follow a module's end, the other `}` and then the line's end, so each ends its module and the item after them is read.
+#[test]
+fn two_modules_closed_on_one_line_end_past_a_brace_left_open() {
+    assert_eq!(
+        declared("mod a {\n    mod b {\n        let x : { n : Nat\n}}\nlet z : Nat = 2;\n"),
+        ["a { b { broken x } }", "z"]
+    );
 }
 
 /// Where the `}`s ahead are too few, the margin says which module was left open, and its missing `}` is told there: what follows is its neighbour, whatever broke within it.
