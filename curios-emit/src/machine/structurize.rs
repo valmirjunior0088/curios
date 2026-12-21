@@ -2,8 +2,9 @@
 
 use {
     super::{
-        MachineBlockId, MachineConstruct, MachineEdge, MachineFunction, MachineInstruction,
-        MachineModule, MachineOperand, MachineTerminator, MachineValueId, MachineWrapper,
+        MachineArg, MachineBlockId, MachineConstruct, MachineEdge, MachineFunction,
+        MachineInstruction, MachineModule, MachineOperand, MachineTerminator, MachineValueId,
+        MachineWrapper,
     },
     crate::{
         EmissionArg, EmissionBinder, EmissionBlock, EmissionBlockName, EmissionBody,
@@ -14,7 +15,6 @@ use {
     },
     curios_abi::WireType,
     curios_common::Entropy,
-    curios_num::Natural,
     std::collections::{BTreeMap, BTreeSet},
 };
 
@@ -211,10 +211,10 @@ impl<'a> MachineFunctionBridge<'a> {
                         MachineConstruct::List(elements) => EmissionValue::Pure(
                             EmissionData::List(self.operands(elements, &mut values)),
                         ),
+                        // A construction's slots defer their fillers as a transfer's arguments do: a row declares each slot's carrier, and a tuple's is a reference, whose filler is null.
                         MachineConstruct::Tuple(elements) => EmissionValue::Pure(
-                            EmissionData::Tuple(self.operands(elements, &mut values)),
+                            EmissionData::Tuple(self.jump_args(elements, &mut values)),
                         ),
-                        // A variant's slots defer their fillers as a transfer's arguments do: the slot's carrier is the row's to declare, so materialising a zero here would pick the wrong one exactly where a slot is typed.
                         MachineConstruct::Row(row, elements) => EmissionValue::Pure(
                             EmissionData::Row(*row, self.jump_args(elements, &mut values)),
                         ),
@@ -545,7 +545,7 @@ impl<'a> MachineFunctionBridge<'a> {
     fn heap_apply(
         &mut self,
         closure: MachineValueId,
-        args: &[MachineOperand],
+        args: &[MachineArg],
         resume: EmissionBlockName,
         values: &mut Vec<(EmissionValueName, EmissionValue)>,
     ) -> EmissionTail {
@@ -598,17 +598,17 @@ impl<'a> MachineFunctionBridge<'a> {
         }
     }
 
-    /// The arguments an edge or a call passes or a variant construction stores, with a filler left unmaterialised: these are the positions whose destination carrier is decided later, so they are the ones that may defer.
+    /// The arguments an edge or a call passes or a construction of a row or a tuple stores, with a filler left unmaterialised: these are the positions whose destination carrier is decided later, so they are the ones that may defer.
     fn jump_args(
         &mut self,
-        operands: &[MachineOperand],
+        arguments: &[MachineArg],
         values: &mut Vec<(EmissionValueName, EmissionValue)>,
     ) -> Vec<EmissionArg> {
-        operands
+        arguments
             .iter()
-            .map(|operand| match operand {
-                MachineOperand::Filler => EmissionArg::Filler,
-                operand => EmissionArg::Value(self.operand(operand, values)),
+            .map(|argument| match argument {
+                MachineArg::Filler => EmissionArg::Filler,
+                MachineArg::Operand(operand) => EmissionArg::Value(self.operand(operand, values)),
             })
             .collect()
     }
@@ -632,10 +632,6 @@ impl<'a> MachineFunctionBridge<'a> {
         match operand {
             MachineOperand::Value(value) => value_name(*value),
             MachineOperand::Literal(literal) => self.literal(literal, values),
-            // Every transfer defers its fillers through `jump_args`; the positions left to this arm read a scalar — an intrinsic operand, a host operand, an exit code — and a filler never reaches one.
-            MachineOperand::Filler => {
-                self.literal(&curios_cps::Literal::Nat(Natural::zero()), values)
-            }
         }
     }
 

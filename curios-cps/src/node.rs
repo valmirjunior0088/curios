@@ -61,7 +61,7 @@ pub enum Atom {
     Value(ValueId),
     Fun(FunctionId),
     Literal(Literal),
-    /// No value: a reference slot belonging to a wider constructor than the edge or call carrying it fills. It travels as null, which is what the field the constructor never wrote holds, and every reference position admits it; a register slot is padded with its zero literal instead, since a register has no null and the field holds zero there. [`Module::pad`](super::Module::pad) is the one place that chooses.
+    /// No value: what a slot holds that no construction of that width writes, and what a transfer hands a parameter nothing reads. It stands in a slot of a row or a tuple and in what a call, a jump or a return hands on, and at no operand a node reads ([`operands`]), which the verifier holds. It travels as null, which every reference position admits. A row's register slot is padded with its zero literal instead, since a register has no null; [`Module::pad`](super::Module::pad) chooses between the two.
     ///
     /// The register the *parameter* is held at is decided by `represent` during backend lowering, from the uses of the parameter it feeds — strictly after the passes that create fillers — so a filler reaching a register-held parameter is the emitter's to materialise as that register's zero.
     Filler,

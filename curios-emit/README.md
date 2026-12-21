@@ -6,7 +6,7 @@ The Curios WebAssembly emission: `into_wasm` takes the CPS graph `curios-explica
 
 ### Cells and boxes occupy the guest heap
 
-**Decision.** A write-once cell and a box are each a GC struct of one mutable reference field, a type apiece. A cell's field starts null, which is empty, a successful fill stores a non-null value, and every later fill preserves it. A box is made holding its value, read whole and set whole; its field admits null as every reference position does, so a filler stored in it reads back as it was stored.
+**Decision.** A write-once cell and a box are each a GC struct of one mutable reference field, a type apiece. A cell's field starts null, which is empty, a successful fill stores a non-null value, and every later fill preserves it. A box is made holding its value, read whole and set whole; its field admits null, as every reference position does.
 
 **Rationale.** Neither object allocates a host handle, and storing one transfers no ownership of its resource. Both complete inline without suspension, and explication builds the ordinary `Option` layout from a poll's private results. A bounded queue is `/std/Channel`'s own, a structure kept in a box, which releases each value as it is taken.
 

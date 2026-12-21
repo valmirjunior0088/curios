@@ -525,6 +525,40 @@ fn a_cycle_naming_a_member_the_module_does_not_hold_is_refused() {
     assert!(error.to_string().contains("holds no name for"), "{error}");
 }
 
+/// A filler is no value, so an operation that reads one is refused, where a row that holds one in a slot is admitted.
+#[test]
+fn a_filler_at_an_operand_is_refused_and_in_a_slot_admitted() {
+    let holding = |reads: bool| {
+        let mut module = minimal_module();
+        let row = module.add_row(Row {
+            debug_name: None,
+            slots: vec![Slot::Opaque],
+        });
+        let entry = module.entry().unwrap();
+        let next = module.function(entry).unwrap().body;
+        let result = module.add_value(None);
+        let body = module.add_node(match reads {
+            true => Node::LetIntrinsic {
+                result,
+                op: Intrinsic::ListLen,
+                args: vec![Atom::Filler],
+                next,
+            },
+            false => Node::LetValue {
+                result,
+                value: ValueExpr::Row(row, vec![Atom::Filler]),
+                next,
+            },
+        });
+        module[entry].body = body;
+        module
+    };
+
+    assert!(holding(false).verify().is_ok());
+    let error = holding(true).verify().unwrap_err();
+    assert!(error.to_string().contains("reads a filler"), "{error}");
+}
+
 /// A heap call enters its first operand's heap entry, so a first operand that names no closure is refused before the emitter takes it for one.
 #[test]
 fn a_heap_call_whose_closure_is_a_literal_is_refused() {

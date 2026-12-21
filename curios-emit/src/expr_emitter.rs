@@ -2,7 +2,7 @@ use {
     super::{
         BlockData, CodeEmitter, Context, EmissionArg, EmissionBlockName, EmissionBody,
         EmissionData, EmissionValue, EmissionValueName, Frame, LayoutItem, LoadAs, LocalData,
-        i32_const, region_layout, slot_zero_instrs,
+        i32_const, null_instrs, region_layout, slot_zero_instrs,
     },
     curios_common::recurse,
     curios_num::Natural,
@@ -95,11 +95,17 @@ impl<'a, 'b> ExprEmitter<'a, 'b> {
                     type_name: rope.leaf,
                 });
             }
-            EmissionData::Tuple(elems) => {
-                let tuple_n_type = self.context.table().find_tuple_type(elems.len());
+            // A tuple's slots are references all, so one it does not write holds null.
+            EmissionData::Tuple(slots) => {
+                let tuple_n_type = self.context.table().find_tuple_type(slots.len());
 
-                for elem in elems {
-                    self.emit_instrs(self.context.load_value_instrs(elem, LoadAs::Null));
+                for slot in slots {
+                    self.emit_instrs(match slot {
+                        EmissionArg::Value(name) => {
+                            self.context.load_value_instrs(name, LoadAs::Null)
+                        }
+                        EmissionArg::Filler => null_instrs(),
+                    });
                 }
 
                 self.emit_instr(curios_wasm::Instr::StructNew {

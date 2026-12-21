@@ -905,22 +905,22 @@ fn every_returning_operation_retains_its_result_receiver() {
             },
             "foreign" => Node::Foreign {
                 function: foreign,
-                args: vec![Atom::Filler, nat(0)],
+                args: vec![Atom::Value(params[0]), nat(0)],
                 return_to: resume,
             },
             "cell" => Node::Cell {
                 op: CellOp::Poll,
-                args: vec![Atom::Filler],
+                args: vec![Atom::Value(params[0])],
                 return_to: resume,
             },
             "box" => Node::Box {
                 op: BoxOp::Get,
-                args: vec![Atom::Filler],
+                args: vec![Atom::Value(params[0])],
                 return_to: resume,
             },
             "intrinsic" => Node::Intrinsic {
                 op: IntrinsicCall::ListMap,
-                args: vec![Atom::Filler, Atom::Fun(target)],
+                args: vec![Atom::Value(params[0]), Atom::Fun(target)],
                 return_to: resume,
             },
             _ => unreachable!(),

@@ -471,3 +471,50 @@ fn a_rebuild_writes_its_slots_and_declares_only_them_mutable() {
         "{declaration}"
     );
 }
+
+/// A tuple's slot that no construction of its width writes holds null, and no zero is made up for it: `(1 + 2, _)`, read at its first field.
+#[test]
+fn a_tuples_unwritten_slot_is_null() {
+    let mut module = curios_cps::Module::new();
+    let main = module.reserve_function();
+    let return_cont = module.reserve_continuation();
+    let sum = module.add_value(Some("sum".into()));
+    let tuple = module.add_value(Some("tuple".into()));
+    let field = module.add_value(Some("field".into()));
+    let exit = module.add_node(halt(vec![curios_cps::Atom::Value(field)]));
+    let project = module.add_node(curios_cps::Node::LetIntrinsic {
+        result: field,
+        op: curios_cps::Intrinsic::TupleGet(0),
+        args: vec![curios_cps::Atom::Value(tuple)],
+        next: exit,
+    });
+    let build = module.add_node(curios_cps::Node::LetValue {
+        result: tuple,
+        value: curios_cps::ValueExpr::Tuple(vec![
+            curios_cps::Atom::Value(sum),
+            curios_cps::Atom::Filler,
+        ]),
+        next: project,
+    });
+    let body = module.add_node(curios_cps::Node::LetIntrinsic {
+        result: sum,
+        op: curios_cps::Intrinsic::NatAdd,
+        args: vec![nat(1), nat(2)],
+        next: build,
+    });
+    module.define_function(
+        main,
+        curios_cps::Function {
+            lineage: None,
+            debug_name: Some("main".into()),
+            params: vec![],
+            return_cont,
+            body,
+            droppable: curios_cps::Droppable::Never,
+            terminates: false,
+        },
+    );
+    module.set_entry(main);
+
+    assert_contains(&wat(&module), "ref.null none");
+}

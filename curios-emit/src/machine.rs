@@ -23,6 +23,12 @@ id!(MachineValueId, "~v", mint);
 pub enum MachineOperand {
     Value(MachineValueId),
     Literal(curios_cps::Literal),
+}
+
+/// What a slot of a row or a tuple or a transfer's argument holds: an operand, or a filler.
+#[derive(Debug, Clone)]
+pub enum MachineArg {
+    Operand(MachineOperand),
     /// [`curios_cps::Atom::Filler`] carried through unchanged: null, unless the destination is a register-held parameter or a typed slot, whose zero it is then.
     Filler,
 }
@@ -31,8 +37,8 @@ pub enum MachineOperand {
 pub enum MachineConstruct {
     Literal(curios_cps::Literal),
     List(Vec<MachineOperand>),
-    Tuple(Vec<MachineOperand>),
-    Row(curios_cps::RowId, Vec<MachineOperand>),
+    Tuple(Vec<MachineArg>),
+    Row(curios_cps::RowId, Vec<MachineArg>),
 }
 
 #[derive(Debug, Clone)]
@@ -52,7 +58,7 @@ pub enum MachineInstruction {
         row: curios_cps::RowId,
         of: MachineOperand,
         slots: Vec<usize>,
-        values: Vec<MachineOperand>,
+        values: Vec<MachineArg>,
     },
     /// A closure over `function`: a wrapper that unpacks these captures and tail-calls its direct code.
     MakeClosure {
@@ -65,13 +71,13 @@ pub enum MachineInstruction {
 #[derive(Debug, Clone)]
 pub struct MachineEdge {
     target: MachineBlockId,
-    args: Vec<MachineOperand>,
+    args: Vec<MachineArg>,
 }
 
 #[derive(Debug, Clone)]
 pub enum MachineTerminator {
     /// Hand every operand back to the caller. The vector is the return continuation's argument list, which the CPS verifier does not constrain to one — so a protocol delivering a constructor as its fields needs no widening here, only a producer that builds more than one.
-    Return(Vec<MachineOperand>),
+    Return(Vec<MachineArg>),
     Jump(MachineEdge),
     Switch {
         scrutinee: MachineOperand,
@@ -80,21 +86,21 @@ pub enum MachineTerminator {
     },
     DirectCall {
         function: curios_cps::FunctionId,
-        args: Vec<MachineOperand>,
+        args: Vec<MachineArg>,
         resume: MachineBlockId,
     },
     TailDirectCall {
         function: curios_cps::FunctionId,
-        args: Vec<MachineOperand>,
+        args: Vec<MachineArg>,
     },
     IndirectCall {
         closure: MachineValueId,
-        args: Vec<MachineOperand>,
+        args: Vec<MachineArg>,
         resume: MachineBlockId,
     },
     TailIndirectCall {
         closure: MachineValueId,
-        args: Vec<MachineOperand>,
+        args: Vec<MachineArg>,
     },
     Foreign {
         function: Arc<ForeignFunction>,
@@ -144,12 +150,12 @@ pub enum MachineTerminator {
     /// [`curios_cps::IntrinsicCall::HeapApply`]: the call of `closure`'s heap entry, `args` its arguments and then the continuation.
     HeapApply {
         closure: MachineValueId,
-        args: Vec<MachineOperand>,
+        args: Vec<MachineArg>,
         resume: MachineBlockId,
     },
     HeapApplyReturn {
         closure: MachineValueId,
-        args: Vec<MachineOperand>,
+        args: Vec<MachineArg>,
     },
     /// A call to a host row that diverges; see [`curios_cps::Node::Halt`].
     Halt {
@@ -677,7 +683,7 @@ impl<'a> MachineFunctionLowerer<'a> {
     ) -> MachineEdge {
         MachineEdge {
             target: self.queue_continuation(edge.target),
-            args: self.lower_atoms(&edge.args, instructions),
+            args: self.lower_args(&edge.args, instructions),
         }
     }
 
@@ -692,7 +698,7 @@ impl<'a> MachineFunctionLowerer<'a> {
             return self.lower_edge(edge, instructions);
         }
         let returned = self.block_entropy.fresh();
-        let operands = self.lower_atoms(&edge.args, instructions);
+        let operands = self.lower_args(&edge.args, instructions);
         self.blocks.insert(
             returned,
             MachineBlock {
@@ -758,12 +764,7 @@ impl<'a> MachineFunctionLowerer<'a> {
                 })
             }
             curios_cps::Node::ApplyCont(edge) if edge.target == self.function.return_cont => {
-                MachineTerminator::Return(
-                    edge.args
-                        .iter()
-                        .map(|arg| self.lower_atom(arg, instructions))
-                        .collect(),
-                )
+                MachineTerminator::Return(self.lower_args(&edge.args, instructions))
             }
             curios_cps::Node::ApplyCont(edge) => {
                 MachineTerminator::Jump(self.lower_edge(edge, instructions))
@@ -793,9 +794,9 @@ impl<'a> MachineFunctionLowerer<'a> {
                         let mut lowered = self.free_values[function]
                             .iter()
                             .copied()
-                            .map(MachineOperand::Value)
+                            .map(|value| MachineArg::Operand(MachineOperand::Value(value)))
                             .collect::<Vec<_>>();
-                        lowered.extend(self.lower_atoms(args, instructions));
+                        lowered.extend(self.lower_args(args, instructions));
                         if returns {
                             MachineTerminator::TailDirectCall {
                                 function: *function,
@@ -810,7 +811,7 @@ impl<'a> MachineFunctionLowerer<'a> {
                         }
                     }
                     curios_cps::Callee::Closure(closure) => {
-                        let args = self.lower_atoms(args, instructions);
+                        let args = self.lower_args(args, instructions);
                         if returns {
                             MachineTerminator::TailIndirectCall {
                                 closure: value_id(*closure),
@@ -927,7 +928,7 @@ impl<'a> MachineFunctionLowerer<'a> {
                         )
                     }
                 };
-                let args = self.lower_atoms(&args[1..], instructions);
+                let args = self.lower_args(&args[1..], instructions);
                 if *return_to == self.function.return_cont {
                     MachineTerminator::HeapApplyReturn { closure, args }
                 } else {
@@ -961,16 +962,16 @@ impl<'a> MachineFunctionLowerer<'a> {
                 MachineConstruct::List(self.lower_atoms(values, instructions))
             }
             curios_cps::ValueExpr::Tuple(values) => {
-                MachineConstruct::Tuple(self.lower_atoms(values, instructions))
+                MachineConstruct::Tuple(self.lower_args(values, instructions))
             }
             curios_cps::ValueExpr::Row(row, values) => {
-                MachineConstruct::Row(*row, self.lower_atoms(values, instructions))
+                MachineConstruct::Row(*row, self.lower_args(values, instructions))
             }
             curios_cps::ValueExpr::Rebuilt { of, row, slots } => {
                 let of = self.lower_atom(of, instructions);
                 let values = slots
                     .iter()
-                    .map(|(_, atom)| self.lower_atom(atom, instructions))
+                    .map(|(_, atom)| self.lower_arg(atom, instructions))
                     .collect();
                 return MachineInstruction::Rebuild {
                     result: value_id(result),
@@ -1042,6 +1043,29 @@ impl<'a> MachineFunctionLowerer<'a> {
             .collect()
     }
 
+    fn lower_args(
+        &mut self,
+        atoms: &[curios_cps::Atom],
+        instructions: &mut Vec<MachineInstruction>,
+    ) -> Vec<MachineArg> {
+        atoms
+            .iter()
+            .map(|atom| self.lower_arg(atom, instructions))
+            .collect()
+    }
+
+    /// `atom` where it is a slot of a row or a tuple or a transfer's argument, the places a filler stands.
+    fn lower_arg(
+        &mut self,
+        atom: &curios_cps::Atom,
+        instructions: &mut Vec<MachineInstruction>,
+    ) -> MachineArg {
+        match atom {
+            curios_cps::Atom::Filler => MachineArg::Filler,
+            atom => MachineArg::Operand(self.lower_atom(atom, instructions)),
+        }
+    }
+
     fn lower_atom(
         &mut self,
         atom: &curios_cps::Atom,
@@ -1050,7 +1074,11 @@ impl<'a> MachineFunctionLowerer<'a> {
         match atom {
             curios_cps::Atom::Value(value) => MachineOperand::Value(value_id(*value)),
             curios_cps::Atom::Literal(literal) => MachineOperand::Literal(literal.clone()),
-            curios_cps::Atom::Filler => MachineOperand::Filler,
+            curios_cps::Atom::Filler => {
+                unreachable!(
+                    "the verifier admits a filler in a slot or a transfer's argument alone"
+                )
+            }
             curios_cps::Atom::Fun(function) => {
                 MachineOperand::Value(self.materialize(*function, instructions))
             }
@@ -1425,7 +1453,7 @@ fn tail_returns(
 /// A heap call's operands after its closure: its arguments and then the continuation.
 fn heap_operands(
     owner: curios_cps::FunctionId,
-    args: &[MachineOperand],
+    args: &[MachineArg],
 ) -> Result<(), MachineVerifyError> {
     match args.is_empty() {
         true => Err(MachineVerifyError(format!(

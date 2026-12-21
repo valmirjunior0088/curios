@@ -18,7 +18,7 @@ enum ConstKey {
     Flt(u64),
     Bytes(Binary),
     List(Vec<String>),
-    Tuple(Vec<String>),
+    Tuple(Vec<Option<String>>),
     /// A nominal row is its identity and its canonicalized slots, a filler keying as `None` — kept apart from `Tuple` because the two materialise at different heap types, so a structurally identical row is not the same constant.
     Row(usize, Vec<Option<String>>),
     /// A closure is its target plus its canonicalized captures: with the code field an ordinary table index, a const-captured closure is a constant aggregate like any `Tuple`, materialized once per instantiation instead of per construction.
@@ -103,10 +103,9 @@ fn collect_consts(body: &EmissionBody, interner: &mut ConstInterner, consts: &mu
                 let interned = interner.intern(ConstKey::Bytes(value.clone()), data.clone());
                 consts.renames.insert(name.clone(), interned);
             }
-            EmissionData::Tuple(elems) => {
-                if let Some(canonical) = intern_elements(elems, interner, consts) {
-                    let key =
-                        ConstKey::Tuple(canonical.iter().map(|name| name.as_string()).collect());
+            EmissionData::Tuple(slots) => {
+                if let Some(canonical) = intern_slots(slots, interner, consts) {
+                    let key = ConstKey::Tuple(slot_keys(&canonical));
                     let interned = interner.intern(key, EmissionData::Tuple(canonical));
                     consts.renames.insert(name.clone(), interned);
                 }
@@ -121,16 +120,7 @@ fn collect_consts(body: &EmissionBody, interner: &mut ConstInterner, consts: &mu
             }
             EmissionData::Row(row, slots) => {
                 if let Some(canonical) = intern_slots(slots, interner, consts) {
-                    let key = ConstKey::Row(
-                        row.index(),
-                        canonical
-                            .iter()
-                            .map(|slot| match slot {
-                                EmissionArg::Value(name) => Some(name.as_string()),
-                                EmissionArg::Filler => None,
-                            })
-                            .collect(),
-                    );
+                    let key = ConstKey::Row(row.index(), slot_keys(&canonical));
                     let interned = interner.intern(key, EmissionData::Row(*row, canonical));
                     consts.renames.insert(name.clone(), interned);
                 }
@@ -153,7 +143,18 @@ fn collect_consts(body: &EmissionBody, interner: &mut ConstInterner, consts: &mu
     }
 }
 
-/// The [`intern_elements`] rule over a variant's slots: a filler names nothing, so it is constant by construction and carries through unresolved.
+/// What each slot of a constant row or tuple keys as: the name it holds, a filler as none.
+fn slot_keys(slots: &[EmissionArg]) -> Vec<Option<String>> {
+    slots
+        .iter()
+        .map(|slot| match slot {
+            EmissionArg::Value(name) => Some(name.as_string()),
+            EmissionArg::Filler => None,
+        })
+        .collect()
+}
+
+/// The [`intern_elements`] rule over a row's or a tuple's slots: a filler names nothing, so it is constant by construction and carries through unresolved.
 fn intern_slots(
     slots: &[EmissionArg],
     interner: &mut ConstInterner,

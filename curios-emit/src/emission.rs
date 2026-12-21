@@ -10,7 +10,7 @@ use {
     },
 };
 
-/// A constructed value: the scalar immediates, packed `Bytes`, `List`/`Tuple` aggregates, a nominal `Row`, and `Closure` naming its definition plus the captures filling its environment. Aggregates are flat — elements are names of already-bound values, never nested `EmissionData` — so constructing one is a single allocation. `EmissionData` is also the payload of module consts, where codegen materialises it into a wasm global.
+/// A constructed value: the scalar immediates, packed `Bytes`, `List`/`Tuple` aggregates, a nominal `Row`, and `Closure` naming its definition plus the captures filling its environment. Aggregates are flat — an element is the name of an already-bound value, or, in a row's or a tuple's slot, a filler, never nested `EmissionData` — so constructing one is a single allocation. `EmissionData` is also the payload of module consts, where codegen materialises it into a wasm global.
 #[derive(Debug, Clone)]
 pub enum EmissionData {
     Nat(Natural),
@@ -18,7 +18,7 @@ pub enum EmissionData {
     Flt(f64),
     Bytes(Binary),
     List(Vec<EmissionValueName>),
-    Tuple(Vec<EmissionValueName>),
+    Tuple(Vec<EmissionArg>),
     /// A nominal row's construction, at that row's full width. Emitted as the row's own final struct type rather than an arity-keyed `$tuple/N`, which is what makes every read of it an exact cast.
     Row(curios_cps::RowId, Vec<EmissionArg>),
     Closure(EmissionClosureName, Vec<EmissionValueName>),
@@ -61,13 +61,13 @@ pub struct EmissionJumpTarget {
     pub params: Vec<EmissionArg>,
 }
 
-/// What one edge passes for one block parameter.
+/// What one edge passes for one block parameter, or one slot of a row or a tuple holds.
 ///
 /// A named value in every ordinary case. [`EmissionArg::Filler`] is absence: null wherever the destination is a reference, and, where the destination is a parameter the representation analysis holds in a register, that register's zero — the one case a null cannot land, decided here because the carrier is decided after the filler was written.
 #[derive(Debug, Clone)]
 pub enum EmissionArg {
     Value(EmissionValueName),
-    /// No value: the slot belongs to a wider constructor than this edge's, and is a reference slot, so what the unwritten field holds is null.
+    /// No value: a slot no construction of that width writes, or an argument nothing reads.
     Filler,
 }
 
@@ -602,10 +602,10 @@ impl EmissionValue {
                 | EmissionData::Int(_)
                 | EmissionData::Flt(_)
                 | EmissionData::Bytes(_) => {}
-                EmissionData::List(elems) | EmissionData::Tuple(elems) => {
-                    rename_names(elems, renames)
+                EmissionData::List(elems) => rename_names(elems, renames),
+                EmissionData::Tuple(slots) | EmissionData::Row(_, slots) => {
+                    rename_jump_args(slots, renames)
                 }
-                EmissionData::Row(_, slots) => rename_jump_args(slots, renames),
                 EmissionData::Closure(_, fields) => rename_names(fields, renames),
             },
             EmissionValue::Eval(code) => match code {

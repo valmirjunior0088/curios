@@ -46,7 +46,7 @@ fn return_sentinel_becomes_machine_return_without_a_block() {
     };
     assert!(matches!(
         operands.as_slice(),
-        [MachineOperand::Literal(curios_cps::Literal::Nat(value))] if *value == Natural::from(7u32)
+        [MachineArg::Operand(MachineOperand::Literal(curios_cps::Literal::Nat(value)))] if *value == Natural::from(7u32)
     ));
 }
 
@@ -141,11 +141,11 @@ fn a_switch_edge_to_the_return_lands_in_a_block_that_returns() {
     };
     assert!(matches!(
         returned(&cases[&0]).as_slice(),
-        [MachineOperand::Literal(curios_cps::Literal::Nat(value))] if *value == Natural::from(7u32)
+        [MachineArg::Operand(MachineOperand::Literal(curios_cps::Literal::Nat(value)))] if *value == Natural::from(7u32)
     ));
     assert!(matches!(
         returned(default.as_ref().unwrap()).as_slice(),
-        [MachineOperand::Value(value)] if *value == value_id(x)
+        [MachineArg::Operand(MachineOperand::Value(value))] if *value == value_id(x)
     ));
     assert_eq!(
         function.block_scopes[&function.entry],

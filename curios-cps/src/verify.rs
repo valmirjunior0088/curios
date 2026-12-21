@@ -4,7 +4,7 @@ use {
     super::{
         Atom, Callee, ContinuationId, Edge, Function, FunctionId, Intrinsic, IntrinsicCall, Module,
         Node, NodeId, Panic, ReturnArities, RowId, Scopes, ValueExpr, ValueId, atoms,
-        function_nodes,
+        function_nodes, operands,
     },
     curios_common::Sorted,
     std::{
@@ -198,16 +198,33 @@ impl Module {
     pub fn verify(&self) -> Result<(), VerifyError> {
         self.verify_structure()?;
         self.verify_rows()?;
+        self.verify_fillers()?;
         self.verify_rebuilds()
     }
 
     /// Every clause of [`Module::verify`] but the one a rebuild is held to by the value flow: what a module the frame bound rewrote is held to, its rebuilds verified over the module before it, which its twins keep, since a twin moves no read and adds no reader ([`bound_frames`](crate::bound_frames)).
     pub fn verify_unflowed(&self) -> Result<(), VerifyError> {
         self.verify_structure()?;
-        self.verify_rows()
+        self.verify_rows()?;
+        self.verify_fillers()
     }
 
-    /// The structural clauses: scoping, ownership and arities, which every verification checks before the row vocabulary's, and which a round's close already holds where the vocabulary's wait for the settled module.
+    /// No node reads an [`Atom::Filler`]: it stands in a slot of a row or a tuple and in what a transfer hands on, and at none of a node's [`operands`].
+    fn verify_fillers(&self) -> Result<(), VerifyError> {
+        for (id, node) in self.live_nodes() {
+            if operands(node)
+                .iter()
+                .any(|atom| matches!(atom, Atom::Filler))
+            {
+                return Err(VerifyError(format!(
+                    "{id} ({node:?}) reads a filler, which is no value"
+                )));
+            }
+        }
+        Ok(())
+    }
+
+    /// The structural clauses: scoping, ownership and arities, which every verification checks first, and which a round's close already holds where the row vocabulary's and the fillers' wait for the settled module.
     pub(crate) fn verify_structure(&self) -> Result<(), VerifyError> {
         let entry = self
             .entry()

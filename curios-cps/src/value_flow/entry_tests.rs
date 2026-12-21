@@ -702,6 +702,7 @@ fn foreign_wire_results_cannot_fabricate_a_nominal_suspension() {
                 terminates: false,
             },
         );
+        let none = module.add_value(None);
         let call = module.add_node(Node::Foreign {
             function: std::sync::Arc::new(curios_abi::ForeignFunction {
                 name: "/wire".into(),
@@ -712,8 +713,13 @@ fn foreign_wire_results_cannot_fabricate_a_nominal_suspension() {
                     )),
                 },
             }),
-            args: vec![Atom::Filler, nat(0)],
+            args: vec![Atom::Value(none), nat(0)],
             return_to: resume,
+        });
+        let call = module.add_node(Node::LetValue {
+            result: none,
+            value: ValueExpr::List(vec![]),
+            next: call,
         });
         module.add_node(Node::LetCont {
             continuations: vec![resume],
