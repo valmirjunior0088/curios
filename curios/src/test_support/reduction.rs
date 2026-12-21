@@ -118,12 +118,13 @@ pub fn declaration_cost(source: &str) -> (Consumption, Consumption) {
     (elaborator, certifier)
 }
 
-/// `work` run under a recording of its own, beside what the heaviest judgment `checker` made in it consumed, read off what the recording kept (`heaviest_judgment`): nothing spent and no depth reached, where it judged nothing.
+/// `work` run under a recording of its own, beside what the heaviest judgment `checker` made in it consumed, read off what the recording kept (`heaviest_judgment`). It is asked of work in which `checker` judges a declaration: a recording that kept no sample of one measures nothing, and stops the test saying so.
 pub fn heaviest_within<T>(checker: &str, work: impl FnOnce() -> T) -> (T, Consumption) {
     let capture = Capture::default();
     let answer = trace(capture.clone(), Recorded::Costs(TALLIES), work);
-    let heaviest =
-        heaviest_judgment(&capture.timeline(), checker).unwrap_or(Consumption::new(0, 0));
+    let heaviest = heaviest_judgment(&capture.timeline(), checker).expect(
+        "a cost is read of work in which the checker asked about closes a declaration, sampling what it spent there",
+    );
 
     (answer, heaviest)
 }
@@ -135,12 +136,32 @@ fn heaviest_judgment(timeline: &Timeline, checker: &str) -> Option<Consumption> 
             .instants
             .iter()
             .filter(move |instant| instant.target.starts_with(checker) && instant.name == name)
-            .filter_map(|instant| instant.field("value")?.parse::<u64>().ok())
+            .map(|instant| {
+                instant
+                    .field("value")
+                    .and_then(|value| value.parse::<u64>().ok())
+                    .expect("a budget's sample carries its figure as the number it wrote")
+            })
     };
 
-    observed(BUDGET_CONSUMED)
-        .zip(observed(BUDGET_DEPTH))
-        .map(|(units, depth)| Consumption::new(units, usize::try_from(depth).unwrap_or(usize::MAX)))
+    let consumed = observed(BUDGET_CONSUMED).collect::<Vec<_>>();
+    let depths = observed(BUDGET_DEPTH).collect::<Vec<_>>();
+    assert_eq!(
+        consumed.len(),
+        depths.len(),
+        "a close files its two samples together, what it consumed and the depth it reached"
+    );
+
+    consumed
+        .into_iter()
+        .zip(depths)
+        .map(|(units, depth)| {
+            Consumption::new(
+                units,
+                usize::try_from(depth)
+                    .expect("a depth a judgment reached was counted in the machine's word"),
+            )
+        })
         // The first of the heaviest: a tie keeps the earlier declaration, so the reading follows the walk's order.
         .fold(None, |heaviest: Option<Consumption>, consumed| {
             Some(match heaviest {
