@@ -29,7 +29,12 @@ impl Temporary {
     /// **Canonical by construction.** The code under test canonicalizes the locations it compares — the governance walk, the dependency walk, the roots the server publishes — so a path built under the temporary directory as spelled would compare two spellings of one directory, equal only on a host whose temporary directory already happens to be canonical. Resolving it here, once, is what keeps every fixture from having to remember to.
     pub fn new(family: &str, name: &str) -> Self {
         let base = env::temp_dir();
-        let base = base.canonicalize().unwrap_or(base);
+        let base = base.canonicalize().unwrap_or_else(|error| {
+            panic!(
+                "the temporary directory {} does not resolve: {error}",
+                base.display()
+            )
+        });
 
         static MADE: AtomicU64 = AtomicU64::new(0);
 
