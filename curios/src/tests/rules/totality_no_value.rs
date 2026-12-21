@@ -1,6 +1,8 @@
 //! A recursion not shown to end answers a type that has a value: the certifier builds one and types it where it checks the group, and refuses the group, as the program's own fault, where it builds none.
 
-use {super::test_support::*, crate::test_support::*, curios_common::fill};
+use {
+    super::test_support::*, crate::test_support::*, curios_analysis::Erased, curios_common::fill,
+};
 
 /// A program over `Never`, of which no value is built, whose `forged` would cast `5` to a `Str` by a proof the lemmas before it make of what `forged` is handed, written as `proof` over `parameters`.
 fn forging(lemmas: &str, parameters: &str, proof: &str) -> String {
@@ -173,6 +175,44 @@ fn a_recursion_answering_a_type_of_which_a_value_is_built_is_accepted() {
         "#,
         b"built",
     );
+}
+
+// The search for a value types its candidates aside, and what it typed there is typed again where the recursion's body holds it. `held` answers a list whose element's type holds the proof `mk(spin(0))`, so the search types the empty list at it, and the body's own empty list is still asked of that proof, as it is where `held` answers a `Nat` and the search types no list. The refusal makes `spin` a recursion not shown to end.
+#[test]
+fn a_proof_in_a_term_the_search_for_a_value_typed_first_is_asked_to_terminate() {
+    for answers in ["D(spin(0))", "Nat"] {
+        control(
+            &fill!(
+                r#"
+        use /std/{Nat, List}
+        use /std/Bool/{True}
+
+        pub let spin(n : Nat) -> Nat => n;
+        pub let mk(_ : Nat) -> True => True/qed();
+        pub let Q(_ : True) -> Type => Nat;
+        pub let D(n : Nat) -> Type => List({a : Q(mk(n)), b : Nat});
+
+        pub let held(k : Nat) -> ${answers} =>
+            let _here : D(spin(0)) = [];
+            held(k);
+
+        /std/print("ok")
+        "#,
+                answers
+            ),
+            b"ok",
+        )
+        .refused(&[("Nat => n;", "Nat => spin(n);")])
+        .by_certifier_in("/held", |error| {
+            matches!(
+                error,
+                curios_cert::Error::NotTotal {
+                    erased: Erased::Proof,
+                    reached: Some(reached),
+                } if *reached == global("/spin")
+            )
+        });
+    }
 }
 
 // What a recursion is refused for: a type that names no value, a parameter type the scope gives none of, a fold over types that stands unreduced, and a family met again inside itself. Each control spells the same recursion at a type of which a value is built.

@@ -215,6 +215,30 @@ fn a_term_typed_in_a_refused_walk_is_recorded_when_typed_again() {
     assert_eq!(judged(&mut scoped), alone);
 }
 
+/// A term first typed inside an accepted [`Certifier::aside`] walk is recorded where it is typed again, as fully as a term typed once: a walk aside takes back what it recorded whatever it answers, and the typing with it, so the judgment after it meets no typing whose positions nothing holds.
+#[test]
+fn a_term_typed_aside_is_recorded_when_typed_again() {
+    let lambda = term("(x: #NatType) => x");
+    let judged = |certifier: &mut Certifier| {
+        infer(certifier, &lambda).expect("the lambda types");
+        let ItemPositions {
+            positions, failure, ..
+        } = certifier.take_checked();
+        assert!(failure.is_none());
+
+        positions.len()
+    };
+
+    let alone = judged(&mut certifier());
+    assert!(alone > 0, "the lambda's domain is a type position");
+
+    let mut aside = certifier();
+    aside
+        .aside(|certifier| infer(certifier, &lambda))
+        .expect("the lambda types");
+    assert_eq!(judged(&mut aside), alone);
+}
+
 /// `alias : Type 0 = ()`, as a refused definition stands: a type to `infer_type`, which reads its declared sort, and none to `Sort::of`, which reduces it to a value.
 const ALIAS: &str = "let /alias: Type = ();";
 

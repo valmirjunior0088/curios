@@ -1323,7 +1323,7 @@ impl<'s> Certifier<'s> {
         outcome
     }
 
-    /// [`Certifier::tried`] for a term no item holds: what its typing recorded taken back whatever it answers.
+    /// [`Certifier::tried`] for a term no item holds: what its typing recorded taken back whatever it answers, and the typings it remembered with it ([`Memos::discard_typings`]). An accepted walk's typing is as bare of positions as a refused one's once they are taken back, so a term typed aside and met again in the item is typed there, and its positions recorded.
     pub(crate) fn aside<T>(
         &mut self,
         walk: impl FnOnce(&mut Self) -> Result<T, Error>,
@@ -1333,9 +1333,7 @@ impl<'s> Certifier<'s> {
         let outcome = self.scoped(walk);
         self.calls.take_back(calls);
         self.positions.take_back(positions);
-        if outcome.is_err() {
-            self.memos.discard_typings();
-        }
+        self.memos.discard_typings();
 
         outcome
     }
