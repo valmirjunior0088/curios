@@ -40,10 +40,6 @@ pub fn retyped<D: Driver>(
     locals: &[(Free, Term)],
     solutions: &[(Free, Term)],
 ) -> Vec<(Free, Term)> {
-    if solutions.is_empty() {
-        return Vec::new();
-    }
-
     let names = Names::new(solutions.iter().map(|(name, _)| *name));
     let solved = |term: &Term| term.mentions_any(&names);
     let mut unfolding = Unfolding::toward(driver, solutions);

@@ -1586,6 +1586,10 @@ fn retype_locals(
     if let Some(solution) = scrutinee_solution(&*context, head, &value) {
         solutions.push(solution);
     }
+    // An arm that solves nothing re-types nothing, and the scope is not read to learn so.
+    if solutions.is_empty() {
+        return;
+    }
 
     // The binders past the base frame alone: a declaration's type is closed, so no solution of an arm's locals retypes one, and reading them all would cost every arm the program's size. Each type is read with its committed solutions substituted: a local `let`'s type stays as written, a solved metavariable whose spine names every local before it, which is no mention of the variable the case solves.
     let locals = context.local_binders().cloned().collect::<Vec<_>>();
