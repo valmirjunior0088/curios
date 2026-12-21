@@ -596,7 +596,7 @@ fn a_fetched_module_matching_its_pin_is_placed() {
     );
 }
 
-/// A fetched module that is not what it was pinned to is refused stating both digests, and filed under the digest it has, never the one it was pinned to — the cabinet never holds bytes under a key they do not have.
+/// A fetched module that is not what it was pinned to is refused stating both digests, and files nothing, under the pin or under the digest it has: it is judged before it is filed.
 #[test]
 fn a_fetched_module_failing_its_pin_is_refused_and_files_nothing() {
     let root = tree(
@@ -642,14 +642,83 @@ fn a_fetched_module_failing_its_pin_is_refused_and_files_nothing() {
         "{refusal}"
     );
     assert!(
-        !cabinet.foreign(&pinned).exists(),
+        !cabinet
+            .foreign(&pinned)
+            .try_exists()
+            .expect("the cabinet is read"),
         "nothing is filed under the pin"
     );
     assert!(
-        cabinet
+        !cabinet
             .foreign(&FileHash::of_bytes(b"\0asm\x01\0\0\0"))
-            .is_file(),
-        "what arrived is filed under its own digest"
+            .try_exists()
+            .expect("the cabinet is read"),
+        "nor under the digest it has"
+    );
+}
+
+/// A tree that is not what its row pins is judged before a file of it is written: refused, it leaves nothing in the cabinet, under the pin or under the digest it has.
+#[test]
+fn a_tree_failing_its_pin_writes_nothing() {
+    let (_origin, root, served) = served(
+        "curate-unwritten",
+        &[("lib.crs", "pub let get : Type = Type;\n")],
+    );
+    let arrived = served.hash().clone();
+    let pin = TreeHash::parse(&format!("c1:{}", "0".repeat(64))).unwrap();
+    let acquisition = Acquisition {
+        snapshot: Snapshot {
+            hash: pin.clone(),
+            ..served.snapshot
+        },
+        ..served
+    };
+    let cabinet = Cabinet::of(&root, None);
+
+    let refusal = fetch(&cabinet, &acquisition, || {})
+        .expect_err("a tree its pin refuses")
+        .render();
+
+    assert!(refusal.starts_with("hash mismatch\n"), "{refusal}");
+    assert!(
+        !cabinet
+            .source(&pin)
+            .try_exists()
+            .expect("the cabinet is read"),
+        "nothing is filed under the pin"
+    );
+    assert!(
+        !cabinet
+            .source(&arrived)
+            .try_exists()
+            .expect("the cabinet is read"),
+        "nor under the digest it has"
+    );
+}
+
+/// A tree hashes alike as it is read from its commit and as it is written, where a directory's name sorts apart from the files beside it: `a-b`, then `a.c`, then what `a/` holds, since `-` and `.` come before `/`. A delivery hashes it one way to judge it and the other to file it, so a disagreement would refuse it.
+#[test]
+fn a_tree_hashes_alike_read_from_its_commit_and_as_written() {
+    let (_origin, root, acquisition) = served(
+        "curate-order",
+        &[
+            ("a/x", "in a\n"),
+            ("a.c", "beside a\n"),
+            ("a-b", "beside a too\n"),
+        ],
+    );
+    let cabinet = Cabinet::of(&root, None);
+
+    fetch(&cabinet, &acquisition, || {}).unwrap_or_else(|refusal| {
+        panic!(
+            "the commit's files, hashed as written: {}",
+            refusal.render()
+        )
+    });
+
+    assert_eq!(
+        TreeHash::of(&cabinet.source(acquisition.hash())).unwrap(),
+        *acquisition.hash()
     );
 }
 

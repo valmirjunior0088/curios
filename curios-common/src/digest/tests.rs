@@ -21,6 +21,16 @@ fn a_fingerprint_answers_for_what_was_written_into_it() {
     );
 }
 
+/// A digest read a buffer at a time is the digest of the bytes read: a reader longer than one buffer is fed whole, in order.
+#[test]
+fn a_digest_read_from_a_reader_is_the_digest_of_its_bytes() {
+    let bytes = (0..100_000_u32)
+        .map(|index| (index % 251) as u8)
+        .collect::<Vec<_>>();
+
+    assert_eq!(digest_from(&bytes[..]).unwrap(), digest(&bytes));
+}
+
 /// A frame is what separates one part from the next, so the same bytes split differently are two keys.
 #[test]
 fn the_same_bytes_split_into_different_parts_are_different_keys() {

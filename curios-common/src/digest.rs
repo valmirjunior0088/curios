@@ -21,6 +21,29 @@ pub fn digest(bytes: &[u8]) -> String {
     fingerprint.hex()
 }
 
+/// The [`digest`] of everything `part` reads, a buffer at a time, for bytes a reader holds rather than a slice in hand.
+pub fn digest_from(mut part: impl io::Read) -> io::Result<String> {
+    let mut unframed = Unframed(Fingerprint::new());
+    io::copy(&mut part, &mut unframed)?;
+
+    Ok(unframed.0.hex())
+}
+
+/// A fingerprint written as a stream, each write unframed as [`digest`] writes its bytes, for `io::copy` to feed ([`digest_from`]).
+struct Unframed(Fingerprint);
+
+impl io::Write for Unframed {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        Hasher::write(&mut self.0, bytes);
+
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
 /// The digest of some bytes as its thirty-two bytes, for a caller that keeps many and compares them: what [`digest`] spells in hex, and what a cabinet names a blob by.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Digest([u8; Digest::LENGTH]);

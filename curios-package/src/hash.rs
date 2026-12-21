@@ -5,7 +5,7 @@ mod tests;
 
 use {
     crate::Refused,
-    curios_common::{Fingerprint, OsError, Report, Said, Unfed, digest},
+    curios_common::{Fingerprint, OsError, Report, Said, Unfed, digest, digest_from},
     std::{
         ffi::OsStr,
         fmt,
@@ -72,6 +72,11 @@ impl FileHash {
         Self(format!("{FILE_SCHEME}{}", digest(bytes)))
     }
 
+    /// The hash of everything `part` reads, as [`FileHash::of_bytes`] hashes it, with no more of it held at once than a buffer.
+    pub fn of_reader(part: impl io::Read) -> io::Result<Self> {
+        Ok(Self(format!("{FILE_SCHEME}{}", digest_from(part)?)))
+    }
+
     /// The scheme and the digest, apart — the cabinet files a file under its scheme as a directory of its own, as it does a tree.
     pub fn split(&self) -> (&str, &str) {
         self.0
@@ -123,19 +128,17 @@ impl TreeHash {
         collect(directory, &mut Vec::new(), &mut files)?;
         files.sort_by(|left, right| left.spelling.cmp(&right.spelling));
 
-        let mut fingerprint = Fingerprint::new();
+        let mut hashing = TreeHashing::new();
         for Leaf {
             spelling,
             path,
             length,
         } in &files
         {
-            fingerprint.feed(spelling);
-
             let file =
                 File::open(path).map_err(|error| unreadable("unreadable file", path, error))?;
-            fingerprint = fingerprint
-                .fed_from(*length, file)
+            hashing = hashing
+                .file(spelling, *length, file)
                 .map_err(|unfed| match unfed {
                     Unfed::Unread(error) => unreadable("unreadable file", path, error),
                     Unfed::Misframed => Refused::of("changed file")
@@ -145,7 +148,36 @@ impl TreeHash {
                 })?;
         }
 
-        Ok(Self(format!("{TREE_SCHEME}{}", fingerprint.hex())))
+        Ok(hashing.hash())
+    }
+}
+
+/// A [`TreeHash`] as a tree's files are fed into it, each its `/`-spelled path from the tree's root and then its contents, in the order `String` sorts the paths: the one statement of what `c1:` covers, which [`TreeHash::of`] feeds from a directory and a delivery from the blobs of a commit.
+///
+/// The order is its caller's to keep. A path fed twice, or out of order, hashes to a digest no tree has, which no pin was derived from.
+pub struct TreeHashing(Fingerprint);
+
+impl TreeHashing {
+    /// A tree hash with no file fed yet.
+    pub fn new() -> Self {
+        Self(Fingerprint::new())
+    }
+
+    /// Fed the file `spelling`, whose `length` bytes `contents` reads: refused where they run to another length, as [`Fingerprint::fed_from`] refuses.
+    pub fn file(
+        mut self,
+        spelling: &str,
+        length: u64,
+        contents: impl io::Read,
+    ) -> Result<Self, Unfed> {
+        self.0.feed(spelling);
+
+        Ok(Self(self.0.fed_from(length, contents)?))
+    }
+
+    /// The hash of every file fed.
+    pub fn hash(self) -> TreeHash {
+        TreeHash(format!("{TREE_SCHEME}{}", self.0.hex()))
     }
 }
 

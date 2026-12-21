@@ -42,6 +42,7 @@ pub use graph::order;
 use graph::*;
 
 mod hash;
+use hash::*;
 pub use hash::{FileHash, TreeHash};
 
 mod layout;

@@ -1,6 +1,6 @@
-//! The one way a delivery comes in: what a manifest names from outside its package, a tree at a revision of a repository or a module at an address, fetched, held to what a delivered tree may hold, hashed, described and filed under the digest it turns out to have — by one owner, which `curate` and `pin` both ask.
+//! The one way a delivery comes in: what a manifest names from outside its package, a tree at a revision of a repository or a module at an address, fetched, held to what a delivered tree may hold, hashed as it is read, described, judged by its asker, and filed under the digest it has — by one owner, which `curate` and `pin` both ask.
 //!
-//! **One owner, so one rule.** Each of the two once had its own way through — its own staging, its own refusals, its own order of hashing and filing — so a rule one kept the other did not. Here a delivery is the same steps whoever asks for it: [`deliver_tree`] and [`deliver_module`] answer the digest, and the asker does what is its own with it: `curate` holds it to the row's pin, and `pin` writes it into the row.
+//! **One owner, so one rule.** Each of the two once had its own way through — its own staging, its own refusals, its own order of hashing and filing — so a rule one kept the other did not. Here a delivery is the same steps whoever asks for it: [`deliver_tree`] and [`deliver_module`] answer the digest, and the asker does what is its own with it: `curate` holds it to the row's pin, through the judgment it hands in, before anything is filed or a tree's files are written, and `pin`, which has nothing to judge it by, writes it into the row.
 //!
 //! **Why fetching lives here and nowhere else.** Opacity is a compiler property — it compares a `rev` and never interprets one — and interpretation is exactly what turning a revision into bytes requires. Putting it in the cabinet's tool is a decision rather than a concession, because acceptance is by hash: *any* transport may deliver the bytes, an untrusted one included, and a delivery that fails its hash is refused regardless of who fetched it. A separate fetcher layered above this would double the tooling for zero integrity gain. The compiler itself never fetches.
 //!
@@ -8,11 +8,11 @@
 //!
 //! **A delivered tree is the files of its commit, and nothing of how they arrived.** The commit is fetched into a bare repository beside the tree and read from it, each file the blob that was committed, and the repository is dropped with the staging: an object store differs run to run, so hashing it would make the criterion unreproducible and the cabinet key meaningless, and a checkout would make the files what the machine's configuration makes of them. This is not something the scheme could state, because the scheme hashes whatever it is handed; it is a fact about what a delivery hands it.
 //!
-//! **Filed under the digest it has, whatever it was asked for.** The digest is computed from the delivery, so the entry holds bytes that hash to its name by construction, and filing is sound whoever asked and whether or not the delivery is what a row pinned. A delivery is filed before the asker judges it, and one it refuses is an entry nothing reaches, which the cabinet takes away as a filing command ends.
+//! **Judged before it is written out, where its asker has a pin, and filed under the digest it has.** The digest is computed as the delivery is read — a tree's from the object store, a module's from the file its transport fetched — so a delivery `curate` refuses by its pin is never filed, and goes with the staging. What is filed holds bytes that hash to its name by construction: a module is the file that was hashed, and a tree is hashed again as it was written, which a file system that respells a name or takes two names for one changes. What `pin` refuses of a tree it filed, a manifest that names another package or a row its hash does not cover, is read from the tree as filed, and is an entry nothing reaches, which the cabinet takes away as a filing command ends.
 
 use {
-    crate::{Cabinet, FileHash, Refused, Row, Target, TreeHash, plain},
-    curios_common::{OsError, Report},
+    crate::{Cabinet, FileHash, Refused, Row, Target, TreeHash, TreeHashing, plain},
+    curios_common::{Code, OsError, Report, Unfed},
     std::{
         fs::{self, File},
         io::{self, BufRead, BufReader, Read, Write},
@@ -36,19 +36,49 @@ pub enum Delivering<'a> {
     Filed,
 }
 
-/// Deliver `rev` of the repository at `url`: fetched, read from its commit, hashed and filed under the digest it turns out to have, which is answered. A refusal of the delivery stands at `written`, the row that asked for it, and `told` hears each step.
+/// Deliver `rev` of the repository at `url`: fetched, read from its commit, hashed as it is read, held by `judged` before a file of it is written, written, and filed under the digest it has, which is answered. A refusal of the delivery stands at `written`, the row that asked for it, and `told` hears each step.
+///
+/// **What was written is hashed again**, and refused where it hashes otherwise than the commit did: a file system that respells a name or takes two of the commit's paths for one writes another tree than the commit names, and the cabinet holds bytes under their own digest alone.
 pub fn deliver_tree(
     cabinet: &Cabinet,
     url: &str,
     rev: &str,
     written: &Row,
+    judged: impl FnOnce(&TreeHash) -> Result<(), Box<Report>>,
     mut told: impl FnMut(Delivering<'_>),
 ) -> Result<TreeHash, Box<Report>> {
     staged(cabinet, |staging| {
         told(Delivering::Asked);
-        let tree = transport_tree(staging, url, rev, || told(Delivering::Arrived))
+        let Transported { git, files } =
+            transport_tree(staging, url, rev, || told(Delivering::Arrived))
+                .map_err(|refused| written.refuse(refused))?;
+        let hash = git
+            .hashed(&files)
             .map_err(|refused| written.refuse(refused))?;
-        let hash = TreeHash::of(&tree)?;
+        judged(&hash)?;
+
+        let tree = staging.join("tree");
+        fs::create_dir(&tree).map_err(|error| {
+            written.refuse(
+                Refused::of("unwritable cabinet")
+                    .stating(format_args!("`{}` could not be made", tree.display()))
+                    .stating(OsError(&error)),
+            )
+        })?;
+        git.write(&files, &tree)
+            .map_err(|refused| written.refuse(refused))?;
+        let held = TreeHash::of(&tree)?;
+        if held != hash {
+            return Err(written.refuse(
+                Refused::of("unwritable cabinet")
+                    .stating(format_args!(
+                        "the tree fetched from `{url}` at `{rev}` is held otherwise by this file system than its commit names it"
+                    ))
+                    .stating(format_args!("obtained: {}", Code(&held)))
+                    .stating(format_args!("expected: {}", Code(&hash)))
+                    .stating("a file system that respells a name, as HFS+ stores each one decomposed, or takes two names for one, as one that folds case does, holds another tree than the commit names"),
+            ));
+        }
         file(
             &tree,
             &cabinet.source(&hash),
@@ -61,13 +91,14 @@ pub fn deliver_tree(
     })
 }
 
-/// Deliver the module at `url`, for `target`: fetched, described, and filed under the digest it turns out to have, which is answered. `subject` names it as a refusal of the fetch says it; a refusal stands at `written`, the row that asked for it, and `told` hears each step.
+/// Deliver the module at `url`, for `target`: fetched, hashed as it is read, described, held by `judged`, and filed under the digest it has, which is answered. `subject` names it as a refusal of the fetch says it; a refusal stands at `written`, the row that asked for it, and `told` hears each step.
 pub fn deliver_module(
     cabinet: &Cabinet,
     url: &str,
     target: Target,
     subject: &str,
     written: &Row,
+    judged: impl FnOnce(&FileHash) -> Result<(), Box<Report>>,
     mut told: impl FnMut(Delivering<'_>),
 ) -> Result<FileHash, Box<Report>> {
     staged(cabinet, |staging| {
@@ -76,7 +107,7 @@ pub fn deliver_module(
         transport_module(&module, url, subject).map_err(|refused| written.refuse(refused))?;
         told(Delivering::Arrived);
 
-        let bytes = fs::read(&module).map_err(|error| {
+        let unreadable = |error: io::Error| {
             written.refuse(
                 Refused::of("unreadable file")
                     .stating(format_args!(
@@ -84,14 +115,14 @@ pub fn deliver_module(
                     ))
                     .stating(OsError(&error)),
             )
-        })?;
-        let hash = FileHash::of_bytes(&bytes);
-        told(Delivering::Described(&Probe::of(
-            &bytes,
-            true,
-            module.clone(),
-            target,
-        )));
+        };
+        let hash = File::open(&module)
+            .and_then(FileHash::of_reader)
+            .map_err(unreadable)?;
+        told(Delivering::Described(
+            &Probe::of(module.clone(), true, target).map_err(unreadable)?,
+        ));
+        judged(&hash)?;
         file(
             &module,
             &cabinet.foreign(&hash),
@@ -229,7 +260,7 @@ fn transport_module(scratch: &Path, url: &str, subject: &str) -> Result<(), Refu
         .stating("this toolchain reaches the network through whichever of them is installed"))
 }
 
-/// Ask `git` for `rev` of `url`, and write the tree of the commit it names into `scratch`, answering where that tree stands: `scratch`'s `tree`, beside the repository it was fetched into.
+/// Ask `git` for `rev` of `url`, fetched into `scratch`, and list the files of the commit it names, sorted by path as [`TreeHashing`] takes them, beside the `git` that reads their blobs.
 ///
 /// **The tree is read from its commit and never checked out.** A checkout follows the configuration of the machine that makes it — its line endings, the filters a repository's attributes name, `core.symlinks` — so one commit would hash otherwise on another machine, and a pin would hold on one alone. Fetched into a bare repository, with no work tree and no index, and read from its object store, each file is the blob that was committed; how the user reaches a remote and signs in to it, which is the rest of their configuration, stays theirs.
 ///
@@ -241,7 +272,7 @@ fn transport_tree(
     url: &str,
     rev: &str,
     arrived: impl FnOnce(),
-) -> Result<PathBuf, Refused> {
+) -> Result<Transported, Refused> {
     let git = Git::in_(scratch)?;
     git.run(&["init", "--quiet", "--bare"])?;
 
@@ -273,16 +304,16 @@ fn transport_tree(
 
     arrived();
 
-    let tree = scratch.join("tree");
-    fs::create_dir(&tree).map_err(|error| {
-        Refused::of("unwritable cabinet")
-            .stating(format_args!("`{}` could not be made", tree.display()))
-            .stating(OsError(&error))
-    })?;
-    let files = git.files(&commit, url, rev)?;
-    git.write(&files, &tree)?;
+    let mut files = git.files(&commit, url, rev)?;
+    files.sort_by(|left, right| left.path.cmp(&right.path));
 
-    Ok(tree)
+    Ok(Transported { git, files })
+}
+
+/// What a tree's transport brought: the `git` that reads its object store, and the files of the commit it fetched, sorted by path.
+struct Transported {
+    git: Git,
+    files: Vec<Committed>,
 }
 
 /// A file of a fetched commit: its path from the tree's root, checked, and the blob it holds.
@@ -426,10 +457,49 @@ impl Git {
             .collect()
     }
 
+    /// The hash of `files` as their blobs read, in the order they are listed: what the tree hashes to as it was committed, with no file held whole and none written.
+    fn hashed(&self, files: &[Committed]) -> Result<TreeHash, Refused> {
+        let hashing = self.blobs(files, TreeHashing::new(), |hashing, file, size, blob| {
+            hashing
+                .file(&file.path, size, blob)
+                .map_err(|unfed| match unfed {
+                    Unfed::Unread(error) => unread(&error),
+                    Unfed::Misframed => short(file),
+                })
+        })?;
+
+        Ok(hashing.hash())
+    }
+
     /// Write each of `files` into `tree` as the blob it was committed as: no filter, conversion or attribute stands between the two.
     ///
     /// Each file is created where nothing stands yet, so a tree that names one path twice is refused rather than written over. Its mode is not written: the hash covers each file's path and contents and nothing else, so a mode the cabinet kept would be whichever delivery of one digest was filed first.
     fn write(&self, files: &[Committed], tree: &Path) -> Result<(), Refused> {
+        let unwritable = |path: &Path, error: io::Error| {
+            Refused::of("unwritable cabinet")
+                .stating(format_args!("`{}` could not be written", path.display()))
+                .stating(OsError(&error))
+        };
+
+        self.blobs(files, (), |(), file, _, blob| {
+            let at = tree.join(&file.path);
+            if let Some(parent) = at.parent() {
+                fs::create_dir_all(parent).map_err(|error| unwritable(parent, error))?;
+            }
+            let mut created = File::create_new(&at).map_err(|error| unwritable(&at, error))?;
+            io::copy(blob, &mut created).map_err(|error| unwritable(&at, error))?;
+
+            Ok(())
+        })
+    }
+
+    /// The blob of each of `files`, in their order, handed to `each` as a reader of the size `git` announced for it, beside what `each` answered of the one before: the one place `git cat-file --batch` is spoken, its answers held to what was asked, each the file's blob and read to the size announced. `each` reads what it is handed to its end, so a reader left short is an answer that ended short.
+    fn blobs<A>(
+        &self,
+        files: &[Committed],
+        start: A,
+        mut each: impl FnMut(A, &Committed, u64, &mut dyn Read) -> Result<A, Refused>,
+    ) -> Result<A, Refused> {
         let mut child = self
             .command(&["cat-file", "--batch"])
             .stdin(Stdio::piped())
@@ -440,14 +510,9 @@ impl Git {
         let (Some(mut asked), Some(answered)) = (child.stdin.take(), child.stdout.take()) else {
             unreachable!("both streams are piped above");
         };
-        let unwritable = |path: &Path, error: io::Error| {
-            Refused::of("unwritable cabinet")
-                .stating(format_args!("`{}` could not be written", path.display()))
-                .stating(OsError(&error))
-        };
 
         // `git` answers as it is asked, so the asking runs beside the reading: written whole first, a tree larger than the pipe holds would leave each waiting on the other.
-        let written = thread::scope(|scope| {
+        let read = thread::scope(|scope| {
             let asking = scope.spawn(move || {
                 files
                     .iter()
@@ -455,58 +520,97 @@ impl Git {
             });
             let mut answered = BufReader::new(answered);
 
+            let mut folded = start;
             for file in files {
                 let mut header = String::new();
-                answered
+                let read = answered
                     .read_line(&mut header)
-                    .map_err(|error| unwritable(tree, error))?;
+                    .map_err(|error| Stopped::Refused(unread(&error)))?;
+                if read == 0 {
+                    return Err(Stopped::Ended(file));
+                }
                 let size = match header.trim_end().split(' ').collect::<Vec<_>>()[..] {
                     [blob, "blob", size] if blob == file.blob => size.parse::<u64>().ok(),
                     _ => None,
                 }
                 .ok_or_else(|| {
-                    Refused::of("fetch failed").stating(format_args!(
+                    Stopped::Refused(Refused::of("fetch failed").stating(format_args!(
                         "`git cat-file` answered `{}` for `{}`",
                         header.trim_end(),
                         file.path
-                    ))
+                    )))
                 })?;
 
-                let at = tree.join(&file.path);
-                if let Some(parent) = at.parent() {
-                    fs::create_dir_all(parent).map_err(|error| unwritable(parent, error))?;
-                }
-                let mut created = File::create_new(&at).map_err(|error| unwritable(&at, error))?;
-                let copied = io::copy(&mut (&mut answered).take(size), &mut created)
-                    .map_err(|error| unwritable(&at, error))?;
+                let mut blob = (&mut answered).take(size);
+                folded = each(folded, file, size, &mut blob).map_err(Stopped::Refused)?;
+                let left = blob.limit();
                 let mut newline = [0; 1];
-                answered
-                    .read_exact(&mut newline)
-                    .map_err(|error| unwritable(&at, error))?;
-                if copied != size || newline != *b"\n" {
-                    return Err(Refused::of("fetch failed").stating(format_args!(
-                        "`git cat-file` ended `{}` short of what it announced",
-                        file.path
-                    )));
+                let whole = left == 0
+                    && match answered.read_exact(&mut newline) {
+                        Ok(()) => newline == *b"\n",
+                        Err(error) if error.kind() == io::ErrorKind::UnexpectedEof => false,
+                        Err(error) => return Err(Stopped::Refused(unread(&error))),
+                    };
+                if !whole {
+                    return Err(Stopped::Refused(short(file)));
                 }
             }
 
             asking
                 .join()
                 .unwrap_or_else(|payload| panic::resume_unwind(payload))
-                .map_err(|error| unwritable(tree, error))
+                .map_err(|error| {
+                    Stopped::Refused(
+                        Refused::of("fetch failed")
+                            .stating("`git cat-file --batch` could not be asked for every file of the tree")
+                            .stating(OsError(&error)),
+                    )
+                })?;
+
+            Ok(folded)
         });
 
         let finished = child
             .wait_with_output()
             .map_err(|error| not_run("cat-file --batch", &error))?;
 
-        match (written, finished.status.success()) {
-            (Ok(()), true) => Ok(()),
-            (Ok(()), false) => Err(failed("cat-file --batch", &finished.stderr)),
-            (Err(refused), _) => Err(refused),
+        match (read, finished.status.success()) {
+            (Ok(folded), true) => Ok(folded),
+            (Ok(_) | Err(Stopped::Ended(_)), false) => {
+                Err(failed("cat-file --batch", &finished.stderr))
+            }
+            (Err(Stopped::Ended(file)), true) => {
+                Err(Refused::of("fetch failed").stating(format_args!(
+                    "`git cat-file --batch` ended before it answered for `{}`",
+                    file.path
+                )))
+            }
+            (Err(Stopped::Refused(refused)), _) => Err(refused),
         }
     }
+}
+
+/// Why the reading of `git cat-file --batch`'s answers stopped before the last file's.
+enum Stopped<'f> {
+    /// The answers ended before the one for this file began: `git` stopped, and where it failed what it said is the reason.
+    Ended(&'f Committed),
+    /// What was read, or what was made of it, is refused.
+    Refused(Refused),
+}
+
+/// The refusal of a `git cat-file --batch` whose answers could not be read, in the system's words.
+fn unread(error: &io::Error) -> Refused {
+    Refused::of("fetch failed")
+        .stating("what `git cat-file --batch` answered could not be read")
+        .stating(OsError(error))
+}
+
+/// The refusal of a blob `git cat-file --batch` ended short of the size it announced for `file`.
+fn short(file: &Committed) -> Refused {
+    Refused::of("fetch failed").stating(format_args!(
+        "`git cat-file` ended `{}` short of what it announced",
+        file.path
+    ))
 }
 
 /// The repository a delivery fetches into, beside the tree it writes.
@@ -580,10 +684,13 @@ pub struct Probe {
 }
 
 impl Probe {
-    /// Describe `bytes`, delivered for `target`, by their leading magic, which is as far as this crate can read them.
-    pub(crate) fn of(bytes: &[u8], fetched: bool, at: PathBuf, target: Target) -> Self {
+    /// Describe the file at `at`, delivered for `target`, by its length and its leading magic, which is as far as this crate can read it.
+    pub(crate) fn of(at: PathBuf, fetched: bool, target: Target) -> io::Result<Self> {
+        let bytes = fs::metadata(&at)?.len();
+        let mut opening = Vec::new();
+        File::open(&at)?.take(4).read_to_end(&mut opening)?;
         // The four bytes every WebAssembly module opens with. Enough to tell a module from an HTML error page a fetcher saved without being asked, which is the mistake worth catching even where nothing can read further.
-        let wasm = bytes.starts_with(b"\0asm");
+        let wasm = opening.starts_with(b"\0asm");
         let (kind, magic) = match (target, wasm) {
             (Target::Native, true) => ("a WebAssembly module".to_string(), true),
             (Target::Native, false) => (
@@ -600,13 +707,13 @@ impl Probe {
             ),
         };
 
-        Self {
-            bytes: bytes.len() as u64,
+        Ok(Self {
+            bytes,
             kind,
             magic,
             fetched,
             at,
-        }
+        })
     }
 }
 

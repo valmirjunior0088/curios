@@ -1,6 +1,6 @@
 //! The cabinet's tool: what a project's manifests pin, brought into the cabinet through the one way a delivery comes in ([`deliver_tree`], [`deliver_module`]) and held to the row that pins it.
 //!
-//! A delivery is filed under the digest it has, whoever asked; what is `curate`'s own is the walk that finds what is pinned, and the judgment that what arrived is what the row says it must be.
+//! A delivery `curate` asks for is filed under the digest it has once its pin accepts it; what is `curate`'s own is the walk that finds what is pinned, and the judgment, handed to the delivery and made before anything is filed or a tree's files are written, that what arrived is what the row says it must be.
 
 #[cfg(test)]
 mod tests;
@@ -370,7 +370,7 @@ fn acquisitions(governing: &Governing) -> Result<Reachable, Box<Report>> {
     Ok(reachable)
 }
 
-/// Deliver one foreign module and hold what arrived to its pin, `arrived` told once its transport has delivered.
+/// Deliver one foreign module, held to its pin before it is filed, `arrived` told once its transport has delivered.
 ///
 /// **Shelled out, as `git` is, and for the reason [`deliver_module`] gives.** Acceptance is by hash, so any transport may deliver the bytes — which makes the one already installed the right one to use rather than an HTTP client vendored into this crate. What `curate` owns is the criterion, not the download.
 fn fetch_module(
@@ -378,7 +378,7 @@ fn fetch_module(
     acquisition: &ModuleAcquisition,
     mut arrived: impl FnMut(),
 ) -> Result<(), Box<Report>> {
-    let delivered = deliver_module(
+    deliver_module(
         cabinet,
         &acquisition.url,
         acquisition.target,
@@ -387,6 +387,7 @@ fn fetch_module(
             acquisition.name, acquisition.package
         ),
         &acquisition.written,
+        |delivered| accept_module(delivered, acquisition),
         |delivering| {
             if matches!(delivering, Delivering::Arrived) {
                 arrived();
@@ -394,7 +395,7 @@ fn fetch_module(
         },
     )?;
 
-    accept_module(&delivered, acquisition)
+    Ok(())
 }
 
 /// Hold the delivered module's digest to its pin, or refuse stating both digests.
@@ -434,17 +435,18 @@ fn catalogued<'a>(governing: &'a Governing, name: &str) -> Option<&'a Dependency
     governing.umbrella.as_ref()?.catalog.get(name)
 }
 
-/// Deliver `acquisition` and hold what arrived to its pin, `arrived` told once its transport has delivered.
+/// Deliver `acquisition`, held to its pin before a file of it is written, `arrived` told once its transport has delivered.
 fn fetch(
     cabinet: &Cabinet,
     acquisition: &Acquisition,
     mut arrived: impl FnMut(),
 ) -> Result<(), Box<Report>> {
-    let delivered = deliver_tree(
+    deliver_tree(
         cabinet,
         &acquisition.url,
         &acquisition.snapshot.rev,
         &acquisition.written,
+        |delivered| accept(delivered, acquisition),
         |delivering| {
             if matches!(delivering, Delivering::Arrived) {
                 arrived();
@@ -452,7 +454,7 @@ fn fetch(
         },
     )?;
 
-    accept(&delivered, acquisition)
+    Ok(())
 }
 
 /// Hold the delivered tree's digest to its pin, or refuse stating both, saying how the row is mended where a command mends it.

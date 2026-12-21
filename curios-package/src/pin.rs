@@ -15,7 +15,8 @@ use {
     },
     curios_common::{Code, DEFECT_LINE, OsError, Report, Source, identity, rewrite_whole},
     std::{
-        fs,
+        fs::{self, File},
+        io,
         path::{Path, PathBuf},
     },
     toml_edit::{DocumentMut, InlineTable, Item, Table, TableLike, Value},
@@ -502,7 +503,7 @@ fn settled_foreign(
         |path: &Path, told: &mut dyn FnMut(Delivering<'_>)| -> Result<Settled, Box<Report>> {
             let spelled = carried_path(path, name).map_err(|refused| written.refuse(refused))?;
             let at = pinning.directory.join(path);
-            let bytes = fs::read(&at).map_err(|error| {
+            let unreadable = |error: io::Error| {
                 written.refuse(
                     Refused::of("unreadable file")
                         .stating(format_args!(
@@ -511,14 +512,19 @@ fn settled_foreign(
                         ))
                         .stating(OsError(&error)),
                 )
-            })?;
+            };
+            let hash = File::open(&at)
+                .and_then(FileHash::of_reader)
+                .map_err(unreadable)?;
             // Described like any other delivery — what it exports is worth seeing whichever way it arrived — but not flagged as fetched: a carried module is a file already in the project.
-            told(Delivering::Described(&Probe::of(&bytes, false, at, target)));
+            told(Delivering::Described(
+                &Probe::of(at.clone(), false, target).map_err(unreadable)?,
+            ));
 
             Ok(Settled {
                 fields: vec![
                     ("path".to_string(), spelled),
-                    ("hash".to_string(), FileHash::of_bytes(&bytes).to_string()),
+                    ("hash".to_string(), hash.to_string()),
                 ],
                 cleared: vec!["url"],
             })
@@ -532,6 +538,7 @@ fn settled_foreign(
                 target,
                 &format!("the foreign module `{name}`"),
                 written,
+                |_| Ok(()),
                 told,
             )?;
 
@@ -608,7 +615,7 @@ fn settled_dependency(
     };
 
     let mut fetched = |url: &str, rev: &str| -> Result<Settled, Box<Report>> {
-        let hash = deliver_tree(cabinet, url, rev, written, &mut *told)?;
+        let hash = deliver_tree(cabinet, url, rev, written, |_| Ok(()), &mut *told)?;
         let package = declares(&cabinet.source(&hash), written)?;
         agreed(&package.name, &format!("{url} at {rev}"))?;
         // What the walks of the graph will refuse of the package, refused before its pin is written: a row it states that its hash does not cover.
