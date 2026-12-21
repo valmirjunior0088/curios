@@ -4,7 +4,7 @@ use {
     std::{
         ffi::OsStr,
         fs,
-        os::unix::{self, ffi::OsStrExt},
+        os::unix::{self, ffi::OsStrExt, net::UnixListener},
     },
 };
 
@@ -165,4 +165,21 @@ fn a_symlink_in_a_delivered_tree_is_refused() {
         "{refusal}"
     );
     assert!(refusal.ends_with("alias.crs"), "{refusal}");
+}
+
+/// What is neither a regular file nor a directory is refused before it is opened: a pipe would be read until a writer came. Its path must fit a socket's address, about a hundred bytes.
+#[test]
+fn a_special_file_in_a_delivered_tree_is_refused() {
+    let root = tree("special", &[("lib.crs", "")]);
+    let _bound = UnixListener::bind(root.join("s")).unwrap();
+
+    let refusal = TreeHash::of(&root)
+        .map(|_| ())
+        .expect_err("a delivered tree may hold no socket")
+        .render();
+    assert!(
+        refusal.starts_with("special file\n│  a delivered tree may hold none\n"),
+        "{refusal}"
+    );
+    assert!(refusal.ends_with("/s"), "{refusal}");
 }

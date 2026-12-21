@@ -122,7 +122,7 @@ impl TreeHash {
     ///
     /// **No file is held whole.** The paths are sorted alone, and each file is then fed as it is read, under the length the walk read for it ([`Fingerprint::fed_from`]). One whose bytes run to another length changed while the tree was hashed, and the tree is refused rather than hashed as neither of its states.
     ///
-    /// A symlink is refused rather than followed or recorded. Following one lets a delivered tree reach outside itself; recording one puts a path in the hash whose meaning depends on where it is unpacked. Neither is a criterion a delivery can be accepted against. A name that is not UTF-8 is refused for the same reason: the scheme spells every path in UTF-8 whatever the platform, so a name it cannot spell is one it could only hash by replacing bytes, and two names that differ only in the bytes replaced would share a key.
+    /// A symlink is refused rather than followed or recorded. Following one lets a delivered tree reach outside itself; recording one puts a path in the hash whose meaning depends on where it is unpacked. Neither is a criterion a delivery can be accepted against. A pipe, a socket or a device is refused as well: it is no file, and reading one may never end. A name that is not UTF-8 is refused for the same reason: the scheme spells every path in UTF-8 whatever the platform, so a name it cannot spell is one it could only hash by replacing bytes, and two names that differ only in the bytes replaced would share a key.
     pub fn of(directory: &Path) -> Result<Self, Box<Report>> {
         let mut files = Vec::new();
         collect(directory, &mut Vec::new(), &mut files)?;
@@ -218,6 +218,13 @@ fn collect(
                 .stating(
                     "recording one hashes a path whose meaning depends on where it is unpacked",
                 )
+                .about_path(&path));
+        }
+
+        if !kind.is_dir() && !kind.is_file() {
+            return Err(Refused::of("special file")
+                .stating("a delivered tree may hold none")
+                .stating("this is neither a regular file nor a directory, so it holds no contents to hash")
                 .about_path(&path));
         }
 
