@@ -1654,7 +1654,7 @@ impl Explicator<'_> {
 
     // === Effects =========================================================
 
-    /// Explicate a control-splitting statement (an application, cell, or intrinsic) returning to a fresh continuation. That continuation receives the statement's results — one for value-producing forms, zero for setting a box, whose bound result is the unit carrier.
+    /// Explicate a control-splitting statement (an application, a cell, a box, an intrinsic or a host call) returning to a fresh continuation. That continuation receives the statement's results — one for value-producing forms, zero for setting a box, whose bound result is the unit carrier.
     ///
     /// The continuation is named after the operation it resumes from, read off the node `make` builds rather than passed in: where a call returns to and where an eliminator's arms converge are different things, and calling both of them `join` would leave most of the hints in a dump saying the wrong one.
     fn split(
@@ -1878,8 +1878,6 @@ impl Explicator<'_> {
 }
 
 /// What a split's continuation resumes from, read off the node the split built.
-///
-/// A wildcard rather than an exhaustive list: the input is whatever the caller's closure produced, and `split` builds only the four call-like nodes — a neutral name for anything else costs nothing, where a missed arm in a table the header depends on would cost a declaration.
 fn resume_role(node: &curios_cps::Node) -> &'static str {
     match node {
         curios_cps::Node::ApplyFun { .. } => "apply/resume",
@@ -1887,6 +1885,6 @@ fn resume_role(node: &curios_cps::Node) -> &'static str {
         curios_cps::Node::Box { .. } => "box/resume",
         curios_cps::Node::Intrinsic { .. } => "intrinsic/resume",
         curios_cps::Node::Foreign { .. } => "foreign/resume",
-        _ => "resume",
+        _ => unreachable!("`split` builds only a call, a cell, a box, an intrinsic or a host call"),
     }
 }
