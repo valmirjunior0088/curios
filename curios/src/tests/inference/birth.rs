@@ -94,6 +94,28 @@ fn an_implicit_whose_type_is_a_sort_only_where_it_is_met_is_solved() {
     );
 }
 
+// An implicit's type may be `Prop` only where it is met, `P(b)` being stuck once `b`'s binder is gone: two variables of such an implicit are proofs of one proposition there, and equal as any two are. The sort reader meets the hole only because `t` is local, an application of a declaration being read by its written codomain, and because `same` is judged before `_u` solves the hole.
+#[test]
+fn two_variables_of_an_implicit_whose_type_is_prop_only_where_it_is_met_are_equal() {
+    assert_eq!(
+        typecheck(
+            r#"
+            use /std/{Bool, Eq, Io, Nat}
+            use /std/Bool/{True}
+            let P(b: Bool) -> Type => match b | true => Prop | false => Nat end;
+            let omitted(b: Bool, @x: P(b)) -> P(b) => x;
+            let at(n: Nat) -> Nat =>
+                let t() -> Prop => let b = true; omitted(b);
+                let same(x: t(), y: t()) -> Eq()(x, y) => Eq/refl();
+                let _u: t() = True/qed();
+                n;
+            Io/pure(())
+            "#
+        ),
+        Ok(())
+    );
+}
+
 // A function left out is born under `t` and first met under `u`, and its binder is typed there, at `Key(u)`.
 #[test]
 fn an_implicit_function_is_typed_where_it_is_met() {
