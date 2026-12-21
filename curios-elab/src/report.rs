@@ -926,7 +926,7 @@ fn rejected_candidate(reporting: &mut Reporting, rejected: Rejected) -> Error {
     )
 }
 
-/// The report of a candidate conversion found for a metavariable that names a binder out of the metavariable's scope ([`Escaping`]): the metavariable by what it is, the candidate and the binder as a report shows a term, and where the binder is written, which the report notes as a second place and speaks for.
+/// The report of a candidate conversion found for a metavariable that names a binder out of the metavariable's scope ([`Escaping`]): the metavariable by what it is, the candidate and the binder as a report shows a term, and where the binder is written, which the report notes as a second place.
 fn escaping_binder(reporting: &mut Reporting, escaping: Escaping) -> Error {
     let Escaping {
         metavar,

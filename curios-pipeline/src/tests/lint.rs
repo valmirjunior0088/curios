@@ -460,9 +460,9 @@ let _lone(n: Nat) -> Nat =>
     }
 }
 
-/// A default named as a constructor is refused at the binder it is about, and the refusal speaks for that binder: no `unused-binder` lint stands beside it with another way out.
+/// A default named as a constructor is refused at the binder it is about.
 #[test]
-fn a_binder_a_refusal_names_is_refused_there_and_linted_no_further() {
+fn a_default_named_as_a_constructor_is_refused_at_its_binder() {
     let source = "use /std/{Nat, Option}
 
 let pick(o: Option(Nat)) -> Nat =>
@@ -470,7 +470,7 @@ let pick(o: Option(Nat)) -> Nat =>
 
 /std/print(\"x\")
 ";
-    let Checked { entry, verdict } = checked_through(source, &Keeping::default());
+    let Checked { verdict, .. } = checked_through(source, &Keeping::default());
 
     let Err(CompileError::Failure(reports)) = verdict else {
         panic!("the default is refused");
@@ -479,14 +479,6 @@ let pick(o: Option(Nat)) -> Nat =>
         panic!("the refusal is placed: {reports:?}");
     };
     assert_eq!(span.line_column(), (4, 30));
-    assert!(
-        entry
-            .lints
-            .iter()
-            .all(|lint| lint.kind != LintKind::UnusedBinder),
-        "{:?}",
-        entry.lints
-    );
 }
 
 /// A match of one arm the facts left of `n > 20`, the `true` case refuted, whose body reads nothing the `false` case states: reported at its head, in a record a check over the kept unit reuses.

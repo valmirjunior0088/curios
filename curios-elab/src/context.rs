@@ -875,10 +875,9 @@ impl<'s> Context<'s> {
         self.underway.credits.credit(&proof);
     }
 
-    /// Where the declaration under way writes its binder at `ordinal` among its written binders, as its lowering filed the place ([`Mints::written`]): what a refusal about the binder stands on. The binder is credited as the refusal's to speak for ([`Credits::credit_refused`]), so no lint speaks of it again.
-    pub(crate) fn refused_binder(&mut self, ordinal: u32) -> Option<Extent> {
+    /// Where the declaration under way writes its binder at `ordinal` among its written binders, as its lowering filed the place ([`Mints::written`]): what a refusal about the binder stands on.
+    pub(crate) fn refused_binder(&self, ordinal: u32) -> Option<Extent> {
         let declaration = self.underway.declaration;
-        self.underway.credits.credit_refused(declaration, ordinal);
         let mints = match self.underway.needs.attempted() {
             Some(name) => self.underway.minted.of(name),
             None => &self.underway.minted.entry,
@@ -895,7 +894,7 @@ impl<'s> Context<'s> {
             .map(|(_, extent, _)| *extent)
     }
 
-    /// [`Credits::mark`]: what a void attempt takes its credits back to.
+    /// [`Credits::mark`]: what a refused or void attempt takes its credits back to.
     pub(crate) fn credited_mark(&self) -> usize {
         self.underway.credits.mark()
     }

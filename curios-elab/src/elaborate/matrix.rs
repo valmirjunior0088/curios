@@ -1633,7 +1633,7 @@ impl<'m> Compiler<'m> {
         let label = self.labels[fallthrough.row].first()?.as_ref()?;
         let binder = label.hint()?.to_string();
         let constructor = split.constructor_named(context, &binder)?;
-        // The refusal stands on the binder it is about, and speaks for it: no lint says of it again what to write.
+        // The refusal stands on the binder it is about.
         let at = written_place(Some(label)).and_then(|ordinal| context.refused_binder(ordinal));
 
         Some(
