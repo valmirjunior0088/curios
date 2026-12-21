@@ -264,6 +264,19 @@ impl Written {
     }
 }
 
+/// The event `stream` wrote last, for a test to set in it what no writer of this recorder would.
+fn last_event(stream: &mut Stream) -> &mut TrackEvent {
+    let Some(TracePacket {
+        data: Some(trace_packet::Data::TrackEvent(event)),
+        ..
+    }) = stream.packets.last_mut()
+    else {
+        panic!("an event written last");
+    };
+
+    event
+}
+
 fn sequenced(id: u32) -> trace_packet::OptionalTrustedPacketSequenceId {
     trace_packet::OptionalTrustedPacketSequenceId::TrustedPacketSequenceId(id)
 }
@@ -567,6 +580,57 @@ fn a_name_used_before_it_was_defined_is_refused() {
     let refusal = decoded(&stream.bytes()).expect_err("an undefined name is refused");
     assert_eq!(refusal.kind(), io::ErrorKind::InvalidData);
     assert!(refusal.to_string().contains("event name 99"), "{refusal}");
+}
+
+// A thread's counters are packed as steps, which the reader sums: a stream whose steps sum past what a count holds is not this recorder's, and is refused as every other malformed field is.
+#[test]
+fn a_counter_stepped_past_what_a_count_holds_is_refused() {
+    let mut stream = Stream::new()
+        .event(
+            THREAD,
+            0,
+            track_event::Type::SliceBegin,
+            "first",
+            &[],
+            Some([0, i64::MAX, 0, 0]),
+        )
+        .event(
+            THREAD,
+            1,
+            track_event::Type::SliceEnd,
+            "first",
+            &[],
+            Some([0, i64::MAX, 0, 0]),
+        );
+    last_event(&mut stream).extra_counter_values[0] = 1;
+
+    let refusal = decoded(&stream.bytes()).expect_err("a count stepped past its type is refused");
+    assert_eq!(refusal.kind(), io::ErrorKind::InvalidData);
+    assert!(
+        refusal
+            .to_string()
+            .contains("stepped past what a count holds"),
+        "{refusal}"
+    );
+}
+
+// A thread's packets are stamped as steps on its own clock, which the reader sums: a stream whose steps sum past what a timestamp holds is not this recorder's, and is refused as every other malformed field is.
+#[test]
+fn a_clock_stepped_past_what_a_timestamp_holds_is_refused() {
+    let mut stream = Stream::new().begin(1, "first").end(1, "first");
+    let Some(TracePacket { timestamp, .. }) = stream.packets.last_mut() else {
+        panic!("an event written last");
+    };
+    *timestamp = Some(u64::MAX);
+
+    let refusal = decoded(&stream.bytes()).expect_err("a clock stepped past its type is refused");
+    assert_eq!(refusal.kind(), io::ErrorKind::InvalidData);
+    assert!(
+        refusal
+            .to_string()
+            .contains("stepped past what a timestamp holds"),
+        "{refusal}"
+    );
 }
 
 // A counter the recorder packs from a count of bytes, of trips or of a tally's work never reads below nought, so a stream holding one is not this recorder's, and is refused rather than read as the count its bits would spell.

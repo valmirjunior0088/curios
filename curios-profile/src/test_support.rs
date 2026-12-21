@@ -487,7 +487,11 @@ impl Sequence {
             STREAM_CLOCK => Ok(Some(timestamp)),
             clock => match &mut self.steps {
                 Some(steps) if steps.clock == clock => {
-                    steps.at += timestamp;
+                    steps.at = steps.at.checked_add(timestamp).ok_or_else(|| {
+                        refused(format_args!(
+                            "clock {clock}, stepped past what a timestamp holds"
+                        ))
+                    })?;
                     Ok(Some(steps.at))
                 }
                 _ => Err(refused(format_args!(
@@ -703,7 +707,11 @@ impl Decoder {
             let value = match described.stepped {
                 true => {
                     let last = sequence.stepped.entry(track).or_default();
-                    *last += value;
+                    *last = last.checked_add(value).ok_or_else(|| {
+                        refused(format_args!(
+                            "counter track {track}, stepped past what a count holds"
+                        ))
+                    })?;
                     *last
                 }
                 false => value,
