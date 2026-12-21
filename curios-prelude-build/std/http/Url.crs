@@ -8,7 +8,7 @@ use /std/http/{Field}
 use /std/tcp/{Port}
 use /std/Bool/{True, False, Holds}
 
---- Where a request goes. A fragment is the client's and is dropped. Its representation is sealed, so a URL is one `try_of_str` or `of_str` read, `resolve` resolved or `with_query` rebuilt: it names a host, its port is one, and no part of it holds a space, a control octet or an octet past ASCII, so it is written as it is held.
+--- Where a request goes. A fragment is the client's and is dropped. Its representation is sealed, so a URL is one `try_of_str` or `of_str` read, `resolve` resolved or `with_query` rebuilt: it names a host, its port is one, no part of it holds a space, a control octet or an octet past ASCII, and its path and its query hold what RFC 3986 writes as itself there and every other octet as `%` and two hexadecimal digits, so it is written as it is held.
 pub struct Url: Type {
     scheme: Scheme,
     host: Str,
@@ -53,7 +53,7 @@ let until(stops: List(Char)) -> (Char) -> Bool =>
 let visible(b: Byte) -> Bool =>
     Nat/in_range(Byte/to_nat(b), 33, 126);
 
--- One part of a URL. A space, a control octet and an octet past ASCII have no place in one: each is written percent-encoded, and one left bare is refused.
+-- The host or the fragment of a URL: a space, a control octet and an octet past ASCII have no place in either, each being written percent-encoded, and one left bare is refused. A path and a query are read by `percent_encoded`, over the octets RFC 3986 writes as themselves there, `path_octet`'s and `query_octet`'s, and `%` before two hexadecimal digits.
 let part(s: Str) -> Parse(Str, Str) =>
     match Bytes/all(Str/to_bytes(s), visible)
     | true => Parse/pure(s)
@@ -111,17 +111,22 @@ let port_part(s: Scheme) -> Parse(Str, Port) =>
 
 let path_part() -> Parse(Str, Str) =>
     let written = Parse/str/take_while(until(['?', '#']))!;
-    let s = part(written)!;
-    match Str/is_empty(s)
-    | true => Parse/pure("/")
-    | false => Parse/pure(s)
+    match percent_encoded(Str/to_bytes(written), path_octet)
+    | false => Parse/fail("a URL's path holds letters, digits, -._~!$&'()*+,;=:@/ and %XX")
+    | true =>
+        match Str/is_empty(written)
+        | true => Parse/pure("/")
+        | false => Parse/pure(written)
+        end
     end;
 
 let query_text() -> Parse(Str, Option(Str)) =>
     let _ = Parse/str/expect('?')!;
     let written = Parse/str/take_while(until(['#']))!;
-    let s = part(written)!;
-    Parse/pure(Option/some(s));
+    match percent_encoded(Str/to_bytes(written), query_octet)
+    | false => Parse/fail("a URL's query holds letters, digits, -._~!$&'()*+,;=:@/? and %XX")
+    | true => Parse/pure(Option/some(written))
+    end;
 
 let query_part() -> Parse(Str, Option(Str)) =>
     let next = Parse/str/peek()!;
@@ -145,7 +150,7 @@ let url() -> Parse(Str, Url) =>
     | false => Parse/pure(Url { scheme = s, host = named, port = p, path = pa, query = q })
     end;
 
---- `s` read as a URL, or why it is not: a scheme other than `http` and `https`, a missing host, or a port that is no number of at most 65535. A port left empty, as in `http://h:/`, is the scheme's.
+--- `s` read as a URL, or why it is not: a scheme other than `http` and `https`, a missing host, a port that is no number of at most 65535, a space, a control octet or an octet past ASCII, or a path or a query holding an octet RFC 3986 writes percent-encoded there or a `%` before anything but two hexadecimal digits (§2.1, §3.3, §3.4). A port left empty, as in `http://h:/`, is the scheme's.
 pub let try_of_str(s: Str) -> Result(Parse/Error, Url) =>
     Parse/run(url(), s);
 
@@ -337,6 +342,38 @@ let unreserved(n: Nat) -> Bool =>
         || n == '.'
         || n == '~';
 
+-- Whether `n` is one of RFC 3986's sub-delimiters (§2.2), which a path and a query write as themselves.
+let sub_delim(n: Nat) -> Bool =>
+    n == '!' || n == '$' || n == '&' || n == '\'' || n == '(' || n == ')' || n == '*' || n == '+'
+        || n == ','
+        || n == ';'
+        || n == '=';
+
+-- Whether a path writes `n` as itself (RFC 3986 §3.3, Appendix A): `pchar`'s unreserved characters, sub-delimiters, `:` and `@`, and the `/` between segments.
+let path_octet(n: Nat) -> Bool =>
+    unreserved(n) || sub_delim(n) || n == ':' || n == '@' || n == '/';
+
+-- Whether a query writes `n` as itself (RFC 3986 §3.4): what a path does, and `?`.
+let query_octet(n: Nat) -> Bool =>
+    path_octet(n) || n == '?';
+
+-- Whether `b` is percent-encoded as RFC 3986 writes a path or a query (§2.1): each octet one `bare` admits as itself, or a `%` and the two hexadecimal digits it heads, of either case, which `decode` reads.
+let percent_encoded(b: Bytes, bare: (Nat) -> Bool) -> Bool =>
+    match b
+    | 0x[] => true
+    | 0x['%', high, low, ..onward] =>
+        match (hex_value(high), hex_value(low))
+        | (some(_), some(_)) => percent_encoded(onward, bare)
+        | (some(_), none()) | (none(), _) => false
+        end
+    | 0x['%', .._] => false
+    | 0x[h, ..t] =>
+        match bare(Byte/to_nat(h))
+        | true => percent_encoded(t, bare)
+        | false => false
+        end
+    end;
+
 --- What a character is written as in a percent-encoded component, when it is not written as itself: each of its UTF-8 bytes as `%XX`, its digits uppercase.
 let percent(c: Char) -> Option(Str) =>
     match unreserved(Char/to_nat(c))
@@ -354,7 +391,7 @@ let percent(c: Char) -> Option(Str) =>
 pub let encode(component: Str) -> Str =>
     Str/escape(component, percent);
 
--- The digit `byte` spells, with the evidence that it is below sixteen as `Char/try_to_hex_digit` answers it: the caller combines two of them into a byte.
+-- The digit `byte` spells, with the evidence that it is below sixteen as `Char/try_to_hex_digit` answers it: `decode_at` combines two of them into a byte, and `percent_encoded` asks only that both are digits, so an escape a path or a query holds is one `decode` reads.
 let hex_value(byte: Byte) -> Option({value: Nat, below: Holds(value < 16)}) =>
     Option/bind(Char/try_of_ascii(byte), Char/try_to_hex_digit);
 

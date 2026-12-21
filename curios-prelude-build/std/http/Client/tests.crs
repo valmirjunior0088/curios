@@ -84,4 +84,7 @@ test a_redirect_is_followed_answered_or_refused_by_its_location =>
         Test/equal(pointed(moved), "the reply"),
         Test/equal(
             pointed(Response/with_header(moved, "location", "ftp://example.com/")),
-            "the redirect's Location 'ftp://example.com/' is no URL the client follows: unknown scheme 'ftp'")]);
+            "the redirect's Location 'ftp://example.com/' is no URL the client follows: unknown scheme 'ftp'"),
+        Test/equal(
+            pointed(Response/with_header(moved, "location", "/a{b}")),
+            "the redirect's Location '/a{b}' is no URL the client follows: a URL's path holds letters, digits, -._~!$&'()*+,;=:@/ and %XX")]);

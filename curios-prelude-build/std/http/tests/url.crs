@@ -65,6 +65,39 @@ test a_url_that_does_not_read_says_why =>
             "a control character in the host is refused",
             Result/is_failure(Url/try_of_str("http://h\u{1}/")))]);
 
+-- A path and a query hold what RFC 3986 writes as itself there and a `%` before two hexadecimal digits of either case (§2.1, §3.3, §3.4), so any other octet is written as its `%XX`, as `with_query` writes a value's; a query holds `/` and `?` as themselves.
+test a_path_and_a_query_hold_what_rfc_3986_writes_as_itself =>
+    let read(s: Str) -> Str =>
+        match Url/try_of_str(s)
+        | success(u) => Url/to_str(u)
+        | failure(_) => "refused"
+        end;
+    let cases: List({Str, Str}) =
+        [
+            ("http://h/a{b}", "refused"),
+            ("http://h/\"x\"", "refused"),
+            ("http://h/<p>", "refused"),
+            ("http://h/a|b", "refused"),
+            ("http://h/a\\b", "refused"),
+            ("http://h/a^b", "refused"),
+            ("http://h/[x]", "refused"),
+            ("http://h/a`b", "refused"),
+            ("http://h/%zz", "refused"),
+            ("http://h/a%2", "refused"),
+            ("http://h/a%", "refused"),
+            ("http://h/?q={x}", "refused"),
+            ("http://h/?a=%zz&b=2", "refused"),
+            ("http://h/?q=%", "refused"),
+            ("http://h/a%20b?x=%7E", "http://h/a%20b?x=%7E"),
+            ("http://h/a%7bb", "http://h/a%7bb"),
+            ("http://h/!$&'()*+,;=:@-._~", "http://h/!$&'()*+,;=:@-._~"),
+            ("http://h/p?a=/b?c=:@", "http://h/p?a=/b?c=:@")];
+    Test/all([
+        Test/equal(List/map(cases, (c) => read(c.0)), List/map(cases, (c) => c.1)),
+        Test/equal(
+            read(Url/to_str(Url/with_query(Url/of_str("http://h/"), [("q", "{a|b}")]))),
+            "http://h/?q=%7Ba%7Cb%7D")]);
+
 -- Percent-encoding leaves the unreserved characters and spells every other byte; decoding reads `+` as a space and refuses a broken escape.
 test components_encode_and_decode =>
     Test/all([
@@ -81,7 +114,6 @@ test components_encode_and_decode =>
             Url/query_pairs(Url/of_str("http://h/?a=1&&b=2&c")),
             Option/some([("a", "1"), ("b", "2"), ("c", "")])),
         Test/equal(Url/query_pairs(Url/of_str("http://h/?")), Option/some([])),
-        Test/equal(Url/query_pairs(Url/of_str("http://h/?a=%zz&b=2")), Option/none()),
         Test/equal(Url/query_pairs(Url/of_str("http://h/?a=%C3&b=2")), Option/none())]);
 
 -- The decoding walk recurses on the bytes it reads, so it is total and a type may run it: what it answers is a proof the certifier discharges, an escape cut short among them.
@@ -89,6 +121,10 @@ let _decodes_in_a_type: Eq()(Url/decode("a%20b+c%C3%A9"), Option/some("a b cé")
     Eq/refl();
 
 let _refuses_a_short_escape_in_a_type: Eq()(Url/decode("a%2"), Option/none()) =
+    Eq/refl();
+
+-- A literal is read in its type, so a path's alphabet is one both checkers decide: a brace is refused there as at run time.
+let _refuses_a_brace_in_a_type: Eq()(Result/is_failure(Url/try_of_str("http://h/a{b}")), true) =
     Eq/refl();
 
 -- RFC 3986 §5.4's examples, normal and abnormal, resolved against its base as that section answers them, and two references that name their host, as §5.2.2 reads one; `g:h` and `http:g` name no scheme or no host a `Url` holds and are refused, and a URL with no path is written with `/`, as a `Url` holds one.

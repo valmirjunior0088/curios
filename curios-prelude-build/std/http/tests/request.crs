@@ -126,7 +126,7 @@ test a_request_line_is_a_method_a_target_and_a_version =>
         answers("GET  / HTTP/1.1\r\nHost: h\r\n\r\n", 400),
         answers("GET / HTTP/1.1\nHost: h\n\n", 400)]);
 
--- A request is addressed to the authority its one `Host` states, or to its target's where that is a whole URL: none, two, or one that is no authority is refused at either version, as is a target that is neither a path nor a URL.
+-- A request is addressed to the authority its one `Host` states, or to its target's where that is a whole URL: none, two, or one that is no authority is refused at either version, as is a target that is neither a path nor a URL, or one whose path or query holds an octet RFC 3986 writes percent-encoded there.
 test a_request_is_addressed_by_its_host_or_its_target =>
     Test/all([
         is("GET http://a/b HTTP/1.1\r\nHost: h\r\n\r\n", Method/get(), "http://a/b", ""),
@@ -148,6 +148,14 @@ test a_request_is_addressed_by_its_host_or_its_target =>
         answers("GET :81/x HTTP/1.1\r\nHost: h\r\n\r\n", 400),
         answers("GET @evil.example/ HTTP/1.1\r\nHost: good.example\r\n\r\n", 400),
         answers("GET /x#frag HTTP/1.1\r\nHost: h\r\n\r\n", 400),
+        is(
+            "GET /a%7Bb%7D?q=/x? HTTP/1.1\r\nHost: h\r\n\r\n",
+            Method/get(),
+            "http://h/a%7Bb%7D?q=/x?",
+            ""),
+        answers("GET /a{b} HTTP/1.1\r\nHost: h\r\n\r\n", 400),
+        answers("GET /x?q=%zz HTTP/1.1\r\nHost: h\r\n\r\n", 400),
+        answers("GET http://a/b|c HTTP/1.1\r\nHost: h\r\n\r\n", 400),
         answers("GET ftp://a/b HTTP/1.1\r\nHost: h\r\n\r\n", 400)]);
 
 -- A field line is a token, a colon and a value: one that is not is refused, not repaired, and a value's octets past ASCII are the value.
