@@ -3,6 +3,7 @@
 use {
     crate::test_support::*,
     curios_abi::{ForeignFunction, WireLeaf, WireResults, WireType},
+    curios_num::Rounding,
     std::sync::Arc,
 };
 
@@ -67,6 +68,70 @@ fn a_byte_result_is_boxed_as_it_crossed() {
         .expect("a function calls the row");
     assert_absent(caller, "i32.gt_u");
     assert_contains(caller, "ref.i31");
+}
+
+/// A float a row answers stays the `f64` it crossed as where what reads it reads a float: nothing boxes it at the call, and nothing reads a box before the operation.
+#[test]
+fn a_float_result_read_as_a_float_is_never_boxed() {
+    let module = foreign_call_then(
+        row(
+            "measure",
+            vec![WireType::Nat],
+            WireResults::single(WireType::Flt),
+        ),
+        |module, bound| {
+            let sum = module.add_value(Some("sum".into()));
+            let exit = module.add_node(halt_zero());
+
+            module.add_node(curios_cps::Node::LetIntrinsic {
+                result: sum,
+                op: curios_cps::Intrinsic::FltAdd(Rounding::TiesToEven),
+                args: vec![curios_cps::Atom::Value(bound[0]); 2],
+                next: exit,
+            })
+        },
+    );
+    let wat = wat(&module);
+    // From the call to the addition that reads its answer.
+    let between = wat
+        .lines()
+        .map(str::trim)
+        .skip_while(|line| !line.starts_with("call $host/ffi//measure"))
+        .take_while(|line| !line.starts_with("f64.add"))
+        .collect::<Vec<_>>();
+
+    assert_eq!(between.first(), Some(&"call $host/ffi//measure"), "{wat}");
+    assert!(
+        !between
+            .iter()
+            .any(|line| line.starts_with("struct.new $flt") || line.starts_with("struct.get $flt")),
+        "{between:#?}"
+    );
+}
+
+/// A float a row answers is boxed once where what reads it reads a reference, as a tuple's field does.
+#[test]
+fn a_float_result_read_as_a_reference_is_boxed_once() {
+    let module = foreign_call_then(
+        row(
+            "measure",
+            vec![WireType::Nat],
+            WireResults::single(WireType::Flt),
+        ),
+        |module, bound| {
+            let held = module.add_value(Some("held".into()));
+            let exit = module.add_node(halt_zero());
+
+            module.add_node(curios_cps::Node::LetValue {
+                result: held,
+                value: curios_cps::ValueExpr::Tuple(vec![curios_cps::Atom::Value(bound[0])]),
+                next: exit,
+            })
+        },
+    );
+    let wat = wat(&module);
+
+    assert_eq!(count(&wat, "struct.new $flt"), 1, "{wat}");
 }
 
 /// A diverging row is imported and called like any other, and nothing resumes after it: the call is followed by the instruction that says no return arrives, never by a continuation.

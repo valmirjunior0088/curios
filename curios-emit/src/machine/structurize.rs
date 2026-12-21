@@ -12,6 +12,7 @@ use {
         EmissionFunctionName, EmissionHostTarget, EmissionJumpTarget, EmissionMatchTarget,
         EmissionModule, EmissionTail, EmissionValue, EmissionValueName,
     },
+    curios_abi::WireType,
     curios_common::Entropy,
     curios_num::Natural,
     std::collections::{BTreeMap, BTreeSet},
@@ -359,15 +360,21 @@ impl<'a> MachineFunctionBridge<'a> {
                 function,
                 args,
                 resume,
-            } => EmissionTail::Host(EmissionHostTarget::Foreign {
-                function: function.clone(),
-                operands: self.operands(args, values),
-                resume: self.resume_target(
-                    *resume,
-                    &vec![None; function.signature().imported_results().len()],
-                    blocks,
-                ),
-            }),
+            } => {
+                // A float crosses back as the `f64` it is and is held so, as a direct call's result at its carrier is; every other result is the reference the call makes of it.
+                let carriers = function
+                    .signature()
+                    .imported_results()
+                    .iter()
+                    .map(|result| matches!(result, WireType::Flt).then_some(curios_cps::Repr::Flt))
+                    .collect::<Vec<_>>();
+
+                EmissionTail::Host(EmissionHostTarget::Foreign {
+                    function: function.clone(),
+                    operands: self.operands(args, values),
+                    resume: self.resume_target(*resume, &carriers, blocks),
+                })
+            }
             MachineTerminator::ForeignReturn { function, args } => {
                 EmissionTail::Host(EmissionHostTarget::Foreign {
                     function: function.clone(),

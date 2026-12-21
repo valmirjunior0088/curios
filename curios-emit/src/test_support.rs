@@ -444,6 +444,19 @@ pub fn box_roundtrip() -> curios_cps::Module {
 
 /// A host call whose signature has `results` results, resuming into a continuation that binds them all and the lane's token and exits with the first. Its operands are zeros, the lane's token an empty list.
 pub fn foreign_call_to(function: Arc<ForeignFunction>) -> curios_cps::Module {
+    foreign_call_then(function, |module, bound| {
+        module.add_node(match bound.first() {
+            Some(&first) => halt(vec![curios_cps::Atom::Value(first)]),
+            None => halt_zero(),
+        })
+    })
+}
+
+/// A host call resuming into a continuation that binds every result of its signature and the lane's token, whose body `then` builds from them. Its operands are zeros, the lane's token an empty list.
+pub fn foreign_call_then(
+    function: Arc<ForeignFunction>,
+    then: impl FnOnce(&mut curios_cps::Module, &[curios_cps::ValueId]) -> curios_cps::NodeId,
+) -> curios_cps::Module {
     let params = function.signature().imported_params();
     let results = function.signature().imported_results().len();
 
@@ -453,15 +466,12 @@ pub fn foreign_call_to(function: Arc<ForeignFunction>) -> curios_cps::Module {
     let bound = (0..results)
         .map(|i| module.add_value(Some(format!("result{i}"))))
         .collect::<Vec<_>>();
-    let exit = module.add_node(match bound.first() {
-        Some(&first) => halt(vec![curios_cps::Atom::Value(first)]),
-        None => halt_zero(),
-    });
+    let body = then(&mut module, &bound);
     let resume = module.add_continuation(curios_cps::Continuation {
         lineage: None,
         debug_name: Some("resume".into()),
         params: bound,
-        body: exit,
+        body,
         terminates: false,
     });
     let none = module.add_value(Some("none".into()));
