@@ -81,8 +81,9 @@ fn a_group_two_names_define_is_named_by_the_one_reduction_opened() {
         let mut context = Context::new(100_000, SYNTAX);
         let group = spin(&mut context);
         for label in order {
-            context.define_declaration(
+            context.define_declaring(
                 &name(label),
+                &group.member_type(0),
                 &Term::rec_proj(group.clone(), 0),
                 &DefinitionKind::Authored,
             );
@@ -161,6 +162,20 @@ fn a_member_of_a_group_held_at_an_instance_is_named_at_that_instance() {
             Term::instance(name, universes)
         );
     }
+}
+
+/// A group a term holds at its definition's own parameters, as a declaration generalized over the same levels reads it, is spelled by its member's name at those parameters: the group is the one the definition states, and named at no instance, the name would stand short of its scheme.
+#[test]
+fn a_member_of_a_group_held_at_its_own_parameters_is_named_at_them() {
+    let mut context = Context::new(100_000, SYNTAX);
+    let (name, group) = sized(&mut context);
+    let own = Universes::levels(vec![Level::param(UniverseParam(0))]);
+    assert!(context.value_at(&name, &own).is_some());
+
+    assert_eq!(
+        super::named_members(&context, &held_at(&group, &own)),
+        Term::instance(name, own)
+    );
 }
 
 /// An instance no reader opened is named as one a reader did: the reduction table serves a reduct at another spelling's levels, so the group a term holds may stand at levels its definition was never read at, and it is known by what it is.

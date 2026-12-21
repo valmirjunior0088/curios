@@ -240,10 +240,18 @@ impl<'s> Context<'s> {
         names
     }
 
-    /// [`Context::member_names`] beside the instance `group` stands at: none where `group` is the group a definition states, and where it is an instance of one reduction opened in the declaration in progress, the instance read off it ([`Caches::opened_instance`](super::Caches::opened_instance)), each of the definition's parameters at the level `group` holds in its place.
+    /// [`Context::member_names`] beside the instance `group` stands at: the definition's own parameters, each as itself, where `group` is the group a definition states, and where it is an instance of one reduction opened in the declaration in progress, the instance read off it ([`Caches::opened_instance`](super::Caches::opened_instance)), each of the definition's parameters at the level `group` holds in its place.
+    ///
+    /// The group a definition states stands at its own parameters wherever it is held unchanged: in the declaration in progress, which is generalized over none yet, so its members stand at no instance, and in a declaration generalized over the same levels that reads the definition at them, where its members stand at those levels and at no instance would stand short of their scheme.
     pub(crate) fn member_names_at(&self, group: &RecGroup) -> Option<(Vec<Global>, Universes)> {
         if let Some(names) = self.member_names(group) {
-            return Some((names, Universes::default()));
+            // A group's members are generalized over the one scheme, and each is declared before it is defined.
+            let scheme = names
+                .first()
+                .and_then(|name| self.typing.frames.universe_context(name))
+                .expect("a group's members are declared, each under the group's scheme");
+
+            return Some((names, scheme.identity_instance()));
         }
         let (declared, universes) = self
             .typing
