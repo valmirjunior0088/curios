@@ -35,6 +35,7 @@ use {
     std::{
         cell::Cell,
         collections::{HashMap, hash_map::Entry},
+        fmt,
         fs::{self, File},
         io::{self, Write},
         mem,
@@ -497,6 +498,8 @@ impl Counts {
 /// The sink writing Perfetto's trace to a [`Destination`], one packet a record, each on disk before the step after it runs: where its packets go, whether the allocator counts, the tallies it was handed, and each thread's sequence.
 pub struct Perfetto {
     out: Out,
+    /// The process's id as a descriptor holds one, read where the sink opens.
+    process: i32,
     counted: bool,
     tallies: &'static [Tally],
     threads: HashMap<ThreadId, Sequence>,
@@ -517,8 +520,17 @@ impl Perfetto {
             }
         };
 
+        // Read once, here, where a refusal has somewhere to go: an id the system hands out past what a descriptor holds is the machine's doing, and no number stands in for it.
+        let process = i32::try_from(process::id()).map_err(|_| {
+            io::Error::other(format!(
+                "the process's id, {}, is past what a trace's descriptor holds",
+                process::id()
+            ))
+        })?;
+
         Ok(Self {
             out: Out(Some(writer)),
+            process,
             counted: false,
             tallies: &[],
             threads: HashMap::new(),
@@ -532,6 +544,7 @@ impl Perfetto {
             Entry::Occupied(open) => open.into_mut(),
             Entry::Vacant(first) => first.insert(Sequence::opened(
                 &mut self.out,
+                self.process,
                 self.counted,
                 self.tallies,
                 index,
@@ -550,7 +563,7 @@ impl Sink for Perfetto {
         let process = TrackDescriptor {
             uuid: Some(PROCESS_TRACK),
             process: Some(ProcessDescriptor {
-                pid: Some(process::id() as i32),
+                pid: Some(self.process),
                 process_name: None,
             }),
             ..TrackDescriptor::default()
@@ -632,6 +645,7 @@ impl Sequence {
     /// The sequence of the `index`th thread to record, named `name`. Its first packet clears its state, declares its clock beside the stream's and states its defaults; its track, its counters where the allocator counts, and each tally's counter are described after it.
     fn opened(
         out: &mut Out,
+        process: i32,
         counted: bool,
         tallies: &[Tally],
         index: u64,
@@ -647,7 +661,7 @@ impl Sequence {
             .map(|place| track + TRACKS_A_THREAD + place)
             .collect::<Vec<_>>();
         let mut sequence = Self {
-            id: PROCESS_SEQUENCE + 1 + index as u32,
+            id: PROCESS_SEQUENCE + 1 + thread_number::<u32>(index),
             names: Interned::default(),
             categories: Interned::default(),
             annotation_names: Interned::default(),
@@ -697,9 +711,9 @@ impl Sequence {
             uuid: Some(track),
             parent_uuid: Some(PROCESS_TRACK),
             thread: Some(ThreadDescriptor {
-                pid: Some(process::id() as i32),
+                pid: Some(process),
                 // Numbered by the recorder rather than asked of the system, which names a thread differently on each: a track needs a number no other thread of the stream has.
-                tid: Some(index as i64 + 1),
+                tid: Some(thread_number::<i64>(index) + 1),
                 thread_name: name.map(str::to_string),
             }),
             ..TrackDescriptor::default()
@@ -816,10 +830,10 @@ impl Sequence {
         self.allocations = counts.allocations;
 
         vec![
-            allocated as i64,
-            allocations as i64,
-            counts.live as i64,
-            counts.peak as i64,
+            tracked(allocated),
+            tracked(allocations),
+            tracked(counts.live),
+            tracked(counts.peak),
         ]
     }
 
@@ -831,10 +845,27 @@ impl Sequence {
             .map(|(last, &now)| {
                 let step = now - *last;
                 *last = now;
-                step as i64
+                tracked(step)
             })
             .collect()
     }
+}
+
+/// `count` as a counter track holds it, an `i64`: what a slice carries is a thread's bytes and trips, the process's bytes and the work a tally numbers, none of which a run takes to 2^63.
+fn tracked<T>(count: T) -> i64
+where
+    i64: TryFrom<T, Error: fmt::Debug>,
+{
+    i64::try_from(count)
+        .expect("a count a slice carries is below 2^63, the most a counter track holds")
+}
+
+/// The `index`th thread to record, as the integer `T` a descriptor numbers one by: a recording hears the threads the compiler starts, a handful, and never as many as the narrowest of those integers counts.
+fn thread_number<T>(index: u64) -> T
+where
+    T: TryFrom<u64, Error: fmt::Debug>,
+{
+    T::try_from(index).expect("a recording's threads are numbered within what a descriptor holds")
 }
 
 /// The packet sequence `id` names.

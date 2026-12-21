@@ -569,6 +569,26 @@ fn a_name_used_before_it_was_defined_is_refused() {
     assert!(refusal.to_string().contains("event name 99"), "{refusal}");
 }
 
+// A counter the recorder packs from a count of bytes, of trips or of a tally's work never reads below nought, so a stream holding one is not this recorder's, and is refused rather than read as the count its bits would spell.
+#[test]
+fn a_count_read_below_nought_is_refused() {
+    let stream = Stream::new().event(
+        THREAD,
+        0,
+        track_event::Type::SliceBegin,
+        "first",
+        &[],
+        Some([0, -1, 0, 0]),
+    );
+
+    let refusal = decoded(&stream.bytes()).expect_err("a count below nought is refused");
+    assert_eq!(refusal.kind(), io::ErrorKind::InvalidData);
+    assert!(
+        refusal.to_string().contains("allocated bytes at -1"),
+        "{refusal}"
+    );
+}
+
 // A flow leads out of the slice whose end opens its id into the later slice whose beginning ends it, once, as `trace_processor` reads it: an id never ended, one ended with none open, and a second end of one id are no flow.
 #[test]
 fn a_flow_leads_from_the_slice_opening_its_id_to_the_first_ending_it() {

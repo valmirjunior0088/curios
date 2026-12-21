@@ -411,6 +411,31 @@ fn packets(mut bytes: &[u8]) -> io::Result<Vec<TracePacket>> {
     Ok(packets)
 }
 
+/// The reading `value` of the counter named `name`, in the type the recorder counts it by, or the refusal of a stream holding one its writer never packs: a count below nought of bytes taken, of trips or of a tally's work, or a size past what this machine addresses.
+fn counted<T: TryFrom<i64>>(name: &str, value: i64) -> io::Result<T> {
+    T::try_from(value).map_err(|_| {
+        refused(format_args!(
+            "a reading of {name} at {value}, which its counter never holds"
+        ))
+    })
+}
+
+/// The reading of `counter` a boundary carried among `read`, in the type the recorder counts it by, or the refusal of a boundary that carried none.
+fn carried<T: TryFrom<i64>>(read: &[(Counter, i64)], counter: Counter) -> io::Result<T> {
+    let value = read
+        .iter()
+        .find(|(read, _)| *read == counter)
+        .map(|&(_, value)| value)
+        .ok_or_else(|| {
+            refused(format_args!(
+                "a slice carrying no reading of {}",
+                counter.name()
+            ))
+        })?;
+
+    counted(counter.name(), value)
+}
+
 /// The refusal of a stream that is not this recorder's, saying what in it was not.
 fn refused(what: fmt::Arguments<'_>) -> io::Error {
     io::Error::new(
@@ -685,7 +710,7 @@ impl Decoder {
             };
             match &described.counted {
                 Counted::Allocator(counter) => read.push((*counter, value)),
-                Counted::Tally(name) => tallies.push((name.clone(), value as u64)),
+                Counted::Tally(name) => tallies.push((name.clone(), counted(name, value)?)),
             }
         }
         if read.is_empty() {
@@ -696,22 +721,11 @@ impl Decoder {
                 tallies,
             });
         }
-        let reading = |counter: Counter| {
-            read.iter()
-                .find(|(read, _)| *read == counter)
-                .map(|&(_, value)| value)
-                .ok_or_else(|| {
-                    refused(format_args!(
-                        "a slice carrying no reading of {}",
-                        counter.name()
-                    ))
-                })
-        };
         let counts = Counts {
-            allocated: reading(Counter::Allocated)? as u64,
-            allocations: reading(Counter::Allocations)? as u64,
-            live: reading(Counter::Live)? as isize,
-            peak: reading(Counter::Peak)? as isize,
+            allocated: carried(&read, Counter::Allocated)?,
+            allocations: carried(&read, Counter::Allocations)?,
+            live: carried(&read, Counter::Live)?,
+            peak: carried(&read, Counter::Peak)?,
         };
 
         Ok(Boundary {
