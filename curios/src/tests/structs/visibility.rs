@@ -1,6 +1,6 @@
 //! What a representation exposes and to whom: private construction and projection, public signatures, and the plumbing user code may not reach.
 
-use crate::test_support::*;
+use {crate::test_support::*, curios_common::fill};
 
 // Constructing a private-representation struct from outside its declaring module is rejected (`PrivateRepresentation`).
 #[test]
@@ -41,6 +41,45 @@ fn struct_private_projection_rejected() {
         error.contains("field") && error.contains("private"),
         "unexpected error: {error}"
     );
+}
+
+// What `arm`, written outside the module that declares `Celsius` and `Temp` with their representations private, is refused with.
+fn refused_outside(arm: &str) -> String {
+    error(&fill!(
+        "use /std/{Nat}
+        mod Celsius {
+            use /std/{Nat}
+            pub struct Celsius : Type { Nat }
+            pub let of_nat(n : Nat) -> Celsius => Celsius { n };
+            pub induct Temp : Type
+            | celsius(Nat)
+            end
+        }
+        let f(c : Celsius/Celsius, t : Celsius/Temp) -> Nat =>
+            match (c, t)
+            | ${arm}
+            end;
+        /std/print(Nat/to_str(f(Celsius/of_nat(42), Celsius/Temp/celsius(42))))",
+        arm,
+    ))
+}
+
+// A structure pattern takes its representation apart whether or not it reads a field, so outside the declaring module's subtree it is refused as a family's pattern is, in the representation's words and before its fields are counted (`PrivateRepresentation`).
+#[test]
+fn a_structure_pattern_outside_its_subtree_is_refused_as_a_familys_pattern_is() {
+    for (arm, closed) in [
+        ("(_, celsius(_)) => 0", "Celsius/Temp"),
+        ("(Celsius/Celsius { _ }, _) => 0", "Celsius/Celsius"),
+        ("(Celsius/Celsius { _, _ }, _) => 0", "Celsius/Celsius"),
+        ("(Celsius/Celsius { n }, _) => n", "Celsius/Celsius"),
+    ] {
+        let refused = refused_outside(arm);
+
+        assert!(
+            refused.contains(&format!("the representation of `{closed}` is private")),
+            "`{arm}`: {refused}"
+        );
+    }
 }
 
 // A `pub` item's signature may not expose a private sibling: the reference resolves through lexical scope (no publicness walk), so a dedicated interface audit closes the gap.

@@ -76,7 +76,7 @@ fn struct_match_target_projects_fields() {
     assert_eq!(run(source), b"7");
 }
 
-// A struct match-arm pattern desugars to the same `proj`/`proj_label` calls an ordinary projection uses, so representation privacy is inherited automatically and unmodified — matching `struct_private_projection_rejected` in `structs/visibility.rs`, but reached through a match arm instead of `.0`.
+// A struct match-arm pattern takes the structure's representation apart, so outside the declaring module's subtree it is refused in the representation's words, as a family's pattern is, and not by the projections it reads its fields with (`structs/visibility.rs` holds a pattern that reads no field).
 #[test]
 fn struct_arm_privacy_is_enforced() {
     let source = r#"
@@ -94,7 +94,7 @@ fn struct_arm_privacy_is_enforced() {
 
     let error = error(source);
     assert!(
-        error.contains("field") && error.contains("private"),
+        error.contains("the representation of `Celsius/Celsius` is private"),
         "unexpected error: {error}"
     );
 }

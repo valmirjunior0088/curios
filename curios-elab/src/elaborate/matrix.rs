@@ -3154,7 +3154,7 @@ fn opened(scope: &Scope<Many, Lowered, WrittenPlace>, values: &[Lowered]) -> Low
     scope.open(&values.iter().collect::<Vec<_>>())
 }
 
-/// Hold a struct pattern's head, written `head` and resolved to `structure`, to the structure the type of `column` is.
+/// Hold a struct pattern's head, written `head` and resolved to `structure`, to the structure the type of `column` is, refusing it where that structure's representation is closed here: a pattern that takes a structure apart opens its representation whether or not it reads a field, as a match of a family does, and is refused before its fields are counted.
 fn held_to_structure(
     context: &mut Context,
     column: &Lowered,
@@ -3170,7 +3170,16 @@ fn held_to_structure(
     let (_, written) = elaborate(context, column, Mode::Infer)?;
     let type_ = reduce_with(context, &written)?;
     match &*type_ {
-        Subterm::StructType(StructType { name, .. }) if name == structure => Ok(()),
+        Subterm::StructType(StructType { name, .. }) if name == structure => {
+            let Some(declaration) = context.struct_decl(name) else {
+                return Err(Error::unknown_declaration(*name));
+            };
+            if context.closed_representation(name, declaration.rep_public) {
+                return Err(Error::private_representation(*name));
+            }
+
+            Ok(())
+        }
         _ => {
             let head = head.to_string();
             Err(pending(
