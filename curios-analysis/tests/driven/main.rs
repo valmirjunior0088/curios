@@ -14,4 +14,5 @@ mod classification;
 mod forcing;
 mod positivity;
 mod reduced;
+mod variance;
 mod walk;

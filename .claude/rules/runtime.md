@@ -5,7 +5,7 @@ paths:
   - "curios-binaryen/**"
   - "curios/src/bundle.rs"
   - "curios/src/bundle/**"
-  - "curios/tests/bundle.rs"
+  - "curios/tests/process/bundle.rs"
 ---
 
 # The runtime, the launcher, the backend and Binaryen

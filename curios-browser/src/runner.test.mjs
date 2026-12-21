@@ -1,4 +1,4 @@
-// The runner's pure pieces under Node's own test runner: which window messages it admits, what it sends over the run's socket for a write and for an outcome, and when its page follows what is appended. The loop over iframes runs under a document alone, which the end-to-end cases of `curios/tests/serve.rs` play the part of from the server's side, and a browser from the page's.
+// The runner's pure pieces under Node's own test runner: which window messages it admits, what it sends over the run's socket for a write and for an outcome, and when its page follows what is appended. The loop over iframes runs under a document alone, which the end-to-end cases of `curios/tests/process/serve.rs` play the part of from the server's side, and a browser from the page's.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

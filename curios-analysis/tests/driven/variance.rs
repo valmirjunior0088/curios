@@ -1,8 +1,9 @@
 //! The variance analysis, driven through the certifier.
 //!
-//! An integration test for the reason `tests/driven/main.rs` gives: the analysis is written against `Driver`, and the only implementations that reduce sit above this crate. A family here is built by hand at its universe parameters, declared to the certifier and put to `variance_vectors`; a vector is spelled with `*` for an irrelevant level and `=` for an invariant one.
+//! It sits in this suite for the reason the suite's root gives: the analysis is written against `Driver`, and the only implementations that reduce sit above this crate. A family here is built by hand at its universe parameters, declared to the certifier and put to `variance_vectors`; a vector is spelled with `*` for an irrelevant level and `=` for an invariant one.
 
 use {
+    super::test_support::*,
     curios_analysis::{Declarations, held_levels, variance_vectors},
     curios_cert::Certifier,
     curios_common::{Qualifier, test_support::*},
@@ -13,10 +14,6 @@ use {
     },
     std::collections::BTreeMap,
 };
-
-fn certifier() -> Certifier<'static> {
-    Certifier::new(100_000, SYNTAX)
-}
 
 fn named(path: &str) -> Global {
     Global::Authored(Qualifier::from([path]))
