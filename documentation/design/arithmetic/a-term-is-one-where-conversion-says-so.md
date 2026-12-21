@@ -64,7 +64,7 @@
 - **Canonical forms**, a spelling per class so that identity is the relation: irrelevance is typed, and an atom's arguments would need full normal forms.
 - **Completing a fold or a lookup only where conversion compares.** A scrutinee inside reduction would still be decided by spelling.
 - **Putting a stuck scrutinee to the checker's whole conversion against each literal.** It runs every reader of the chain twice where the question is the distribution's alone, and asks a judgment where the theory answers.
-- **Excusing a dead arm as impossible**, where its case contradicts a guard around it: a new source of coverage, where refusing the proof in it is the recording rule both checkers already had.
+- **Excusing a dead arm as impossible**, where its case contradicts a guard around it: a new source of coverage, where refusing the proof in it is the recording rule. That rule excuses one arm alone, the one its scrutinee's value rules out, which reduction never enters and the certifier does not type.
 - **Keeping a classed fold that decides no more.** A representative is picked by the order a walk met the atoms in, so the reduct would be a respelling no author wrote.
 - **Taking a stuck fold again only where reduction is asked from outside**, one walk for a reduction: an operand's reduct would then follow whether it was reached as an operand or at the root.
 - **One classification a scope that every fold writes into**: a representative would be whatever the scope classified first, so a reduct's spelling would follow the order terms were reduced in.
