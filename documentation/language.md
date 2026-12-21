@@ -864,7 +864,7 @@ pub let size(value: Option(Nat)) -> Nat =>
 
 Where a guard fails, the value goes on to the arms after it, in the order they are written, and a value only guarded arms reach is a value no arm matches, unless the facts in scope, a lone condition's failure among them, rule it out. Guards never order patterns: two arms whose patterns meet are held to the rules of [Binders beside patterns](#binders-beside-patterns) as they would be with no guard.
 
-A bind guard whose pattern cannot fail is refused: a binding with no case to test is a `let`. A guard takes no [alternatives](#alternatives); the value they would test is written as the head. A guard's term is an operand, so a `let`, a lambda or a function type stands in one in parentheses. A guard holds no `!`: it decides which arm is taken, so an action it would test is bound inside an arm, `| p => let held = action!; match | held => … | _ => … end`, and one written in a guard is refused as `action in a guard`.
+A bind guard whose pattern cannot fail is refused: a binding with no case to test is a `let`. A guard takes no [alternatives](#alternatives); the value they would test is written as the head. A guard's term is an operand, so a lambda or a function type stands in one in parentheses, and what a `let` would name is bound in the arm's body. A guard holds no `!`: it decides which arm is taken, so an action it would test is bound inside an arm, `| p => let held = action!; match | held => … | _ => … end`, and one written in a guard is refused as `action in a guard`.
 
 `&&` is no chain of guards: `a && b` evaluates both, and `| a, b =>` evaluates `b` only where `a` holds. Why: [An arm is taken by its patterns, then its guards](design/surface/an-arm-is-taken-by-its-patterns-then-its-guards.md).
 
