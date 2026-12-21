@@ -730,15 +730,17 @@ impl Explicator<'_> {
                 if_true,
             } => {
                 let scrutinee = self.explication.explicate_atom(*scrutinee);
-                self.explicate_switch(
-                    scrutinee,
-                    vec![
-                        (curios_cps::Literal::Nat(Natural::zero()), *if_false),
-                        (curios_cps::Literal::Nat(Natural::one()), *if_true),
-                    ],
-                    None,
-                    site,
-                )
+                let keys = curios_anf::Keys::Nat(vec![
+                    curios_anf::Case {
+                        key: Natural::zero(),
+                        block: *if_false,
+                    },
+                    curios_anf::Case {
+                        key: Natural::one(),
+                        block: *if_true,
+                    },
+                ]);
+                self.explicate_switch(scrutinee, &keys, None, site)
             }
             curios_anf::Rhs::Switch {
                 scrutinee,
@@ -746,17 +748,7 @@ impl Explicator<'_> {
                 default,
             } => {
                 let scrutinee = self.explication.explicate_atom(*scrutinee);
-                let arms = match keys {
-                    curios_anf::Keys::Nat(cases) => cases
-                        .iter()
-                        .map(|case| (curios_cps::Literal::Nat(case.key.clone()), case.block))
-                        .collect(),
-                    curios_anf::Keys::Int(cases) => cases
-                        .iter()
-                        .map(|case| (curios_cps::Literal::Int(case.key.clone()), case.block))
-                        .collect(),
-                };
-                self.explicate_switch(scrutinee, arms, Some(*default), site)
+                self.explicate_switch(scrutinee, keys, Some(*default), site)
             }
             curios_anf::Rhs::UnconsSequence {
                 grain,
@@ -1160,13 +1152,13 @@ impl Explicator<'_> {
         continuation
     }
 
-    /// Explicate a scalar switch: each `(key, block)` arm and the optional default becomes a parameterless continuation into the join, selected by one `Switch`.
+    /// Explicate a scalar switch: each key's block and the optional default becomes a parameterless continuation into the join, selected by one `Switch`.
     ///
     /// A `Switch` reads its scrutinee as a machine word, and a `Nat` past the word saturates to its top — so a key the i31 does not hold is not a table slot at all. Each such key is decided by an equality test on the default path instead, in key order, which leaves the table indexing only words and the saturated value matching no key. An integer's keys are each such a test, since no signed narrowing of the scrutinee indexes a table; where every key is one, the tests are entered with no `Switch` at all.
     fn explicate_switch(
         &mut self,
         scrutinee: curios_cps::Atom,
-        arms: Vec<(curios_cps::Literal, curios_anf::BlockId)>,
+        keys: &curios_anf::Keys,
         default: Option<curios_anf::BlockId>,
         site: Site<'_>,
     ) -> curios_cps::NodeId {
@@ -1174,20 +1166,38 @@ impl Explicator<'_> {
         let mut continuations = if fresh { vec![join] } else { Vec::new() };
         let mut cases = BTreeMap::new();
         let mut tested = Vec::new();
-        for (key, block) in arms {
-            let continuation = self.plain_arm(block, join);
-            continuations.push(continuation);
-            match &key {
-                curios_cps::Literal::Nat(natural) if curios_cps::nat_is_small(natural) => {
-                    cases.insert(
-                        u32::try_from(natural).expect("a small natural is a word"),
-                        curios_cps::Edge {
-                            target: continuation,
-                            args: Vec::new(),
-                        },
-                    );
+        match keys {
+            curios_anf::Keys::Nat(arms) => {
+                for arm in arms {
+                    let continuation = self.plain_arm(arm.block, join);
+                    continuations.push(continuation);
+                    if curios_cps::nat_is_small(&arm.key) {
+                        cases.insert(
+                            u32::try_from(&arm.key).expect("a small natural is a word"),
+                            curios_cps::Edge {
+                                target: continuation,
+                                args: Vec::new(),
+                            },
+                        );
+                    } else {
+                        tested.push((
+                            curios_cps::Intrinsic::NatEql,
+                            curios_cps::Literal::Nat(arm.key.clone()),
+                            continuation,
+                        ));
+                    }
                 }
-                _ => tested.push((key, continuation)),
+            }
+            curios_anf::Keys::Int(arms) => {
+                for arm in arms {
+                    let continuation = self.plain_arm(arm.block, join);
+                    continuations.push(continuation);
+                    tested.push((
+                        curios_cps::Intrinsic::IntEql,
+                        curios_cps::Literal::Int(arm.key.clone()),
+                        continuation,
+                    ));
+                }
             }
         }
         let mut default = default.map(|block| {
@@ -1198,8 +1208,8 @@ impl Explicator<'_> {
                 args: Vec::new(),
             }
         });
-        for (key, continuation) in tested.into_iter().rev() {
-            let test = self.key_test(&scrutinee, key, continuation, default);
+        for (op, key, continuation) in tested.into_iter().rev() {
+            let test = self.key_test(&scrutinee, op, key, continuation, default);
             continuations.push(test);
             default = Some(curios_cps::Edge {
                 target: test,
@@ -1222,18 +1232,15 @@ impl Explicator<'_> {
         })
     }
 
-    /// A parameterless continuation deciding one switch key by its carrier's equality, `NatEql` for a natural and `IntEql` for an integer: `arm` when `scrutinee` is `key`, and `otherwise` — the next test or the switch's own default — when it is not.
+    /// A parameterless continuation deciding one switch key by `op`, the equality of the carrier the switch's keys state (`NatEql` for a natural, `IntEql` for an integer): `arm` when `scrutinee` is `key`, and `otherwise` — the next test or the switch's own default — when it is not.
     fn key_test(
         &mut self,
         scrutinee: &curios_cps::Atom,
+        op: curios_cps::Intrinsic,
         key: curios_cps::Literal,
         arm: curios_cps::ContinuationId,
         otherwise: Option<curios_cps::Edge>,
     ) -> curios_cps::ContinuationId {
-        let op = match &key {
-            curios_cps::Literal::Int(_) => curios_cps::Intrinsic::IntEql,
-            _ => curios_cps::Intrinsic::NatEql,
-        };
         let equal = self.explication.add_value(None);
         let switch = self.explication.add_node(curios_cps::Node::Switch {
             scrutinee: curios_cps::Atom::Value(equal),
