@@ -1,4 +1,4 @@
-//! What a sequence costs to build at the *type* level, measured against what the same loop costs at runtime: the construction `curios`'s `tests::reduction` states, `Bytes/slice` over a computed accumulator running the whole accumulation at elaboration time.
+//! What a sequence costs to build at the *type* level: the construction `curios`'s `tests::reduction` states, `Bytes/slice` over a computed accumulator running the whole accumulation at elaboration time.
 //!
 //! Three arms divide that cost, and the division is the point: the middle arm performs the same number of transitions as the last one and constructs nothing, so whatever separates them is construction rather than machinery.
 //!
@@ -101,7 +101,7 @@ fn floor(mut accepts: impl FnMut(u64) -> bool) -> Result<u64, u64> {
     Err(largest)
 }
 
-/// [`floor`] for the whole compile path, which puts the same budget to the elaborator and then to the certifier — so this reports whichever of the two demands more.
+/// [`floor`] for the whole compile path, which puts the same budget to the elaborator, then to the certifier and to erasure, which reads terms through it — so this reports whichever of them demands most.
 fn budget_floor(source: &str) -> Result<u64, u64> {
     floor(|budget| typecheck_within(budget, source).is_ok())
 }
@@ -154,14 +154,15 @@ fn read_floor(name: &str, size: u64, floor: Result<u64, u64>) {
     }
 }
 
-/// Elaborate `source` at the default budget, which every arm elaborates within.
-fn elaborated(source: &str) {
-    typecheck_within(DEFAULT_BUDGET, source).expect("the arm elaborates within the default budget");
+/// Lower `entrypoint` and elaborate it at the default budget, which every arm elaborates within, and nothing past elaboration: the certifier is not asked and nothing is erased or emitted, so what is timed is the elaboration the figure names and the lowering before it, which reads the same text at every size.
+fn elaborated(entrypoint: &Entrypoint) {
+    typecheck_with_prelude(&Judging::default(), entrypoint, &RootSource::none())
+        .expect("the arm elaborates within the default budget");
 }
 
 /// What a type-level accumulation costs, divided three ways per carrier.
 ///
-/// `cargo xbench measure type_level_sequence_cost_measurements` takes it: `<carrier>/<arm> at <n>`, the time an arm's elaboration takes, every arm at every rung turned round-robin three times after an untimed round, so the excesses `fixed − opaque` and `growing − fixed` are differences of medians; and `<carrier>/floor fixed at <n>` and `<carrier>/floor growing at <n>`, the least power of two the compile path accepts each at. It asserts nothing beyond each arm elaborating at all — a measurement that fails is a measurement with an opinion.
+/// `cargo xbench measure type_level_sequence_cost_measurements` takes it: `<carrier>/<arm> at <n>`, the time an arm's lowering and elaboration take, every arm at every rung turned round-robin three times after an untimed round, so the excesses `fixed − opaque` and `growing − fixed` are differences of medians; and `<carrier>/floor fixed at <n>` and `<carrier>/floor growing at <n>`, the least power of two the compile path accepts each at. It asserts nothing beyond each arm elaborating at all — a measurement that fails is a measurement with an opinion.
 ///
 /// # Its records
 ///
@@ -195,16 +196,19 @@ pub fn type_level_sequence_cost_measurements() {
                 n as u64,
                 budget_floor(&growing(n)),
             );
-            // The three arms elaborate the same loop the same number of times, so the excesses subtract everything they share: the prelude restore, backend and Wasm emission that the opaque arm is made of, and then the transition machinery the fixed arm adds. What survives both subtractions is construction.
+            // The three arms elaborate the same loop the same number of times, so the excesses subtract everything they share: the lowering and the elaboration of the declarations around the loop, which the opaque arm is made of, and then the transition machinery the fixed arm adds. What survives both subtractions is construction. Each arm is parsed here, outside what is timed.
             for (arm, build) in [("opaque", opaque), ("fixed", fixed), ("growing", growing)] {
-                arms.push((format!("{carrier}/{arm} at {n}"), n as u64, build(n)));
+                let entrypoint = build(n).parse::<Entrypoint>().expect("the arm parses");
+                arms.push((format!("{carrier}/{arm} at {n}"), n as u64, entrypoint));
             }
         }
     }
 
     let mut elaborations = arms
         .iter()
-        .map(|(name, n, source)| move || phase(TALLIES, || elaborated(source)).read(name, Some(*n)))
+        .map(|(name, n, entrypoint)| {
+            move || phase(TALLIES, || elaborated(entrypoint)).read(name, Some(*n))
+        })
         .collect::<Vec<_>>();
     let mut turned = elaborations
         .iter_mut()

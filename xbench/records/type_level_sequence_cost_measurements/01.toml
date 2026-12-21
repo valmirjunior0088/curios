@@ -1,0 +1,840 @@
+taken = 2026-12-21
+subject = "curios 0.17.2"
+built = "debug"
+
+[platform]
+machine = "AMD Ryzen 7 5800X3D 8-Core Processor, x86_64, 16 cpus, 31.2 GiB"
+state = "governor performance, boost on, smt on"
+software = "kernel 7.3.9-ogc1.1.fc45.x86_64, microcode 0xa201213"
+
+[[pinned]]
+tool = "rustc"
+version = "1.99.1"
+
+[[pinned]]
+tool = "wasmtime"
+version = "50.0.0"
+
+[[pinned]]
+tool = "wasmtime in Curios"
+version = "50.0.0"
+
+[[pinned]]
+tool = "binaryen"
+version = "version_133"
+
+[[figures]]
+name = "Bytes/floor fixed at 800"
+measure = "count"
+size = 800
+readings = [[65536], [65536], [65536], [65536], [65536]]
+
+[[figures]]
+name = "Bytes/floor growing at 800"
+measure = "count"
+size = 800
+readings = [[131072], [131072], [131072], [131072], [131072]]
+
+[[figures]]
+name = "Bytes/floor fixed at 1600"
+measure = "count"
+size = 1600
+readings = [[131072], [131072], [131072], [131072], [131072]]
+
+[[figures]]
+name = "Bytes/floor growing at 1600"
+measure = "count"
+size = 1600
+readings = [[262144], [262144], [262144], [262144], [262144]]
+
+[[figures]]
+name = "Bytes/floor fixed at 3200"
+measure = "count"
+size = 3200
+readings = [[262144], [262144], [262144], [262144], [262144]]
+
+[[figures]]
+name = "Bytes/floor growing at 3200"
+measure = "count"
+size = 3200
+readings = [[524288], [524288], [524288], [524288], [524288]]
+
+[[figures]]
+name = "Bytes/floor fixed at 6400"
+measure = "count"
+size = 6400
+readings = [[524288], [524288], [524288], [524288], [524288]]
+
+[[figures]]
+name = "Bytes/floor growing at 6400"
+measure = "count"
+size = 6400
+readings = [[1048576], [1048576], [1048576], [1048576], [1048576]]
+
+[[figures]]
+name = "List/floor fixed at 250"
+measure = "count"
+size = 250
+readings = [[32768], [32768], [32768], [32768], [32768]]
+
+[[figures]]
+name = "List/floor growing at 250"
+measure = "count"
+size = 250
+readings = [[32768], [32768], [32768], [32768], [32768]]
+
+[[figures]]
+name = "List/floor fixed at 500"
+measure = "count"
+size = 500
+readings = [[65536], [65536], [65536], [65536], [65536]]
+
+[[figures]]
+name = "List/floor growing at 500"
+measure = "count"
+size = 500
+readings = [[65536], [65536], [65536], [65536], [65536]]
+
+[[figures]]
+name = "List/floor fixed at 1000"
+measure = "count"
+size = 1000
+readings = [[131072], [131072], [131072], [131072], [131072]]
+
+[[figures]]
+name = "List/floor growing at 1000"
+measure = "count"
+size = 1000
+readings = [[131072], [131072], [131072], [131072], [131072]]
+
+[[figures]]
+name = "List/floor fixed at 2000"
+measure = "count"
+size = 2000
+readings = [[262144], [262144], [262144], [262144], [262144]]
+
+[[figures]]
+name = "List/floor growing at 2000"
+measure = "count"
+size = 2000
+readings = [[262144], [262144], [262144], [262144], [262144]]
+
+[[figures]]
+name = "Bytes/opaque at 800"
+measure = "microseconds"
+size = 800
+readings = [[5209, 5453, 5089], [5194, 5197, 5208], [5180, 5236, 5243], [5559, 5192, 5122], [5225, 5283, 5218]]
+
+[[figures]]
+name = "Bytes/opaque at 800/calls"
+measure = "count"
+size = 800
+readings = [[1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1]]
+
+[[figures]]
+name = "Bytes/opaque at 800/allocated"
+measure = "bytes"
+size = 800
+readings = [[3750778, 3750666, 3750522], [3751178, 3750786, 3751562], [3750010, 3750666, 3750778], [3750650, 3750658, 3751042], [3751818, 3750914, 3751042]]
+
+[[figures]]
+name = "Bytes/opaque at 800/allocations"
+measure = "allocations"
+size = 800
+readings = [[26305, 26306, 26301], [26308, 26306, 26312], [26297, 26304, 26303], [26302, 26304, 26306], [26313, 26306, 26307]]
+
+[[figures]]
+name = "Bytes/opaque at 800/looks"
+measure = "count"
+size = 800
+readings = [[29682, 29682, 29682], [29682, 29682, 29682], [29682, 29682, 29682], [29682, 29682, 29682], [29682, 29682, 29682]]
+
+[[figures]]
+name = "Bytes/fixed at 800"
+measure = "microseconds"
+size = 800
+readings = [[14201, 14721, 14529], [14450, 14651, 14415], [14389, 14379, 14301], [14465, 14457, 14285], [14812, 14875, 14359]]
+
+[[figures]]
+name = "Bytes/fixed at 800/calls"
+measure = "count"
+size = 800
+readings = [[1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1]]
+
+[[figures]]
+name = "Bytes/fixed at 800/allocated"
+measure = "bytes"
+size = 800
+readings = [[19199427, 19200067, 19199035], [19199931, 19200315, 19199683], [19199419, 19200059, 19199419], [19198915, 19199171, 19199931], [19199803, 19199163, 19199035]]
+
+[[figures]]
+name = "Bytes/fixed at 800/allocations"
+measure = "allocations"
+size = 800
+readings = [[142766, 142770, 142761], [142769, 142770, 142768], [142765, 142769, 142763], [142761, 142764, 142767], [142768, 142761, 142760]]
+
+[[figures]]
+name = "Bytes/fixed at 800/looks"
+measure = "count"
+size = 800
+readings = [[172194, 172194, 172194], [172194, 172194, 172194], [172194, 172194, 172194], [172194, 172194, 172194], [172194, 172194, 172194]]
+
+[[figures]]
+name = "Bytes/growing at 800"
+measure = "microseconds"
+size = 800
+readings = [[17439, 17612, 17540], [17702, 17426, 17684], [18010, 17625, 17678], [17912, 17526, 18184], [17739, 18079, 18039]]
+
+[[figures]]
+name = "Bytes/growing at 800/calls"
+measure = "count"
+size = 800
+readings = [[1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1]]
+
+[[figures]]
+name = "Bytes/growing at 800/allocated"
+measure = "bytes"
+size = 800
+readings = [[23596681, 23596689, 23596313], [23596561, 23595801, 23596169], [23596569, 23596441, 23596313], [23596433, 23596569, 23596177], [23596689, 23596817, 23596561]]
+
+[[figures]]
+name = "Bytes/growing at 800/allocations"
+measure = "allocations"
+size = 800
+readings = [[172223, 172223, 172221], [172224, 172218, 172220], [172224, 172222, 172222], [172222, 172224, 172221], [172223, 172225, 172224]]
+
+[[figures]]
+name = "Bytes/growing at 800/looks"
+measure = "count"
+size = 800
+readings = [[219942, 219942, 219960], [219942, 219960, 219942], [219954, 219942, 219942], [219942, 219960, 219942], [219942, 219942, 219942]]
+
+[[figures]]
+name = "Bytes/opaque at 1600"
+measure = "microseconds"
+size = 1600
+readings = [[5164, 5135, 5103], [5186, 5216, 5207], [5532, 5162, 5093], [5148, 5134, 5190], [5094, 5242, 5486]]
+
+[[figures]]
+name = "Bytes/opaque at 1600/calls"
+measure = "count"
+size = 1600
+readings = [[1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1]]
+
+[[figures]]
+name = "Bytes/opaque at 1600/allocated"
+measure = "bytes"
+size = 1600
+readings = [[3750658, 3750530, 3750794], [3750402, 3750530, 3750402], [3750650, 3751042, 3751306], [3750786, 3750138, 3750658], [3750138, 3750522, 3751170]]
+
+[[figures]]
+name = "Bytes/opaque at 1600/allocations"
+measure = "allocations"
+size = 1600
+readings = [[26303, 26303, 26307], [26300, 26303, 26302], [26304, 26306, 26309], [26305, 26298, 26304], [26300, 26301, 26307]]
+
+[[figures]]
+name = "Bytes/opaque at 1600/looks"
+measure = "count"
+size = 1600
+readings = [[29682, 29682, 29682], [29682, 29682, 29682], [29682, 29682, 29682], [29682, 29682, 29682], [29682, 29682, 29682]]
+
+[[figures]]
+name = "Bytes/fixed at 1600"
+measure = "microseconds"
+size = 1600
+readings = [[24219, 24181, 24130], [24535, 24258, 24388], [24434, 24737, 24506], [24542, 24938, 24548], [24367, 24330, 24484]]
+
+[[figures]]
+name = "Bytes/fixed at 1600/calls"
+measure = "count"
+size = 1600
+readings = [[1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1]]
+
+[[figures]]
+name = "Bytes/fixed at 1600/allocated"
+measure = "bytes"
+size = 1600
+readings = [[35189723, 35189731, 35188699], [35189211, 35189467, 35188827], [35189595, 35189083, 35189211], [35189459, 35189595, 35189843], [35189467, 35189843, 35189731]]
+
+[[figures]]
+name = "Bytes/fixed at 1600/allocations"
+measure = "allocations"
+size = 1600
+readings = [[262769, 262771, 262760], [262765, 262767, 262762], [262768, 262764, 262765], [262766, 262768, 262770], [262768, 262769, 262770]]
+
+[[figures]]
+name = "Bytes/fixed at 1600/looks"
+measure = "count"
+size = 1600
+readings = [[317794, 317794, 317794], [317794, 317794, 317794], [317794, 317794, 317794], [317794, 317794, 317794], [317794, 317794, 317794]]
+
+[[figures]]
+name = "Bytes/growing at 1600"
+measure = "microseconds"
+size = 1600
+readings = [[30710, 31040, 30627], [31587, 31219, 31326], [30809, 30716, 30880], [30775, 30832, 30737], [31084, 31212, 30727]]
+
+[[figures]]
+name = "Bytes/growing at 1600/calls"
+measure = "count"
+size = 1600
+readings = [[1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1]]
+
+[[figures]]
+name = "Bytes/growing at 1600/allocated"
+measure = "bytes"
+size = 1600
+readings = [[44009841, 44009713, 44009849], [44009849, 44009201, 44009721], [44009713, 44009833, 44009841], [44009465, 44009849, 44010225], [44009841, 44009969, 44009713]]
+
+[[figures]]
+name = "Bytes/growing at 1600/allocations"
+measure = "allocations"
+size = 1600
+readings = [[321826, 321823, 321826], [321826, 321821, 321826], [321824, 321824, 321824], [321822, 321826, 321827], [321824, 321826, 321824]]
+
+[[figures]]
+name = "Bytes/growing at 1600/looks"
+measure = "count"
+size = 1600
+readings = [[413542, 413542, 413542], [413542, 413542, 413542], [413542, 413542, 413542], [413542, 413542, 413542], [413542, 413542, 413542]]
+
+[[figures]]
+name = "Bytes/opaque at 3200"
+measure = "microseconds"
+size = 3200
+readings = [[5092, 5125, 5130], [5189, 5230, 5163], [5183, 5186, 5182], [5109, 5089, 5203], [5164, 5327, 5332]]
+
+[[figures]]
+name = "Bytes/opaque at 3200/calls"
+measure = "count"
+size = 3200
+readings = [[1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1]]
+
+[[figures]]
+name = "Bytes/opaque at 3200/allocated"
+measure = "bytes"
+size = 3200
+readings = [[3750922, 3750666, 3750666], [3751050, 3750914, 3751050], [3750402, 3751170, 3750914], [3751178, 3750786, 3750922], [3750922, 3750794, 3750650]]
+
+[[figures]]
+name = "Bytes/opaque at 3200/allocations"
+measure = "allocations"
+size = 3200
+readings = [[26307, 26306, 26304], [26308, 26307, 26309], [26300, 26308, 26305], [26308, 26305, 26307], [26307, 26306, 26303]]
+
+[[figures]]
+name = "Bytes/opaque at 3200/looks"
+measure = "count"
+size = 3200
+readings = [[29682, 29682, 29682], [29682, 29682, 29718], [29682, 29682, 29682], [29682, 29682, 29682], [29682, 29682, 29682]]
+
+[[figures]]
+name = "Bytes/fixed at 3200"
+measure = "microseconds"
+size = 3200
+readings = [[46138, 45271, 45096], [45654, 45532, 45740], [45042, 44085, 44131], [44741, 44038, 44526], [45464, 45349, 45780]]
+
+[[figures]]
+name = "Bytes/fixed at 3200/calls"
+measure = "count"
+size = 3200
+readings = [[1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1]]
+
+[[figures]]
+name = "Bytes/fixed at 3200/allocated"
+measure = "bytes"
+size = 3200
+readings = [[67169283, 67169275, 67169411], [67169659, 67169011, 67169147], [67169147, 67169531, 67169667], [67169779, 67169411, 67170051], [67169539, 67169915, 67169531]]
+
+[[figures]]
+name = "Bytes/fixed at 3200/allocations"
+measure = "allocations"
+size = 3200
+readings = [[502770, 502768, 502769], [502770, 502764, 502767], [502767, 502771, 502772], [502770, 502770, 502776], [502771, 502774, 502770]]
+
+[[figures]]
+name = "Bytes/fixed at 3200/looks"
+measure = "count"
+size = 3200
+readings = [[608994, 608994, 608994], [608994, 608994, 608994], [608994, 608994, 608994], [608994, 608994, 608994], [608994, 608994, 608994]]
+
+[[figures]]
+name = "Bytes/growing at 3200"
+measure = "microseconds"
+size = 3200
+readings = [[57603, 57958, 57473], [58364, 58209, 58091], [58035, 57878, 58041], [58691, 58787, 58738], [58296, 57699, 57340]]
+
+[[figures]]
+name = "Bytes/growing at 3200/calls"
+measure = "count"
+size = 3200
+readings = [[1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1]]
+
+[[figures]]
+name = "Bytes/growing at 3200/allocated"
+measure = "bytes"
+size = 3200
+readings = [[84836369, 84837137, 84837145], [84836761, 84836489, 84836873], [84837017, 84836881, 84836881], [84836761, 84836761, 84836497], [84836753, 84836625, 84836361]]
+
+[[figures]]
+name = "Bytes/growing at 3200/allocations"
+measure = "allocations"
+size = 3200
+readings = [[621025, 621033, 621034], [621030, 621026, 621028], [621033, 621031, 621031], [621030, 621030, 621028], [621029, 621027, 621026]]
+
+[[figures]]
+name = "Bytes/growing at 3200/looks"
+measure = "count"
+size = 3200
+readings = [[800742, 800742, 800742], [800754, 800742, 800742], [800742, 800742, 800742], [800754, 800742, 800742], [800742, 800742, 800742]]
+
+[[figures]]
+name = "Bytes/opaque at 6400"
+measure = "microseconds"
+size = 6400
+readings = [[5188, 5163, 5146], [5194, 5261, 5106], [5264, 5195, 5146], [5046, 5199, 5354], [5195, 5290, 5209]]
+
+[[figures]]
+name = "Bytes/opaque at 6400/calls"
+measure = "count"
+size = 6400
+readings = [[1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1]]
+
+[[figures]]
+name = "Bytes/opaque at 6400/allocated"
+measure = "bytes"
+size = 6400
+readings = [[3750274, 3751042, 3750522], [3750786, 3750138, 3750394], [3751178, 3751170, 3750538], [3750530, 3750154, 3750658], [3750402, 3750530, 3751042]]
+
+[[figures]]
+name = "Bytes/opaque at 6400/allocations"
+measure = "allocations"
+size = 6400
+readings = [[26300, 26308, 26301], [26304, 26299, 26302], [26308, 26307, 26303], [26302, 26301, 26304], [26301, 26302, 26305]]
+
+[[figures]]
+name = "Bytes/opaque at 6400/looks"
+measure = "count"
+size = 6400
+readings = [[29682, 29682, 29682], [29682, 29706, 29682], [29724, 29682, 29682], [29694, 29682, 29682], [29682, 29682, 29682]]
+
+[[figures]]
+name = "Bytes/fixed at 6400"
+measure = "microseconds"
+size = 6400
+readings = [[85568, 85752, 84972], [86131, 87491, 86362], [84702, 84280, 84353], [84887, 85152, 84865], [86220, 86370, 86648]]
+
+[[figures]]
+name = "Bytes/fixed at 6400/calls"
+measure = "count"
+size = 6400
+readings = [[1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1]]
+
+[[figures]]
+name = "Bytes/fixed at 6400/allocated"
+measure = "bytes"
+size = 6400
+readings = [[131129379, 131129499, 131129507], [131130011, 131130147, 131130659], [131129755, 131130147, 131129883], [131129371, 131129243, 131129251], [131130147, 131129243, 131129627]]
+
+[[figures]]
+name = "Bytes/fixed at 6400/allocations"
+measure = "allocations"
+size = 6400
+readings = [[982773, 982771, 982772], [982775, 982778, 982783], [982774, 982778, 982774], [982770, 982770, 982770], [982778, 982770, 982773]]
+
+[[figures]]
+name = "Bytes/fixed at 6400/looks"
+measure = "count"
+size = 6400
+readings = [[1191394, 1191394, 1191394], [1191394, 1191394, 1191394], [1191394, 1191394, 1191394], [1191394, 1191394, 1191394], [1191394, 1191394, 1191394]]
+
+[[figures]]
+name = "Bytes/growing at 6400"
+measure = "microseconds"
+size = 6400
+readings = [[118260, 118412, 118353], [118914, 120255, 120273], [112872, 112837, 113002], [113577, 113643, 111278], [118096, 119402, 117875]]
+
+[[figures]]
+name = "Bytes/growing at 6400/calls"
+measure = "count"
+size = 6400
+readings = [[1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1]]
+
+[[figures]]
+name = "Bytes/growing at 6400/allocated"
+measure = "bytes"
+size = 6400
+readings = [[166490297, 166490033, 166489905], [166490033, 166490801, 166490041], [166490169, 166490025, 166490161], [166490169, 166490025, 166490033], [166489777, 166489905, 166489649]]
+
+[[figures]]
+name = "Bytes/growing at 6400/allocations"
+measure = "allocations"
+size = 6400
+readings = [[1219434, 1219430, 1219428], [1219431, 1219435, 1219431], [1219433, 1219428, 1219431], [1219432, 1219430, 1219430], [1219428, 1219429, 1219428]]
+
+[[figures]]
+name = "Bytes/growing at 6400/looks"
+measure = "count"
+size = 6400
+readings = [[1575142, 1575142, 1575160], [1575142, 1575142, 1575154], [1575142, 1575142, 1575142], [1575160, 1575142, 1575142], [1575166, 1575142, 1575142]]
+
+[[figures]]
+name = "List/opaque at 250"
+measure = "microseconds"
+size = 250
+readings = [[4455, 4445, 4493], [4437, 4463, 4441], [4384, 4504, 4439], [4510, 4437, 4357], [4488, 5725, 4494]]
+
+[[figures]]
+name = "List/opaque at 250/calls"
+measure = "count"
+size = 250
+readings = [[1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1]]
+
+[[figures]]
+name = "List/opaque at 250/allocated"
+measure = "bytes"
+size = 250
+readings = [[3032086, 3032214, 3031958], [3032470, 3032470, 3031062], [3032214, 3031966, 3032470], [3031838, 3031190, 3031958], [3032222, 3032854, 3032462]]
+
+[[figures]]
+name = "List/opaque at 250/allocations"
+measure = "allocations"
+size = 250
+readings = [[20060, 20063, 20058], [20066, 20069, 20053], [20060, 20057, 20064], [20061, 20057, 20060], [20064, 20064, 20066]]
+
+[[figures]]
+name = "List/opaque at 250/looks"
+measure = "count"
+size = 250
+readings = [[21277, 21277, 21277], [21277, 21277, 21277], [21277, 21277, 21277], [21277, 21277, 21277], [21277, 21307, 21277]]
+
+[[figures]]
+name = "List/fixed at 250"
+measure = "microseconds"
+size = 250
+readings = [[6041, 6033, 6398], [6216, 6191, 6195], [6159, 6094, 6275], [6058, 6076, 6015], [6137, 6079, 6191]]
+
+[[figures]]
+name = "List/fixed at 250/calls"
+measure = "count"
+size = 250
+readings = [[1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1]]
+
+[[figures]]
+name = "List/fixed at 250/allocated"
+measure = "bytes"
+size = 250
+readings = [[7217054, 7216550, 7218222], [7217198, 7216678, 7217574], [7215902, 7218342, 7217190], [7215782, 7216798, 7215654], [7216174, 7217702, 7215910]]
+
+[[figures]]
+name = "List/fixed at 250/allocations"
+measure = "allocations"
+size = 250
+readings = [[51292, 51284, 51300], [51298, 51290, 51299], [51285, 51304, 51296], [51285, 51292, 51281], [51290, 51297, 51286]]
+
+[[figures]]
+name = "List/fixed at 250/looks"
+measure = "count"
+size = 250
+readings = [[59774, 59774, 59774], [59774, 59774, 59774], [59774, 59774, 59774], [59774, 59774, 59774], [59774, 59774, 59774]]
+
+[[figures]]
+name = "List/growing at 250"
+measure = "microseconds"
+size = 250
+readings = [[7325, 7265, 7297], [7380, 7284, 7387], [7435, 7374, 7404], [7416, 7356, 7283], [7327, 7368, 7777]]
+
+[[figures]]
+name = "List/growing at 250/calls"
+measure = "count"
+size = 250
+readings = [[1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1]]
+
+[[figures]]
+name = "List/growing at 250/allocated"
+measure = "bytes"
+size = 250
+readings = [[8649204, 8651388, 8647916], [8649332, 8647540, 8646644], [8649980, 8647284, 8645492], [8648820, 8649084, 8647412], [8651372, 8643956, 8649596]]
+
+[[figures]]
+name = "List/growing at 250/allocations"
+measure = "allocations"
+size = 250
+readings = [[60733, 60759, 60734], [60743, 60735, 60729], [60742, 60735, 60716], [60735, 60749, 60731], [60748, 60724, 60743]]
+
+[[figures]]
+name = "List/growing at 250/looks"
+measure = "count"
+size = 250
+readings = [[79386, 79386, 79386], [79386, 79386, 79386], [79386, 79386, 79386], [79386, 79386, 79404], [79386, 79386, 79404]]
+
+[[figures]]
+name = "List/opaque at 500"
+measure = "microseconds"
+size = 500
+readings = [[5474, 5707, 4281], [5765, 4355, 5478], [4189, 4244, 4277], [4235, 4236, 4210], [4338, 4288, 4270]]
+
+[[figures]]
+name = "List/opaque at 500/calls"
+measure = "count"
+size = 500
+readings = [[1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1]]
+
+[[figures]]
+name = "List/opaque at 500/allocated"
+measure = "bytes"
+size = 500
+readings = [[3032206, 3032598, 3032854], [3032854, 3030422, 3032726], [3031574, 3032726, 3032982], [3032990, 3031318, 3031966], [3031958, 3031958, 3032726]]
+
+[[figures]]
+name = "List/opaque at 500/allocations"
+measure = "allocations"
+size = 500
+readings = [[20062, 20066, 20069], [20068, 20050, 20064], [20059, 20064, 20071], [20065, 20054, 20059], [20062, 20058, 20069]]
+
+[[figures]]
+name = "List/opaque at 500/looks"
+measure = "count"
+size = 500
+readings = [[21277, 21277, 21277], [21277, 21277, 21277], [21277, 21277, 21277], [21277, 21277, 21277], [21277, 21277, 21277]]
+
+[[figures]]
+name = "List/fixed at 500"
+measure = "microseconds"
+size = 500
+readings = [[9176, 9254, 9325], [9246, 9330, 9361], [9316, 9358, 9387], [9213, 9411, 9121], [9321, 9334, 9621]]
+
+[[figures]]
+name = "List/fixed at 500/calls"
+measure = "count"
+size = 500
+readings = [[1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1]]
+
+[[figures]]
+name = "List/fixed at 500/allocated"
+measure = "bytes"
+size = 500
+readings = [[12291230, 12290718, 12290590], [12291998, 12290206, 12291990], [12290966, 12291990, 12289806], [12291734, 12290454, 12290710], [12289686, 12290198, 12289934]]
+
+[[figures]]
+name = "List/fixed at 500/allocations"
+measure = "allocations"
+size = 500
+readings = [[89052, 89046, 89042], [89056, 89039, 89050], [89050, 89056, 89040], [89052, 89042, 89046], [89039, 89042, 89034]]
+
+[[figures]]
+name = "List/fixed at 500/looks"
+measure = "count"
+size = 500
+readings = [[104024, 104024, 104024], [104024, 104024, 104024], [104042, 104024, 104024], [104024, 104024, 104024], [104024, 104024, 104024]]
+
+[[figures]]
+name = "List/growing at 500"
+measure = "microseconds"
+size = 500
+readings = [[11457, 11781, 11478], [11644, 12814, 11685], [11520, 11624, 11501], [11519, 11405, 11428], [11888, 11841, 13197]]
+
+[[figures]]
+name = "List/growing at 500/calls"
+measure = "count"
+size = 500
+readings = [[1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1]]
+
+[[figures]]
+name = "List/growing at 500/allocated"
+measure = "bytes"
+size = 500
+readings = [[14899448, 14899312, 14895848], [14897520, 14895864, 14898288], [14898168, 14896624, 14900720], [14897912, 14900848, 14898424], [14901736, 14896368, 14898288]]
+
+[[figures]]
+name = "List/growing at 500/allocations"
+measure = "allocations"
+size = 500
+readings = [[106614, 106623, 106600], [106618, 106603, 106609], [106611, 106601, 106631], [106618, 106636, 106621], [106637, 106610, 106625]]
+
+[[figures]]
+name = "List/growing at 500/looks"
+measure = "count"
+size = 500
+readings = [[141886, 141886, 141886], [141886, 141886, 141886], [141886, 141886, 141886], [141898, 141886, 141886], [141886, 141904, 141886]]
+
+[[figures]]
+name = "List/opaque at 1000"
+measure = "microseconds"
+size = 1000
+readings = [[4310, 4295, 4206], [4313, 4329, 4340], [4297, 4342, 4382], [4362, 4326, 4195], [4342, 4328, 4668]]
+
+[[figures]]
+name = "List/opaque at 1000/calls"
+measure = "count"
+size = 1000
+readings = [[1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1]]
+
+[[figures]]
+name = "List/opaque at 1000/allocated"
+measure = "bytes"
+size = 1000
+readings = [[3031318, 3031198, 3031966], [3031062, 3031062, 3034262], [3032734, 3032222, 3030678], [3032854, 3032470, 3030926], [3031950, 3031310, 3033630]]
+
+[[figures]]
+name = "List/opaque at 1000/allocations"
+measure = "allocations"
+size = 1000
+readings = [[20055, 20053, 20062], [20054, 20057, 20076], [20072, 20062, 20047], [20064, 20064, 20051], [20059, 20053, 20074]]
+
+[[figures]]
+name = "List/opaque at 1000/looks"
+measure = "count"
+size = 1000
+readings = [[21277, 21277, 21277], [21277, 21277, 21277], [21277, 21277, 21277], [21277, 21277, 21277], [21277, 21295, 21277]]
+
+[[figures]]
+name = "List/fixed at 1000"
+measure = "microseconds"
+size = 1000
+readings = [[15787, 15542, 15887], [15767, 15721, 15675], [15594, 16108, 15548], [15524, 15535, 15344], [15582, 15679, 15886]]
+
+[[figures]]
+name = "List/fixed at 1000/calls"
+measure = "count"
+size = 1000
+readings = [[1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1]]
+
+[[figures]]
+name = "List/fixed at 1000/allocated"
+measure = "bytes"
+size = 1000
+readings = [[22437974, 22437982, 22439390], [22437718, 22437086, 22438222], [22438614, 22437342, 22438358], [22438358, 22438606, 22439134], [22438486, 22437854, 22438366]]
+
+[[figures]]
+name = "List/fixed at 1000/allocations"
+measure = "allocations"
+size = 1000
+readings = [[164546, 164549, 164559], [164546, 164541, 164550], [164556, 164542, 164552], [164548, 164552, 164558], [164551, 164546, 164550]]
+
+[[figures]]
+name = "List/fixed at 1000/looks"
+measure = "count"
+size = 1000
+readings = [[192542, 192524, 192524], [192524, 192524, 192524], [192524, 192524, 192524], [192524, 192524, 192524], [192524, 192524, 192524]]
+
+[[figures]]
+name = "List/growing at 1000"
+measure = "microseconds"
+size = 1000
+readings = [[19695, 19770, 21129], [19989, 20004, 19971], [20170, 20424, 20040], [20101, 20062, 19483], [19885, 20034, 19839]]
+
+[[figures]]
+name = "List/growing at 1000/calls"
+measure = "count"
+size = 1000
+readings = [[1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1]]
+
+[[figures]]
+name = "List/growing at 1000/allocated"
+measure = "bytes"
+size = 1000
+readings = [[27397960, 27403336, 27397064], [27404624, 27397968, 27401280], [27398208, 27400008, 27398472], [27398088, 27395008, 27400648], [27395520, 27400640, 27405000]]
+
+[[figures]]
+name = "List/growing at 1000/allocations"
+measure = "allocations"
+size = 1000
+readings = [[198378, 198384, 198366], [198399, 198382, 198378], [198367, 198371, 198380], [198384, 198335, 198404], [198351, 198384, 198409]]
+
+[[figures]]
+name = "List/growing at 1000/looks"
+measure = "count"
+size = 1000
+readings = [[266886, 266886, 266886], [266886, 266886, 266886], [266886, 266886, 266904], [266886, 266886, 266886], [266886, 266886, 266886]]
+
+[[figures]]
+name = "List/opaque at 2000"
+measure = "microseconds"
+size = 2000
+readings = [[4301, 4310, 4362], [4331, 4400, 4386], [4279, 4371, 4413], [4402, 4546, 5421], [5548, 4362, 4363]]
+
+[[figures]]
+name = "List/opaque at 2000/calls"
+measure = "count"
+size = 2000
+readings = [[1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1]]
+
+[[figures]]
+name = "List/opaque at 2000/allocated"
+measure = "bytes"
+size = 2000
+readings = [[3031454, 3032734, 3034526], [3030686, 3031566, 3032854], [3032598, 3032862, 3033366], [3032094, 3032086, 3030934], [3032334, 3031958, 3032342]]
+
+[[figures]]
+name = "List/opaque at 2000/allocations"
+measure = "allocations"
+size = 2000
+readings = [[20058, 20069, 20084], [20050, 20059, 20065], [20064, 20067, 20070], [20059, 20064, 20054], [20065, 20058, 20061]]
+
+[[figures]]
+name = "List/opaque at 2000/looks"
+measure = "count"
+size = 2000
+readings = [[21277, 21277, 21277], [21277, 21289, 21277], [21277, 21277, 21277], [21277, 21289, 21277], [21277, 21289, 21277]]
+
+[[figures]]
+name = "List/fixed at 2000"
+measure = "microseconds"
+size = 2000
+readings = [[27865, 28419, 27942], [28123, 29213, 28485], [28118, 28188, 28471], [28099, 28119, 28484], [28076, 28193, 28056]]
+
+[[figures]]
+name = "List/fixed at 2000/calls"
+measure = "count"
+size = 2000
+readings = [[1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1]]
+
+[[figures]]
+name = "List/fixed at 2000/allocated"
+measure = "bytes"
+size = 2000
+readings = [[42733110, 42733110, 42734910], [42732598, 42732590, 42733750], [42732846, 42734774, 42732478], [42733358, 42732726, 42733750], [42733998, 42733366, 42732846]]
+
+[[figures]]
+name = "List/fixed at 2000/allocations"
+measure = "allocations"
+size = 2000
+readings = [[315548, 315552, 315562], [315546, 315547, 315554], [315546, 315564, 315547], [315555, 315547, 315557], [315554, 315549, 315548]]
+
+[[figures]]
+name = "List/fixed at 2000/looks"
+measure = "count"
+size = 2000
+readings = [[369524, 369524, 369524], [369524, 369524, 369524], [369524, 369524, 369524], [369524, 369524, 369524], [369524, 369524, 369524]]
+
+[[figures]]
+name = "List/growing at 2000"
+measure = "microseconds"
+size = 2000
+readings = [[36646, 36139, 36244], [37017, 37275, 36688], [36692, 37148, 36302], [36578, 36605, 36268], [36529, 36872, 36848]]
+
+[[figures]]
+name = "List/growing at 2000/calls"
+measure = "count"
+size = 2000
+readings = [[1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1]]
+
+[[figures]]
+name = "List/growing at 2000/allocated"
+measure = "bytes"
+size = 2000
+readings = [[52406744, 52396504, 52397904], [52400728, 52398928, 52398672], [52400984, 52398936, 52398176], [52403792, 52404056, 52397920], [52396376, 52396888, 52405592]]
+
+[[figures]]
+name = "List/growing at 2000/allocations"
+measure = "allocations"
+size = 2000
+readings = [[381916, 381865, 381871], [381875, 381862, 381881], [381877, 381862, 381861], [381904, 381917, 381882], [381867, 381857, 381905]]
+
+[[figures]]
+name = "List/growing at 2000/looks"
+measure = "count"
+size = 2000
+readings = [[516886, 516886, 516886], [516898, 516886, 516886], [516886, 516886, 516886], [516886, 516886, 516886], [516886, 516886, 516886]]
