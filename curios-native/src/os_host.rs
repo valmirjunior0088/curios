@@ -1830,10 +1830,13 @@ impl HostOps for OsHost {
         });
 
         match drain {
-            // `tcdrain`, run on the pool rather than the host's thread.
-            Ok(drain) => {
-                Later::new(async move { blocking(drain).await.map_err(failure_from_error) })
-            }
+            // `tcdrain`, run on the pool rather than the host's thread, and what it answered.
+            Ok(drain) => Later::new(async move {
+                blocking(drain)
+                    .await
+                    .map_err(failure_from_error)?
+                    .map_err(|errno| failure_from_error(std::io::Error::from(errno)))
+            }),
             Err(failure) => Later::new(future::ready(Err(failure))),
         }
     }

@@ -113,10 +113,10 @@ satisfy (@at: Io/Scope) -> Io/Read(Serial(at)) {
     read(s, n, @positive) => Monad/lift(Io/read(@Handle, s.0, n, @positive)),
 }
 
---- Wait for this port to send what it accepted: `ok` once it has, or can no longer send it, or the status of the failure. The host answers it later, so the call suspends while the wait runs.
+--- Wait for this port to send what it accepted: `ok` once it has, or the status of the failure, a port's that can no longer send it among them. The host answers it later, so the call suspends while the wait runs.
 foreign serial_drain(Handle) -> Nat;
 
---- Wait until `s` has sent what it accepted, or can no longer send it: what the host still holds of its writes handed on to the port first, and then sent by the device. A device that never takes the output — hardware flow control with nothing asking for more — waits for good, so bound it with a timeout where that can happen; a cancelled drain leaves the output where it was.
+--- Wait until `s` has sent what it accepted, failing where it can no longer send it: what the host still holds of its writes handed on to the port first, and then sent by the device. A device that never takes the output — hardware flow control with nothing asking for more — waits for good, so bound it with a timeout where that can happen; a cancelled drain leaves the output where it was.
 pub let drain(@at: Io/Scope, s: Serial(at)) -> Try(Io/Scoped(at), Io/Error, {}) =>
     let () = Io/flush(s.0)!;
     let status = serial_drain(s.0)!;

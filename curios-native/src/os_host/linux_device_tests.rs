@@ -79,3 +79,30 @@ fn a_serial_drain_answers_once_the_output_has_left() {
         Err(Failure::NotFound)
     );
 }
+
+/// A drain answers the failure of a port that can no longer send: with the pseudo-terminal's near end gone, the kernel answers `tcdrain` `EIO`, and a program whose drain is its last call before the close is told so, where an `Ok` would tell it that output nothing took was sent.
+#[test]
+fn a_serial_drain_answers_the_failure_of_a_port_that_can_no_longer_send() {
+    const EIO: u32 = 5;
+    let (near, name) = pseudo_terminal();
+
+    let host = OsHost::with_args(vec![]);
+    let port = host
+        .serial_open(
+            name.into(),
+            115_200,
+            8,
+            SerialParity::None,
+            1,
+            SerialFlow::None,
+        )
+        .unwrap();
+
+    assert_eq!(host.handle_write(port.clone(), Box::from(*b"ok")), Ok(()));
+    drop(near);
+
+    assert_eq!(
+        come(&host, host.serial_drain(port)),
+        Err(Failure::Other(EIO))
+    );
+}

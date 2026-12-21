@@ -190,14 +190,11 @@ impl SerialPort {
         }
     }
 
-    /// The wait for the port to send what it has accepted, to run off the host's thread: `tcdrain` on a duplicate of the descriptor, so the port may close under it — the close discards the unsent output, which is what the wait was for, and the wait ends.
-    pub fn drain(&self) -> Result<impl FnOnce() + Send + use<>, Failure> {
+    /// The wait for the port to send what it has accepted, to run off the host's thread, answering what `tcdrain` answers: on a duplicate of the descriptor, so the port may close under it — the close discards the unsent output, which is what the wait was for, and the wait ends.
+    pub fn drain(&self) -> Result<impl FnOnce() -> rustix::io::Result<()> + Send + use<>, Failure> {
         let port = self.0.try_clone().map_err(failure_from_error)?;
 
-        // The wait's own outcome is not reported: a port that can no longer send says so to the write or the control that meets it next, and the wait's end means only that there is nothing left to wait for.
-        Ok(move || {
-            let _ = rustix::io::retry_on_intr(|| tcdrain(&port));
-        })
+        Ok(move || rustix::io::retry_on_intr(|| tcdrain(&port)))
     }
 
     /// Raise (`on`) or lower the modem lines `mask` names. `TIOCMBIS` and `TIOCMBIC` touch only those lines, where a `TIOCMGET` read back and a `TIOCMSET` of the lot would race whatever else drives the port between the two.
