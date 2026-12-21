@@ -13,7 +13,7 @@
 use {
     super::{
         Binding, DefEntry, EntryAt, EntryName, Frame, HeldFrames, KeptView, KeptWindow, KeyHead,
-        Prefix, Probes, Recorded, ScrutineeEntry, Settled, SpelledAgain, Spelling, at,
+        Prefix, Probes, Recorded, Refined, ScrutineeEntry, Settled, SpelledAgain, Spelling, at,
         refined_through, refinements_within, stand,
     },
     crate::DefinedGroup,
@@ -22,7 +22,7 @@ use {
         context::{Footing, SharedSpine, Window},
         locals_outside_spines, read_outside_spines,
     },
-    curios_common::Keyed,
+    curios_common::{Keyed, Persistent},
     curios_core::{Free, Global, Mention, RecGroup, Term, UniverseContext, Universes},
     std::{
         cell::RefCell,
@@ -772,7 +772,7 @@ impl<'s> Frames<'s> {
     /// Register a counterfactual match-arm refinement of a variable. Unlike a definition, this is the arm's alone: a judgment made for a metavariable born outside the arm stands on frames that hold none of it. The façade clears the caches first.
     pub fn refine(&mut self, name: &Free, term: &Term) {
         let frame = self.innermost();
-        frame.refinements.insert(*name, term.clone());
+        frame.refine(*name, term.clone());
         forget_settled_windows(frame);
         // What the filter remembered here was read without this variable refined. An equation registered changes nothing it reads, so this alone forgets it.
         *frame.filter_windows.borrow_mut() = Default::default();
@@ -1083,35 +1083,47 @@ impl<'s> Frames<'s> {
         })
     }
 
-    /// The value the innermost arm in the window refines `name` to, where one refines it.
+    /// The value the innermost arm in the window refines `name` to, where one refines it: one lookup in what the innermost local frame in view carries and one in the base frame's own, whatever the depth of the scope.
     pub fn refinement_of(&self, name: &Free) -> Option<&Term> {
-        self.refined_in_view().find_map(|frame| {
-            let value = frame.refinements.get(name);
-            if value.is_some() {
-                self.mark(frame.number);
-            }
-            value
-        })
+        let refined = self
+            .variables_in_view()
+            .find_map(|variables| variables.get(name))?;
+        self.mark(refined.number);
+
+        Some(&refined.value)
     }
 
     /// Whether an arm in the window refines any variable.
     pub fn refines_a_variable(&self) -> bool {
-        self.refined_in_view()
-            .any(|frame| !frame.refinements.is_empty())
+        self.variables_in_view()
+            .any(|variables| !variables.is_empty())
     }
 
-    /// The variables the arms in the window refine, each with the value its innermost arm gives it.
+    /// The variables the arms in the window refine, each with the value its innermost arm gives it. Each value marks the frame it came from, as a lookup of its variable does: a refinement an inner arm's stands in place of answers nothing, and is not marked.
     pub fn refined_variables(&self) -> Vec<(Free, Term)> {
         let mut variables = BTreeMap::new();
-        for frame in self.refined_in_view() {
-            if !frame.refinements.is_empty() {
-                self.mark(frame.number);
-            }
-            for (name, value) in frame.refinements.iter() {
-                variables.entry(*name).or_insert_with(|| value.clone());
+        for carried in self.variables_in_view() {
+            for (name, refined) in carried.iter() {
+                variables.entry(*name).or_insert(refined);
             }
         }
-        variables.into_iter().collect()
+        for refined in variables.values() {
+            self.mark(refined.number);
+        }
+
+        variables
+            .into_iter()
+            .map(|(name, refined)| (name, refined.value.clone()))
+            .collect()
+    }
+
+    /// What carries the variables the window leaves refined, innermost first: the innermost local frame in view, which carries those of every local frame through it ([`Frame`]'s `refined_variables`), then the base frame, which holds its own. Read as every question put to the refinements in view is.
+    fn variables_in_view(&self) -> impl Iterator<Item = &Persistent<Free, Refined>> {
+        self.read_refinements();
+        let local = self.local_in_view().map(|frame| &frame.refined_variables);
+        let base = self.base_in_view().then_some(&self.base.refined_variables);
+
+        local.into_iter().chain(base)
     }
 
     /// Whether `key` may be a scrutinee key registered in a frame a judgment standing on held frames set aside, and in none that stands: a guard the judgment's own frames register is its own, whether or not a settlement withholds it, and unfolds where it does not answer as it would with nothing set aside. A `Var`/`Proj` key stays neutral there for free (its refinement is not in view, so it does not unfold); an application key would otherwise unfold to its definition body and stop being a key. The reducer consults this to keep such a key neutral, so a solution committed where a guard is not in view stays a term the guard can still fire on where it is.
@@ -1139,18 +1151,36 @@ impl<'s> Frames<'s> {
             .min(standing)
     }
 
-    /// The frames the window leaves visible that register a refinement, innermost first: those whose refinements a lookup reads.
-    fn refined_in_view(&self) -> impl Iterator<Item = &Frame> {
-        let ceiling = self.refinement_ceiling();
-        let mut in_view = self
-            .refined_standing()
-            .filter(move |frame| frame.depth < ceiling)
-            .peekable();
-        // A question put to the refinements in view reads the innermost frame in view that registers one and the frames beneath it, whose refinements hold still while it stands.
-        if let Some(innermost) = in_view.peek() {
+    /// The innermost local frame the window leaves in view, where it leaves one: the one a depth under the ceiling, reached in a logarithm of what a settlement withholds.
+    fn local_in_view(&self) -> Option<&Rc<Frame>> {
+        self.refinement_ceiling()
+            .checked_sub(1)
+            .and_then(|depth| at(self.top.as_ref()?, depth))
+    }
+
+    /// Whether the window leaves the base frame in view: it does but where a settlement withholds from the base frame itself.
+    fn base_in_view(&self) -> bool {
+        self.refinement_ceiling() > 0
+    }
+
+    /// The frames the window leaves visible that register a refinement, innermost first, with no read counted: those of the local frames in view, then the base frame.
+    fn registering_in_view(&self) -> impl Iterator<Item = &Frame> {
+        refined_through(self.local_in_view())
+            .map(|frame| &**frame)
+            .chain((self.base_in_view() && self.base.refined()).then_some(&self.base))
+    }
+
+    /// Count the read a question put to the refinements in view makes: of the innermost frame in view that registers one, the frames beneath it holding their refinements still while it stands.
+    fn read_refinements(&self) {
+        if let Some(innermost) = self.registering_in_view().next() {
             self.read(innermost.depth);
         }
-        in_view
+    }
+
+    /// The frames the window leaves visible that register a refinement, innermost first: those whose refinements a lookup reads.
+    fn refined_in_view(&self) -> impl Iterator<Item = &Frame> {
+        self.read_refinements();
+        self.registering_in_view()
     }
 
     /// Begin withholding the refinements of the frame at depth `frame` and every frame inside it, returning the previous limit — the bracket intrinsic for `Context::with_refinements_withheld_from`.

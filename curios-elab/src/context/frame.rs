@@ -2,7 +2,7 @@
 //!
 //! A frame is entered where a scope opens and left where it closes ([`Frames`]). Each holds its refinements of a variable and of any other scrutinee, the reduced spelling each of the last was settled to, why its arm is dead where it is, and whether it is an arm or a function's body.
 //!
-//! **A frame carries the scope through it.** A frame entered over another refers to it and carries what the local frames through it hold — the assumptions and the definitions by name, the locals and the witness binders in the order they were bound — in persistent maps it shares with the frame beneath: entering a frame copies nothing, a binding costs a map's logarithm, and a lookup asks the innermost frame and the base frame, walking no stack. The base frame is the elaboration's and carries only its own, so a frame held while a declaration is published reads the base frame as it stands. A frame's refinements are its own, which few frames register, and it links the nearest frame beneath that registers any, so a question put to every refinement in view walks only the frames that register one. The keys the frames through it set aside it carries as it carries the scope, so whether an arm inside a frame set one of that frame's entries aside is a lookup and walks none. A second link reaches the frame at any depth beneath in a logarithm of the depth, as in Myers' applicative random-access stack.
+//! **A frame carries the scope through it.** A frame entered over another refers to it and carries what the local frames through it hold — the assumptions and the definitions by name, the locals and the witness binders in the order they were bound — in persistent maps it shares with the frame beneath: entering a frame copies nothing, a binding costs a map's logarithm, and a lookup asks the innermost frame and the base frame, walking no stack. The base frame is the elaboration's and carries only its own, so a frame held while a declaration is published reads the base frame as it stands. A frame's refinements are its own, which few frames register, and it links the nearest frame beneath that registers any, so a question put to every refinement in view walks only the frames that register one; and it carries the variables the frames through it refine as it carries the scope, each at its innermost refinement beside the frame that registers it, so what a variable is refined to, which variables are and whether any is are asked of the innermost frame in view and the base frame, and walk none. The keys the frames through it set aside it carries as it carries the scope, so whether an arm inside a frame set one of that frame's entries aside is a lookup and walks none. A second link reaches the frame at any depth beneath in a logarithm of the depth, as in Myers' applicative random-access stack.
 //!
 //! **A frame is shared.** The context holds the innermost behind a count, and so does what waits in it ([`HeldFrames`]): a parked problem where it parks, and a metavariable where it is born. Holding the innermost frame holds every frame beneath it. A frame written to while something else holds it is copied for the writer first ([`Frames`] writes through `Rc::make_mut`), which copies its own records and shares the scope's maps, so a holder has what stood and nothing written since. Only the innermost frame and the base frame are written. What a frame remembers of its guards' reduced spellings is the one thing written through a shared frame, since it is the frame's wherever the frame is held.
 //!
@@ -613,6 +613,13 @@ pub struct Binding {
     depth: usize,
 }
 
+/// A variable's refinement as the scope through a frame carries it: the value its innermost arm gives it, beside the number of the frame that registers it, which a lookup answered by it marks.
+#[derive(Clone)]
+pub struct Refined {
+    pub value: Term,
+    pub number: u64,
+}
+
 /// One frame: what the scope it was entered for adds, and the scope through it. See the module documentation.
 #[derive(Clone)]
 pub struct Frame {
@@ -661,6 +668,8 @@ pub struct Frame {
     next_witness: i64,
     /// Counterfactual match-arm refinements of a variable (`refine_head`), kept beside the definitions but suppressible: re-validation of a metavariable solution must keep stable definitions yet ignore these.
     refinements: Recorded<Free, Term>,
+    /// Every variable the local frames through this one refine, at its innermost refinement — or, for the base frame, each of its own: carried as the definitions are, so what a variable is refined to is asked of the innermost frame in view and of the base frame, whatever the depth of the scope. Written with `refinements`, by [`Frame::refine`] alone.
+    refined_variables: Persistent<Free, Refined>,
     /// Counterfactual refinements of every scrutinee that is no variable — a stuck application (`classify(c)`, `Nat/in_range(...)`) or a projection (`p.0`). Held under the scrutinee as written, its solved metavariables materialized (`reduce`'s `key_spelling`), and found by its hash up to its levels ([`Equations`]); an occurrence that surfaces spelled differently is met at the entry's reduced spelling (`scrutinee_spellings`). The term-keyed analogue of the store above, suppressed by the same flag.
     refinement_scrutinees: Equations,
     /// Each scrutinee entry's *reduced* spelling once a probe has asked for it, by its place — `reduce::refined_reduct`'s memo, the elaborator's copy of the certifier's per-entry reduct.
@@ -727,6 +736,7 @@ impl Frame {
                 witnesses: Ordered::new(),
                 next_witness: 0,
                 refinements: Recorded::new(),
+                refined_variables: Persistent::new(),
                 refinement_scrutinees: Equations::new(),
                 scrutinee_spellings: Default::default(),
                 spellings_again: Default::default(),
@@ -770,6 +780,7 @@ impl Frame {
             witnesses: beneath.witnesses.clone(),
             next_witness: beneath.next_witness,
             refinements: Recorded::new(),
+            refined_variables: beneath.refined_variables.clone(),
             refinement_scrutinees: Equations::new(),
             scrutinee_spellings: Default::default(),
             spellings_again: Default::default(),
@@ -792,6 +803,18 @@ impl Frame {
             true => self.refining_beneath.as_deref(),
             false => Some(self),
         }
+    }
+
+    /// Refine the variable `name` to `value` here: the frame registers it, and the scope through it carries it in place of what a frame beneath refined the name to.
+    pub fn refine(&mut self, name: Free, value: Term) {
+        self.refinements.insert(name, value.clone());
+        self.refined_variables.insert(
+            name,
+            Refined {
+                value,
+                number: self.number,
+            },
+        );
     }
 
     /// The windows kept on this frame: the settlements', then the filter's.
