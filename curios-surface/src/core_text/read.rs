@@ -55,6 +55,8 @@ pub enum Refusal {
     UnknownNode(String),
     /// A value of a shape its field does not take.
     Malformed(&'static str),
+    /// A count of a scheme's levels or sorts past the length of the text that states it, which mentions no more of either than it has bytes.
+    CountPastText(u64),
     /// An intrinsic no variant of Core's is named by.
     UnknownIntrinsic(String),
     /// A name Curios/Core writes by its absolute path, or a binder's word, written relative.
@@ -101,6 +103,10 @@ impl fmt::Display for ReadError {
                 write!(formatter, "`node = {node}` names no node this form fills")
             }
             Refusal::Malformed(expected) => write!(formatter, "expected {expected}"),
+            Refusal::CountPastText(count) => write!(
+                formatter,
+                "a scheme counts {count}, and its text is too short to mention that many"
+            ),
             Refusal::UnknownIntrinsic(variant) => {
                 write!(formatter, "`#{variant}` names no intrinsic of Core")
             }

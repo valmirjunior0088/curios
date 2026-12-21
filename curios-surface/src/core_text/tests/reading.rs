@@ -356,3 +356,55 @@ fn a_row_under_a_name_taken_or_none_is_refused_where_it_stands() {
         Ok(1)
     );
 }
+
+/// A scheme's count is a numeral that stands for that many levels or sorts, and a group is read at its scheme's own instance, made of each: a count past the length of its text, which could mention no more, is refused at the numeral, for levels and for sorts, before anything is made that many times.
+#[test]
+fn a_scheme_counting_more_than_its_text_is_long_is_refused_at_the_count() {
+    let refused = |text: &str| {
+        let file = text
+            .parse::<CoreFile>()
+            .unwrap_or_else(|error| panic!("{text}\n{}", error.format()));
+        let error = to_core(&file, &FormScope::over(SYNTAX, []))
+            .map(|_| ())
+            .expect_err(text);
+
+        (error.refusal, error.span.map(|span| span.start))
+    };
+    let count = 9_000_000_000_000_000_000;
+
+    assert_eq!(
+        refused(
+            "#{universe_context = {parameter_count = 9000000000000000000}}\nlet /a: #NatType = 1\nand /b: #NatType = 2;\n"
+        ),
+        (Refusal::CountPastText(count), Some(40)),
+    );
+    assert_eq!(
+        refused(
+            "#{universe_context = {quality_count = 9000000000000000000}}\nlet /a: #NatType = 1\nand /b: #NatType = 2;\n"
+        ),
+        (Refusal::CountPastText(count), Some(38)),
+    );
+}
+
+/// The bound is the text's own length and no figure beside it: a count of as many as the text has bytes is read as stated, and one more is refused.
+#[test]
+fn a_scheme_counting_as_many_as_its_text_is_long_is_read() {
+    let read = |text: &str| {
+        let file = text
+            .parse::<CoreFile>()
+            .unwrap_or_else(|error| panic!("{text}\n{}", error.format()));
+        to_core(&file, &FormScope::over(SYNTAX, []))
+            .map(|(definitions, _)| {
+                definitions.items[0].definitions()[0]
+                    .universe_context
+                    .parameter_count
+            })
+            .map_err(|error| error.refusal)
+    };
+    let at = "#{universe_context = {parameter_count = 88}}\nlet /a: #NatType = 1\nand /b: #NatType = 2;\n";
+    let past = "#{universe_context = {parameter_count = 89}}\nlet /a: #NatType = 1\nand /b: #NatType = 2;\n";
+
+    assert_eq!((at.len(), past.len()), (88, 88));
+    assert_eq!(read(at), Ok(88));
+    assert_eq!(read(past), Err(Refusal::CountPastText(89)));
+}

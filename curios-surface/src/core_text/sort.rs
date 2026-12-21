@@ -7,8 +7,8 @@
 use {
     super::{
         Decoration, Fields, ReadError, Refusal, bracketed, called, malformed, nested, numeral,
-        term_number, tree, value, value_fields, value_list, value_number, value_variant, verbatim,
-        word,
+        term_number, tree, value, value_fields, value_list, value_number, value_span,
+        value_variant, verbatim, word,
     },
     crate::{CoreValue, Frame, LevelPart, Rendered, Spelling, Subterm},
     curios_core::{
@@ -374,8 +374,7 @@ pub fn universes_read(value: &CoreValue) -> Result<Universes, ReadError> {
 pub fn universe_context_read(value: &CoreValue) -> Result<UniverseContext, ReadError> {
     let mut fields = value_fields(value)?;
     let count = |value: Option<&CoreValue>| match value {
-        Some(value) => value_number(value)
-            .and_then(|count| usize::try_from(count).map_err(|_| malformed("a count", value))),
+        Some(value) => count_read(value),
         None => Ok(0),
     };
     let parameter_count = count(fields.take("parameter_count"))?;
@@ -400,4 +399,17 @@ pub fn universe_context_read(value: &CoreValue) -> Result<UniverseContext, ReadE
         quality_count,
         constraints,
     })
+}
+
+/// The count a scheme states of its levels or of its sorts, held to the length of the text that states it: a text mentions no more of either than it has bytes, so a count past that counts what nothing in it could mention, and it is refused before anything is made that many times, as a length is held to the bytes that follow it. A numeral no text holds is a tree's written from a module in hand ([`Spelled::written`](crate::Spelled::written)), whose scheme held that count already.
+fn count_read(value: &CoreValue) -> Result<usize, ReadError> {
+    let stated = value_number(value)?;
+    let count = usize::try_from(stated).map_err(|_| malformed("a count", value))?;
+
+    match value_span(value) {
+        Some(span) if count > span.source.text().len() => {
+            Err(ReadError::at(Refusal::CountPastText(stated), Some(span)))
+        }
+        Some(_) | None => Ok(count),
+    }
 }
