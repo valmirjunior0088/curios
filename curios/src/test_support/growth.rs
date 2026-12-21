@@ -231,14 +231,13 @@ pub const MATCHES_NEST: &str = "compilation's findings, Matches nested n deep on
 pub const LEVELS_ARE_PAID: &str = "soundness's decisions, A reduction step costs what it builds";
 
 /// The entry that holds the cost of a term whose type nests with it.
-pub const TYPES_NEST: &str = "compilation's findings, Uncertain: a term whose type nests as deep as the term does is checked in about the cube of its depth, and erased in about its square";
+pub const TYPES_NEST: &str = "compilation's findings, A term whose type nests as deep as the term does is checked in about the cube of its depth, and erased in about its square";
 
-/// The entry that holds the cost of a pattern tree, which the lowering reads again at each level, and which the parser copies at each level it tries one, a nest of tuples of names among them.
-pub const PATTERNS_NEST: &str =
-    "compilation's findings, A pattern nested n deep is lowered in about the cube of n";
+/// The entries that hold the cost of a pattern tree: the one the lowering reads again at each level, and the one the parser copies at each level it tries one, a nest of tuples of names among them.
+pub const PATTERNS_NEST: &str = "compilation's findings, A tuple pattern a `let` takes apart, nested n deep, is lowered in about the cube of n and reads Core nodes in its square, and A pattern nested n deep is parsed holding about the square of n nodes";
 
 /// The entry that holds the cost of a structure or tuple pattern taken apart level by level.
-pub const PATTERNS_TAKEN_APART: &str = "compilation's findings, Uncertain: a structure or tuple pattern nested n deep in a match arm or a parameter is checked in about the square of n or worse";
+pub const PATTERNS_TAKEN_APART: &str = "compilation's findings, A structure or tuple pattern nested n deep in a match arm or a parameter is checked in about the square of n or worse";
 
 /// The specification that holds the cost of a constructor pattern whose arm solves a variable at each level.
 pub const CONSTRUCTOR_PATTERNS_NEST: &str =
@@ -251,8 +250,7 @@ pub const LOCAL_FUNCTIONS_CHAIN: &str = "compilation's findings, An item whose l
 pub const LISTS_GENERATED: &str = "compilation's findings, A list literal nested n deep takes Binaryen and Cranelift about the square of n";
 
 /// The entry that holds the cost of a nest of list literals in elaboration.
-pub const LISTS_ELABORATED: &str =
-    "compilation's findings, A list literal nested n deep is elaborated in about the square of n";
+pub const LISTS_ELABORATED: &str = "compilation's findings, Uncertain: a list literal nested n deep is elaborated in about the square of n, by a walk other than re-validation";
 
 /// The entry that holds the cost of a sum over a value read at run time, Binaryen's.
 pub const PRODUCTS_ADD: &str = "compilation's findings, One expression adding a few hundred products takes Binaryen a time that grows faster than its length, nearly all in one pass";
