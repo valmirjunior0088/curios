@@ -425,7 +425,11 @@ pub fn published_sort(context: &mut Context, type_: &Term) -> Result<Option<Sort
 
     match sort_from_universe(context, &sort) {
         Ok(sort) => Ok(Some(sort)),
-        Err(NoSort::Untyped) => Ok(None),
+        // What a definition publishes is a sort's own term, written by the checker that read its value's (`value_sort`, `proof_binders.rs`), so one that reads as no sort is a publisher's defect, and no type to be read another way.
+        Err(NoSort::Untyped) => panic!(
+            "`{}` publishes a sort as the sort of its value",
+            name.faithful()
+        ),
         Err(NoSort::Refused(refusal)) => Err(refusal),
     }
 }
