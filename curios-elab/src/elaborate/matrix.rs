@@ -17,8 +17,8 @@
 use {
     super::{
         BoolSplit, Expectation, Mode, NatSplit, NominalSplit, Scrutinee, SecondName, Sequence,
-        SequenceSplit, SwitchSplit, absurd, elaborate, payload_fills, read_fields, realize,
-        realize_truth, record_keyword, reference,
+        SequenceSplit, SwitchSplit, absurd, elaborate, payload_fills, projected_over, read_fields,
+        realize, realize_truth, record_keyword, reference,
     },
     crate::{
         BoundAt, Context, Entailed, Error, HeldFrames, ParkedWork, PatternShape, Resolved,
@@ -605,10 +605,12 @@ fn narrowed<'m, A, B>(
     Ok(narrowed)
 }
 
-/// One column: the term it is, and the place of the value it holds in the pattern the match's scrutinee is being read as ([`Compiler::seen`]).
+/// One column: the term it is, what that term is elaborated to and typed at where its parent's elaboration gave them, and the place of the value it holds in the pattern the match's scrutinee is being read as ([`Compiler::seen`]).
 #[derive(Clone)]
 struct Column {
     term: Lowered,
+    /// The term elaborated beside its type as written, read off the elaboration of the column it was taken out of ([`Compiler::fields`]) and carried no further than the case it is read in ([`Compiler::case`]): `None` where the term is inferred where it is read.
+    typed: Option<(Term, Term)>,
     seen: usize,
 }
 
@@ -803,6 +805,7 @@ impl<'m> Compiler<'m> {
 
         let head = Column {
             term: matrix.head.clone(),
+            typed: None,
             seen: 0,
         };
         let at = At::Top(mode);
@@ -865,7 +868,8 @@ impl<'m> Compiler<'m> {
         // A `_` the lowering placed binds the column it stands at, which binds nothing for it: what a lint asks the class of.
         for line in &lines {
             if let Some((Shape::Wildcard(WrittenPlace(Some(place))), _)) = line.cells[0] {
-                context.open_column_site(place, &columns[0].term);
+                let carried = columns[0].typed.as_ref().map(|(_, type_)| type_);
+                context.open_column_site(place, &columns[0].term, carried);
             }
         }
 
@@ -996,6 +1000,14 @@ impl<'m> Compiler<'m> {
                 })
                 .map(|(arm, _)| arm);
         }
+        // A case may assume a local again at the type its solutions refine (`retype_locals`), where a type carried in from outside it keeps the outside's spelling, which a report, a lint's site and a metavariable born in the arm would read: each column is inferred again inside, where it is first read.
+        let columns = columns
+            .into_iter()
+            .map(|column| Column {
+                typed: None,
+                ..column
+            })
+            .collect();
         recurse(|| self.columns(context, columns, lines, at)).map(|(arm, _)| arm)
     }
 
@@ -1598,7 +1610,7 @@ impl<'m> Compiler<'m> {
                 for (index, ((read, _, field), inner)) in
                     parts(context, *fields)?.into_iter().zip(inner).enumerate()
                 {
-                    let projected = read.of(&value, index);
+                    let projected = read.of(&value, index).term();
                     self.unfailing_parts(context, line, inner, place, projected)?;
                     place += field.binders();
                 }
@@ -1873,6 +1885,7 @@ impl<'m> Compiler<'m> {
     ) -> (Vec<Free>, Vec<Column>, Vec<Line<'m>>) {
         let column = |binders: &[Free], slot: usize| Column {
             term: Lowered::free_var(&binders[slot]),
+            typed: None,
             seen: places[slot],
         };
         let writing = group
@@ -2459,19 +2472,14 @@ impl<'m> Compiler<'m> {
         let reads = |parts: &[(Read<'m>, String, &'m LoweredPattern)]| {
             parts.iter().map(|(read, ..)| *read).collect::<Vec<_>>()
         };
-        let head = match first {
+        let (head, held) = match first {
             Fields::Struct {
                 head, structure, ..
-            } => {
-                held_to_structure(context, &column.term, head, structure)?;
-
-                Some(head.to_string())
-            }
-            Fields::Tuple(fields) => {
-                held_to_arity(context, &column.term, fields.len())?;
-
-                None
-            }
+            } => (
+                Some(head.to_string()),
+                held_to_structure(context, &column, head, structure)?,
+            ),
+            Fields::Tuple(fields) => (None, held_to_arity(context, &column, fields.len())?),
         };
         // Every row that takes the column apart reads its fields as the first does, each where the literal would write it.
         let first = parts(context, first)?;
@@ -2517,14 +2525,30 @@ impl<'m> Compiler<'m> {
         }
 
         let places = self.parts(canonical.len());
-        let mut projections = canonical
-            .iter()
-            .enumerate()
-            .map(|(index, read)| Column {
-                term: read.of(&column.term, index),
+        let mut projections = Vec::with_capacity(canonical.len() + rest.len());
+        for (index, read) in canonical.iter().enumerate() {
+            let (term, typed) = match read.of(&column.term, index) {
+                // A term of its own, which may read anything: inferred where it is read.
+                Taken::Own(term) => (term, None),
+                // Typed off the column's elaboration, which its hold has in hand, so a column taken out of a column taken out of the scrutinee infers no chain of projections again.
+                Taken::Projected(term) => {
+                    let typed = projected_over(
+                        context,
+                        &term,
+                        held.term.clone(),
+                        [&held.written, &held.reduced],
+                    )
+                    .expect("a field read out of a column by its slot, label or place is a projection of it")?;
+
+                    (term, Some(typed))
+                }
+            };
+            projections.push(Column {
+                term,
+                typed,
                 seen: places[index],
-            })
-            .collect::<Vec<_>>();
+            });
+        }
         projections.extend(rest);
         self.seen[column.seen] = Seen::Fields(
             head,
@@ -2749,7 +2773,7 @@ impl<'m> Compiler<'m> {
             }
             Some((Shape::Wildcard(written), _)) => {
                 if let WrittenPlace(Some(place)) = written {
-                    context.open_column_site(place, &column);
+                    context.open_column_site(place, &column, None);
                 }
 
                 return recurse(|| self.alone_over(context, outermost, columns, line, stated));
@@ -2761,7 +2785,7 @@ impl<'m> Compiler<'m> {
                 for (index, (read, _, field)) in parts.into_iter().enumerate() {
                     cells.push(Some((Shape::of(field), place)));
                     place += field.binders();
-                    projections.push(read.of(&column, index));
+                    projections.push(read.of(&column, index).term());
                 }
                 cells.append(&mut line.cells);
                 line.cells = cells;
@@ -3154,31 +3178,51 @@ fn opened(scope: &Scope<Many, Lowered, WrittenPlace>, values: &[Lowered]) -> Low
     scope.open(&values.iter().collect::<Vec<_>>())
 }
 
+/// A column held to the shape a row takes it apart by ([`held_to_structure`], [`held_to_arity`]): what it is elaborated to, its type as written, and that type reduced where the column is read.
+struct Held {
+    term: Term,
+    written: Term,
+    reduced: Term,
+}
+
+/// `column`'s term elaborated beside its type as written: the pair it carries where the column it was taken out of gave one ([`Column::typed`]), and otherwise its term inferred, here.
+fn elaborated_column(context: &mut Context, column: &Column) -> Result<(Term, Term), Error> {
+    match &column.typed {
+        Some(typed) => Ok(typed.clone()),
+        None => elaborate(context, &column.term, Mode::Infer),
+    }
+}
+
 /// Hold a struct pattern's head, written `head` and resolved to `structure`, to the structure the type of `column` is, refusing it where that structure's representation is closed here: a pattern that takes a structure apart opens its representation whether or not it reads a field, as a match of a family does, and is refused before its fields are counted.
 fn held_to_structure(
     context: &mut Context,
-    column: &Lowered,
+    column: &Column,
     head: &str,
     structure: &Mention,
-) -> Result<(), Error> {
+) -> Result<Held, Error> {
     // A head that names nothing is reported as the name it is, by the reason the lowering filed for it.
     let structure = match structure {
         Mention::Declaration(structure) => structure,
         Mention::Local(unbound) => return Err(context.unbound_variable(Term::free_var(unbound))),
     };
 
-    let (_, written) = elaborate(context, column, Mode::Infer)?;
+    let (term, written) = elaborated_column(context, column)?;
     let type_ = reduce_with(context, &written)?;
     match &*type_ {
         Subterm::StructType(StructType { name, .. }) if name == structure => {
-            let Some(declaration) = context.struct_decl(name) else {
-                return Err(Error::unknown_declaration(*name));
+            let name = *name;
+            let Some(declaration) = context.struct_decl(&name) else {
+                return Err(Error::unknown_declaration(name));
             };
-            if context.closed_representation(name, declaration.rep_public) {
-                return Err(Error::private_representation(*name));
+            if context.closed_representation(&name, declaration.rep_public) {
+                return Err(Error::private_representation(name));
             }
 
-            Ok(())
+            Ok(Held {
+                term,
+                written,
+                reduced: type_,
+            })
         }
         _ => {
             let head = head.to_string();
@@ -3196,11 +3240,15 @@ fn held_to_structure(
 }
 
 /// Hold a tuple pattern of `written` fields to the tuple the type of `column` is, which has as many: a tuple's arity is part of its type, so a pattern narrower than its tuple would drop a field no reader sees dropped, and `()` matches the value of `{}` alone.
-fn held_to_arity(context: &mut Context, column: &Lowered, written: usize) -> Result<(), Error> {
-    let (_, inferred) = elaborate(context, column, Mode::Infer)?;
+fn held_to_arity(context: &mut Context, column: &Column, written: usize) -> Result<Held, Error> {
+    let (term, inferred) = elaborated_column(context, column)?;
     let type_ = reduce_with(context, &inferred)?;
     match &*type_ {
-        Subterm::TupleType(TupleType { telescope }) if telescope.len() == written => Ok(()),
+        Subterm::TupleType(TupleType { telescope }) if telescope.len() == written => Ok(Held {
+            term,
+            written: inferred,
+            reduced: type_,
+        }),
         _ => Err(pending(
             context,
             [&inferred, &type_],
@@ -3213,9 +3261,6 @@ fn held_to_arity(context: &mut Context, column: &Lowered, written: usize) -> Res
     }
 }
 
-/// The field of `value` a pattern reads: by its label where it is written with one, and by its position.
-///
-/// A tuple literal's field is the term written there, so a match over `(a, b)` reads `a` and `b` themselves: an arm that states a case of one refines it as an arm of a match on it alone does, where a projection of the literal is a term no variable stands for.
 /// How a field a row's tuple or struct pattern writes is read out of a value of its shape: a tuple's by the label it is written with, or its place among the fields written, and a structure's by the slot of its fields it reads.
 #[derive(Clone, Copy, PartialEq)]
 enum Read<'m> {
@@ -3225,10 +3270,27 @@ enum Read<'m> {
 
 impl Read<'_> {
     /// The field this reads out of `value`, at `index` among the fields written.
-    fn of(self, value: &Lowered, index: usize) -> Lowered {
+    fn of(self, value: &Lowered, index: usize) -> Taken {
         match self {
             Read::Tuple(label) => projection(value, label, index),
-            Read::Slot(structure, slot) => Lowered::proj_struct(value.clone(), structure, slot),
+            Read::Slot(structure, slot) => {
+                Taken::Projected(Lowered::proj_struct(value.clone(), structure, slot))
+            }
+        }
+    }
+}
+
+/// A field read out of a value ([`Read::of`]): the term a tuple written in place holds there, a term of its own, or a projection of the value.
+enum Taken {
+    Own(Lowered),
+    Projected(Lowered),
+}
+
+impl Taken {
+    /// The term the field is read as, whichever it is.
+    fn term(self) -> Lowered {
+        match self {
+            Taken::Own(term) | Taken::Projected(term) => term,
         }
     }
 }
@@ -3294,21 +3356,24 @@ fn parts<'m>(
     }
 }
 
-fn projection(value: &Lowered, label: Option<&str>, index: usize) -> Lowered {
+/// The field of `value` a pattern reads: by its label where it is written with one, and by its position.
+///
+/// A tuple literal's field is the term written there, so a match over `(a, b)` reads `a` and `b` themselves: an arm that states a case of one refines it as an arm of a match on it alone does, where a projection of the literal is a term no variable stands for.
+fn projection(value: &Lowered, label: Option<&str>, index: usize) -> Taken {
     if let Some(TupleLiteral { fields, names }) = tuple_literal(value) {
         let at = match label {
             Some(label) => names.iter().position(|name| name.as_deref() == Some(label)),
             None => Some(index),
         };
         if let Some(field) = at.and_then(|at| fields.get(at)) {
-            return field.clone();
+            return Taken::Own(field.clone());
         }
     }
 
-    match label {
+    Taken::Projected(match label {
         Some(label) => Lowered::proj_label(value.clone(), label.to_string()),
         None => Lowered::proj_position(value.clone(), index),
-    }
+    })
 }
 
 /// What a row writes for each payload of the case `variant` writes, whose patterns begin at the place `first` among its binders: its patterns met with the payloads by its own marks.

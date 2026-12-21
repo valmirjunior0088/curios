@@ -323,6 +323,24 @@ fn a_struct_pattern_names_the_structure_of_its_scrutinee() {
     );
 }
 
+// A tuple pattern's label is held to the tuple's fields where the pattern takes the tuple apart, whatever it writes there: one that names no field is refused at a `_` as at a binder.
+#[test]
+fn a_tuple_patterns_label_that_names_no_field_is_refused_at_a_wildcard_too() {
+    for field in ["_", "m"] {
+        let refused = error(&fill!(
+            "use /std/{Nat}
+            let f(t: {a: Nat, b: Nat}) -> Nat => match t | (z = ${field}, b = n) => n end;
+            /std/print(Nat/to_str(f((a = 1, b = 2))))",
+            field,
+        ));
+
+        assert!(
+            refused.contains("no field is named `z`"),
+            "`{field}`: {refused}"
+        );
+    }
+}
+
 // A tuple written at the head is its values, each a scrutinee of its own: an arm that states a case of one refines it, as an arm of a match on that value alone does. `g` asks for a proof of `c`, which the `true` its row writes decides, at both leaves the row reaches.
 #[test]
 fn a_tuple_written_at_the_head_is_matched_value_by_value() {

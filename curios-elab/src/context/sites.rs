@@ -2,7 +2,7 @@
 //!
 //! **A class is a lint's question, which never changes a verdict.** It is decided under an allowance of its own ([`LINT_ALLOWANCE`]), separate from the declaration's budget, which it leaves as it found it; whatever it solves is rolled back and nothing is credited; and an allowance run out is no class. What it reads of other declarations — a struct's fields, whether a monad is one — joins the declaration's trace, so a record a recompile keeps is still true of what it read.
 //!
-//! **Where a site is opened.** A `let`'s binder where `elaborate_let` binds it, against the region its block is checked at; a lambda's parameter where its type is checked; a match pattern's binder where the matrix compiler binds it, by a `let` of its own, as a slot ([`Context::note_pattern_site`]); and a match pattern's `_` where the matrix compiler reads the column it stands at, whose type is inferred under the allowance as a class is decided ([`Context::open_column_site`]). An arm's whole `_` holds no place and opens nothing.
+//! **Where a site is opened.** A `let`'s binder where `elaborate_let` binds it, against the region its block is checked at; a lambda's parameter where its type is checked; a match pattern's binder where the matrix compiler binds it, by a `let` of its own, as a slot ([`Context::note_pattern_site`]); and a match pattern's `_` where the matrix compiler reads the column it stands at, at the type the column carries off the one it was taken out of, and otherwise at its type inferred under the allowance as a class is decided ([`Context::open_column_site`]). An arm's whole `_` holds no place and opens nothing.
 
 use {
     super::Spend,
@@ -184,16 +184,28 @@ impl Context<'_> {
         }
     }
 
-    /// Record the written `_` at `place` as standing at `column`, a column of a match the matrix compiler is reading, which binds nothing for it: a slot of the column's type, inferred under [`LINT_ALLOWANCE`] with the declaration's budget set aside and whatever it solved rolled back.
-    pub(crate) fn open_column_site(&mut self, place: u32, column: &Lowered) {
-        let budget = std::mem::replace(&mut self.typing.spend, Spend::new(LINT_ALLOWANCE));
-        let mark = self.solution_mark();
-        let typed = elaborate(self, column, Mode::Infer)
-            .map(|(_, type_)| zonk_solved_term_metas(self, &type_));
-        self.rollback_solutions(mark);
-        self.end_solutions(mark);
-        sample!(SITES_COLUMN, self.typing.spend.consumed().units());
-        self.typing.spend = budget;
+    /// Record the written `_` at `place` as standing at `column`, a column of a match the matrix compiler is reading, which binds nothing for it: a slot of the column's type, `carried` where the column carries it, and otherwise inferred under [`LINT_ALLOWANCE`] with the declaration's budget set aside and whatever it solved rolled back.
+    pub(crate) fn open_column_site(
+        &mut self,
+        place: u32,
+        column: &Lowered,
+        carried: Option<&Term>,
+    ) {
+        let typed = match carried {
+            Some(type_) => Ok(zonk_solved_term_metas(self, type_)),
+            None => {
+                let budget = std::mem::replace(&mut self.typing.spend, Spend::new(LINT_ALLOWANCE));
+                let mark = self.solution_mark();
+                let typed = elaborate(self, column, Mode::Infer)
+                    .map(|(_, type_)| zonk_solved_term_metas(self, &type_));
+                self.rollback_solutions(mark);
+                self.end_solutions(mark);
+                sample!(SITES_COLUMN, self.typing.spend.consumed().units());
+                self.typing.spend = budget;
+
+                typed
+            }
+        };
         if let Ok(type_) = typed {
             self.open_site(Some(place), &type_, Binding::Slot);
         }

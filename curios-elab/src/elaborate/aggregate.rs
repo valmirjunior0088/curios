@@ -206,6 +206,22 @@ pub fn elaborate_written_proj(
     projected(context, head, Sought::Written(field))
 }
 
+/// `term`, a projection of a value whose elaboration is in hand, elaborated off it: `head` the value elaborated, `written` its type as written and `head_type` that type reduced, which [`elaborate_proj`] and [`elaborate_written_proj`] would infer the value again for. `None` where `term` is no projection.
+pub fn projected_over(
+    context: &mut Context,
+    term: &Lowered,
+    head: Term,
+    [written, head_type]: [&Term; 2],
+) -> Option<Result<(Term, Term), Error>> {
+    let sought = match &**term {
+        Node::Core(Subterm::Proj(Proj { field, .. })) => Sought::Slot(field),
+        Node::Transient(Transient::Proj(WrittenProj { field, .. })) => Sought::Written(field),
+        _ => return None,
+    };
+
+    Some(project(context, head, [written, head_type], sought))
+}
+
 /// What a projection asks of its head's type: a slot it already names, or a field as it was written.
 #[derive(Clone, Copy)]
 enum Sought<'a> {
