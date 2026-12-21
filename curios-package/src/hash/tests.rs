@@ -88,6 +88,24 @@ fn one_tree_hashes_one_way() {
     assert_eq!(TreeHash::parse(&hash.to_string()), Ok(hash));
 }
 
+/// **The scheme's bytes.** `c1:` is held to a digest computed apart from this crate: SHA-256 over each file in the order of its path, as the path's length and bytes and then the contents' length and bytes, each length a little-endian `u64`. A hash outlives any implementation, and one that moved would unpin every lock written under it.
+#[test]
+fn a_tree_under_c1_hashes_to_the_digest_computed_apart() {
+    let files = tree(
+        "hash-literal",
+        &[
+            ("parse/lexer.crs", "pub let token : Type = Type;"),
+            ("curios.toml", "name = \"json\"\n"),
+            ("lib.crs", "pub mod parse"),
+        ],
+    );
+
+    assert_eq!(
+        TreeHash::of(&files).unwrap().to_string(),
+        "c1:88d41611ef60b083d5447ab26019e270a94e9ddc1157b4a62629ad602dd3002e"
+    );
+}
+
 /// A tampered byte is a different tree, which is the whole point of accepting by hash.
 #[test]
 fn a_tampered_byte_is_a_different_hash() {
