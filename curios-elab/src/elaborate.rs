@@ -432,7 +432,7 @@ pub fn method_type(context: &Context, method: &Method) -> Option<Term> {
     method_spelling(method.concept, record, &method.field).map(|(type_, _)| type_)
 }
 
-/// The plicities of `field`'s concept's own parameters, which its methods take ahead of the witness. A call the compiler writes past them writes each, hidden members being written in order from the first of their run: one it leaves to the elaborator is a hole, a dictionary the concept is stated over among them, which resolution fills as it fills `use _`, and the witness is the slot past them, however many are witnesses. `Err` where the concept's entries are not in hand or declare no such method, answered as a written method's call answers it: a read of a declaration not yet finished records its need, which voids the attempt.
+/// The plicities of `field`'s concept's own parameters, which its methods take ahead of the witness. A call the compiler writes past them writes each, hidden members being written in order from the first of their run: one it leaves to the elaborator is a hole, a dictionary the concept is stated over among them, which resolution fills as it fills `use _`, and the witness is the slot past them, however many are witnesses. `Err` where the concept's entries are not in hand or declare no such method, answered as a written method's call answers it: a read of a declaration not yet in hand, one not yet finished or one kept and not yet published, records its need, which voids the attempt.
 pub fn concept_parameters(context: &Context, field: ConceptField) -> Result<Vec<Plicity>, Error> {
     let method = Method::from(field);
     let Some(type_) = method_type(context, &method) else {

@@ -74,7 +74,7 @@ fn a_library_header_that_leads_nowhere_refuses_the_package() {
     assert!(said.contains("unreadable file"), "{said}");
 }
 
-/// A derived `Cmp` with no `Ord` beside it, in the standard library's own package, is refused naming the witness it wants, as in any other unit, rather than stopping the compiler: the derivation's read of `Ord/ord` records a need while `Ord` is unfinished, which voids the attempt until `Ord` stands. Asked of a copy, so the tree's own package keeps no cabinet.
+/// A derived `Cmp` with no `Ord` beside it, in the standard library's own package, is refused naming the witness it wants, as in any other unit, rather than stopping the compiler: the derivation's read of `Ord/ord` records a need while `Ord` is not yet in hand, which voids the attempt until it is. Asked of a copy, so the tree's own package keeps no cabinet.
 #[test]
 fn a_derived_cmp_with_no_ord_in_the_standard_library_names_the_witness_it_wants() {
     let root = temporary("std_cmp_without_ord");
