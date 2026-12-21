@@ -610,7 +610,6 @@ fn an_imported_row_prints_what_its_import_states() {
     let printed = builder
         .into_fragment()
         .expect("the fragment verifies")
-        .module
         .to_string();
 
     assert!(

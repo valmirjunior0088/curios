@@ -90,7 +90,7 @@ fn an_operations_bound_is_reported_at_the_operation_inside_a_chain() {
     }
 }
 
-// A value that reads itself outside a lambda is reported in one text whichever stage meets it: the elaborator where the value is a proof, which erasure deletes and so never reads, and erasure where it is data. Each notes the value's declaration and stands at the read that reaches it.
+// A value that reads itself outside a lambda is reported in one text whichever stage meets it: the elaborator where the value is a proof, which erasure deletes and so never reads, and erasure where it is data. Each notes the value's declaration and stands in its initializer, which here is the read of itself.
 #[test]
 fn an_evaluation_cycle_reads_alike_whichever_stage_meets_it() {
     for (source, place) in [
@@ -100,7 +100,7 @@ fn an_evaluation_cycle_reads_alike_whichever_stage_meets_it() {
         ),
         (
             "use /std/{Nat}\nlet v: Nat = v;\n/std/print(Nat/to_str(v))\n",
-            "│  3 │ /std/print(Nat/to_str(v))\n│    │                       ^",
+            "│  2 │ let v: Nat = v;\n│    │              ^\n│\n└─ [error] 2:14",
         ),
     ] {
         let report = error(source);

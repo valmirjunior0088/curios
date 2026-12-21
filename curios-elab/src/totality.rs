@@ -79,7 +79,7 @@ fn occurrence(term: &Term, name: &Global) -> Option<Extent> {
     }
 }
 
-/// The refusal of a position erasure deletes, `site`, that reaches `offender`, a definition not known to terminate: in erasure's words where `offender` is a value that reads itself outside a lambda ([`reads_itself`]), since what it breaks is that rule, and as not known to terminate otherwise, followed to why by what each definition's record says ([`followed`]). Placed by the caller at the read that reaches it, as erasure places its own beside the declaration's note.
+/// The refusal of a position erasure deletes, `site`, that reaches `offender`, a definition not known to terminate: in erasure's words where `offender` is a value that reads itself outside a lambda ([`reads_itself`]), since what it breaks is that rule, and as not known to terminate otherwise, followed to why by what each definition's record says ([`followed`]). Placed by the caller at the read that reaches it, beside the declaration's note.
 fn reaching(context: &Context, erased: Erased, site: ErasedSite, offender: Global) -> Error {
     match reads_itself(context, &offender) {
         true => Error::EvaluatesItself { name: offender },

@@ -11,10 +11,7 @@ pub fn digits(count: usize) -> (Module, FamilyId, Vec<ConstructorId>) {
         .collect();
 
     (
-        builder
-            .into_fragment()
-            .expect("the fragment verifies")
-            .module,
+        builder.into_fragment().expect("the fragment verifies"),
         family,
         constructors,
     )
@@ -34,10 +31,7 @@ pub fn digit(count: usize, position: usize) -> (Module, FamilyId) {
     );
 
     (
-        builder
-            .into_fragment()
-            .expect("the fragment verifies")
-            .module,
+        builder.into_fragment().expect("the fragment verifies"),
         family,
     )
 }

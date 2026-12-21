@@ -147,49 +147,59 @@ fn a_top_level_group_that_is_no_cycle_is_refused_naming_its_parts() {
     }
 }
 
-// Read outside every lambda, the self-reference is an initializer evaluating itself, which the erased verifier refuses. The refusal stays at the erase boundary on purpose: forcing on first use is what a recursive value means, and no syntactic net can tell this from the knots the language admits — a member read through a closure, a later member forced first, a self-knot nothing ever forces.
+// Read outside every lambda, the self-reference is an initializer evaluating itself, which the erased verifier refuses at the value's own initializer, whether or not anything reads the value. The refusal stays at the erase boundary on purpose: forcing on first use is what a recursive value means, and no syntactic net can tell this from the knots the language admits — a member read through a closure, a later member forced first.
 #[test]
-fn a_value_that_reads_itself_is_refused_at_the_erase_boundary() {
-    let source = r#"
-        use /std/{Nat}
-        let xs : Nat = xs + 1;
-        /std/print(Nat/to_str(xs))
-        "#;
+fn a_value_that_reads_itself_is_refused_at_the_erase_boundary_read_or_not() {
+    for tail in ["/std/print(Nat/to_str(xs))", "/std/print(\"unread\")"] {
+        let source = fill!(
+            r#"
+            use /std/{Nat}
+            let xs : Nat = xs + 1;
+            ${tail}
+            "#,
+            tail
+        );
 
-    let report = error(source);
-    assert!(
-        report.contains("evaluates itself"),
-        "expected the verifier's refusal:\n{report}"
-    );
-    assert!(
-        report.contains("/std/print(Nat/to_str(xs))"),
-        "expected the refusal framed at the read:\n{report}"
-    );
-    assert!(
-        report.contains("let xs : Nat = xs + 1;"),
-        "expected a note at the value's own line:\n{report}"
-    );
+        let report = error(&source);
+        assert!(
+            report.contains("`xs` evaluates itself"),
+            "expected the verifier's refusal with `{tail}`:\n{report}"
+        );
+        assert!(
+            report.contains("├─ `xs` is declared here; 3:17"),
+            "expected a note at the value's name with `{tail}`:\n{report}"
+        );
+        assert!(
+            report.contains("└─ [error] 3:28"),
+            "expected the refusal framed at the value's initializer with `{tail}`:\n{report}"
+        );
+    }
 }
 
 #[test]
-fn a_local_value_that_reads_itself_is_refused_at_the_erase_boundary() {
-    let source = r#"
-        use /std/{Nat}
-        let f(n : Nat) -> Nat =>
-            let m : Nat = m + 1;
-            m;
-        /std/print("unreachable")
-        "#;
+fn a_local_value_that_reads_itself_is_refused_at_the_erase_boundary_read_or_not() {
+    for tail in ["m", "n"] {
+        let source = fill!(
+            r#"
+            use /std/{Nat}
+            let f(n : Nat) -> Nat =>
+                let m : Nat = m + 1;
+                ${tail};
+            /std/print("unreachable")
+            "#,
+            tail
+        );
 
-    let report = error(source);
-    assert!(
-        report.contains("evaluates itself"),
-        "expected the verifier's refusal:\n{report}"
-    );
-    assert!(
-        report.contains("let m : Nat = m + 1;"),
-        "expected the refusal framed at the local's own line:\n{report}"
-    );
+        let report = error(&source);
+        assert!(
+            report.contains("`m` evaluates itself"),
+            "expected the verifier's refusal with `{tail}`:\n{report}"
+        );
+        assert!(
+            report.contains("└─ [error] 4:31"),
+            "expected the refusal framed at the local's initializer with `{tail}`:\n{report}"
+        );
+    }
 }
 
 // The function that applies its argument is one, called twice, and only one of the calls hands it a lambda that reads the value: each call is read at its own argument, whichever is written first.

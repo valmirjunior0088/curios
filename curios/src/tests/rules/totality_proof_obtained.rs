@@ -328,7 +328,7 @@ fn a_proof_projecting_an_inner_group_that_does_not_call_back_is_accepted() {
     assert_eq!(run(source), b"kept");
 }
 
-// A type handed as an argument is a type position the settle records find, where no written position is: one holding a loop its own declaration writes is refused there, as written in an annotation it would be. A loop a finished declaration holds is withheld, so `Shape(inf)` would stand and be no fault. The control hands `ignore` a total application of `Shape`.
+// A type handed as an argument is a type position the settle records find, where no written position is: one holding a loop its own declaration writes is refused there, as written in an annotation it would be. A loop a finished declaration holds is withheld, so `Shape(inf(()))` would stand and be no fault. The control hands `ignore` a total application of `Shape`.
 #[test]
 fn a_loop_written_in_a_type_argument_is_refused() {
     control(
@@ -346,7 +346,7 @@ fn a_loop_written_in_a_type_argument_is_refused() {
             | more(rest) => Shape(rest)
             end;
 
-        let inf : F = F/more(inf);
+        let inf(u : {}) -> F => F/more(inf(u));
 
         let ignore(@A : Type, x : Nat) -> Nat => x;
 

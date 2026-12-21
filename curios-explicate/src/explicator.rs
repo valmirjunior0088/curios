@@ -328,7 +328,7 @@ impl Explicator<'_> {
         let mut group: curios_anf::RecGroup =
             self.source.rec_group(group).expect("live group").clone();
 
-        // Drop computed members never referenced outside their own initializer — nothing would ever force them, and a self-knot `rec loop = loop` is legal exactly because its initializer never runs.
+        // Drop computed members never referenced outside their own initializer: nothing would ever force them.
         group.values.retain(|member| {
             self.source
                 .member_used_outside_init(member.value, member.init)

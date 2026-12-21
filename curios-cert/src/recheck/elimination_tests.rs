@@ -797,7 +797,7 @@ let /delta: (t: #{node = InductType} /Trap(${instance})) ->
     )
 }
 
-// A family whose payload is computed by a total type-level function, instantiated at a loop, ties no knot: `/inf` unfolds to nothing, so `Trap(/inf)`'s payload is `Shape(/inf)` standing as written, never `Sink(Shape(/inf))`, and the inner match finds no family to take it apart as. The control instantiates `/Trap` at a value that terminates, whose payload is `Sink({})`. `curios`'s `tests::rules::totality_partiality` puts the same declarations to the elaborator under this name. Rename both or neither.
+// A family whose payload is computed by a total type-level function, instantiated at a loop, ties no knot: `/inf` unfolds to nothing, so `Trap(/inf)`'s payload is `Shape(/inf)` standing as written, never `Sink(Shape(/inf))`, and the inner match finds no family to take it apart as. The control instantiates `/Trap` at a value that terminates, whose payload is `Sink({})`. `curios`'s `tests::rules::totality_partiality` puts the same family to the elaborator under this name, at a function that calls itself, since erasure refuses a value that reads itself. Rename both or neither.
 #[test]
 fn a_family_instantiated_at_a_loop_ties_no_knot() {
     let refusals = |instance: &str| {

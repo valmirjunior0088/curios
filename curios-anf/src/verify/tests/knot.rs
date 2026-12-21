@@ -1,4 +1,4 @@
-//! Lazy values and their knots: a reference forced through a called function or rejected as a cycle, a stepper evaluated or left dormant, an effectful initializer, and the self knots a fragment admits.
+//! Lazy values and their knots: a reference forced through a called function or rejected as a cycle, a stepper evaluated or left dormant, an effectful initializer, and the self knots refused whether or not anything reads them.
 
 use {
     crate::verify::test_support::*,
@@ -429,9 +429,9 @@ fn a_computed_only_cycle_is_rejected() {
     );
 }
 
+/// `rec loop = loop; 0`: nothing but its own initializer reads `loop`, and it is refused all the same, a value that mentions itself outside a lambda being refused whether or not anything reads it.
 #[test]
-fn an_unused_direct_self_knot_is_admitted() {
-    // `rec loop = loop; 0` is language-accepted: nothing forces `loop`, so its initializer never runs, and explication drops it.
+fn a_direct_self_knot_nothing_else_reads_is_rejected() {
     let mut builder = Builder::new();
     let value = builder.value(Some("value".into()));
     builder.open_block();
@@ -442,14 +442,19 @@ fn an_unused_direct_self_knot_is_admitted() {
     let zero = builder.constant(Constant::Nat(Natural::from(0u32)));
     let entry = builder.seal_block(Terminator::Return(Atom::Constant(zero)));
     builder.set_entry(entry);
-    builder
+    let error = builder
         .finalize()
-        .expect("the unused self-knot is admitted");
+        .expect_err("the self-knot cannot initialize");
+    assert!(
+        matches!(&error, VerifyError::EvaluationCycle { steps }
+            if steps.len() == 1 && steps[0].member == "value" && steps[0].through.is_none()),
+        "{error}"
+    );
 }
 
-/// A fragment cannot tell whether another module reads a member only its own initializer reads, so it is admitted there and named, for whoever erases a read of it to refuse: with a second member the fragment does read, which is no such knot, left out.
+/// A fragment is held to the rule where it is built, though another module might read the member: what reads it is asked by nothing, so a fragment that reads nothing of its self-knot is refused for it, beside a second member that is no knot.
 #[test]
-fn a_fragment_names_the_self_knots_nothing_of_it_forces() {
+fn a_fragment_refuses_a_self_knot_nothing_of_it_reads() {
     let mut builder = Builder::new();
     let knot = builder.value(Some("knot".into()));
     let plain = builder.value(Some("plain".into()));
@@ -461,22 +466,20 @@ fn a_fragment_names_the_self_knots_nothing_of_it_forces() {
     let group = builder.rec_group(vec![], vec![(knot, init_knot), (plain, init_plain)]);
     builder.item_rec(group);
 
-    let unforced = builder
+    let error = builder
         .into_fragment()
-        .expect("the fragment verifies")
-        .unforced;
+        .expect_err("the self-knot cannot initialize");
 
-    assert_eq!(unforced.len(), 1, "{unforced:?}");
-    assert_eq!(
-        (unforced[0].member.as_str(), unforced[0].value),
-        ("knot", knot)
+    assert!(
+        matches!(&error, VerifyError::EvaluationCycle { steps }
+            if steps.len() == 1 && steps[0].member == "knot" && steps[0].value == knot && steps[0].through.is_none()),
+        "{error}"
     );
-    assert!(unforced[0].through.is_none());
 }
 
 #[test]
 fn a_used_direct_self_knot_is_rejected() {
-    // `rec loop = loop; loop`: forcing `loop` runs an initializer that forces `loop`, the cycle by-need explication meets first. A self-read is an edge like any other once something forces the member, so this is refused here rather than admitted with the unused shape to trap as a black hole at runtime.
+    // `rec loop = loop; loop`: forcing `loop` runs an initializer that forces `loop`, the cycle by-need explication meets first, refused here rather than left to trap as a black hole at runtime.
     let mut builder = Builder::new();
     let value = builder.value(Some("value".into()));
     builder.open_block();

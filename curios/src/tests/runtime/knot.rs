@@ -161,7 +161,7 @@ fn a_cycle_hidden_behind_a_closure_traps_at_the_member_being_forced() {
 
 #[test]
 fn a_member_reading_itself_is_refused_before_it_can_trap() {
-    // The cycle the verifier can see without any summary: `p`'s initializer hands `p` to `Parse/map`, which reads it, so forcing `p` forces `p`. A direct self-read is in the cycle graph; only an *unused* member such as `rec loop = loop` is exempt.
+    // The cycle the verifier can see without any summary: `p`'s initializer hands `p` to `Parse/map`, which reads it, so forcing `p` forces `p`. A direct self-read is an edge of the cycle graph like any other, whether or not anything else reads the member.
     let error = error(
         r#"
         use /std/{Nat, Str, Bytes, List, Io, Result, Parse, Proc, print}

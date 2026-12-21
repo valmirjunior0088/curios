@@ -30,15 +30,14 @@ fn performs(behavior: &LocalBehavior) -> bool {
 
 /// Check one group's computed members: no initializer evaluates itself, and none performs an effect.
 ///
-/// Hands back the members that read themselves where nothing outside their own initializers reads them — see [`Module::verify_fragment`](super::Module::verify_fragment).
+/// A member whose initializer reads it is refused whether or not anything else reads it: the language refuses a value that mentions itself outside a lambda, read or not, and what else reads a member is the whole program's to know, which a fragment is not.
 pub fn check_group(
     module: &Module,
     constructed: &Constructed,
     values: &[RecValue],
-) -> Result<Vec<CycleStep>, VerifyError> {
+) -> Result<(), VerifyError> {
     let computed: Vec<ValueId> = values.iter().map(|member| member.value).collect();
     let mut summaries = Summaries::new(constructed);
-    let mut unforced = Vec::new();
     // Each member's evaluation edges to the members it reads, with the callee a read came through.
     let mut evaluates: Vec<BTreeMap<usize, Option<FunctionId>>> = Vec::with_capacity(values.len());
     for member in values {
@@ -59,22 +58,11 @@ pub fn check_group(
                 edges.entry(position).or_insert(Some(callee));
             }
         }
-        // A member nothing outside its own initializer references is never forced, so its reads evaluate nothing: the language's `rec loop = loop`, which explication drops. Every read of a member that is used is an edge, its own initializer's included — a used self-read is the cycle forcing meets first.
-        let used = module.member_used_outside_init(member.value, member.init);
         for value in evaluation.direct {
             let Some(position) = computed.iter().position(|&member| member == value) else {
                 continue;
             };
-            match used || computed[position] != member.value {
-                true => {
-                    edges.entry(position).or_insert(None);
-                }
-                false => unforced.push(CycleStep {
-                    member: value_name(module, member.value),
-                    value: member.value,
-                    through: None,
-                }),
-            }
+            edges.entry(position).or_insert(None);
         }
         evaluates.push(edges);
     }
@@ -101,7 +89,7 @@ pub fn check_group(
             return Err(VerifyError::EvaluationCycle { steps });
         }
     }
-    Ok(unforced)
+    Ok(())
 }
 
 /// What applying `function` does, as a module that imports it is told: whether it performs, and which of its parameters it applies.

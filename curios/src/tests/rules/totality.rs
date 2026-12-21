@@ -360,7 +360,7 @@ fn a_field_applied_off_a_structure_is_not_descent() {
     .by_certifier_in("/f", |error| matches!(error, curios_cert::Error::NotTotal { erased: Erased::Proof, .. }));
 }
 
-/// A value that reads itself outside a lambda, reached by a proof: `w` hands itself to `each`, whose answer's method reads `o.inner`, and `r` proves by its method.
+/// A value whose method a proof may answer by. Its twin has `w` hand itself to `each`, whose answer's method reads `o.inner`, and `r` prove by that method: a value that reads itself outside a lambda, reached by a proof.
 const KNOT: &str = r#"
         use /std/{List, print}
         use /std/Bool/{True}
@@ -387,14 +387,18 @@ const KNOT: &str = r#"
         let each(@T: Type, o: Outer(T)) -> Inner(List(T)) =>
             Inner { step(s) => all(o.inner, s) };
 
-        let w: Outer(Doc) = Outer { inner = Inner { step(_) => True/qed() }, more = each(w) };
+        let w: Outer(Doc) = Outer { inner = Inner { step(_) => True/qed() }, more = Inner { step(_) => True/qed() } };
 
         print("ok")
         "#;
 
-/// A value that reads itself outside a lambda is refused, where a proof reaches it, as the evaluation cycle it is: the rule erasure holds of the twin whose method answers a `Nat`, held here where erasure, which deletes the proof, never reads it. What each stage says of the cycle is a report's claim (`tests::reports`).
+/// A value that reads itself outside a lambda is refused, where a proof reaches it, as the evaluation cycle it is, at the proof and by elaboration, before erasure refuses the value itself. What each stage says of the cycle is a report's claim (`tests::reports`).
 #[test]
 fn a_value_reading_itself_outside_a_lambda_is_refused_as_an_evaluation_cycle() {
+    let knot = (
+        "more = Inner { step(_) => True/qed() } };",
+        "more = each(w) };",
+    );
     let proof = (
         r#"print("ok")"#,
         r#"let r: True = w.more.step([Doc/leaf()]);
@@ -402,7 +406,7 @@ fn a_value_reading_itself_outside_a_lambda_is_refused_as_an_evaluation_cycle() {
         print("ok")"#,
     );
     control(KNOT, b"ok")
-        .refused(&[proof])
+        .refused(&[knot, proof])
         .by_elaborator_in("/r", |error| matches!(error, curios_elab::Error::EvaluatesItself { name } if *name == global("/w")));
 }
 

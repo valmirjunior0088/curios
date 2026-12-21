@@ -212,18 +212,18 @@ fn local_rec_calls_enclosing_rec_member() {
     );
 }
 
-// A non-capturing, self-referential value `rec` (`loop : Nat = loop`) that the program never calls: under lambda-lifting its self-aliased value slot would be dropped by the optimizer's copy-propagation, so it stays a term-level `Rec`, erased in place, and its mere existence has no effect on the rest of the program.
+/// A value that names itself under a lambda and that nothing reads is admitted, and the program beside it runs: only a value that reads itself as it is initialized is refused, read or not.
 #[test]
-fn self_referential_value_rec_never_forced_compiles_and_runs() {
+fn an_unread_value_naming_itself_under_a_lambda_is_admitted() {
     assert_eq!(
         run(r#"
-        use /std/{Nat, Str, List, Io}
-        let make(n : Nat) -> Nat =>
-            let loop : Nat = loop;
+        use /std/{Nat, List, Io, Proc, print}
+        induct Stream : pub Type | cons(head: Nat, tail: () -> Stream) | ended() end
+        let make(n: Nat) -> Nat =>
+            let ones: Stream = Stream/cons(1, () => ones);
             n;
-        let entry() -> /std/Io({}) =>
-            /std/print(Nat/to_str(make(List/length(/std/Proc/args()!) + 5)));
-        entry()
+        let main() -> Io({}) => print(Nat/to_str(make(List/length(Proc/args()!) + 5)));
+        main()
         "#),
         b"5"
     );

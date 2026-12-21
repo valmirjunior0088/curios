@@ -34,10 +34,7 @@ fn adder() -> (Module, FunctionId) {
     builder.item_functions(vec![outer]);
 
     (
-        builder
-            .into_fragment()
-            .expect("the fragment verifies")
-            .module,
+        builder.into_fragment().expect("the fragment verifies"),
         outer,
     )
 }
@@ -56,10 +53,7 @@ fn applying(interface: Interface) -> (Module, ValueId) {
     );
 
     (
-        builder
-            .into_fragment()
-            .expect("the fragment verifies")
-            .module,
+        builder.into_fragment().expect("the fragment verifies"),
         result,
     )
 }

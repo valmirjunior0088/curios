@@ -116,13 +116,6 @@ impl Error {
         Self::reading(term, refusal.into())
     }
 
-    /// The refusal of a read of `member` from another item, where `member`'s own initializer reads it: the one-step cycle the verifier would name had the two been erased together.
-    pub fn evaluates_itself(member: curios_core::Mention) -> Self {
-        Self::EvaluationCycle {
-            steps: vec![(ErasedName::Named(member), None)],
-        }
-    }
-
     /// The refusal a program earns from the erased verifier, framed at the refused member's initializer when `extents` records one — a cycle at its first member. Only the verifier's recursion rules come back as an error: a malformed module is a compiler fault, which the verifier panics on rather than returning.
     pub fn refused_by_verifier(
         error: curios_anf::VerifyError,
@@ -315,7 +308,7 @@ impl Error {
         }
     }
 
-    /// The further places one of erasure's own refusals is about: a value read where it evaluates itself is written in its declaration, and a function with no name that a refusal was reached through is written where its note stands.
+    /// The further places one of erasure's own refusals is about: a declared value that evaluates itself, where it is declared, and a function with no name that a refusal was reached through, where its note stands.
     fn notes(&self, spelling: &Rc<curios_surface::Spelling>, anchors: &[&Anchors]) -> Vec<Note> {
         match self {
             Self::EvaluationCycle { steps } => match steps.as_slice() {

@@ -49,7 +49,7 @@ use verify::*;
 pub use verify::{CycleCall, CycleStep, VerifyError};
 
 mod build;
-pub use build::{Builder, Declaring, Fragment};
+pub use build::{Builder, Declaring};
 
 mod print;
 pub use print::Part;

@@ -26,7 +26,7 @@ use {
     std::{
         borrow::Borrow,
         cell::OnceCell,
-        collections::{BTreeMap, BTreeSet, HashMap},
+        collections::{BTreeMap, HashMap},
         rc::Rc,
     },
 };
@@ -45,10 +45,6 @@ pub struct ErasedItem {
     functions: Vec<AtSorts>,
     /// What applying each function a declared name is bound to does ([`curios_anf::Module::interface`]), read once here, where the fragment is final, since every item that imports the name asks.
     interfaces: BTreeMap<curios_anf::FunctionId, curios_anf::Interface>,
-    /// The values whose initializers read themselves while nothing else of the fragment reads them ([`curios_anf::Module::verify_fragment`]). Nothing here forces one; an item that reads one would, and is refused where it reads it.
-    ///
-    /// **No position.** Where such a value is written is its declaration's, which a report finds by the name; a form holding it would be one thing erased from an item in hand and another from the same item restored from a cabinet, which holds no position.
-    unforced: BTreeSet<curios_anf::ValueId>,
 }
 
 /// How a name is bound, as an item that uses it reads it.
@@ -58,8 +54,6 @@ pub enum Export<'a> {
     Constant(&'a curios_anf::Constant),
     /// To a value its item computes.
     Value,
-    /// To a value whose own initializer reads it and nothing else of its item does: reading it is the cycle forcing meets first.
-    Unforced,
     /// To a function of `arity` parameters.
     Function {
         arity: usize,
@@ -69,7 +63,7 @@ pub enum Export<'a> {
 
 impl ErasedItem {
     pub(super) fn new(
-        curios_anf::Fragment { module, unforced }: curios_anf::Fragment,
+        module: curios_anf::Module,
         environment: Environment,
         values: Vec<AtSorts>,
         functions: Vec<AtSorts>,
@@ -89,7 +83,6 @@ impl ErasedItem {
             values,
             functions,
             interfaces,
-            unforced: unforced.into_iter().map(|step| step.value).collect(),
         }
     }
 
@@ -125,7 +118,6 @@ impl ErasedItem {
         let export = self.export(name).map(|export| match export {
             Export::Constant(constant) => (0u8, Some(constant.clone()), None),
             Export::Value => (1, None, None),
-            Export::Unforced => (2, None, None),
             Export::Function { arity, interface } => (3, None, Some((arity as u64, interface))),
         });
         let record = self.struct_row_read(name).map(|(schema, mask)| {
@@ -196,10 +188,7 @@ impl ErasedItem {
                     .constant(constant)
                     .expect("an exported constant is the fragment's"),
             ),
-            curios_anf::Atom::Value(value) => match self.unforced.contains(&value) {
-                true => Export::Unforced,
-                false => Export::Value,
-            },
+            curios_anf::Atom::Value(_) => Export::Value,
             curios_anf::Atom::Function(function) => Export::Function {
                 arity: self
                     .module

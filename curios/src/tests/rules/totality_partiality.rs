@@ -103,7 +103,7 @@ fn a_partial_type_behind_a_projection_is_still_a_type() {
     });
 }
 
-// A total type-level function applied to a partial value ties no knot. Nothing here is a partial type former: `Shape` is structurally recursive and total, and `inf` an ordinary partial *value* of an ordinary data type, `Unfounded`, which no checker unfolds. So `Shape(inf)` is a stuck application and never `Sink(Shape(inf))`, and the match `delta` would take apart finds no family to take it apart as. The control applies `Shape` to a total value.
+// A total type-level function applied to a partial value ties no knot. Nothing here is a partial type former: `Shape` is structurally recursive and total, and `inf` an ordinary partial function into an ordinary data type, `Unfounded`, which no checker unfolds. So `Shape(inf(()))` is a stuck application and never `Sink(Shape(inf(())))`, and the match `delta` would take apart finds no family to take it apart as. The control applies `Shape` to a total value.
 #[test]
 fn a_total_type_function_applied_to_a_partial_value_ties_no_knot() {
     control(
@@ -123,7 +123,7 @@ fn a_total_type_function_applied_to_a_partial_value_ties_no_knot() {
             | more(rest) => Sink(Shape(rest))
             end;
 
-        let inf : F = F/more(inf);
+        let inf(u : {}) -> F => F/more(inf(u));
 
         let delta(x : Shape(F/more(F/stop()))) -> /std/Bool/False =>
             match x
@@ -137,7 +137,7 @@ fn a_total_type_function_applied_to_a_partial_value_ties_no_knot() {
         b"ok",
     )
     .refused(&[
-        ("Shape(F/more(F/stop()))", "Shape(inf)"),
+        ("Shape(F/more(F/stop()))", "Shape(inf(()))"),
         ("g(())", "g(x)"),
         (
             "let boom = delta;",
@@ -239,7 +239,7 @@ fn a_partial_definition_stays_usable_in_a_program() {
     assert_eq!(run(source), b"8");
 }
 
-// A type-level loop that is not productive stays folded and spends nothing. `Shape` is total, descending structurally on `F`, and `inf` an `Unfounded` value no checker unfolds, so `Shape(inf)` is a stuck application at once: `here`'s signature forms, and the call that hands it a `Nat` is refused as a mismatch naming `inf`, where an unfolding `inf` would spin until the budget was spent. Type totality is seeded two ways, written type positions and the terms elaboration settled at a sort, and neither has anything to say of it: the declaration writes no recursion of its own. The control applies `Shape` to a total value.
+// A type-level loop that is not productive stays folded and spends nothing. `Shape` is total, descending structurally on `F`, and `inf` an `Unfounded` function no checker unfolds, so `Shape(inf(()))` is a stuck application at once: `here`'s signature forms, and the call that hands it a `Nat` is refused as a mismatch naming `inf`, where an unfolding `inf` would spin until the budget was spent. Type totality is seeded two ways, written type positions and the terms elaboration settled at a sort, and neither has anything to say of it: the declaration writes no recursion of its own. The control applies `Shape` to a total value.
 #[test]
 fn a_non_productive_type_level_loop_stays_folded_not_exhausted() {
     control(
@@ -257,7 +257,7 @@ fn a_non_productive_type_level_loop_stays_folded_not_exhausted() {
             | more(rest) => Shape(rest)
             end;
 
-        let inf : F = F/more(inf);
+        let inf(u : {}) -> F => F/more(inf(u));
 
         let here(x : Shape(F/stop())) -> Nat => 0;
 
@@ -265,14 +265,14 @@ fn a_non_productive_type_level_loop_stays_folded_not_exhausted() {
         "#,
         b"0",
     )
-    .refused(&[("here(x : Shape(F/stop()))", "here(x : Shape(inf))")])
+    .refused(&[("here(x : Shape(F/stop()))", "here(x : Shape(inf(())))")])
     .by_elaborator_in("entry", |error| {
         matches!(error, curios_elab::Error::TypeMismatch { .. })
     })
     .folding(|folded| folded.definition == global("/inf") && folded.through.is_none());
 }
 
-// A struct *field* is a written type position elaboration forces, and a type-level loop written there is no fault, the two fixtures below being its two halves. A productive field forms a structure nothing builds a value of, and the program runs, `Shape(inf)` with `inf` withheld being a stuck application; it runs with `inf` unfolding too, so the fold is not what this half rests on.
+// A struct *field* is a written type position elaboration forces, and a type-level loop written there is no fault, the two fixtures below being its two halves. A productive field forms a structure nothing builds a value of, and the program runs, `Shape(inf(()))` with `inf` withheld being a stuck application; it runs with `inf` unfolding too, so the fold is not what this half rests on.
 #[test]
 fn a_productive_type_level_loop_in_a_struct_field_stays_folded() {
     let source = r#"
@@ -291,9 +291,9 @@ fn a_productive_type_level_loop_in_a_struct_field_stays_folded() {
             | more(rest) => Sink(Shape(rest))
             end;
 
-        let inf : F = F/more(inf);
+        let inf(u : {}) -> F => F/more(inf(u));
 
-        struct Trap : pub Type { x : Shape(inf) }
+        struct Trap : pub Type { x : Shape(inf(())) }
 
         /std/print("ok")
         "#;
@@ -301,7 +301,7 @@ fn a_productive_type_level_loop_in_a_struct_field_stays_folded() {
     assert_eq!(run(source), b"ok");
 }
 
-// The non-productive half: a field at `Shape(inf)` forms, and the projection that reads it where a `Nat` is wanted is refused as a mismatch naming `inf`, which an unfolding `inf` would have spent the budget on instead. The control applies `Shape` to a total value, which must keep working in a field: it runs, so the field type really did reduce to `Nat`.
+// The non-productive half: a field at `Shape(inf(()))` forms, and the projection that reads it where a `Nat` is wanted is refused as a mismatch naming `inf`, which an unfolding `inf` would have spent the budget on instead. The control applies `Shape` to a total value, which must keep working in a field: it runs, so the field type really did reduce to `Nat`.
 #[test]
 fn a_non_productive_type_level_loop_in_a_struct_field_stays_folded_too() {
     control(
@@ -319,7 +319,7 @@ fn a_non_productive_type_level_loop_in_a_struct_field_stays_folded_too() {
             | more(rest) => Shape(rest)
             end;
 
-        let inf : F = F/more(inf);
+        let inf(u : {}) -> F => F/more(inf(u));
 
         struct Holder : pub Type { x : Shape(F/more(F/stop())) }
 
@@ -329,7 +329,7 @@ fn a_non_productive_type_level_loop_in_a_struct_field_stays_folded_too() {
         "#,
         b"7",
     )
-    .refused(&[("{ x : Shape(F/more(F/stop())) }", "{ x : Shape(inf) }")])
+    .refused(&[("{ x : Shape(F/more(F/stop())) }", "{ x : Shape(inf(())) }")])
     .by_elaborator_in("/take", |error| {
         matches!(error, curios_elab::Error::TypeMismatch { .. })
     })
@@ -772,7 +772,7 @@ fn a_proof_standing_in_a_type_and_naming_a_loop_is_refused() {
     });
 }
 
-// A family indexing a payload by a type-level function and instantiated at a loop ties no knot: `Trap(inf)`'s payload is `Shape(inf)`, a stuck application with `inf` withheld, so the match `delta` would take it apart by finds no family. `curios-cert`'s `recheck::elimination_tests` puts the same declarations to the certifier under this name. Rename both or neither. The control instantiates `Trap` at a value that terminates, whose payload is `Sink({})`.
+// A family indexing a payload by a type-level function and instantiated at a loop ties no knot: `Trap(inf(()))`'s payload is `Shape(inf(()))`, a stuck application with `inf` withheld, so the match `delta` would take it apart by finds no family. `curios-cert`'s `recheck::elimination_tests` puts the same family to the certifier under this name, at a value that reads itself, which erasure refuses and Core text can hold. Rename both or neither. The control instantiates `Trap` at a value that terminates, whose payload is `Sink({})`.
 #[test]
 fn a_family_instantiated_at_a_loop_ties_no_knot() {
     control(
@@ -792,7 +792,7 @@ fn a_family_instantiated_at_a_loop_ties_no_knot() {
             | more(rest) => Sink(Shape(rest))
             end;
 
-        let inf : F = F/more(inf);
+        let inf(u : {}) -> F => F/more(inf(u));
 
         induct Trap(f : F) : pub Type
         | mk(x : Shape(f))
@@ -807,7 +807,7 @@ fn a_family_instantiated_at_a_loop_ties_no_knot() {
         "#,
         b"ok",
     )
-    .refused(&[("Trap(F/more(F/stop()))", "Trap(inf)")])
+    .refused(&[("Trap(F/more(F/stop()))", "Trap(inf(()))")])
     .by_elaborator_in("/delta", |error| {
         matches!(error, curios_elab::Error::NotAInductType { .. })
     });

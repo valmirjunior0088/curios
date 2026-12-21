@@ -520,7 +520,7 @@ fn an_item_elaborated_again_to_what_it_was_is_read_through_by_its_readers() {
 fn a_computed_only_evaluation_cycle_is_rejected_as_an_error() {
     let a = fresh(Some("a"));
     let b = fresh(Some("b"));
-    // rec a = b; b = a — a mutual value-level cycle no forcing order satisfies. The verifier rejects it; erasure surfaces the diagnostic as an error, never a panic. (A *self*-knot `rec loop = loop` is admitted only while nothing outside its initializer reads it, which is when the lowering drops it.)
+    // rec a = b; b = a — a mutual value-level cycle no forcing order satisfies. The verifier rejects it; erasure surfaces the diagnostic as an error, never a panic.
     let type_ = curios_core::Term::intrinsic(curios_core::Intrinsic::NatType);
     let body = curios_core::Term::rec(
         vec![

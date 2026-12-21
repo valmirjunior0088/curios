@@ -112,23 +112,13 @@ impl<'s> Eraser<'s> {
     }
 
     /// Bind `name`, which another item declares, as this fragment reads it: an erased binding as none, a constant as the constant, and a value or a function as an import, minted the first time the name is used.
-    ///
-    /// A value whose own initializer reads it is refused here, where it is read: its item could not tell that anything would read it, and this read is what forces it into itself. So the recursion rules are settled for every fragment where it is erased, and a unit that reads such a value of another is refused where it is compiled, the report noting where the value is declared.
-    fn external(
-        &mut self,
-        name: &curios_core::Mention,
-        sorts: Sorts,
-    ) -> Result<Option<curios_anf::Atom>, Error> {
+    fn external(&mut self, name: &curios_core::Mention, sorts: Sorts) -> Option<curios_anf::Atom> {
         let curios_core::Mention::Declaration(global) = name else {
-            return Ok(None);
+            return None;
         };
-        let Some(export) = (self.externals)(global, sorts).and_then(|erased| erased.export(global))
-        else {
-            return Ok(None);
-        };
+        let export = (self.externals)(global, sorts).and_then(|erased| erased.export(global))?;
         let hint = format!("{}{sorts}", global.faithful());
         let atom = match export {
-            Export::Unforced => return Err(Error::evaluates_itself(*name)),
             Export::Constant(constant) => {
                 curios_anf::Atom::Constant(self.builder.constant(constant.clone()))
             }
@@ -145,7 +135,7 @@ impl<'s> Eraser<'s> {
         };
         self.environment.bind_at(name, sorts, atom);
 
-        Ok(Some(atom))
+        Some(atom)
     }
 
     /// Run `erase` with the functions it reserves minted as `declaring` says, and hand back how far it took the count beside what it erased; with none given, it mints for whatever is being declared around it.
@@ -361,12 +351,12 @@ impl<'s> Eraser<'s> {
             | curios_core::Subterm::InductType(_)
             | curios_core::Subterm::StructType(_) => Ok(Outcome::Emitted(self.unit())),
             // An instance is its head at the sorts it states: a level carries nothing at run time, and a declaration that leaves sorts open is bound at each of them apart.
-            curios_core::Subterm::Instance(instance) => self.erase_name(
+            curios_core::Subterm::Instance(instance) => Ok(self.erase_name(
                 &curios_core::Mention::Declaration(instance.name),
                 Sorts::of(&instance.universes.qualities),
-            ),
+            )),
             curios_core::Subterm::Var(var) => match var.as_free() {
-                Some(free) => self.erase_name(&curios_core::Mention::Local(*free), Sorts::NONE),
+                Some(free) => Ok(self.erase_name(&curios_core::Mention::Local(*free), Sorts::NONE)),
                 None => unreachable!("a bound index survived certification into erasure"),
             },
             curios_core::Subterm::Let(binding) => self.erase_let(context, binding, expected, hint),
@@ -388,7 +378,7 @@ impl<'s> Eraser<'s> {
     }
 
     /// The operand `name`, read at `sorts`, is bound to: a binder's or one the item declares, and otherwise what another item binds it to, imported the first time it is read.
-    fn erase_name(&mut self, name: &curios_core::Mention, sorts: Sorts) -> Result<Outcome, Error> {
+    fn erase_name(&mut self, name: &curios_core::Mention, sorts: Sorts) -> Outcome {
         let sorts = match name {
             curios_core::Mention::Declaration(global) => self.named(*global, sorts).1,
             curios_core::Mention::Local(_) => sorts,
@@ -396,11 +386,11 @@ impl<'s> Eraser<'s> {
         let atom = match self.environment.lookup(name, sorts) {
             Some(atom) => atom,
             None => self
-                .external(name, sorts)?
+                .external(name, sorts)
                 .unwrap_or_else(|| unreachable!("erase: unbound name {name:?}{sorts}")),
         };
 
-        Ok(Outcome::Emitted(atom))
+        Outcome::Emitted(atom)
     }
 
     /// Erase a let block binding for binding, in written order: each value is erased once (the operand law), defined in the Core context so dependent types reduce through it, and mapped to its operand; then the tail.

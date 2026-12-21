@@ -127,32 +127,31 @@ fn the_orphan_rule_fires_across_units_and_not_across_modules() {
         .expect("one unit may satisfy its own concept at its own type");
 }
 
-/// A value whose own initializer reads it is forced by the first declaration that reads it, whichever unit that declaration is in: the unit declaring it compiles, since nothing in it reads the value, and a unit that reads it is refused where it is compiled, at the read, with a note at the value's own line, before any program links the two.
+/// A value whose own initializer reads it is refused in the unit that declares it, where that unit is compiled, though nothing in it reads the value: what another unit may read of it is asked by nothing, so no program linked from the unit is left to be refused for it.
 ///
-/// The control is the same pair with the read left out: a refusal that fired for it would be the declaring unit's, or the fixture's.
+/// The control is the same unit with the value reading nothing: a refusal that fired for it would be the fixture's.
 #[test]
-fn a_unit_that_reads_another_units_self_reading_value_is_refused_where_it_is_compiled() {
+fn a_unit_declaring_a_self_reading_value_is_refused_where_it_is_compiled() {
     let knot = mounted("knot", "pub let xs : /std/Nat = /std/Nat/add(xs, 1);");
-    let reader = mounted("reader", "pub let read() -> /std/Nat => /knot/xs;");
-    let idle = mounted("reader", "pub let read() -> /std/Nat => 0;");
+    let plain = mounted("knot", "pub let xs : /std/Nat = /std/Nat/add(1, 1);");
 
-    let refusal = compile_each(&[&knot, &reader])
+    let refusal = compile_each(&[&knot])
         .err()
-        .expect("a unit may not read a value that reads itself");
+        .expect("a unit may not declare a value that reads itself");
     assert!(
         refusal.contains("evaluates itself"),
         "expected the recursion rule's refusal, got: {refusal}"
     );
     assert!(
-        refusal.contains("pub let read() -> /std/Nat => /knot/xs;"),
-        "expected the refusal framed at the read, got: {refusal}"
+        refusal.contains("`knot/xs` is declared here"),
+        "expected a note at the value's name, got: {refusal}"
     );
     assert!(
         refusal.contains("pub let xs : /std/Nat = /std/Nat/add(xs, 1);"),
-        "expected a note at the value's own line, got: {refusal}"
+        "expected the refusal framed at the value's own line, got: {refusal}"
     );
 
-    compile_each(&[&knot, &idle]).expect("a unit that reads no such value compiles");
+    compile_each(&[&plain]).expect("a unit whose value reads nothing of itself compiles");
 }
 
 /// A unit's stored bytes do not change with what was compiled before it.

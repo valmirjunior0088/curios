@@ -179,8 +179,7 @@ impl Module {
     pub fn verify(&self) -> Result<(), VerifyError> {
         profile!("verify");
         self.assert_structure(Entry::Required);
-        // A member only its own initializer reads is read by nothing in a whole program, so it is never forced.
-        self.check_recursion().map(|_| ())
+        self.check_recursion()
     }
 
     /// [`verify`](Self::verify) for a *fragment* — what one item erased to, which carries no entrypoint, so there is no entry block and its absence is not a fault, and whose imports are bound before its first item.
@@ -189,8 +188,8 @@ impl Module {
     ///
     /// What it costs is the `verify_fragment` rows of the trace of the prelude's build, one for each item: `cargo xbench sit prelude_build_measurements --profile <PATH>`.
     ///
-    /// Hands back the computed members whose initializers read themselves while nothing else of the module reads them, each as the cycle a read of it would close. Nothing forces such a member, so within the module its read evaluates nothing and the recursion rules admit it. A fragment cannot say the same of a name another module may import: a member one fragment leaves unforced is forced by the first fragment that reads it, and that read is the cycle. So whoever erases a read of a name is told here whether the name is one of these, and refuses the read where it is written — a fragment is then held to the recursion rules where it is erased, and nothing is left for the program linked from it to be refused for.
-    pub fn verify_fragment(&self) -> Result<Vec<CycleStep>, VerifyError> {
+    /// The recursion rules ask nothing of what reads a member, so a fragment is held to them where it is erased, as the whole program would hold it, and nothing is left for the program linked from it to be refused for.
+    pub fn verify_fragment(&self) -> Result<(), VerifyError> {
         profile!("verify_fragment");
         self.assert_structure(Entry::Absent);
         self.check_recursion()
@@ -212,15 +211,14 @@ impl Module {
         interface(self, function)
     }
 
-    /// Every recursive group's computed members, against the two rules forcing by need rests on, handing back the members [`verify_fragment`](Self::verify_fragment) names. It runs once the structure holds, so every live group it reads off the arena is one the module owns; it is not inside the walk because the walk is the half that panics.
-    fn check_recursion(&self) -> Result<Vec<CycleStep>, VerifyError> {
-        let mut unforced = Vec::new();
+    /// Every recursive group's computed members, against the two rules forcing by need rests on. It runs once the structure holds, so every live group it reads off the arena is one the module owns; it is not inside the walk because the walk is the half that panics.
+    fn check_recursion(&self) -> Result<(), VerifyError> {
         let constructed = Constructed::of(self);
         for group in self.rec_groups().iter().flatten() {
-            unforced.extend(check_group(self, &constructed, &group.values)?);
+            check_group(self, &constructed, &group.values)?;
         }
 
-        Ok(unforced)
+        Ok(())
     }
 }
 
