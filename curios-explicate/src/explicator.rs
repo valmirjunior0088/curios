@@ -259,7 +259,11 @@ impl Explicator<'_> {
 
     /// What a call of `arena` must hand it to go, its result unread, over the values explication bound for what it applies: one explicated to no value of its own is one no call can hand, and the function is then kept.
     fn droppable(&self, arena: curios_anf::FunctionId) -> curios_cps::Droppable {
-        let Some(Some(given)) = self.droppable.get(&arena) else {
+        let given = self
+            .droppable
+            .get(&arena)
+            .expect("the summary has a row for every live function");
+        let Some(given) = given else {
             return curios_cps::Droppable::Never;
         };
         given
