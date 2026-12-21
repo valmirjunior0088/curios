@@ -605,13 +605,13 @@ fn does_not_fire_at_a_computed_relevant_type() {
 
 /// **The stand-in a binder is opened at where no lookup types its elimination's scrutinee, held against the types such a binder could really carry.**
 ///
-/// An arm's binders are opened at the types their position gives them, read off the scrutinee's looked-up type. Where it has none, `compare_arm` opens them at one shared set of binders and assume every one of them at `Type`, whatever it really is. The recorded type is not inert: [`synth_neutral`](crate::certifier::sort::synth_neutral) reads the same recorded type through `Certifier::type_of`, so it reaches `Sort::of`, and `Sort::of` is what [`compare`] asks before *every* goal: the proof-irrelevance test at the top of the rule.
+/// An arm's binders are opened at the types their position gives them, read off the scrutinee's looked-up type. Where it has none, `compare_arm` opens them at one shared set of binders and assume every one of them at `Type`, whatever it really is. The recorded type is not inert: `ByValue::synth_neutral` reads the same recorded type off the binder, so it reaches `ByValue::sort_of`, which [`compare`] asks through `proposition` before *every* goal: the proof-irrelevance test at the top of the rule.
 ///
-/// What actually holds the stand-in up is narrower, and is about the value rather than about the readers: `Type` is the least informative answer `Sort::of` can return for a binder. Irrelevance fires on `Sort::Prop(_)` and on nothing else, and eta dispatches on the goal type's own *shape* rather than on the binder's, so a binder recorded at `Type` can only lose the accepting rules, never gain one. This walks one goal at each type the binder could really carry and records what each decides.
+/// What actually holds the stand-in up is narrower, and is about the value rather than about the readers: `Type` is the least informative answer `sort_of` can return for a binder. Irrelevance fires on `Sort::Prop(_)` and on nothing else, and eta dispatches on the goal type's own *shape* rather than on the binder's, so a binder recorded at `Type` can only lose the accepting rules, never gain one. This walks one goal at each type the binder could really carry and records what each decides.
 ///
 /// The grid is two side-pairs against four assumed types, because a single pair cannot separate the two things being asked. Distinct sides expose which types *discharge* the goal without comparing — only `Prop` does — and convertible-but-not-identical sides expose which types get as far as comparing at all. The stand-in's row matches the relevant-sort row in both, which is the null: it decides every goal the way a real relevant type decides it.
 ///
-/// **One row is not a forfeiture, and it is the one to carry forward.** A binder whose real type is not a sort at all leaves `Sort::of` with nothing to decode, and the typed opening refuses the whole certification with `NotASort` — while the stand-in classifies it `Type 0` and goes on to accept. There the stand-in is strictly *more* permissive than the truth. Nothing in the stand-in fences that off; what does is a property of its callers. A match's goal is typed by `infer`'s `goal_sort` before any comparison reads it, so a goal using a `Bool`-typed binder as a type never reaches here. Under the typed opening the row does not arise: the binder carries its real type, and the goal is refused as the typed row is.
+/// **The row at a non-sort is the null too.** A binder whose real type is not a sort at all leaves `sort_of` nothing to decode, and `proposition` reads that refusal as no proposition, as it reads the stand-in's `Type`, so both go on to compare and the stand-in decides that row as the real type does. A match's goal is typed by `infer`'s `goal_sort` before any comparison reads it, so a goal using a `Bool`-typed binder as a type never reaches here either way.
 #[test]
 fn a_binders_stand_in_type_decides_a_goal_the_way_a_relevant_type_does() {
     // Two words nothing is assumed of, and two sides convertible without being syntactically equal, so the goal survives `compare`'s reflexivity fast path and has to be decided by a rule.
@@ -629,7 +629,6 @@ fn a_binders_stand_in_type_decides_a_goal_the_way_a_relevant_type_does() {
     };
 
     let (relevant, stand_in) = ("#{level = 3} Type", "Type");
-    let not_a_sort = || Err(Error::NotASort(term("#NatType")));
 
     // Distinct sides: only a proposition discharges them, and the stand-in is not one.
     assert_eq!(
@@ -649,11 +648,11 @@ fn a_binders_stand_in_type_decides_a_goal_the_way_a_relevant_type_does() {
     );
     assert_eq!(
         at("#NatType", distinct),
-        not_a_sort(),
-        "a hypothesis at a non-sort was classified rather than refused",
+        Ok(false),
+        "a hypothesis at a non-sort discharged two distinct inhabitants",
     );
 
-    // Convertible sides: every sort compares and accepts, and the non-sort still refuses before comparing.
+    // Convertible sides: every type compares and accepts, the non-sort among them.
     assert_eq!(
         at("Prop", convertible),
         Ok(true),
@@ -671,8 +670,8 @@ fn a_binders_stand_in_type_decides_a_goal_the_way_a_relevant_type_does() {
     );
     assert_eq!(
         at("#NatType", convertible),
-        not_a_sort(),
-        "the non-sort row stopped being the one place the stand-in is the more permissive of the two",
+        Ok(true),
+        "a hypothesis at a non-sort refused two convertible terms",
     );
 }
 
@@ -737,4 +736,26 @@ fn an_elimination_of_a_local_groups_stuck_call_opens_its_binders_at_their_types(
     };
 
     assert_eq!([judged("Prop"), judged("Type")], [Ok(true), Ok(false)]);
+}
+
+/// `match c | false => Nat | true => Type end`, over a `Bool` `c`: a universe by a case equation alone.
+const REVEALED_UNIVERSE: &str =
+    "#{goal = #{level = 1} Type} match c | false => #NatType | true => Type end";
+
+/// Irrelevance discharges a pair unread only on a sort in hand. A type whose own type is a universe by a case equation alone has no sort where it stands, so a pair at it is compared as any other is: two variables stay apart, and a variable is one with itself read through a redex. Neither is refused, and neither is held equal unread.
+#[test]
+fn a_pair_at_a_type_whose_sort_is_not_read_is_compared() {
+    let mut certifier = certifier();
+    let [t, x, y, read] = under(
+        &mut certifier,
+        &fill!(
+            "c: #BoolType, t: ${universe}, x: t, y: t",
+            universe = REVEALED_UNIVERSE
+        ),
+        "t, x, y, ((a: t) => a)(x)",
+    );
+    let by = By::Type(t);
+
+    assert_eq!(convert_by(&mut certifier, &by, &x, &y), Ok(false));
+    assert_eq!(convert_by(&mut certifier, &by, &x, &read), Ok(true));
 }

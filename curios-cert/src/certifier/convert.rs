@@ -214,9 +214,9 @@ fn compared(
     this: &Term,
     that: &Term,
 ) -> Result<bool, Error> {
-    // Proof irrelevance. Deliberately before reduction: the point is that neither side is examined, and reducing a proof in order to discover it equals another proof is work whose answer was already known.
+    // Proof irrelevance. Deliberately before reduction: the point is that neither side is examined, and reducing a proof in order to discover it equals another proof is work whose answer was already known. A type whose sort cannot be read where it stands, one only an arm reveals, is no proposition here, and its pair goes on to the rules below, which compare it by a lookup.
     if let By::Type(type_) = by
-        && certifier.sort_of(type_)?.is_prop()
+        && proposition(certifier, type_)?
     {
         return Ok(true);
     }
@@ -423,11 +423,15 @@ fn directs(certifier: &mut ByValue, type_: &Term) -> Result<bool, Error> {
         return Ok(false);
     };
 
-    Ok(at.has_eta()
-        || certifier
-            .sort_of(&at)
-            .probed()?
-            .is_some_and(|sort| sort.is_prop()))
+    Ok(at.has_eta() || proposition(certifier, &at)?)
+}
+
+/// Whether `type_` is read as a proposition, the one question conversion asks of a type's sort: a type whose sort cannot be read is none, since irrelevance discharges a pair unread only on a sort in hand, and the budget's exhaustion alone is handed on ([`Probe`]). A universe instance that does not fit its scheme is one more sort not read, and the pair is compared, where the elaborator's reading of a type's sort hands that refusal on.
+fn proposition(certifier: &mut ByValue, type_: &Term) -> Result<bool, Error> {
+    Ok(certifier
+        .sort_of(type_)
+        .probed()?
+        .is_some_and(|sort| sort.is_prop()))
 }
 
 impl ByValue<'_, '_> {
@@ -491,12 +495,6 @@ fn inhabited_once(
         let Some(at) = certifier.reduce_forced(type_.clone()).probed()? else {
             return Ok(false);
         };
-        let proposition = |certifier: &mut ByValue| -> Result<bool, Error> {
-            Ok(certifier
-                .sort_of(&at)
-                .probed()?
-                .is_some_and(|sort| sort.is_prop()))
-        };
 
         match &*at {
             Subterm::FuncType(FuncType { telescope, .. }) => certifier.scoped(|certifier| {
@@ -516,7 +514,7 @@ fn inhabited_once(
                 universes,
                 params,
             }) => {
-                if proposition(certifier)? {
+                if proposition(certifier, &at)? {
                     return Ok(true);
                 }
                 if entered.contains(name) && !certifier.judged(name) {
@@ -535,7 +533,7 @@ fn inhabited_once(
 
                 verdict
             }
-            _ => proposition(certifier),
+            _ => proposition(certifier, &at),
         }
     })
 }
@@ -1242,7 +1240,7 @@ fn cons_binders(certifier: &mut ByValue, carrier: &Carrier) -> Vec<Term> {
         .collect()
 }
 
-/// What `compare` reads of an arm of `tag`'s case opened at its payload: the payload at the constructor's telescope over the scrutinee's parameters, where a lookup typed the scrutinee as `family` and the family states a constructor of the arm's `arity`, and opaque binders otherwise. Those are assumed at the stand-in `Type`, which `Sort::of` reads like any recorded type: it is the least informative answer it can give a binder, so the stand-in can only lose an accepting rule, never gain one — `tests::irrelevance`'s `a_binders_stand_in_type_decides_a_goal_the_way_a_relevant_type_does` holds that, and the one exception it records.
+/// What `compare` reads of an arm of `tag`'s case opened at its payload: the payload at the constructor's telescope over the scrutinee's parameters, where a lookup typed the scrutinee as `family` and the family states a constructor of the arm's `arity`, and opaque binders otherwise. Those are assumed at the stand-in `Type`, which `Sort::of` reads like any recorded type: it is the least informative answer it can give a binder, so the stand-in can only lose an accepting rule, never gain one — `tests::irrelevance`'s `a_binders_stand_in_type_decides_a_goal_the_way_a_relevant_type_does` holds that.
 fn compare_arm(
     certifier: &mut ByValue,
     pairs: &mut Pairs,
@@ -1670,7 +1668,7 @@ pub fn proof_parts(certifier: &mut ByValue, term: &Term) -> Result<Vec<usize>, E
                     return Ok(proofs);
                 };
                 cursor.advance(param.clone());
-                if certifier.sort_of(&type_)?.is_prop() {
+                if proposition(certifier, &type_)? {
                     proofs.push(param.identity());
                 }
             }
@@ -1693,7 +1691,7 @@ pub fn proof_parts(certifier: &mut ByValue, term: &Term) -> Result<Vec<usize>, E
             let mut proofs = Vec::new();
             for (operand, typed) in operation.operands().into_iter().zip(&signature.operands) {
                 if let Operand::At(type_) = typed
-                    && certifier.sort_of(type_)?.is_prop()
+                    && proposition(certifier, type_)?
                 {
                     proofs.push(operand.identity());
                 }
@@ -1720,7 +1718,7 @@ fn at_a_proposition<B: Bound>(
             break;
         };
         cursor.advance(part.clone());
-        if certifier.sort_of(&type_)?.is_prop() {
+        if proposition(certifier, &type_)? {
             proofs.push(part.identity());
         }
     }

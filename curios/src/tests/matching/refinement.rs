@@ -683,3 +683,89 @@ fn two_arms_that_differ_at_a_type_they_reveal_are_apart() {
     assert!(report.contains("type mismatch"), "{report}");
     assert!(report.contains("differ"), "{report}");
 }
+
+/// A pair compared at a type only an arm reveals is compared by a lookup in both checkers: `x` against `idt(t, x)` at `t`, whose own type `S(k(0))` is `Type` in the arm alone, so no sort of `t` is read to ask whether the pair is a proof's. The same claim at `S(true)` is its control.
+#[test]
+fn a_pair_at_a_type_an_arm_reveals_is_compared_by_a_lookup() {
+    let program = |family: &str| {
+        fill!(
+            r#"
+            use /std/{Bool, Nat, Eq, print}
+            let S(b: Bool) -> Type => match b | true => Type | false => Nat end;
+            let idt(A: Type, a: A) -> A => a;
+            let same(k: (Nat) -> Bool, h: (A: Type, a: A) -> Nat)
+                -> Eq()(
+                    match k(0) | true => h((t: ${family}, x: t, g: (A: Type, a: A) -> A) -> t, (t, x, g) => g(t, x)) | false => 0 end,
+                    match k(0) | true => h((t: ${family}, x: t, g: (A: Type, a: A) -> A) -> t, (t, x, g) => g(t, idt(t, x))) | false => 0 end)
+                => Eq/refl();
+            print("ok")
+            "#,
+            family
+        )
+    };
+
+    assert_eq!(run(&program("S(true)")), b"ok");
+    assert_eq!(run(&program("S(k(0))")), b"ok");
+}
+
+/// A fact is read past a proof that stands beside a part at a type only an arm reveals, in both checkers: the parts conversion reads nowhere are listed part by part, and a part whose type has no sort to read where it stands is no proof and is compared. Each claim holds `lemma(…)` where its fact holds `p1`, beside a part at `t: S(k(0))`: in a family's parameters, in an intrinsic's operands and in a call's arguments.
+#[test]
+fn a_fact_is_read_past_a_proof_beside_a_part_at_a_type_an_arm_reveals() {
+    let in_a_familys_parameters = r#"
+        use /std/{Nat, Bool}
+        use /std/Bool/{Holds, True}
+        let S(b: Bool) -> Type => match b | true => Type | false => Nat end;
+        let lemma(a: Nat, c: Nat, p: Holds(a < 10)) -> Holds(a < 10) => match c | 0 => p | _ => p end;
+        induct Pinned(T: Type, x: T, n: Nat, at: Holds(n < 10)): Type | pinned() end
+        let probe(k: (Nat) -> Bool, h: (A: Type, a: A) -> Nat, a: Nat, c: Nat, p1: Holds(a < 10), ft: (Type) -> Nat) -> Nat =>
+            match k(0)
+            | true => h((t: S(k(0)), x: t) -> Nat, (t, x) =>
+                match ft(Pinned(t, x, a, p1)) < 5
+                | true => let _: Holds(ft(Pinned(t, x, a, lemma(a, c, p1))) < 5) = True/qed(); 1
+                | false => 0
+                end)
+            | false => 0
+            end;
+        /std/print(Nat/to_str(probe((n) => true, (A, a) => 0, 1, 2, True/qed(), (T) => 0)))
+    "#;
+    let in_an_intrinsics_operands = r#"
+        use /std/{Nat, Bool, List}
+        use /std/Bool/{Holds, True}
+        let S(b: Bool) -> Type => match b | true => Type | false => Nat end;
+        let lemma(i: Nat, n: Nat, c: Nat, p: Holds(i < n)) -> Holds(i < n) => match c | 0 => p | _ => p end;
+        let probe(k: (Nat) -> Bool, h: (A: Type, a: A) -> Nat, a: Nat, c: Nat) -> Nat =>
+            match k(0)
+            | true => h((t: S(k(0)), l: List(t), g: (t) -> Nat, p1: Holds(a < List/length(l))) -> Nat, (t, l, g, p1) =>
+                match g(List/get(l, a, @p1)) < 5
+                | true => let _: Holds(g(List/get(l, a, @lemma(a, List/length(l), c, p1))) < 5) = True/qed(); 1
+                | false => 0
+                end)
+            | false => 0
+            end;
+        /std/print(Nat/to_str(probe((n) => true, (A, a) => 0, 1, 2)))
+    "#;
+    let in_a_calls_arguments = r#"
+        use /std/{Nat, Bool}
+        use /std/Bool/{Holds, True}
+        let S(b: Bool) -> Type => match b | true => Type | false => Nat end;
+        let lemma(a: Nat, c: Nat, p: Holds(a < 10)) -> Holds(a < 10) => match c | 0 => p | _ => p end;
+        let probe(k: (Nat) -> Bool, h: (A: Type, a: A) -> Nat, a: Nat, c: Nat, p1: Holds(a < 10), w: (T: Type, x: T, n: Nat, at: Holds(n < 10)) -> Nat) -> Nat =>
+            match k(0)
+            | true => h((t: S(k(0)), x: t) -> Nat, (t, x) =>
+                match w(t, x, a, p1) < 5
+                | true => let _: Holds(w(t, x, a, lemma(a, c, p1)) < 5) = True/qed(); 1
+                | false => 0
+                end)
+            | false => 0
+            end;
+        /std/print(Nat/to_str(probe((n) => true, (A, a) => 0, 1, 2, True/qed(), (T, x, n, at) => n)))
+    "#;
+
+    for program in [
+        in_a_familys_parameters,
+        in_an_intrinsics_operands,
+        in_a_calls_arguments,
+    ] {
+        assert_eq!(run(program), b"0", "{program}");
+    }
+}
