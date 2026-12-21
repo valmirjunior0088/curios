@@ -151,6 +151,51 @@ fn a_broken_item_costs_itself_alone() {
     }
 }
 
+/// An item written on a broken one's line, past the `;` that ends it, is read where its head is a word no term begins with: the broken item costs itself alone there too. A `let` past the `;` is a body's own, and is lost with the item as before, and so is what a bracket of the line, a string or a comment holds, and a `pub and`, which goes on with a group.
+#[test]
+fn an_item_on_a_broken_ones_line_is_read_where_its_head_begins_no_term() {
+    for (text, read) in [
+        (
+            "pub let x : Nat = ; pub let y : Nat = 2;\nlet z : Nat = y;\n",
+            vec!["broken x", "y", "z"],
+        ),
+        (
+            "let x : Nat = ; struct S : Type { n : Nat }\nlet z : Nat = 3;\n",
+            vec!["broken x", "S", "z"],
+        ),
+        (
+            "mod m { pub let x : Nat = ; pub let y : Nat = 2; }\nlet z : Nat = 3;\n",
+            vec!["m { broken x, y }", "z"],
+        ),
+        (
+            "let x : Nat = ; let y : Nat = 2;\nlet z : Nat = 3;\n",
+            vec!["broken x", "z"],
+        ),
+        (
+            "let x : Nat = f(; pub let y : Nat = 2;\nlet z : Nat = 3;\n",
+            vec!["broken x", "z"],
+        ),
+        (
+            "let x : Nat = , \"; pub let q : Nat = 1;\";\nlet z : Nat = 3;\n",
+            vec!["broken x", "z"],
+        ),
+        (
+            "let x : Nat = , -- ; pub let q : Nat = 1;\nlet z : Nat = 3;\n",
+            vec!["broken x", "z"],
+        ),
+        (
+            "pub let x : Nat = ; pub and w : Nat = 1;\nlet z : Nat = 3;\n",
+            vec!["broken x", "z"],
+        ),
+        (
+            "pub mod m { pub let x : Nat = ; pub let y : Nat = 2; }\nlet z : Nat = 3;\n",
+            vec!["m { broken x, y }", "z"],
+        ),
+    ] {
+        assert_eq!(declared(text), read, "{text:?}");
+    }
+}
+
 /// Nothing but items stands in a module, so text that begins none is broken where it stands, after a broken item as after a sound one, and what follows it is read.
 #[test]
 fn text_of_a_module_that_is_no_item_is_a_broken_item() {

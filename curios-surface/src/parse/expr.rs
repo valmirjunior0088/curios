@@ -700,18 +700,21 @@ fn refuse_non_term<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Term<D>
         .parse(state)
 }
 
-// The reserved words that begin a declaration and can never begin a term, refused ahead of the alternatives above. Left to them, the local `let` would read the word as its keyword and fail one token in, which wins [`Parser::or`]'s furthest-failure tie-break: a declaration written after the program's tail — after the unannotated top-level `let` that opened it, above all — would report that the keyword `let` was expected, naming neither the word read nor why an item is refused there. The word is consumed before the failure so it is past the choice point and stays the diagnosis, with the caret after the word as `parse_keyword` places it. `end`, `concept`, `satisfy` and `test` stay out: the first may follow a term and the other three may begin one.
+/// The reserved words that begin a declaration and can never begin a term: what [`refuse_declaration_head`] refuses where a term is read, and what begins an item past a `;` on a broken item's own line ([`places_past`](crate::places_past)), written once for both.
+pub const DECLARATION_HEADS: [Keyword; 6] = [
+    Keyword::Mod,
+    Keyword::Use,
+    Keyword::Pub,
+    Keyword::Induct,
+    Keyword::Struct,
+    Keyword::Foreign,
+];
+
+// The words of [`DECLARATION_HEADS`], refused ahead of the alternatives above. Left to them, the local `let` would read the word as its keyword and fail one token in, which wins [`Parser::or`]'s furthest-failure tie-break: a declaration written after the program's tail — after the unannotated top-level `let` that opened it, above all — would report that the keyword `let` was expected, naming neither the word read nor why an item is refused there. The word is consumed before the failure so it is past the choice point and stays the diagnosis, with the caret after the word as `parse_keyword` places it. `end`, `concept`, `satisfy` and `test` stay out: the first may follow a term and the other three may begin one.
 fn refuse_declaration_head<'a>(state: ParserState<'a>) -> Parsed<'a, ()> {
     look_ahead(take_while(is_identifier_char))
         .flat_map(|head| match Keyword::read(head) {
-            Some(
-                Keyword::Mod
-                | Keyword::Use
-                | Keyword::Pub
-                | Keyword::Induct
-                | Keyword::Struct
-                | Keyword::Foreign,
-            ) => take_while(is_identifier_char)
+            Some(word) if DECLARATION_HEADS.contains(&word) => take_while(is_identifier_char)
                 .and_keep(fail(vec![
                     format!("`{head}` begins a declaration, not a term"),
                     "every declaration precedes the program's final term".to_string(),

@@ -10,7 +10,7 @@ use {
     std::iter,
 };
 
-/// The places an item could next begin past a broken one, in the order they stand: each line past its head that begins an item, no deeper than the first item beside it stands and outside every string and comment. The text is read once, from the broken item on.
+/// The places an item could next begin past a broken one, in the order they stand, each outside every string and comment: on its head's line, a word past a `;` in no bracket opened since the head that begins a declaration and never a term; and each line past its head that begins an item, no deeper than the first item beside it stands. The text is read once, from the broken item on.
 pub fn places_past(broken: Breakage<'_>) -> impl Iterator<Item = usize> {
     places(broken, false)
 }
@@ -20,7 +20,9 @@ pub fn places_in_module(broken: Breakage<'_>) -> impl Iterator<Item = usize> {
     places(broken, true)
 }
 
-/// Where the first item shares its line with what stands before it, no line can be told to stand where it does: there is no margin, and none is a place.
+/// Where the first item shares its line with what stands before it, no line can be told to stand where it does: there is no margin, and no line is a place.
+///
+/// **On the broken item's own line a place needs no margin.** Past a `;` that stands in none of that line's brackets, a word that begins a declaration and never a term ([`DECLARATION_HEADS`]) begins an item, since no body goes on with one: `pub let x : Nat = ; pub let y : Nat = 2;` loses `x` alone. A `let` there is a body's own and is no place. The brackets are counted from the broken item's head to the first newline outside a string or comment, so a string carried over a newline, or a block string, carries the count to the line it ends on and no further; a closer that closes nothing the count opened ends it, where a depth would be made up.
 fn places(
     Breakage { text, first, began }: Breakage<'_>,
     inline: bool,
@@ -28,6 +30,7 @@ fn places(
     let margin = indentation(text, first);
     let mut at = past_comments(text, began);
     let mut open = 0;
+    let mut own = Some(0_usize);
 
     iter::from_fn(move || {
         loop {
@@ -39,7 +42,20 @@ fn places(
             let here = at;
             let char = rest.chars().next()?;
             at += char.len_utf8();
+            own = match (own, char) {
+                (Some(depth), '(' | '[' | '{') => Some(depth + 1),
+                (Some(depth), ')' | ']' | '}') => depth.checked_sub(1),
+                (_, '\n') => None,
+                (own, _) => own,
+            };
             match char {
+                ';' if own == Some(0) => {
+                    let place = text.len() - text[at..].trim_start_matches([' ', '\t']).len();
+                    if begins_declaration(&text[place..]) {
+                        at = place;
+                        return Some(place);
+                    }
+                }
                 '{' if inline => open += 1,
                 '}' if inline => {
                     let nearer = matches!(
@@ -155,6 +171,15 @@ fn begins_item(text: &str) -> bool {
     match keyword(text) {
         Some((Keyword::Pub, rest)) => !matches!(keyword(rest), Some((Keyword::And, _))),
         Some((word, _)) => ITEM_HEADS.contains(&word),
+        None => false,
+    }
+}
+
+/// Whether `text` opens with a word that begins a declaration and can begin no term ([`DECLARATION_HEADS`]), a blank after it. A `pub and` goes on with a group and begins none.
+fn begins_declaration(text: &str) -> bool {
+    match keyword(text) {
+        Some((Keyword::Pub, rest)) => !matches!(keyword(rest), Some((Keyword::And, _))),
+        Some((word, _)) => DECLARATION_HEADS.contains(&word),
         None => false,
     }
 }
