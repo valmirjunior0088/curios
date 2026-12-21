@@ -15,10 +15,10 @@ mod tests;
 
 use {
     crate::{
-        Atom, BinderShape, CallAnalysis, Callee, ContinuationId, Demand, Edge, FunctionId,
-        Intrinsic, IntrinsicBinding, KnownCall, Literal, Module, Node, NodeId, Origin,
-        PARAM_SPLIT_GROWTH_LIMIT, Repr, RowId, Transfer, UseTarget, ValueExpr, ValueId, atoms,
-        demand_of, rewire_node, visit_atoms_mut,
+        Atom, CallAnalysis, Callee, ContinuationId, Demand, Edge, FunctionId, Intrinsic,
+        IntrinsicBinding, KnownCall, Literal, Module, Node, NodeId, Origin,
+        PARAM_SPLIT_GROWTH_LIMIT, RowId, Transfer, UseTarget, ValueExpr, ValueId, WindowFamily,
+        atoms, demand_of, rewire_node, visit_atoms_mut,
     },
     curios_common::recurse,
     std::collections::{BTreeMap, BTreeSet},
@@ -68,7 +68,7 @@ fn projection_of(row: Option<RowId>, index: usize) -> Intrinsic {
 enum Ahead {
     /// Every value that reaches the operand is a construction of at least this many fields, by the forward fixpoint ([`Origin::settled_width`]).
     Constructed(usize),
-    /// The operand is a rope of the row read by what made it ([`ropes`]), so there is nothing of another kind for the read to meet.
+    /// Every value that reaches the operand is a rope of the row read, by the forward fixpoint ([`Origin::rope`]): what made it, or every edge binding it handing one, so there is nothing of another kind for the read to meet.
     Rope,
     /// The operand's binder states it a rope of the row read ([`stated`]): its type says so of every value it holds, in every run that reaches the binder's scope, which the transfer handing it on is inside. A slot parameter is no binder erasure wrote, and states nothing.
     Stated,
@@ -539,14 +539,7 @@ pub fn split_workers(module: &mut Module) -> bool {
 
 // -- prepared windows --------------------------------------------------------
 //
-// The rope analogue of the product split, sharing the record rather than growing a second coordination discipline. A window is `(base, end, length)`, the last `length` elements before `end`: any rope is its own whole window as `(r, len r, len r)`, a virtual slice is monus arithmetic behind a `WindowExtent` guard that keeps the eager bounds trap at the original evaluation point, and a read reaches the base directly at `end ∸ (length ∸ index)`. Counting down to an end rather than up from an offset is what bounds a window: every field is a length or what a monus of one leaves, so the representation analysis puts each below `2³²` and holds it in a word read unsigned, where an offset grown by a sum round a loop is bounded by nothing it can see. Deferring a slice is safe: the read helper already forces and memoizes an uncached node on first contact, so deferring the physical slice's force changes no observable value. Unlike products there is no cheap head rebuild, so the rewrite is region-atomic: a region is admitted only when every use of every member — the parameters and the slice results flowing between them — is a length, a read, a further slice, or a transfer into the region, and a region with any other use is declined whole, the conservative limit the value-lifetime decision states. Opening a rope reads its length above the jump that enters the region, so a region is admitted only where each rope brought into it is one by what made it ([`ropes`]) or by what its binder states ([`stated`]), or every path from the continuation it enters reads it before any call ([`awaited`]).
-
-/// Which sequence row a window region reads through, unified across every operation the region contains.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum WindowFamily {
-    Bytes,
-    List,
-}
+// The rope analogue of the product split, sharing the record rather than growing a second coordination discipline. A window is `(base, end, length)`, the last `length` elements before `end`: any rope is its own whole window as `(r, len r, len r)`, a virtual slice is monus arithmetic behind a `WindowExtent` guard that keeps the eager bounds trap at the original evaluation point, and a read reaches the base directly at `end ∸ (length ∸ index)`. Counting down to an end rather than up from an offset is what bounds a window: every field is a length or what a monus of one leaves, so the representation analysis puts each below `2³²` and holds it in a word read unsigned, where an offset grown by a sum round a loop is bounded by nothing it can see. Deferring a slice is safe: the read helper already forces and memoizes an uncached node on first contact, so deferring the physical slice's force changes no observable value. Unlike products there is no cheap head rebuild, so the rewrite is region-atomic: a region is admitted only when every use of every member — the parameters and the slice results flowing between them — is a length, a read, a further slice, or a transfer into the region, and a region with any other use is declined whole, the conservative limit the value-lifetime decision states. Opening a rope reads its length above the jump that enters the region, so a region is admitted only where each rope brought into it is one by what flows into it, what made it or every edge that binds it ([`rope_of`]), or by what its binder states ([`stated`]), or every path from the continuation it enters reads it before any call ([`awaited`]).
 
 impl WindowFamily {
     fn of(op: Intrinsic) -> Option<(Self, WindowRead)> {
@@ -560,15 +553,6 @@ impl WindowFamily {
             Intrinsic::ListSlice => Some((Self::List, WindowRead::Slice)),
             Intrinsic::ListRest => Some((Self::List, WindowRead::Rest)),
             _ => None,
-        }
-    }
-
-    /// The row of the rope `op` answers, where it answers one.
-    fn answered_by(op: Intrinsic) -> Option<Self> {
-        match op.result_repr() {
-            Repr::Bytes => Some(Self::Bytes),
-            Repr::List => Some(Self::List),
-            Repr::Nat | Repr::Flt | Repr::Length | Repr::Number | Repr::Ref => None,
         }
     }
 
@@ -676,43 +660,23 @@ struct WindowRegion {
     members: BTreeSet<ValueId>,
 }
 
-/// The row of every value that is a rope by what made it: an operation that answers one, or a rope written out. What a parameter, a slot or a call hands on is none of these, whatever its type was: its tag may say it is something else.
-fn ropes(module: &Module) -> BTreeMap<ValueId, WindowFamily> {
-    module
-        .live_nodes()
-        .filter_map(|(_, node)| match node {
-            Node::LetIntrinsic { result, op, .. } => {
-                Some((*result, WindowFamily::answered_by(*op)?))
-            }
-            Node::LetValue { result, value, .. } => match value {
-                ValueExpr::List(_) => Some((*result, WindowFamily::List)),
-                ValueExpr::Literal(Literal::Bytes(_)) => Some((*result, WindowFamily::Bytes)),
-                _ => None,
-            },
-            _ => None,
-        })
-        .collect()
-}
-
-/// The row of the rope `atom` is by what made it ([`ropes`]).
-fn rope_of(ropes: &BTreeMap<ValueId, WindowFamily>, atom: &Atom) -> Option<WindowFamily> {
+/// The row of the rope `atom` is by what flows into it ([`Origin::rope`]), a byte string written out being one.
+fn rope_of(origins: &BTreeMap<ValueId, Origin>, atom: &Atom) -> Option<WindowFamily> {
     match atom {
-        Atom::Value(value) => ropes.get(value).copied(),
+        Atom::Value(value) => origins.get(value)?.rope(),
         Atom::Literal(Literal::Bytes(_)) => Some(WindowFamily::Bytes),
-        _ => None,
+        Atom::Literal(Literal::Nat(_) | Literal::Int(_) | Literal::Flt(_))
+        | Atom::Fun(_)
+        | Atom::Filler => None,
     }
 }
 
-/// The row of the rope `atom`'s binder states ([`BinderShape`]): a register states none, and neither does a literal or a filler, which no binder holds.
+/// The row of the rope `atom`'s binder states ([`BinderShape::rope`](crate::BinderShape::rope)): a register states none, and neither does a literal or a filler, which no binder holds.
 fn stated(module: &Module, atom: &Atom) -> Option<WindowFamily> {
     let Atom::Value(value) = atom else {
         return None;
     };
-    match module.value(*value)?.shape? {
-        BinderShape::Bytes => Some(WindowFamily::Bytes),
-        BinderShape::List => Some(WindowFamily::List),
-        BinderShape::Word | BinderShape::Float => None,
-    }
+    module.value(*value)?.shape?.rope()
 }
 
 /// Whether every path from `target` reads the value it is handed at `position` as a window is read, before any call and before the path ends. An arm proved unreachable is no path, since no run takes it; a path that comes back to where it was with nothing read reads nothing.
@@ -795,11 +759,11 @@ impl Awaiting<'_> {
     }
 }
 
-/// Whether every edge that brings a value of its own into the region spanning `params` may open it as a rope of `row`: what made it says it is one, its binder states it one, or the target awaits it and the edge hands one. A filler is none, and no length is made up for it.
+/// Whether every edge that brings a value of its own into the region spanning `params` may open it as a rope of `row`: what flows into it says it is one ([`rope_of`]), its binder states it one, or the target awaits it and the edge hands one. A filler is none, and no length is made up for it.
 fn enterable(
     module: &Module,
     carriers: &BTreeMap<ContinuationId, Vec<NodeId>>,
-    ropes: &BTreeMap<ValueId, WindowFamily>,
+    origins: &BTreeMap<ValueId, Origin>,
     row: WindowFamily,
     params: &[(ContinuationId, usize, ValueId)],
     members: &BTreeSet<ValueId>,
@@ -814,7 +778,7 @@ fn enterable(
             .filter(|edge| edge.target == continuation)
             .map(|edge| &edge.args[position])
             .filter(|atom| !matches!(atom, Atom::Value(value) if members.contains(value)))
-            .filter(|atom| rope_of(ropes, atom) != Some(row))
+            .filter(|atom| rope_of(origins, atom) != Some(row))
             .filter(|atom| stated(module, atom) != Some(row))
             .peekable();
         brought.peek().is_none()
@@ -828,7 +792,7 @@ fn grow_window_region(
     module: &Module,
     uses: &BTreeMap<ValueId, Vec<WindowUse>>,
     carriers: &BTreeMap<ContinuationId, Vec<NodeId>>,
-    ropes: &BTreeMap<ValueId, WindowFamily>,
+    origins: &BTreeMap<ValueId, Origin>,
     resumes: &BTreeSet<ContinuationId>,
     seed: (ContinuationId, usize, ValueId),
 ) -> Option<WindowRegion> {
@@ -903,7 +867,7 @@ fn grow_window_region(
         return None;
     }
     let row = row?;
-    if !enterable(module, carriers, ropes, row, &params, &members) {
+    if !enterable(module, carriers, origins, row, &params, &members) {
         return None;
     }
     Some(WindowRegion {
@@ -951,8 +915,8 @@ pub fn split_windows(module: &mut Module) -> bool {
         let uses = window_uses(module);
         let resumes = resume_targets(module);
         let carriers = carriers_of(module);
-        let ropes = ropes(module);
-        let regions = admitted_regions(module, &uses, &carriers, &ropes, &resumes);
+        let origins = module.origins();
+        let regions = admitted_regions(module, &uses, &carriers, &origins, &resumes);
         if regions.is_empty() {
             return split;
         }
@@ -972,7 +936,7 @@ pub fn split_windows(module: &mut Module) -> bool {
             }
             members.extend(region.members.iter().copied());
             continuations.extend(region.params.iter().map(|(continuation, ..)| *continuation));
-            if split_window(module, &uses, &carriers, &ropes, region).is_some() {
+            if split_window(module, &uses, &carriers, &origins, region).is_some() {
                 split = true;
                 progressed = true;
             }
@@ -990,7 +954,7 @@ fn admitted_regions(
     module: &Module,
     uses: &BTreeMap<ValueId, Vec<WindowUse>>,
     carriers: &BTreeMap<ContinuationId, Vec<NodeId>>,
-    ropes: &BTreeMap<ValueId, WindowFamily>,
+    origins: &BTreeMap<ValueId, Origin>,
     resumes: &BTreeSet<ContinuationId>,
 ) -> Vec<WindowRegion> {
     let mut regions = Vec::new();
@@ -1005,7 +969,8 @@ fn admitted_regions(
                 continue;
             }
             let seed = (continuation, position, param);
-            if let Some(region) = grow_window_region(module, uses, carriers, ropes, resumes, seed) {
+            if let Some(region) = grow_window_region(module, uses, carriers, origins, resumes, seed)
+            {
                 regions.push(region);
             }
         }
@@ -1036,7 +1001,7 @@ fn split_window(
     module: &mut Module,
     uses: &BTreeMap<ValueId, Vec<WindowUse>>,
     carriers: &BTreeMap<ContinuationId, Vec<NodeId>>,
-    ropes: &BTreeMap<ValueId, WindowFamily>,
+    origins: &BTreeMap<ValueId, Origin>,
     region: WindowRegion,
 ) -> Option<()> {
     // A region split before this one in the same plan may have moved what one of its bindings reads or where it goes on, so each is read again as it stands, and a region whose reads are no longer what its plan found waits for fresh facts.
@@ -1261,8 +1226,8 @@ fn split_window(
                                 result: length,
                                 op: region.row.len_op(),
                                 source: atom.clone(),
-                                // Admission held whatever is no rope by what made it, nor by its binder's statement, to a target that awaits it ([`enterable`]).
-                                ahead: if rope_of(ropes, &atom) == Some(region.row) {
+                                // Admission held whatever is no rope by what flows into it, nor by its binder's statement, to a target that awaits it ([`enterable`]).
+                                ahead: if rope_of(origins, &atom) == Some(region.row) {
                                     Ahead::Rope
                                 } else if stated(module, &atom) == Some(region.row) {
                                     Ahead::Stated

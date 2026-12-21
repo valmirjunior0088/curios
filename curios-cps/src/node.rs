@@ -1,7 +1,7 @@
 //! What the graph is made of: the identities, the operands, and the nodes that bind a value or transfer control.
 
 use {
-    super::{Intrinsic, Module, Repr},
+    super::{Intrinsic, Module, Repr, WindowFamily},
     curios_abi::ForeignFunction,
     curios_common::{Lineage, id},
     curios_num::{Binary, Floating, Integer, Natural},
@@ -497,6 +497,15 @@ impl BinderShape {
             Self::Word => Some(Register::Word),
             Self::Float => Some(Register::Float),
             Self::Bytes | Self::List => None,
+        }
+    }
+
+    /// The row of the rope a value stating this is ([`WindowFamily`]), or `None` for a register's population, which is no rope.
+    pub(crate) fn rope(self) -> Option<WindowFamily> {
+        match self {
+            Self::Bytes => Some(WindowFamily::Bytes),
+            Self::List => Some(WindowFamily::List),
+            Self::Word | Self::Float => None,
         }
     }
 }

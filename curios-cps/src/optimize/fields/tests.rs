@@ -1,7 +1,7 @@
 use {
     super::*,
     crate::{test_support::*, *},
-    curios_num::Natural,
+    curios_num::{Binary, Natural},
     std::collections::{BTreeMap, BTreeSet},
 };
 
@@ -1552,12 +1552,15 @@ enum OtherArm {
     IsUnreachable,
 }
 
-/// A suffix walk that tests a tag beside its window before it reads it, as a loop over a family that travels as its fields does: one arm walks, the other does what `other` says.
-fn tagged_walk_module(other: OtherArm) -> Module {
+/// A suffix walk that tests a tag beside its window before it reads it, as a loop over a family that travels as its fields does: one arm walks, the other does what `other` says, and the rope the entry hands in states `shape`.
+fn tagged_walk_module(other: OtherArm, shape: Option<BinderShape>) -> Module {
     let mut module = Module::default();
-    let [rope, tag, held, window, length, tail] =
-        ["rope", "tag", "held", "window", "length", "tail"]
-            .map(|name| module.add_value(Some(name.into())));
+    let rope = module.add_value_def(ValueDef {
+        debug_name: Some("rope".into()),
+        shape,
+    });
+    let [tag, held, window, length, tail] =
+        ["tag", "held", "window", "length", "tail"].map(|name| module.add_value(Some(name.into())));
     let function = module.reserve_function();
     let return_cont = module.reserve_continuation();
     let [header, walk, rest, resumed] = [(); 4].map(|()| module.reserve_continuation());
@@ -1687,7 +1690,24 @@ fn a_window_is_opened_only_where_every_path_reads_it_before_a_call() {
         (OtherArm::ReadsItsLength, true),
         (OtherArm::IsUnreachable, true),
     ] {
-        let mut module = tagged_walk_module(other);
+        let mut module = tagged_walk_module(other, None);
+        module.verify().expect("the fixture is well-formed");
+        assert_eq!(super::split_windows(&mut module), opened, "{module}");
+        module
+            .verify()
+            .expect("the window split preserves well-formedness");
+    }
+}
+
+/// What the entry's rope parameter's binder states holds in every run that reaches its scope, so its walk opens its window though the host may hand anything and its loop tests its tag first; unstated, or stated a list, the same walk keeps its rope whole.
+#[test]
+fn a_window_is_opened_over_a_parameter_its_binder_states_a_text_whatever_its_loop_tests_first() {
+    for (shape, opened) in [
+        (Some(BinderShape::Bytes), true),
+        (Some(BinderShape::List), false),
+        (None, false),
+    ] {
+        let mut module = tagged_walk_module(OtherArm::LeavesUnread, shape);
         module.verify().expect("the fixture is well-formed");
         assert_eq!(super::split_windows(&mut module), opened, "{module}");
         module
@@ -1699,7 +1719,7 @@ fn a_window_is_opened_only_where_every_path_reads_it_before_a_call() {
 /// What an operation that answers a text made is a text whatever a loop tests before it reads it, so its window opens where a text come out of a slot stays whole: the walk of a loop that counts first allocates no rest.
 #[test]
 fn a_window_is_opened_over_a_text_an_operation_made_whatever_its_loop_tests_first() {
-    let mut module = tagged_walk_module(OtherArm::LeavesUnread);
+    let mut module = tagged_walk_module(OtherArm::LeavesUnread, None);
     let main = module.entry().expect("the fixture has an entry");
     let entry = module.function(main).expect("the entry is live").params[0];
     let (enter, header) = module
@@ -1733,4 +1753,105 @@ fn a_window_is_opened_over_a_text_an_operation_made_whatever_its_loop_tests_firs
     module
         .verify()
         .expect("the window split preserves well-formedness");
+}
+
+/// What a caller hands [`tagged_walk_module`]'s walk as its rope.
+#[derive(Clone, Copy)]
+enum Text {
+    /// A byte string written out.
+    Written,
+    /// What a concatenation answered.
+    Concatenated,
+    /// The caller's own parameter, which the entry's is: anything may come.
+    Received,
+}
+
+/// [`tagged_walk_module`]'s walk, entered from a caller of its own through one known call that hands `text` as the walk's rope: the walk is no entry, so what reaches its parameter is what that call hands.
+fn tagged_walk_called_with(text: Text) -> Module {
+    let mut module = tagged_walk_module(OtherArm::LeavesUnread, None);
+    let walk = module.entry().expect("the fixture has an entry");
+    let source = module.add_value(Some("source".into()));
+    let answered = module.add_value(Some("answered".into()));
+    let caller = module.reserve_function();
+    let return_cont = module.reserve_continuation();
+    let returned = module.reserve_continuation();
+    let answer = module.add_node(Node::ApplyCont(Edge {
+        target: return_cont,
+        args: vec![Atom::Value(answered)],
+    }));
+    module.define_continuation(
+        returned,
+        Continuation {
+            lineage: None,
+            debug_name: Some("returned".into()),
+            params: vec![answered],
+            body: answer,
+            terminates: false,
+        },
+    );
+    let call = module.reserve_node();
+    let (handed, body) = match text {
+        Text::Written => (
+            Atom::Literal(Literal::Bytes(Binary::from_bytes(b"ab".to_vec()))),
+            call,
+        ),
+        Text::Concatenated => {
+            let made = module.add_value(Some("made".into()));
+            let concatenate = module.add_node(Node::LetIntrinsic {
+                result: made,
+                op: Intrinsic::BytesConcat(2),
+                args: vec![Atom::Value(source), Atom::Value(source)],
+                next: call,
+            });
+            (Atom::Value(made), concatenate)
+        }
+        Text::Received => (Atom::Value(source), call),
+    };
+    module.define_node(
+        call,
+        Node::ApplyFun {
+            callee: Callee::Known(walk),
+            args: vec![handed, Atom::Literal(Literal::Nat(Natural::from(1u32)))],
+            return_to: returned,
+        },
+    );
+    let scope = module.add_node(Node::LetCont {
+        continuations: vec![returned],
+        body,
+    });
+    let body = module.add_node(Node::LetFun {
+        functions: vec![walk],
+        body: scope,
+    });
+    module.define_function(
+        caller,
+        Function {
+            lineage: None,
+            debug_name: Some("caller".into()),
+            params: vec![source],
+            return_cont,
+            body,
+            droppable: Droppable::Never,
+            terminates: false,
+        },
+    );
+    module.set_entry(caller);
+    module
+}
+
+/// What every known call hands a function's parameter reaches it, so a walk entered with that parameter opens its window wherever each call hands a text, whatever its loop tests first; the entry's parameter may be anything, and its walk keeps its rope whole.
+#[test]
+fn a_window_is_opened_over_a_parameter_every_call_hands_a_text_whatever_its_loop_tests_first() {
+    for (text, opened) in [
+        (Text::Written, true),
+        (Text::Concatenated, true),
+        (Text::Received, false),
+    ] {
+        let mut module = tagged_walk_called_with(text);
+        module.verify().expect("the fixture is well-formed");
+        assert_eq!(super::split_windows(&mut module), opened, "{module}");
+        module
+            .verify()
+            .expect("the window split preserves well-formedness");
+    }
 }

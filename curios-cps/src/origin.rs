@@ -1,4 +1,4 @@
-//! Where a value comes from, followed forward: whether every flow reaching it is a tuple construction the rewrite can read fields off, and at which widths, or something it cannot see through.
+//! Where a value comes from, followed forward: whether every flow reaching it is a tuple construction the rewrite can read fields off, and at which widths, a rope of one row a window may open, or something it cannot see through.
 //!
 //! The demand lattice is the backward half — how a received value is *used*. This is the forward half the value-lifetime decision separates from it: whether a parameter's every incoming edge carries a visible construction or an alias of one, which is what makes a merged flow *exclusive* and a scalar-replacement rewrite able to say what fields exist on every path. The two halves have separate tests and separate lattices, even though the eventual rewrite consumes them together.
 //!
@@ -10,14 +10,37 @@
 //!
 //! **What the fact deliberately does not record is the discriminant.** A variant region's cheapness comes from its tag being a constant on each entry edge, but that is a *consequence* rather than an admission condition, and requiring it would decline the motivating flow: once `split_returns` delivers a constructor as fields, the resume rebuilds it with the tag in a parameter, so many of the scan region's constructions carry no literal at slot zero at all. Constant discriminants are then found by the passes that already fold them — projection forwarding through a visible construction, and jump threading over a literal switch.
 //!
+//! **A rope is a flow as a construction is.** What an operation answers as a text or a list, a byte string written out and a list built are ropes of their row, and a parameter is one where every edge binding it hands one, so a text a join carries as a field enters a window as the text it was. A value whose binder states a rope ([`BinderShape::rope`]) hands one whatever made it, since the statement holds in every run that reaches its scope. A slot read hands none by what made it, whatever the slot's type: under another tag the slot holds what another constructor put there, or the padding, a filler, which is no rope either, and only a statement of its binder makes it one.
+//!
 //! Boundaries are stated by injection rather than by omission: a resume parameter receives whatever an unsplit return interface delivers, an escaping function's parameters receive whatever unknown callers pass, the entry's parameters belong to the host, and a knot-tied value is a closure — each is seeded `Opaque` so a bottom that survives the solve means *unreached*, never *assumed constructed*.
 
 use {
-    super::{Atom, Callee, Edge, Lattice, Module, Node, RowId, Solver, ValueExpr, ValueId},
+    super::{
+        Atom, BinderShape, Callee, Edge, Intrinsic, Lattice, Literal, Module, Node, Repr, RowId,
+        Solver, ValueExpr, ValueId,
+    },
     std::collections::{BTreeMap, BTreeSet},
 };
 
-/// What flows into a value, ordered `Unreached < Constructed(_)/Row(..) < Opaque`.
+/// Which rope a value is, a text's or a list's: the row a window region reads through, unified across every operation the region contains.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WindowFamily {
+    Bytes,
+    List,
+}
+
+impl WindowFamily {
+    /// The row of the rope `op` answers, where it answers one.
+    pub fn answered_by(op: Intrinsic) -> Option<Self> {
+        match op.result_repr() {
+            Repr::Bytes => Some(Self::Bytes),
+            Repr::List => Some(Self::List),
+            Repr::Nat | Repr::Flt | Repr::Length | Repr::Number | Repr::Ref => None,
+        }
+    }
+}
+
+/// What flows into a value, ordered `Unreached < Constructed(_)/Row(..)/Rope(_) < Opaque`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Origin {
     /// No flow reached it — an unentered parameter or an unreachable binding.
@@ -26,7 +49,9 @@ pub enum Origin {
     Constructed(BTreeSet<usize>),
     /// Every flow reaching it is a [`ValueExpr::Row`] of this row, or an alias of one — all at the row's width, carried here so the rewrite needs no module access. Always settled, because the door pads every construction; a merge with a different row or with a structural tuple, which a parameter whose type a value decides takes, is `Opaque`.
     Row(RowId, usize),
-    /// Some flow is not a visible construction — a call result, a literal, a closure, a projection.
+    /// Every flow reaching it is a rope of this row, or an alias of one — what an operation answers, a byte string written out, a list built, or a value whose binder states one — so there is nothing of another kind for a read of its length to meet.
+    Rope(WindowFamily),
+    /// Some flow is neither a visible construction nor a rope — a call result, a number written out, a closure, a projection, a filler.
     Opaque,
 }
 
@@ -41,7 +66,7 @@ impl Origin {
         match self {
             Origin::Constructed(widths) => widths.last().copied(),
             Origin::Row(_, width) => Some(*width),
-            Origin::Unreached | Origin::Opaque => None,
+            Origin::Unreached | Origin::Rope(_) | Origin::Opaque => None,
         }
     }
 
@@ -55,7 +80,7 @@ impl Origin {
                 _ => None,
             },
             Origin::Row(_, width) => Some(*width),
-            Origin::Unreached | Origin::Opaque => None,
+            Origin::Unreached | Origin::Rope(_) | Origin::Opaque => None,
         }
     }
 
@@ -68,7 +93,15 @@ impl Origin {
     pub fn row(&self) -> Option<RowId> {
         match self {
             Origin::Row(row, _) => Some(*row),
-            Origin::Unreached | Origin::Constructed(_) | Origin::Opaque => None,
+            Origin::Unreached | Origin::Constructed(_) | Origin::Rope(_) | Origin::Opaque => None,
+        }
+    }
+
+    /// The row of the rope every flow reaching it is, where they are ropes at all.
+    pub fn rope(&self) -> Option<WindowFamily> {
+        match self {
+            Origin::Rope(row) => Some(*row),
+            Origin::Unreached | Origin::Constructed(_) | Origin::Row(..) | Origin::Opaque => None,
         }
     }
 }
@@ -89,17 +122,30 @@ impl Lattice for Origin {
             (Origin::Row(left, width), Origin::Row(right, _)) if left == right => {
                 Origin::Row(left, width)
             }
-            // A parameter whose type a value decides takes a row on one flow and another row, or a tuple, on the next: no construction either flow shares.
-            (Origin::Row(..), _) | (_, Origin::Row(..)) => Origin::Opaque,
+            (Origin::Rope(left), Origin::Rope(right)) if left == right => Origin::Rope(left),
+            // A parameter whose type a value decides takes a row on one flow and another row, a tuple or a rope on the next: no construction either flow shares, and no one row of rope.
+            (Origin::Row(..) | Origin::Rope(_), _) | (_, Origin::Row(..) | Origin::Rope(_)) => {
+                Origin::Opaque
+            }
         }
     }
 }
 
-/// Join `atom`'s fact into `target`: a value hands its own fact forward, and anything that is not a value is not a construction.
-fn flow(solver: &mut Solver<Origin>, atom: &Atom, target: ValueId) {
+/// Join `atom`'s fact into `target`: a value hands its own fact forward, or the rope its binder states in its place, a byte string written out is a rope, and anything else that is not a value is neither a construction nor a rope.
+fn flow(module: &Module, solver: &mut Solver<Origin>, atom: &Atom, target: ValueId) {
     let incoming = match atom {
-        Atom::Value(value) => solver.fact(value).cloned().unwrap_or(Origin::Opaque),
-        Atom::Fun(_) | Atom::Literal(_) | Atom::Filler => Origin::Opaque,
+        Atom::Value(value) => match module
+            .value(*value)
+            .and_then(|definition| definition.shape)
+            .and_then(BinderShape::rope)
+        {
+            Some(row) => Origin::Rope(row),
+            None => solver.fact(value).cloned().unwrap_or(Origin::Opaque),
+        },
+        Atom::Literal(Literal::Bytes(_)) => Origin::Rope(WindowFamily::Bytes),
+        Atom::Literal(Literal::Nat(_) | Literal::Int(_) | Literal::Flt(_))
+        | Atom::Fun(_)
+        | Atom::Filler => Origin::Opaque,
     };
     solver.join(target, incoming);
 }
@@ -110,7 +156,7 @@ fn flow_edge(module: &Module, solver: &mut Solver<Origin>, edge: &Edge) {
         return;
     };
     for (atom, param) in edge.args.iter().zip(continuation.params.iter().copied()) {
-        flow(solver, atom, param);
+        flow(module, solver, atom, param);
     }
 }
 
@@ -137,14 +183,19 @@ pub fn origins(module: &Module) -> BTreeMap<ValueId, Origin> {
                     let origin = match value {
                         ValueExpr::Tuple(atoms) => Origin::of_width(atoms.len()),
                         ValueExpr::Row(row, atoms) => Origin::Row(*row, atoms.len()),
-                        ValueExpr::List(_) | ValueExpr::Literal(_) | ValueExpr::Rebuilt { .. } => {
-                            Origin::Opaque
-                        }
+                        ValueExpr::List(_) => Origin::Rope(WindowFamily::List),
+                        ValueExpr::Literal(Literal::Bytes(_)) => Origin::Rope(WindowFamily::Bytes),
+                        ValueExpr::Literal(Literal::Nat(_) | Literal::Int(_) | Literal::Flt(_))
+                        | ValueExpr::Rebuilt { .. } => Origin::Opaque,
                     };
                     solver.join(*result, origin);
                 }
-                Node::LetIntrinsic { result, .. } => {
-                    solver.join(*result, Origin::Opaque);
+                Node::LetIntrinsic { result, op, .. } => {
+                    let origin = match WindowFamily::answered_by(*op) {
+                        Some(row) => Origin::Rope(row),
+                        None => Origin::Opaque,
+                    };
+                    solver.join(*result, origin);
                 }
                 Node::ApplyFun {
                     callee,
@@ -160,7 +211,7 @@ pub fn origins(module: &Module) -> BTreeMap<ValueId, Origin> {
                         && let Some(function) = module.function(*callee)
                     {
                         for (atom, param) in args.iter().zip(function.params.iter().copied()) {
-                            flow(solver, atom, param);
+                            flow(module, solver, atom, param);
                         }
                     }
                 }

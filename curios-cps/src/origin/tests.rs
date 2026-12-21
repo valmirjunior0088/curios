@@ -1,7 +1,7 @@
 use {
     super::*,
     crate::{test_support::*, *},
-    curios_num::Natural,
+    curios_num::{Binary, Natural},
     std::collections::BTreeSet,
 };
 
@@ -476,4 +476,141 @@ fn two_constructors_of_a_family_merge_to_the_family() {
     });
 
     assert_eq!(origins(&module)[&param], Origin::Row(row, 2));
+}
+
+/// What the second edge into [`two_edged_join`]'s parameter hands, the first handing a byte string written out.
+#[derive(Clone, Copy, Debug)]
+enum Handed {
+    /// What a concatenation answered.
+    Concatenated,
+    /// The padding of a slot no constructor wrote.
+    Filler,
+    /// A list built.
+    Built,
+    /// A list's element, its binder stating what is given.
+    Got(Option<BinderShape>),
+}
+
+/// A loop entered by a switch's two edges, the first handing a byte string written out and the second what `handed` says, which hands its parameter back to itself: the module, and the parameter.
+fn two_edged_join(handed: Handed) -> (Module, ValueId) {
+    let mut param = ValueId(0);
+    let module = module_with(|module| {
+        let scrutinee = module.add_value(Some("scrutinee".into()));
+        let source = module.add_value(Some("source".into()));
+        param = module.add_value(Some("param".into()));
+        let header = module.reserve_continuation();
+        // The backedge: the loop hands its own parameter back to itself.
+        let spin = module.add_node(Node::Switch {
+            scrutinee: Atom::Value(scrutinee),
+            cases: [(
+                0,
+                Edge {
+                    target: header,
+                    args: vec![Atom::Value(param)],
+                },
+            )]
+            .into(),
+            default: None,
+        });
+        module.define_continuation(
+            header,
+            Continuation {
+                lineage: None,
+                debug_name: Some("header".into()),
+                params: vec![param],
+                body: spin,
+                terminates: false,
+            },
+        );
+        let enter = module.reserve_node();
+        let (second, body) = match handed {
+            Handed::Concatenated => {
+                let made = module.add_value(Some("made".into()));
+                let concatenate = module.add_node(Node::LetIntrinsic {
+                    result: made,
+                    op: Intrinsic::BytesConcat(2),
+                    args: vec![Atom::Value(source), Atom::Value(source)],
+                    next: enter,
+                });
+                (Atom::Value(made), concatenate)
+            }
+            Handed::Filler => (Atom::Filler, enter),
+            Handed::Built => {
+                let built = module.add_value(Some("built".into()));
+                let build = module.add_node(Node::LetValue {
+                    result: built,
+                    value: ValueExpr::List(Vec::new()),
+                    next: enter,
+                });
+                (Atom::Value(built), build)
+            }
+            Handed::Got(shape) => {
+                let got = module.add_value_def(ValueDef {
+                    debug_name: Some("got".into()),
+                    shape,
+                });
+                let get = module.add_node(Node::LetIntrinsic {
+                    result: got,
+                    op: Intrinsic::ListGet,
+                    args: vec![
+                        Atom::Value(source),
+                        Atom::Literal(Literal::Nat(Natural::from(0u32))),
+                    ],
+                    next: enter,
+                });
+                (Atom::Value(got), get)
+            }
+        };
+        module.define_node(
+            enter,
+            Node::Switch {
+                scrutinee: Atom::Value(scrutinee),
+                cases: [(
+                    0,
+                    Edge {
+                        target: header,
+                        args: vec![Atom::Literal(Literal::Bytes(Binary::from_bytes(
+                            b"ab".to_vec(),
+                        )))],
+                    },
+                )]
+                .into(),
+                default: Some(Edge {
+                    target: header,
+                    args: vec![second],
+                }),
+            },
+        );
+        module.add_node(Node::LetCont {
+            continuations: vec![header],
+            body,
+        })
+    });
+
+    (module, param)
+}
+
+/// A rope reaches a parameter every edge binding it hands one: a byte string written out, what a concatenation answered, and the parameter handed back around its loop.
+#[test]
+fn a_rope_reaches_a_parameter_every_edge_hands_one() {
+    let (module, param) = two_edged_join(Handed::Concatenated);
+    assert_eq!(origins(&module)[&param], Origin::Rope(WindowFamily::Bytes));
+}
+
+/// A filler is no rope, and a list is none of a text's row: either edge leaves the parameter opaque, so no read of its length is made up for it.
+#[test]
+fn a_filler_or_a_rope_of_another_row_makes_a_parameter_opaque() {
+    for handed in [Handed::Filler, Handed::Built] {
+        let (module, param) = two_edged_join(handed);
+        assert_eq!(origins(&module)[&param], Origin::Opaque, "{handed:?}");
+    }
+}
+
+/// A value whose binder states a rope hands one, whatever made it: a list's element answers a reference, which only the statement makes a text.
+#[test]
+fn a_binder_stating_a_rope_hands_one_whatever_made_it() {
+    let (stated, param) = two_edged_join(Handed::Got(Some(BinderShape::Bytes)));
+    assert_eq!(origins(&stated)[&param], Origin::Rope(WindowFamily::Bytes));
+    let (unstated, param) = two_edged_join(Handed::Got(None));
+    assert_eq!(origins(&unstated)[&param], Origin::Opaque);
 }

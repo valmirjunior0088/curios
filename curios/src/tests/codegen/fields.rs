@@ -317,7 +317,7 @@ fn a_count_down_before_a_byte_travels_as_its_window() {
     assert_eq!(run_raw(source, &[""]), b"0");
 }
 
-/// A loop over a family that travels as its fields, testing the tag before it takes the text apart. The slot holds no text where the family's other constructor built the value, so a length read above the loop's entry stops the program before its first turn.
+/// A loop over a family that travels as its fields, testing the tag before it takes the text apart. The slot holds no text where the family's other constructor built the value, so a length read above the loop's entry stops the program before its first turn. The third family's other constructor writes nothing there, which the door pads with a filler.
 #[test]
 fn a_slot_is_read_as_a_text_only_under_its_tag() {
     let option = r#"
@@ -360,12 +360,35 @@ fn a_slot_is_read_as_a_text_only_under_its_tag() {
             print(Nat/to_str(weigh(2, mode, 0)));
         program()
         "#;
+    let padded = r#"
+        use /std/{print, Byte, Bytes, Nat, Io, Proc}
+        induct Mode: Type | quiet() | loud(text: Bytes) end
+        let walk(n: Nat, mode: Mode, total: Nat) -> Nat =>
+            match n
+            | 0 => total
+            | k + 1 =>
+                match mode
+                | loud(0x[x, ..rest]) => walk(k, Mode/loud(rest), total + Byte/to_nat(x))
+                | _ => walk(k, mode, total + 1)
+                end
+            end;
+        let program() -> Io({}) =>
+            let mode: Mode =
+                match Proc/args()!
+                | [first, ..rest] => Mode/loud(first)
+                | [] => Mode/quiet()
+                end;
+            print(Nat/to_str(walk(3, mode, 0)));
+        program()
+        "#;
 
     assert_eq!(run_raw(option, &[]), b"2");
     assert_eq!(run_raw(option, &["long"]), b"8");
     assert_eq!(run_raw(option, &["short"]), b"2");
     assert_eq!(run_raw(sequence, &[]), b"2");
     assert_eq!(run_raw(sequence, &["a", "b", "c", "d"]), b"10");
+    assert_eq!(run_raw(padded, &[]), b"3");
+    assert_eq!(run_raw(padded, &["ab"]), b"196");
 }
 
 /// No slot here is left unwritten: the two constructors share one, a text's beside a number's, and a number past an i31 is boxed, so its length as a text is asked of a value of another kind.
@@ -459,5 +482,78 @@ fn a_value_whose_type_another_decides_is_taken_apart_only_where_it_is_read() {
         let source = program(other, made);
         assert_eq!(run_raw(&source, &[]), b"3", "{other}");
         assert_eq!(run_raw(&source, &["one"]), b"6", "{other}");
+    }
+}
+
+/// A text a join carries inside a product is the text every edge into the join hands, so the loop travels it as its window, as it does a text a match binds: a structure's field, a record's, a pair's and the payload of a family of one constructor alike.
+#[test]
+fn a_text_a_join_carries_in_a_product_travels_as_its_window() {
+    let program = |declared: &str, kind: &str, some: &str, none: &str, read: &str| {
+        fill!(
+            r#"
+        use /std/{Byte, Bytes, List, Nat, Proc}
+        ${declared}
+        let sum(n: Nat, b: Bytes, total: Nat) -> Nat =>
+            match n
+            | 0 => total
+            | k + 1 => match b
+                | 0x[] => total
+                | 0x[x, ..rest] => sum(k, rest, total + Byte/to_nat(x))
+                end
+            end;
+        let entry() -> /std/Io({}) =>
+            let args = Proc/args()!;
+            let r: ${kind} = match args | [a, ..rest] => ${some} | [] => ${none} end;
+            /std/print(Nat/to_str(${read}));
+        entry()
+        "#,
+            declared,
+            kind,
+            some,
+            none,
+            read
+        )
+    };
+
+    for (declared, kind, some, none, read) in [
+        (
+            "struct Held: Type { text: Bytes, extra: Nat }",
+            "Held",
+            "Held { text = a, extra = List/length(rest) }",
+            "Held { text = 0x[], extra = 0 }",
+            "sum(List/length(args) + 3, r.text, 0)",
+        ),
+        (
+            "",
+            "{text: Bytes, extra: Nat}",
+            "(text = a, extra = List/length(rest))",
+            "(text = 0x[], extra = 0)",
+            "sum(List/length(args) + 3, r.text, 0)",
+        ),
+        (
+            "",
+            "{Bytes, Nat}",
+            "(a, List/length(rest))",
+            "(0x[], 0)",
+            "sum(List/length(args) + 3, r.0, 0)",
+        ),
+        (
+            "induct Wrap: Type | wrap(text: Bytes, extra: Nat) end",
+            "Wrap",
+            "Wrap/wrap(a, List/length(rest))",
+            "Wrap/wrap(0x[], 0)",
+            "match r | wrap(text, _) => sum(List/length(args) + 3, text, 0) end",
+        ),
+    ] {
+        let source = program(declared, kind, some, none, read);
+        let module = cps_optm_module(&source);
+        assert_eq!(
+            groups_of(&module, "/sum"),
+            [Some(vec![FieldGroup { start: 1, width: 3 }])],
+            "{kind}: the text travels as its window: {module}"
+        );
+        assert_eq!(run_raw(&source, &["abc"]), b"294", "{kind}");
+        assert_eq!(run_raw(&source, &["a\u{e9}"]), b"461", "{kind}");
+        assert_eq!(run_raw(&source, &[]), b"0", "{kind}");
     }
 }
