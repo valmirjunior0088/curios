@@ -2897,7 +2897,7 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
                 self.emit_instrs(instrs);
                 self.emit_store(dest, &op.result_repr());
             }
-            // One exact cast, no cascade: a row value's heap type is a fact of the row, because the door pads every construction to the row's width and the row's type is final. This is what the whole keying buys — the roster search `TupleGet` performs above has nothing to search here. The slot then hands back its own carrier: a scalar arrives in a register with nothing to unbox, and the tag comes out of its packed byte through `struct.get_u`.
+            // One exact cast, no cascade: a row value's heap type is a fact of the row, because explication pads every construction to the row's width and the row's type is final. This is what the whole keying buys — the roster search `TupleGet` performs above has nothing to search here. The slot then hands back its own carrier: a scalar arrives in a register with nothing to unbox, and the tag comes out of its packed byte through `struct.get_u`.
             curios_cps::Intrinsic::RowGet(row, index) => {
                 let family_type = self.context.table().find_row_type(row);
                 let slot = self.context.table().row_slots(row)[index];

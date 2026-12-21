@@ -477,7 +477,7 @@ fn a_mixed_origin_is_declined() {
     );
 }
 
-/// The loop-carried flow of two widths: a one-tuple enters the header and a four-tuple circulates through it, so no exact product describes the parameter. The door builds this shape from structural tuples alone — a large elimination whose arms build tuples of different arity — since every construction of a family is padded to its row.
+/// The loop-carried flow of two widths: a one-tuple enters the header and a four-tuple circulates through it, so no exact product describes the parameter. Explication builds this shape from structural tuples alone — a large elimination whose arms build tuples of different arity — since every construction of a family is padded to its row.
 fn variant_loop_module() -> (Module, ContinuationId, ValueId) {
     let mut module = Module::default();
     let narrow = module.add_value(Some("narrow".into()));
@@ -1310,7 +1310,7 @@ fn row_consumer(slots: Vec<Slot>, pad_second: bool) -> (Module, FunctionId) {
 
 /// A family's parameter is taken apart at its callers exactly as a product's is: a padded slot crosses the function boundary as the null every parameter admits, so a narrower constructor at the call site is no obstacle.
 ///
-/// **A runtime failure stands behind it.** The call site projects every slot of a nullary constructor — the fillers the door pads one with among them — into the worker's parameters, so a non-null parameter would dereference null before the callee dispatches on the tag; every parameter is nullable, which is what admits the split for families. The end-to-end half of this pin is `a_padded_variant_survives_a_split_join_at_run_time`.
+/// **A runtime failure stands behind it.** The call site projects every slot of a nullary constructor — the fillers explication pads one with among them — into the worker's parameters, so a non-null parameter would dereference null before the callee dispatches on the tag; every parameter is nullable, which is what admits the split for families. The end-to-end half of this pin is `a_padded_variant_survives_a_split_join_at_run_time`.
 #[test]
 fn a_family_parameter_is_split_into_a_worker() {
     let (mut module, consume) = row_consumer(vec![Slot::Tag, Slot::Opaque], true);

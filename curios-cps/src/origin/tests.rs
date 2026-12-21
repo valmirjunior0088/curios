@@ -103,7 +103,7 @@ fn a_loop_alias_edge_keeps_the_region_exact() {
     assert_eq!(origins[&param], Origin::of_width(2));
 }
 
-/// Two tuple constructions of different arities merging at one parameter: the fact carries both widths so the rewrite can travel it at the wider one and fill the narrower edge. The door leaves this shape where a large elimination's arms build tuples of different arity; a family never does, since its constructions are padded to one row.
+/// Two tuple constructions of different arities merging at one parameter: the fact carries both widths so the rewrite can travel it at the wider one and fill the narrower edge. Explication leaves this shape where a large elimination's arms build tuples of different arity; a family never does, since its constructions are padded to one row.
 #[test]
 fn merged_arities_travel_as_a_variant() {
     let mut param = ValueId(0);
@@ -343,7 +343,7 @@ fn a_known_call_argument_reaches_the_callee_parameter_unless_it_escapes() {
     }
 }
 
-/// A variant construction reaches its parameter as its own row, settled by construction — the door pads every construction to the row's width, so a variant flow never has the several-width shape a structural variant region does.
+/// A variant construction reaches its parameter as its own row, settled by construction — explication pads every construction to the row's width, so a variant flow never has the several-width shape a structural variant region does.
 #[test]
 fn a_variant_construction_carries_its_family() {
     let mut param = ValueId(0);

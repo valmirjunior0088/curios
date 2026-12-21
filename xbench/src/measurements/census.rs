@@ -247,7 +247,7 @@ impl Region {
         self.arities.last().copied().unwrap_or(0)
     }
 
-    /// Whether the region's values come to rest or escape, rather than only travelling: padding at the door costs every value that rests, so a population that never rests is the one place paying at rest is free.
+    /// Whether the region's values come to rest or escape, rather than only travelling: explication's padding costs every value that rests, so a population that never rests is the one place paying at rest is free.
     fn rests(&self) -> bool {
         [
             "heap-storage",

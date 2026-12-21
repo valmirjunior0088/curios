@@ -125,7 +125,7 @@ fn a_box_is_made_read_and_set_in_its_struct_without_a_host_call() {
 
 /// A `Tuple` read where a float is, is refused at compile time.
 ///
-/// The positive control for `Context::refuse_raw_aggregate`, and the reason that guard is an assertion in the emitter rather than a remark in the door. The representation analysis keeps an aggregate out of every register it decides: the aggregate's own definition offers nothing, and a parameter it reaches is offered a word or a float only where every argument reaching it is one. What it does not decide is a read: an operand position loads its atom at the operation's carrier whatever the atom is held at, so an aggregate standing where a scalar's name should be is cast there, and traps in a function far from whatever put it there.
+/// The positive control for `Context::refuse_raw_aggregate`, and the reason that guard is an assertion in the emitter rather than a remark in explication. The representation analysis keeps an aggregate out of every register it decides: the aggregate's own definition offers nothing, and a parameter it reaches is offered a word or a float only where every argument reaching it is one. What it does not decide is a read: an operand position loads its atom at the operation's carrier whatever the atom is held at, so an aggregate standing where a scalar's name should be is cast there, and traps in a function far from whatever put it there.
 ///
 /// This is that shape stated directly — a tuple handed to `FltAdd`. The tuple is closed, so `hoist` lifts it to a module const: this covers the const half of the population. [`a_region_aggregate_read_at_a_raw_carrier_is_refused`] covers the other.
 #[test]

@@ -317,7 +317,7 @@ fn a_count_down_before_a_byte_travels_as_its_window() {
     assert_eq!(run_raw(source, &[""]), b"0");
 }
 
-/// A loop over a family that travels as its fields, testing the tag before it takes the text apart. The slot holds no text where the family's other constructor built the value, so a length read above the loop's entry stops the program before its first turn. The third family's other constructor writes nothing there, which the door pads with a filler.
+/// A loop over a family that travels as its fields, testing the tag before it takes the text apart. The slot holds no text where the family's other constructor built the value, so a length read above the loop's entry stops the program before its first turn. The third family's other constructor writes nothing there, which explication pads with a filler.
 #[test]
 fn a_slot_is_read_as_a_text_only_under_its_tag() {
     let option = r#"

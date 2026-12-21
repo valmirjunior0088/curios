@@ -475,7 +475,7 @@ impl fmt::Display for Panic {
 #[derive(Debug, Clone)]
 pub struct ValueDef {
     pub debug_name: Option<String>,
-    /// What the value's type says of every value it holds, stated by erasure where its producer names no carrier and carried in by the door. `None` states nothing: a copy carries the definition whole, and a binder a pass mints states nothing.
+    /// What the value's type says of every value it holds, stated by erasure where its producer names no carrier and carried in by explication. `None` states nothing: a copy carries the definition whole, and a binder a pass mints states nothing.
     pub shape: Option<BinderShape>,
 }
 

@@ -719,7 +719,7 @@ fn elaborated_whole<'s>(
 
 /// The family-slot probe: what typing a tagged family's reference fields would cost, family by family, over every family the prelude's units declare.
 ///
-/// Every other recorded shape is typed by the door, and each is strictly additive: the same width, fewer instructions, and for a list a deleted test of its shape and for a closure a deleted `is_subtype` libcall. A tagged family's reference fields are the exception on both counts. Slots are grouped by carrier, so a family-typed slot cannot share the uniform range, and a family whose constructors disagree widens to gain one; and what the widening buys is the cheap kind of cast, an exact compare against a final type. So the question is where to type them, and the criterion is exact: a family widens or it does not. This reports the split, each family read off the item that declares it (`curios_erase::test_support::declared_families`), so the rule admitting the free ones is held to the library's own families and not to those one program reaches.
+/// Every other recorded shape is typed by explication, and each is strictly additive: the same width, fewer instructions, and for a list a deleted test of its shape and for a closure a deleted `is_subtype` libcall. A tagged family's reference fields are the exception on both counts. Slots are grouped by carrier, so a family-typed slot cannot share the uniform range, and a family whose constructors disagree widens to gain one; and what the widening buys is the cheap kind of cast, an exact compare against a final type. So the question is where to type them, and the criterion is exact: a family widens or it does not. This reports the split, each family read off the item that declares it (`curios_erase::test_support::declared_families`), so the rule admitting the free ones is held to the library's own families and not to those one program reaches.
 ///
 /// # How to run it
 ///
@@ -755,7 +755,7 @@ pub fn family_slot_probe() {
             family.constructors.len() < 2 || bare != 1
         };
 
-        // The carrier a field occupies, mirroring the door's own rule. `family_typed` is the question this probe asks: a family-typed reference field is the one shape whose typing can cost width.
+        // The carrier a field occupies, mirroring explication's own rule. `family_typed` is the question this probe asks: a family-typed reference field is the one shape whose typing can cost width.
         let class = |field: &curios_erase::test_support::ErasedField,
                      family_typed: bool|
          -> Option<String> {

@@ -47,7 +47,7 @@ pub enum Origin {
     Unreached,
     /// Every flow reaching it is a tuple construction, or an alias of one, and these are the widths they carry. One width is an exact product; several are a merged flow, which travels as its widest construction with each narrower edge filled.
     Constructed(BTreeSet<usize>),
-    /// Every flow reaching it is a [`ValueExpr::Row`] of this row, or an alias of one — all at the row's width, carried here so the rewrite needs no module access. Always settled, because the door pads every construction; a merge with a different row or with a structural tuple, which a parameter whose type a value decides takes, is `Opaque`.
+    /// Every flow reaching it is a [`ValueExpr::Row`] of this row, or an alias of one — all at the row's width, carried here so the rewrite needs no module access. Always settled, because explication pads every construction; a merge with a different row or with a structural tuple, which a parameter whose type a value decides takes, is `Opaque`.
     Row(RowId, usize),
     /// Every flow reaching it is a rope of this row, or an alias of one — what an operation answers, a byte string written out, a list built, or a value whose binder states one — so there is nothing of another kind for a read of its length to meet.
     Rope(WindowFamily),
@@ -72,7 +72,7 @@ impl Origin {
 
     /// The one width every flow agrees on, and `None` where they do not.
     ///
-    /// This is the fact a *site* may take a value apart by, and it is deliberately not [`Origin::width`]: a value the fixpoint reports at several widths is a merged tuple flow whose width is undecided there, so projecting it at the widest reads past whatever the narrower construction carries and traps. The widest is what a region travels at; the settled one is what an edge into that region may project. A [`Origin::Row`] flow is settled by construction — every edge carries the row width, a padded slot reads null rather than out of bounds — which is what door-padding buys this analysis.
+    /// This is the fact a *site* may take a value apart by, and it is deliberately not [`Origin::width`]: a value the fixpoint reports at several widths is a merged tuple flow whose width is undecided there, so projecting it at the widest reads past whatever the narrower construction carries and traps. The widest is what a region travels at; the settled one is what an edge into that region may project. A [`Origin::Row`] flow is settled by construction — every edge carries the row width, a padded slot reads null rather than out of bounds — which is what explication's padding buys this analysis.
     pub fn settled_width(&self) -> Option<usize> {
         match self {
             Origin::Constructed(widths) => match widths.len() {

@@ -87,14 +87,14 @@ pub enum Intrinsic {
     BytesOr,
     /// `(a, b) -> bytes`: the element-wise difference, as [`Intrinsic::BytesAnd`].
     BytesXor,
-    /// `(element…) -> bytes`: one flat leaf holding exactly these elements — the fused form of an append chain, minted only by the optimizer's `fuse_append_chains` and never by the door. The arity is the element count, one per payload byte.
+    /// `(element…) -> bytes`: one flat leaf holding exactly these elements — the fused form of an append chain, minted only by the optimizer's `fuse_append_chains` and never by explication. The arity is the element count, one per payload byte.
     BytesChunk(usize),
     ListLen,
     ListGet,
     ListSlice,
     /// `(list, index, element) -> list`: `list` with `element` at `index`, a copy of its run with the one slot written.
     ListSet,
-    /// `(list, index, element) -> list`: [`Intrinsic::ListSet`] of a list nothing else holds and nothing reads after it, written into the list itself where it is a leaf and copied otherwise. Minted only by the rebuild in place, never by the door.
+    /// `(list, index, element) -> list`: [`Intrinsic::ListSet`] of a list nothing else holds and nothing reads after it, written into the list itself where it is a leaf and copied otherwise. Minted only by the rebuild in place, never by explication.
     ListOverwrite,
     /// The `List` mirror of [`Intrinsic::BytesRest`].
     ListRest,
@@ -105,7 +105,7 @@ pub enum Intrinsic {
     /// `(list…) -> list`: one exact-length flat leaf holding every element of every operand in order — the eager concatenation `fuse_append_chains` builds where the reads that would have paid the gather are already in evidence. Minted only by the optimizer, like [`Intrinsic::BytesChunk`].
     ListFlat(usize),
     TupleGet(usize),
-    /// `(row) -> value`: slot `index` of a [`ValueExpr::Row`](super::ValueExpr::Row) of `row`. Which slot holds what is the row's to say — a family's slot zero is its tag — and the door is what knows it. Distinct from [`Intrinsic::TupleGet`] so a row read names the row whose final type the emitter casts to exactly, and so a structural projection can never silently read a row value through the roster cascade: the two vocabularies meet only in the verifier, which refuses a mismatch.
+    /// `(row) -> value`: slot `index` of a [`ValueExpr::Row`](super::ValueExpr::Row) of `row`. Which slot holds what is the row's to say — a family's slot zero is its tag — and explication is what knows it. Distinct from [`Intrinsic::TupleGet`] so a row read names the row whose final type the emitter casts to exactly, and so a structural projection can never silently read a row value through the roster cascade: the two vocabularies meet only in the verifier, which refuses a mismatch.
     RowGet(RowId, usize),
     /// The virtual-window bounds guard: `(start, count, len) -> count`, trapping unless the window ends inside `len` — the eager trap a physical slice would have performed, kept at the original evaluation point when the slice itself is virtualized away. It answers the count unchanged rather than a difference, because a window is a start and a count everywhere above this too; what it contributes is the trap, not the arithmetic.
     WindowExtent,
@@ -115,7 +115,7 @@ pub enum Intrinsic {
     ///
     /// Representationally the identity, and that is the whole point: it exists so the payload has a *definition* instead of being aliased to the scrutinee. The representation analysis fixes a value's carrier from whatever produced it, so a payload with no producer of its own carries its uses' raw demand back onto the scrutinee — which on the boxed path is a tuple, not a scalar. That is not a missed optimization but a miscompile: an arm's `NatAdd` demanding the raw carrier would reach the scrutinee's own definition, and the emitter would coerce a `struct.new` with a `ref.cast` to `i31`. Answering `Repr::Ref` makes this definition's offer `Never`, so the demand coerces at the use where it belongs and the scrutinee is never demanded raw.
     ImmediateGet,
-    /// `(value) -> Bool`: whether the operand is a value of the given row. A row's heap type is final and shares its recursion group with every other row, so no other row, tuple or carrier answers yes, and the test is exact over every value. What tells a forced description's suspension, a row the door registers for it, from the value the description yields.
+    /// `(value) -> Bool`: whether the operand is a value of the given row. A row's heap type is final and shares its recursion group with every other row, so no other row, tuple or carrier answers yes, and the test is exact over every value. What tells a forced description's suspension, a row explication registers for it, from the value the description yields.
     IsRow(RowId),
 }
 

@@ -12,7 +12,7 @@ fn reads_row(function: &Function<'_>, field: impl Fn(&str) -> bool) -> bool {
         .any(field)
 }
 
-/// The tree's payloads stay `(ref null any)` in its row, which is what makes the representation analysis's locals-only scope *observable* rather than merely intended: it reaches locals and block parameters, never a heap layout, because a field is a contract between an allocation site and every reader of it rather than one function's private decision. A row's typed slots are the door's decision, made from the recorded shape, and here it types the tag alone; a scalar payload appearing here means the analysis's scope leaked.
+/// The tree's payloads stay `(ref null any)` in its row, which is what makes the representation analysis's locals-only scope *observable* rather than merely intended: it reaches locals and block parameters, never a heap layout, because a field is a contract between an allocation site and every reader of it rather than one function's private decision. A row's typed slots are explication's decision, made from the recorded shape, and here it types the tag alone; a scalar payload appearing here means the analysis's scope leaked.
 #[test]
 fn trees_constructor_payloads_stay_boxed() {
     let wat = wat(TREES);
@@ -102,7 +102,7 @@ fn a_returned_constructor_is_delivered_as_its_fields() {
 ///
 /// The premise is asserted before the claim, and it is the half that decays: a pass that stopped raising this parameter to a register, or stopped splitting the variant at all, would leave a fixture that passes while measuring nothing. `f64.const 0` in the loop is the filler — the fixture's own float constants are `0.25`, `1.5` and `2`, none of them zero — so its presence says both that the split fired and that the slot is raw.
 ///
-/// **Positive control.** The filler on the `none` edge is the one the door pads `Option`'s row with, through `Module::pad`. Guessing `Atom::Literal(Literal::Nat(Natural::zero()))` in its reference arm makes this fixture fail at its premise: the edge carries an `i31`, and no `f64.const 0` is emitted.
+/// **Positive control.** The filler on the `none` edge is the one explication pads `Option`'s row with, through `Module::pad`. Guessing `Atom::Literal(Literal::Nat(Natural::zero()))` in its reference arm makes this fixture fail at its premise: the edge carries an `i31`, and no `f64.const 0` is emitted.
 #[test]
 fn a_variant_filler_is_built_at_its_destination_carrier() {
     let wat = wat(VARIANT_FILLER);

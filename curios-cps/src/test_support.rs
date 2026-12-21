@@ -805,7 +805,7 @@ pub fn tagged_join() -> (Module, ContinuationId, NodeId, NodeId, ValueId) {
     }));
     let build_none = module.add_node(Node::LetValue {
         result: none_value,
-        // Padded to the family's width, as the door pads a constructor that holds less than its row.
+        // Padded to the family's width, as explication pads a constructor that holds less than its row.
         value: ValueExpr::Row(
             family,
             vec![
