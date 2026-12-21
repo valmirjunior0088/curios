@@ -1784,6 +1784,14 @@ impl Displayed<'_> {
                 ));
                 f.stating(format_args!("{noun}s in order: {}", codes(available)));
             }
+            Error::ConceptWithoutMethod { concept, method } => {
+                f.text("unknown method");
+                f.stating(format_args!(
+                    "`{}` declares no method `{method}`",
+                    spelling.symbol(concept)
+                ));
+                f.stating("a derivation calls it");
+            }
             Error::UseEntryOutsideConcept { name } => {
                 f.text("not a concept");
                 f.stating(format_args!(

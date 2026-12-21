@@ -3,7 +3,7 @@
 use {
     crate::context::test_support::*,
     crate::*,
-    curios_common::Qualifier,
+    curios_common::{ConceptField, Qualifier, SyntaxName},
     curios_core::{
         Build, ConceptDecl, Constructors, DefinitionKind, Global, HeadKey, InductDecl, StructDecl,
         Telescope, Term, UniverseContext, Universes, WitnessKey,
@@ -114,6 +114,42 @@ fn a_registry_entry_read_before_its_declaration_has_finished_is_a_need() {
     context.attempt(&[reader]);
     assert!(context.concept(&concept).is_some());
     assert_eq!(context.take_needs(), BTreeSet::from([concept]));
+}
+
+/// A derivation's call of a method its concept does not declare is refused by the method's name once the concept is in hand, and is a need of the concept until then.
+#[test]
+fn a_method_a_concept_in_hand_does_not_declare_is_refused_by_its_name() {
+    let mut context = context();
+    let [_, _, concept, reader] = unit_of_entries(&mut context);
+    context
+        .register_struct(
+            &concept,
+            StructDecl {
+                universe_context: UniverseContext::default(),
+                arity: Telescope::done(Telescope::done(())),
+                result_sort: Term::type_ground(),
+                rep_public: true,
+                polarities: Vec::new(),
+                variances: Vec::new(),
+            },
+        )
+        .expect("a name is registered once");
+    let field = ConceptField {
+        concept: SyntaxName::new(&["Concept"]),
+        field: "ord",
+    };
+
+    context.attempt(&[reader]);
+    assert!(concept_parameters(&context, field).is_err());
+    assert_eq!(context.take_needs(), BTreeSet::from([concept]));
+
+    context.attempt(&[concept]);
+    let refused = concept_parameters(&context, field);
+
+    assert!(matches!(
+        refused,
+        Err(Error::ConceptWithoutMethod { concept: refused, method }) if refused == concept && method == "ord"
+    ));
 }
 
 /// A declaration reads its own entries without a need, and so does any declaration once the one that declares them has finished.

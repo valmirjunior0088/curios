@@ -1226,6 +1226,11 @@ pub enum Error {
         label: String,
         available: Vec<String>,
     },
+    /// A derivation calls `method` of `concept`, which declares none of that name: an edit of the library that declares the concept away from what the compiler writes.
+    ConceptWithoutMethod {
+        concept: Global,
+        method: String,
+    },
     /// A `use <term>` entry in a literal whose head is not a concept.
     UseEntryOutsideConcept {
         name: Global,
@@ -1598,6 +1603,7 @@ variants!(Error {
     FieldOutOfOrder,
     UnknownDeclaration,
     UnknownStructField,
+    ConceptWithoutMethod,
     UseEntryOutsideConcept,
     SpreadBaseTypeMismatch,
     UnlabeledSpreadOverride,
@@ -2205,6 +2211,13 @@ impl Error {
             keyword,
             label,
             available,
+        }
+    }
+
+    pub fn concept_without_method(concept: Global, method: impl Into<String>) -> Self {
+        Self::ConceptWithoutMethod {
+            concept,
+            method: method.into(),
         }
     }
 
