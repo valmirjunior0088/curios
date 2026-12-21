@@ -13,6 +13,9 @@
 #[cfg(any(test, feature = "test-support"))]
 mod test_support;
 
+#[cfg(test)]
+mod tests;
+
 use {
     crate::{
         AskedBy, AskedItems, AtSorts, Environment, HeldAsked, Part, Sorts, declared_digest,
@@ -343,12 +346,14 @@ impl curios_archive::Proxy<ErasedIndex> for Ranking {
             .enumerate()
             .map(|(rank, (at, _))| (at, rank))
             .collect::<HashMap<_, _>>();
-        // An index restored with no forms beside it holds its items at their ranks.
-        let rank = |at: i64| {
-            let rank = ranks
-                .get(&at)
-                .copied()
-                .unwrap_or_else(|| usize::try_from(at).expect("a place is not negative"));
+        // Every place an index declares a name at holds a form: `keep` writes a place's form and its names together, `forget` takes out the form with the names its item declared there, and `with_items` gives a restored index a form at every rank it names before anything stores it again.
+        let rank = |name: &curios_core::Global, at: i64| {
+            let rank = ranks.get(&at).copied().unwrap_or_else(|| {
+                panic!(
+                    "an erased unit holds a form at the place it declares `{}` at",
+                    name.faithful()
+                )
+            });
             u32::try_from(rank).expect("a unit's items are counted in a u32")
         };
 
@@ -356,7 +361,7 @@ impl curios_archive::Proxy<ErasedIndex> for Ranking {
             declared: index
                 .declared
                 .iter()
-                .map(|(name, at)| (*name, rank(*at)))
+                .map(|(name, at)| (*name, rank(name, *at)))
                 .collect(),
         }
     }
