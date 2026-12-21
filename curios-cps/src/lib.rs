@@ -32,7 +32,7 @@ pub use node::{
     ContinuationIntroduction, Droppable, ENVELOPE_BITS, Edge, FrameOp, Function, FunctionId,
     FunctionIntroduction, IntrinsicBinding, IntrinsicCall, KnownCall, Literal, MemberId, Node,
     NodeId, Panic, Register, RowId, Switch, Transfer, UseTarget, ValueDef, ValueExpr, ValueId,
-    atoms, int_is_small, nat_is_small,
+    atoms, int_is_small, nat_is_small, operands,
 };
 
 mod optimize;

@@ -848,11 +848,71 @@ fn an_arm_that_reads_a_construction_in_another_row_ends_at_the_read() {
     );
 }
 
+/// What an arm reads, built over the module, the list in view, where the arm delivers and a float.
+type Read = fn(&mut Module, ValueId, ContinuationId, Atom) -> Node;
+
+/// `main(a, t)`: `built = [a]`, then `switch t { 0 => return len(built), 1 => read }`, shrunk, with the node `read` stood at and whether anything changed. Verified on both sides of the pass, the first arm keeping its length.
+fn shrunk_beside(name: &str, read: Read) -> (Module, NodeId, bool) {
+    let flt = || Atom::Literal(Literal::Flt(floating(2.5)));
+    let mut module = Module::new();
+    let main = module.reserve_function();
+    let main_return = module.reserve_continuation();
+    let a = module.add_value(Some("a".into()));
+    let t = module.add_value(Some("t".into()));
+    let built = module.add_value(Some("built".into()));
+
+    let length = module.add_value(Some("length".into()));
+    let deliver = jump(&mut module, main_return, vec![Atom::Value(length)]);
+    let len = module.add_node(Node::LetIntrinsic {
+        result: length,
+        op: Intrinsic::ListLen,
+        args: vec![Atom::Value(built)],
+        next: deliver,
+    });
+    let misread = read(&mut module, built, main_return, flt());
+    // A branch's own target is bound around it, as lowering binds one.
+    let targets = match &misread {
+        Node::Switch { cases, .. } => cases.values().map(|edge| edge.target).collect(),
+        _ => Vec::new(),
+    };
+    let ended = module.add_node(misread);
+    let body = match targets.is_empty() {
+        true => ended,
+        false => holding(&mut module, targets, ended),
+    };
+    let (live, dead) = (
+        continuation(&mut module, vec![], len),
+        continuation(&mut module, vec![], body),
+    );
+    let edge = |target| Edge {
+        target,
+        args: vec![],
+    };
+    let switch = module.add_node(Node::Switch {
+        scrutinee: Atom::Value(t),
+        cases: BTreeMap::from([(0, edge(live)), (1, edge(dead))]),
+        default: None,
+    });
+    let held = holding(&mut module, vec![live, dead], switch);
+    let build = module.add_node(Node::LetValue {
+        result: built,
+        value: ValueExpr::List(vec![Atom::Value(a)]),
+        next: held,
+    });
+    entry(&mut module, main, vec![a, t], main_return, build);
+
+    let changed = shrink(&mut module);
+    module.verify().unwrap();
+    assert!(
+        matches!(module.node(len), Some(Node::LetIntrinsic { .. })),
+        "{name} leaves the other arm its length:\n{module}"
+    );
+    (module, ended, changed)
+}
+
 /// `main(a, t)`: `built = [a]`, then `switch t { 0 => return len(built), 1 => … }`, the second arm reading the list as a number: in a comparison of floats, as what a branch asks, in a row's slot of a float, and in a host call's argument. The program's types let no run do any of them, so the arm ends at the read, and what follows goes with it. The first takes the length.
 #[test]
 fn an_arm_that_reads_a_list_as_a_number_ends_at_the_read() {
-    let flt = || Atom::Literal(Literal::Flt(floating(2.5)));
-    type Read = fn(&mut Module, ValueId, ContinuationId, Atom) -> Node;
     let reads: [(&str, Read); 4] = [
         ("an operation", |module, built, deliver, flt| {
             let result = module.add_value(None);
@@ -897,62 +957,157 @@ fn an_arm_that_reads_a_list_as_a_number_ends_at_the_read() {
         }),
     ];
     for (name, read) in reads {
-        let mut module = Module::new();
-        let main = module.reserve_function();
-        let main_return = module.reserve_continuation();
-        let a = module.add_value(Some("a".into()));
-        let t = module.add_value(Some("t".into()));
-        let built = module.add_value(Some("built".into()));
-
-        let length = module.add_value(Some("length".into()));
-        let deliver = jump(&mut module, main_return, vec![Atom::Value(length)]);
-        let len = module.add_node(Node::LetIntrinsic {
-            result: length,
-            op: Intrinsic::ListLen,
-            args: vec![Atom::Value(built)],
-            next: deliver,
-        });
-        let misread = read(&mut module, built, main_return, flt());
-        // A branch's own target is bound around it, as lowering binds one.
-        let targets = match &misread {
-            Node::Switch { cases, .. } => cases.values().map(|edge| edge.target).collect(),
-            _ => Vec::new(),
-        };
-        let ended = module.add_node(misread);
-        let body = match targets.is_empty() {
-            true => ended,
-            false => holding(&mut module, targets, ended),
-        };
-        let (live, dead) = (
-            continuation(&mut module, vec![], len),
-            continuation(&mut module, vec![], body),
-        );
-        let edge = |target| Edge {
-            target,
-            args: vec![],
-        };
-        let switch = module.add_node(Node::Switch {
-            scrutinee: Atom::Value(t),
-            cases: BTreeMap::from([(0, edge(live)), (1, edge(dead))]),
-            default: None,
-        });
-        let held = holding(&mut module, vec![live, dead], switch);
-        let build = module.add_node(Node::LetValue {
-            result: built,
-            value: ValueExpr::List(vec![Atom::Value(a)]),
-            next: held,
-        });
-        entry(&mut module, main, vec![a, t], main_return, build);
-
-        assert!(shrink(&mut module), "{name}");
-        module.verify().unwrap();
+        let (module, ended, changed) = shrunk_beside(name, read);
         assert!(
-            matches!(module.node(ended), Some(Node::Unreachable)),
+            changed && matches!(module.node(ended), Some(Node::Unreachable)),
             "{name} ends the arm:\n{module}"
         );
+    }
+}
+
+/// A filler is no value, so an arm that reads one ends at the read as well, whatever reads it; a row and a tuple that hold one in a slot, and a jump that hands one on, read none and stay.
+#[test]
+fn an_arm_that_reads_a_filler_ends_at_the_read() {
+    let reads: [(&str, Read); 6] = [
+        ("an operation", |module, _, deliver, _| {
+            let result = module.add_value(None);
+            let next = jump(module, deliver, vec![Atom::Value(result)]);
+            Node::LetIntrinsic {
+                result,
+                op: Intrinsic::ListLen,
+                args: vec![Atom::Filler],
+                next,
+            }
+        }),
+        ("a branch", |module, _, deliver, _| {
+            let next = jump(module, deliver, vec![nat(4)]);
+            let taken = continuation(module, vec![], next);
+            Node::Switch {
+                scrutinee: Atom::Filler,
+                cases: BTreeMap::from([(
+                    0,
+                    Edge {
+                        target: taken,
+                        args: vec![],
+                    },
+                )]),
+                default: None,
+            }
+        }),
+        ("a list", |module, _, deliver, _| {
+            let result = module.add_value(None);
+            let next = jump(module, deliver, vec![Atom::Value(result)]);
+            Node::LetValue {
+                result,
+                value: ValueExpr::List(vec![Atom::Filler]),
+                next,
+            }
+        }),
+        ("a host call", |_, _, _, _| halt(vec![Atom::Filler])),
+        ("a cell", |_, _, deliver, _| Node::Cell {
+            op: CellOp::Poll,
+            args: vec![Atom::Filler],
+            return_to: deliver,
+        }),
+        ("a box", |_, _, deliver, _| Node::Box {
+            op: BoxOp::Get,
+            args: vec![Atom::Filler],
+            return_to: deliver,
+        }),
+    ];
+    for (name, read) in reads {
+        let (module, ended, changed) = shrunk_beside(name, read);
         assert!(
-            matches!(module.node(len), Some(Node::LetIntrinsic { .. })),
-            "{name} leaves the other arm its length:\n{module}"
+            changed && matches!(module.node(ended), Some(Node::Unreachable)),
+            "{name} ends the arm:\n{module}"
         );
     }
+
+    let holds: [(&str, Read); 3] = [
+        ("a row's slot", |module, _, deliver, _| {
+            let row = module.add_row(Row {
+                debug_name: None,
+                slots: vec![Slot::Opaque],
+            });
+            let result = module.add_value(None);
+            let next = jump(module, deliver, vec![Atom::Value(result)]);
+            Node::LetValue {
+                result,
+                value: ValueExpr::Row(row, vec![Atom::Filler]),
+                next,
+            }
+        }),
+        ("a tuple's slot", |module, _, deliver, _| {
+            let result = module.add_value(None);
+            let next = jump(module, deliver, vec![Atom::Value(result)]);
+            Node::LetValue {
+                result,
+                value: ValueExpr::Tuple(vec![Atom::Filler]),
+                next,
+            }
+        }),
+        ("a jump", |_, _, deliver, _| {
+            Node::ApplyCont(Edge {
+                target: deliver,
+                args: vec![Atom::Filler],
+            })
+        }),
+    ];
+    for (name, read) in holds {
+        let (module, _, changed) = shrunk_beside(name, read);
+        assert!(!changed, "{name} reads no filler:\n{module}");
+    }
+}
+
+/// Work nothing reads goes before a read of a filler ends a block, whichever pass put the filler under it: `main()` sums a filler and one and hands the sum to `f`, which only hands it to itself. The sum goes and the call, which runs, stands.
+#[test]
+fn unread_work_over_a_filler_ends_no_block() {
+    let mut module = Module::new();
+    let main = module.reserve_function();
+    let main_return = module.reserve_continuation();
+    let f = module.reserve_function();
+    let f_return = module.reserve_continuation();
+    let x = module.add_value(Some("x".into()));
+    let again = module.add_node(Node::ApplyFun {
+        callee: Callee::Known(f),
+        args: vec![Atom::Value(x)],
+        return_to: f_return,
+    });
+    module.define_function(
+        f,
+        Function {
+            lineage: None,
+            debug_name: Some("f".into()),
+            params: vec![x],
+            return_cont: f_return,
+            body: again,
+            droppable: Droppable::Never,
+            terminates: false,
+        },
+    );
+    let sum = module.add_value(Some("sum".into()));
+    let call = module.add_node(Node::ApplyFun {
+        callee: Callee::Known(f),
+        args: vec![Atom::Value(sum)],
+        return_to: main_return,
+    });
+    let work = module.add_node(Node::LetIntrinsic {
+        result: sum,
+        op: Intrinsic::NatAdd,
+        args: vec![Atom::Filler, nat(1)],
+        next: call,
+    });
+    let body = module.add_node(Node::LetFun {
+        functions: vec![f],
+        body: work,
+    });
+    entry(&mut module, main, vec![], main_return, body);
+
+    assert!(shrink(&mut module));
+    module.verify().unwrap();
+    assert!(module.node(work).is_none());
+    assert!(
+        matches!(module.node(call), Some(Node::ApplyFun { args, .. }) if args == &[Atom::Filler]),
+        "the call stands:\n{module}"
+    );
 }

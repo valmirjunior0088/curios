@@ -270,3 +270,92 @@ fn work_that_names_a_field_no_caller_reads_goes_where_the_result_is_narrowed() {
         ["77", "117", "342", "1369"],
     );
 }
+
+/// Where tuples of two widths meet, the narrower is padded, and the arm that reads the wider reads the padding: no run takes it, so its block ends there, and no filler is left under an operation. The second program hands the padded tuple on whole, in code that runs, where its last slot is null and nobody reads it.
+#[test]
+fn a_filler_is_read_only_in_an_arm_no_run_takes() {
+    let read_wider = r#"
+        use /std/{Nat, List, Bool, Io, Proc, print}
+
+        let Held(b: Bool) -> Type => match b | true => {Nat, Nat} | false => {Nat, Nat, List(Nat)} end;
+
+        let keep(b: Bool, n: Nat) -> Bool => b;
+
+        let weigh(b: Bool, held: Held(b), n: Nat) -> Nat =>
+            match keep(true, n)
+            | true =>
+                match b
+                | true => held.0 + held.1
+                | false => held.0 + List/length(held.2)
+                end
+            | false => n * n % 7 + n * 3 % 11 + n * 5 % 13 + n * 7 % 17 + n * 9 % 19 + n * 11 % 23 + n * 13 % 29 + n * 15 % 31
+            end;
+
+        let step(b: Bool, n: Nat) -> Nat =>
+            match b
+            | true => weigh(b, (n, 1), n)
+            | false => weigh(b, (n, 2, [n, n]), n)
+            end;
+
+        let main() -> Io({}) =>
+            let n = List/length(Proc/args()!) + 5;
+            match keep(true, n)
+            | true => print(Nat/to_str(step(n % 2 == 1, n) + step(n % 3 == 0, n)))
+            | false => print("no")
+            end;
+        main()
+    "#;
+    let optimized = cps_optm_module(read_wider);
+    assert!(
+        !optimized
+            .live_nodes()
+            .flat_map(|(_, node)| curios_cps::operands(node))
+            .any(|atom| matches!(atom, curios_cps::Atom::Filler)),
+        "no operation reads a filler:\n{optimized}"
+    );
+    answers(read_wider, ["13", "15", "20", "29"]);
+
+    answers(
+        r#"
+        use /std/{Nat, List, Bool, Io, Proc, print}
+
+        let Held(b: Bool) -> Type => match b | true => {Nat, Nat} | false => {Nat, Nat, List(Nat)} end;
+
+        let keep(b: Bool, n: Nat) -> Bool => b;
+
+        let read(n: Nat, b: Bool, held: Held(b)) -> Nat =>
+            match n
+            | 0 =>
+                match b
+                | true => held.0 + held.1
+                | false => held.0 + List/length(held.2)
+                end
+            | k + 1 => match k % 3 | 0 => read(k, b, held) + 1 | _ + 1 => read(k, b, held) * 2 % 1000003 end
+            end;
+
+        let other(n: Nat, b: Bool, held: Held(b)) -> Nat => n;
+
+        let weigh(b: Bool, held: Held(b), n: Nat) -> Nat =>
+            match keep(true, n)
+            | true => read(n, b, held)
+            | false => n * n % 7 + n * 3 % 11 + n * 5 % 13 + n * 7 % 17 + n * 9 % 19 + n * 11 % 23 + n * 13 % 29 + n * 15 % 31
+            end;
+
+        let step(b: Bool, n: Nat) -> Nat =>
+            match b
+            | true => weigh(b, (n, 1), n)
+            | false => weigh(b, (n, 2, [n, n]), n)
+            end;
+
+        let main() -> Io({}) =>
+            let n = List/length(Proc/args()!) + 5;
+            let held = List/fold([read, other], 0, (f: (n: Nat, b: Bool, held: Held(b)) -> Nat, total: Nat) => total + f(n, true, (n, 1)));
+            match keep(true, n)
+            | true => print(Nat/to_str(step(n % 2 == 1, n) + step(n % 3 == 0, n) + held))
+            | false => print("no")
+            end;
+        main()
+    "#,
+        ["187", "418", "2181", "12044"],
+    );
+}

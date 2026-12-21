@@ -635,6 +635,44 @@ pub fn atoms(node: &Node) -> Vec<&Atom> {
     output
 }
 
+/// The atoms `node` itself reads, among those [`atoms`] lists: not what it stores in a slot of a row or a tuple, nor what it hands a call, a jump or a return, which are the places an [`Atom::Filler`] may stand.
+pub fn operands(node: &Node) -> Vec<&Atom> {
+    match node {
+        Node::LetValue { value, .. } => match value {
+            ValueExpr::List(elements) => elements.iter().collect(),
+            ValueExpr::Rebuilt { of, .. } => vec![of],
+            ValueExpr::Literal(_) | ValueExpr::Tuple(_) | ValueExpr::Row(..) => Vec::new(),
+        },
+        Node::LetIntrinsic { args, .. }
+        | Node::Foreign { args, .. }
+        | Node::Halt { args, .. }
+        | Node::Cell { args, .. }
+        | Node::Box { args, .. }
+        | Node::Intrinsic {
+            op: IntrinsicCall::ListMap,
+            args,
+            ..
+        } => args.iter().collect(),
+        // The closure alone: what follows it is handed on, as a call's arguments are.
+        Node::Intrinsic {
+            op: IntrinsicCall::HeapApply,
+            args,
+            ..
+        } => args.first().into_iter().collect(),
+        Node::Switch { scrutinee, .. } => vec![scrutinee],
+        Node::Intrinsic {
+            op: IntrinsicCall::Frame(_),
+            ..
+        }
+        | Node::ApplyFun { .. }
+        | Node::ApplyCont(_)
+        | Node::LetFun { .. }
+        | Node::LetCont { .. }
+        | Node::Panic(_)
+        | Node::Unreachable => Vec::new(),
+    }
+}
+
 pub fn visit_atoms_mut(node: &mut Node, visitor: &mut impl FnMut(&mut Atom)) {
     match node {
         Node::LetValue { value, .. } => match value {

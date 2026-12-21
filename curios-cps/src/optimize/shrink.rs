@@ -1,6 +1,6 @@
 //! Shrinking reductions, taken to their normal form in one pass.
 //!
-//! Each rewrite here leaves the graph smaller and reads only the nodes around it: a binding nothing reads is dropped, an intrinsic over literals is folded, a projection or a row test of a visible construction is answered, an identity law is applied, a switch on a literal takes its edge, a continuation with one jump is put in its place, a function with one call that names it nowhere else is moved into the call, and a continuation or a function nothing reaches is dropped with its body. What one exposes is another's occasion — a folded switch leaves its join one jump, the join put in place hands the next switch its construction — so each is reduced where it is exposed, before the pass ends, rather than by the optimizer's next round: a chain of n such links costs n reductions, where a round apiece would cost n walks of the module.
+//! Each rewrite here leaves the graph smaller and reads only the nodes around it: a binding nothing names is dropped, an intrinsic over literals is folded, a projection or a row test of a visible construction is answered, an identity law is applied, a switch on a literal takes its edge, a continuation with one jump is put in its place, a function with one call that names it nowhere else is moved into the call, and a continuation or a function nothing reaches is dropped with its body. What one exposes is another's occasion — a folded switch leaves its join one jump, the join put in place hands the next switch its construction — so each is reduced where it is exposed, before the pass ends, rather than by the optimizer's next round: a chain of n such links costs n reductions, where a round apiece would cost n walks of the module.
 //!
 //! **The census is the pass's own.** What names each value, jumps to each continuation, calls or names each function, binds each entity, and refers to each node is read once off the module where the pass begins, kept exact by every rewrite the pass makes, and dropped where it ends; no use information outlives the pass ([`Module`]'s rule). A rewrite that changes what a node refers to queues every entity whose count moved, and the node itself.
 //!
@@ -15,7 +15,7 @@ use {
     crate::{
         Atom, Callee, ContinuationId, Droppable, Edge, FunctionId, Intrinsic, Literal, Module,
         Node, NodeId, Repr, RowId, ValueExpr, ValueId, atoms, collect_control_targets,
-        eliminate_dead_bindings, evaluate, visit_atoms_mut, wire_repr,
+        droppable_result, eliminate_dead_bindings, evaluate, operands, visit_atoms_mut, wire_repr,
     },
     curios_num::{Integer, Natural},
     curios_tracing::profile,
@@ -24,7 +24,7 @@ use {
 
 /// Take out the work nothing reads, then reduce every shrinking redex in `module`, and every one a reduction exposes, answering whether anything changed.
 ///
-/// A reduction drops a binding only once nothing names it, and work nothing reads may still name a value a pass put a filler for, whichever pass it is. So that work goes first ([`eliminate_dead_bindings`]), and none of it runs over a filler.
+/// A read of a filler ends its block, which is right only of a read in an arm no run takes. Work nothing reads may stand over a filler in code that runs, whichever pass wrote it, so it goes first ([`eliminate_dead_bindings`]), and no reduction brings the two together again.
 pub fn shrink(module: &mut Module) -> bool {
     let cleared = profile!(
         "cps::eliminate_dead_bindings" => eliminate_dead_bindings(module)
@@ -457,7 +457,7 @@ impl<'m> Shrink<'m> {
         }
     }
 
-    /// Drop the value binding at `id`, which nothing reads.
+    /// Drop the value binding at `id`, which nothing names.
     fn unbind(&mut self, id: NodeId, result: ValueId) {
         self.splice(id);
         self.module.remove_value(result);
@@ -666,14 +666,16 @@ impl<'m> Shrink<'m> {
     /// What rewriting the node at `id` would do, read without changing anything: a node is read in place, so a switch or a group a rewrite leaves alone costs nothing to look at.
     fn rewrite(&self, id: NodeId) -> Option<Rewrite> {
         let node = self.module.node(id)?;
-        let unread = |result: &ValueId| Census::count(&self.census.uses, result) == 0;
+        let unnamed = |result: &ValueId| Census::count(&self.census.uses, result) == 0;
+        if let Some(result) = droppable_result(node).filter(unnamed) {
+            return Some(Rewrite::Unbind(result));
+        }
         match node {
             Node::LetValue {
                 result,
                 value: ValueExpr::Literal(literal),
                 ..
             } => Some(Rewrite::Propagate(*result, Atom::Literal(literal.clone()))),
-            Node::LetValue { result, .. } if unread(result) => Some(Rewrite::Unbind(*result)),
             Node::LetValue { result, next, .. } => self
                 .misread(node)
                 .then_some(Rewrite::Impossible(Some((*result, *next)))),
@@ -699,9 +701,6 @@ impl<'m> Shrink<'m> {
                         return Some(Rewrite::Fold(*result, literal, *next));
                     }
                     None => {}
-                }
-                if op.drops_unread() && unread(result) {
-                    return Some(Rewrite::Unbind(*result));
                 }
                 self.misread(node)
                     .then_some(Rewrite::Impossible(Some((*result, *next))))
@@ -813,10 +812,16 @@ impl<'m> Shrink<'m> {
         }
     }
 
-    /// Whether `node` reads a visible construction as what it was not built as: a projection in a vocabulary that is another's, or an operand, a branch's scrutinee, a host call's argument or a row's slot read as a value of another kind.
+    /// Whether `node` reads a visible construction as what it was not built as: a projection in a vocabulary that is another's, or an operand, a branch's scrutinee, a host call's argument or a row's slot read as a value of another kind. Or whether it reads an [`Atom::Filler`], which is no value, at any of its [`operands`].
     ///
-    /// No run arrives at one. The program is well typed, so a value is read as what it was built as; but a type may be decided by a value, and a body inlined under an arm that decides that value keeps its arm for the other, which then holds the read of a type its argument never has. The arm is dead, and the block ends at the read, which would trap where it ran, before anything folds the switch above it ([A read is no evidence of what its operand is](../../../documentation/design/compilation/a-read-is-no-evidence-of-what-its-operand-is.md)).
+    /// No run arrives at one. The program is well typed, so a value is read as what it was built as; but a type may be decided by a value, and a body inlined under an arm that decides that value keeps its arm for the other, which then holds the read of a type its argument never has. A filler is read in the same way: the slot a narrower construction left unwritten is read under the arm of a wider one, and no other read of one is left, work nothing reads being taken out as the pass begins ([`eliminate_dead_bindings`]). The arm is dead, and the block ends at the read, which would trap where it ran, before anything folds the switch above it ([A read is no evidence of what its operand is](../../../documentation/design/compilation/a-read-is-no-evidence-of-what-its-operand-is.md)).
     fn misread(&self, node: &Node) -> bool {
+        if operands(node)
+            .iter()
+            .any(|atom| matches!(atom, Atom::Filler))
+        {
+            return true;
+        }
         let stored = |row: RowId, index: usize, atom: &Atom| {
             self.mistaken(atom, self.module.slot_repr(row, index))
         };
