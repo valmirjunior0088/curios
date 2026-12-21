@@ -889,3 +889,99 @@ fn a_dead_loop_calling_a_closure_stays() {
     let (mut module, _, _) = a_loop(true, true);
     assert!(!eliminate_dead_loops(&mut module));
 }
+
+/// Work handed only to a parameter nothing reads goes, and the call hands a filler in its place: `f(p, q)` hands itself `(p)` and `(q)` and returns `q`, so the first pair is taken out and the second, which `f` returns, stays. A second run finds nothing.
+#[test]
+fn work_nothing_reads_is_taken_out_and_its_name_filled() {
+    let mut module = Module::new();
+    let main = module.reserve_function();
+    let f = module.reserve_function();
+    let (p, q) = (module.add_value(None), module.add_value(None));
+    let (unread, read, answer) = (
+        module.add_value(None),
+        module.add_value(None),
+        module.add_value(None),
+    );
+    let returned = module.reserve_continuation();
+    let resume = module.reserve_continuation();
+    let answered = module.add_node(Node::ApplyCont(Edge {
+        target: returned,
+        args: vec![Atom::Value(q)],
+    }));
+    module.define_continuation(
+        resume,
+        Continuation {
+            lineage: None,
+            debug_name: None,
+            params: vec![answer],
+            body: answered,
+            terminates: false,
+        },
+    );
+    let call = module.add_node(Node::ApplyFun {
+        callee: Callee::Known(f),
+        args: vec![Atom::Value(unread), Atom::Value(read)],
+        return_to: resume,
+    });
+    let resuming = module.add_node(Node::LetCont {
+        continuations: vec![resume],
+        body: call,
+    });
+    let reading = module.add_node(Node::LetValue {
+        result: read,
+        value: ValueExpr::Tuple(vec![Atom::Value(q)]),
+        next: resuming,
+    });
+    let body = module.add_node(Node::LetValue {
+        result: unread,
+        value: ValueExpr::Tuple(vec![Atom::Value(p)]),
+        next: reading,
+    });
+    module.define_function(
+        f,
+        Function {
+            lineage: None,
+            debug_name: Some("f".into()),
+            params: vec![p, q],
+            return_cont: returned,
+            body,
+            droppable: Droppable::Never,
+            terminates: false,
+        },
+    );
+    let main_return = module.reserve_continuation();
+    let number = |n: u32| Atom::Literal(Literal::Nat(Natural::from(n)));
+    let entering = module.add_node(Node::ApplyFun {
+        callee: Callee::Known(f),
+        args: vec![number(1), number(2)],
+        return_to: main_return,
+    });
+    let entry = module.add_node(Node::LetFun {
+        functions: vec![f],
+        body: entering,
+    });
+    module.define_function(
+        main,
+        Function {
+            lineage: None,
+            debug_name: Some("main".into()),
+            params: vec![],
+            return_cont: main_return,
+            body: entry,
+            droppable: Droppable::Never,
+            terminates: false,
+        },
+    );
+    module.set_entry(main);
+    module.verify().unwrap();
+
+    assert!(eliminate_dead_bindings(&mut module));
+    assert!(module.node(body).is_none() && module.value(unread).is_none());
+    assert_eq!(module.function(f).unwrap().body, reading);
+    assert!(matches!(
+        module.node(call),
+        Some(Node::ApplyFun { args, .. }) if args == &[Atom::Filler, Atom::Value(read)]
+    ));
+    module.verify().unwrap();
+    assert!(!eliminate_dead_bindings(&mut module));
+}

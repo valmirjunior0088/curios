@@ -218,8 +218,10 @@ pub fn split_returns(module: &mut Module) -> bool {
             result: held,
             value: match shape {
                 ReturnShape::Row(row) => {
-                    // The protocol carries only the slots the demand asked for, so the rebuild fills the row's remaining width rather than widening the interface — a narrower interface is the whole point of splitting, and the slots past the demand are by construction unread.
-                    atoms.resize(module.row(row).width(), Atom::Filler);
+                    // The protocol carries only the slots the demand asked for, so the rebuild fills the row's remaining width rather than widening the interface — a narrower interface is the whole point of splitting, and nothing reads the slots past the demand; work nothing reads may still name one, and `eliminate_dead_bindings` takes it out as the next `shrink` begins.
+                    atoms.extend(
+                        (width..module.row(row).width()).map(|index| module.pad(Some(row), index)),
+                    );
                     ValueExpr::Row(row, atoms)
                 }
                 ReturnShape::Tuple => ValueExpr::Tuple(atoms),

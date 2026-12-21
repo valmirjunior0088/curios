@@ -1,7 +1,8 @@
 use {
     crate::{
         Atom, Callee, ContinuationId, Demand, Edge, Intrinsic, Literal, Module, Node, NodeId,
-        ValueExpr, ValueId, atoms, demand_of, visit_atoms_mut,
+        ValueExpr, ValueId, atoms, demand_of, droppable_result, fill_removed_operands,
+        visit_atoms_mut,
     },
     curios_num::Natural,
     std::collections::{BTreeMap, BTreeSet},
@@ -775,7 +776,7 @@ pub fn answer_row_tests(module: &mut Module) -> bool {
 
 /// Delete a known call only when its carried proof permits omission and every result is unread. A bodyless return sentinel has no local result demand, so a tail call is kept.
 ///
-/// The jump retains the resume's arity with fillers: the emitter supplies null or the receiving register's zero, and no result reads either. Taking one demand snapshot is sufficient because deleting these calls can only remove demands; newly dead results are found in the next optimizer round.
+/// The jump retains the resume's arity with fillers. Nothing reads a result, and unread work that still names one is taken out by [`eliminate_dead_bindings`] as the next `shrink` begins, before the filler is put in its place. Taking one demand snapshot is sufficient because deleting these calls can only remove demands; newly dead results are found in the next optimizer round.
 pub fn eliminate_dead_calls(module: &mut Module) -> bool {
     let demands = module.demands();
     let mut replacements = Vec::new();
@@ -873,6 +874,40 @@ pub fn eliminate_dead_loops(module: &mut Module) -> bool {
         module.set_node(id, Node::ApplyCont(edge));
     }
     changed
+}
+
+/// Drop every binding of droppable work whose result nothing reads, and fill what still names it.
+///
+/// [`shrink`](crate::shrink) begins with it. A pass that writes a filler where a value stood takes a value nothing *reads*, which work nothing reads may still *name*, and `shrink`'s own reductions drop a binding only once nothing names it: left to them, that work would stand over the filler, in code that runs.
+pub fn eliminate_dead_bindings(module: &mut Module) -> bool {
+    let demands = module.demands();
+    let mut redirect = BTreeMap::new();
+    let mut removed = BTreeSet::new();
+    for (id, node) in module.live_nodes() {
+        let (Node::LetValue { next, .. } | Node::LetIntrinsic { next, .. }) = node else {
+            continue;
+        };
+        if let Some(result) = droppable_result(node)
+            && demand_of(&demands, result) == Demand::Unused
+        {
+            redirect.insert(id, *next);
+            removed.insert(result);
+        }
+    }
+    if removed.is_empty() {
+        return false;
+    }
+    splice_dead_nodes(module, &redirect);
+    for &node in redirect.keys() {
+        module.remove_node(node);
+    }
+    for (_, node) in module.live_nodes_mut() {
+        fill_removed_operands(node, &removed);
+    }
+    for value in removed {
+        module.remove_value(value);
+    }
+    true
 }
 
 /// A loop whose body observes nothing, as [`eliminate_dead_loops`] reads one: the one continuation every way out of it goes to, and the nodes of its body.

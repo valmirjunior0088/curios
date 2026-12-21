@@ -129,3 +129,144 @@ fn a_nested_capture_survives_cleanup_and_suspension() {
         ],
     );
 }
+
+/// Work nothing reads goes with the value it read, and never runs on a value nobody hands. `skip` stands in a list, so it keeps the parameter it only hands itself, and what is handed there is read by nothing: a projection of a parameter the loop loses, a list grown from one, a list grown from what a dropped call answered, and a list `skip` grows from the parameter itself, which every caller leaves unhanded.
+#[test]
+fn work_that_nothing_reads_goes_with_the_value_it_read() {
+    answers(
+        r#"
+        use /std/{Nat, List, Io, Proc, print}
+        let skip(n: Nat, unread: Nat) -> Nat =>
+            match n
+            | 0 => 0
+            | k + 1 => match k % 3 | 0 => skip(k, unread) + 1 | _ + 1 => skip(k, unread) * 2 % 1000003 end
+            end;
+        let work(n: Nat, pair: {Nat, Nat}) -> Nat =>
+            match n
+            | 0 => 0
+            | k + 1 => skip(k, pair.1) + work(k, pair)
+            end;
+        let main() -> Io({}) =>
+            let n = List/length(Proc/args()!) + 5;
+            let held = List/fold([skip, Nat/add], 0, (f: (Nat, Nat) -> Nat, total: Nat) => total + f(n, n));
+            print(Nat/to_str(work(n, (n, n + 1)) + held));
+        main()
+    "#,
+        ["32", "54", "207", "1151"],
+    );
+    answers(
+        r#"
+        use /std/{Nat, List, Io, Proc, print}
+        let skip(n: Nat, unread: List(Nat)) -> Nat =>
+            match n
+            | 0 => 0
+            | k + 1 => match k % 3 | 0 => skip(k, unread) + 1 | _ + 1 => skip(k, unread) * 2 % 1000003 end
+            end;
+        let sized(n: Nat, items: List(Nat)) -> Nat => n + List/length(items);
+        let work(n: Nat, items: List(Nat)) -> Nat =>
+            match n
+            | 0 => 0
+            | k + 1 => skip(k, [0, ..items]) + work(k, items)
+            end;
+        let main() -> Io({}) =>
+            let n = List/length(Proc/args()!) + 5;
+            let held = List/fold([skip, sized], 0, (f: (Nat, List(Nat)) -> Nat, total: Nat) => total + f(n, [n]));
+            print(Nat/to_str(work(n, [n]) + held));
+        main()
+    "#,
+        ["28", "49", "199", "1139"],
+    );
+    answers(
+        r#"
+        use /std/{Nat, List, Io, Proc, print}
+        let skip(n: Nat, unread: List(Nat)) -> Nat =>
+            match n
+            | 0 => 0
+            | k + 1 => match k % 3 | 0 => skip(k, unread) + 1 | _ + 1 => skip(k, unread) * 2 % 1000003 end
+            end;
+        let sized(n: Nat, items: List(Nat)) -> Nat => n + List/length(items);
+        let rows(n: Nat) -> List(Nat) =>
+            match n
+            | 0 => []
+            | k + 1 => [..rows(k), k]
+            end;
+        let work(n: Nat) -> Nat =>
+            match n
+            | 0 => 0
+            | k + 1 => skip(k, [0, ..rows(k)]) + work(k)
+            end;
+        let main() -> Io({}) =>
+            let n = List/length(Proc/args()!) + 5;
+            let held = List/fold([skip, sized], 0, (f: (Nat, List(Nat)) -> Nat, total: Nat) => total + f(n, [n]));
+            print(Nat/to_str(work(n) + held));
+        main()
+    "#,
+        ["28", "49", "199", "1139"],
+    );
+    answers(
+        r#"
+        use /std/{Nat, List, Io, Proc, print}
+        let skip(n: Nat, unread: List(Nat)) -> Nat =>
+            match n
+            | 0 => 0
+            | k + 1 => match k % 3 | 0 => skip(k, [0, ..unread]) + 1 | _ + 1 => skip(k, [0, ..unread]) * 2 % 1000003 end
+            end;
+        let sized(n: Nat, items: List(Nat)) -> Nat => n + List/length(items);
+        let work(n: Nat, items: List(Nat)) -> Nat =>
+            match n
+            | 0 => 0
+            | k + 1 => skip(k, items) + work(k, items)
+            end;
+        let main() -> Io({}) =>
+            let n = List/length(Proc/args()!) + 5;
+            let held = List/fold([skip, sized], 0, (f: (Nat, List(Nat)) -> Nat, total: Nat) => total + f(n, [n]));
+            print(Nat/to_str(work(n, [n]) + held));
+        main()
+    "#,
+        ["28", "49", "199", "1139"],
+    );
+}
+
+/// A result handed back at the fields its callers read is rebuilt with nothing in the others, so work nothing reads that names one of those must not run: `r.c + 1` is handed to `skip`, which reads it nowhere, and is known to be only once `apply` is put in its place. That work goes, and the call beside it, which runs, stands.
+#[test]
+fn work_that_names_a_field_no_caller_reads_goes_where_the_result_is_narrowed() {
+    answers(
+        r#"
+        use /std/{Nat, List, Io, Proc, print}
+
+        struct Held: Type {
+            a: Nat,
+            b: Nat,
+            c: Nat,
+        }
+
+        let skip(n: Nat, unread: Nat) -> Nat =>
+            match n
+            | 0 => 0
+            | k + 1 => match k % 3 | 0 => skip(k, unread) + 1 | _ + 1 => skip(k, unread) * 2 % 1000003 end
+            end;
+        let plus(n: Nat, m: Nat) -> Nat => n + m;
+        let apply(f: (Nat, Nat) -> Nat, n: Nat, m: Nat) -> Nat => f(n, m);
+        let held(n: Nat) -> Held =>
+            match n
+            | 0 => Held { a = 1, b = 2, c = 3 }
+            | k + 1 =>
+                let r = held(k);
+                let s = held(k);
+                Held { a = (r.a + s.b) % 1000, b = r.b + 1, c = k }
+            end;
+        let work(n: Nat) -> Nat =>
+            match n
+            | 0 => 0
+            | k + 1 =>
+                let r = held(k);
+                apply(skip, k, r.c + 1) + r.a + r.b + work(k)
+            end;
+        let main() -> Io({}) =>
+            let n = List/length(Proc/args()!) + 5;
+            print(Nat/to_str(work(n) + apply(plus, n, n)));
+        main()
+    "#,
+        ["77", "117", "342", "1369"],
+    );
+}

@@ -14,15 +14,21 @@ mod tests;
 use {
     crate::{
         Atom, Callee, ContinuationId, Droppable, Edge, FunctionId, Intrinsic, Literal, Module,
-        Node, NodeId, Repr, RowId, ValueExpr, ValueId, atoms, collect_control_targets, evaluate,
-        visit_atoms_mut, wire_repr,
+        Node, NodeId, Repr, RowId, ValueExpr, ValueId, atoms, collect_control_targets,
+        eliminate_dead_bindings, evaluate, visit_atoms_mut, wire_repr,
     },
     curios_num::{Integer, Natural},
+    curios_tracing::profile,
     std::collections::{BTreeMap, BTreeSet, VecDeque},
 };
 
-/// Reduce every shrinking redex in `module`, and every one a reduction exposes, answering whether anything changed.
+/// Take out the work nothing reads, then reduce every shrinking redex in `module`, and every one a reduction exposes, answering whether anything changed.
+///
+/// A reduction drops a binding only once nothing names it, and work nothing reads may still name a value a pass put a filler for, whichever pass it is. So that work goes first ([`eliminate_dead_bindings`]), and none of it runs over a filler.
 pub fn shrink(module: &mut Module) -> bool {
+    let cleared = profile!(
+        "cps::eliminate_dead_bindings" => eliminate_dead_bindings(module)
+    );
     let mut pass = Shrink::new(module);
     while let Some(redex) = pass.pending.pop() {
         match redex {
@@ -37,7 +43,7 @@ pub fn shrink(module: &mut Module) -> bool {
         }
     }
     pass.finish();
-    pass.changed
+    cleared | pass.changed
 }
 
 /// Something whose rewrite a count or a content change may have made possible.

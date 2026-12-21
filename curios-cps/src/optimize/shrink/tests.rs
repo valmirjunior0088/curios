@@ -657,7 +657,7 @@ fn a_loop_whose_entrance_is_dropped_is_dropped_with_it() {
     ));
 }
 
-/// `f(x) = f(x + 1)`, called by nothing else and named nowhere: one call, and it is in `f` itself. Moved into it, `f` would hold itself.
+/// `f(x) = f(x + 1)`, called by nothing else and named nowhere: one call, and it is in `f` itself. Moved into it, `f` would hold itself. Nothing reads the sum, which goes.
 #[test]
 fn a_function_whose_one_call_is_its_own_stays_where_it_is() {
     let mut module = Module::new();
@@ -705,7 +705,7 @@ fn a_function_whose_one_call_is_its_own_stays_where_it_is() {
     assert!(
         module
             .function(f)
-            .is_some_and(|definition| definition.body == step)
+            .is_some_and(|definition| definition.body == call)
     );
     assert!(matches!(
         module.node(call),

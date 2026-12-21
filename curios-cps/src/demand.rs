@@ -1,6 +1,6 @@
 //! What a value's uses ask of it, and how much of it they read.
 //!
-//! Dead-parameter elimination asks only whether a value is used at all, which a use count answers. A return protocol needs more: whether *every* use projects a field, so a constructor could be delivered as its fields rather than as a heap tuple. Those are two points of one order, so they are computed once here rather than by two walks that could drift apart.
+//! Dead-parameter elimination asks only whether anything reads a value, which a use count does not answer: what is named by work nothing reads is itself read by nothing. A return protocol needs more: whether *every* use projects a field, so a constructor could be delivered as its fields rather than as a heap tuple. Those are two points of one order, so they are computed once here rather than by two walks that could drift apart.
 //!
 //! **The fact is interprocedural.** A value passed to a known call or jumped along an edge asks exactly what the receiving parameter's own uses ask, so an argument's demand defers to that parameter and the rules reach a genuine fixpoint under the shared solver. Two transfers deliberately keep the syntactic reading: an argument to a closure call crosses an indirection this walk does not resolve, and a value on an edge into a bodyless return sentinel is consumed by the caller's resume, whose linkage belongs to the return protocol rather than to this lattice.
 //!
@@ -98,8 +98,8 @@ pub fn demands(module: &Module) -> BTreeMap<ValueId, Demand> {
     })
 }
 
-/// The value a binding that goes where nothing reads it binds: a construction, or an operation that [`Intrinsic::drops_unread`]. What `shrink` drops, read here so that what it reads is read only through what it builds.
-fn droppable_result(node: &Node) -> Option<ValueId> {
+/// The value a binding that goes where nothing reads it binds: a construction, or an operation that [`Intrinsic::drops_unread`]. `shrink` drops such a binding once nothing names its result and `eliminate_dead_bindings` once nothing reads it, so what the binding reads is read only through what it builds.
+pub fn droppable_result(node: &Node) -> Option<ValueId> {
     match node {
         Node::LetValue { result, .. } => Some(*result),
         Node::LetIntrinsic { op, result, .. } if op.drops_unread() => Some(*result),

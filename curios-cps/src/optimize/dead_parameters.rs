@@ -11,7 +11,7 @@ use {
 
 /// Drop every entity's unread parameters, and the arguments every caller passes into them.
 ///
-/// Deadness is read from [`crate::demand`]'s lattice rather than from a use count, which is the same question asked at the bottom point of a richer order — the one whose `Projected` point a return protocol needs. The lattice defers an argument's demand to the receiving parameter, so `Unused` here reaches further than a zero use count: a value threaded only into parameters nobody reads is dead however many edges carry it, and this pass deletes such a chain whole. The deletion stays well-formed because a parameter is always removed together with the argument every incoming edge passes into it, so no occurrence survives its binding.
+/// Deadness is read from [`crate::demand`]'s lattice rather than from a use count, which is the same question asked at the bottom point of a richer order — the one whose `Projected` point a return protocol needs. The lattice defers an argument's demand to the receiving parameter, so `Unused` here reaches further than a zero use count: a value threaded only into parameters nobody reads is dead however many edges carry it, and this pass deletes such a chain whole. The deletion stays well-formed because a parameter is always removed together with the argument every incoming edge passes into it, and an occurrence left behind, in an argument a kept signature receives unread or in work nothing reads, becomes a filler.
 ///
 /// One snapshot of the lattice serves every entity, because removing a parameter only ever removes uses: a verdict of `Unused` cannot be falsified by an earlier removal in the same sweep, and each entity's edit touches its own parameter list and the edges or calls into it alone. One entity per call would fire on nearly every round of a `Toml/decode` compile, each round of every pass buying one continuation's cleanup.
 pub fn eliminate_dead_parameters(module: &mut Module) -> bool {
@@ -122,8 +122,8 @@ pub fn eliminate_dead_parameters(module: &mut Module) -> bool {
     }
     changed
 }
-/// `Unused` excludes consumption, not occurrences: a removed binding may still be passed into a retained signature whose receiving parameter is also unused. A filler preserves that arity without retaining a dead name. The demand of an indirect callee is `Applied`, so the operand visitor's omission of it cannot leave a removed binding behind.
-fn fill_removed_operands(node: &mut Node, removed: &BTreeSet<ValueId>) {
+/// `Unused` excludes consumption, not occurrences: a removed binding may still be passed into a retained signature whose receiving parameter is also unused, or named by work nothing reads. A filler preserves the arity of the one without retaining a dead name, and stands in the other only until [`eliminate_dead_bindings`](crate::eliminate_dead_bindings) takes that work out. The demand of an indirect callee is `Applied`, so the operand visitor's omission of it cannot leave a removed binding behind.
+pub fn fill_removed_operands(node: &mut Node, removed: &BTreeSet<ValueId>) {
     if let Node::ApplyFun {
         callee: Callee::Closure(value),
         ..
