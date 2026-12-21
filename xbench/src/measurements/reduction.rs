@@ -300,30 +300,27 @@ pub fn str_literal_cost_measurements() {
         read_cost(
             &format!("Str literal at {n}"),
             Some(n as u64),
-            &str_literal(n, 0),
+            &str_literal(n),
         );
     }
 
-    // Flat in use count: a regression here is a literal checked once per mention.
+    // Flat in use count: a regression here is a literal checked once per mention. The mentions stand in the declaration that holds the literal, so each row reads its check and what they add to it.
     for uses in [1, 3] {
         read_cost(
             &format!("Str literal at 500, {uses} uses"),
             Some(500),
-            &str_literal(500, uses),
+            &str_literal_held(500, &str_bytes_of(&vec!["s".to_string(); uses])),
         );
     }
 
     // The control: the same bytes with no proof over them.
     read_cost("Bytes literal at 500", Some(500), &bytes_literal(500));
 
-    // A cut at a position decides its boundary by the one byte there, discharged by reduction, so this should sit within a few percent of the bare literal — the check is the cost, not the cut.
+    // A cut at a position decides its boundary by the one byte there, discharged by reduction, so this should sit within a few percent of the bare literal — the check is the cost, not the cut. The cut stands in the declaration that holds the literal, as the mentions above do.
     read_cost(
         "Str literal at 500, cut",
         Some(500),
-        &str_literal(500, 0).replace(
-            r#"/std/print("ok")"#,
-            r#"/std/print(Str/before(s, Str/At/of_offset(s, 10)))"#,
-        ),
+        &str_literal_held(500, "Str/to_bytes(Str/before(s, Str/At/of_offset(s, 10)))"),
     );
 }
 

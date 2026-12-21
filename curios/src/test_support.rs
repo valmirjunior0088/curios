@@ -31,7 +31,7 @@ pub use alternation::{SIZES, alternation_programs};
 mod reduction;
 pub use reduction::{
     CERTIFIER, ELABORATOR, bytes_growing, declaration_cost, heaviest_within, list_growing,
-    str_literal,
+    str_bytes_of, str_digits, str_literal, str_literal_held,
 };
 
 mod unfolding;

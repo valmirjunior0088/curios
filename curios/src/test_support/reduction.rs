@@ -40,25 +40,55 @@ pub fn list_growing(n: usize) -> String {
     )
 }
 
-/// A `Str` literal of `n` identical ASCII characters, bound and used `uses` times.
+/// `n` ASCII digits in their order, cycling from the digit `from`: a literal's text, and at another `from` one as long that it does not equal.
+pub fn str_digits(n: usize, from: usize) -> String {
+    "0123456789".chars().cycle().skip(from).take(n).collect()
+}
+
+/// A `Str` literal of `n` ASCII characters, bound at the top level and mentioned by nothing.
 ///
 /// The literal lowers to `Str { bytes = <Bytes>, @valid = True/qed() }`, and checking that proof makes conversion decide `True ≡ Valid(b)` — `Valid`'s unfolding once, then a `rec` unfold, a `Bytes` peel, a `Byte/to_nat`, `classify`'s ladder and an inductive match, per byte. Nothing else in the program costs anything, so what a floor over this reports is the check.
-pub fn str_literal(n: usize, uses: usize) -> String {
-    let literal = "0123456789".repeat(n.div_ceil(10))[..n].to_string();
-    let used = (0..uses)
-        .map(|index| format!("let use{index} = Str/to_bytes(s);\n"))
-        .collect::<String>();
+pub fn str_literal(n: usize) -> String {
+    let literal = str_digits(n, 0);
 
     fill!(
         r#"
         use /std/{Str, Bytes}
         let s : Str = "${literal}";
-        ${used}
+        /std/print("ok")
+        "#,
+        literal
+    )
+}
+
+/// [`str_literal`]'s literal bound as `s` in the body of one function, which goes on as `rest`, a `let` chain ending in a `Bytes`.
+///
+/// What `rest` mentions, cuts or writes out is checked in the declaration that checks the literal, so [`declaration_cost`], which reads the one heaviest declaration, reads the literal's check and what `rest` adds to it as one figure. A mention in a declaration of its own is read apart from the literal's: one that checked the literal again would cost what the literal's declaration does, and leave the heaviest where it was.
+pub fn str_literal_held(n: usize, rest: &str) -> String {
+    let literal = str_digits(n, 0);
+
+    fill!(
+        r#"
+        use /std/{Str, Bytes}
+        let held() -> Bytes =>
+            let s : Str = "${literal}";
+            ${rest};
         /std/print("ok")
         "#,
         literal,
-        used
+        rest
     )
+}
+
+/// A `rest` of [`str_literal_held`] binding the bytes of each of `used` in turn, a mention of `s` or a literal written out, and ending in no bytes.
+pub fn str_bytes_of(used: &[String]) -> String {
+    let bound = used
+        .iter()
+        .enumerate()
+        .map(|(index, used)| format!("let use{index} = Str/to_bytes({used});\n"))
+        .collect::<String>();
+
+    format!("{bound}0x[]")
 }
 
 /// The module the elaborator's samples are filed under, which a reading of what it consumed asks for.

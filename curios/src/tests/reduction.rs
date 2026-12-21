@@ -376,8 +376,8 @@ fn an_items_verdict_is_the_same_compiled_alone_and_after_its_neighbours() {
 /// The bound is stated against [`Cost::FRAME`] rather than as a literal because the quantity asserted is *that no per-character native frame is being paid at all*: a per-character price within even a quarter of the frame row means closed evaluation has fallen off the machine and back onto the recursive strategy, which is the silent cliff this guard exists to catch.
 #[test]
 fn a_str_literal_costs_transitions_rather_than_frames() {
-    let (elaborator_small, certifier_small) = declaration_cost(&str_literal(500, 0));
-    let (elaborator_large, certifier_large) = declaration_cost(&str_literal(1000, 0));
+    let (elaborator_small, certifier_small) = declaration_cost(&str_literal(500));
+    let (elaborator_large, certifier_large) = declaration_cost(&str_literal(1000));
 
     // The literal's scan runs on the machine's explicit stack, so doubling the literal moves guarded depth not at all.
     assert_eq!(certifier_large.peak_depth(), certifier_small.peak_depth());
@@ -399,9 +399,27 @@ fn a_str_literal_costs_transitions_rather_than_frames() {
         elaborator_large.units(),
     );
 
-    // Flat in use count: a literal is checked once however many types mention it.
-    let (_, certifier_used) = declaration_cost(&str_literal(500, 3));
-    assert_eq!(certifier_used.units(), certifier_small.units());
+    // Flat in use count: a literal is checked once however often the declaration that holds it mentions it, so three mentions add less than half of what checking it again would. The control is three more literals as long, no two alike, written out where the mentions stand: each is checked, and the same bound is passed.
+    let again = certifier_small.units() + per_character * 250;
+    let mentioned = str_bytes_of(&vec!["s".to_string(); 3]);
+    let (_, certifier_mentioned) = declaration_cost(&str_literal_held(500, &mentioned));
+    assert!(
+        certifier_mentioned.units() < again,
+        "three mentions bring the literal's {} units to {}",
+        certifier_small.units(),
+        certifier_mentioned.units(),
+    );
+
+    let written = (1..=3)
+        .map(|from| format!("\"{}\"", str_digits(500, from)))
+        .collect::<Vec<_>>();
+    let (_, certifier_written) = declaration_cost(&str_literal_held(500, &str_bytes_of(&written)));
+    assert!(
+        certifier_written.units() >= again,
+        "three more literals bring the literal's {} units only to {}",
+        certifier_small.units(),
+        certifier_written.units(),
+    );
 }
 
 /// A user's own refinement over a packed carrier, `n` bytes long: an authored `rec` fold decides ASCII-ness, and a literal's proof of it is discharged by conversion running the closed fold — exactly the shape of `Str`'s validity check with nothing of `Str` in it.
