@@ -95,8 +95,6 @@ impl<'a> Explicator<'a> {
     }
 
     /// Run explication and hand over the CPS module it built.
-    ///
-    /// The arena's top level — its item chain followed by its entry block — becomes the parameterless entry `main`, delivering to a bodyless `return_cont`. The result is verified before it leaves: an invalid module here is an explication bug, not a user error.
     pub fn finish(mut self) -> curios_cps::Module {
         let main = self.explication.reserve_function();
         let return_cont = self.explication.reserve_continuation();

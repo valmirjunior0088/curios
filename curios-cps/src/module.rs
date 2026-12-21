@@ -1,6 +1,6 @@
 //! Arena-backed high CPS.
 //!
-//! The surface of this module is intentionally small: Explication constructs a [`Module`], the optimizer mutates that graph through its checked mutation API, and `curios-emit`'s lowering to WebAssembly consumes it. Stable integer identities, tombstoned arena entries, and deterministic traversal are representation invariants rather than optimizer conventions. Use information is derived on demand (see [`Module::value_use_counts`]) rather than maintained as a shadow arena, and what a pass reads off the module whole is filed with the generation it was read at, which every write through the module's one door advances, so it is handed again only to a reader of the module it was read off.
+//! The surface of this module is intentionally small: explication constructs a [`Module`], the optimizer mutates that graph through its checked mutation API, and `curios-emit`'s lowering to WebAssembly consumes it. Stable integer identities, tombstoned arena entries, and deterministic traversal are representation invariants rather than optimizer conventions. Use information is derived on demand (see [`Module::value_use_counts`]) rather than maintained as a shadow arena, and what a pass reads off the module whole is filed with the generation it was read at, which every write through the module's one door advances, so it is handed again only to a reader of the module it was read off.
 
 mod readings;
 use readings::*;
@@ -69,7 +69,7 @@ struct Graph {
     field_groups: BTreeMap<ContinuationId, Vec<FieldGroup>>,
     /// The nominal rows this module's [`ValueExpr::Row`]s belong to, appended by explication and never removed — a row that loses its last construction is simply an unreferenced entry, so the ids stay stable without tombstones.
     rows: Vec<Option<Row>>,
-    /// The row a forced description's suspension is built as, registered by the door at the first suspension operation it lowers. This identity survives optimization independently of whether the entry can return a suspension; `entry_suspension` answers that from the current graph.
+    /// The row a forced description's suspension is built as, registered by explication at the first suspension operation it explicates. This identity survives optimization independently of whether the entry can return a suspension; `entry_suspension` answers that from the current graph.
     suspension: Option<RowId>,
     /// The names of the computed members a [`Panic::Cycle`](crate::Panic::Cycle) states, appended by explication and never removed, so a guard keeps its member's name whatever the optimizer does to the function it was written in.
     members: Vec<String>,
@@ -96,11 +96,11 @@ impl Row {
 
 /// What one slot of a row's heap type holds.
 ///
-/// The door decides this from the erased shape recorded on each constructor's fields, and it is the whole point of keying a heap type by row: an arity-keyed type is shared by every constructor of that arity module-wide, so the join over any slot's stores is the top type and nothing can be said about it. A row's slots are written by that row alone, so a slot whose every writer agrees names a carrier — a register for the scalars, a declared heap type for the shapes — and the emitter declares the wasm field at it.
+/// Explication decides this from the erased shape recorded on each constructor's fields, and it is the whole point of keying a heap type by row: an arity-keyed type is shared by every constructor of that arity module-wide, so the join over any slot's stores is the top type and nothing can be said about it. A row's slots are written by that row alone, so a slot whose every writer agrees names a carrier — a register for the scalars, a declared heap type for the shapes — and the emitter declares the wasm field at it.
 ///
 /// Slots are assigned by carrier rather than by field position, which is what keeps a family from widening: a constructor's fields are distributed into the slot range their carrier owns, so two constructors sharing a carrier share its slots and only a disagreement costs width. Positional assignment would be free and type almost nothing, since a slot shared by disagreeing constructors joins to the top type, while a disjoint range per constructor would widen every row for little more typing.
 ///
-/// A shape stays [`Slot::Opaque`] when no single heap type names its population: a `Nat` or `Int` is an i31 or a boxed magnitude, a packed carrier an immediate inside the envelope and a rope past it, and a value of a family whose one bare constructor rides the i31 is a row struct only on its other paths. A family-typed field names its row only where the door finds that costs the row no width.
+/// A shape stays [`Slot::Opaque`] when no single heap type names its population: a `Nat` or `Int` is an i31 or a boxed magnitude, a packed carrier an immediate inside the envelope and a rope past it, and a value of a family whose one bare constructor rides the i31 is a row struct only on its other paths. A family-typed field names its row only where explication finds that costs the row no width.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Slot {
     /// A variant family's discriminant, at slot zero, as wide as constructors are counted; a product row carries none.

@@ -325,7 +325,7 @@ impl<'a> Explication<'a> {
 
     // === Functions and recursion =========================================
 
-    /// Emit a peel of a non-empty sequence: its head, and — where the arm reads it — the suffix after it.
+    /// Explicate a peel of a non-empty sequence: its head, and — where the arm reads it — the suffix after it.
     ///
     /// **The one place the compiler says how a sequence is taken apart**, `UnconsSequence`'s cons arm. A loop over a sequence peels it here too, its suffix the next turn's sequence, which the optimizer then holds as a window over the one the loop started from (`curios_cps`'s `optimize/fields.rs`).
     ///
