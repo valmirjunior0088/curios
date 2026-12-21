@@ -95,8 +95,6 @@ struct State<'a> {
     page: usize,
     test: usize,
     driven: bool,
-    /// When the step in hand was last handed to a socket, which is when its page began to load.
-    handed: Option<Instant>,
     /// Whether the report was told the step in hand began: a step handed over again is the one test still, begun once.
     begun: bool,
     report: Box<dyn Reporting + Send + 'a>,
@@ -115,7 +113,6 @@ impl<'a> Run<'a> {
                 page: 0,
                 test: 0,
                 driven: false,
-                handed: None,
                 begun: false,
                 report: Box::new(report),
             }),
@@ -157,14 +154,10 @@ impl<'a> Run<'a> {
         self.state().report.wrote(stream, bytes);
     }
 
-    /// The step in hand's outcome taken.
-    fn reported(&self, outcome: &Posted) {
+    /// The step in hand's outcome taken, `taken` after the socket that read it was sent the step.
+    fn reported(&self, outcome: &Posted, taken: Duration) {
         let mut state = self.state();
         let step = step_of(&state, self.pages.len()).expect(DRIVEN_WHILE_IN_HAND);
-        let taken = state
-            .handed
-            .take()
-            .map_or(Duration::ZERO, |handed| handed.elapsed());
 
         state.report.took(step, outcome, taken);
         state.begun = false;
@@ -187,8 +180,6 @@ impl<'a> Run<'a> {
         let written = state.report.written();
         let reply = Reply::new(&written[*sent..], next);
         *sent = written.len();
-        // A step handed over again, to a page reloaded or opened in another's place, is run again from its start.
-        state.handed = reply.next.map(|_| Instant::now());
 
         reply
     }
@@ -390,6 +381,8 @@ fn drive(
     // What of the report this socket has been sent: nothing as it opens, so its first reply carries all of it.
     let mut sent = 0;
     let mut reply = run.reply(&mut sent);
+    // When this socket was sent the step in hand, which is when its page began to load: a step handed over again, to a page reloaded or opened in another's place, is run again from its start, and timed from there.
+    let mut handed = Instant::now();
     socket.send(said(&reply))?;
 
     while reply.next.is_some() {
@@ -405,8 +398,9 @@ fn drive(
                 run.wrote(wrote.stream, &bytes);
             }),
             Ok(Sent::Outcome(outcome)) => {
-                run.reported(&outcome);
+                run.reported(&outcome, handed.elapsed());
                 reply = run.reply(&mut sent);
+                handed = Instant::now();
                 socket.send(said(&reply))?;
 
                 Ok(())
