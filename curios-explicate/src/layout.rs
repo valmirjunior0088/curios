@@ -2,11 +2,7 @@
 //!
 //! One question, asked from every construction site and every match arm, whose answer has to be the same each time — so it is computed once per family or schema and memoized. [`lay_out`] is the packing rule the answers are built from: slots grouped by carrier rather than by field position, so two writers agreeing on a carrier share its slots and only a disagreement costs width.
 
-use {
-    super::{ConstructorId, FamilyId, FieldShape, Module, ProductId},
-    curios_num::Natural,
-    std::collections::BTreeMap,
-};
+use {curios_num::Natural, std::collections::BTreeMap};
 
 /// How a variant family is encoded at runtime, decided per family from its registered schema alone — see [`Layout::family_encoding`].
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -16,7 +12,9 @@ pub enum FamilyEncoding {
     /// A single-constructor family: nothing ever needs discriminating, so it encodes as the struct with the same relevant row would — one payload is the bare value, several are an untagged tuple, none is the `Nat` zero — and a match on it never dispatches.
     Collapsed,
     /// A multi-constructor family whose one immediate-unary or number-unary constructor rides as its bare payload; every other constructor keeps its tagged tuple. Discrimination is an `IsImmediate` test — the payload is an i31 or the boxed magnitude of a `Nat` or `Int`, and every other constructor a row struct, so the two answers are disjoint by construction, and exactly one such constructor is admitted because two would collide on the same immediates.
-    Immediate { constructor: ConstructorId },
+    Immediate {
+        constructor: curios_anf::ConstructorId,
+    },
 }
 
 /// Where one erased row's writers live in its CPS heap type: the arity every construction of it carries, and the slot each writer's relevant fields occupy. The identity is not here — it is claimed before the layout exists, so it lives in the map that hands it out.
@@ -76,20 +74,20 @@ fn lay_out(
     (slots, places)
 }
 
-/// The CPS row every nominal shape lowers through, and the identity each one was given.
+/// The CPS row every nominal shape explicates through, and the identity each one was given.
 ///
-/// Split from [`Lowerer`](super::Lowerer) because it is the one part of the lowering that answers a question rather than emitting a step: given a family or a product schema, what does its heap type look like and what is it called? The answers are memoized, and the two maps of identities are separate from the two of layouts because an identity is claimed *before* the layout that would justify it exists — a row whose slots name itself has to terminate.
+/// Split from [`Explicator`](super::Explicator) because it is the one part of explication that answers a question rather than writing a step: given a family or a product schema, what does its heap type look like and what is it called? The answers are memoized, and the two maps of identities are separate from the two of layouts because an identity is claimed *before* the layout that would justify it exists — a row whose slots name itself has to terminate.
 ///
-/// The CPS module is passed in rather than held, because the lowering owns it and writes to it between these calls. Everything else this needs is the erased module, which never changes.
+/// The CPS module is passed in rather than held, because explication owns it and writes to it between these calls. Everything else this needs is the erased module, which never changes.
 pub struct Layout<'a> {
-    source: &'a Module,
+    source: &'a curios_anf::Module,
     /// The CPS layout of each tagged family, computed on first use. Only the tagged encodings register one: a collapsed family builds a bare value or a structural tuple, and an immediate family's bare constructor is a scalar, so neither has a family heap type to key.
-    families: BTreeMap<FamilyId, RowLayout>,
+    families: BTreeMap<curios_anf::FamilyId, RowLayout>,
     /// The CPS layout of each product schema, computed on first use.
-    products: BTreeMap<ProductId, RowLayout>,
+    products: BTreeMap<curios_anf::ProductId, RowLayout>,
     /// The CPS identity of each row, claimed *before* its layout is computed. A row's slots may name other rows and a self-referential declaration names its own, so identity has to be answerable while the layout that would answer it is still being built.
-    family_ids: BTreeMap<FamilyId, curios_cps::RowId>,
-    product_ids: BTreeMap<ProductId, curios_cps::RowId>,
+    family_ids: BTreeMap<curios_anf::FamilyId, curios_cps::RowId>,
+    product_ids: BTreeMap<curios_anf::ProductId, curios_cps::RowId>,
 }
 
 impl<'a> Layout<'a> {
@@ -97,7 +95,7 @@ impl<'a> Layout<'a> {
     pub fn constructor_row(
         &mut self,
         module: &mut curios_cps::Module,
-        constructor: ConstructorId,
+        constructor: curios_anf::ConstructorId,
         fields: Vec<curios_cps::Atom>,
     ) -> curios_cps::ValueExpr {
         let family = self.constructor_family(constructor);
@@ -119,7 +117,7 @@ impl<'a> Layout<'a> {
         curios_cps::ValueExpr::Row(row, atoms)
     }
 
-    pub fn new(source: &'a Module) -> Self {
+    pub fn new(source: &'a curios_anf::Module) -> Self {
         Self {
             source,
             families: BTreeMap::new(),
@@ -137,21 +135,21 @@ impl<'a> Layout<'a> {
     pub fn slot_of(
         &mut self,
         module: &mut curios_cps::Module,
-        shape: FieldShape,
+        shape: curios_anf::FieldShape,
         family_typed: bool,
     ) -> curios_cps::Slot {
         match shape {
-            FieldShape::Immediate => curios_cps::Slot::Nat,
+            curios_anf::FieldShape::Immediate => curios_cps::Slot::Nat,
             // A `Nat` or `Int` is an i31 or a boxed magnitude, so no single heap type names it, as for a packed carrier.
-            FieldShape::Number => curios_cps::Slot::Opaque,
-            FieldShape::Flt => curios_cps::Slot::Flt,
-            FieldShape::List => curios_cps::Slot::List,
-            FieldShape::Closure(arity) => curios_cps::Slot::Closure(arity),
-            FieldShape::Product(schema) => {
+            curios_anf::FieldShape::Number => curios_cps::Slot::Opaque,
+            curios_anf::FieldShape::Flt => curios_cps::Slot::Flt,
+            curios_anf::FieldShape::List => curios_cps::Slot::List,
+            curios_anf::FieldShape::Closure(arity) => curios_cps::Slot::Closure(arity),
+            curios_anf::FieldShape::Product(schema) => {
                 curios_cps::Slot::Row(self.product_identity(module, schema))
             }
             // An immediate family's values are *sometimes* the row struct and sometimes the bare payload riding the i31, so no single heap type names its population — the same always-never-sometimes line that keeps a packed carrier out. Every other encoding allocates the row for every constructor.
-            FieldShape::Family(family)
+            curios_anf::FieldShape::Family(family)
                 if family_typed
                     && !matches!(
                         self.family_encoding(family),
@@ -160,9 +158,9 @@ impl<'a> Layout<'a> {
             {
                 curios_cps::Slot::Row(self.row_identity(module, family))
             }
-            FieldShape::Family(_) | FieldShape::Bytes | FieldShape::Opaque => {
-                curios_cps::Slot::Opaque
-            }
+            curios_anf::FieldShape::Family(_)
+            | curios_anf::FieldShape::Bytes
+            | curios_anf::FieldShape::Opaque => curios_cps::Slot::Opaque,
         }
     }
 
@@ -170,8 +168,8 @@ impl<'a> Layout<'a> {
     pub fn row_writers(
         &mut self,
         module: &mut curios_cps::Module,
-        family: FamilyId,
-        bare: Option<ConstructorId>,
+        family: curios_anf::FamilyId,
+        bare: Option<curios_anf::ConstructorId>,
         family_typed: bool,
     ) -> Vec<Vec<curios_cps::Slot>> {
         let constructors = self
@@ -185,7 +183,7 @@ impl<'a> Layout<'a> {
             .map(|&constructor| match Some(constructor) == bare {
                 true => Vec::new(),
                 false => {
-                    let shapes: Vec<FieldShape> = self
+                    let shapes: Vec<curios_anf::FieldShape> = self
                         .source
                         .constructor(constructor)
                         .expect("live constructor")
@@ -202,7 +200,7 @@ impl<'a> Layout<'a> {
             .collect()
     }
     /// The encoding of `family`: a pure function of the registered schema, so every construction and match site computes the same answer and no state has to keep them agreeing.
-    pub fn family_encoding(&self, family: FamilyId) -> FamilyEncoding {
+    pub fn family_encoding(&self, family: curios_anf::FamilyId) -> FamilyEncoding {
         let constructors = &self
             .source
             .family(family)
@@ -217,7 +215,7 @@ impl<'a> Layout<'a> {
                 .constructor(constructor)
                 .expect("live constructor")
                 .fields;
-            matches!(fields.as_slice(), [field] if matches!(field.shape, FieldShape::Immediate | FieldShape::Number))
+            matches!(fields.as_slice(), [field] if matches!(field.shape, curios_anf::FieldShape::Immediate | curios_anf::FieldShape::Number))
         });
         match (immediate_unary.next(), immediate_unary.next()) {
             (Some(&constructor), None) => FamilyEncoding::Immediate { constructor },
@@ -230,7 +228,11 @@ impl<'a> Layout<'a> {
     /// Slot zero is the tag; the payload slots are grouped by carrier, each group as wide as the constructor holding the most fields of that carrier. So two constructors agreeing on a carrier share its slots and only a disagreement costs width, which is what lets a slot name a carrier while the family widens only where its constructors disagree.
     ///
     /// A [`FamilyEncoding::Immediate`] family's bare constructor writes no slot — its value *is* its payload — so it contributes nothing to the widths.
-    pub fn row_layout(&mut self, module: &mut curios_cps::Module, family: FamilyId) -> &RowLayout {
+    pub fn row_layout(
+        &mut self,
+        module: &mut curios_cps::Module,
+        family: curios_anf::FamilyId,
+    ) -> &RowLayout {
         self.row_identity(module, family);
         &self.families[&family]
     }
@@ -238,7 +240,7 @@ impl<'a> Layout<'a> {
     pub fn compute_row_layout(
         &mut self,
         module: &mut curios_cps::Module,
-        family: FamilyId,
+        family: curios_anf::FamilyId,
         id: curios_cps::RowId,
     ) -> RowLayout {
         let definition = self.source.family(family).expect("live family");
@@ -271,14 +273,14 @@ impl<'a> Layout<'a> {
     pub fn product_layout(
         &mut self,
         module: &mut curios_cps::Module,
-        schema: ProductId,
+        schema: curios_anf::ProductId,
     ) -> &RowLayout {
         self.product_identity(module, schema);
         &self.products[&schema]
     }
 
-    /// Whether every row of this width shares `schema` — see [`ProductFields::Shared`](crate::ProductFields::Shared).
-    pub fn is_shared(&self, schema: ProductId) -> bool {
+    /// Whether every row of this width shares `schema` — see [`curios_anf::ProductFields::Shared`].
+    pub fn is_shared(&self, schema: curios_anf::ProductId) -> bool {
         self.source
             .product(schema)
             .expect("live product")
@@ -289,7 +291,7 @@ impl<'a> Layout<'a> {
     pub fn product_identity(
         &mut self,
         module: &mut curios_cps::Module,
-        schema: ProductId,
+        schema: curios_anf::ProductId,
     ) -> curios_cps::RowId {
         if let Some(&id) = self.product_ids.get(&schema) {
             return id;
@@ -317,7 +319,7 @@ impl<'a> Layout<'a> {
     pub fn product_slots(
         &mut self,
         module: &mut curios_cps::Module,
-        schema: ProductId,
+        schema: curios_anf::ProductId,
     ) -> Vec<usize> {
         self.product_layout(module, schema).places[0].clone()
     }
@@ -328,7 +330,7 @@ impl<'a> Layout<'a> {
     pub fn row_identity(
         &mut self,
         module: &mut curios_cps::Module,
-        family: FamilyId,
+        family: curios_anf::FamilyId,
     ) -> curios_cps::RowId {
         if let Some(&id) = self.family_ids.get(&family) {
             return id;
@@ -341,12 +343,20 @@ impl<'a> Layout<'a> {
     }
 
     /// The arity every construction of `schema` carries.
-    pub fn product_width(&mut self, module: &mut curios_cps::Module, schema: ProductId) -> usize {
+    pub fn product_width(
+        &mut self,
+        module: &mut curios_cps::Module,
+        schema: curios_anf::ProductId,
+    ) -> usize {
         self.product_layout(module, schema).width
     }
 
     /// The arity every construction of `family` is padded to.
-    pub fn row_width(&mut self, module: &mut curios_cps::Module, family: FamilyId) -> usize {
+    pub fn row_width(
+        &mut self,
+        module: &mut curios_cps::Module,
+        family: curios_anf::FamilyId,
+    ) -> usize {
         self.row_layout(module, family).width
     }
 
@@ -354,7 +364,7 @@ impl<'a> Layout<'a> {
     pub fn constructor_slots(
         &mut self,
         module: &mut curios_cps::Module,
-        constructor: ConstructorId,
+        constructor: curios_anf::ConstructorId,
     ) -> Vec<usize> {
         let family = self.constructor_family(constructor);
         let tag = self.constructor_tag(constructor) as usize;
@@ -362,7 +372,10 @@ impl<'a> Layout<'a> {
     }
 
     /// The family a constructor belongs to.
-    pub fn constructor_family(&self, constructor: ConstructorId) -> FamilyId {
+    pub fn constructor_family(
+        &self,
+        constructor: curios_anf::ConstructorId,
+    ) -> curios_anf::FamilyId {
         self.source
             .constructor(constructor)
             .expect("live constructor")
@@ -370,7 +383,7 @@ impl<'a> Layout<'a> {
     }
 
     /// The runtime tag of a constructor: its position within its family.
-    pub fn constructor_tag(&self, constructor: ConstructorId) -> u32 {
+    pub fn constructor_tag(&self, constructor: curios_anf::ConstructorId) -> u32 {
         let family = self
             .source
             .constructor(constructor)

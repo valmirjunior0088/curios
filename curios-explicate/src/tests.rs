@@ -1,7 +1,8 @@
-//! The tests of `into_cps`, one file per subject.
+//! The crate's tests, one file per subject.
 
 mod test_support;
 
 mod carrier;
 mod continuation;
+mod droppable;
 mod knot;

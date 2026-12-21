@@ -206,7 +206,7 @@ pub struct Scopes {
 impl Scopes {
     /// `module`'s scopes, a function the walk does not reach placed by the owners `calls` read.
     pub fn of(module: &Module, calls: &CallAnalysis) -> Self {
-        // Reading a function's scope off the `LetFun` nodes alone — a member's own group, then everything its owner's group holds, up to the entry — would miss the third of the three things `scope_step` admits: a group bound *earlier along the same body chain*. Every group the lowering emits is a singleton, so that is precisely a body's siblings, which is nearly every function reference a program makes.
+        // Reading a function's scope off the `LetFun` nodes alone — a member's own group, then everything its owner's group holds, up to the entry — would miss the third of the three things `scope_step` admits: a group bound *earlier along the same body chain*. Every group explication writes is a singleton, so that is precisely a body's siblings, which is nearly every function reference a program makes.
         let mut scopes = module.scope_walk();
 
         // A function the walk did not reach keeps the owner-chain answer, which is a subset of what it may name. This runs mid-round, where the module is transiently unscoped by design, so a walk from the entry can miss a live function; and the set is read to *refuse* a forward, so answering with less than the truth costs an optimization where answering with more would forward a reference the body cannot legally name.

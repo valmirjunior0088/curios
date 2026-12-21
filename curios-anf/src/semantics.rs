@@ -367,7 +367,7 @@ impl Semantics {
 }
 
 impl Rhs {
-    /// Whether this right-hand side, standing at the top level, may do more than build a value from what is bound: it applies something, whose behaviour is the callee's to say, it evaluates blocks of its own, or what it does is observable in itself. A program computes such a statement where it first reads it ([`lower_to_cps`](crate::lower_to_cps)), and binds any other where it stands, which no program can tell apart: an alias or a construction over atoms can neither diverge nor trap.
+    /// Whether this right-hand side, standing at the top level, may do more than build a value from what is bound: it applies something, whose behaviour is the callee's to say, it evaluates blocks of its own, or what it does is observable in itself. A program computes such a statement where it first reads it (`curios_explicate::explicate_module`), and binds any other where it stands, which no program can tell apart: an alias or a construction over atoms can neither diverge nor trap.
     pub fn computes(&self) -> bool {
         matches!(self, Rhs::Apply { .. } | Rhs::Intrinsic { .. })
             || !self.sub_blocks().is_empty()
@@ -389,7 +389,7 @@ pub enum FoldOutcome {
 }
 
 impl Semantics {
-    /// Constant-fold a scalar operation over its operands, under the numeric law: `Nat` and `Int` exact and unbounded — `Nat` subtraction is monus, and a product, a power or a left shift whose result would pass `allowance` bits is declined rather than built — and bit-preserving binary64. Comparisons yield a [`Constant::Bool`]; the `0`/`1` carrier is the lowering's decision. i31 appears nowhere here.
+    /// Constant-fold a scalar operation over its operands, under the numeric law: `Nat` and `Int` exact and unbounded — `Nat` subtraction is monus, and a product, a power or a left shift whose result would pass `allowance` bits is declined rather than built — and bit-preserving binary64. Comparisons yield a [`Constant::Bool`]; the `0`/`1` carrier is explication's decision. i31 appears nowhere here.
     pub fn fold_operation(
         operation: Operation,
         operands: &[Constant],

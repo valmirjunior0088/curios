@@ -1,8 +1,7 @@
-//! How a value's carrier is lowered: scalars, a match's dispatch, the encodings of a family's constructors, a sequence's grain, a halt and an integer's switch.
+//! How a value's carrier is explicated: scalars, a match's dispatch, the encodings of a family's constructors, a sequence's grain, a halt and an integer's switch.
 
 use {
     super::test_support::*,
-    crate::{test_support::*, *},
     curios_abi::{ForeignFunction, WireReturn, WireSignature, WireType},
     curios_num::{Binary, Integer},
     std::sync::Arc,
@@ -28,7 +27,7 @@ fn has_value(
     })
 }
 
-/// Every intrinsic the lowering emitted, so a test can say what it did *not* emit by saying what it did.
+/// Every intrinsic explication wrote, so a test can say what it did *not* write by saying what it did.
 fn intrinsics(module: &curios_cps::Module) -> Vec<curios_cps::Intrinsic> {
     module
         .nodes()
@@ -41,7 +40,7 @@ fn intrinsics(module: &curios_cps::Module) -> Vec<curios_cps::Intrinsic> {
         .collect()
 }
 
-/// Whether a `Nat` literal of `value` is an operand anywhere — how a mask the lowering synthesizes is found, since nothing names it.
+/// Whether a `Nat` literal of `value` is an operand anywhere — how a mask explication synthesizes is found, since nothing names it.
 fn has_nat_operand(module: &curios_cps::Module, value: u32) -> bool {
     module.nodes().iter().flatten().any(|node| {
         curios_cps::atoms(node).into_iter().any(|atom| {
@@ -51,54 +50,69 @@ fn has_nat_operand(module: &curios_cps::Module, value: u32) -> bool {
 }
 
 /// `match 0x[1, 2, 3] | 0x[] => 0 | 0x[h, ..t] => ...` over `Bytes`, its cons arm's answer built by `cons` from the element and the suffix.
-fn bytes_case_split(cons: impl FnOnce(&mut Builder, ValueId, ValueId) -> Atom) -> Module {
-    let mut builder = Builder::new();
+fn bytes_case_split(
+    cons: impl FnOnce(
+        &mut curios_anf::Builder,
+        curios_anf::ValueId,
+        curios_anf::ValueId,
+    ) -> curios_anf::Atom,
+) -> curios_anf::Module {
+    let mut builder = curios_anf::Builder::new();
     builder.open_block();
-    let bytes = builder.constant(Constant::Bytes(Binary::from_bytes(vec![1, 2, 3])));
+    let bytes = builder.constant(curios_anf::Constant::Bytes(Binary::from_bytes(vec![
+        1, 2, 3,
+    ])));
     builder.open_block();
     let zero = nat(&mut builder, 0);
-    let empty = builder.seal_block(Terminator::Return(zero));
+    let empty = builder.seal_block(curios_anf::Terminator::Return(zero));
     let element = builder.value(Some("h".into()));
     let suffix = builder.value(Some("t".into()));
     builder.open_block();
     let answer = cons(&mut builder, element, suffix);
-    let block = builder.seal_block(Terminator::Return(answer));
+    let block = builder.seal_block(curios_anf::Terminator::Return(answer));
     let peeled = builder.let_value(
         None,
-        Rhs::UnconsSequence {
-            grain: SequenceGrain::Bytes,
-            scrutinee: Atom::Constant(bytes),
+        curios_anf::Rhs::UnconsSequence {
+            grain: curios_anf::SequenceGrain::Bytes,
+            scrutinee: curios_anf::Atom::Constant(bytes),
             empty,
-            cons: UnconsSequenceStep {
+            cons: curios_anf::UnconsSequenceStep {
                 element,
                 suffix,
                 block,
             },
         },
     );
-    let entry = builder.seal_block(Terminator::Return(Atom::Value(peeled)));
+    let entry = builder.seal_block(curios_anf::Terminator::Return(curios_anf::Atom::Value(
+        peeled,
+    )));
     builder.set_entry(entry);
     builder.finalize().expect("verifies")
 }
 
 #[test]
-fn a_scalar_module_lowers_to_verified_cps() {
-    let mut builder = Builder::new();
+fn a_scalar_module_explicates_to_verified_cps() {
+    let mut builder = curios_anf::Builder::new();
     let one = nat(&mut builder, 1);
-    let bound = builder.item_value(Some("one".into()), Rhs::Alias(one));
+    let bound = builder.item_value(Some("one".into()), curios_anf::Rhs::Alias(one));
     builder.open_block();
     let doubled = builder.let_value(
         Some("doubled".into()),
-        Rhs::Operation {
-            operation: Operation::NatAdd,
-            operands: vec![Atom::Value(bound), Atom::Value(bound)],
+        curios_anf::Rhs::Operation {
+            operation: curios_anf::Operation::NatAdd,
+            operands: vec![
+                curios_anf::Atom::Value(bound),
+                curios_anf::Atom::Value(bound),
+            ],
         },
     );
-    let entry = builder.seal_block(Terminator::Return(Atom::Value(doubled)));
+    let entry = builder.seal_block(curios_anf::Terminator::Return(curios_anf::Atom::Value(
+        doubled,
+    )));
     builder.set_entry(entry);
     let module = builder.finalize().expect("verifies");
 
-    let cps = lowered(&module);
+    let cps = explicated(&module);
     assert!(
         intrinsics(&cps).contains(&curios_cps::Intrinsic::NatAdd),
         "{cps}"
@@ -107,30 +121,32 @@ fn a_scalar_module_lowers_to_verified_cps() {
 
 #[test]
 fn bool_and_byte_collapse_onto_the_nat_carrier() {
-    let mut builder = Builder::new();
+    let mut builder = curios_anf::Builder::new();
     builder.open_block();
-    let t = builder.constant(Constant::Bool(true));
-    let f = builder.constant(Constant::Bool(false));
+    let t = builder.constant(curios_anf::Constant::Bool(true));
+    let f = builder.constant(curios_anf::Constant::Bool(false));
     let both = builder.let_value(
         None,
-        Rhs::Operation {
-            operation: Operation::BoolAnd,
-            operands: vec![Atom::Constant(t), Atom::Constant(f)],
+        curios_anf::Rhs::Operation {
+            operation: curios_anf::Operation::BoolAnd,
+            operands: vec![curios_anf::Atom::Constant(t), curios_anf::Atom::Constant(f)],
         },
     );
     let masked = builder.let_value(
         None,
-        Rhs::Operation {
-            operation: Operation::NatToByte,
-            operands: vec![Atom::Value(both)],
+        curios_anf::Rhs::Operation {
+            operation: curios_anf::Operation::NatToByte,
+            operands: vec![curios_anf::Atom::Value(both)],
         },
     );
-    let entry = builder.seal_block(Terminator::Return(Atom::Value(masked)));
+    let entry = builder.seal_block(curios_anf::Terminator::Return(curios_anf::Atom::Value(
+        masked,
+    )));
     builder.set_entry(entry);
     let module = builder.finalize().expect("verifies");
 
-    let cps = lowered(&module);
-    // Bool ops ride Nat bit ops and `NatToByte` masks, so no Bool- or Byte-shaped operation survives the door. The mask is what makes the narrowing total *here* — Core refuses an out-of-range operand and `NatToByte`'s own `below` field promises this can only ever be narrowing a value already in range, so the instruction is provably redundant rather than load-bearing, and it is emitted because the carrier is shared rather than because anything could be out of range.
+    let cps = explicated(&module);
+    // Bool ops ride Nat bit ops and `NatToByte` masks, so no Bool- or Byte-shaped operation survives the door. The mask is what makes the narrowing total *here* — Core refuses an out-of-range operand and `NatToByte`'s own `below` field promises this can only ever be narrowing a value already in range, so the instruction is provably redundant rather than load-bearing, and it is written because the carrier is shared rather than because anything could be out of range.
     assert!(
         intrinsics(&cps).contains(&curios_cps::Intrinsic::NatAnd),
         "{cps}"
@@ -140,27 +156,30 @@ fn bool_and_byte_collapse_onto_the_nat_carrier() {
 
 #[test]
 fn byte_to_nat_is_the_identity() {
-    let mut builder = Builder::new();
+    let mut builder = curios_anf::Builder::new();
     builder.open_block();
-    let byte = builder.constant(Constant::Byte(9));
+    let byte = builder.constant(curios_anf::Constant::Byte(9));
     let widened = builder.let_value(
         None,
-        Rhs::Operation {
-            operation: Operation::ByteToNat,
-            operands: vec![Atom::Constant(byte)],
+        curios_anf::Rhs::Operation {
+            operation: curios_anf::Operation::ByteToNat,
+            operands: vec![curios_anf::Atom::Constant(byte)],
         },
     );
     let sum = builder.let_value(
         None,
-        Rhs::Operation {
-            operation: Operation::NatAdd,
-            operands: vec![Atom::Value(widened), Atom::Value(widened)],
+        curios_anf::Rhs::Operation {
+            operation: curios_anf::Operation::NatAdd,
+            operands: vec![
+                curios_anf::Atom::Value(widened),
+                curios_anf::Atom::Value(widened),
+            ],
         },
     );
-    let entry = builder.seal_block(Terminator::Return(Atom::Value(sum)));
+    let entry = builder.seal_block(curios_anf::Terminator::Return(curios_anf::Atom::Value(sum)));
     builder.set_entry(entry);
     let module = builder.finalize().expect("verifies");
-    let cps = lowered(&module);
+    let cps = explicated(&module);
     assert_eq!(
         intrinsics(&cps),
         vec![curios_cps::Intrinsic::NatAdd],
@@ -169,39 +188,43 @@ fn byte_to_nat_is_the_identity() {
 }
 
 #[test]
-fn a_variant_match_lowers_to_tag_dispatch() {
-    let mut builder = Builder::new();
+fn a_variant_match_explicates_to_tag_dispatch() {
+    let mut builder = curios_anf::Builder::new();
     let family = builder.family(Some("Opt".into()));
     let none = builder.constructor(family, Some("none".into()), vec![]);
-    let some = builder.constructor(family, Some("some".into()), vec![named_opaque("x")]);
+    let some = builder.constructor(
+        family,
+        Some("some".into()),
+        vec![curios_anf::test_support::named_opaque("x")],
+    );
 
     builder.open_block();
     let six = nat(&mut builder, 6);
     let value = builder.let_value(
         None,
-        Rhs::Construct {
+        curios_anf::Rhs::Construct {
             constructor: some,
             fields: vec![six],
         },
     );
     builder.open_block();
     let zero = nat(&mut builder, 0);
-    let none_arm = builder.seal_block(Terminator::Return(zero));
+    let none_arm = builder.seal_block(curios_anf::Terminator::Return(zero));
     builder.open_block();
     let x = builder.value(Some("x".into()));
-    let some_arm = builder.seal_block(Terminator::Return(Atom::Value(x)));
+    let some_arm = builder.seal_block(curios_anf::Terminator::Return(curios_anf::Atom::Value(x)));
     let matched = builder.let_value(
         None,
-        Rhs::MatchVariant {
+        curios_anf::Rhs::MatchVariant {
             family,
-            scrutinee: Atom::Value(value),
+            scrutinee: curios_anf::Atom::Value(value),
             arms: vec![
-                VariantArm {
+                curios_anf::VariantArm {
                     constructor: none,
                     bindings: vec![],
                     block: none_arm,
                 },
-                VariantArm {
+                curios_anf::VariantArm {
                     constructor: some,
                     bindings: vec![x],
                     block: some_arm,
@@ -210,11 +233,13 @@ fn a_variant_match_lowers_to_tag_dispatch() {
             default: None,
         },
     );
-    let entry = builder.seal_block(Terminator::Return(Atom::Value(matched)));
+    let entry = builder.seal_block(curios_anf::Terminator::Return(curios_anf::Atom::Value(
+        matched,
+    )));
     builder.set_entry(entry);
     let module = builder.finalize().expect("verifies");
 
-    let cps = lowered(&module);
+    let cps = explicated(&module);
     // The constructor is its family's own value — the tag at slot 0, payloads above it, padded to the family's width — so dispatch reads the tag and the payload through the family rather than through the arity roster.
     assert!(
         has_intrinsic(
@@ -242,32 +267,32 @@ fn a_variant_match_lowers_to_tag_dispatch() {
 
 #[test]
 fn a_single_constructor_family_collapses_to_its_bare_payload() {
-    let mut builder = Builder::new();
+    let mut builder = curios_anf::Builder::new();
     let family = builder.family(Some("Id".into()));
     let wrap = builder.constructor(
         family,
         Some("wrap".into()),
-        vec![Field::immediate(Some("x".into()))],
+        vec![curios_anf::Field::immediate(Some("x".into()))],
     );
 
     builder.open_block();
     let six = nat(&mut builder, 6);
     let value = builder.let_value(
         None,
-        Rhs::Construct {
+        curios_anf::Rhs::Construct {
             constructor: wrap,
             fields: vec![six],
         },
     );
     builder.open_block();
     let x = builder.value(Some("x".into()));
-    let arm = builder.seal_block(Terminator::Return(Atom::Value(x)));
+    let arm = builder.seal_block(curios_anf::Terminator::Return(curios_anf::Atom::Value(x)));
     let matched = builder.let_value(
         None,
-        Rhs::MatchVariant {
+        curios_anf::Rhs::MatchVariant {
             family,
-            scrutinee: Atom::Value(value),
-            arms: vec![VariantArm {
+            scrutinee: curios_anf::Atom::Value(value),
+            arms: vec![curios_anf::VariantArm {
                 constructor: wrap,
                 bindings: vec![x],
                 block: arm,
@@ -275,11 +300,13 @@ fn a_single_constructor_family_collapses_to_its_bare_payload() {
             default: None,
         },
     );
-    let entry = builder.seal_block(Terminator::Return(Atom::Value(matched)));
+    let entry = builder.seal_block(curios_anf::Terminator::Return(curios_anf::Atom::Value(
+        matched,
+    )));
     builder.set_entry(entry);
     let module = builder.finalize().expect("verifies");
 
-    let cps = lowered(&module);
+    let cps = explicated(&module);
     // The collapsed value is the payload itself: no tuple is built, no tag is read, and the match never dispatches.
     assert!(
         !has_value(&cps, |value| matches!(
@@ -300,20 +327,20 @@ fn a_single_constructor_family_collapses_to_its_bare_payload() {
 
 #[test]
 fn an_immediate_constructor_rides_its_payload() {
-    let mut builder = Builder::new();
+    let mut builder = curios_anf::Builder::new();
     let family = builder.family(Some("Tree".into()));
     let leaf = builder.constructor(
         family,
         Some("leaf".into()),
-        vec![Field::immediate(Some("n".into()))],
+        vec![curios_anf::Field::immediate(Some("n".into()))],
     );
     let node = builder.constructor(
         family,
         Some("node".into()),
         vec![
-            Field::immediate(Some("v".into())),
-            named_opaque("l"),
-            named_opaque("r"),
+            curios_anf::Field::immediate(Some("v".into())),
+            curios_anf::test_support::named_opaque("l"),
+            curios_anf::test_support::named_opaque("r"),
         ],
     );
 
@@ -321,31 +348,31 @@ fn an_immediate_constructor_rides_its_payload() {
     let six = nat(&mut builder, 6);
     let value = builder.let_value(
         None,
-        Rhs::Construct {
+        curios_anf::Rhs::Construct {
             constructor: leaf,
             fields: vec![six],
         },
     );
     builder.open_block();
     let n = builder.value(Some("n".into()));
-    let leaf_arm = builder.seal_block(Terminator::Return(Atom::Value(n)));
+    let leaf_arm = builder.seal_block(curios_anf::Terminator::Return(curios_anf::Atom::Value(n)));
     builder.open_block();
     let v = builder.value(Some("v".into()));
     let l = builder.value(Some("l".into()));
     let r = builder.value(Some("r".into()));
-    let node_arm = builder.seal_block(Terminator::Return(Atom::Value(v)));
+    let node_arm = builder.seal_block(curios_anf::Terminator::Return(curios_anf::Atom::Value(v)));
     let matched = builder.let_value(
         None,
-        Rhs::MatchVariant {
+        curios_anf::Rhs::MatchVariant {
             family,
-            scrutinee: Atom::Value(value),
+            scrutinee: curios_anf::Atom::Value(value),
             arms: vec![
-                VariantArm {
+                curios_anf::VariantArm {
                     constructor: leaf,
                     bindings: vec![n],
                     block: leaf_arm,
                 },
-                VariantArm {
+                curios_anf::VariantArm {
                     constructor: node,
                     bindings: vec![v, l, r],
                     block: node_arm,
@@ -354,11 +381,13 @@ fn an_immediate_constructor_rides_its_payload() {
             default: None,
         },
     );
-    let entry = builder.seal_block(Terminator::Return(Atom::Value(matched)));
+    let entry = builder.seal_block(curios_anf::Terminator::Return(curios_anf::Atom::Value(
+        matched,
+    )));
     builder.set_entry(entry);
     let module = builder.finalize().expect("verifies");
 
-    let cps = lowered(&module);
+    let cps = explicated(&module);
     // The leaf construct builds nothing, the dispatch is an `IsImmediate` test, and with exactly one boxed constructor the tag is never read — the node arm's payloads still project at their tagged offsets.
     assert!(
         !has_value(&cps, |value| matches!(
@@ -394,56 +423,59 @@ fn an_immediate_constructor_rides_its_payload() {
 
 #[test]
 fn an_immediate_family_with_two_boxed_constructors_keeps_the_inner_tag_dispatch() {
-    let mut builder = Builder::new();
+    let mut builder = curios_anf::Builder::new();
     let family = builder.family(Some("Wide".into()));
     let one = builder.constructor(
         family,
         Some("one".into()),
-        vec![Field::immediate(Some("n".into()))],
+        vec![curios_anf::Field::immediate(Some("n".into()))],
     );
     let empty = builder.constructor(family, Some("empty".into()), vec![]);
     let pair = builder.constructor(
         family,
         Some("pair".into()),
-        vec![named_opaque("a"), named_opaque("b")],
+        vec![
+            curios_anf::test_support::named_opaque("a"),
+            curios_anf::test_support::named_opaque("b"),
+        ],
     );
 
     builder.open_block();
     let six = nat(&mut builder, 6);
     let value = builder.let_value(
         None,
-        Rhs::Construct {
+        curios_anf::Rhs::Construct {
             constructor: one,
             fields: vec![six],
         },
     );
     builder.open_block();
     let n = builder.value(Some("n".into()));
-    let one_arm = builder.seal_block(Terminator::Return(Atom::Value(n)));
+    let one_arm = builder.seal_block(curios_anf::Terminator::Return(curios_anf::Atom::Value(n)));
     builder.open_block();
     let zero = nat(&mut builder, 0);
-    let empty_arm = builder.seal_block(Terminator::Return(zero));
+    let empty_arm = builder.seal_block(curios_anf::Terminator::Return(zero));
     builder.open_block();
     let a = builder.value(Some("a".into()));
     let b = builder.value(Some("b".into()));
-    let pair_arm = builder.seal_block(Terminator::Return(Atom::Value(a)));
+    let pair_arm = builder.seal_block(curios_anf::Terminator::Return(curios_anf::Atom::Value(a)));
     let matched = builder.let_value(
         None,
-        Rhs::MatchVariant {
+        curios_anf::Rhs::MatchVariant {
             family,
-            scrutinee: Atom::Value(value),
+            scrutinee: curios_anf::Atom::Value(value),
             arms: vec![
-                VariantArm {
+                curios_anf::VariantArm {
                     constructor: one,
                     bindings: vec![n],
                     block: one_arm,
                 },
-                VariantArm {
+                curios_anf::VariantArm {
                     constructor: empty,
                     bindings: vec![],
                     block: empty_arm,
                 },
-                VariantArm {
+                curios_anf::VariantArm {
                     constructor: pair,
                     bindings: vec![a, b],
                     block: pair_arm,
@@ -452,11 +484,13 @@ fn an_immediate_family_with_two_boxed_constructors_keeps_the_inner_tag_dispatch(
             default: None,
         },
     );
-    let entry = builder.seal_block(Terminator::Return(Atom::Value(matched)));
+    let entry = builder.seal_block(curios_anf::Terminator::Return(curios_anf::Atom::Value(
+        matched,
+    )));
     builder.set_entry(entry);
     let module = builder.finalize().expect("verifies");
 
-    let cps = lowered(&module);
+    let cps = explicated(&module);
     // Two boxed constructors remain behind the test, so the tag dispatch survives on that side.
     assert!(
         intrinsics(&cps).contains(&curios_cps::Intrinsic::IsImmediate),
@@ -473,33 +507,35 @@ fn an_immediate_family_with_two_boxed_constructors_keeps_the_inner_tag_dispatch(
 
 #[test]
 fn two_immediate_constructors_decline_the_encoding() {
-    let mut builder = Builder::new();
+    let mut builder = curios_anf::Builder::new();
     let family = builder.family(Some("Either".into()));
     let left = builder.constructor(
         family,
         Some("left".into()),
-        vec![Field::immediate(Some("a".into()))],
+        vec![curios_anf::Field::immediate(Some("a".into()))],
     );
     let _right = builder.constructor(
         family,
         Some("right".into()),
-        vec![Field::immediate(Some("b".into()))],
+        vec![curios_anf::Field::immediate(Some("b".into()))],
     );
 
     builder.open_block();
     let six = nat(&mut builder, 6);
     let value = builder.let_value(
         None,
-        Rhs::Construct {
+        curios_anf::Rhs::Construct {
             constructor: left,
             fields: vec![six],
         },
     );
-    let entry = builder.seal_block(Terminator::Return(Atom::Value(value)));
+    let entry = builder.seal_block(curios_anf::Terminator::Return(curios_anf::Atom::Value(
+        value,
+    )));
     builder.set_entry(entry);
     let module = builder.finalize().expect("verifies");
 
-    let cps = lowered(&module);
+    let cps = explicated(&module);
     // Two immediate constructors would collide on the same i31 values, so the family stays tagged — a row of its own family rather than a structural tuple.
     assert!(
         has_value(
@@ -516,14 +552,14 @@ fn two_immediate_constructors_decline_the_encoding() {
 
 #[test]
 fn a_collapsed_pair_is_an_untagged_tuple() {
-    let mut builder = Builder::new();
+    let mut builder = curios_anf::Builder::new();
     let family = builder.family(Some("Pair".into()));
     let both = builder.constructor(
         family,
         Some("both".into()),
         vec![
-            Field::immediate(Some("a".into())),
-            Field::immediate(Some("b".into())),
+            curios_anf::Field::immediate(Some("a".into())),
+            curios_anf::Field::immediate(Some("b".into())),
         ],
     );
 
@@ -532,7 +568,7 @@ fn a_collapsed_pair_is_an_untagged_tuple() {
     let seven = nat(&mut builder, 7);
     let value = builder.let_value(
         None,
-        Rhs::Construct {
+        curios_anf::Rhs::Construct {
             constructor: both,
             fields: vec![six, seven],
         },
@@ -540,13 +576,13 @@ fn a_collapsed_pair_is_an_untagged_tuple() {
     builder.open_block();
     let a = builder.value(Some("a".into()));
     let b = builder.value(Some("b".into()));
-    let arm = builder.seal_block(Terminator::Return(Atom::Value(b)));
+    let arm = builder.seal_block(curios_anf::Terminator::Return(curios_anf::Atom::Value(b)));
     let matched = builder.let_value(
         None,
-        Rhs::MatchVariant {
+        curios_anf::Rhs::MatchVariant {
             family,
-            scrutinee: Atom::Value(value),
-            arms: vec![VariantArm {
+            scrutinee: curios_anf::Atom::Value(value),
+            arms: vec![curios_anf::VariantArm {
                 constructor: both,
                 bindings: vec![a, b],
                 block: arm,
@@ -554,11 +590,13 @@ fn a_collapsed_pair_is_an_untagged_tuple() {
             default: None,
         },
     );
-    let entry = builder.seal_block(Terminator::Return(Atom::Value(matched)));
+    let entry = builder.seal_block(curios_anf::Terminator::Return(curios_anf::Atom::Value(
+        matched,
+    )));
     builder.set_entry(entry);
     let module = builder.finalize().expect("verifies");
 
-    let cps = lowered(&module);
+    let cps = explicated(&module);
     // Untagged: the collapsed family is its own nominal row with no tag slot, so the second payload reads at slot 1 where the tagged encoding would put it at 2 — and nothing dispatches.
     assert!(
         has_intrinsic(
@@ -586,27 +624,27 @@ fn a_collapsed_pair_is_an_untagged_tuple() {
 
 #[test]
 fn a_collapsed_nullary_constructor_is_the_interned_zero() {
-    let mut builder = Builder::new();
+    let mut builder = curios_anf::Builder::new();
     let family = builder.family(Some("One".into()));
     let only = builder.constructor(family, Some("only".into()), vec![]);
 
     builder.open_block();
     let value = builder.let_value(
         None,
-        Rhs::Construct {
+        curios_anf::Rhs::Construct {
             constructor: only,
             fields: vec![],
         },
     );
     builder.open_block();
     let five = nat(&mut builder, 5);
-    let arm = builder.seal_block(Terminator::Return(five));
+    let arm = builder.seal_block(curios_anf::Terminator::Return(five));
     let matched = builder.let_value(
         None,
-        Rhs::MatchVariant {
+        curios_anf::Rhs::MatchVariant {
             family,
-            scrutinee: Atom::Value(value),
-            arms: vec![VariantArm {
+            scrutinee: curios_anf::Atom::Value(value),
+            arms: vec![curios_anf::VariantArm {
                 constructor: only,
                 bindings: vec![],
                 block: arm,
@@ -614,11 +652,13 @@ fn a_collapsed_nullary_constructor_is_the_interned_zero() {
             default: None,
         },
     );
-    let entry = builder.seal_block(Terminator::Return(Atom::Value(matched)));
+    let entry = builder.seal_block(curios_anf::Terminator::Return(curios_anf::Atom::Value(
+        matched,
+    )));
     builder.set_entry(entry);
     let module = builder.finalize().expect("verifies");
 
-    let cps = lowered(&module);
+    let cps = explicated(&module);
     // The value carries zero information and rides the cheapest carrier — the Unit encoding — so nothing is allocated and nothing dispatches.
     assert!(
         !has_value(&cps, |value| matches!(
@@ -636,72 +676,77 @@ fn a_collapsed_nullary_constructor_is_the_interned_zero() {
 /// The anonymous tuple row is shared by every tuple of its width, so its fields name no type: a list read by length out of one pair and a scalar stored into another meet at the same field key, and a settle inserted on that verdict would wrap the scalar. Neither construction settles.
 #[test]
 fn a_shared_tuple_field_is_never_settled() {
-    let mut builder = Builder::new();
-    let pair = builder.product(ProductSchema {
+    let mut builder = curios_anf::Builder::new();
+    let pair = builder.product(curios_anf::ProductSchema {
         debug_name: None,
-        fields: ProductFields::Shared(2),
+        fields: curios_anf::ProductFields::Shared(2),
     });
 
     builder.open_block();
     let one = nat(&mut builder, 1);
     let list = builder.let_value(
         None,
-        Rhs::Sequence {
-            operation: SequenceOp::ListBuild,
+        curios_anf::Rhs::Sequence {
+            operation: curios_anf::SequenceOp::ListBuild,
             operands: vec![one],
         },
     );
     let zero = nat(&mut builder, 0);
     let listed = builder.let_value(
         None,
-        Rhs::Product {
+        curios_anf::Rhs::Product {
             schema: pair,
-            fields: vec![Atom::Value(list), zero],
+            fields: vec![curios_anf::Atom::Value(list), zero],
         },
     );
     let seven = nat(&mut builder, 7);
     let scalar = builder.let_value(
         None,
-        Rhs::Product {
+        curios_anf::Rhs::Product {
             schema: pair,
             fields: vec![seven, zero],
         },
     );
     let head = builder.let_value(
         None,
-        Rhs::Project {
+        curios_anf::Rhs::Project {
             schema: pair,
-            product: Atom::Value(listed),
+            product: curios_anf::Atom::Value(listed),
             field: 0,
         },
     );
     let length = builder.let_value(
         None,
-        Rhs::Sequence {
-            operation: SequenceOp::ListLen,
-            operands: vec![Atom::Value(head)],
+        curios_anf::Rhs::Sequence {
+            operation: curios_anf::SequenceOp::ListLen,
+            operands: vec![curios_anf::Atom::Value(head)],
         },
     );
     let other = builder.let_value(
         None,
-        Rhs::Project {
+        curios_anf::Rhs::Project {
             schema: pair,
-            product: Atom::Value(scalar),
+            product: curios_anf::Atom::Value(scalar),
             field: 1,
         },
     );
     let total = builder.let_value(
         None,
-        Rhs::Operation {
-            operation: Operation::NatAdd,
-            operands: vec![Atom::Value(length), Atom::Value(other)],
+        curios_anf::Rhs::Operation {
+            operation: curios_anf::Operation::NatAdd,
+            operands: vec![
+                curios_anf::Atom::Value(length),
+                curios_anf::Atom::Value(other),
+            ],
         },
     );
-    let entry = builder.seal_block(Terminator::Return(Atom::Value(total)));
+    let entry = builder.seal_block(curios_anf::Terminator::Return(curios_anf::Atom::Value(
+        total,
+    )));
     builder.set_entry(entry);
     let module = builder.finalize().expect("verifies");
 
-    let cps = lowered(&module);
+    let cps = explicated(&module);
     assert!(
         !intrinsics(&cps).contains(&curios_cps::Intrinsic::ListSettle),
         "{cps}"
@@ -710,17 +755,17 @@ fn a_shared_tuple_field_is_never_settled() {
 
 #[test]
 fn a_sequence_case_split_reads_through_its_grain() {
-    // The arm reads its suffix, which is what makes the suffix read part of this claim: an unused one is not emitted at all, per `an_unused_peel_suffix_is_not_built`.
+    // The arm reads its suffix, which is what makes the suffix read part of this claim: an unused one is not written at all, per `an_unused_peel_suffix_is_not_built`.
     let module = bytes_case_split(|builder, _, suffix| {
-        Atom::Value(builder.let_value(
+        curios_anf::Atom::Value(builder.let_value(
             None,
-            Rhs::Sequence {
-                operation: SequenceOp::BytesLen,
-                operands: vec![Atom::Value(suffix)],
+            curios_anf::Rhs::Sequence {
+                operation: curios_anf::SequenceOp::BytesLen,
+                operands: vec![curios_anf::Atom::Value(suffix)],
             },
         ))
     });
-    let cps = lowered(&module);
+    let cps = explicated(&module);
     assert!(
         has_intrinsic(&cps, |op| matches!(op, curios_cps::Intrinsic::BytesLen)),
         "{cps}"
@@ -742,13 +787,13 @@ fn a_sequence_case_split_reads_through_its_grain() {
 
 /// A case split whose cons arm ignores its suffix pays nothing for it.
 ///
-/// The suffix is a view, allocated each time the arm runs — once per element in a loop peeling its sequence. Many such arms discard it, so emitting it unconditionally would put an allocation per element into a loop for a value nothing reads.
+/// The suffix is a view, allocated each time the arm runs — once per element in a loop peeling its sequence. Many such arms discard it, so writing it unconditionally would put an allocation per element into a loop for a value nothing reads.
 ///
 /// CPS would drop it as unread too (`curios_cps::Intrinsic::drops_unread`); declining it here leaves the next stage nothing to delete.
 #[test]
 fn an_unused_peel_suffix_is_not_built() {
-    let module = bytes_case_split(|_, element, _| Atom::Value(element));
-    let cps = lowered(&module);
+    let module = bytes_case_split(|_, element, _| curios_anf::Atom::Value(element));
+    let cps = explicated(&module);
     // The element is still read through its grain; only the discarded suffix is gone.
     assert!(
         has_intrinsic(&cps, |op| matches!(op, curios_cps::Intrinsic::BytesGet)),
@@ -761,8 +806,8 @@ fn an_unused_peel_suffix_is_not_built() {
 }
 
 #[test]
-fn a_halt_lowers_to_its_node() {
-    let mut builder = Builder::new();
+fn a_halt_explicates_to_its_node() {
+    let mut builder = curios_anf::Builder::new();
     builder.open_block();
     let three = nat(&mut builder, 3);
     let exit = builder.foreign(Arc::new(ForeignFunction {
@@ -772,13 +817,13 @@ fn a_halt_lowers_to_its_node() {
             returns: WireReturn::Never,
         },
     }));
-    let entry = builder.seal_block(Terminator::Halt {
+    let entry = builder.seal_block(curios_anf::Terminator::Halt {
         foreign: exit,
         operands: vec![three],
     });
     builder.set_entry(entry);
     let module = builder.finalize().expect("verifies");
-    let cps = lowered(&module);
+    let cps = explicated(&module);
     assert!(
         has_node(&cps, |node| matches!(node, curios_cps::Node::Halt { .. })),
         "{cps}"
@@ -788,40 +833,42 @@ fn a_halt_lowers_to_its_node() {
 /// A standard stream's constant is the small number it is, with no payload of bytes behind it.
 #[test]
 fn a_handle_constant_is_the_number_it_is() {
-    let mut builder = Builder::new();
+    let mut builder = curios_anf::Builder::new();
     builder.open_block();
-    let stdout = builder.constant(Constant::Handle(1));
-    let entry = builder.seal_block(Terminator::Return(Atom::Constant(stdout)));
+    let stdout = builder.constant(curios_anf::Constant::Handle(1));
+    let entry = builder.seal_block(curios_anf::Terminator::Return(curios_anf::Atom::Constant(
+        stdout,
+    )));
     builder.set_entry(entry);
-    let cps = lowered(&builder.finalize().expect("verifies"));
+    let cps = explicated(&builder.finalize().expect("verifies"));
     assert!(has_nat_operand(&cps, 1), "{cps}");
 }
 
 /// An integer's switch is decided by one `IntEql` test a key, since no signed narrowing of the scrutinee indexes a table.
 #[test]
-fn an_integers_switch_lowers_to_one_equality_test_a_key() {
-    let mut builder = Builder::new();
+fn an_integers_switch_explicates_to_one_equality_test_a_key() {
+    let mut builder = curios_anf::Builder::new();
     builder.open_block();
     let ten = nat(&mut builder, 10);
-    let below = builder.seal_block(Terminator::Return(ten));
+    let below = builder.seal_block(curios_anf::Terminator::Return(ten));
     builder.open_block();
     let twenty = nat(&mut builder, 20);
-    let above = builder.seal_block(Terminator::Return(twenty));
+    let above = builder.seal_block(curios_anf::Terminator::Return(twenty));
     builder.open_block();
     let rest = nat(&mut builder, 99);
-    let default = builder.seal_block(Terminator::Return(rest));
+    let default = builder.seal_block(curios_anf::Terminator::Return(rest));
     builder.open_block();
-    let seven = builder.constant(Constant::Int(Integer::from(7i32)));
+    let seven = builder.constant(curios_anf::Constant::Int(Integer::from(7i32)));
     let switched = builder.let_value(
         None,
-        Rhs::Switch {
-            scrutinee: Atom::Constant(seven),
-            keys: Keys::Int(vec![
-                Case {
+        curios_anf::Rhs::Switch {
+            scrutinee: curios_anf::Atom::Constant(seven),
+            keys: curios_anf::Keys::Int(vec![
+                curios_anf::Case {
                     key: Integer::from(-1i32),
                     block: below,
                 },
-                Case {
+                curios_anf::Case {
                     key: Integer::from(2i32),
                     block: above,
                 },
@@ -829,11 +876,13 @@ fn an_integers_switch_lowers_to_one_equality_test_a_key() {
             default,
         },
     );
-    let entry = builder.seal_block(Terminator::Return(Atom::Value(switched)));
+    let entry = builder.seal_block(curios_anf::Terminator::Return(curios_anf::Atom::Value(
+        switched,
+    )));
     builder.set_entry(entry);
     let module = builder.finalize().expect("verifies");
 
-    let cps = lowered(&module);
+    let cps = explicated(&module);
     let tests = intrinsics(&cps)
         .into_iter()
         .filter(|op| *op == curios_cps::Intrinsic::IntEql)

@@ -39,7 +39,7 @@ fn a_counted_stage_no_compile_opened_a_span_of_fails() {
 fn a_stage_no_count_reaches_is_not_judged() {
     let looks = looks(&[
         ("parse", [None; 3]),
-        ("cps", [Some(0); 3]),
+        ("explicate", [Some(0); 3]),
         ("binaryen", [Some(1), Some(2), Some(9)]),
     ]);
 

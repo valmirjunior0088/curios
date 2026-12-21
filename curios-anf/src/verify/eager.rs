@@ -59,7 +59,7 @@ pub fn check_group(
                 edges.entry(position).or_insert(Some(callee));
             }
         }
-        // A member nothing outside its own initializer references is never forced, so its reads evaluate nothing: the language's `rec loop = loop`, which the lowering drops. Every read of a member that is used is an edge, its own initializer's included — a used self-read is the cycle forcing meets first.
+        // A member nothing outside its own initializer references is never forced, so its reads evaluate nothing: the language's `rec loop = loop`, which explication drops. Every read of a member that is used is an edge, its own initializer's included — a used self-read is the cycle forcing meets first.
         let used = module.member_used_outside_init(member.value, member.init);
         for value in evaluation.direct {
             let Some(position) = computed.iter().position(|&member| member == value) else {

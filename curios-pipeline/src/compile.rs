@@ -6,7 +6,6 @@ pub mod test_support;
 use {
     super::{DumpScope, Judging, Over, Stage},
     curios_abi::ForeignStore,
-    curios_anf::lower_to_cps,
     curios_cert::{Accepted, Globals, Rechecked, Refusal, certify_definitions, certify_program},
     curios_common::{
         About, Candidates, Kind, Location, Qualifier, Report, Said, Style, SyntaxRegistry, recurse,
@@ -23,6 +22,7 @@ use {
     },
     curios_emit::into_wasm,
     curios_erase::{ErasedBaseline, Erasures, erase_program, erase_unit},
+    curios_explicate::explicate_module,
     curios_module::{
         BrokenItem, Compiled, LoweredEntry, PreparedText, RootSource, UnitSource, into_core_entry,
         into_core_unit, into_core_with_prelude,
@@ -1734,7 +1734,7 @@ pub fn examine_entrypoint(
     })
 }
 
-/// The back half of [`compile_entrypoint`]: from a verified erased module through optimization, the lowering into CPS, CPS optimization and the rebuild in place it settles, and wasm emission, observing every stage in order.
+/// The back half of [`compile_entrypoint`]: from a verified erased module through optimization, explication into CPS, CPS optimization and the rebuild in place it settles, and wasm emission, observing every stage in order.
 pub fn lower_from_anf<O>(
     mut anf_module: curios_anf::Module,
     observe: &mut O,
@@ -1750,7 +1750,7 @@ where
 
     observe(Stage::AnfOptm(&anf_module));
 
-    let cps_module = lower_to_cps(&anf_module);
+    let cps_module = explicate_module(&anf_module);
 
     observe(Stage::Cps(&cps_module));
 
@@ -2491,7 +2491,7 @@ pub const LOWER_FROM_ANF: &str = "lower_from_anf";
 ///
 /// The program comes with the [`ForeignStore`] harvested from the `foreign` declarations of the program and of every predecessor ([`TestProgram::built`]) — an embedder that will run the module builds its `ffi`-tier bindings (`curios-native`'s `ForeignBindings`) from exactly this store, or drops it when the program declares none. Binaryen optimization and Cranelift precompilation are deliberately *not* here — they live downstream in the `curios` crate (`to_cwasm`), keeping this crate free of native backends.
 ///
-/// Production erases over the archived prelude's erased forms: the program's declarations are compiled as the unit they are, taken from `cache` where it holds them and handed to it where they were compiled, only the term that closes the program is erased beside them, the program is linked from what that term reaches, the ANF optimizer shrinks and rebases the module, and the lowering into CPS makes every encoding decision once (see `curios_anf::lower_to_cps`).
+/// Production erases over the archived prelude's erased forms: the program's declarations are compiled as the unit they are, taken from `cache` where it holds them and handed to it where they were compiled, only the term that closes the program is erased beside them, the program is linked from what that term reaches, the ANF optimizer shrinks and rebases the module, and explication makes every encoding decision once (see `curios_explicate::explicate_module`).
 ///
 /// **`source` is borrowed, so the caller still owns the loader it was made over when this returns.** Resolution records what it read through `&self` — the log is interior-mutable precisely so that lowering never has to thread `&mut` — and a caller filing what this compilation produced needs that log *after* the fold, exactly as it needs the cache handle's refusal after the fold.
 pub fn compile_entrypoint<O>(

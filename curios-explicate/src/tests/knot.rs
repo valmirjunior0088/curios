@@ -1,34 +1,30 @@
-//! A recursive group lowered through cells: a knot of values and functions, a top-level value run by its force, a construction by need, and the protocol a force keeps — every initializer set first, the cached and the reentrant paths, captures of storage alone.
+//! A recursive group explicated through cells: a knot of values and functions, a top-level value run by its force, a construction by need, and the protocol a force keeps — every initializer set first, the cached and the reentrant paths, captures of storage alone.
 
-use {
-    super::test_support::*,
-    crate::{test_support::*, *},
-    curios_num::Natural,
-    std::collections::BTreeSet,
-};
+use {super::test_support::*, crate::*, curios_num::Natural, std::collections::BTreeSet};
 
 /// `f() = 1`, an item `x = f()` and the functions `g() = x` and `h() = x`, read by an entry `g() + h()`.
 fn read_twice() -> curios_cps::Module {
-    let mut builder = Builder::new();
+    let mut builder = curios_anf::Builder::new();
     let f = builder.reserve_function();
     builder.open_block();
     let one = nat(&mut builder, 1);
-    let body = builder.seal_block(Terminator::Return(one));
+    let body = builder.seal_block(curios_anf::Terminator::Return(one));
     builder.define_function(f, Some("f".into()), vec![], body);
     builder.item_functions(vec![f]);
     let x = builder.item_value(
         Some("x".into()),
-        Rhs::Apply {
-            callee: Atom::Function(f),
+        curios_anf::Rhs::Apply {
+            callee: curios_anf::Atom::Function(f),
             arguments: vec![],
         },
     );
-    let readers: Vec<FunctionId> = ["g", "h"]
+    let readers: Vec<curios_anf::FunctionId> = ["g", "h"]
         .into_iter()
         .map(|name| {
             let reader = builder.reserve_function();
             builder.open_block();
-            let body = builder.seal_block(Terminator::Return(Atom::Value(x)));
+            let body =
+                builder.seal_block(curios_anf::Terminator::Return(curios_anf::Atom::Value(x)));
             builder.define_function(reader, Some(name.into()), vec![], body);
             reader
         })
@@ -38,25 +34,25 @@ fn read_twice() -> curios_cps::Module {
     let [g, h] = [readers[0], readers[1]].map(|reader| {
         builder.let_value(
             None,
-            Rhs::Apply {
-                callee: Atom::Function(reader),
+            curios_anf::Rhs::Apply {
+                callee: curios_anf::Atom::Function(reader),
                 arguments: vec![],
             },
         )
     });
     let sum = builder.let_value(
         None,
-        Rhs::Operation {
-            operation: Operation::NatAdd,
-            operands: vec![Atom::Value(g), Atom::Value(h)],
+        curios_anf::Rhs::Operation {
+            operation: curios_anf::Operation::NatAdd,
+            operands: vec![curios_anf::Atom::Value(g), curios_anf::Atom::Value(h)],
         },
     );
-    let entry = builder.seal_block(Terminator::Return(Atom::Value(sum)));
+    let entry = builder.seal_block(curios_anf::Terminator::Return(curios_anf::Atom::Value(sum)));
     builder.set_entry(entry);
-    lowered(&builder.finalize().expect("verifies"))
+    explicated(&builder.finalize().expect("verifies"))
 }
 
-/// The function of `cps` its lowering named `name`, with its identity.
+/// The function of `cps` its explication named `name`, with its identity.
 fn named<'m>(
     cps: &'m curios_cps::Module,
     name: &str,
@@ -80,39 +76,51 @@ fn calls_of(cps: &curios_cps::Module, function: curios_cps::FunctionId) -> usize
 // The knot protocol: every initializer set before forcing, storage-only captures, and the cached and reentrant paths.
 
 fn knot() -> curios_cps::Module {
-    let mut builder = Builder::new();
-    let constant = builder.constant(Constant::Nat(Natural::from(41u32)));
-    let seed = builder.item_value(Some("seed".into()), Rhs::Alias(Atom::Constant(constant)));
+    let mut builder = curios_anf::Builder::new();
+    let constant = builder.constant(curios_anf::Constant::Nat(Natural::from(41u32)));
+    let seed = builder.item_value(
+        Some("seed".into()),
+        curios_anf::Rhs::Alias(curios_anf::Atom::Constant(constant)),
+    );
     let left = builder.value(Some("left".into()));
     let right = builder.value(Some("right".into()));
     let read = builder.reserve_function();
     builder.open_block();
-    let body = builder.seal_block(Terminator::Return(Atom::Value(left)));
+    let body = builder.seal_block(curios_anf::Terminator::Return(curios_anf::Atom::Value(
+        left,
+    )));
     builder.define_function(read, Some("read".into()), vec![], body);
     builder.open_block();
-    let left_init = builder.seal_block(Terminator::Return(Atom::Value(seed)));
+    let left_init = builder.seal_block(curios_anf::Terminator::Return(curios_anf::Atom::Value(
+        seed,
+    )));
     builder.open_block();
     let value = builder.let_value(
         None,
-        Rhs::Apply {
-            callee: Atom::Function(read),
+        curios_anf::Rhs::Apply {
+            callee: curios_anf::Atom::Function(read),
             arguments: vec![],
         },
     );
-    let right_init = builder.seal_block(Terminator::Return(Atom::Value(value)));
+    let right_init = builder.seal_block(curios_anf::Terminator::Return(curios_anf::Atom::Value(
+        value,
+    )));
     let group = builder.rec_group(vec![read], vec![(left, left_init), (right, right_init)]);
     builder.item_rec(group);
     builder.open_block();
     let sum = builder.let_value(
         None,
-        Rhs::Operation {
-            operation: Operation::NatAdd,
-            operands: vec![Atom::Value(left), Atom::Value(right)],
+        curios_anf::Rhs::Operation {
+            operation: curios_anf::Operation::NatAdd,
+            operands: vec![
+                curios_anf::Atom::Value(left),
+                curios_anf::Atom::Value(right),
+            ],
         },
     );
-    let entry = builder.seal_block(Terminator::Return(Atom::Value(sum)));
+    let entry = builder.seal_block(curios_anf::Terminator::Return(curios_anf::Atom::Value(sum)));
     builder.set_entry(entry);
-    lower_to_cps(&builder.finalize().expect("a pure acyclic knot"))
+    explicate_module(&builder.finalize().expect("a pure acyclic knot"))
 }
 
 fn force(module: &curios_cps::Module) -> &curios_cps::Function {
@@ -139,22 +147,28 @@ fn resumed(module: &curios_cps::Module, id: curios_cps::ContinuationId) -> &curi
 
 /// A group with a function member and a computed member ties through the same storage a value-only knot does: the function member's read of the computed member forces it there, when the function runs, and is never a direct capture of a value that does not exist yet.
 #[test]
-fn a_mixed_recursive_group_lowers_through_cells() {
-    let mut builder = Builder::new();
+fn a_mixed_recursive_group_explicates_through_cells() {
+    let mut builder = curios_anf::Builder::new();
     let produce = builder.reserve_function();
     let consume = builder.value(Some("consume".into()));
     builder.open_block();
-    let body = builder.seal_block(Terminator::Return(Atom::Value(consume)));
+    let body = builder.seal_block(curios_anf::Terminator::Return(curios_anf::Atom::Value(
+        consume,
+    )));
     builder.define_function(produce, Some("produce".into()), vec![], body);
     builder.open_block();
-    let init = builder.seal_block(Terminator::Return(Atom::Function(produce)));
+    let init = builder.seal_block(curios_anf::Terminator::Return(curios_anf::Atom::Function(
+        produce,
+    )));
     let group = builder.rec_group(vec![produce], vec![(consume, init)]);
     builder.item_rec(group);
     builder.open_block();
-    let entry = builder.seal_block(Terminator::Return(Atom::Value(consume)));
+    let entry = builder.seal_block(curios_anf::Terminator::Return(curios_anf::Atom::Value(
+        consume,
+    )));
     builder.set_entry(entry);
     let module = builder.finalize().expect("verifies");
-    let cps = lowered(&module);
+    let cps = explicated(&module);
     assert!(
         has_node(&cps, |node| matches!(
             node,
@@ -182,37 +196,46 @@ fn a_mixed_recursive_group_lowers_through_cells() {
 }
 
 #[test]
-fn a_value_only_knot_lowers_through_cells() {
+fn a_value_only_knot_explicates_through_cells() {
     // rec { lazy = Pair { force: fn() = lazy } } — the knot ties through a cell and a box: the closure forces `lazy` where it reads it, when it runs.
-    let mut builder = Builder::new();
-    let schema = builder.product(ProductSchema {
+    let mut builder = curios_anf::Builder::new();
+    let schema = builder.product(curios_anf::ProductSchema {
         debug_name: Some("Lazy".into()),
-        fields: ProductFields::Declared(vec![named_opaque("force"), named_opaque("mark")]),
+        fields: curios_anf::ProductFields::Declared(vec![
+            curios_anf::test_support::named_opaque("force"),
+            curios_anf::test_support::named_opaque("mark"),
+        ]),
     });
     let lazy = builder.value(Some("lazy".into()));
     builder.open_block();
     let force = builder.reserve_function();
     builder.open_block();
-    let force_body = builder.seal_block(Terminator::Return(Atom::Value(lazy)));
+    let force_body = builder.seal_block(curios_anf::Terminator::Return(curios_anf::Atom::Value(
+        lazy,
+    )));
     builder.define_function(force, Some("force".into()), vec![], force_body);
     builder.let_functions(vec![force]);
     let mark = nat(&mut builder, 0);
     let boxed = builder.let_value(
         None,
-        Rhs::Product {
+        curios_anf::Rhs::Product {
             schema,
-            fields: vec![Atom::Function(force), mark],
+            fields: vec![curios_anf::Atom::Function(force), mark],
         },
     );
-    let init = builder.seal_block(Terminator::Return(Atom::Value(boxed)));
+    let init = builder.seal_block(curios_anf::Terminator::Return(curios_anf::Atom::Value(
+        boxed,
+    )));
     let group = builder.rec_group(vec![], vec![(lazy, init)]);
     builder.item_rec(group);
     builder.open_block();
-    let entry = builder.seal_block(Terminator::Return(Atom::Value(lazy)));
+    let entry = builder.seal_block(curios_anf::Terminator::Return(curios_anf::Atom::Value(
+        lazy,
+    )));
     builder.set_entry(entry);
     let module = builder.finalize().expect("verifies");
 
-    let cps = lowered(&module);
+    let cps = explicated(&module);
     assert!(
         has_node(&cps, |node| matches!(node, curios_cps::Node::Cell { .. })),
         "{cps}"
@@ -221,44 +244,53 @@ fn a_value_only_knot_lowers_through_cells() {
 
 #[test]
 fn a_knot_member_read_only_by_an_item_is_kept() {
-    // rec { lazy = Pair { force: fn() = lazy, mark: 0 } }; let read = lazy.mark — the only read is a top-level item, which lives in no block. A member is dropped when nothing outside its initializer reads it, and a scan of the blocks alone would miss this read, dropping the member and lowering the item's operand to a value the arena lacks.
-    let mut builder = Builder::new();
-    let schema = builder.product(ProductSchema {
+    // rec { lazy = Pair { force: fn() = lazy, mark: 0 } }; let read = lazy.mark — the only read is a top-level item, which lives in no block. A member is dropped when nothing outside its initializer reads it, and a scan of the blocks alone would miss this read, dropping the member and explicating the item's operand to a value the arena lacks.
+    let mut builder = curios_anf::Builder::new();
+    let schema = builder.product(curios_anf::ProductSchema {
         debug_name: Some("Lazy".into()),
-        fields: ProductFields::Declared(vec![named_opaque("force"), named_opaque("mark")]),
+        fields: curios_anf::ProductFields::Declared(vec![
+            curios_anf::test_support::named_opaque("force"),
+            curios_anf::test_support::named_opaque("mark"),
+        ]),
     });
     let lazy = builder.value(Some("lazy".into()));
     builder.open_block();
     let force = builder.reserve_function();
     builder.open_block();
-    let force_body = builder.seal_block(Terminator::Return(Atom::Value(lazy)));
+    let force_body = builder.seal_block(curios_anf::Terminator::Return(curios_anf::Atom::Value(
+        lazy,
+    )));
     builder.define_function(force, Some("force".into()), vec![], force_body);
     builder.let_functions(vec![force]);
     let mark = nat(&mut builder, 0);
     let boxed = builder.let_value(
         None,
-        Rhs::Product {
+        curios_anf::Rhs::Product {
             schema,
-            fields: vec![Atom::Function(force), mark],
+            fields: vec![curios_anf::Atom::Function(force), mark],
         },
     );
-    let init = builder.seal_block(Terminator::Return(Atom::Value(boxed)));
+    let init = builder.seal_block(curios_anf::Terminator::Return(curios_anf::Atom::Value(
+        boxed,
+    )));
     let group = builder.rec_group(vec![], vec![(lazy, init)]);
     builder.item_rec(group);
     let read = builder.item_value(
         Some("read".into()),
-        Rhs::Project {
+        curios_anf::Rhs::Project {
             schema,
-            product: Atom::Value(lazy),
+            product: curios_anf::Atom::Value(lazy),
             field: 1,
         },
     );
     builder.open_block();
-    let entry = builder.seal_block(Terminator::Return(Atom::Value(read)));
+    let entry = builder.seal_block(curios_anf::Terminator::Return(curios_anf::Atom::Value(
+        read,
+    )));
     builder.set_entry(entry);
     let module = builder.finalize().expect("verifies");
 
-    let cps = lowered(&module);
+    let cps = explicated(&module);
     assert!(
         has_node(&cps, |node| matches!(node, curios_cps::Node::Cell { .. })),
         "{cps}"
@@ -269,9 +301,9 @@ fn a_knot_member_read_only_by_an_item_is_kept() {
 #[test]
 fn a_top_level_value_that_computes_is_run_by_its_force_alone() {
     let cps = read_twice();
-    let (f, _) = named(&cps, "f").expect("f is lowered");
+    let (f, _) = named(&cps, "f").expect("f is explicated");
     let (init, initializer) =
-        named(&cps, "x/init").unwrap_or_else(|| panic!("x is lowered by need: {cps}"));
+        named(&cps, "x/init").unwrap_or_else(|| panic!("x is explicated by need: {cps}"));
     let (force, _) = named(&cps, "x/force").expect("x has a force");
 
     assert!(
@@ -287,63 +319,69 @@ fn a_top_level_value_that_computes_is_run_by_its_force_alone() {
     assert_eq!(calls_of(&cps, force), 2, "g and h each force x: {cps}");
 }
 
-/// What only builds from what is bound ahead is bound where it stands, and what builds from a value lowered by need is lowered so, since binding it where it stands would force that value: `table`, a row of constants, is no knot, and `held`, a row holding `x`, is one.
+/// What only builds from what is bound ahead is bound where it stands, and what builds from a value explicated by need is explicated so, since binding it where it stands would force that value: `table`, a row of constants, is no knot, and `held`, a row holding `x`, is one.
 #[test]
-fn a_construction_is_by_need_where_it_holds_a_value_lowered_so() {
-    let mut builder = Builder::new();
-    let schema = builder.product(ProductSchema {
+fn a_construction_is_by_need_where_it_holds_a_value_explicated_so() {
+    let mut builder = curios_anf::Builder::new();
+    let schema = builder.product(curios_anf::ProductSchema {
         debug_name: Some("Pair".into()),
-        fields: ProductFields::Declared(vec![named_opaque("left"), named_opaque("right")]),
+        fields: curios_anf::ProductFields::Declared(vec![
+            curios_anf::test_support::named_opaque("left"),
+            curios_anf::test_support::named_opaque("right"),
+        ]),
     });
     let f = builder.reserve_function();
     builder.open_block();
     let one = nat(&mut builder, 1);
-    let body = builder.seal_block(Terminator::Return(one));
+    let body = builder.seal_block(curios_anf::Terminator::Return(one));
     builder.define_function(f, Some("f".into()), vec![], body);
     builder.item_functions(vec![f]);
     let x = builder.item_value(
         Some("x".into()),
-        Rhs::Apply {
-            callee: Atom::Function(f),
+        curios_anf::Rhs::Apply {
+            callee: curios_anf::Atom::Function(f),
             arguments: vec![],
         },
     );
     let (one, two) = (nat(&mut builder, 1), nat(&mut builder, 2));
     let table = builder.item_value(
         Some("table".into()),
-        Rhs::Product {
+        curios_anf::Rhs::Product {
             schema,
             fields: vec![one, two],
         },
     );
     let held = builder.item_value(
         Some("held".into()),
-        Rhs::Product {
+        curios_anf::Rhs::Product {
             schema,
-            fields: vec![Atom::Value(x), one],
+            fields: vec![curios_anf::Atom::Value(x), one],
         },
     );
     builder.open_block();
     let [left, right] = [(held, 0), (table, 1)].map(|(product, field)| {
         builder.let_value(
             None,
-            Rhs::Project {
+            curios_anf::Rhs::Project {
                 schema,
-                product: Atom::Value(product),
+                product: curios_anf::Atom::Value(product),
                 field,
             },
         )
     });
     let sum = builder.let_value(
         None,
-        Rhs::Operation {
-            operation: Operation::NatAdd,
-            operands: vec![Atom::Value(left), Atom::Value(right)],
+        curios_anf::Rhs::Operation {
+            operation: curios_anf::Operation::NatAdd,
+            operands: vec![
+                curios_anf::Atom::Value(left),
+                curios_anf::Atom::Value(right),
+            ],
         },
     );
-    let entry = builder.seal_block(Terminator::Return(Atom::Value(sum)));
+    let entry = builder.seal_block(curios_anf::Terminator::Return(curios_anf::Atom::Value(sum)));
     builder.set_entry(entry);
-    let cps = lowered(&builder.finalize().expect("verifies"));
+    let cps = explicated(&builder.finalize().expect("verifies"));
 
     assert!(named(&cps, "table/init").is_none(), "{cps}");
     assert!(named(&cps, "held/init").is_some(), "{cps}");

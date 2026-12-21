@@ -1,6 +1,6 @@
 //! The ANF transformations — the ones whose leverage is semantic, and nothing else.
 //!
-//! Pruning, the fold of suspension tests in a program that cannot suspend, compile-time partial evaluation with literal-spine specialization beside it, reconstruction recovery, the monoid worker/wrapper rebase, and the inversion of a structural recursion into a loop. General structural and local optimization — folding, dead code, inlining, contification, specialization — belongs to CPS, which runs after the lowering; ANF's leverage is what it still knows: don't hand CPS work it can delete (pruning), run what compile time has already decided (partial evaluation), and make a loop of a recursion that would take a frame an element, re-based around a monoid (worker/wrapper) or inverted to take its levels from the innermost out (inversion).
+//! Pruning, the fold of suspension tests in a program that cannot suspend, compile-time partial evaluation with literal-spine specialization beside it, reconstruction recovery, the monoid worker/wrapper rebase, and the inversion of a structural recursion into a loop. General structural and local optimization — folding, dead code, inlining, contification, specialization — belongs to CPS, which runs after explication; ANF's leverage is what it still knows: don't hand CPS work it can delete (pruning), run what compile time has already decided (partial evaluation), and make a loop of a recursion that would take a frame an element, re-based around a monoid (worker/wrapper) or inverted to take its levels from the innermost out (inversion).
 
 mod prune;
 use prune::*;
@@ -91,7 +91,7 @@ pub fn evaluate_since(module: &mut Module, mark: &Mark) -> bool {
 ///
 /// Pruning tombstones; every later walk then steps over the dead slots, and both the verifier and the analysis walk the whole arena — which, once what a program links and does not reach is pruned, is mostly tombstones.
 ///
-/// An identity the compaction's maps lack stops it. The verification after it holds what the passes before it wrote to the representation's contract, over the module as it is lowered.
+/// An identity the compaction's maps lack stops it. The verification after it holds what the passes before it wrote to the representation's contract, over the module as it is explicated.
 fn compact(module: &mut Module) {
     module.compact();
     module

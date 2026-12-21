@@ -1064,7 +1064,7 @@ fn intrinsic_name(op: &Intrinsic) -> String {
     name.into()
 }
 
-/// A literal, carrier and all — the same spellings the erased rung prints, so a constant reads the same on both sides of the lowering.
+/// A literal, carrier and all — the same spellings the erased rung prints, so a constant reads the same on both sides of explication.
 fn render_literal(literal: &Literal) -> String {
     match literal {
         Literal::Nat(value) => format!("{value}"),

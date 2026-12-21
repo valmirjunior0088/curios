@@ -47,7 +47,7 @@ fn a_join_all_shaped_knot_verifies() {
     builder.finalize().expect("the join_all shape is supported");
 }
 
-/// The self-referential lazy value: a value-only group whose knot closes through a closure constructed by the initializer. The reference to the member under initialization is dormant, so it is admitted; the lowering knots it through a cell.
+/// The self-referential lazy value: a value-only group whose knot closes through a closure constructed by the initializer. The reference to the member under initialization is dormant, so it is admitted; explication knots it through a cell.
 #[test]
 fn a_self_referential_lazy_value_verifies() {
     let mut builder = Builder::new();
@@ -431,7 +431,7 @@ fn a_computed_only_cycle_is_rejected() {
 
 #[test]
 fn an_unused_direct_self_knot_is_admitted() {
-    // `rec loop = loop; 0` is language-accepted: nothing forces `loop`, so its initializer never runs, and the lowering drops it.
+    // `rec loop = loop; 0` is language-accepted: nothing forces `loop`, so its initializer never runs, and explication drops it.
     let mut builder = Builder::new();
     let value = builder.value(Some("value".into()));
     builder.open_block();
@@ -476,7 +476,7 @@ fn a_fragment_names_the_self_knots_nothing_of_it_forces() {
 
 #[test]
 fn a_used_direct_self_knot_is_rejected() {
-    // `rec loop = loop; loop`: forcing `loop` runs an initializer that forces `loop`, the cycle the by-need lowering meets first. A self-read is an edge like any other once something forces the member, so this is refused here rather than admitted with the unused shape to trap as a black hole at runtime.
+    // `rec loop = loop; loop`: forcing `loop` runs an initializer that forces `loop`, the cycle by-need explication meets first. A self-read is an edge like any other once something forces the member, so this is refused here rather than admitted with the unused shape to trap as a black hole at runtime.
     let mut builder = Builder::new();
     let value = builder.value(Some("value".into()));
     builder.open_block();

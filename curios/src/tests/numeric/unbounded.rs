@@ -561,7 +561,7 @@ fn the_two_zeros_stay_distinct_terms_while_comparing_equal() {
 
 /// A dispatch key is as unbounded as the value it meets: one past every machine word takes its arm, its neighbours and the value it would wrap to take the default, and a small key beside it is taken as it was.
 ///
-/// Core keys a switch by its unbounded value and so does every erased stage: a key no branch table indexes is decided by equality where the table is built (`curios-anf`'s `lower_switch`), so nothing above it narrows one. Narrowed in the parser, four stages above, a wide key would backtrack past every `Nat` leaf, and its arm would be reported as holding no pattern.
+/// Core keys a switch by its unbounded value and so does every erased stage: a key no branch table indexes is decided by equality where the table is built (`curios-explicate`'s `explicate_switch`), so nothing above it narrows one. Narrowed in the parser, four stages above, a wide key would backtrack past every `Nat` leaf, and its arm would be reported as holding no pattern.
 #[test]
 fn a_dispatch_key_past_a_machine_word_takes_its_arm() {
     let rows = [

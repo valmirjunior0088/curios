@@ -72,7 +72,7 @@ pub enum ValueExpr {
     Literal(Literal),
     List(Vec<Atom>),
     Tuple(Vec<Atom>),
-    /// A construction of a *nominal* row — a variant family or a product schema — at that row's full width, padded with [`Atom::Filler`] wherever the constructor building it is narrower than the row. A family's slot zero is its tag; a product has none. The ANF door is the only mint and pads every construction, so a row value's arity is a fact of the row rather than of the site that built it — which is what lets the emitter key one final heap type per row and read it with an exact cast instead of the structural roster cascade.
+    /// A construction of a *nominal* row — a variant family or a product schema — at that row's full width, padded with [`Atom::Filler`] wherever the constructor building it is narrower than the row. A family's slot zero is its tag; a product has none. Explication is the only mint and pads every construction, so a row value's arity is a fact of the row rather than of the site that built it — which is what lets the emitter key one final heap type per row and read it with an exact cast instead of the structural roster cascade.
     Row(RowId, Vec<Atom>),
     /// A [`ValueExpr::Row`] built in the memory of `of`, a value of that row proved unshared and dead here: each listed slot, an index into the row's full width, is written, every other keeps what `of` holds, and the result is `of` itself. It is minted after the optimizer, so no pass that moves or merges a computation meets it; the one pass after it, [`bound_frames`](crate::bound_frames), copies a function whole into the twin that runs in its place and moves no read past it, so the conditions the rebuild was proved under hold in the twin. The verifier holds `of` to a value of the row and to no use after the rebuild. `of` is an operand like the slots', so whatever reads a node's operands reads it.
     Rebuilt {
@@ -164,7 +164,7 @@ impl BoxOp {
     }
 }
 
-/// A call-like intrinsic. `ListMap` takes the list then the mapper — the carrier-first order of the whole sequence row, matched by the erased representation so the lowering transcribes without reordering — and runs the mapper once per element, in order.
+/// A call-like intrinsic. `ListMap` takes the list then the mapper — the carrier-first order of the whole sequence row, matched by the erased representation so explication transcribes without reordering — and runs the mapper once per element, in order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum IntrinsicCall {
     ListMap,
@@ -260,7 +260,7 @@ pub enum Node {
         function: Arc<ForeignFunction>,
         args: Vec<Atom>,
     },
-    /// A deliberate runtime failure of the given class: the block ends by reporting it and never continues. A lowering seats one where the program can reach a state it has to refuse — the one such state is the knot's forcing state, a member read while its own initializer runs — and the emitter renders every class as its sentence through the `sys.panic` import. Distinct from [`Node::Unreachable`], which marks an arm the theory proved impossible: reaching a `Panic` is the program's doing, reaching an `Unreachable` is the compiler's.
+    /// A deliberate runtime failure of the given class: the block ends by reporting it and never continues. Explication seats one where the program can reach a state it has to refuse — the one such state is the knot's forcing state, a member read while its own initializer runs — and the emitter renders every class as its sentence through the `sys.panic` import. Distinct from [`Node::Unreachable`], which marks an arm the theory proved impossible: reaching a `Panic` is the program's doing, reaching an `Unreachable` is the compiler's.
     Panic(Panic),
     /// An arm the theory proved impossible. Never reached by a sound compilation; the emitter renders it as [`Panic::Invariant`]'s sentence so that a compiler bug says so.
     Unreachable,
@@ -529,7 +529,7 @@ impl Register {
 
 #[derive(Debug, Clone)]
 pub struct Function {
-    /// The function of a declaration's text this one was made of, lowered from the erased function's and kept by every copy ([`Lineage`]). `None` for one of no declaration's text, a pass's or the runtime's.
+    /// The function of a declaration's text this one was made of, explicated from the erased function's and kept by every copy ([`Lineage`]). `None` for one of no declaration's text, a pass's or the runtime's.
     pub lineage: Option<Lineage>,
     pub debug_name: Option<String>,
     pub params: Vec<ValueId>,
@@ -537,7 +537,7 @@ pub struct Function {
     pub body: NodeId,
     /// Whether a call of this function whose result nothing reads may simply not happen: it terminates, and running it a second time — or not at all — is not an event a program can observe. See [`Droppable`].
     ///
-    /// **A conclusion, not a fact this stage could reach.** Termination is the size-change engine's, decided above Core and carried down; freedom from effects is the erased stage's interprocedural summary. Both are in hand at the lowering that builds this, and only their conjunction crosses, so nothing here needs a lattice or a notion of purity of its own. A trap or a divergence is *not* excluded by it — an occurrence that already ran is what licenses dropping a later one, and a dead call has no dominating occurrence, so this must mean total.
+    /// **A conclusion, not a fact this stage could reach.** Termination is the size-change engine's, decided above Core and carried down; freedom from effects is the erased stage's interprocedural summary. Both are in hand at explication, which builds this, and only their conjunction crosses, so nothing here needs a lattice or a notion of purity of its own. A trap or a divergence is *not* excluded by it — an occurrence that already ran is what licenses dropping a later one, and a dead call has no dominating occurrence, so this must mean total.
     ///
     /// [`Droppable::Never`] is the safe reading: a function this could not be filled from is kept.
     pub droppable: Droppable,
@@ -589,7 +589,7 @@ impl Droppable {
 
 #[derive(Debug, Clone)]
 pub struct Continuation {
-    /// The function of a declaration's text this continuation's code was made of: the lowering gives each continuation it makes the lineage of the function it lowers, contification moves a function's onto the loop it makes of it, and every copy keeps it, so a continuation standing in another function's body says what was inlined there ([`Lineage`]). `None` for one a pass makes.
+    /// The function of a declaration's text this continuation's code was made of: explication gives each continuation it makes the lineage of the function it explicates, contification moves a function's onto the loop it makes of it, and every copy keeps it, so a continuation standing in another function's body says what was inlined there ([`Lineage`]). `None` for one a pass makes.
     pub lineage: Option<Lineage>,
     pub debug_name: Option<String>,
     pub params: Vec<ValueId>,

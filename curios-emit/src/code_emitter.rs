@@ -1291,7 +1291,7 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
 
     /// A suffix: the same helper as a window, with the count the *rope* decides rather than one an operand supplied.
     ///
-    /// **This is the only place a compiler-emitted window's extent is derived, and it derives it from the value.** Every window the compiler emits is a suffix — `into_cps`'s peel is the sole producer — and deriving `len - start` in each lowering would be an agreement between two crates rather than a fact about the rope. A start past the end underflows the subtraction, and the slice helper refuses the window whatever the count came out as, since it tests the start against the length first.
+    /// **This is the only place a compiler-emitted window's extent is derived, and it derives it from the value.** Every window the compiler emits is a suffix — explication's peel is the sole producer — and deriving `len - start` in each lowering would be an agreement between two crates rather than a fact about the rope. A start past the end underflows the subtraction, and the slice helper refuses the window whatever the count came out as, since it tests the start against the length first.
     fn emit_rope_rest(
         &mut self,
         result_local: &curios_wasm::LocalName,

@@ -6,7 +6,7 @@ mod tests;
 use {
     crate::{Phase, Summary, phase, read_span},
     curios::{LOOKS, TALLIES, optimize, test_support::*},
-    curios_anf::{ANF_OPTIMIZE, LOWER_TO_CPS},
+    curios_anf::ANF_OPTIMIZE,
     curios_binaryen::BINARYEN_OPTIMIZE,
     curios_cert::VERDICTS_WITHIN,
     curios_cps::CPS_OPTIMIZE,
@@ -14,6 +14,7 @@ use {
     curios_elab::ELABORATE_AND_ZONK,
     curios_emit::INTO_WASM,
     curios_erase::ERASE_UNIT,
+    curios_explicate::EXPLICATE,
     curios_module::{INTO_CORE_UNIT, RootSource},
     curios_native::test_support::*,
     curios_pipeline::{Judging, compile_with_prelude},
@@ -74,7 +75,7 @@ impl Stage {
     }
 }
 
-/// The stages a compile passes, in order: the entrypoint's parse, its lowering, elaboration, the certifier's judgment, erasure, the ANF optimizer, the CPS lowering and its optimizer, emission, Binaryen and Cranelift. What a compile does before its text stage, the fold's preamble, is no stage: no pass runs there.
+/// The stages a compile passes, in order: the entrypoint's parse, its lowering, elaboration, the certifier's judgment, erasure, the ANF optimizer, explication, the CPS optimizer, emission, Binaryen and Cranelift. What a compile does before its text stage, the fold's preamble, is no stage: no pass runs there.
 const STAGES: [Stage; 11] = [
     Stage::pending("parse", PARSE).in_group(ENTRYPOINT),
     Stage::counted("lower", INTO_CORE_UNIT),
@@ -82,7 +83,7 @@ const STAGES: [Stage; 11] = [
     Stage::counted("certify", VERDICTS_WITHIN),
     Stage::counted("erase", ERASE_UNIT),
     Stage::pending("anf-optm", ANF_OPTIMIZE),
-    Stage::pending("cps", LOWER_TO_CPS),
+    Stage::pending("explicate", EXPLICATE),
     Stage::pending("cps-optm", CPS_OPTIMIZE),
     Stage::pending("emit", INTO_WASM),
     Stage::foreign("binaryen", BINARYEN_OPTIMIZE),

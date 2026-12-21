@@ -8,9 +8,9 @@ use {
         Handle, HostOp, HostOps, Later, Mode, Refusal, SerialFlow, SerialOp, SerialParity, Settled,
         StdioMode, TtySize, for_each_host_op,
     },
-    curios_anf::test_support::*,
     curios_common::Qualifier,
     curios_elab::DEFAULT_BUDGET,
+    curios_explicate::test_support::*,
     curios_module::RootSource,
     curios_native::{Compiled, ForeignBindings, TestEnd, test_support::*},
     curios_pipeline::{Fold, Judging, Stage, TestProgram, compile_with_prelude},
@@ -247,7 +247,7 @@ pub fn anf(source: &str) -> curios_anf::Module {
     captured.expect("the pipeline emits the ANF stage")
 }
 
-/// Compile through production and hand back the optimized ANF arena — the module the door's sequence-usage census judges.
+/// Compile through production and hand back the optimized ANF arena — the module explication's sequence-usage census judges.
 pub fn anf_optm(source: &str) -> curios_anf::Module {
     let entrypoint = source.parse::<Entrypoint>().expect("fixture parses");
 
@@ -293,7 +293,7 @@ pub fn host_writes(module: &curios_anf::Module) -> Vec<Option<Vec<u8>>> {
         .collect()
 }
 
-/// Whether the census settles `family`'s `constructor` field named `field` in `source` — the named assertion surface over the door's verdict, so a fixture pins the settling by name instead of grepping a dump for the op the settling later becomes.
+/// Whether the census settles `family`'s `constructor` field named `field` in `source` — the named assertion surface over the census's verdict, so a fixture pins the settling by name instead of grepping a dump for the op the settling later becomes.
 pub fn census_settles(source: &str, family: &str, constructor: &str, field: &str) -> bool {
     census_settles_constructor_field(&anf_optm(source), family, constructor, field)
 }

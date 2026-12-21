@@ -3,7 +3,7 @@
 use {
     crate::{test_support::*, *},
     curios_abi::{ForeignFunction, WireResults, WireReturn, WireSignature, WireType},
-    std::sync::Arc,
+    std::{collections::BTreeSet, sync::Arc},
 };
 
 /// `fn loop(n) = loop(n)` — a self-call, so its component is recursive whatever it does. With `effectful`, a host call sits in the body beside it.
@@ -97,23 +97,20 @@ fn a_recursive_function_diverges_unless_its_definition_was_proved_total() {
     );
 }
 
-/// What the erased stage hands CPS of a call nothing reads is the *conjunction*.
+/// What the erased stage claims of a call nothing reads is the *conjunction*.
 ///
-/// CPS has no lattice and no notion of purity: termination arrived from above Core, effects are this stage's summary, and both are in hand exactly once — at the lowering. A function proved total but performing an effect must not cross as droppable, which is the half a test of the verdict alone would miss.
+/// CPS has no lattice and no notion of purity: termination arrived from above Core, effects are this stage's summary, and both are in hand exactly once — here, for explication to carry. A function proved total but performing an effect is not droppable, which is the half a test of the verdict alone would miss.
 #[test]
-fn only_a_total_and_effect_free_function_crosses_as_droppable() {
+fn only_a_total_and_effect_free_function_is_droppable() {
     for (label, total, effectful, expected) in [
         ("total and pure", true, false, true),
         ("pure but unproved", false, false, false),
         ("total but performing", true, true, false),
     ] {
         let source = a_self_recursive_function_that(total, effectful);
-        let lowered = crate::lower_to_cps(&source);
-        let droppable = lowered
-            .functions()
-            .iter()
-            .flatten()
-            .any(|function| function.droppable.always());
+        let droppable = droppable_functions(&source)
+            .values()
+            .any(|given| given.as_ref().is_some_and(BTreeSet::is_empty));
         assert_eq!(droppable, expected, "{label}");
     }
 }
@@ -264,7 +261,7 @@ fn a_function_applying_its_parameter_is_droppable_given_it() {
     let droppable = droppable_functions(&module);
     assert_eq!(
         droppable[&apply],
-        Some(std::collections::BTreeSet::from([f])),
+        Some(BTreeSet::from([f])),
         "droppable given the function it applies"
     );
     assert_eq!(droppable[&pick], None, "a computed callee is an unknown");

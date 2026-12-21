@@ -135,7 +135,7 @@ fn a_knot_of_function_references_is_recursive_though_neither_body_calls_the_othe
     assert!(!analysis.recursive.contains(&b), "`b` reaches nothing");
 }
 
-/// Where `f` is bound relative to the member fed with it. Every `LetFun` the lowering emits is a singleton, so these are chained groups rather than one group holding several members — which is what makes the ordering, and not merely the nesting, decide the answer.
+/// Where `f` is bound relative to the member fed with it. Every `LetFun` explication writes is a singleton, so these are chained groups rather than one group holding several members — which is what makes the ordering, and not merely the nesting, decide the answer.
 enum FeedShape {
     /// `f` is bound before `g`, so `g`'s body may name it. The ordinary shape: one `/std` function reaching another.
     SiblingBefore,

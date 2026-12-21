@@ -1,14 +1,11 @@
 //! The CPS module under construction, and what each erased name has become in it.
 //!
-//! The lowering above this is a walk that decides *what* to emit; this is everything the walk emits *through*. It owns the CPS module being built and the three correspondences that make a write possible — an arena value's CPS atom, an arena function's CPS identity, and a knot member's storage and forcing function — so that deciding and emitting are not the same object's business.
+//! The explicator above this is a walk that decides *what* to write; this is everything the walk writes *through*. It owns the CPS module being built and the three correspondences that make a write possible — an arena value's CPS atom, an arena function's CPS identity, and a knot member's storage and forcing function — so that deciding and writing are not the same object's business.
 //!
-//! Nothing here descends into a block or chooses a branch. Every method either mints one CPS node, translates one erased name, answers one question about the knot, or emits a fixed instruction sequence whose shape does not depend on what it is wrapping. [`Emitter::define_force`] is the largest and still obeys that rule: a knot member's forcing function is the same protocol whatever the member computes.
+//! Nothing here descends into a block or chooses a branch. Every method either mints one CPS node, translates one erased name, answers one question about the knot, or writes a fixed instruction sequence whose shape does not depend on what it is wrapping. [`Explication::define_force`] is the largest and still obeys that rule: a knot member's forcing function is the same protocol whatever the member computes.
 
 use {
-    super::{
-        Atom, Constant, ConstantId, ConstructorId, FamilyEncoding, FamilyId, FunctionId, Layout,
-        Module, ProductId, SequenceGrain, ValueId, edge, sequence_get_op, sequence_rest_op,
-    },
+    super::{FamilyEncoding, Layout, edge, sequence_get_op, sequence_rest_op},
     curios_common::Lineage,
     curios_num::Natural,
     std::collections::BTreeMap,
@@ -24,31 +21,31 @@ pub struct KnotMember {
 }
 
 /// The CPS module being built, with the erased-to-CPS correspondence that every write consults.
-pub struct Emitter<'a> {
-    source: &'a Module,
+pub struct Explication<'a> {
+    source: &'a curios_anf::Module,
     module: curios_cps::Module,
-    values: BTreeMap<ValueId, curios_cps::Atom>,
-    functions: BTreeMap<FunctionId, curios_cps::FunctionId>,
-    /// The computed members of knots, each with its storage and its functions. A read of such a member lowers to a call of its forcing function right before the statement that reads it, so the member is computed on first use, once, and the tie is invisible to everything but this lowering.
-    knot_members: BTreeMap<ValueId, KnotMember>,
-    /// What every nominal shape's CPS heap type is and what it is called, memoized across the lowering: rows it registers in `module`.
+    values: BTreeMap<curios_anf::ValueId, curios_cps::Atom>,
+    functions: BTreeMap<curios_anf::FunctionId, curios_cps::FunctionId>,
+    /// The computed members of knots, each with its storage and its functions. A read of such a member explicates to a call of its forcing function right before the statement that reads it, so the member is computed on first use, once, and the tie is invisible to everything but this explication.
+    knot_members: BTreeMap<curios_anf::ValueId, KnotMember>,
+    /// What every nominal shape's CPS heap type is and what it is called, memoized across explication: rows it registers in `module`.
     layout: Layout<'a>,
-    /// The lineage of the function whose body is being lowered, which every continuation and thunk made for it takes ([`Emitter::lowering`]).
+    /// The lineage of the function whose body is being explicated, which every continuation and thunk made for it takes ([`Explication::explicating`]).
     lineage: Option<Lineage>,
 }
 
-impl<'a> Emitter<'a> {
-    /// Lower what follows as the body of a function of `lineage`, handing back the lineage being lowered before, for the caller to put back.
-    pub fn lowering(&mut self, lineage: Option<Lineage>) -> Option<Lineage> {
+impl<'a> Explication<'a> {
+    /// Explicate what follows as the body of a function of `lineage`, handing back the lineage being explicated before, for the caller to put back.
+    pub fn explicating(&mut self, lineage: Option<Lineage>) -> Option<Lineage> {
         std::mem::replace(&mut self.lineage, lineage)
     }
 
-    /// The lineage of the function whose body is being lowered.
+    /// The lineage of the function whose body is being explicated.
     pub fn lineage(&self) -> Option<Lineage> {
         self.lineage
     }
 
-    pub fn new(source: &'a Module) -> Self {
+    pub fn new(source: &'a curios_anf::Module) -> Self {
         Self {
             source,
             module: curios_cps::Module::new(),
@@ -60,7 +57,7 @@ impl<'a> Emitter<'a> {
         }
     }
 
-    /// Hand over the module built: the lowering is done with it.
+    /// Hand over the module built: explication is done with it.
     pub fn into_module(self) -> curios_cps::Module {
         self.module
     }
@@ -119,8 +116,8 @@ impl<'a> Emitter<'a> {
         self.module.set_entry(entry);
     }
 
-    /// Reserve the CPS function an arena function lowers to, and record the mapping.
-    pub fn bind_function(&mut self, arena: FunctionId) -> curios_cps::FunctionId {
+    /// Reserve the CPS function an arena function explicates to, and record the mapping.
+    pub fn bind_function(&mut self, arena: curios_anf::FunctionId) -> curios_cps::FunctionId {
         let id = self.module.reserve_function();
         self.functions.insert(arena, id);
         id
@@ -129,14 +126,18 @@ impl<'a> Emitter<'a> {
     /// Let `arena` stand for `atom` from here on, handing back what it stood for before.
     pub fn stand_for(
         &mut self,
-        arena: ValueId,
+        arena: curios_anf::ValueId,
         atom: curios_cps::Atom,
     ) -> Option<curios_cps::Atom> {
         self.values.insert(arena, atom)
     }
 
-    /// Put back what `arena` stood for before a scope rebound it ([`Emitter::stand_for`]): `previous`, or nothing.
-    pub fn restore_value(&mut self, arena: ValueId, previous: Option<curios_cps::Atom>) {
+    /// Put back what `arena` stood for before a scope rebound it ([`Explication::stand_for`]): `previous`, or nothing.
+    pub fn restore_value(
+        &mut self,
+        arena: curios_anf::ValueId,
+        previous: Option<curios_cps::Atom>,
+    ) {
         match previous {
             Some(atom) => {
                 self.values.insert(arena, atom);
@@ -148,81 +149,84 @@ impl<'a> Emitter<'a> {
     }
 
     /// Record `knot` as the storage and forcing function of the computed member `value`.
-    pub fn note_knot_member(&mut self, value: ValueId, knot: KnotMember) {
+    pub fn note_knot_member(&mut self, value: curios_anf::ValueId, knot: KnotMember) {
         self.knot_members.insert(value, knot);
     }
 
     /// The forcing function of the computed member `value`.
-    pub fn knot_force(&self, value: ValueId) -> curios_cps::FunctionId {
+    pub fn knot_force(&self, value: curios_anf::ValueId) -> curios_cps::FunctionId {
         self.knot_members[&value].force
     }
 
     /// Whether every row of `schema`'s width shares it ([`Layout::is_shared`]).
-    pub fn is_shared(&self, schema: ProductId) -> bool {
+    pub fn is_shared(&self, schema: curios_anf::ProductId) -> bool {
         self.layout.is_shared(schema)
     }
 
     /// The slot each of `schema`'s fields occupies in its heap type.
-    pub fn product_slots(&mut self, schema: ProductId) -> Vec<usize> {
+    pub fn product_slots(&mut self, schema: curios_anf::ProductId) -> Vec<usize> {
         self.layout.product_slots(&mut self.module, schema)
     }
 
     /// The arity every construction of `schema` carries.
-    pub fn product_width(&mut self, schema: ProductId) -> usize {
+    pub fn product_width(&mut self, schema: curios_anf::ProductId) -> usize {
         self.layout.product_width(&mut self.module, schema)
     }
 
-    /// The heap type `schema` lowers to.
-    pub fn product_identity(&mut self, schema: ProductId) -> curios_cps::RowId {
+    /// The heap type `schema` explicates to.
+    pub fn product_identity(&mut self, schema: curios_anf::ProductId) -> curios_cps::RowId {
         self.layout.product_identity(&mut self.module, schema)
     }
 
     /// How `family`'s values are represented.
-    pub fn family_encoding(&self, family: FamilyId) -> FamilyEncoding {
+    pub fn family_encoding(&self, family: curios_anf::FamilyId) -> FamilyEncoding {
         self.layout.family_encoding(family)
     }
 
     /// The family `constructor` builds.
-    pub fn constructor_family(&self, constructor: ConstructorId) -> FamilyId {
+    pub fn constructor_family(
+        &self,
+        constructor: curios_anf::ConstructorId,
+    ) -> curios_anf::FamilyId {
         self.layout.constructor_family(constructor)
     }
 
     /// `constructor`'s tag.
-    pub fn constructor_tag(&self, constructor: ConstructorId) -> u32 {
+    pub fn constructor_tag(&self, constructor: curios_anf::ConstructorId) -> u32 {
         self.layout.constructor_tag(constructor)
     }
 
     /// The slot each of `constructor`'s relevant fields occupies in its family's heap type.
-    pub fn constructor_slots(&mut self, constructor: ConstructorId) -> Vec<usize> {
+    pub fn constructor_slots(&mut self, constructor: curios_anf::ConstructorId) -> Vec<usize> {
         self.layout.constructor_slots(&mut self.module, constructor)
     }
 
     /// The row value `constructor` builds of `fields`.
     pub fn constructor_row(
         &mut self,
-        constructor: ConstructorId,
+        constructor: curios_anf::ConstructorId,
         fields: Vec<curios_cps::Atom>,
     ) -> curios_cps::ValueExpr {
         self.layout
             .constructor_row(&mut self.module, constructor, fields)
     }
 
-    /// The heap type `family` lowers to.
-    pub fn row_identity(&mut self, family: FamilyId) -> curios_cps::RowId {
+    /// The heap type `family` explicates to.
+    pub fn row_identity(&mut self, family: curios_anf::FamilyId) -> curios_cps::RowId {
         self.layout.row_identity(&mut self.module, family)
     }
 
     /// Allocate the CPS value representing an arena value, carrying its source hint and what its type states, and record the mapping — the single choke point for every binder that names a source value.
-    pub fn bind_value(&mut self, arena: ValueId) -> curios_cps::ValueId {
+    pub fn bind_value(&mut self, arena: curios_anf::ValueId) -> curios_cps::ValueId {
         let shape =
             self.source
                 .value(arena)
                 .and_then(|value| value.shape)
                 .map(|shape| match shape {
-                    crate::BinderShape::Immediate => curios_cps::BinderShape::Word,
-                    crate::BinderShape::Flt => curios_cps::BinderShape::Float,
-                    crate::BinderShape::Bytes => curios_cps::BinderShape::Bytes,
-                    crate::BinderShape::List => curios_cps::BinderShape::List,
+                    curios_anf::BinderShape::Immediate => curios_cps::BinderShape::Word,
+                    curios_anf::BinderShape::Flt => curios_cps::BinderShape::Float,
+                    curios_anf::BinderShape::Bytes => curios_cps::BinderShape::Bytes,
+                    curios_anf::BinderShape::List => curios_cps::BinderShape::List,
                 });
         let value = self.module.add_value_def(curios_cps::ValueDef {
             debug_name: self.arena_value_name(arena),
@@ -232,56 +236,62 @@ impl<'a> Emitter<'a> {
         value
     }
 
-    pub fn arena_value_name(&self, id: ValueId) -> Option<String> {
+    pub fn arena_value_name(&self, id: curios_anf::ValueId) -> Option<String> {
         self.source
             .value(id)
             .and_then(|value| value.debug_name.clone())
     }
 
-    pub fn lower_callee(&self, atom: Atom) -> curios_cps::Callee {
-        match self.lower_atom(atom) {
+    pub fn explicate_callee(&self, atom: curios_anf::Atom) -> curios_cps::Callee {
+        match self.explicate_atom(atom) {
             curios_cps::Atom::Fun(function) => curios_cps::Callee::Known(function),
             curios_cps::Atom::Value(value) => curios_cps::Callee::Closure(value),
             curios_cps::Atom::Literal(_) | curios_cps::Atom::Filler => {
-                panic!("arena application head lowered to a literal")
+                panic!("arena application head explicated to a literal")
             }
         }
     }
 
-    /// What `arena` was lowered to, where it has been.
-    pub fn lowered(&self, arena: ValueId) -> Option<&curios_cps::Atom> {
+    /// What `arena` was explicated to, where it has been.
+    pub fn explicated(&self, arena: curios_anf::ValueId) -> Option<&curios_cps::Atom> {
         self.values.get(&arena)
     }
 
-    pub fn lower_atom(&self, atom: Atom) -> curios_cps::Atom {
+    pub fn explicate_atom(&self, atom: curios_anf::Atom) -> curios_cps::Atom {
         match atom {
-            Atom::Value(value) => self
+            curios_anf::Atom::Value(value) => self
                 .values
                 .get(&value)
-                .unwrap_or_else(|| panic!("arena lowering lacks value {value}"))
+                .unwrap_or_else(|| panic!("explication lacks value {value}"))
                 .clone(),
-            Atom::Function(function) => curios_cps::Atom::Fun(
+            curios_anf::Atom::Function(function) => curios_cps::Atom::Fun(
                 *self
                     .functions
                     .get(&function)
-                    .unwrap_or_else(|| panic!("arena lowering lacks function {function}")),
+                    .unwrap_or_else(|| panic!("explication lacks function {function}")),
             ),
-            Atom::Constant(constant) => curios_cps::Atom::Literal(self.lower_constant(constant)),
+            curios_anf::Atom::Constant(constant) => {
+                curios_cps::Atom::Literal(self.explicate_constant(constant))
+            }
         }
     }
 
-    pub fn lower_constant(&self, constant: ConstantId) -> curios_cps::Literal {
+    pub fn explicate_constant(&self, constant: curios_anf::ConstantId) -> curios_cps::Literal {
         match self.source.constant(constant).expect("live constant") {
             // Unit, Bool, and Byte collapse onto the Nat runtime carrier here, at the one-way door — never earlier.
-            Constant::Unit => curios_cps::Literal::Nat(Natural::zero()),
-            Constant::Bool(value) => curios_cps::Literal::Nat(Natural::from(u32::from(*value))),
-            Constant::Nat(value) => curios_cps::Literal::Nat(value.clone()),
-            Constant::Byte(value) => curios_cps::Literal::Nat(Natural::from(u32::from(*value))),
-            Constant::Int(value) => curios_cps::Literal::Int(value.clone()),
-            Constant::Flt(value) => curios_cps::Literal::Flt(*value),
-            Constant::Bytes(value) => curios_cps::Literal::Bytes(value.clone()),
+            curios_anf::Constant::Unit => curios_cps::Literal::Nat(Natural::zero()),
+            curios_anf::Constant::Bool(value) => {
+                curios_cps::Literal::Nat(Natural::from(u32::from(*value)))
+            }
+            curios_anf::Constant::Nat(value) => curios_cps::Literal::Nat(value.clone()),
+            curios_anf::Constant::Byte(value) => {
+                curios_cps::Literal::Nat(Natural::from(u32::from(*value)))
+            }
+            curios_anf::Constant::Int(value) => curios_cps::Literal::Int(value.clone()),
+            curios_anf::Constant::Flt(value) => curios_cps::Literal::Flt(*value),
+            curios_anf::Constant::Bytes(value) => curios_cps::Literal::Bytes(value.clone()),
             // A standard stream is the small number its constant is, which its host reads back as an i31; every other handle is a reference its host makes.
-            Constant::Handle(token) => curios_cps::Literal::Nat(Natural::from(*token)),
+            curios_anf::Constant::Handle(token) => curios_cps::Literal::Nat(Natural::from(*token)),
         }
     }
 
@@ -320,9 +330,9 @@ impl<'a> Emitter<'a> {
     /// **The one place the compiler says how a sequence is taken apart**, `UnconsSequence`'s cons arm. A loop over a sequence peels it here too, its suffix the next turn's sequence, which the optimizer then holds as a window over the one the loop started from (`curios_cps`'s `optimize/fields.rs`).
     ///
     /// Neither read names an extent. `sequence_rest_op` takes a start and lets the value decide how much follows, so there is no count to derive.
-    pub fn emit_peel(
+    pub fn explicate_peel(
         &mut self,
-        grain: SequenceGrain,
+        grain: curios_anf::SequenceGrain,
         sequence: &curios_cps::Atom,
         element: curios_cps::ValueId,
         suffix: Option<curios_cps::ValueId>,
@@ -386,11 +396,14 @@ impl<'a> Emitter<'a> {
             })
     }
 
-    /// The knot members `atoms` read, in their order, that no force on the path being lowered has bound. A force binds its member to the value it answered for everything lowered after it on its path — the statements after it, the arms below them and the functions they bind — so a member a path has forced is read there as it stands, and one it has not is forced where it is read.
-    pub fn unforced_members(&self, atoms: impl IntoIterator<Item = Atom>) -> Vec<ValueId> {
+    /// The knot members `atoms` read, in their order, that no force on the path being explicated has bound. A force binds its member to the value it answered for everything explicated after it on its path — the statements after it, the arms below them and the functions they bind — so a member a path has forced is read there as it stands, and one it has not is forced where it is read.
+    pub fn unforced_members(
+        &self,
+        atoms: impl IntoIterator<Item = curios_anf::Atom>,
+    ) -> Vec<curios_anf::ValueId> {
         let mut members = Vec::new();
         for atom in atoms {
-            if let Atom::Value(value) = atom
+            if let curios_anf::Atom::Value(value) = atom
                 && self.knot_members.contains_key(&value)
                 && !self.values.contains_key(&value)
                 && !members.contains(&value)

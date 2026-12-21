@@ -101,7 +101,7 @@ Each lands alone, on its own check.
 
 ## Non-goals
 
-Parallelizing the ANF and CPS optimizers and the lowering between them, which [The optimizers read in parallel and write in order](303-the-optimizers-read-in-parallel-and-write-in-order.md) reserves; the emitter beyond Cranelift; caching per item in the cabinet; compiling across processes or machines; sharing cores with an outer build through a job server.
+Parallelizing the ANF and CPS optimizers and explication between them, which [The optimizers read in parallel and write in order](303-the-optimizers-read-in-parallel-and-write-in-order.md) reserves; the emitter beyond Cranelift; caching per item in the cabinet; compiling across processes or machines; sharing cores with an outer build through a job server.
 
 ## Completion and retirement
 

@@ -1,6 +1,6 @@
 //! Arena-backed high CPS.
 //!
-//! The surface of this module is intentionally small: ANF lowering constructs a [`Module`], the optimizer mutates that graph through its checked mutation API, and `curios-emit`'s lowering to WebAssembly consumes it. Stable integer identities, tombstoned arena entries, and deterministic traversal are representation invariants rather than optimizer conventions. Use information is derived on demand (see [`Module::value_use_counts`]) rather than maintained as a shadow arena, and what a pass reads off the module whole is filed with the generation it was read at, which every write through the module's one door advances, so it is handed again only to a reader of the module it was read off.
+//! The surface of this module is intentionally small: Explication constructs a [`Module`], the optimizer mutates that graph through its checked mutation API, and `curios-emit`'s lowering to WebAssembly consumes it. Stable integer identities, tombstoned arena entries, and deterministic traversal are representation invariants rather than optimizer conventions. Use information is derived on demand (see [`Module::value_use_counts`]) rather than maintained as a shadow arena, and what a pass reads off the module whole is filed with the generation it was read at, which every write through the module's one door advances, so it is handed again only to a reader of the module it was read off.
 
 mod readings;
 use readings::*;
@@ -67,11 +67,11 @@ struct Graph {
     functions: Arena<FunctionId, Function>,
     continuations: Arena<ContinuationId, Continuation>,
     field_groups: BTreeMap<ContinuationId, Vec<FieldGroup>>,
-    /// The nominal rows this module's [`ValueExpr::Row`]s belong to, appended by the ANF door and never removed — a row that loses its last construction is simply an unreferenced entry, so the ids stay stable without tombstones.
+    /// The nominal rows this module's [`ValueExpr::Row`]s belong to, appended by explication and never removed — a row that loses its last construction is simply an unreferenced entry, so the ids stay stable without tombstones.
     rows: Vec<Option<Row>>,
     /// The row a forced description's suspension is built as, registered by the door at the first suspension operation it lowers. This identity survives optimization independently of whether the entry can return a suspension; `entry_suspension` answers that from the current graph.
     suspension: Option<RowId>,
-    /// The names of the computed members a [`Panic::Cycle`](crate::Panic::Cycle) states, appended by the ANF door and never removed, so a guard keeps its member's name whatever the optimizer does to the function it was written in.
+    /// The names of the computed members a [`Panic::Cycle`](crate::Panic::Cycle) states, appended by explication and never removed, so a guard keeps its member's name whatever the optimizer does to the function it was written in.
     members: Vec<String>,
     /// The functions no pass copies into a caller — not the inliner, contification or specialization — so a call of one stays a call. What a caller reaches only on a path it rarely takes belongs here: the path it does take stays small enough for the caller itself to be copied where it is called.
     out_of_line: BTreeSet<FunctionId>,
@@ -209,7 +209,7 @@ impl Module {
         &self.graph.field_groups
     }
 
-    /// Register a nominal row and hand back its identity. The ANF door is the only caller; see [`ValueExpr::Row`].
+    /// Register a nominal row and hand back its identity. Explication is the only caller; see [`ValueExpr::Row`].
     pub fn add_row(&mut self, row: Row) -> RowId {
         let id = self.reserve_row();
         self.define_row(id, row);
@@ -264,7 +264,7 @@ impl Module {
         }
     }
 
-    /// Register the name of a computed member and hand back its identity. The ANF door is the only caller; see [`Panic::Cycle`](crate::Panic::Cycle).
+    /// Register the name of a computed member and hand back its identity. Explication is the only caller; see [`Panic::Cycle`](crate::Panic::Cycle).
     pub fn add_member(&mut self, name: String) -> MemberId {
         let id = MemberId::from_index(self.graph.write().members.len());
         self.graph.write().members.push(name);
@@ -703,7 +703,7 @@ impl Module {
         })
     }
 
-    /// Mint a value from a whole definition: a copy of another value carries everything that value states, and the ANF door states what erasure recorded.
+    /// Mint a value from a whole definition: a copy of another value carries everything that value states, and explication states what erasure recorded.
     pub fn add_value_def(&mut self, definition: ValueDef) -> ValueId {
         self.graph.write().values.mint(definition)
     }

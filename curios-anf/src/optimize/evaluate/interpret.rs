@@ -291,7 +291,7 @@ impl<'m> Evaluator<'m> {
                 }
                 // Function groups resolve their members on demand at each reference; introducing them binds no value here.
                 Some(Statement::Functions { .. }) => {}
-                // A local recursive group with computed members would need the knot's cells modeled here; decline. A top-level one is forced on demand through `force_toplevel`, which is the same by-need semantics the lowering gives every knot. A function-only group binds on demand.
+                // A local recursive group with computed members would need the knot's cells modeled here; decline. A top-level one is forced on demand through `force_toplevel`, which is the same by-need semantics explication gives every knot. A function-only group binds on demand.
                 Some(Statement::Rec { group })
                     if module
                         .rec_group(*group)
@@ -723,7 +723,7 @@ fn leaves(values: &[Value]) -> Option<Vec<Constant>> {
 
 /// One peel of a sequence: its head and the suffix after it, or `None` where it is empty. A `Bytes` peels a `Byte`.
 ///
-/// Read off the original value the way the door's `Emitter::emit_peel` reads it at runtime — the head by index and the suffix as a window sharing the allocation — so a peel costs the same whether three elements or a hundred thousand follow it. Rebuilding each suffix element by element would make a recursive byte walk quadratic.
+/// Read off the original value the way explication's `Explication::explicate_peel` reads it at runtime — the head by index and the suffix as a window sharing the allocation — so a peel costs the same whether three elements or a hundred thousand follow it. Rebuilding each suffix element by element would make a recursive byte walk quadratic.
 fn peel(grain: SequenceGrain, sequence: &Value) -> Result<Option<(Value, Value)>, Bail> {
     match (grain, sequence) {
         (SequenceGrain::List, Value::List(list)) => {

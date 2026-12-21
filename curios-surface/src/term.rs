@@ -584,7 +584,7 @@ pub enum MatchPattern<D: Dialect = Program> {
     Str(D::Sugar<StrLit>),
     /// A numeral leaf, the numeral a term writes with its sign and its radix, printed back as written: realized at its column's type as the term is at its expected one, a signed numeral naming an `Int` (`curios-elab`'s matrix compiler).
     ///
-    /// Carries the numeral whole, as every stage down to the lowering that builds a branch table does: a key is as unbounded as the value it is compared with, and one no table indexes is decided by equality there (`curios-anf`'s `lower_switch`).
+    /// Carries the numeral whole, as every stage down to explication, which builds a branch table, does: a key is as unbounded as the value it is compared with, and one no table indexes is decided by equality there (`curios-explicate`'s `explicate_switch`).
     Numeral(NumLit),
     /// A pattern only the dialect writes: Curios/Core's key of a byte's dispatch, `#Byte(65)`, written as the value it is.
     Form(D::PatternForm),

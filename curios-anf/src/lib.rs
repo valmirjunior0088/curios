@@ -2,11 +2,13 @@
 //!
 //! The program is flat, explicit, first-order data: a [`Module`] of arena-allocated blocks of single-operation statements over atomic operands, addressed by typed `u32` identities, with ordered top-level items plus an entry block at its top level. The alphabet is erased Core's vocabulary with its semantic identities intact, as `README.md`'s "Shapes stay distinct" decides. Functions store no capture lists; free values, uses, the call graph, and recursive components are derived on demand ([`Analysis`]).
 //!
-//! `curios-erase` is the sole producer, constructing through the checked [`Builder`]. It erases each declaration into a module of its own, a *fragment*, which declares what another declaration binds, and what it reads of another's rows, as an import ([`Imports`]) and verifies with no entry ([`Module::verify_fragment`]); [`Module::link`] appends fragments into one program under fresh identities, and only a program, which has no import left, is optimized or lowered. [`optimize`](optimize()) is the ANF-level optimizer (pruning by reachability, the fold of suspension tests, closed-term evaluation, literal-spine specialization, reconstruction recovery, the rebase around a monoid and the inversion of a structural recursion), and [`lower_to_cps`] is the one-way door where every encoding decision is made, lowering the module to a `curios_cps::Module`.
+//! `curios-erase` is the sole producer, constructing through the checked [`Builder`]. It erases each declaration into a module of its own, a *fragment*, which declares what another declaration binds, and what it reads of another's rows, as an import ([`Imports`]) and verifies with no entry ([`Module::verify_fragment`]); [`Module::link`] appends fragments into one program under fresh identities, and only a program, which has no import left, is optimized or explicated. [`optimize`](optimize()) is the ANF-level optimizer (pruning by reachability, the fold of suspension tests, closed-term evaluation, literal-spine specialization, reconstruction recovery, the rebase around a monoid and the inversion of a structural recursion), and `curios_explicate::explicate_module` is the one-way door where every encoding decision is made, explicating the module into a `curios_cps::Module`.
 
 mod id;
-use id::*;
-pub use id::{BlockId, ConstructorId, FamilyId, ForeignId, FunctionId, ProductId, ValueId};
+pub use id::{
+    BlockId, ConstantId, ConstructorId, FamilyId, ForeignId, FunctionId, ProductId, RecGroupId,
+    StatementId, ValueId,
+};
 
 mod atom;
 pub use atom::{ArchivedAtom, ArchivedConstant, Atom, Constant};
@@ -60,9 +62,6 @@ mod analysis;
 pub use analysis::Analysis;
 use analysis::*;
 
-mod into_cps;
-pub use into_cps::{LOWER_TO_CPS, lower_to_cps};
-
 // A namespace rather than a root export, for `curios-native`'s `test_support` reason: the path says at its use site that the caller reached for scaffolding rather than product API. This crate's own tests read it too, which the feature does not reach.
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_support;
@@ -74,6 +73,7 @@ mod rebindings;
 use rebindings::*;
 
 mod summary;
+pub use summary::droppable_functions;
 use summary::*;
 
 mod remap;

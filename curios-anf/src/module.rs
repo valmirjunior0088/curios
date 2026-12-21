@@ -2,7 +2,7 @@
 //!
 //! Between compactions, arena slots never move and identities are never reused: removal writes `None` (a tombstone). [`Module::compact`] is the one explicit, deterministic pass that renumbers, and it reports where every identity a caller may hold went. Constants are interned by their exact bitwise identity, so equal constants share one identity; the interning index is a derived lookup structure, never iterated, and identity order is insertion order — construction is deterministic, so identities are too.
 //!
-//! The module's top level is an ordered item list plus an entry block: items are ordinary statements at module scope, each in scope for those after it and for the entry block, which computes the program's result. What an item's value computes is computed the first time the program reads it ([`lower_to_cps`](super::lower_to_cps)), so the order says what an item may name and nothing about what runs.
+//! The module's top level is an ordered item list plus an entry block: items are ordinary statements at module scope, each in scope for those after it and for the entry block, which computes the program's result. What an item's value computes is computed the first time the program reads it (`curios_explicate::explicate_module`), so the order says what an item may name and nothing about what runs.
 
 #[cfg(test)]
 mod tests;
@@ -62,7 +62,7 @@ pub struct ImportedFunction {
 
 /// What a module uses and does not define. A value and a function each in the order it was first used: the place of one here is how whoever links the module says what it stands for. A row another module declares by its identity here, with what this module reads of it, which is all the module holds of the row: a product its width, a family how many constructors it declares, and each constructor of it the module names its position in the declaration.
 ///
-/// A module with imports is a fragment: it verifies with no entry ([`Module::verify_fragment`]), every import bound before its first item, and it is never optimized, analysed or lowered. Linking a program resolves every one ([`Module::link`]), so the program a back end is handed has none, and holds every row it names whole. An item evaluated where it is erased runs in a module that holds as imports the rows its fragments import and no fragment linked into it declares ([`Resolution::imports_rows`](crate::Resolution::imports_rows)): its evaluator holds a family, a product and a constructor by its identity and reads nothing of one ([`evaluate_since`](crate::evaluate_since)).
+/// A module with imports is a fragment: it verifies with no entry ([`Module::verify_fragment`]), every import bound before its first item, and it is never optimized, analysed or explicated. Linking a program resolves every one ([`Module::link`]), so the program a back end is handed has none, and holds every row it names whole. An item evaluated where it is erased runs in a module that holds as imports the rows its fragments import and no fragment linked into it declares ([`Resolution::imports_rows`](crate::Resolution::imports_rows)): its evaluator holds a family, a product and a constructor by its identity and reads nothing of one ([`evaluate_since`](crate::evaluate_since)).
 #[derive(Debug, Clone, Default)]
 #[curios_archive::archived]
 pub struct Imports {
@@ -250,7 +250,7 @@ impl Module {
     }
 
     /// Whether `member` is referenced anywhere in the module outside its own initializer's subtree (control blocks and nested function regions included on both sides). An unreferenced member's init never runs.
-    pub(crate) fn member_used_outside_init(&self, member: ValueId, init: BlockId) -> bool {
+    pub fn member_used_outside_init(&self, member: ValueId, init: BlockId) -> bool {
         // The init's own subtree: its blocks, plus the regions of functions bound inside it.
         let mut inside_blocks = BTreeSet::new();
         let mut inside_functions = BTreeSet::new();
@@ -309,7 +309,7 @@ impl Module {
                 return true;
             }
         }
-        // So is one from a top-level item, which lives in the item list and in no block: a `let` after the group that reads the member is the read that forces it, and dropping the member for want of seeing it would lower that read to a value the arena lacks.
+        // So is one from a top-level item, which lives in the item list and in no block: a `let` after the group that reads the member is the read that forces it, and dropping the member for want of seeing it would explicate that read to a value the arena lacks.
         for &item in self.items() {
             if let Some(Statement::Let { rhs, .. }) = self.statement(item)
                 && rhs.operands().contains(&Atom::Value(member))

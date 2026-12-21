@@ -7,10 +7,6 @@
 //! **What a field holds is its declaration's to say, never its reads'.** One field may hold a list at one type and bytes at another — a family's at a type parameter, a structure's whose type another of its fields decides — and a read at one of them says nothing of what is stored at the other. So a field is settled only where erasure recorded it as a list off its type (`FieldShape::List`); the reads say whether settling it pays.
 
 use {
-    crate::{
-        Atom, Block, ConstructorId, FieldShape, Intrinsic, Module, ProductId, ProductSchema, Rhs,
-        SequenceGrain, SequenceOp, Statement, Terminator, ValueId,
-    },
     curios_common::recurse,
     std::collections::{BTreeMap, BTreeSet},
 };
@@ -23,7 +19,7 @@ enum UseKind {
     /// An indexing-shaped packed-binary use: harmless, but no license to wrap the value in a list operation.
     Neutral,
     /// The value's fate is another value's: an alias result, or the parameter receiving it at a saturated known call.
-    Alias(ValueId),
+    Alias(curios_anf::ValueId),
     /// Stored into a field: safe exactly when that field is safe, per the fixpoint.
     Stored(FieldKey),
     /// Anything else — growth, escape, or a shape the census does not follow.
@@ -33,49 +29,57 @@ enum UseKind {
 /// One constructor or product field, the census's unit of verdict.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum FieldKey {
-    Constructor(ConstructorId, usize),
-    Product(ProductId, usize),
+    Constructor(curios_anf::ConstructorId, usize),
+    Product(curios_anf::ProductId, usize),
 }
 
 /// The census's verdicts: the constructor and product fields declared lists whose every read is indexing-shaped, with list evidence.
 #[derive(Debug, Default)]
 pub struct SequenceFacts {
-    constructors: BTreeSet<(ConstructorId, usize)>,
-    products: BTreeSet<(ProductId, usize)>,
+    constructors: BTreeSet<(curios_anf::ConstructorId, usize)>,
+    products: BTreeSet<(curios_anf::ProductId, usize)>,
 }
 
 impl SequenceFacts {
-    pub fn indexed_only_constructor(&self, constructor: ConstructorId, field: usize) -> bool {
+    pub fn indexed_only_constructor(
+        &self,
+        constructor: curios_anf::ConstructorId,
+        field: usize,
+    ) -> bool {
         self.constructors.contains(&(constructor, field))
     }
 
-    pub fn indexed_only_product(&self, product: ProductId, field: usize) -> bool {
+    pub fn indexed_only_product(&self, product: curios_anf::ProductId, field: usize) -> bool {
         self.products.contains(&(product, field))
     }
 }
 
 /// Walk the whole arena once: collect every value's uses and every field read, then mark the fields whose reads all hold.
-pub fn sequence_census(module: &Module) -> SequenceFacts {
-    let mut uses: BTreeMap<ValueId, Vec<UseKind>> = BTreeMap::new();
-    let mut constructor_reads: BTreeMap<(ConstructorId, usize), Vec<ValueId>> = BTreeMap::new();
-    let mut product_reads: BTreeMap<(ProductId, usize), Vec<ValueId>> = BTreeMap::new();
+pub fn sequence_census(module: &curios_anf::Module) -> SequenceFacts {
+    let mut uses: BTreeMap<curios_anf::ValueId, Vec<UseKind>> = BTreeMap::new();
+    let mut constructor_reads: BTreeMap<
+        (curios_anf::ConstructorId, usize),
+        Vec<curios_anf::ValueId>,
+    > = BTreeMap::new();
+    let mut product_reads: BTreeMap<(curios_anf::ProductId, usize), Vec<curios_anf::ValueId>> =
+        BTreeMap::new();
 
-    let mut record = |atom: &Atom, kind: UseKind| {
-        if let Atom::Value(value) = atom {
+    let mut record = |atom: &curios_anf::Atom, kind: UseKind| {
+        if let curios_anf::Atom::Value(value) = atom {
             uses.entry(*value).or_default().push(kind);
         }
     };
 
     for statement in module.statements().iter().flatten() {
-        let Statement::Let { result, rhs } = statement else {
+        let curios_anf::Statement::Let { result, rhs } = statement else {
             continue;
         };
         match rhs {
-            Rhs::Alias(atom) => record(atom, UseKind::Alias(*result)),
+            curios_anf::Rhs::Alias(atom) => record(atom, UseKind::Alias(*result)),
             // A saturated known call hands each argument to a parameter, and the argument fares as that parameter fares — the deferral that sees through the `/sys` wrappers and the library's own indexing helpers. A closure callee resolves no parameter, so its arguments poison.
-            Rhs::Apply { callee, arguments } => {
+            curios_anf::Rhs::Apply { callee, arguments } => {
                 let params = match callee {
-                    Atom::Function(function) => module
+                    curios_anf::Atom::Function(function) => module
                         .function(*function)
                         .map(|function| function.params.as_slice()),
                     _ => None,
@@ -88,7 +92,7 @@ pub fn sequence_census(module: &Module) -> SequenceFacts {
                     record(atom, kind);
                 }
             }
-            Rhs::Sequence {
+            curios_anf::Rhs::Sequence {
                 operation,
                 operands,
             } => {
@@ -96,8 +100,8 @@ pub fn sequence_census(module: &Module) -> SequenceFacts {
                     record(atom, sequence_use(*operation, position));
                 }
             }
-            Rhs::Intrinsic {
-                intrinsic: Intrinsic::ListMap,
+            curios_anf::Rhs::Intrinsic {
+                intrinsic: curios_anf::Intrinsic::ListMap,
                 operands,
             } => {
                 for (position, atom) in operands.iter().enumerate() {
@@ -108,16 +112,16 @@ pub fn sequence_census(module: &Module) -> SequenceFacts {
                     record(atom, kind);
                 }
             }
-            Rhs::UnconsSequence {
+            curios_anf::Rhs::UnconsSequence {
                 grain, scrutinee, ..
             } => {
                 let kind = match grain {
-                    SequenceGrain::List => UseKind::ListEvidence,
-                    SequenceGrain::Bytes => UseKind::Neutral,
+                    curios_anf::SequenceGrain::List => UseKind::ListEvidence,
+                    curios_anf::SequenceGrain::Bytes => UseKind::Neutral,
                 };
                 record(scrutinee, kind);
             }
-            Rhs::MatchVariant {
+            curios_anf::Rhs::MatchVariant {
                 scrutinee, arms, ..
             } => {
                 record(scrutinee, UseKind::Poison);
@@ -130,7 +134,7 @@ pub fn sequence_census(module: &Module) -> SequenceFacts {
                     }
                 }
             }
-            Rhs::Project {
+            curios_anf::Rhs::Project {
                 schema,
                 product,
                 field,
@@ -144,7 +148,7 @@ pub fn sequence_census(module: &Module) -> SequenceFacts {
                 }
             }
             // A construction stores each atom into a field of the built value; the store is judged by the receiving field's own verdict.
-            Rhs::Construct {
+            curios_anf::Rhs::Construct {
                 constructor,
                 fields,
             } => {
@@ -155,7 +159,7 @@ pub fn sequence_census(module: &Module) -> SequenceFacts {
                     );
                 }
             }
-            Rhs::Product { schema, fields } => {
+            curios_anf::Rhs::Product { schema, fields } => {
                 for (field, atom) in fields.iter().enumerate() {
                     let kind = match shared(module, *schema) {
                         true => UseKind::Poison,
@@ -175,15 +179,15 @@ pub fn sequence_census(module: &Module) -> SequenceFacts {
 
     // A block result flows into the statement that owns the block, which the census does not connect; a returned or exited value is poisoned like any other escape.
     for block in module.blocks().iter().flatten() {
-        let Block { terminator, .. } = block;
+        let curios_anf::Block { terminator, .. } = block;
         match terminator {
-            Terminator::Return(atom) => record(atom, UseKind::Poison),
-            Terminator::Halt { operands, .. } => {
+            curios_anf::Terminator::Return(atom) => record(atom, UseKind::Poison),
+            curios_anf::Terminator::Halt { operands, .. } => {
                 for atom in operands {
                     record(atom, UseKind::Poison);
                 }
             }
-            Terminator::Unreachable => {}
+            curios_anf::Terminator::Unreachable => {}
         }
     }
 
@@ -227,7 +231,7 @@ pub fn sequence_census(module: &Module) -> SequenceFacts {
     for (key, verdict) in verdicts {
         if let Some((true, _)) = verdict
             && !unsafe_fields.contains(&key)
-            && shape_of(module, key) == FieldShape::List
+            && shape_of(module, key) == curios_anf::FieldShape::List
         {
             match key {
                 FieldKey::Constructor(constructor, field) => {
@@ -243,7 +247,7 @@ pub fn sequence_census(module: &Module) -> SequenceFacts {
 }
 
 /// The shape erasure recorded of the field `key` names, which a linked module holds for every field it reads.
-fn shape_of(module: &Module, key: FieldKey) -> FieldShape {
+fn shape_of(module: &curios_anf::Module, key: FieldKey) -> curios_anf::FieldShape {
     let (fields, field) = match key {
         FieldKey::Constructor(constructor, field) => (
             module
@@ -252,7 +256,9 @@ fn shape_of(module: &Module, key: FieldKey) -> FieldShape {
             field,
         ),
         FieldKey::Product(product, field) => (
-            module.product(product).map(ProductSchema::declared_fields),
+            module
+                .product(product)
+                .map(curios_anf::ProductSchema::declared_fields),
             field,
         ),
     };
@@ -264,53 +270,64 @@ fn shape_of(module: &Module, key: FieldKey) -> FieldShape {
 }
 
 /// Whether `schema` is the anonymous row every tuple of its width shares — the one product whose field keys name no type.
-fn shared(module: &Module, schema: ProductId) -> bool {
-    module.product(schema).is_some_and(ProductSchema::is_shared)
+fn shared(module: &curios_anf::Module, schema: curios_anf::ProductId) -> bool {
+    module
+        .product(schema)
+        .is_some_and(curios_anf::ProductSchema::is_shared)
 }
 
 /// How a value fares as operand `position` of `operation`: the carrier positions of the read forms are indexing-shaped, growth and construction poison every position, and a position a list could never occupy by typing is poisoned rather than reasoned about.
-fn sequence_use(operation: SequenceOp, position: usize) -> UseKind {
+fn sequence_use(operation: curios_anf::SequenceOp, position: usize) -> UseKind {
     match (operation, position) {
-        (SequenceOp::ListLen, 0)
-        | (SequenceOp::ListGet | SequenceOp::ListSlice | SequenceOp::ListSet, 0) => {
-            UseKind::ListEvidence
+        (curios_anf::SequenceOp::ListLen, 0)
+        | (
+            curios_anf::SequenceOp::ListGet
+            | curios_anf::SequenceOp::ListSlice
+            | curios_anf::SequenceOp::ListSet,
+            0,
+        ) => UseKind::ListEvidence,
+        (curios_anf::SequenceOp::BytesLen | curios_anf::SequenceOp::BytesEql, _) => {
+            UseKind::Neutral
         }
-        (SequenceOp::BytesLen | SequenceOp::BytesEql, _) => UseKind::Neutral,
-        (SequenceOp::BytesGet | SequenceOp::BytesSlice, 0) => UseKind::Neutral,
+        (curios_anf::SequenceOp::BytesGet | curios_anf::SequenceOp::BytesSlice, 0) => {
+            UseKind::Neutral
+        }
         _ => UseKind::Poison,
     }
 }
 
 /// Every atom of a right-hand side, for the arms classified wholesale. `Apply` keeps an arm for exhaustiveness, though the census classifies it before reaching here.
-fn rhs_atoms(rhs: &Rhs) -> Vec<&Atom> {
+fn rhs_atoms(rhs: &curios_anf::Rhs) -> Vec<&curios_anf::Atom> {
     match rhs {
-        Rhs::Alias(atom) => vec![atom],
-        Rhs::Apply { callee, arguments } => {
+        curios_anf::Rhs::Alias(atom) => vec![atom],
+        curios_anf::Rhs::Apply { callee, arguments } => {
             std::iter::once(callee).chain(arguments.iter()).collect()
         }
-        Rhs::Operation { operands, .. }
-        | Rhs::Sequence { operands, .. }
-        | Rhs::Cell { operands, .. }
-        | Rhs::Box { operands, .. }
-        | Rhs::Foreign { operands, .. }
-        | Rhs::Intrinsic { operands, .. }
-        | Rhs::Suspension { operands, .. } => operands.iter().collect(),
-        Rhs::Product { fields, .. } | Rhs::Construct { fields, .. } => fields.iter().collect(),
-        Rhs::Project { product, .. } => vec![product],
-        Rhs::MatchVariant { scrutinee, .. }
-        | Rhs::SwitchBool { scrutinee, .. }
-        | Rhs::Switch { scrutinee, .. }
-        | Rhs::UnconsSequence { scrutinee, .. } => vec![scrutinee],
+        curios_anf::Rhs::Operation { operands, .. }
+        | curios_anf::Rhs::Sequence { operands, .. }
+        | curios_anf::Rhs::Cell { operands, .. }
+        | curios_anf::Rhs::Box { operands, .. }
+        | curios_anf::Rhs::Foreign { operands, .. }
+        | curios_anf::Rhs::Intrinsic { operands, .. }
+        | curios_anf::Rhs::Suspension { operands, .. } => operands.iter().collect(),
+        curios_anf::Rhs::Product { fields, .. } | curios_anf::Rhs::Construct { fields, .. } => {
+            fields.iter().collect()
+        }
+        curios_anf::Rhs::Project { product, .. } => vec![product],
+        curios_anf::Rhs::MatchVariant { scrutinee, .. }
+        | curios_anf::Rhs::SwitchBool { scrutinee, .. }
+        | curios_anf::Rhs::Switch { scrutinee, .. }
+        | curios_anf::Rhs::UnconsSequence { scrutinee, .. } => vec![scrutinee],
     }
 }
 
 struct Classifier<'a> {
-    uses: &'a BTreeMap<ValueId, Vec<UseKind>>,
+    uses: &'a BTreeMap<curios_anf::ValueId, Vec<UseKind>>,
 }
 
 impl Classifier<'_> {
     /// `None` when any read poisons outright; otherwise whether the reads carry list evidence, and the fields they flow into, for the fixpoint to judge.
-    fn classify(&self, reads: &[ValueId]) -> Option<(bool, BTreeSet<FieldKey>)> {
+    fn classify(&self, reads: &[curios_anf::ValueId]) -> Option<(bool, BTreeSet<FieldKey>)> {
         let mut evidence = false;
         let mut deps = BTreeSet::new();
         let mut visited = BTreeSet::new();
@@ -324,8 +341,8 @@ impl Classifier<'_> {
     /// `None` when any use poisons; otherwise whether list evidence was seen, with the stored-into fields accumulated onto `deps`. `visited` guards the alias walk: a recursive function that hands its parameter on to itself closes a cycle, and a shared alias target is classified once.
     fn value_holds(
         &self,
-        value: ValueId,
-        visited: &mut BTreeSet<ValueId>,
+        value: curios_anf::ValueId,
+        visited: &mut BTreeSet<curios_anf::ValueId>,
         deps: &mut BTreeSet<FieldKey>,
     ) -> Option<bool> {
         if !visited.insert(value) {

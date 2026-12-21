@@ -15,6 +15,7 @@ members = [
     "curios-cps",
     "curios-emit",
     "curios-anf",
+    "curios-explicate",
     "curios-core",
     "curios-analysis",
     "curios-cert",
@@ -84,6 +85,7 @@ curios-wasm = { path = "curios-wasm" }
 curios-cps = { path = "curios-cps" }
 curios-emit = { path = "curios-emit" }
 curios-anf = { path = "curios-anf" }
+curios-explicate = { path = "curios-explicate" }
 curios-core = { path = "curios-core" }
 curios-analysis = { path = "curios-analysis" }
 curios-cert = { path = "curios-cert" }

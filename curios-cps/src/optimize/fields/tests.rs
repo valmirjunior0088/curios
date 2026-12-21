@@ -928,7 +928,7 @@ fn define_walk(
             args: vec![Atom::Value(head)],
         }),
     });
-    // A *suffix*, which is what `into_cps`'s peel emits: no count operand, so the fixture exercises the shape the compiler actually produces.
+    // A *suffix*, which is what explication's peel writes: no count operand, so the fixture exercises the shape the compiler actually produces.
     let slice = module.add_node(Node::LetIntrinsic {
         result: tail,
         op: Intrinsic::BytesRest,
@@ -1072,7 +1072,7 @@ fn a_suffix_walk_virtualizes_its_windows() {
         "and the split is recorded",
     );
 
-    // Counted over *every* window-producing shape, not just the one this fixture happens to build: an assertion that a form has vanished passes vacuously the moment the lowering stops emitting that form.
+    // Counted over *every* window-producing shape, not just the one this fixture happens to build: an assertion that a form has vanished passes vacuously the moment explication stops writing that form.
     let mut slices = 0;
     let mut extents = 0;
     for node in module.nodes().iter().flatten() {

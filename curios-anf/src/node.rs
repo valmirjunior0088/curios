@@ -52,7 +52,7 @@ pub enum Rhs {
         arms: Vec<VariantArm>,
         default: Option<BlockId>,
     },
-    /// Dispatch on a `Bool` scrutinee. A semantic identity distinct from [`Rhs::Switch`]; the carrier is the lowering's decision.
+    /// Dispatch on a `Bool` scrutinee. A semantic identity distinct from [`Rhs::Switch`]; the carrier is explication's decision.
     SwitchBool {
         scrutinee: Atom,
         if_false: BlockId,
@@ -83,7 +83,7 @@ pub enum Rhs {
         operation: BoxOperation,
         operands: Vec<Atom>,
     },
-    /// A host-observable foreign call through the canonical row registered in the module (see [`super::Module::foreign`]). Binds one language value; the host-level result shape is reconstructed by the lowering.
+    /// A host-observable foreign call through the canonical row registered in the module (see [`super::Module::foreign`]). Binds one language value; the host-level result shape is reconstructed by explication.
     Foreign {
         foreign: ForeignId,
         operands: Vec<Atom>,
@@ -135,7 +135,7 @@ pub struct VariantArm {
 
 /// The keys of a [`Rhs::Switch`], each with the block it selects, by the carrier they are values of: a natural's or an integer's.
 ///
-/// A key is the value Core dispatches on, whole: a key is as unbounded as the value it is compared with, and which keys a branch table indexes is the lowering's to decide, where the table is built.
+/// A key is the value Core dispatches on, whole: a key is as unbounded as the value it is compared with, and which keys a branch table indexes is explication's to decide, where the table is built.
 #[derive(Debug, Clone)]
 #[curios_archive::archived]
 pub enum Keys {
@@ -241,7 +241,7 @@ impl BoxOperation {
 ///
 /// A suspension holds the handles it waits on, the cells it waits on to be filled — which only the program fills, and only what advances it inside the program reads — the description that cancels it, what runs first when it resumes — the rest of the description that suspended, or a suspension nested in it — and the frames: the continuations of the binds it passed on its way out, innermost first, each applied to what the one before it yields. A bind that forces a suspension appends its continuation rather than wrapping the rest in a new description, so resuming walks the frames in a loop, and a chain of binds pays once for its depth however often its innermost action suspends.
 ///
-/// `New` takes the handles, the cells, the cancel and the rest, and builds a suspension with no frames. `Later` takes the token a host call answered in place of its reply, a list holding one handle, and `again`, which makes the description calling the row once more with a token, dropping it where its second operand is `true` and asking for its answer where it is `false`: it builds the suspension on the token with `again(token, true)` as its cancel and `again(token, false)` as its rest, the one shape every call answered later waits in, as one step the lowering keeps out of line. `Carry` takes a suspension and a bind's continuation and answers the suspension with the continuation appended to its frames: what a bind answers of a suspension its action answered, as one step the lowering keeps out of line, so the path a bind takes when nothing suspends stays small. `Build` takes all five parts, and is how resuming carries a suspension on — a nested one wrapped, its frames still to run. `Is` takes anything a description may answer and answers whether it is a suspension, a `Bool`; `On`, `Filled`, `Cancel`, `Next` and `Frames` take a suspension and read that part.
+/// `New` takes the handles, the cells, the cancel and the rest, and builds a suspension with no frames. `Later` takes the token a host call answered in place of its reply, a list holding one handle, and `again`, which makes the description calling the row once more with a token, dropping it where its second operand is `true` and asking for its answer where it is `false`: it builds the suspension on the token with `again(token, true)` as its cancel and `again(token, false)` as its rest, the one shape every call answered later waits in, as one step explication keeps out of line. `Carry` takes a suspension and a bind's continuation and answers the suspension with the continuation appended to its frames: what a bind answers of a suspension its action answered, as one step explication keeps out of line, so the path a bind takes when nothing suspends stays small. `Build` takes all five parts, and is how resuming carries a suspension on — a nested one wrapped, its frames still to run. `Is` takes anything a description may answer and answers whether it is a suspension, a `Bool`; `On`, `Filled`, `Cancel`, `Next` and `Frames` take a suspension and read that part.
 ///
 /// `New` and `Later` are kept apart from `Carry` and `Build` because they are the only operations that make a suspension where none existed: a program whose reachable code holds neither holds no suspension at all, which is what lets every `Is` in it fold to false.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

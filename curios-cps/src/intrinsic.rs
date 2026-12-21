@@ -75,7 +75,7 @@ pub enum Intrinsic {
     BytesEql,
     BytesGet,
     BytesSlice,
-    /// `(bytes, start) -> bytes`: the suffix from `start`, whose extent is the value's own — there is no count operand to supply, so the one thing a caller could get wrong about a suffix it cannot say. Every compiler-emitted window is a suffix (`into_cps`'s peel is the only producer), and this is what keeps two lowerings from having to agree about how a count is derived; the derivation happens once, against the rope's own length.
+    /// `(bytes, start) -> bytes`: the suffix from `start`, whose extent is the value's own — there is no count operand to supply, so the one thing a caller could get wrong about a suffix it cannot say. Every compiler-emitted window is a suffix (explication's peel is the only producer), and this is what keeps two lowerings from having to agree about how a count is derived; the derivation happens once, against the rope's own length.
     BytesRest,
     BytesAppend,
     BytesConcat(usize),
@@ -100,7 +100,7 @@ pub enum Intrinsic {
     ListRest,
     ListAppend,
     ListConcat(usize),
-    /// `(list) -> list`: the same value, flat — a leaf answers itself, and anything else answers a fresh leaf over its forced payload (an O(1) wrap, since a payload is written once below its run, save by an overwrite of a leaf nothing else holds, and the leaf holds what it settles: `sharing.rs` keeps an overwrite from either while the other is read). Semantically the identity; representationally the settle the door inserts on stores into fields the ANF census marked indexed-only, so the values a program only ever indexes are flat by the time they are stored.
+    /// `(list) -> list`: the same value, flat — a leaf answers itself, and anything else answers a fresh leaf over its forced payload (an O(1) wrap, since a payload is written once below its run, save by an overwrite of a leaf nothing else holds, and the leaf holds what it settles: `sharing.rs` keeps an overwrite from either while the other is read). Semantically the identity; representationally the settle explication inserts on stores into fields its sequence-usage census marked indexed-only, so the values a program only ever indexes are flat by the time they are stored.
     ListSettle,
     /// `(list…) -> list`: one exact-length flat leaf holding every element of every operand in order — the eager concatenation `fuse_append_chains` builds where the reads that would have paid the gather are already in evidence. Minted only by the optimizer, like [`Intrinsic::BytesChunk`].
     ListFlat(usize),
@@ -109,7 +109,7 @@ pub enum Intrinsic {
     RowGet(RowId, usize),
     /// The virtual-window bounds guard: `(start, count, len) -> count`, trapping unless the window ends inside `len` — the eager trap a physical slice would have performed, kept at the original evaluation point when the slice itself is virtualized away. It answers the count unchanged rather than a difference, because a window is a start and a count everywhere above this too; what it contributes is the trap, not the arithmetic.
     WindowExtent,
-    /// Whether the operand is a bare payload — an i31, or the boxed magnitude of a `Nat` or `Int` past it — (1) or a row struct (0): the dispatch of a variant encoding whose one scalar-payload constructor rides bare. The boxed magnitude is its own final type, which no row shares, so admitting it keeps the two answers disjoint for a `Nat` or `Int` payload as for a word. A representation question, which is why it exists in this crate's vocabulary and not in ANF: the lowering that chose the encoding is the only producer, and it guarantees the two answers are disjoint over every value the test can reach.
+    /// Whether the operand is a bare payload — an i31, or the boxed magnitude of a `Nat` or `Int` past it — (1) or a row struct (0): the dispatch of a variant encoding whose one scalar-payload constructor rides bare. The boxed magnitude is its own final type, which no row shares, so admitting it keeps the two answers disjoint for a `Nat` or `Int` payload as for a word. A representation question, which is why it exists in this crate's vocabulary and not in ANF: explication, which chose the encoding, is the only producer, and it guarantees the two answers are disjoint over every value the test can reach.
     IsImmediate,
     /// `(value) -> value`: the bare payload of the constructor [`Intrinsic::IsImmediate`] just answered for, passed through unchanged.
     ///

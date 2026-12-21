@@ -455,7 +455,7 @@ impl Eraser<'_> {
         )
     }
 
-    /// A `List`/`Bytes` case split: a first-class `UnconsSequence` binding the element and the suffix. It hands the reads to `curios-anf`'s lowering (`into_cps`'s `emit_peel`) rather than emitting them, which is what keeps a window's operand convention out of this crate.
+    /// A `List`/`Bytes` case split: a first-class `UnconsSequence` binding the element and the suffix. It hands the reads to explication (`curios-explicate`'s `explicate_peel`) rather than emitting them, which is what keeps a window's operand convention out of this crate.
     ///
     /// The peel binds *names* for the element and the suffix rather than writing `get`/`slice` terms into the arm and letting the walk typecheck them. That is a typing requirement, not a style choice: both reads are bounded operations, and the bound each would carry — `0 < len` for the element, `1 <= len` for the window — is exactly what the dispatch establishes, so at the point the terms would be constructed there is no proof to hand them.
     ///

@@ -632,6 +632,7 @@ dependencies = [
  "curios-elab",
  "curios-emit",
  "curios-erase",
+ "curios-explicate",
  "curios-module",
  "curios-native",
  "curios-num",
@@ -686,7 +687,6 @@ dependencies = [
  "curios-abi",
  "curios-archive",
  "curios-common",
- "curios-cps",
  "curios-num",
  "curios-tracing",
 ]
@@ -838,6 +838,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "curios-explicate"
+version = "0.17.2"
+dependencies = [
+ "curios-abi",
+ "curios-anf",
+ "curios-common",
+ "curios-cps",
+ "curios-num",
+ "curios-tracing",
+]
+
+[[package]]
 name = "curios-js"
 version = "0.17.2"
 dependencies = [
@@ -937,6 +949,7 @@ dependencies = [
  "curios-elab",
  "curios-emit",
  "curios-erase",
+ "curios-explicate",
  "curios-module",
  "curios-prelude",
  "curios-prelude-build",
@@ -3428,6 +3441,7 @@ dependencies = [
  "curios-elab",
  "curios-emit",
  "curios-erase",
+ "curios-explicate",
  "curios-module",
  "curios-native",
  "curios-num",

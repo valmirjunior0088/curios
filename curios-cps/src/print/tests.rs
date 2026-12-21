@@ -337,7 +337,7 @@ entry ~f0$main() =
     );
 }
 
-/// The lowering stamps every continuation with the role it fills and contification stamps the function's own name, so the hint is the block's answer to what it is.
+/// Explication stamps every continuation with the role it fills and contification stamps the function's own name, so the hint is the block's answer to what it is.
 #[test]
 fn a_continuation_prints_the_role_its_hint_names() {
     let module = module_with(|module, _| {
@@ -766,7 +766,7 @@ fn no_node_identity_appears_in_a_well_formed_dump() {
     assert!(!printed.contains("~n"), "{printed}");
 }
 
-/// Reached by construction rather than by the lowering, so the table cannot answer a Rust variant name for an operation a program can run.
+/// Reached by construction rather than by explication, so the table cannot answer a Rust variant name for an operation a program can run.
 #[test]
 fn an_intrinsic_spells_its_carrier_and_operation() {
     for (op, expected) in [

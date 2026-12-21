@@ -1,0 +1,25 @@
+[package]
+name = "curios-explicate"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Curios explication: a linked Curios/ANF program made explicit as Curios/CPS, every encoding decision made once"
+
+[lints]
+workspace = true
+
+[features]
+# `test_support`: the census's verdict on a constructor's field, for the codegen suite of `curios` that pins which stores explication settles. A feature rather than `#[cfg(test)]` because that cfg is set only while this crate is its own test harness, so a `cfg(test)` item is invisible to every other crate's tests — the same reason `curios-native`'s `test-support` is a feature. **Never add this to `default`.**
+test-support = []
+
+[dependencies]
+curios-abi = { workspace = true }
+curios-anf = { workspace = true }
+curios-common = { workspace = true }
+curios-cps = { workspace = true }
+curios-num = { workspace = true }
+curios-tracing = { workspace = true }
+
+[dev-dependencies]
+# The fixtures the suites build their modules with (`curios_anf::test_support`): a dev-dependency beside the normal one, so the feature reaches no build that ships.
+curios-anf = { workspace = true, features = ["test-support"] }
