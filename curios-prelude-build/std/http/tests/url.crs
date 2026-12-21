@@ -53,6 +53,9 @@ test a_url_that_does_not_read_says_why =>
             "a space in the path is refused",
             Result/is_failure(Url/try_of_str("http://h/a b"))),
         Test/assert(
+            "a space in the fragment is refused",
+            Result/is_failure(Url/try_of_str("http://h/#a b"))),
+        Test/assert(
             "a line break in the path is refused",
             Result/is_failure(Url/try_of_str("http://h/a\r\nX-Injected: two"))),
         Test/assert(

@@ -137,7 +137,9 @@ let url() -> Parse(Str, Url) =>
     let p = port_part(s)!;
     let pa = path_part()!;
     let q = query_part()!;
-    let _ = Parse/str/rest()!;
+    -- A fragment is dropped, and is a part of the text read all the same: one holding what no part may is refused as the others are.
+    let fragment = Parse/str/rest()!;
+    let _ = part(fragment)!;
     match Str/is_empty(named)
     | true => Parse/fail("a URL names a host")
     | false => Parse/pure(Url { scheme = s, host = named, port = p, path = pa, query = q })
