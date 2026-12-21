@@ -6,7 +6,6 @@ use {
     std::{
         fs,
         io::Write,
-        path::Path,
         process::{Command, Stdio},
     },
 };
@@ -214,28 +213,8 @@ fn a_place_answers_over_a_library_a_check_filed() {
 /// A place in a file of the standard library's package answers what is written there: the package is lowered over the library the compiler carries, and what it keeps of that library's files lies in the files the package holds. Asked of a copy, so the tree's own package keeps no cabinet.
 #[test]
 fn a_place_in_the_standard_librarys_package_answers() {
-    fn copied(from: &Path, to: &Path) {
-        fs::create_dir_all(to).unwrap();
-        for entry in fs::read_dir(from).unwrap() {
-            let entry = entry.unwrap();
-            let name = entry.file_name();
-            if name == ".curios" {
-                continue;
-            }
-            match entry.file_type().unwrap().is_dir() {
-                true => copied(&entry.path(), &to.join(&name)),
-                false => {
-                    fs::copy(entry.path(), to.join(&name)).unwrap();
-                }
-            }
-        }
-    }
-
     let root = temporary("at-std");
-    copied(
-        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../curios-prelude-build/std"),
-        &root,
-    );
+    crate::standard_library(&root);
     let text = fs::read_to_string(root.join("Bool.crs")).unwrap();
     let line = 1 + text
         .lines()

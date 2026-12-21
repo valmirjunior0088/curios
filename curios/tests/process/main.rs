@@ -14,3 +14,30 @@ mod profile;
 mod run;
 mod serve;
 mod wonder;
+
+use std::{fs, path::Path};
+
+/// The standard library's package copied into `into`, all but its cabinet, for a test that compiles it to leave the tree's own package keeping none.
+fn standard_library(into: &Path) {
+    fn copied(from: &Path, to: &Path) {
+        fs::create_dir_all(to).expect("the copy's directory is made");
+        for entry in fs::read_dir(from).expect("the library's directory is read") {
+            let entry = entry.expect("the library's directory is read");
+            let name = entry.file_name();
+            if name == ".curios" {
+                continue;
+            }
+            match entry.file_type().expect("an entry's kind is read").is_dir() {
+                true => copied(&entry.path(), &to.join(&name)),
+                false => {
+                    fs::copy(entry.path(), to.join(&name)).expect("a file is copied");
+                }
+            }
+        }
+    }
+
+    copied(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../curios-prelude-build/std"),
+        into,
+    );
+}

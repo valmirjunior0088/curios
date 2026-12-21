@@ -74,6 +74,32 @@ fn a_library_header_that_leads_nowhere_refuses_the_package() {
     assert!(said.contains("unreadable file"), "{said}");
 }
 
+/// A derived `Cmp` with no `Ord` beside it, in the standard library's own package, is refused naming the witness it wants, as in any other unit, rather than stopping the compiler: the derivation's read of `Ord/ord` records a need while `Ord` is unfinished, which voids the attempt until `Ord` stands. Asked of a copy, so the tree's own package keeps no cabinet.
+#[test]
+fn a_derived_cmp_with_no_ord_in_the_standard_library_names_the_witness_it_wants() {
+    let root = temporary("std_cmp_without_ord");
+    crate::standard_library(&root);
+    let ordering = root.join("Ordering.crs");
+    let text = fs::read_to_string(&ordering).unwrap();
+    fs::write(
+        &ordering,
+        format!("{text}\npub induct Probe: pub Type | one() | two() end\n\nsatisfy Cmp(Probe) {{\n    ..\n}}\n"),
+    )
+    .unwrap();
+
+    let output = curios(&root, &["check"], "");
+    let said = format!(
+        "{}{}",
+        stdout(&output),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(output.status.code(), Some(1), "{said}");
+    assert!(
+        stdout(&output).contains("no witness\n│  wanted: `Ord(Probe)`\n"),
+        "{said}"
+    );
+}
+
 /// A file a package holds and no `mod` declares is checked on its own, with nothing said of that: a clean one exits 0 and reports nothing.
 #[test]
 fn a_clean_file_no_mod_declares_lints_clean_on_its_own() {

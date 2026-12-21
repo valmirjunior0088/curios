@@ -494,7 +494,7 @@ impl<'a> Demand<'a> {
             }
             self.mark();
             self.traces.settle_before(before);
-            // Every declaration no seed reaches is kept before anything is made after the offer: a read some door notes no need for — a lemma a proof applies, a method a derivation writes — finds it standing, as a walk in the order the declarations are written finds every declaration kept ahead of the ones after it. A walk that holds only what the edit reached holds no such declaration: each is kept from the start, published from the baseline where it is read or named (`Publisher`).
+            // Every declaration no seed reaches is kept before anything is made after the offer: a read some door notes no need for — a lemma a proof applies — finds it standing, as a walk in the order the declarations are written finds every declaration kept ahead of the ones after it. A walk that holds only what the edit reached holds no such declaration: each is kept from the start, published from the baseline where it is read or named (`Publisher`).
             for declaration in self.in_written_order() {
                 if !self.is_marked(declaration) {
                     self.ask_for(context, declaration);
