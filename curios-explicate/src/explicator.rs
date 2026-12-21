@@ -49,8 +49,8 @@ fn explicated_by_need(source: &curios_anf::Module) -> BTreeSet<curios_anf::State
     let mut by_need = BTreeSet::new();
     let mut needed = BTreeSet::new();
     for &item in source.items() {
-        match source.statement(item) {
-            Some(curios_anf::Statement::Let { result, rhs }) => {
+        match source.statement(item).expect("live item") {
+            curios_anf::Statement::Let { result, rhs } => {
                 let reads_needed = rhs.operands().iter().any(
                     |atom| matches!(atom, curios_anf::Atom::Value(value) if needed.contains(value)),
                 );
@@ -59,12 +59,11 @@ fn explicated_by_need(source: &curios_anf::Module) -> BTreeSet<curios_anf::State
                     needed.insert(*result);
                 }
             }
-            Some(curios_anf::Statement::Rec { group }) => {
-                if let Some(group) = source.rec_group(*group) {
-                    needed.extend(group.values.iter().map(|member| member.value));
-                }
+            curios_anf::Statement::Rec { group } => {
+                let group = source.rec_group(*group).expect("live group");
+                needed.extend(group.values.iter().map(|member| member.value));
             }
-            Some(curios_anf::Statement::Functions { .. }) | None => {}
+            curios_anf::Statement::Functions { .. } => {}
         }
     }
     by_need
@@ -1565,7 +1564,9 @@ impl Explicator<'_> {
         let hint = self
             .source
             .constructor(arm.constructor)
-            .and_then(|constructor| constructor.debug_name.as_deref())
+            .expect("live constructor")
+            .debug_name
+            .as_deref()
             .map_or_else(|| "arm".to_string(), |name| format!("arm/{name}"));
         let continuation = self.explication.reserve_continuation();
         self.explication.define_continuation(
@@ -1709,7 +1710,9 @@ impl Explicator<'_> {
     fn holds_value(&self, constructor: curios_anf::ConstructorId) -> bool {
         self.source
             .constructor(constructor)
-            .is_some_and(|constructor| constructor.width() == 1)
+            .expect("live constructor")
+            .width()
+            == 1
     }
 
     /// Turn the guest operation's private status into an ordinary constructor before delivering its language result.

@@ -110,7 +110,9 @@ pub fn emitted_functions(
 ) -> [curios_wasm::FuncName; 3] {
     let hint = source
         .function(function)
-        .and_then(|function| function.debug_name.as_deref());
+        .expect("a function the emitter makes is live")
+        .debug_name
+        .as_deref();
     let body = EmissionFunctionName::from(emitted_name(
         function,
         hint,

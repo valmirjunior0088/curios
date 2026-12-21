@@ -218,16 +218,17 @@ impl<'a> Explication<'a> {
 
     /// Allocate the CPS value representing an arena value, carrying its source hint and what its type states, and record the mapping — the single choke point for every binder that names a source value.
     pub fn bind_value(&mut self, arena: curios_anf::ValueId) -> curios_cps::ValueId {
-        let shape =
-            self.source
-                .value(arena)
-                .and_then(|value| value.shape)
-                .map(|shape| match shape {
-                    curios_anf::BinderShape::Immediate => curios_cps::BinderShape::Word,
-                    curios_anf::BinderShape::Flt => curios_cps::BinderShape::Float,
-                    curios_anf::BinderShape::Bytes => curios_cps::BinderShape::Bytes,
-                    curios_anf::BinderShape::List => curios_cps::BinderShape::List,
-                });
+        let shape = self
+            .source
+            .value(arena)
+            .expect("live value")
+            .shape
+            .map(|shape| match shape {
+                curios_anf::BinderShape::Immediate => curios_cps::BinderShape::Word,
+                curios_anf::BinderShape::Flt => curios_cps::BinderShape::Float,
+                curios_anf::BinderShape::Bytes => curios_cps::BinderShape::Bytes,
+                curios_anf::BinderShape::List => curios_cps::BinderShape::List,
+            });
         let value = self.module.add_value_def(curios_cps::ValueDef {
             debug_name: self.arena_value_name(arena),
             shape,
@@ -239,7 +240,9 @@ impl<'a> Explication<'a> {
     pub fn arena_value_name(&self, id: curios_anf::ValueId) -> Option<String> {
         self.source
             .value(id)
-            .and_then(|value| value.debug_name.clone())
+            .expect("live value")
+            .debug_name
+            .clone()
     }
 
     pub fn explicate_callee(&self, atom: curios_anf::Atom) -> curios_cps::Callee {

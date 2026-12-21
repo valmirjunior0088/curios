@@ -79,9 +79,13 @@ pub fn sequence_census(module: &curios_anf::Module) -> SequenceFacts {
             // A saturated known call hands each argument to a parameter, and the argument fares as that parameter fares — the deferral that sees through the `/sys` wrappers and the library's own indexing helpers. A closure callee resolves no parameter, so its arguments poison.
             curios_anf::Rhs::Apply { callee, arguments } => {
                 let params = match callee {
-                    curios_anf::Atom::Function(function) => module
-                        .function(*function)
-                        .map(|function| function.params.as_slice()),
+                    curios_anf::Atom::Function(function) => Some(
+                        module
+                            .function(*function)
+                            .expect("live function")
+                            .params
+                            .as_slice(),
+                    ),
                     _ => None,
                 };
                 for (position, atom) in arguments.iter().enumerate() {
@@ -271,9 +275,7 @@ fn shape_of(module: &curios_anf::Module, key: FieldKey) -> curios_anf::FieldShap
 
 /// Whether `schema` is the anonymous row every tuple of its width shares — the one product whose field keys name no type.
 fn shared(module: &curios_anf::Module, schema: curios_anf::ProductId) -> bool {
-    module
-        .product(schema)
-        .is_some_and(curios_anf::ProductSchema::is_shared)
+    module.product(schema).expect("live product").is_shared()
 }
 
 /// How a value fares as operand `position` of `operation`: the carrier positions of the read forms are indexing-shaped, growth and construction poison every position, and a position a list could never occupy by typing is poisoned rather than reasoned about.
