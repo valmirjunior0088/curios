@@ -120,7 +120,7 @@ fn a_type_an_arm_answers_is_not_computed() {
     );
 }
 
-// A match on an equation that moves its goal is a function of the side moved, applied where it stands, and the value it hands on is all the program keeps of it: neither side is computed for it, nor the proof that they are one. Asked for by the program itself, the right side stays in it.
+// A match on an equation that moves its goal is a function of the side moved, applied where it stands, and the value it hands on is all the program keeps of it: the side it leaves is not computed for it, nor the proof that they are one, and the side it reaches, which the function is applied to, is left out because it is shown to end. Asked for by the program itself, the right side stays in it.
 #[test]
 fn a_value_carried_along_an_equation_leaves_no_side_behind() {
     let source = |shown: &str| {
@@ -156,6 +156,43 @@ fn a_value_carried_along_an_equation_leaves_no_side_behind() {
         "a side the program asks for is in it"
     );
     assert_eq!(run(&carried), b"7\n");
+}
+
+// The index a match on an equation is at is computed only where its arm may read it: a side that need not end is not in the program for a value carried along it, as it is not for one read at a type that names it. Asked for by the program itself, it is.
+#[test]
+fn a_value_carried_along_an_equation_does_not_compute_the_side_it_leaves() {
+    let optimized = |shown: &str| {
+        cps_optm(&fill!(
+            r#"
+        use /std/{Nat, Eq, Fmt, List}
+        induct Vec(A: Type): (n: Nat) -> Type
+        | nil(): (0)
+        | cons(n: Nat, x: A, xs: Vec(A)(n)): (n + 1)
+        end
+        let spin(n: Nat) -> Nat => spin(n + 1);
+        let head(@n: Nat, v: Vec(Nat)(n)) -> Nat => match v | nil() => 0 | cons(_, x, _) => x end;
+        let seven: Vec(Nat)(1) = Vec/cons(0, 7, Vec/nil());
+        let there(f: (Nat) -> Nat, l: List(Nat), v: Vec(Nat)(List/length(List/map(l, f)))) -> Vec(Nat)(List/length(l)) =>
+            match List/map/length(l, f) | refl() => v end;
+        let direct(f: (Nat) -> Nat, l: List(Nat), v: Vec(Nat)(List/length(List/map(l, f)))) -> Nat =>
+            match v | nil() => 0 | cons(_, x, _) => x end;
+        Fmt/print("%\n")(${shown})
+        "#,
+            shown
+        ))
+    };
+
+    for shown in [
+        "head(@1, there(spin, [5], seven))",
+        "direct(spin, [5], seven)",
+    ] {
+        let program = optimized(shown);
+        assert!(!program.contains("/spin"), "{shown}:\n{program}");
+    }
+    assert!(
+        optimized("head(@1, there(spin, [5], seven)) + spin(0)").contains("/spin"),
+        "a computation the program asks for is in it"
+    );
 }
 
 // The termination verdict reaches the backend through `Function::droppable`: a total call with no observable effects and an unread result may be omitted even when its result is a value rather than a proof.

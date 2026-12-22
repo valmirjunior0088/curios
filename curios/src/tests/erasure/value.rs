@@ -72,3 +72,24 @@ fn every_printed_value_is_the_one_its_proof_states() {
         "42\n21\n40\n304\n6\n13\n42\n42\n42\n"
     );
 }
+
+/// An index that names a variable an arm around it solved computes to that variable's value, though no arm names the binder it was solved to.
+#[test]
+fn an_index_reads_a_binder_no_arm_names() {
+    let source = r#"
+        use /std/{Eq, Nat, Fmt}
+        let same(n: Nat) -> Nat => n;
+        let itself(n: Nat) -> Eq()(n, n) => Eq/refl();
+        let peeled(n: Nat, m: Nat, p: Eq()(n, m)) -> Nat =>
+            match n | 0 => 0 | _ + 1 => match p | refl(@z) => z end end;
+        let along(n: Nat, m: Nat, j: Nat, p: Eq()(n, m), q: Eq()(n, j)) -> Nat =>
+            match p | refl() => match q | refl(@w) => w end end;
+        let through(n: Nat, m: Nat, j: Nat, p: Eq()(same(n), m), q: Eq()(n, j)) -> Nat =>
+            match p | refl() => match q | refl(@w) => w end end;
+        let applied(n: Nat) -> Nat =>
+            match n | 0 => 0 | _ + 1 => match itself(n) | refl() => 7 end end;
+        Fmt/print("% % % %\n")(peeled(3, 3, Eq/refl()))(along(4, 4, 4, Eq/refl(), Eq/refl()))(through(5, 5, 5, Eq/refl(), Eq/refl()))(applied(3))
+        "#;
+
+    assert_eq!(run(source), b"3 4 5 7\n");
+}

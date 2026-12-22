@@ -60,6 +60,8 @@ struct InductMatch<'a> {
     goal: &'a curios_core::Term,
     /// The scrutinee's type, the family at its universes, parameters and actual indices.
     family: &'a curios_core::InductType,
+    /// The scrutinee's indices as the match states them, which is the arm's own text: what a payload is computed from, so a binder around the match that is named nowhere in that text is read by nothing. The type's own, where the match states no instance.
+    indices: &'a [curios_core::Term],
 }
 
 impl InductMatch<'_> {
@@ -101,10 +103,12 @@ impl Eraser<'_> {
             curios_core::Cases::Switch { keys, default } => {
                 self.erase_switch(context, site, keys, default)
             }
-            // The instance a match states is a type, which erasure reads nothing of.
-            curios_core::Cases::Induct { cases, default, .. } => {
-                self.erase_induct(context, site, cases, default.as_ref())
-            }
+            curios_core::Cases::Induct {
+                cases,
+                default,
+                stated,
+                ..
+            } => self.erase_induct(context, site, cases, default.as_ref(), stated.as_ref()),
             curios_core::Cases::FreeMonoid { carrier } => match carrier {
                 curios_core::Carrier::Nat {
                     empty_case,
@@ -528,6 +532,7 @@ impl Eraser<'_> {
         site: Site<'_>,
         cases: &[(curios_core::Atom, curios_core::InductArm)],
         default: Option<&curios_core::Term>,
+        stated: Option<&curios_core::Term>,
     ) -> Result<Outcome, Error> {
         let Site { head, goal, hint } = site;
         if cases.is_empty() && default.is_none() {
@@ -541,7 +546,16 @@ impl Eraser<'_> {
         };
         // Each arm reads its one constructor at the scrutinee's universes ([`InductMatch::payload`]), and the row is the family's at the sorts they state.
         let name = self.named(family.name, Sorts::of(&family.universes.qualities));
-        let m = InductMatch { head, goal, family };
+        let indices = match stated.map(|stated| &**stated) {
+            Some(curios_core::Subterm::InductType(stated)) => &stated.indices,
+            _ => &family.indices,
+        };
+        let m = InductMatch {
+            head,
+            goal,
+            family,
+            indices,
+        };
 
         // A proof/type scrutinee carries no runtime tag; its subsingleton elimination reduces to its single live arm, erased inline.
         if self.is_erasable(context, &head_type)? {
@@ -684,7 +698,7 @@ impl Eraser<'_> {
         })
     }
 
-    /// A match on an erasable (proof/type) scrutinee: no runtime tag, so the subsingleton elimination reduces to its single live arm, erased inline in the current block. The head is never erased (it is a dropped value), and neither is the constructor it stood for, so a payload binder the index targets pin resolves to the scrutinee's actual index at the position that pins it, which is every payload of a match into data. One no index pins is met only in a match into a proposition, whose value nothing reads, and is the unit constant.
+    /// A match on an erasable (proof/type) scrutinee: no runtime tag, so the subsingleton elimination reduces to its single live arm, erased inline in the current block. The head is never erased (it is a dropped value), and neither is the constructor it stood for, so a payload binder the index targets pin resolves to the index the match states at the position that pins it, computed only where the arm names the binder, which is every payload of a match into data. One no index pins is met only in a match into a proposition, whose value nothing reads, and is the unit constant.
     fn erase_erasable_scrutinee(
         &mut self,
         context: &mut Reader,
@@ -711,10 +725,14 @@ impl Eraser<'_> {
 
         // The index is walked here, before the arm's frame: inside it the actual index is refined to its target, which is the very binder being bound.
         let pinned = pinned_by_targets(&case_target_indices(telescope.clone(), &vars));
-        for (label, hint) in labels.iter().zip(scope.hint_iter()) {
+        for (position, (label, hint)) in labels.iter().zip(scope.hint_iter()).enumerate() {
+            // Left unbound, never bound to a stand-in: a read this missed stops the compiler rather than answering a value the program did not compute.
+            if !scope.body().uses(position) {
+                continue;
+            }
             let atom = match pinned.position(label) {
-                Some(position) => {
-                    let index = &m.family.indices[position];
+                Some(index) => {
+                    let index = &m.indices[index];
                     let index_type = self.type_of(context, index)?;
                     match self.is_erasable(context, &index_type)? {
                         true => self.unit(),
