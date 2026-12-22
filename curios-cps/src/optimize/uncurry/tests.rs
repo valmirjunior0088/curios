@@ -867,10 +867,11 @@ fn a_new_tail_edge_defers_a_class_until_its_new_members_can_agree() {
     module.verify().unwrap();
 }
 
-/// What a two-armed producer's second arm returns: a function reference, as its first arm does, or whatever a closure it was handed returns, by tail-calling it.
+/// What a two-armed producer's second arm returns: a function reference, as its first arm does; the same reference on the switch's own edge, with no jump between; or whatever a closure it was handed returns, by tail-calling it.
 #[derive(Clone, Copy)]
 enum Arm {
     Function,
+    OnTheEdge,
     ThroughClosure,
 }
 
@@ -901,7 +902,7 @@ fn two_armed(arm: Arm) -> (Module, FunctionId) {
     );
     let second = module.reserve_continuation();
     let second_body = module.add_node(match arm {
-        Arm::Function => Node::ApplyCont(Edge {
+        Arm::Function | Arm::OnTheEdge => Node::ApplyCont(Edge {
             target: producer_ret,
             args: vec![Atom::Fun(other)],
         }),
@@ -931,9 +932,15 @@ fn two_armed(arm: Arm) -> (Module, FunctionId) {
             },
         )]
         .into(),
-        default: Some(Edge {
-            target: second,
-            args: vec![],
+        default: Some(match arm {
+            Arm::OnTheEdge => Edge {
+                target: producer_ret,
+                args: vec![Atom::Fun(other)],
+            },
+            Arm::Function | Arm::ThroughClosure => Edge {
+                target: second,
+                args: vec![],
+            },
         }),
     });
     let producer_body = module.add_node(Node::LetCont {
@@ -1017,6 +1024,22 @@ fn a_member_returning_through_a_closure_declines_uncurrying() {
 
     let (mut module, producer) = two_armed(Arm::Function);
     assert!(uncurry_returns(&mut module), "both arms return a function");
+    assert_eq!(module.function(producer).unwrap().params.len(), 3);
+    module.verify().expect("the rewrite leaves valid CPS");
+}
+
+/// A function reference on a switch's own edge to the return is one the rewrite leaves there, so the member declines: rewritten, that arm would hand its callers a function they no longer apply. The same reference returned by a jump the arm makes is rewritten.
+#[test]
+fn a_member_whose_switch_returns_a_function_on_its_own_edge_declines_uncurrying() {
+    let (mut module, producer) = two_armed(Arm::OnTheEdge);
+    assert!(
+        !uncurry_returns(&mut module),
+        "the switch's edge is no jump the rewrite turns into a call"
+    );
+    assert_eq!(module.function(producer).unwrap().params.len(), 2);
+
+    let (mut module, producer) = two_armed(Arm::Function);
+    assert!(uncurry_returns(&mut module), "both arms return by a jump");
     assert_eq!(module.function(producer).unwrap().params.len(), 3);
     module.verify().expect("the rewrite leaves valid CPS");
 }

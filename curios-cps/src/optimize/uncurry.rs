@@ -70,20 +70,17 @@ fn rewritable(module: &Module, calls: &CallAnalysis, function: FunctionId) -> bo
         && returns_functions(module, function)
 }
 
-/// Whether every way `function` returns is one the rewrite reaches: an edge carrying a function reference, which it turns into a call, or a tail call to a known function, which joins the class and is rewritten with it.
+/// Whether every way `function` returns is one the rewrite reaches: a jump carrying a function reference, which it turns into a call, or a tail call to a known function, which joins the class and is rewritten with it.
 ///
-/// Anything else that hands its answer straight to the caller forwards a value the rewrite cannot apply: a tail call through a closure — a monadic `match` whose arm builds its action through a dictionary's `bind` — or a foreign call, a cell or channel operation or an intrinsic whose result is the function's own. Rewritten anyway, that path would return the closure its callers no longer apply, and the first of them to read the answer would cast a closure to it. Vacuously true for a function that returns only by tail-forwarding into its class, which has nothing of its own to rewrite.
+/// Anything else that hands its answer straight to the caller forwards a value the rewrite cannot apply: a switch's own edge to the return, which has no node of its own to become a call; a tail call through a closure — a monadic `match` whose arm builds its action through a dictionary's `bind` — or a foreign call, a cell or channel operation or an intrinsic whose result is the function's own. Rewritten anyway, that path would return the closure its callers no longer apply, and the first of them to read the answer would cast a closure to it. Vacuously true for a function that returns only by tail-forwarding into its class, which has nothing of its own to rewrite.
 fn returns_functions(module: &Module, function: FunctionId) -> bool {
     let sentinel = module[function].return_cont;
-    let carries_function =
-        |edge: &Edge| edge.target != sentinel || matches!(edge.args.as_slice(), [Atom::Fun(_)]);
 
     function_nodes(module, function)
         .into_iter()
         .all(|node_id| match &module[node_id] {
-            Node::ApplyCont(edge) => carries_function(edge),
-            Node::Switch { cases, default, .. } => {
-                cases.values().chain(default.as_ref()).all(carries_function)
+            Node::ApplyCont(Edge { target, args }) if *target == sentinel => {
+                matches!(args.as_slice(), [Atom::Fun(_)])
             }
             Node::ApplyFun {
                 callee: Callee::Known(_),
