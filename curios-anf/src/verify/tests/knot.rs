@@ -1,4 +1,4 @@
-//! Lazy values and their knots: a reference forced through a called function or rejected as a cycle, a stepper evaluated or left dormant, an effectful initializer, and the self knots refused whether or not anything reads them.
+//! Lazy values and their knots: a reference forced through a called function or rejected as a cycle, a stepper evaluated or left dormant, an initializer that exits, and the self knots refused whether or not anything reads them.
 
 use {
     crate::verify::test_support::*,
@@ -374,9 +374,9 @@ fn a_stepper_handed_to_a_combinator_that_stores_it_stays_dormant() {
         .expect("a stored stepper is dormant until something applies it");
 }
 
-/// An initializer performs no effect: forced by need it runs later than it is written, or never, and an exit — or a host call, or a cell — cannot be moved that way. It is refused where it is declared.
+/// An initializer that performs an effect breaks no rule: typing leaves one only in an arm no run takes, so nothing here asks, and an initializer that is an exit is admitted.
 #[test]
-fn an_initializer_that_performs_an_effect_is_rejected() {
+fn an_initializer_that_exits_is_admitted() {
     let mut builder = Builder::new();
     let member = builder.value(Some("member".into()));
     builder.open_block();
@@ -397,14 +397,9 @@ fn an_initializer_that_performs_an_effect_is_rejected() {
     builder.open_block();
     let entry = builder.seal_block(Terminator::Return(Atom::Value(member)));
     builder.set_entry(entry);
-    let error = builder
+    builder
         .finalize()
-        .expect_err("an initializer that exits cannot be forced by need");
-    assert!(
-        matches!(&error, VerifyError::InitializerPerformsEffect { member, through: None, .. }
-            if member == "member"),
-        "{error}"
-    );
+        .expect("an initializer that exits evaluates nothing of its own");
 }
 
 /// A computed-only evaluation cycle has no satisfiable initialization order.
@@ -499,9 +494,9 @@ fn a_used_direct_self_knot_is_rejected() {
     );
 }
 
-/// `rec { n = apply(quiet) + apply(second) }`, where `apply(f) = f()`, `quiet() = 1`, and `second` ends as `ends` has it, over `n`.
+/// `rec { n = apply(quiet) + apply(second) }`, where `apply(f) = f()`, `quiet() = 1`, and `second` answers as `answers` has it, over `n`.
 fn applying_twice(
-    ends: impl FnOnce(&mut Builder, ValueId) -> Terminator,
+    answers: impl FnOnce(&mut Builder, ValueId) -> Atom,
 ) -> Result<Module, VerifyError> {
     let mut builder = Builder::new();
     let apply = builder.reserve_function();
@@ -527,8 +522,8 @@ fn applying_twice(
     builder.define_function(quiet, Some("quiet".into()), Vec::new(), body);
 
     builder.open_block();
-    let end = ends(&mut builder, n);
-    let body = builder.seal_block(end);
+    let answer = answers(&mut builder, n);
+    let body = builder.seal_block(Terminator::Return(answer));
     builder.define_function(second, Some("second".into()), Vec::new(), body);
 
     builder.open_block();
@@ -561,36 +556,15 @@ fn applying_twice(
     builder.finalize()
 }
 
-/// What a function applies of its arguments is read at every call, and not at the first alone: the second call's argument evaluates the member, or exits, and the first call's does neither.
+/// What a function applies of its arguments is read at every call, and not at the first alone: the second call's argument evaluates the member, and the first call's does not.
 #[test]
 fn the_second_call_of_one_function_is_evaluated_at_its_own_argument() {
-    applying_twice(|builder, _| Terminator::Return(nat_atom(builder, 1)))
-        .expect("neither argument reads the member");
+    applying_twice(|builder, _| nat_atom(builder, 1)).expect("neither argument reads the member");
 
-    let error = applying_twice(|_, n| Terminator::Return(Atom::Value(n)))
-        .expect_err("the second argument reads the member");
+    let error =
+        applying_twice(|_, n| Atom::Value(n)).expect_err("the second argument reads the member");
     assert!(
         matches!(&error, VerifyError::EvaluationCycle { .. }),
-        "{error}"
-    );
-
-    let error = applying_twice(|builder, _| {
-        let code = nat_atom(builder, 0);
-        let foreign = builder.foreign(Arc::new(ForeignFunction {
-            name: "/exit".to_string(),
-            signature: WireSignature {
-                params: vec![WireType::Byte],
-                returns: WireReturn::Never,
-            },
-        }));
-        Terminator::Halt {
-            foreign,
-            operands: vec![code],
-        }
-    })
-    .expect_err("the second argument exits");
-    assert!(
-        matches!(&error, VerifyError::InitializerPerformsEffect { .. }),
         "{error}"
     );
 }
@@ -695,9 +669,9 @@ fn an_initializer_reads_its_own_member_through_a_call_of_the_function_that_binds
     }
 }
 
-/// The recursion rules are a program's to break and are asked of it once: a module whose member reads itself is refused by them, and is whole by its structure, which is all a transformation is held to.
+/// The recursion rule is a program's to break and is asked of it once: a module whose member reads itself is refused by it, and is whole by its structure, which is all a transformation is held to.
 #[test]
-fn a_modules_structure_is_checked_without_the_recursion_rules() {
+fn a_modules_structure_is_checked_without_the_recursion_rule() {
     let mut builder = Builder::new();
     let value = builder.value(Some("value".into()));
     builder.open_block();

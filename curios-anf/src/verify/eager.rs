@@ -1,8 +1,8 @@
-//! What an initializer evaluates, and what it performs — the two rules a knot forced by need rests on.
+//! What an initializer evaluates: the rule a knot forced by need rests on.
 //!
-//! A member is computed the first time something reads it, so the order members are written in decides nothing; what no forcing can satisfy is an initializer that evaluates *itself*, directly or through the functions it applies, which is a cycle in the graph of what each initializer reads. And forcing later, or never, is unobservable only if an initializer performs no effect, so one that reaches a host call, a cell, a box, or an exit is refused — a trap or divergence it only delays, which is what by need means, and those are admitted. Both facts are read the same way: an initializer that applies a function directly evaluates that function's body, so what the body reads and performs is the initializer's, and so is what a function the body applies reads and performs, and so on. Each function reachable that way is summarized once, to a fixed point, as what its eager region *reads*, what it *performs*, and which *values* it applies. A read of what the region binds itself is left out, since each call binds its own: a function whose local value calls it again reads another value there, never the one being computed, which only a function bound beside it can name. An applied value that is one of the function's own parameters names the argument a caller hands there; one the function captures names a value of the scope that binds it, and propagates up to that scope. That is what makes a higher-order combinator legible: `List/fold(xs, zero, step)` applies its `step` — through the `go` it nests, which captures `step` and applies it — so a function atom handed there contributes its reads to the initializer, while `Parse/bind(p, f)` only stores `f` inside the parser it builds, so the same atom there contributes nothing. That is the line between the corpus's parser knots and a fold over a member that reads itself.
+//! A member is computed the first time something reads it, so the order members are written in decides nothing; what no forcing can satisfy is an initializer that evaluates *itself*, directly or through the functions it applies, which is a cycle in the graph of what each initializer reads. Forcing later, or never, is unobservable, since an initializer performs no effect in any arm a run takes, and nothing here asks: an effect is written inside a description or the machinery that runs one, and only an arm no run takes types a description as the function a term could apply (`documentation/design/theory/effects-are-descriptions-and-the-carrier-has-no-eliminator.md`); a trap or divergence is only delayed, which is what by need means. An initializer that applies a function directly evaluates that function's body, so what the body reads is the initializer's, and so is what a function the body applies reads, and so on. Each function reachable that way is summarized once, to a fixed point, as what its eager region *reads* and which *values* it applies. A read of what the region binds itself is left out, since each call binds its own: a function whose local value calls it again reads another value there, never the one being computed, which only a function bound beside it can name. An applied value that is one of the function's own parameters names the argument a caller hands there; one the function captures names a value of the scope that binds it, and propagates up to that scope. That is what makes a higher-order combinator legible: `List/fold(xs, zero, step)` applies its `step` — through the `go` it nests, which captures `step` and applies it — so a function atom handed there contributes its reads to the initializer, while `Parse/bind(p, f)` only stores `f` inside the parser it builds, so the same atom there contributes nothing. That is the line between the corpus's parser knots and a fold over a member that reads itself.
 //!
-//! What the summary cannot see, it treats as dormant — the same line [`check_atom_at`](super::Verifier::check_atom_at) draws for a function the initializer merely constructs. A callee bound in its own region by anything but an alias is a closure whose function is unknown: a projected field, a returned closure, a cell's contents. Before optimization every `!` is one — `Monad/bind(witness)` projects the method and the initializer applies it — so refusing the opaque case would refuse every monadic initializer in `/std`, and admitting it is what keeps a parser knot legal. The gap that leaves is a cycle or an effect reached only through such a closure — `Parse/run(p, input)` with `p` built over the member being initialized — which forcing then meets at runtime, as the trap on a member read while its own initializer runs; closing it needs flow through products and returns, which is a closure analysis this is not. Reads and effects carry the callee they were composed through, so a refusal names the call.
+//! What the summary cannot see, it treats as dormant — the same line [`check_atom_at`](super::Verifier::check_atom_at) draws for a function the initializer merely constructs. A callee bound in its own region by anything but an alias is a closure whose function is unknown: a projected field, a returned closure, a cell's contents. Before optimization every `!` is one — `Monad/bind(witness)` projects the method and the initializer applies it — so refusing the opaque case would refuse every monadic initializer in `/std`, and admitting it is what keeps a parser knot legal. The gap that leaves is a cycle reached only through such a closure — `Parse/run(p, input)` with `p` built over the member being initialized — which forcing then meets at runtime, as the trap on a member read while its own initializer runs; closing it needs flow through products and returns, which is a closure analysis this is not. Reads carry the callee they were composed through, so a refusal names the call.
 
 #[cfg(test)]
 mod tests;
@@ -12,27 +12,20 @@ use {
         Atom, BlockId, CycleCall, CycleStep, Function, FunctionId, Intrinsic, Module, Rhs,
         Statement, ValueId, VerifyError,
     },
-    crate::{Interface, LocalBehavior, RecValue, Role, Semantics, Terminator, control_blocks},
+    crate::{Interface, RecValue, Role, Terminator, control_blocks},
     curios_common::strongly_connected,
     std::collections::{BTreeMap, BTreeSet},
 };
 
-/// What evaluating a region does to a knot under construction: the values it reads — its own operands, and those of everything it applies, each composed read tagged with the callee it came through, less what the region binds — the effect it performs, if any, tagged the same way, and the values it applies that it does not bind itself: its parameters, or values it captures.
+/// What evaluating a region does to a knot under construction: the values it reads — its own operands, and those of everything it applies, each composed read tagged with the callee it came through, less what the region binds — and the values it applies that it does not bind itself: its parameters, or values it captures.
 #[derive(Clone, PartialEq, Eq, Default)]
 struct Evaluation {
     direct: BTreeSet<ValueId>,
     composed: BTreeMap<ValueId, FunctionId>,
-    effect: Option<Option<FunctionId>>,
     applies: BTreeSet<ValueId>,
 }
 
-/// Whether a behaviour is one forcing cannot move: a host call, a read or a write of a cell or a box, or an exit. A trap and divergence are only delayed by forcing later, and never happen if nothing forces — which is what the language means by a recursive value.
-fn performs(behavior: &LocalBehavior) -> bool {
-    let observable = behavior.observable;
-    observable.host_effect || observable.state_read || observable.state_write || observable.may_exit
-}
-
-/// Check one group's computed members: no initializer evaluates itself, and none performs an effect.
+/// Check one group's computed members: no initializer evaluates itself.
 ///
 /// A member whose initializer reads it is refused whether or not anything else reads it: the language refuses a value that mentions itself outside a lambda, read or not, and what else reads a member is the whole program's to know, which a fragment is not.
 pub fn check_group(
@@ -45,16 +38,6 @@ pub fn check_group(
     let mut evaluates: Vec<BTreeMap<usize, Option<FunctionId>>> = Vec::with_capacity(values.len());
     for member in values {
         let evaluation = summaries.initializer(module, member.init);
-        if let Some(through) = evaluation.effect {
-            return Err(VerifyError::InitializerPerformsEffect {
-                member: value_name(module, member.value),
-                value: member.value,
-                through: through.map(|callee| CycleCall {
-                    function: callee,
-                    name: function_name(module, callee),
-                }),
-            });
-        }
         let mut edges = BTreeMap::new();
         for (value, callee) in evaluation.composed {
             if let Some(position) = computed.iter().position(|&member| member == value) {
@@ -95,7 +78,7 @@ pub fn check_group(
     Ok(())
 }
 
-/// What applying each of `functions` does, as a module that imports it is told: whether it performs, and which of its parameters it applies. All are read off one table, a function several of them reach being summarized once.
+/// What applying each of `functions` does, as a module that imports it is told: which of its parameters it applies, and the constructor it answers. All are read off one table, a function several of them reach being summarized once.
 ///
 /// What each reads is left out. A value it reads is one its own module binds, and no initializer of another module is among those, a declaration being erased after everything it names.
 pub fn interfaces(
@@ -115,7 +98,6 @@ pub fn interfaces(
             let summary = &summaries.functions[&function];
             let interface = Interface {
                 answers: answered(module, function, &mut answers),
-                performs: summary.effect.is_some(),
                 applies: params(module, function)
                     .iter()
                     .enumerate()
@@ -134,7 +116,6 @@ fn imported(module: &Module, function: FunctionId, interface: &Interface) -> Eva
     let params = params(module, function);
 
     Evaluation {
-        effect: interface.performs.then_some(None),
         applies: interface
             .applies
             .iter()
@@ -144,14 +125,9 @@ fn imported(module: &Module, function: FunctionId, interface: &Interface) -> Eva
     }
 }
 
-/// Whether `function` is a description's performance, which no evaluation it is handed to runs: an `Io` is forced by a performance, by the machinery that runs one and by the entry alone, and an initializer applies none of them, so what takes one there holds it, hands it on or drops it. An imported one is told by its interface, since a function that performs is a description's, save one that applies a description in an arm no run takes.
+/// Whether `function` is a description's performance, which no evaluation it is handed to runs: an `Io` is forced by a performance, by the machinery that runs one and by the entry alone, and an initializer applies none of them, so what takes one there holds it, hands it on or drops it. An imported one is not told apart and need not be: handed here it is given no argument, so nothing it applies is seen, and what it reads is its own module's.
 fn is_description(module: &Module, function: FunctionId) -> bool {
-    match module.imported(function) {
-        Some(interface) => interface.performs,
-        None => module
-            .function(function)
-            .is_some_and(|definition| definition.role == Role::Performance),
-    }
+    definition(module, function).role == Role::Performance
 }
 
 /// `function` as the module holds it: the structure is checked before a recursion is read.
@@ -542,9 +518,6 @@ impl<'c> Summaries<'c> {
                                 scope.force(value);
                             }
                         }
-                        if performs(&Semantics::local_behavior(rhs)) {
-                            evaluation.effect.get_or_insert(None);
-                        }
                         self.application(module, rhs, &mut scope, &mut evaluation);
                         let taken = taken(module, rhs, &scope, self.constructed);
                         scope.blocks.extend(taken);
@@ -566,9 +539,6 @@ impl<'c> Summaries<'c> {
                     evaluation.direct.insert(value);
                     scope.force(value);
                 }
-            }
-            if Semantics::terminator(&block.terminator).may_exit {
-                evaluation.effect.get_or_insert(None);
             }
         }
         evaluation
@@ -654,9 +624,6 @@ impl<'c> Summaries<'c> {
             for &value in summary.direct.iter().chain(summary.composed.keys()) {
                 evaluation.composed.entry(value).or_insert(function);
                 scope.force(value);
-            }
-            if summary.effect.is_some() {
-                evaluation.effect.get_or_insert(Some(function));
             }
         }
         let params = params(module, function);

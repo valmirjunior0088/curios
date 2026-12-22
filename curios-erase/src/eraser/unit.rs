@@ -20,7 +20,7 @@ use {
     },
 };
 
-/// Erase the entrypoint body into the entry block of a fragment of its own — [`erase_program`]'s tail. The program's own body owns what it mints, the same way an item owns what its body mints: the entry is emitted as `func/main`, so that is the name its lifted lambdas descend from. The verifier is the rejection point for the recursion classes the language does not admit — an evaluation cycle, an initializer that performs an effect — and hands those back as the refusal; a malformed fragment is an erasure fault, which the verifier panics on rather than returning here.
+/// Erase the entrypoint body into the entry block of a fragment of its own — [`erase_program`]'s tail. The program's own body owns what it mints, the same way an item owns what its body mints: the entry is emitted as `func/main`, so that is the name its lifted lambdas descend from. The verifier is the rejection point for the recursion the language does not admit, an evaluation cycle, and hands it back as the refusal; a malformed fragment is an erasure fault, which the verifier panics on rather than returning here.
 ///
 /// An entry that is `handed` a host call is a function of it ([`erase_program`]), and what it answers of that call is what the program performs.
 fn seal_entry(

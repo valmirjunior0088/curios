@@ -40,12 +40,10 @@ pub struct ValueDef {
     pub shape: Option<BinderShape>,
 }
 
-/// What applying a function does that a caller in another module has to know, beyond how many arguments it takes, which its parameter list says: whether its body performs an effect an initializer may not, which of its parameters it applies, and the constructor every call of it answers. Computed where the function is defined ([`Module::interfaces`]) and carried where it is imported, so a module is held to the recursion rules through a callee it does not hold.
+/// What applying a function does that a caller in another module has to know, beyond how many arguments it takes, which its parameter list says: which of its parameters it applies, and the constructor every call of it answers. Computed where the function is defined ([`Module::interfaces`]) and carried where it is imported, so a module is held to the recursion rule through a callee it does not hold.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 #[curios_archive::archived]
 pub struct Interface {
-    /// Whether applying it performs a host call, a cell read or write, or an exit, directly or through what it applies.
-    pub performs: bool,
     /// The positions of the parameters it applies, ascending.
     pub applies: Vec<u32>,
     /// The position, within the family a caller matches its result as, of the constructor every call of it at all its parameters answers, where its body returns one construction: a constructor's own function, which erasure calls where a program writes the constructor. A position rather than an identity, since linking interns a family by its shape and a match names its own.

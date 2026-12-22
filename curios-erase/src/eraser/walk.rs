@@ -54,7 +54,7 @@ impl<'s> Eraser<'s> {
         }
     }
 
-    /// Close the fragment and hand the item's erased form over: the fragment verified with no entry, its recursion rules included, and of the environment the bindings of `declared`, the names the item declares.
+    /// Close the fragment and hand the item's erased form over: the fragment verified with no entry, the recursion rule included, and of the environment the bindings of `declared`, the names the item declares.
     pub fn into_erased(self, declared: &[curios_core::Global]) -> Result<ErasedItem, Error> {
         let Self {
             builder,

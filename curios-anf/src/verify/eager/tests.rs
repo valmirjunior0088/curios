@@ -55,42 +55,37 @@ fn functions_whose_calls_come_back_answer_no_constructor() {
     assert!(Constructed::of(&module).values.is_empty());
 }
 
-/// `count` functions that each apply the one after, the last applying an imported one that performs where `performs` says so, and then the first where `closes` does.
-fn applying(count: usize, performs: bool, closes: bool) -> (Module, Vec<FunctionId>) {
+/// `count` functions of one parameter that each hand it to the one after, the last applying it where `applies` says so, and then handing it to the first where `closes` does.
+fn handing(count: usize, applies: bool, closes: bool) -> (Module, Vec<FunctionId>) {
     let mut builder = Builder::new();
-    let imported = builder.import_function(
-        Some("imported".into()),
-        0,
-        Interface {
-            performs,
-            ..Interface::default()
-        },
-    );
     let functions = (0..count)
         .map(|_| builder.reserve_function())
         .collect::<Vec<_>>();
     for (place, &function) in functions.iter().enumerate() {
-        let applied = match functions.get(place + 1) {
-            Some(&next) => vec![next],
-            None if closes => vec![imported, functions[0]],
-            None => vec![imported],
+        let given = builder.value(Some("given".into()));
+        let handed = |callee| Rhs::Apply {
+            callee: Atom::Function(callee),
+            arguments: vec![Atom::Value(given)],
+        };
+        let evaluated = match functions.get(place + 1) {
+            Some(&next) => vec![handed(next)],
+            None => applies
+                .then_some(Rhs::Apply {
+                    callee: Atom::Value(given),
+                    arguments: Vec::new(),
+                })
+                .into_iter()
+                .chain(closes.then(|| handed(functions[0])))
+                .collect(),
         };
         builder.open_block();
-        let results = applied
+        let results = evaluated
             .into_iter()
-            .map(|callee| {
-                builder.let_value(
-                    None,
-                    Rhs::Apply {
-                        callee: Atom::Function(callee),
-                        arguments: Vec::new(),
-                    },
-                )
-            })
+            .map(|rhs| builder.let_value(None, rhs))
             .collect::<Vec<_>>();
-        let result = *results.last().expect("each applies one");
+        let result = results.last().copied().unwrap_or(given);
         let body = builder.seal_block(Terminator::Return(Atom::Value(result)));
-        builder.define_function(function, Some(format!("f{place}")), Vec::new(), body);
+        builder.define_function(function, Some(format!("f{place}")), vec![given], body);
     }
     let group = builder.rec_group(functions.clone(), Vec::new());
     builder.item_rec(group);
@@ -101,12 +96,13 @@ fn applying(count: usize, performs: bool, closes: bool) -> (Module, Vec<Function
     )
 }
 
-/// Functions that each apply the one after perform what the last performs, in a chain and in a ring, and nothing where it performs nothing. Each is read after the function it applies, or again once that one has grown, so a hundred thousand are asked at once; a round over all of them for each call would not end.
+/// Functions that each hand their parameter to the one after apply it where the last does, in a chain and in a ring, and none does where the last does not. Each is read after the function it applies, or again once that one has grown, so a hundred thousand are asked at once; a round over all of them for each call would not end.
 #[test]
-fn functions_that_each_apply_the_one_after_perform_what_the_last_performs() {
+fn functions_that_each_hand_on_their_parameter_apply_it_where_the_last_does() {
     for closes in [false, true] {
-        for performs in [false, true] {
-            let (module, functions) = applying(100_000, performs, closes);
+        for applies in [false, true] {
+            let (module, functions) = handing(100_000, applies, closes);
+            let applied = if applies { vec![0] } else { Vec::new() };
 
             let interfaces = module.interfaces(functions.iter().copied());
 
@@ -114,7 +110,7 @@ fn functions_that_each_apply_the_one_after_perform_what_the_last_performs() {
             assert!(
                 interfaces
                     .values()
-                    .all(|interface| interface.performs == performs)
+                    .all(|interface| interface.applies == applied)
             );
         }
     }

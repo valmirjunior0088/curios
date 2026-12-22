@@ -1,6 +1,6 @@
 //! What erasure refuses a program for.
 //!
-//! **Erasure's refusals are what only erasing the program shows.** Two recursion rules `curios-anf`'s verifier holds a fragment to — values whose initializers evaluate one another, and an initializer that performs an effect — each named by the source names erasure minted the verifier's identities for; and the budget erasing an item spends, run out on a term it was reading. Each is worded as erasure's: the program was certified, and only erasing it stopped.
+//! **Erasure's refusals are what only erasing the program shows.** The recursion rule `curios-anf`'s verifier holds a fragment to, that no value's initializer evaluates itself, named by the source names erasure minted the verifier's identities for; and the budget erasing an item spends, run out on a term it was reading. Each is worded as erasure's: the program was certified, and only erasing it stopped.
 //!
 //! **Anything else the certifier refuses of a term erasure reads is a defect of the compiler's**, since the certifier accepted the term: erasure panics naming the certifier's refusal, and never reports it as the certifier's verdict on the program.
 
@@ -71,11 +71,6 @@ pub enum Error {
     EvaluationCycle {
         steps: Vec<(ErasedName, Option<ErasedCallee>)>,
     },
-    /// A computed recursive member whose initializer performs an effect, directly or through the named call, which forcing it by need could not keep in its place.
-    InitializerPerformsEffect {
-        member: ErasedName,
-        through: Option<ErasedCallee>,
-    },
     /// An error of erasure's own, at the term erasure was erasing.
     Located {
         extent: curios_core::Extent,
@@ -116,7 +111,7 @@ impl Error {
         Self::reading(term, refusal.into())
     }
 
-    /// The refusal a program earns from the erased verifier, framed at the refused member's initializer when `extents` records one — a cycle at its first member. Only the verifier's recursion rules come back as an error: a malformed module is a compiler fault, which the verifier panics on rather than returning.
+    /// The refusal a program earns from the erased verifier, framed at the refused member's initializer when `extents` records one — a cycle at its first member. Only the verifier's recursion rule comes back as an error: a malformed module is a compiler fault, which the verifier panics on rather than returning.
     pub fn refused_by_verifier(
         error: curios_anf::VerifyError,
         extents: &BTreeMap<curios_anf::ValueId, curios_core::Extent>,
@@ -150,15 +145,6 @@ impl Error {
                 }
                 .at_opt(extent)
             }
-            curios_anf::VerifyError::InitializerPerformsEffect {
-                member: erased,
-                value,
-                through,
-            } => Self::InitializerPerformsEffect {
-                member: member(value, erased),
-                through: through.map(callee),
-            }
-            .at_opt(extents.get(&value).cloned()),
         }
     }
 
@@ -285,24 +271,6 @@ impl Error {
 
                 said
             }
-            Self::InitializerPerformsEffect {
-                member,
-                through: callee,
-            } => {
-                let reached = match callee {
-                    Some(callee) => format!(" through a call to {}", through(callee)),
-                    None => String::new(),
-                };
-                let mut said = Said::line("effectful initializer");
-                said.stating(format_args!(
-                    "the initializer of `{}` performs an effect{reached}",
-                    member.spelled(spelling)
-                ));
-                said.stating("a recursive value is computed when it is first read, or never");
-                said.stating("so its initializer may perform none");
-
-                said
-            }
             Self::Located { .. } => {
                 unreachable!("a location is reported through what it holds")
             }
@@ -321,11 +289,6 @@ impl Error {
                     .filter_map(|(_, callee)| callee.as_ref()?.note(anchors))
                     .collect(),
             },
-            Self::InitializerPerformsEffect { through, .. } => through
-                .as_ref()
-                .and_then(|callee| callee.note(anchors))
-                .into_iter()
-                .collect(),
             _ => Vec::new(),
         }
     }

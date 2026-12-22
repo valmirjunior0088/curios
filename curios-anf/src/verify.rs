@@ -2,11 +2,11 @@
 //!
 //! Structural rules: every referenced identity resolves to a live slot of its kind; every value use is dominated by its unique binding in the lexical scope structure; every live block, statement, value, function, and recursive group has exactly one structural owner (an unowned or doubly owned one is an error, which also rejects ownership cycles); operand counts agree with each operation's own arity, though not an application's with what its callee takes, since an arm no run takes may apply a value as a function it is not, where a list map's mapper is held to its one parameter, the library writing that operation over a parameter of its own alone; products, constructors, and matches agree with their registered schemas, an imported one with what its import states; matches are exhaustive or defaulted.
 //!
-//! Recursion admission mirrors the language: recursion through functions is unrestricted, and a group's computed members are forced by need, so a member may reference any other, in any order — what no order can satisfy is an *evaluation cycle*, an initializer that evaluates itself directly or through the functions it applies, and [`eager`] refuses that by summarizing what each reachable function reads and applies. A reference from inside a function body constructed during initialization is dormant; what the summary cannot see through stays dormant too, and its module states the limit. The other rule by need rests on is purity: an initializer performs no effect, so forcing it later, or never, is unobservable — [`eager`] holds it to that as well. Together these admit the corpus's value-recursion idioms (a `join_all`-shaped knot whose initializer calls a group function, a value-only self-referential lazy value whose knot closes through a constructed closure, a parser built over a member declared after it) while refusing exactly what forcing could not make right. Every rule is corpus-certified: a rule that rejects a supported program is a bug in the rule.
+//! Recursion admission mirrors the language: recursion through functions is unrestricted, and a group's computed members are forced by need, so a member may reference any other, in any order — what no order can satisfy is an *evaluation cycle*, an initializer that evaluates itself directly or through the functions it applies, and [`eager`] refuses that by summarizing what each reachable function reads and applies. A reference from inside a function body constructed during initialization is dormant; what the summary cannot see through stays dormant too, and its module states the limit. It admits the corpus's value-recursion idioms (a `join_all`-shaped knot whose initializer calls a group function, a value-only self-referential lazy value whose knot closes through a constructed closure, a parser built over a member declared after it) while refusing exactly what forcing could not make right. Every rule is corpus-certified: a rule that rejects a supported program is a bug in the rule.
 //!
 //! The two halves differ in whose fault a violation is. A broken structural rule is a malformed module, which only a faulty producer makes, so it panics — [`StructuralFault`] names which rule, and is a value only so this crate's tests can read one without the panic. A broken recursion rule is something a program can do, so it is the [`VerifyError`] handed back, naming members and calls by their source names for the refusal the elaborator renders.
 //!
-//! So the structure is asked of a module wherever one is made, and the recursion rules once, of a program as it is erased. A transformation may bring into view a read of a member those rules could not follow, in an arm no run takes, and refusing it there would refuse a program that runs right. Where a run does take it, the read stops the program by name, as every read the rules cannot follow does.
+//! So the structure is asked of a module wherever one is made, and the recursion rule once, of a program as it is erased. A transformation may bring into view a read of a member that rule could not follow, in an arm no run takes, and refusing it there would refuse a program that runs right. Where a run does take it, the read stops the program by name, as every read the rule cannot follow does.
 //!
 //! The walk recurses over the module's block structure inside [`recurse`], so a deep module diagnoses on the default test-thread stack instead of overflowing it.
 
@@ -35,17 +35,11 @@ use {
     },
 };
 
-/// A recursion rule a program broke: what forcing computed members by need could not make right. Members and calls are named by their source names, resolved while the module is still in hand, because a refused module does not survive the refusal; each member also carries the identity it was minted as, which is what the producer that minted it can still look it up by.
+/// The recursion rule a program broke: what forcing computed members by need could not make right. Members and calls are named by their source names, resolved while the module is still in hand, because a refused module does not survive the refusal; each member also carries the identity it was minted as, which is what the producer that minted it can still look it up by.
 #[derive(Debug, Clone)]
 pub enum VerifyError {
     /// Computed members whose initializers evaluate one another, directly or through the functions they apply, so no forcing order satisfies them. A single step is a member evaluating itself.
     EvaluationCycle { steps: Vec<CycleStep> },
-    /// An initializer that performs an effect, directly or through the named call, which forcing it later, or never, could not keep in its place.
-    InitializerPerformsEffect {
-        member: String,
-        value: ValueId,
-        through: Option<CycleCall>,
-    },
 }
 
 /// A function a read went through: the identity it was minted as, and the name its source gave it.
@@ -84,18 +78,6 @@ impl std::fmt::Display for VerifyError {
                     Some(first) => write!(f, " {}", first.member),
                     None => Ok(()),
                 }
-            }
-            Self::InitializerPerformsEffect {
-                member, through, ..
-            } => {
-                write!(
-                    f,
-                    "the initializer of computed group member {member} performs an effect"
-                )?;
-                if let Some(callee) = through {
-                    write!(f, " through a call to {}", callee.name)?;
-                }
-                write!(f, ", which forcing it by need could not keep in its place")
             }
         }
     }
@@ -178,7 +160,7 @@ fn repeated_key<K: Eq + Hash>(cases: &[Case<K>]) -> Option<&K> {
 }
 
 impl Module {
-    /// Check the module against the representation contract and the recursion rules a program is held to. A broken structural rule is a malformed module — a fault in whatever produced it — and panics; a broken recursion rule is the refusal handed back. Deterministic: the same module always reports the same.
+    /// Check the module against the representation contract and the recursion rule a program is held to. A broken structural rule is a malformed module — a fault in whatever produced it — and panics; a broken recursion rule is the refusal handed back. Deterministic: the same module always reports the same.
     pub fn verify(&self) -> Result<(), VerifyError> {
         profile!("verify");
         self.assert_structure(Entry::Required);
@@ -191,14 +173,14 @@ impl Module {
     ///
     /// What it costs is the `verify_fragment` rows of the trace of the prelude's build, one for each item: `cargo xbench sit prelude_build_measurements --profile <PATH>`.
     ///
-    /// The recursion rules ask nothing of what reads a member, so a fragment is held to them where it is erased, as the whole program would hold it, and nothing is left for the program linked from it to be refused for.
+    /// The recursion rule asks nothing of what reads a member, so a fragment is held to it where it is erased, as the whole program would hold it, and nothing is left for the program linked from it to be refused for.
     pub fn verify_fragment(&self) -> Result<(), VerifyError> {
         profile!("verify_fragment");
         self.assert_structure(Entry::Absent);
         self.check_recursion()
     }
 
-    /// Check the module against the representation contract alone, and panic where a rule is broken: what whoever links a program or transforms one holds its own work to. The recursion rules were asked where it was erased.
+    /// Check the module against the representation contract alone, and panic where a rule is broken: what whoever links a program or transforms one holds its own work to. The recursion rule was asked where it was erased.
     pub fn verify_structure(&self) {
         profile!("verify");
         self.assert_structure(Entry::Required);
@@ -221,7 +203,7 @@ impl Module {
         }
     }
 
-    /// What applying each of `functions` does that a module importing it has to know — see [`Interface`](super::Interface). Read off the same summaries the recursion rules read, so a caller in another module is held to what a caller in this one is.
+    /// What applying each of `functions` does that a module importing it has to know — see [`Interface`](super::Interface). Read off the same summaries the recursion rule reads, so a caller in another module is held to what a caller in this one is.
     pub fn interfaces(
         &self,
         functions: impl IntoIterator<Item = FunctionId>,
@@ -229,7 +211,7 @@ impl Module {
         interfaces(self, functions)
     }
 
-    /// Every recursive group's computed members, against the two rules forcing by need rests on. It runs once the structure holds, so every live group it reads off the arena is one the module owns; it is not inside the walk because the walk is the half that panics.
+    /// Every recursive group's computed members, against the rule forcing by need rests on. It runs once the structure holds, so every live group it reads off the arena is one the module owns; it is not inside the walk because the walk is the half that panics.
     fn check_recursion(&self) -> Result<(), VerifyError> {
         let mut computing = self
             .rec_groups()

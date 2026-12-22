@@ -66,7 +66,7 @@ fn a_refused_type_is_one_error_at_the_term_refused() {
 
 /// A refusal from *below* the certifier is still a diagnostic: this query answers what `run` would say, and erasure is the last stage that says anything.
 ///
-/// The stages under the certifier do more than build the program: erasure hands the module to the erased verifier, which rejects the recursion classes the language does not admit. A check path that stopped at the certifier would report the program below clean where `run` refuses it.
+/// The stages under the certifier do more than build the program: erasure hands the module to the erased verifier, which rejects a value that evaluates itself. A check path that stopped at the certifier would report the program below clean where `run` refuses it.
 #[test]
 fn a_refusal_below_the_certifier_is_still_reported() {
     // A mutual value group with no lambda between its members: no forcing order satisfies it, and the erased verifier is what says so.

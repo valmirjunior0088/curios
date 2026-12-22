@@ -242,7 +242,7 @@ impl Linking {
                 _ => None,
             },
         )?;
-        // Held to the structure an erased fragment is held to where it is built, since this is the form that is stored. The recursion rules were asked of the item as it was erased.
+        // Held to the structure an erased fragment is held to where it is built, since this is the form that is stored. The recursion rule was asked of the item as it was erased.
         taken.module.verify_fragment_structure();
         if taken.module.computes() {
             return None;
@@ -435,7 +435,7 @@ pub fn link(scope: Erasures<'_>, own: &ErasedUnit, entry: &ErasedItem) -> Erased
     let Linking {
         module, evaluating, ..
     } = linking;
-    // Every fragment was held to the recursion rules where it was erased: its own groups by its verification, and what it applies of another through that function's interface.
+    // Every fragment was held to the recursion rule where it was erased: its own groups by its verification, and what it applies of another through that function's interface.
     module.verify_structure();
 
     ErasedProgram::new(module, evaluating)
