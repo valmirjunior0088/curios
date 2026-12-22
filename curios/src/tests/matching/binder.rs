@@ -486,6 +486,30 @@ fn a_tuple_patterns_label_is_the_tuples_at_its_place() {
     }
 }
 
+// Each arm writes a tuple's labels or leaves them out, whatever the arm before it does: a label is the tuple's at its place, so it says nothing of which field is read. Each arm's own are held to the tuple, not the first arm's alone.
+#[test]
+fn an_arm_writes_the_labels_another_leaves_out() {
+    let under = |first: &str, second: &str| {
+        fill!(
+            r#"
+            use /std/{Nat}
+            let f(t: {a: Nat, b: Nat}) -> Nat => match t | ${first} => y | ${second} => x * 10 + y end;
+            /std/print(Nat/to_str(f((a = 0, b = 7)) * 100 + f((a = 1, b = 2))))
+            "#,
+            first,
+            second,
+        )
+    };
+
+    for first in ["(a = 0, b = y)", "(0, y)", "(a = 0, y)"] {
+        for second in ["(a = x, b = y)", "(x, y)", "(x, b = y)"] {
+            assert_eq!(run(&under(first, second)), b"712", "{first} then {second}");
+        }
+        let error = error(&under(first, "(z = x, b = y)"));
+        assert!(error.contains("field 0 is written `z`"), "{first}: {error}");
+    }
+}
+
 // `()` is the pattern of `{}` wherever a pattern is written, and of nothing else: it takes apart the value of `{}` under a `let`, a parameter, a lambda's parameter and an arm, in both checkers, and is refused over a value of another type.
 #[test]
 fn the_pattern_of_no_fields_takes_apart_the_unit_alone() {

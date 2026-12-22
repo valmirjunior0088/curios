@@ -2480,7 +2480,7 @@ impl<'m> Compiler<'m> {
         })
     }
 
-    /// A tuple or struct column flattened into one column for each field, a projection of the scrutinee: a value of either has one shape, so matching one is reading its fields, and no row is put under a case by it. The rows that write the shape, `first` the first of them, agree, field by field, on the label each is written with; a row that writes a binder reads no field. A struct pattern's head is the structure the column's type is, and a tuple pattern's fields are every field of the tuple it is.
+    /// A tuple or struct column flattened into one column for each field, a projection of the scrutinee: a value of either has one shape, so matching one is reading its fields, and no row is put under a case by it. The rows that write the shape, `first` the first of them, read the same fields: a tuple's rows every field of it, each label one writes being the tuple's at its place ([`held_to_labels`]), so a row may write a label another leaves out, and a structure's the same slots. A row that writes a binder reads no field. A struct pattern's head is the structure the column's type is, and a tuple pattern's fields are every field of the tuple it is.
     fn fields(
         &mut self,
         context: &mut Context,
@@ -2502,7 +2502,7 @@ impl<'m> Compiler<'m> {
                 Some(head.to_string()),
                 held_to_structure(context, &column, head, structure)?,
             ),
-            Fields::Tuple(fields) => (None, held_to_tuple(context, &column, fields)?),
+            Fields::Tuple(fields) => (None, held_to_tuple(context, &column, fields.len())?),
         };
         // Every row that takes the column apart reads its fields as the first does, each where the literal would write it.
         let first = parts(context, first)?;
@@ -2514,8 +2514,12 @@ impl<'m> Compiler<'m> {
                 None => vec![None; canonical.len()],
                 Some((fields, mut place)) => {
                     let parts = parts(context, fields)?;
-                    if reads(&parts) != canonical {
-                        return Err(Error::matrix_inconsistent_shape(None));
+                    match fields {
+                        Fields::Tuple(fields) => held_to_labels(fields, &held.reduced)?,
+                        Fields::Struct { .. } if reads(&parts) != canonical => {
+                            return Err(Error::matrix_inconsistent_shape(None));
+                        }
+                        Fields::Struct { .. } => {}
                     }
                     // What each label names, at the row's own place for it.
                     if let Fields::Struct {
@@ -3262,37 +3266,16 @@ fn held_to_structure(
     }
 }
 
-/// Hold a tuple pattern of `fields` to the tuple the type of `column` is, which has as many, and each label written to the label the tuple has there, as a literal's is held: a tuple's arity is part of its type, so a pattern narrower than its tuple would drop a field no reader sees dropped, and `()` matches the value of `{}` alone.
-fn held_to_tuple(
-    context: &mut Context,
-    column: &Column,
-    fields: &[(Option<FieldLabel>, Subpattern)],
-) -> Result<Held, Error> {
-    let written = fields.len();
+/// Hold a tuple pattern of `written` fields to the tuple the type of `column` is, which has as many: a tuple's arity is part of its type, so a pattern narrower than its tuple would drop a field no reader sees dropped, and `()` matches the value of `{}` alone.
+fn held_to_tuple(context: &mut Context, column: &Column, written: usize) -> Result<Held, Error> {
     let (term, inferred) = elaborated_column(context, column)?;
     let type_ = reduce_with(context, &inferred)?;
     match &*type_ {
-        Subterm::TupleType(TupleType { telescope }) if telescope.len() == written => {
-            for (position, ((label, _), expected)) in
-                fields.iter().zip(telescope.labels()).enumerate()
-            {
-                if let Some(label) = label.as_deref()
-                    && label != expected
-                {
-                    return Err(Error::tuple_field_name_mismatch(
-                        label.to_string(),
-                        expected.to_string(),
-                        position,
-                    ));
-                }
-            }
-
-            Ok(Held {
-                term,
-                written: inferred,
-                reduced: type_,
-            })
-        }
+        Subterm::TupleType(TupleType { telescope }) if telescope.len() == written => Ok(Held {
+            term,
+            written: inferred,
+            reduced: type_,
+        }),
         _ => Err(pending(
             context,
             [&inferred, &type_],
@@ -3303,6 +3286,26 @@ fn held_to_tuple(
             },
         )),
     }
+}
+
+/// Hold each label the tuple pattern of `fields` writes to the label the tuple `type_` has at its place, as a literal's is held.
+fn held_to_labels(fields: &[(Option<FieldLabel>, Subpattern)], type_: &Term) -> Result<(), Error> {
+    let Subterm::TupleType(TupleType { telescope }) = &**type_ else {
+        unreachable!("a tuple pattern's column is held to a tuple before its labels are");
+    };
+    for (position, ((label, _), expected)) in fields.iter().zip(telescope.labels()).enumerate() {
+        if let Some(label) = label.as_deref()
+            && label != expected
+        {
+            return Err(Error::tuple_field_name_mismatch(
+                label.to_string(),
+                expected.to_string(),
+                position,
+            ));
+        }
+    }
+
+    Ok(())
 }
 
 /// How a field a row's tuple or struct pattern writes is read out of a value of its shape: a tuple's by the label it is written with, or its place among the fields written, and a structure's by the slot of its fields it reads.
