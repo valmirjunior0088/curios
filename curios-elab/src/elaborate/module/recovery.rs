@@ -209,7 +209,7 @@ impl Survivors {
 
     /// Record `error` as `stamp`'s refusal — unless it says the item read what a refused declaration declares ([`Error::Poisoned`]), which is a dependent's silence rather than a report.
     pub fn refuse(&mut self, stamp: ItemStamp, error: Error) {
-        if !matches!(error.unwrapped(), Error::Poisoned) {
+        if !matches!(error.raised(), Error::Poisoned) {
             self.refusals.push((stamp, error));
         }
     }

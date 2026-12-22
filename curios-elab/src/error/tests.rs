@@ -1,4 +1,4 @@
-//! What a batch of refusals is: one error carrying every member, flat, classified and reported member by member.
+//! What a batch of refusals is, one error carrying every member, flat, classified and reported member by member; and that each name a report shows has a spelling of its own.
 
 use {
     super::*,
@@ -88,4 +88,57 @@ fn a_batch_renders_one_report_per_member() {
             .collect::<Vec<_>>(),
         vec![Some((0, 1)), Some((2, 3))]
     );
+}
+
+/// Two locals of one name are spelled apart wherever a report shows them: a member being declared beside a term of the refusal, the goal an embedding was written for beside its source, and the types of two witnesses of one cycle.
+#[test]
+fn two_locals_of_one_name_are_spelled_apart_wherever_a_report_shows_them() {
+    let (first, second) = (Free::local(900, Some("m")), Free::local(901, Some("m")));
+    let shown = |local: &Free| Box::new(Reported::from(Term::free_var(local)));
+    let witness = |local: &Free| CycleMember::Witness {
+        name: declared("w"),
+        type_: shown(local),
+    };
+
+    for (label, error) in [
+        (
+            "a member being declared",
+            Error::WitnessNotAConcept {
+                found: shown(&first),
+            }
+            .being_declared(second),
+        ),
+        (
+            "the goal of an embedding",
+            Error::NoWitness {
+                goal: shown(&first),
+                keyed: None,
+                callee: Box::new(Callee::Anonymous),
+                role: None,
+                need: Some(Need::Embedding(EmbeddingDiagnosis::new(
+                    Term::free_var(&first),
+                    Term::free_var(&first),
+                    true,
+                    Some(Box::new(Term::free_var(&second))),
+                    Vec::new(),
+                    None,
+                    true,
+                ))),
+                shape: None,
+                open: None,
+            },
+        ),
+        (
+            "the witnesses of a cycle",
+            Error::DeclarationCycle {
+                members: vec![witness(&first), witness(&second)],
+            },
+        ),
+    ] {
+        let spelling = Spelling::new(&SYNTAX);
+        let rename = error.rename_map(&spelling);
+        let spelling = spelling.with_pretty_names(rename);
+
+        assert_ne!(spelling.label(&first), spelling.label(&second), "{label}");
+    }
 }

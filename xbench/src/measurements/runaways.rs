@@ -62,7 +62,7 @@ struct Cost {
 
 /// How the elaborator's refusal `error` answered a runaway: `budget` where the budget ended it, `apart` where it told the claim's sides apart, and `refused` for anything else.
 fn elaborated(error: &Error) -> &'static str {
-    let any = |of: fn(&Error) -> bool| error.each().any(|error| of(error.unwrapped()));
+    let any = |of: fn(&Error) -> bool| error.each().any(|error| of(error.raised()));
 
     if any(|error| {
         matches!(

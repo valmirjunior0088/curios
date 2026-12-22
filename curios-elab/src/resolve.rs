@@ -827,7 +827,7 @@ pub fn resolves(context: &mut Context, goal: &Term, origin: &Lowered) -> Result<
     context.asking(|context| {
         let found = match resolve_witness(context, goal, origin) {
             Ok(Resolution::Poisoned) => return Err(Error::Poisoned),
-            Err(error) if matches!(error.unwrapped(), Error::Poisoned) => return Err(error),
+            Err(error) if matches!(error.raised(), Error::Poisoned) => return Err(error),
             found => curios_core::Probe::probed(found)?,
         };
 

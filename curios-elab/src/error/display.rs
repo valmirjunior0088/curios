@@ -1120,7 +1120,7 @@ impl Displayed<'_> {
                 f.stating(format_args!("it does not check {born}"));
                 // The check's own report, under whatever located or scoped it: the candidate is no term of the program, and where it failed is this report's place.
                 // One fact: what the check said, its own facts beneath its tag.
-                f.stating(Displayed(error.unwrapped(), Rc::clone(spelling), anchors).said());
+                f.stating(Displayed(error.raised(), Rc::clone(spelling), anchors).said());
             }
             Error::BinderOutOfScope {
                 watched,

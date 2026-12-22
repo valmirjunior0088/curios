@@ -612,218 +612,377 @@ pub enum TypeGiven {
     Type,
 }
 
-/// Every term an error's message prints, handed to `$visit` in order, a nested error's through `$recurse` and a reason's or a refusal's through `$terms`: the one list both readings of an error's terms expand, so the terms a report renames by and the terms it settles are one set.
-macro_rules! shown_terms {
-    ($error:expr, $visit:ident, $recurse:ident, $terms:ident) => {
+/// What an error holds that a walk over it reads: `E`, `T` and `R` are references to an error, a term and a refusal, shared where the walk reads ([`Error::each_part`]) and exclusive where it writes ([`Error::each_part_mut`]), and a name is only ever read.
+enum Part<'e, E, T, R> {
+    /// The error this one says more of: where it arose, under what and for whom.
+    Context(E),
+    /// The refusal of a candidate this error reports, which has a place and a reader of its own.
+    Candidate(E),
+    /// A member of a batch.
+    Member(E),
+    /// A term its message prints.
+    Term(T),
+    /// What the procedure that proves a bound said, whose terms its message prints.
+    Refusal(R),
+    /// A callee its message names.
+    Callee(&'e Callee),
+    /// A callee its message names, held as Core names it.
+    Site(&'e CalleeId),
+    /// A metavariable its message names by whose argument it is.
+    Watched(&'e Watched),
+    /// What a witness was wanted for.
+    Role(&'e WitnessRole),
+    /// A local its message names.
+    Local(&'e Free),
+}
+
+/// Every part of an error handed to `$visit`, in the order its message shows them, a reason's terms and an answer's through `$terms`: the one statement of what each variant holds, which every walk over an error reads. No variant is left to a catch-all and no field to a `..`, so one added does not compile until it is said here what it holds: a field that holds nothing a walk reads is `_`.
+macro_rules! parts {
+    ($error:expr, $visit:ident, $terms:ident) => {
         match $error {
-            Self::Located { error, .. }
-            | Self::InDeclaration { error, .. }
-            | Self::InAlternative { error, .. }
-            | Self::CheckedAs { error, .. }
-            | Self::Undecided { error: Some(error) }
-            | Self::KeptFolded { error, .. }
-            | Self::BeingDeclared { error, .. }
-            | Self::InScope { error, .. } => error.$recurse($visit),
+            Self::Located { extent: _, error }
+            | Self::InDeclaration { names: _, error }
+            | Self::InAlternative { written: _, error }
+            | Self::KeptFolded { folded: _, error }
+            | Self::InScope { scope: _, error } => $visit(Part::Context(error)),
             Self::InDeadArm { dead, error } => {
                 for term in dead.$terms() {
-                    $visit(term);
+                    $visit(Part::Term(term));
                 }
-                error.$recurse($visit);
+                $visit(Part::Context(error));
+            }
+            Self::CheckedAs { site, error } => {
+                $visit(Part::Site(&site.callee));
+                $visit(Part::Context(error));
+            }
+            Self::BeingDeclared { member, error } => {
+                $visit(Part::Local(member));
+                $visit(Part::Context(error));
+            }
+            Self::Undecided { error } => {
+                if let Some(error) = error {
+                    $visit(Part::Context(error));
+                }
             }
             Self::Batch(errors) => {
                 for error in errors {
-                    error.$recurse($visit);
+                    $visit(Part::Member(error));
                 }
             }
-            Self::ReduceExhausted { term, .. } | Self::UnboundVariable { term, .. } => $visit(term),
-            Self::ConvertExhausted { this, that, .. }
-            | Self::PostponedConversion { this, that, .. } => {
-                $visit(this);
-                $visit(that);
+            Self::RejectedCandidate {
+                watched,
+                candidate,
+                error,
+            } => {
+                $visit(Part::Watched(watched));
+                $visit(Part::Term(candidate));
+                $visit(Part::Candidate(error));
+            }
+            Self::ReduceExhausted { term, refusal: _ } | Self::UnboundVariable { term, why: _ } => {
+                $visit(Part::Term(term));
+            }
+            Self::ConvertExhausted {
+                this,
+                that,
+                refusal: _,
+            } => {
+                $visit(Part::Term(this));
+                $visit(Part::Term(that));
+            }
+            Self::PostponedConversion {
+                this,
+                that,
+                watching,
+                under_refinements: _,
+            } => {
+                $visit(Part::Term(this));
+                $visit(Part::Term(that));
+                for watched in watching {
+                    $visit(Part::Watched(watched));
+                }
+            }
+            Self::PostponedCheck { expected, watching } => {
+                $visit(Part::Term(expected));
+                for watched in watching {
+                    $visit(Part::Watched(watched));
+                }
             }
             Self::TypeMismatch {
                 inferred,
                 expected,
+                declined: _,
                 parted,
-                ..
+                unfilled: _,
+                terms: _,
+                type_given: _,
             } => {
-                $visit(inferred);
-                $visit(expected);
+                $visit(Part::Term(inferred));
+                $visit(Part::Term(expected));
                 if let Some(parted) = parted {
                     for term in parted.$terms() {
-                        $visit(term);
+                        $visit(Part::Term(term));
                     }
                 }
             }
             Self::MemberNotKnownToTerminate {
                 member,
+                undescended: _,
                 inferred,
                 expected,
-                ..
+                terms: _,
             } => {
-                if let CycleMember::Witness { type_, .. } = member {
-                    $visit(type_);
+                if let CycleMember::Witness { name: _, type_ } = member {
+                    $visit(Part::Term(type_));
                 }
-                $visit(inferred);
-                $visit(expected);
+                $visit(Part::Term(inferred));
+                $visit(Part::Term(expected));
+            }
+            Self::BinderOutOfScope {
+                watched,
+                candidate,
+                binder,
+                bound: _,
+            } => {
+                $visit(Part::Watched(watched));
+                $visit(Part::Term(candidate));
+                $visit(Part::Term(binder));
+            }
+            Self::AmbiguousSpines {
+                watched,
+                one,
+                another,
+            } => {
+                $visit(Part::Watched(watched));
+                $visit(Part::Term(one));
+                $visit(Part::Term(another));
             }
             Self::StrandedSequencing { sequenced, region } => {
                 if let Some(sequenced) = sequenced {
-                    $visit(sequenced);
+                    $visit(Part::Term(sequenced));
                 }
-                $visit(region);
+                $visit(Part::Term(region));
             }
             Self::UnembeddedAction { action, expected } => {
-                $visit(action);
-                $visit(expected);
+                $visit(Part::Term(action));
+                $visit(Part::Term(expected));
             }
             Self::NotAFunction { head_type, reduced } => {
-                $visit(head_type);
+                $visit(Part::Term(head_type));
                 if let Some(reduced) = reduced {
-                    $visit(reduced);
+                    $visit(Part::Term(reduced));
+                }
+            }
+            Self::NotAFunctionType {
+                expected,
+                reduced,
+                function_typed,
+            } => {
+                $visit(Part::Term(expected));
+                $visit(Part::Term(reduced));
+                if let Some(hint) = function_typed {
+                    $visit(Part::Site(&hint.callee));
                 }
             }
             Self::NotATuple {
-                head_type, reduced, ..
-            }
-            | Self::NotListType { head_type, reduced }
-            | Self::NotAInductType {
-                head_type, reduced, ..
-            }
-            | Self::NotAFunctionType {
-                expected: head_type,
+                head_type: read,
                 reduced,
-                ..
+                label: _,
+            }
+            | Self::NotListType {
+                head_type: read,
+                reduced,
+            }
+            | Self::NotAInductType {
+                head_type: read,
+                reduced,
+                no_arms: _,
             }
             | Self::NotATupleType {
-                expected: head_type,
+                expected: read,
                 reduced,
-                ..
+                unit_for_a_type: _,
             }
             | Self::MatrixStructHead {
-                scrutinee: head_type,
+                head: _,
+                scrutinee: read,
                 reduced,
-                ..
             }
             | Self::MatrixTupleArity {
-                scrutinee: head_type,
+                written: _,
+                scrutinee: read,
                 reduced,
-                ..
             }
             | Self::MatrixLiteralColumn {
-                scrutinee: head_type,
+                pattern: _,
+                literal: _,
+                scrutinee: read,
                 reduced,
-                ..
+                instead: _,
             } => {
-                $visit(head_type);
-                $visit(reduced);
+                $visit(Part::Term(read));
+                $visit(Part::Term(reduced));
             }
-            Self::NotASlotOf { head_type, .. } => $visit(head_type),
-            Self::PostponedCheck { expected, .. } => $visit(expected),
-            Self::NotAStructType { found }
-            | Self::BangRegionNotAMonad { region: found }
-            | Self::UnknownSuperclass { target: found, .. }
-            | Self::SpreadBaseTypeMismatch { found, .. }
-            | Self::WitnessNotAConcept { found, .. }
-            | Self::UseParameterNotAConcept { found, .. }
-            | Self::ImplicitConceptMemberUnfillable { found } => $visit(found),
-            Self::MatrixUncovered { refusal, .. } | Self::MatrixGuarded { refusal, .. } => {
-                for term in refusal.$terms() {
-                    $visit(term);
-                }
+            Self::NotASlotOf {
+                named: _,
+                head_type: shown,
             }
-            Self::InformativePropStruct { field_type, .. } => $visit(field_type),
-            Self::NotStrictlyPositive { site_type, .. } | Self::HoldsItself { site_type, .. } => {
-                $visit(site_type)
+            | Self::NotAStructType { found: shown }
+            | Self::BangRegionNotAMonad { region: shown }
+            | Self::UnknownSuperclass {
+                concept: _,
+                target: shown,
             }
-            Self::OperatorUndefined { type_, .. } => $visit(type_),
-            Self::ImplicitAtOtherSort { given, .. } => $visit(given),
-            Self::UninferredImplicit { type_, .. } => $visit(type_),
+            | Self::SpreadBaseTypeMismatch {
+                name: _,
+                found: shown,
+            }
+            | Self::WitnessNotAConcept { found: shown }
+            | Self::UseParameterNotAConcept {
+                found: shown,
+                proposition: _,
+            }
+            | Self::ImplicitConceptMemberUnfillable { found: shown }
+            | Self::InformativePropStruct {
+                name: _,
+                keyword: _,
+                mark: _,
+                field: _,
+                field_type: shown,
+            }
+            | Self::NotStrictlyPositive {
+                name: _,
+                part: _,
+                site_type: shown,
+                polarity: _,
+            }
+            | Self::HoldsItself {
+                name: _,
+                part: _,
+                site_type: shown,
+            }
+            | Self::OperatorUndefined {
+                symbol: _,
+                type_: shown,
+            }
+            | Self::Underivable {
+                concept: _,
+                key: shown,
+                reason: _,
+            }
+            | Self::PremiseWrittenAfter { premise: shown }
+            | Self::InvalidWitnessHead {
+                position: _,
+                head: shown,
+            }
+            | Self::NonRegularWitnessPremise { premise: shown }
+            | Self::UnweighedWitnessPremise { premise: shown } => $visit(Part::Term(shown)),
+            Self::SuperclassOfPremise {
+                concept: _,
+                held,
+                premise,
+            } => {
+                $visit(Part::Term(held));
+                $visit(Part::Term(premise));
+            }
+            Self::MatrixUncovered {
+                value: _,
+                indexed: _,
+                refusal,
+            }
+            | Self::MatrixGuarded {
+                value: _,
+                guarded: _,
+                refusal,
+            } => $visit(Part::Refusal(refusal)),
             Self::UndischargedBound {
+                callee,
+                binder: _,
                 bound,
                 reduct,
+                refuted: _,
                 refusal,
-                ..
             } => {
-                $visit(bound);
+                $visit(Part::Callee(callee));
+                $visit(Part::Term(bound));
                 if let Some(reduct) = reduct {
-                    $visit(reduct);
+                    $visit(Part::Term(reduct));
                 }
                 if let Some(refusal) = refusal {
-                    for term in refusal.$terms() {
-                        $visit(term);
-                    }
+                    $visit(Part::Refusal(refusal));
                 }
             }
-            Self::Underivable { key, .. } => $visit(key),
-            Self::AmbiguousSpines { one, another, .. } => {
-                $visit(one);
-                $visit(another);
+            Self::UninferredImplicit {
+                callee,
+                binder: _,
+                type_: shown,
             }
-            Self::RejectedCandidate {
-                candidate, error, ..
+            | Self::ImplicitAtOtherSort {
+                callee,
+                binder: _,
+                given: shown,
+                proposition: _,
             } => {
-                $visit(candidate);
-                error.$recurse($visit);
+                $visit(Part::Callee(callee));
+                $visit(Part::Term(shown));
             }
-            Self::BinderOutOfScope {
-                candidate, binder, ..
+            Self::NoHiddenParameter { callee, written: _ } => $visit(Part::Callee(callee)),
+            Self::WrongNumberOfArguments {
+                expected: _,
+                got: _,
+                answers_a_function: _,
+                callee,
             } => {
-                $visit(candidate);
-                $visit(binder);
+                if let Some(callee) = callee {
+                    $visit(Part::Callee(callee));
+                }
             }
+            Self::PartialInErasedPosition {
+                erased: _,
+                site,
+                followed: _,
+            } => {
+                if let ErasedSite::Bound { callee, binder: _ } = site {
+                    $visit(Part::Callee(callee));
+                }
+            }
+            // A joining's names and a runner's are globals the report spells as symbols, and a shape's and an open key's are keys.
             Self::NoWitness {
-                goal, keyed, need, ..
+                goal,
+                keyed,
+                callee,
+                role,
+                need,
+                shape: _,
+                open: _,
             } => {
-                $visit(goal);
+                $visit(Part::Term(goal));
                 if let Some(keyed) = keyed {
-                    $visit(keyed);
+                    $visit(Part::Term(keyed));
+                }
+                $visit(Part::Callee(callee));
+                if let Some(role) = role {
+                    $visit(Part::Role(role));
                 }
                 match need {
-                    Some(Need::Embedding(EmbeddingDiagnosis { source, target, .. })) => {
-                        $visit(source);
-                        $visit(target);
-                    }
-                    Some(Need::Closing(type_) | Need::Testing(type_)) => $visit(type_),
-                    Some(Need::Joining(_)) | None => {}
-                }
-            }
-            Self::Goal {
-                scope,
-                goal,
-                solution,
-            } => {
-                for (name, type_) in scope {
-                    $visit(name);
-                    $visit(type_);
-                }
-                $visit(goal);
-                if let Some(solution) = solution {
-                    $visit(solution);
-                }
-            }
-            Self::Goals(reports) => {
-                for report in reports {
-                    let GoalReport {
-                        scope,
+                    Some(Need::Embedding(EmbeddingDiagnosis {
+                        source,
+                        target,
+                        source_is_monad: _,
                         goal,
-                        solution,
-                        answer,
-                        ..
-                    } = report;
-                    for (name, type_) in scope {
-                        $visit(name);
-                        $visit(type_);
-                    }
-                    $visit(goal);
-                    if let Some(solution) = solution {
-                        $visit(solution);
-                    }
-                    if let Some(answer) = answer {
-                        for term in answer.$terms() {
-                            $visit(term);
+                        chain: _,
+                        runner: _,
+                        sequenced: _,
+                    })) => {
+                        $visit(Part::Term(source));
+                        $visit(Part::Term(target));
+                        if let Some(goal) = goal {
+                            $visit(Part::Term(goal));
                         }
                     }
+                    Some(Need::Closing(type_) | Need::Testing(type_)) => {
+                        $visit(Part::Term(type_));
+                    }
+                    Some(Need::Joining(_)) | None => {}
                 }
             }
             Self::AmbiguousWitness {
@@ -832,33 +991,245 @@ macro_rules! shown_terms {
                 second,
                 reached,
             } => {
-                $visit(goal);
-                $visit(first);
+                $visit(Part::Term(goal));
+                $visit(Part::Term(first));
                 if let Some(second) = second {
-                    $visit(second);
+                    $visit(Part::Term(second));
                 }
                 for reached in reached {
-                    $visit(reached);
+                    $visit(Part::Term(reached));
                 }
             }
-            Self::SuperclassOfPremise { held, premise, .. } => {
-                $visit(held);
-                $visit(premise);
+            Self::DeclarationCycle { members } => {
+                for member in members {
+                    if let CycleMember::Witness { name: _, type_ } = member {
+                        $visit(Part::Term(type_));
+                    }
+                }
             }
-            Self::PremiseWrittenAfter { premise } => $visit(premise),
-            Self::InvalidWitnessHead { head, .. } => $visit(head),
             Self::GroupApart { parts } => {
                 for part in parts {
                     for member in part {
-                        if let CycleMember::Witness { type_, .. } = member {
-                            $visit(type_);
+                        if let CycleMember::Witness { name: _, type_ } = member {
+                            $visit(Part::Term(type_));
                         }
                     }
                 }
             }
-            Self::NonRegularWitnessPremise { premise, .. }
-            | Self::UnweighedWitnessPremise { premise } => $visit(premise),
-            _ => {}
+            Self::Goal {
+                scope,
+                goal,
+                solution,
+            } => {
+                for (name, type_) in scope {
+                    $visit(Part::Term(name));
+                    $visit(Part::Term(type_));
+                }
+                $visit(Part::Term(goal));
+                if let Some(solution) = solution {
+                    $visit(Part::Term(solution));
+                }
+            }
+            // An answer's refusal is given by its terms, shown already where the goal's report was made.
+            Self::Goals(reports) => {
+                for GoalReport {
+                    extent: _,
+                    owner: _,
+                    witnesses: _,
+                    scope,
+                    goal,
+                    solution,
+                    obligations,
+                    candidates: _,
+                    answer,
+                } in reports
+                {
+                    for (name, type_) in scope {
+                        $visit(Part::Term(name));
+                        $visit(Part::Term(type_));
+                    }
+                    $visit(Part::Term(goal));
+                    if let Some(solution) = solution {
+                        $visit(Part::Term(solution));
+                    }
+                    for (this, that) in obligations {
+                        $visit(Part::Term(this));
+                        $visit(Part::Term(that));
+                    }
+                    if let Some(answer) = answer {
+                        for term in answer.$terms() {
+                            $visit(Part::Term(term));
+                        }
+                    }
+                }
+            }
+            // A pending report holds nothing yet: it is built before any walk reads it ([`Error::shown`]).
+            Self::Pending(_)
+            | Self::UniverseInconsistency {
+                lower: _,
+                upper: _,
+                path: _,
+                recursive: _,
+            }
+            | Self::ByteLiteralOutOfRange { value: _ }
+            | Self::BoolLiteralOutOfRange { value: _ }
+            | Self::FltLiteralOutOfRange { value: _ }
+            | Self::TupleArityMismatch {
+                expected: _,
+                got: _,
+            }
+            | Self::TupleIndexOutOfBounds { index: _, arity: _ }
+            | Self::UnknownTupleLabel {
+                label: _,
+                available: _,
+            }
+            | Self::DuplicateTupleLabel { label: _ }
+            | Self::DuplicateInduct { name: _ }
+            | Self::DuplicateStruct { name: _ }
+            | Self::DuplicateConcept { name: _ }
+            | Self::TupleFieldNameMismatch {
+                written: _,
+                expected: _,
+                position: _,
+            }
+            | Self::SurplusFuncBinders {
+                surplus: _,
+                slots: _,
+            }
+            | Self::BinderPlicityMismatch {
+                site: _,
+                position: _,
+                binder: _,
+                expected: _,
+                written: _,
+            }
+            | Self::UnknownMatchConstructor {
+                type_name: _,
+                tag: _,
+                constructors: _,
+            }
+            | Self::MatchCaseMissing {
+                type_name: _,
+                tag: _,
+            }
+            | Self::CtorArityMismatch {
+                atom: _,
+                expected: _,
+                got: _,
+            }
+            | Self::MatrixDefaultNamesAConstructor {
+                binder: _,
+                constructor: _,
+            }
+            | Self::MatrixInconsistentShape { shapes: _ }
+            | Self::MatrixDuplicateRow { covered: _ }
+            | Self::MatrixGuardedBeforeCase {
+                general: _,
+                case: _,
+            }
+            | Self::MatrixArmsMeet {
+                value: _,
+                first: _,
+                second: _,
+            }
+            | Self::MatrixAlternativesMeet {
+                value: _,
+                first: _,
+                second: _,
+                contained: _,
+            }
+            | Self::MatrixByteSuccessor { successor: _ }
+            | Self::LargeElimOfProp { name: _ }
+            | Self::SortDecided {
+                prop: _,
+                at_decider: _,
+            }
+            | Self::SortDecidedTwice { prop: _, other: _ }
+            | Self::TooManySorts { stated: _ }
+            | Self::RecordOverTwoSorts
+            | Self::StructArityMismatch {
+                name: _,
+                expected: _,
+                got: _,
+            }
+            | Self::WrongNumberOfFields {
+                name: _,
+                keyword: _,
+                expected: _,
+                got: _,
+                missing: _,
+                surplus: _,
+                hidden: _,
+            }
+            | Self::HiddenFieldUnmarked { name: _, label: _ }
+            | Self::PlainFieldMarked { name: _, label: _ }
+            | Self::FieldOutOfOrder {
+                name: _,
+                keyword: _,
+                label: _,
+                order: _,
+                reading: _,
+                repeated: _,
+            }
+            | Self::UnknownDeclaration { name: _ }
+            | Self::UnknownStructField {
+                name: _,
+                keyword: _,
+                label: _,
+                available: _,
+            }
+            | Self::ConceptWithoutMethod {
+                concept: _,
+                method: _,
+            }
+            | Self::UseEntryOutsideConcept { name: _ }
+            | Self::UnlabeledSpreadOverride { name: _ }
+            | Self::SpreadOverrideOutOfOrder {
+                name: _,
+                label: _,
+                order: _,
+            }
+            | Self::PrivateField { name: _, field: _ }
+            | Self::PrivateRepresentation { name: _ }
+            | Self::NoDerivation { concept: _ }
+            | Self::DeriveOutsideWitness
+            | Self::CannotInfer
+            | Self::BangRegionUndetermined
+            | Self::BangOutsideAFunction
+            | Self::DomainNeverDetermined { binder: _ }
+            | Self::WitnessMemberNeverStated
+            | Self::HiddenMemberOutOfOrder {
+                written: _,
+                slot: _,
+                binder: _,
+            }
+            | Self::HiddenMemberWithoutSlot { written: _ }
+            | Self::EvaluatesItself { name: _ }
+            | Self::IndexedByItsGroup { name: _, member: _ }
+            | Self::DuplicateWitness {
+                concept: _,
+                key: _,
+                first: _,
+                second: _,
+                standing: _,
+            }
+            | Self::OrphanWitness {
+                concept: _,
+                key: _,
+                witness: _,
+            }
+            | Self::CyclicSuperclass { concept: _ }
+            | Self::WitnessKeyNotSpelled {
+                concept: _,
+                key: _,
+                spelled: _,
+            }
+            | Self::ParameterlessWitnessConcept { concept: _ }
+            | Self::WitnessHeadNotAConcept { written: _ }
+            | Self::ExplicitWitnessParam
+            | Self::MissingArmNotImpossible { tag: _ }
+            | Self::Poisoned
+            | Self::Unfinished => {}
         }
     };
 }
@@ -1693,16 +2064,7 @@ impl Error {
     /// The error beneath what located it, where it was raised: what a refusal is named by, in `wonder --false`'s answer and the soundness board's records.
     pub fn raised(&self) -> &Error {
         let mut error = self;
-        while let Error::Located { error: inner, .. }
-        | Error::InDeclaration { error: inner, .. }
-        | Error::InDeadArm { error: inner, .. }
-        | Error::InAlternative { error: inner, .. }
-        | Error::CheckedAs { error: inner, .. }
-        | Error::Undecided { error: Some(inner) }
-        | Error::KeptFolded { error: inner, .. }
-        | Error::BeingDeclared { error: inner, .. }
-        | Error::InScope { error: inner, .. } = error
-        {
+        while let Some(inner) = error.context() {
             error = inner;
         }
 
@@ -1713,16 +2075,36 @@ impl Error {
     pub fn declared_in(&self) -> Option<&Global> {
         match self {
             Error::InDeclaration { names, error } => error.declared_in().or(names.first()),
-            Error::Located { error, .. }
-            | Error::InDeadArm { error, .. }
-            | Error::InAlternative { error, .. }
-            | Error::CheckedAs { error, .. }
-            | Error::Undecided { error: Some(error) }
-            | Error::KeptFolded { error, .. }
-            | Error::BeingDeclared { error, .. }
-            | Error::InScope { error, .. } => error.declared_in(),
-            _ => None,
+            error => error.context()?.declared_in(),
         }
+    }
+
+    /// The error this one says more of, where it says more of one.
+    fn context(&self) -> Option<&Error> {
+        let mut context = None;
+        self.each_part(&mut |part| {
+            if let Part::Context(error) = part {
+                context = Some(error);
+            }
+        });
+
+        context
+    }
+
+    /// Hand `visit` every part of this error, in the order its message shows them.
+    fn each_part<'e>(
+        &'e self,
+        visit: &mut dyn FnMut(Part<'e, &'e Error, &'e Reported, &'e Refusal>),
+    ) {
+        parts!(self, visit, terms);
+    }
+
+    /// [`Error::each_part`], each error, term and refusal to be written over.
+    fn each_part_mut(
+        &mut self,
+        visit: &mut dyn FnMut(Part<'_, &mut Error, &mut Reported, &mut Refusal>),
+    ) {
+        parts!(self, visit, terms_mut);
     }
 }
 
@@ -2519,17 +2901,8 @@ impl Error {
     pub fn is_incomplete(&self) -> bool {
         match self {
             Self::Goals(_) => true,
-            Self::Located { error, .. }
-            | Self::InDeclaration { error, .. }
-            | Self::InDeadArm { error, .. }
-            | Self::InAlternative { error, .. }
-            | Self::CheckedAs { error, .. }
-            | Self::Undecided { error: Some(error) }
-            | Self::KeptFolded { error, .. }
-            | Self::BeingDeclared { error, .. }
-            | Self::InScope { error, .. } => error.is_incomplete(),
             Self::Batch(errors) => errors.iter().all(Error::is_incomplete),
-            _ => false,
+            error => error.context().is_some_and(Error::is_incomplete),
         }
     }
 
@@ -2677,7 +3050,7 @@ impl Error {
     /// Whether this error says a pattern is written in a shape its column's type does not have — a structure's head, a tuple's arity, two shapes in one column, a literal over a type no literal takes apart — which is so whichever case the arm reading the pattern states.
     pub fn is_a_pattern_shape(&self) -> bool {
         matches!(
-            self.unwrapped(),
+            self.raised(),
             Self::MatrixStructHead { .. }
                 | Self::MatrixTupleArity { .. }
                 | Self::MatrixInconsistentShape { .. }
@@ -2724,22 +3097,6 @@ impl Error {
         }
     }
 
-    /// The definition the innermost declaration wrapper names — where the reader of this error stands.
-    fn owner(&self) -> Option<Global> {
-        match self {
-            Self::InDeclaration { names, error } => error.owner().or(names.first().copied()),
-            Self::Located { error, .. }
-            | Self::InDeadArm { error, .. }
-            | Self::InAlternative { error, .. }
-            | Self::CheckedAs { error, .. }
-            | Self::Undecided { error: Some(error) }
-            | Self::KeptFolded { error, .. }
-            | Self::BeingDeclared { error, .. }
-            | Self::InScope { error, .. } => error.owner(),
-            _ => None,
-        }
-    }
-
     pub fn at(self, extent: Extent) -> Self {
         match self {
             Self::Located { .. } | Self::Batch(_) => self,
@@ -2779,15 +3136,7 @@ impl Error {
     fn reader_scope(&self) -> Option<&ReaderScope> {
         match self {
             Self::InScope { scope, error } => error.reader_scope().or(Some(scope)),
-            Self::Located { error, .. }
-            | Self::InDeclaration { error, .. }
-            | Self::InDeadArm { error, .. }
-            | Self::InAlternative { error, .. }
-            | Self::CheckedAs { error, .. }
-            | Self::Undecided { error: Some(error) }
-            | Self::KeptFolded { error, .. }
-            | Self::BeingDeclared { error, .. } => error.reader_scope(),
-            _ => None,
+            error => error.context()?.reader_scope(),
         }
     }
 
@@ -2796,7 +3145,7 @@ impl Error {
         let scope = self.reader_scope();
 
         ReaderPosition {
-            owner: self.owner(),
+            owner: self.declared_in().copied(),
             witnesses: scope
                 .map(|scope| Rc::clone(&scope.witnesses))
                 .unwrap_or_default(),
@@ -2808,23 +3157,14 @@ impl Error {
 
     /// Let go of the frames every scope recorded on this error holds.
     fn let_go_of_frames(&mut self) {
-        match self {
-            Self::InScope { scope, error } => {
-                scope.frames = None;
+        if let Self::InScope { scope, .. } = self {
+            scope.frames = None;
+        }
+        self.each_part_mut(&mut |part| {
+            if let Part::Context(error) | Part::Candidate(error) | Part::Member(error) = part {
                 error.let_go_of_frames();
             }
-            Self::Located { error, .. }
-            | Self::InDeclaration { error, .. }
-            | Self::InDeadArm { error, .. }
-            | Self::InAlternative { error, .. }
-            | Self::CheckedAs { error, .. }
-            | Self::Undecided { error: Some(error) }
-            | Self::KeptFolded { error, .. }
-            | Self::BeingDeclared { error, .. }
-            | Self::RejectedCandidate { error, .. } => error.let_go_of_frames(),
-            Self::Batch(errors) => errors.iter_mut().for_each(Self::let_go_of_frames),
-            _ => {}
-        }
+        });
     }
 
     /// This error as it is reported: its reports built ([`Error::shown`]), then every term it shows written as a program writes it where its reader stands ([`written`](fn@crate::written)), standing on the frames it arose in, and those frames let go. What a refusal is made into where it is final, before the context it arose in is undone; written after it is built, since what a pending report shows is only a term once it is. A batch is settled member by member, each where its own reader stands.
@@ -2858,67 +3198,38 @@ impl Error {
     ///
     /// Each undischarged bound's reduct is first taken again from its bound, solved by now, and evaluated ([`normalize`]), so its report reads the arguments of the proposition the bound came to as the values they are: the reduct noted when the bound was tried is weak-head, and may predate a solution its arguments wait on. One past the budget, or that comes to no proposition, is left as noted.
     fn show_refusals(&mut self, context: &mut Context) {
-        match self {
-            Self::Located { error, .. }
-            | Self::InDeclaration { error, .. }
-            | Self::InDeadArm { error, .. }
-            | Self::InAlternative { error, .. }
-            | Self::CheckedAs { error, .. }
-            | Self::Undecided { error: Some(error) }
-            | Self::KeptFolded { error, .. }
-            | Self::BeingDeclared { error, .. }
-            | Self::InScope { error, .. }
-            | Self::RejectedCandidate { error, .. } => error.show_refusals(context),
-            Self::Batch(errors) => errors
-                .iter_mut()
-                .for_each(|error| error.show_refusals(context)),
-            Self::UndischargedBound {
-                bound,
-                reduct,
-                refusal,
-                ..
-            } => {
-                if let Some(reduct) = reduct {
-                    if let Ok(evaluated) = normalize(context, bound.held().clone())
-                        && matches!(&*evaluated, Subterm::InductType(_))
-                    {
-                        reduct.rewrite(|_| evaluated);
-                    }
-                    reduct.rewrite(|held| goal_shown(context, held));
-                }
-                if let Some(refusal) = refusal {
-                    refusal.show(context);
-                }
+        if let Self::UndischargedBound {
+            bound,
+            reduct: Some(reduct),
+            ..
+        } = self
+        {
+            if let Ok(evaluated) = normalize(context, bound.held().clone())
+                && matches!(&*evaluated, Subterm::InductType(_))
+            {
+                reduct.rewrite(|_| evaluated);
             }
-            Self::MatrixUncovered { refusal, .. } | Self::MatrixGuarded { refusal, .. } => {
-                refusal.show(context);
-            }
-            _ => {}
+            reduct.rewrite(|held| goal_shown(context, held));
         }
+        self.each_part_mut(&mut |part| match part {
+            Part::Refusal(refusal) => refusal.show(context),
+            Part::Context(error) | Part::Candidate(error) | Part::Member(error) => {
+                error.show_refusals(context);
+            }
+            Part::Term(_)
+            | Part::Callee(_)
+            | Part::Site(_)
+            | Part::Watched(_)
+            | Part::Role(_)
+            | Part::Local(_) => {}
+        });
     }
 
     /// Every term this error shows written as a program writes it where its reader stands ([`written`](fn@crate::written)), the context standing where the error arose: a rejected candidate, and the check's refusal of it, are written where its metavariable was born, at the argument left out there, which is where its reader would write it.
     fn write_terms(&mut self, context: &mut Context) {
         match self {
-            Self::Located { error, .. }
-            | Self::InDeclaration { error, .. }
-            | Self::InAlternative { error, .. }
-            | Self::CheckedAs { error, .. }
-            | Self::Undecided { error: Some(error) }
-            | Self::KeptFolded { error, .. }
-            | Self::BeingDeclared { error, .. }
-            | Self::InScope { error, .. } => error.write_terms(context),
-            Self::InDeadArm { dead, error } => {
-                for term in dead.terms_mut() {
-                    term.write(|held| written(context, held));
-                }
-                error.write_terms(context);
-            }
             // A goal's report is written where the goal was born, by what makes it ([`crate::report_goals`]).
             Self::Goals(_) => {}
-            Self::Batch(errors) => errors
-                .iter_mut()
-                .for_each(|error| error.write_terms(context)),
             Self::RejectedCandidate {
                 candidate, error, ..
             } => {
@@ -2932,7 +3243,22 @@ impl Error {
                     None => write(context),
                 }
             }
-            error => error.visit_terms_mut(&mut |term| term.write(|held| written(context, held))),
+            error => error.each_part_mut(&mut |part| match part {
+                Part::Term(term) => term.write(|held| written(context, held)),
+                Part::Refusal(refusal) => {
+                    for term in refusal.terms_mut() {
+                        term.write(|held| written(context, held));
+                    }
+                }
+                Part::Context(error) | Part::Candidate(error) | Part::Member(error) => {
+                    error.write_terms(context);
+                }
+                Part::Callee(_)
+                | Part::Site(_)
+                | Part::Watched(_)
+                | Part::Role(_)
+                | Part::Local(_) => {}
+            }),
         }
     }
 
@@ -3009,7 +3335,7 @@ impl Error {
                 .or_else(|| Anchors::label(anchors, &owner?))
         };
 
-        if let Self::Goals(goals) = self.unwrapped() {
+        if let Self::Goals(goals) = self.raised() {
             return goals
                 .iter()
                 .map(|goal| {
@@ -3039,7 +3365,10 @@ impl Error {
         vec![Report {
             notes,
             ..Report::of(
-                placed(self.innermost_extent().as_ref(), self.owner()),
+                placed(
+                    self.innermost_extent().as_ref(),
+                    self.declared_in().copied(),
+                ),
                 held(said, spelling),
             )
         }]
@@ -3052,7 +3381,7 @@ impl Error {
         spelling: &Rc<Spelling>,
         anchors: &[&Anchors],
     ) -> Option<Note> {
-        if !matches!(self.unwrapped(), Self::TypeMismatch { .. }) {
+        if !matches!(self.raised(), Self::TypeMismatch { .. }) {
             return None;
         }
         let at = self.innermost_extent()?;
@@ -3075,7 +3404,7 @@ impl Error {
         let written =
             |extent: &Option<Extent>| extent.and_then(|extent| Anchors::resolved(anchors, &extent));
 
-        match self.unwrapped() {
+        match self.raised() {
             // Every member but the first, which is where the report itself stands.
             Self::DeclarationCycle { members } => members
                 .iter()
@@ -3201,22 +3530,6 @@ impl Error {
         }
     }
 
-    /// The error under every wrapper.
-    pub fn unwrapped(&self) -> &Self {
-        match self {
-            Self::Located { error, .. }
-            | Self::InDeclaration { error, .. }
-            | Self::InDeadArm { error, .. }
-            | Self::InAlternative { error, .. }
-            | Self::CheckedAs { error, .. }
-            | Self::KeptFolded { error, .. }
-            | Self::BeingDeclared { error, .. }
-            | Self::InScope { error, .. } => error.unwrapped(),
-            Self::Undecided { error: Some(error) } => error.unwrapped(),
-            error => error,
-        }
-    }
-
     /// This refusal as the end of an oracle's question that would have waited: raised where a site would park and may not.
     pub fn undecided(self) -> Self {
         Self::Undecided {
@@ -3233,15 +3546,7 @@ impl Error {
     pub fn is_undecided(&self) -> bool {
         match self {
             Self::Undecided { .. } => true,
-            Self::Located { error, .. }
-            | Self::InDeclaration { error, .. }
-            | Self::InDeadArm { error, .. }
-            | Self::InAlternative { error, .. }
-            | Self::CheckedAs { error, .. }
-            | Self::KeptFolded { error, .. }
-            | Self::BeingDeclared { error, .. }
-            | Self::InScope { error, .. } => error.is_undecided(),
-            _ => false,
+            error => error.context().is_some_and(Error::is_undecided),
         }
     }
 
@@ -3251,92 +3556,39 @@ impl Error {
     fn innermost_extent(&self) -> Option<Extent> {
         match self {
             Self::Located { extent, error } => error.innermost_extent().or(Some(*extent)),
-            Self::InDeclaration { error, .. }
-            | Self::InDeadArm { error, .. }
-            | Self::InAlternative { error, .. }
-            | Self::CheckedAs { error, .. }
-            | Self::Undecided { error: Some(error) }
-            | Self::KeptFolded { error, .. }
-            | Self::BeingDeclared { error, .. }
-            | Self::InScope { error, .. } => error.innermost_extent(),
             Self::UniverseInconsistency { path, .. } => {
                 path.iter().find_map(UniverseConstraintOrigin::extent)
             }
-            _ => None,
+            error => error.context()?.innermost_extent(),
         }
     }
 
-    /// The terms this error embeds in its message, gathered so [`format`] can pretty-print their names consistently.
+    /// Every term this error's message prints, in order and through every error it holds, gathered so [`format`] can pretty-print their names consistently.
     fn collect_terms<'a>(&'a self, out: &mut Vec<&'a Reported>) {
-        self.visit_terms(&mut |term| out.push(term));
+        self.each_part(&mut |part| match part {
+            Part::Term(term) => out.push(term),
+            Part::Refusal(refusal) => out.extend(refusal.terms()),
+            Part::Context(error) | Part::Candidate(error) | Part::Member(error) => {
+                error.collect_terms(out);
+            }
+            Part::Callee(_) | Part::Site(_) | Part::Watched(_) | Part::Role(_) | Part::Local(_) => {
+            }
+        });
     }
 
-    /// Hand `visit` every term this error's message prints, in order, through every wrapper; a variant carrying no term hands it none.
-    fn visit_terms<'a>(&'a self, visit: &mut dyn FnMut(&'a Reported)) {
-        shown_terms!(self, visit, visit_terms, terms);
-    }
-
-    /// [`Error::visit_terms`], each term to be written over: the same list, read the other way.
-    fn visit_terms_mut(&mut self, visit: &mut dyn FnMut(&mut Reported)) {
-        shown_terms!(self, visit, visit_terms_mut, terms_mut);
-    }
-
-    /// Hand `visit` every variable this error's message prints that it holds as elaboration does, through every wrapper: the local a callee is, and the one a wanted premise is at, which a role of Core's states.
+    /// Hand `visit` every variable this error's message prints that it holds as elaboration does, through every wrapper: the local a callee is, the one a member being declared is, and the one a wanted premise is at, which a role of Core's states.
     fn visit_variables(&self, visit: &mut dyn FnMut(&Term)) {
-        match self {
-            Self::Located { error, .. }
-            | Self::InDeclaration { error, .. }
-            | Self::InDeadArm { error, .. }
-            | Self::InAlternative { error, .. }
-            | Self::Undecided { error: Some(error) }
-            | Self::KeptFolded { error, .. }
-            | Self::BeingDeclared { error, .. }
-            | Self::InScope { error, .. } => error.visit_variables(visit),
-            Self::CheckedAs { site, error } => {
-                visit_callee_id(&site.callee, visit);
+        self.each_part(&mut |part| match part {
+            Part::Callee(callee) => visit_callee(callee, visit),
+            Part::Site(callee) => visit_callee_id(callee, visit),
+            Part::Watched(watched) => visit_watched(watched, visit),
+            Part::Role(role) => role.terms().for_each(&mut *visit),
+            Part::Local(local) => visit(&Term::free_var(local)),
+            Part::Context(error) | Part::Candidate(error) | Part::Member(error) => {
                 error.visit_variables(visit);
             }
-            Self::RejectedCandidate { watched, error, .. } => {
-                visit_watched(watched, visit);
-                error.visit_variables(visit);
-            }
-            Self::Batch(errors) => {
-                for error in errors {
-                    error.visit_variables(visit);
-                }
-            }
-            Self::NotAFunctionType {
-                function_typed: Some(hint),
-                ..
-            } => visit_callee_id(&hint.callee, visit),
-            Self::BinderOutOfScope { watched, .. } | Self::AmbiguousSpines { watched, .. } => {
-                visit_watched(watched, visit);
-            }
-            Self::PostponedCheck { watching, .. } | Self::PostponedConversion { watching, .. } => {
-                for watched in watching {
-                    visit_watched(watched, visit);
-                }
-            }
-            Self::WrongNumberOfArguments {
-                callee: Some(callee),
-                ..
-            }
-            | Self::UndischargedBound { callee, .. }
-            | Self::UninferredImplicit { callee, .. }
-            | Self::ImplicitAtOtherSort { callee, .. }
-            | Self::NoHiddenParameter { callee, .. }
-            | Self::PartialInErasedPosition {
-                site: ErasedSite::Bound { callee, .. },
-                ..
-            } => visit_callee(callee, visit),
-            Self::NoWitness { callee, role, .. } => {
-                visit_callee(callee, visit);
-                if let Some(role) = role {
-                    role.terms().for_each(visit);
-                }
-            }
-            _ => {}
-        }
+            Part::Term(_) | Part::Refusal(_) => {}
+        });
     }
 }
 
@@ -3421,16 +3673,7 @@ impl Exhaustion for Error {
             Self::ReduceExhausted { refusal, .. } | Self::ConvertExhausted { refusal, .. } => {
                 Some(refusal)
             }
-            Self::Located { error, .. }
-            | Self::InDeclaration { error, .. }
-            | Self::InDeadArm { error, .. }
-            | Self::InAlternative { error, .. }
-            | Self::CheckedAs { error, .. }
-            | Self::Undecided { error: Some(error) }
-            | Self::KeptFolded { error, .. }
-            | Self::BeingDeclared { error, .. }
-            | Self::InScope { error, .. } => error.refusal(),
-            _ => None,
+            error => error.context()?.refusal(),
         }
     }
 }

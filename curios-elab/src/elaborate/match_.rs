@@ -344,7 +344,7 @@ fn left_out(
 fn refuses_the_arm(error: &Error) -> bool {
     error.refusal().is_none()
         && !error.is_undecided()
-        && !matches!(error.unwrapped(), Error::Poisoned | Error::Unfinished)
+        && !matches!(error.raised(), Error::Poisoned | Error::Unfinished)
 }
 
 /// Whether a guard says the arm at `value` of a match on `head` is never taken: its own, or one around it, asked in a frame opened again as the arm's was.
