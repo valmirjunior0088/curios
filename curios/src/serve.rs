@@ -17,13 +17,15 @@ use {
     curios_package::Refused,
     httparse::{EMPTY_HEADER, Error, Status},
     std::{
+        any::Any,
         collections::BTreeMap,
         ffi::OsString,
         io::{self, Read, Write},
         mem,
         net::{Ipv4Addr, Shutdown, TcpListener, TcpStream},
+        panic,
         sync::{Arc, Mutex, PoisonError, Weak},
-        thread,
+        thread::{self, ScopedJoinHandle},
         time::{Duration, Instant},
     },
     tungstenite::{
@@ -265,11 +267,14 @@ pub fn serve_run(listener: &TcpListener, run: Run<'_>) -> Result<(), Box<Report>
 /// Answer every connection `listener` accepts with `site`, each on a thread of its own, until the site is complete: the socket that takes a run's last step connects back once its reply is sent, so the accept ends.
 ///
 /// **The end waits on no client.** A browser may open a connection ahead of need and ask for nothing over it, so each connection still open once the site is complete has its reading half shut: one waiting for a request reads the end and lets go, and one being answered is answered.
+///
+/// **A panic on a connection's thread is raised again once the site is complete** ([`Answering`]): the others go on until then, and it was reported on its own thread.
 fn serve(listener: &TcpListener, site: &Site<'_>) -> Result<(), Box<Report>> {
     let port = port_of(listener)?;
 
     thread::scope(|scope| {
         let mut open = Vec::<Weak<TcpStream>>::new();
+        let mut answering = Answering::default();
         // A connection that fails before it is accepted is its client's, and ends nothing else.
         for stream in listener.incoming().flatten() {
             if site.complete() {
@@ -280,18 +285,51 @@ fn serve(listener: &TcpListener, site: &Site<'_>) -> Result<(), Box<Report>> {
             let stream = Arc::new(stream);
             open.retain(|stream| stream.strong_count() > 0);
             open.push(Arc::downgrade(&stream));
-            scope.spawn(move || {
+            answering.began(scope.spawn(move || {
                 // A client that goes away mid-reply is no failure of the server's.
                 let _ = answer(&stream, site, port);
-            });
+            }));
         }
         for stream in open.iter().filter_map(Weak::upgrade) {
             // One its client has closed already has no half left to shut.
             let _ = stream.shutdown(Shutdown::Read);
         }
+        answering.ended();
     });
 
     Ok(())
+}
+
+/// The threads a site's connections are answered on, each joined, so a scope finds no panic of theirs to raise as one of its own: the first one joined that panicked is raised again as itself, which no hook hears.
+#[derive(Default)]
+struct Answering<'scope> {
+    threads: Vec<ScopedJoinHandle<'scope, ()>>,
+    panicked: Option<Box<dyn Any + Send>>,
+}
+
+impl<'scope> Answering<'scope> {
+    /// Hold `thread`, and let go of those that have ended: a page is served until the process is stopped, over as many connections as are opened.
+    fn began(&mut self, thread: ScopedJoinHandle<'scope, ()>) {
+        self.join(ScopedJoinHandle::is_finished);
+        self.threads.push(thread);
+    }
+
+    /// Wait for every thread held, and raise the panic kept, where one was.
+    fn ended(mut self) {
+        self.join(|_| true);
+        if let Some(payload) = self.panicked {
+            panic::resume_unwind(payload);
+        }
+    }
+
+    /// Join each thread `joined` holds of, keeping the first panic.
+    fn join(&mut self, joined: impl Fn(&ScopedJoinHandle<'scope, ()>) -> bool) {
+        for thread in self.threads.extract_if(.., |thread| joined(thread)) {
+            if let Err(payload) = thread.join() {
+                self.panicked.get_or_insert(payload);
+            }
+        }
+    }
 }
 
 /// One response: its status line, the headers past the ones every response carries, and its body.

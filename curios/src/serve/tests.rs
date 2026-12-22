@@ -243,8 +243,36 @@ impl Reporting for Kept {
     }
 }
 
-/// A run of two pages, the first scheduling two tests and the second one, served on a port of its own, its report kept by [`Kept`]; the thread serving the run ends once every step is taken.
+/// A report with a defect: it panics at what a test writes.
+struct Broken(Kept);
+
+impl Reporting for Broken {
+    fn began(&mut self, step: Step) {
+        self.0.began(step);
+    }
+
+    fn wrote(&mut self, _stream: Stream, _bytes: &[u8]) {
+        panic!("the report broke");
+    }
+
+    fn took(&mut self, step: Step, outcome: &Posted, taken: Duration) {
+        self.0.took(step, outcome, taken);
+    }
+
+    fn written(&self) -> Vec<u8> {
+        self.0.written()
+    }
+}
+
+/// [`running_to`] a report kept by [`Kept`].
 fn running() -> (u16, thread::JoinHandle<Result<(), Box<Report>>>) {
+    running_to(Kept(b"begun\n".to_vec()))
+}
+
+/// A run of two pages, the first scheduling two tests and the second one, served on a port of its own, told to `report`; the thread serving the run ends once every step is taken.
+fn running_to(
+    report: impl Reporting + Send + 'static,
+) -> (u16, thread::JoinHandle<Result<(), Box<Report>>>) {
     let listener = bound(0).expect("a port of loopback's own");
     let port = listener.local_addr().unwrap().port();
     let served = thread::spawn(move || {
@@ -253,7 +281,7 @@ fn running() -> (u16, thread::JoinHandle<Result<(), Box<Report>>>) {
                 (page("<!doctype html>first", b"\0asm1"), 2),
                 (page("<!doctype html>second", b"\0asm2"), 1),
             ],
-            Kept(b"begun\n".to_vec()),
+            report,
         );
 
         serve_run(&listener, run)
@@ -455,6 +483,24 @@ fn a_second_socket_is_refused_while_one_drives_and_the_next_resumes_at_the_step_
             })
         )
     );
+}
+
+/// A panic on a connection's thread lets the run go, and the next socket drives it to its end; the serve then ends on that panic as it was raised, where a scope that found it unjoined would raise one of its own and tell a second defect.
+#[test]
+fn a_run_whose_connection_panicked_ends_on_that_panic() {
+    let (port, served) = running_to(Broken(Kept(Vec::new())));
+    let mut broken = socket(port).expect("the run's socket opens");
+    reply(&mut broken);
+    broken.send(wrote("aGk=")).unwrap();
+    while broken.read().is_ok() {}
+
+    let mut socket = socket(port).expect("a socket opens once the one that broke let the run go");
+    while reply(&mut socket).1.is_some() {
+        socket.send(outcome(None)).unwrap();
+    }
+
+    let raised = served.join().expect_err("the serve ends on the panic");
+    assert_eq!(raised.downcast_ref(), Some(&"the report broke"));
 }
 
 /// A connection that asks for nothing, as a browser opens one ahead of need, holds no run up: the serve ends with it still open, and it reads the end.
