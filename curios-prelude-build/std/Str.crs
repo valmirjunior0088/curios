@@ -161,17 +161,8 @@ pub let flatten(parts: List(Str)) -> Str =>
 pub let eql(a: Str, b: Str) -> Bool =>
     to_bytes(a) == to_bytes(b);
 
-let lower_ascii_byte(byte: Byte) -> Byte =>
-    let n = Byte/to_nat(byte);
-    match Nat/in_range(n, 'A', 'Z')
-    | true =>
-        let _ = Nat/DivMod/of(n + 0x20, 0x80);
-        Byte/of_nat((n + 0x20) % 0x80)
-    | false => byte
-    end;
-
 let lower_ascii_bytes(b: Bytes) -> Bytes =>
-    Bytes/fold(b, 0x[], (byte, acc) => 0x[..acc, lower_ascii_byte(byte)]);
+    Bytes/fold(b, 0x[], (byte, acc) => 0x[..acc, Byte/to_ascii_lower(byte)]);
 
 --- Equality with ASCII letters compared regardless of case; every other character exactly.
 pub let eql_ignoring_ascii_case(a: Str, b: Str) -> Bool =>

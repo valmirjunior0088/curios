@@ -45,6 +45,12 @@ test a_redirect_keeps_the_method_and_content_its_status_says =>
             carried(redirected(Request { ..sent, method = Method/head(), body = 0x[] }, 303, next)),
             "HEAD https://a.example/next authorization,cookie,content-type,accept 0")]);
 
+-- An origin is one however its URL spells it, so what speaks for the user to it goes along.
+test a_redirect_to_the_same_origin_spelled_otherwise_keeps_the_credentials =>
+    Test/equal(
+        carried(redirected(sent, 307, Url/of_str("https://A.%45xample:443/form"))),
+        "POST https://a.example/form authorization,cookie,content-type,accept 2");
+
 -- Another host, another port and a fall from `https` to `http` are each another origin, and the credentials stay behind.
 test a_redirect_to_another_origin_hands_on_no_credentials =>
     Test/all([
@@ -65,6 +71,8 @@ test a_connection_names_an_address_without_its_brackets =>
         Test/equal(peer(Url/of_str("http://example.com/")), Option/some("example.com")),
         Test/equal(peer(Url/of_str("http://%65xample%2Ecom/")), Option/some("example.com")),
         Test/equal(peer(Url/of_str("http://caf%C3%A9/")), Option/none()),
+        Test/equal(peer(Url/of_str("http://2130706433/")), Option/some("127.0.0.1")),
+        Test/equal(peer(Url/of_str("http://[0:0:0:0:0:0:0:1]/")), Option/some("::1")),
         Test/equal(peer(Url/of_str("http://a%2Fb/")), Option/none())]);
 
 -- What came of a redirect: the URL it is followed to, the reply itself, or the error that says why it is not followed.

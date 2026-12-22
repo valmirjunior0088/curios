@@ -424,11 +424,13 @@ fn clipped(said: &str) -> String {
 }
 
 /// The `let`s of the library the translation declines, each holding a form its module cannot write, under their reason and in the order of their names. A report raised in one shows the term as the compiler holds it.
-const DECLINED: [&str; 17] = [
+const DECLINED: [&str; 19] = [
     // Each holds a string past the length a report prints one whole.
     "/std/Cli/described",
     "/std/Cli/parse/switch_word",
+    "/std/http/Request/host_of",
     "/std/http/Url/part",
+    "/std/http/Url/registered_name",
     "/std/http/syntax/status_line",
     // Each shows a proof the procedure that proves a bound wrote — the refutation of an arm its source leaves out, as `/std/Char/Valid/scalars/within`'s, or a proof its source wrote at a number match's fallthrough, as `/std/time/Weekday/of_days_from_monday`'s — whose certificate names `/std/Int/linear`, which a reader outside `/std/Int` reaches by no name: `documentation/roadmap/tooling/000-findings.md`'s "A report shows an arm its program left out".
     "/std/Char/Valid/scalars/within",

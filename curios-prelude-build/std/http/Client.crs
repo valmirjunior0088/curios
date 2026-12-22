@@ -146,8 +146,7 @@ let redirect_of(request: Request, response: Response) -> Result(Error, Option(Ur
 
 -- Whether `a` and `b` are one origin: RFC 6454's scheme, host and port.
 let same_origin(a: Url, b: Url) -> Bool =>
-    Url/scheme(a) == Url/scheme(b) && Str/eql_ignoring_ascii_case(Url/host(a), Url/host(b))
-        && Url/port(a) == Url/port(b);
+    Url/scheme(a) == Url/scheme(b) && Url/host(a) == Url/host(b) && Url/port(a) == Url/port(b);
 
 -- Whether `f` speaks for the user to the origin it was written for, which another origin is not to be handed.
 let credential(f: Field) -> Bool =>

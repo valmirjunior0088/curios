@@ -138,6 +138,13 @@ test a_request_is_addressed_by_its_host_or_its_target =>
         is("GET http://a/b HTTP/1.0\r\n\r\n", Method/get(), "http://a/b", ""),
         is("GET /x HTTP/1.1\r\nHost: %6cocalhost\r\n\r\n", Method/get(), "http://localhost/x", ""),
         is("GET http://%61/b HTTP/1.1\r\nHost: h\r\n\r\n", Method/get(), "http://a/b", ""),
+        is("GET /x HTTP/1.1\r\nHost: LocalHost\r\n\r\n", Method/get(), "http://localhost/x", ""),
+        is(
+            "GET /x HTTP/1.1\r\nHost: 2130706433:8080\r\n\r\n",
+            Method/get(),
+            "http://127.0.0.1:8080/x",
+            ""),
+        answers("GET /x HTTP/1.1\r\nHost: example.255\r\n\r\n", 400),
         answers("GET http://a/b HTTP/1.1\r\n\r\n", 400),
         answers("GET /x HTTP/1.1\r\n\r\n", 400),
         answers("GET /x HTTP/1.0\r\n\r\n", 400),

@@ -113,7 +113,7 @@ test a_path_and_a_query_hold_what_rfc_3986_writes_as_itself =>
             read(Url/to_str(Url/with_query(Url/of_str("http://h/"), [("q", "{a|b}")]))),
             "http://h/?q=%7Ba%7Cb%7D")]);
 
--- A host is a registered name in RFC 3986's alphabet or an IPv6 address in brackets (§3.2.2), kept as it was written but for an escape of an unreserved character, which is that character (§6.2.2.2); what is neither is refused where it is read, user information before it among them.
+-- A host is a registered name in RFC 3986's alphabet or an IPv6 address in brackets (§3.2.2), and one host is held under one spelling: a letter in lower case and an escape's digits in upper (§6.2.2.1), an escape of an unreserved character as that character (§6.2.2.2), and an address as the WHATWG URL standard writes it. What is neither is refused where it is read, user information before it among them.
 test a_host_is_a_name_or_an_address_in_brackets =>
     let read(s: Str) -> Str =>
         match Url/try_of_str(s)
@@ -122,9 +122,9 @@ test a_host_is_a_name_or_an_address_in_brackets =>
         end;
     let kept =
         ["http://example.com/", "http://a_b-c.d~e/", "http://caf%C3%A9/", "http://127.0.0.1:8080/",
-            "http://[::1]:8080/", "http://[::]/", "http://[1::]/", "http://[1:2:3:4:5:6:7::]/",
-            "http://[2001:db8:85a3:8d3:1319:8a2e:370:7348]/", "http://[::ffff:192.168.1.1]/",
-            "http://[1:2:3:4:5:6:192.168.1.1]/"];
+            "http://example.com./", "http://a.1.2.3x/", "http://127.0.0.1.example/", "http://0xg/",
+            "http://a%21b/", "http://a!b/", "http://1../", "http://[::1]:8080/", "http://[::]/",
+            "http://[1::]/", "http://[2001:db8:85a3:8d3:1319:8a2e:370:7348]/"];
     let refused =
         ["http://[", "http://[]/", "http://[::1/", "http://[::1]x/", "http://::1/",
             "http://[1:2:3:4:5:6:7]/", "http://[1:2:3:4:5:6:7:8:9]/", "http://[1:2:3:4:5:6:7:8::]/",
@@ -133,14 +133,39 @@ test a_host_is_a_name_or_an_address_in_brackets =>
             "http://[::1.2.3]/", "http://[::256.1.1.1]/", "http://[::01.1.1.1]/",
             "http://[1.2.3.4::]/", "http://[v1.a]/", "http://[fe80::1%25eth0]/", "http://[h]/",
             "http://u@h/", "http://u:p@h/", "http://h|i/", "http://a]/", "http://a%zz/",
-            "http://a%6/", "http://a%/"];
+            "http://a%6/", "http://a%/", "http://256.1.1.1/", "http://1.2.3.256/",
+            "http://4294967296/", "http://1.2.3.4.0/", "http://1..2/", "http://09/",
+            "http://0xg.1/", "http://example.255/", "http://a.0x4/", "http://svc.42/",
+            "http://1.2.3.4.5/", "http://[1:2:3:4:5:6::1.2.3.4]/", "http://[%3a:1]/"];
     let one_name =
         [
             ("http://%6cocalhost/", "http://localhost/"),
             ("http://%6Cocalhost/", "http://localhost/"),
             ("http://a%2Db%2ec/", "http://a-b.c/"),
             ("http://%31%32%37.0.0.1/", "http://127.0.0.1/"),
-            ("http://a%2fb%40c%3A1/", "http://a%2fb%40c%3A1/"),
+            ("http://a%2fb%40c%3A1/", "http://a%2Fb%40c%3A1/"),
+            ("http://EXAMPLE.com/", "http://example.com/"),
+            ("http://%45xample.com/", "http://example.com/"),
+            ("http://2130706433/", "http://127.0.0.1/"),
+            ("http://127.1/", "http://127.0.0.1/"),
+            ("http://0x7f.1/", "http://127.0.0.1/"),
+            ("http://0X7F.1/", "http://127.0.0.1/"),
+            ("http://%30x7f.1/", "http://127.0.0.1/"),
+            ("http://0177.0.0.1/", "http://127.0.0.1/"),
+            ("http://127.0.0.1./", "http://127.0.0.1/"),
+            ("http://1.2.3/", "http://1.2.0.3/"),
+            ("http://0x/", "http://0.0.0.0/"),
+            ("http://0xffffffff/", "http://255.255.255.255/"),
+            ("http://[0:0:0:0:0:0:0:1]/", "http://[::1]/"),
+            ("http://[::0001]/", "http://[::1]/"),
+            ("http://[2001:DB8::A]/", "http://[2001:db8::a]/"),
+            ("http://[1:2:3:4:5:6:7::]/", "http://[1:2:3:4:5:6:7:0]/"),
+            ("http://[1:0:0:2:0:0:0:3]/", "http://[1:0:0:2::3]/"),
+            ("http://[1:0:0:2:3:0:0:4]/", "http://[1::2:3:0:0:4]/"),
+            ("http://[::ffff:192.168.1.1]/", "http://[::ffff:c0a8:101]/"),
+            ("http://[1:2:3:4:5:6:192.168.1.1]/", "http://[1:2:3:4:5:6:c0a8:101]/"),
+            ("http://1%2E2/", "http://1.0.0.2/"),
+            ("http://[1:2:3:4:5:6:0:0]/", "http://[1:2:3:4:5:6::]/"),
             ("http://%25%36c/", "http://%256c/")];
     let why(s: Str) -> Str =>
         match Url/try_of_str(s)
@@ -160,6 +185,12 @@ test a_host_is_a_name_or_an_address_in_brackets =>
 -- An address is read in a type as a name is.
 let _reads_an_address_in_a_type: Eq()(
     Result/is_success(Url/try_of_str("http://[::ffff:10.0.0.1]/")),
+    true) =
+    Eq/refl();
+
+-- A name that ends in a number is held to an address in a type as well, so a literal of one out of range is refused where it is written.
+let _refuses_a_number_past_an_address_in_a_type: Eq()(
+    Result/is_failure(Url/try_of_str("http://4294967296/")),
     true) =
     Eq/refl();
 
