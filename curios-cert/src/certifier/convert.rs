@@ -913,7 +913,7 @@ fn structural(
             {
                 return Ok(false);
             }
-            let telescope = struct_params(certifier, left_name, left_universes);
+            let telescope = struct_params(certifier, left_name, left_universes)?;
             params_at(certifier, pairs, telescope, left_params, right_params)
         }
 
@@ -925,14 +925,11 @@ fn structural(
             {
                 return Ok(false);
             }
-            let params = induct_params(certifier, &left.name, &left.universes);
+            let params = induct_params(certifier, &left.name, &left.universes)?;
             if !params_at(certifier, pairs, params, &left.params, &right.params)? {
                 return Ok(false);
             }
-            let telescope = certifier
-                .induct_at_params(&left.name, &left.universes, &left.params)
-                .ok()
-                .and_then(|at| at.signature(certifier, &left.tag).ok().flatten());
+            let telescope = payload_telescope(certifier, left)?;
             compare_fields_at(certifier, pairs, telescope, &left.payload, &right.payload)
         }
 
@@ -958,14 +955,11 @@ fn structural(
             {
                 return Ok(false);
             }
-            let params = struct_params(certifier, left_name, left_universes);
+            let params = struct_params(certifier, left_name, left_universes)?;
             if !params_at(certifier, pairs, params, left_params, right_params)? {
                 return Ok(false);
             }
-            let telescope = certifier
-                .struct_at(left_name, left_universes, left_params)
-                .ok()
-                .and_then(|at| at.fields(certifier).ok());
+            let telescope = field_telescope(certifier, left_name, left_universes, left_params)?;
             compare_fields_at(certifier, pairs, telescope, left_fields, right_fields)
         }
 
@@ -1052,13 +1046,21 @@ fn params_at<B: Bound>(
     Ok(true)
 }
 
-/// A struct declaration's parameter telescope at `universes`, or `None` where the declaration is absent or its levels do not instantiate.
+/// A struct declaration's parameter telescope at `universes`, or `None` where the declaration is absent or its levels do not instantiate. Read as a probe ([`Probe::probed`]), as every telescope conversion reads off a declaration is: a pair no telescope types is compared by a lookup, and a spent budget is handed on.
 fn struct_params(
     certifier: &Certifier,
     name: &Global,
     universes: &Universes,
-) -> Option<Telescope<()>> {
-    certifier.struct_decl(name)?.at(universes).parameters().ok()
+) -> Result<Option<Telescope<()>>, Error> {
+    let Some(declaration) = certifier.struct_decl(name) else {
+        return Ok(None);
+    };
+
+    declaration
+        .at(universes)
+        .parameters()
+        .map_err(Error::from)
+        .probed()
 }
 
 /// The same for an inductive family, which a constructor value's parameters are the family's.
@@ -1066,10 +1068,42 @@ fn induct_params(
     certifier: &Certifier,
     name: &Global,
     universes: &Universes,
-) -> Option<Telescope<Telescope<()>>> {
-    let arity = certifier.induct_decl(name)?.arity().clone();
+) -> Result<Option<Telescope<Telescope<()>>>, Error> {
+    let Some(declaration) = certifier.induct_decl(name) else {
+        return Ok(None);
+    };
 
-    instantiate_universes(&arity, universes).ok()
+    instantiate_universes(declaration.arity(), universes)
+        .map_err(Error::from)
+        .probed()
+}
+
+/// The telescope a constructor value's payload is typed at, opened at its parameters, or `None` where the family does not stand at them or states no such constructor.
+fn payload_telescope(
+    certifier: &Certifier,
+    variant: &Variant,
+) -> Result<Option<Telescope<Vec<Term>>>, Error> {
+    let family = certifier
+        .induct_at_params(&variant.name, &variant.universes, &variant.params)
+        .probed()?;
+
+    Ok(match family {
+        Some(at) => at.signature(certifier, &variant.tag).probed()?.flatten(),
+        None => None,
+    })
+}
+
+/// The telescope a struct literal's fields are typed at, opened at its parameters, or `None` where the structure does not stand at them.
+fn field_telescope(
+    certifier: &Certifier,
+    name: &Global,
+    universes: &Universes,
+    params: &[Term],
+) -> Result<Option<Telescope<()>>, Error> {
+    match certifier.struct_at(name, universes, params).probed()? {
+        Some(at) => at.fields(certifier).probed(),
+        None => Ok(None),
+    }
 }
 
 /// Argument-wise comparison of two instances of one inductive family, each pair at the type the declaration's full index telescope assigns, opened at the left instance's preceding actuals — the typed context no lookup states. Irrelevance at a `Prop`-typed index is the observable difference: `Same(@P)(p, q)`, a family indexed by two proofs of a `P : Prop`, converts with `Same(@P)(p, p)`, because no proof of a proposition is distinguishable from another. The struct and constructor analogs are [`params_at`]'s, which reads the same outer telescope this does.
@@ -1253,9 +1287,11 @@ fn compare_arm(
     arity: usize,
     compare: impl FnOnce(&mut ByValue, &mut Pairs, &[&Term]) -> Result<bool, Error>,
 ) -> Result<bool, Error> {
-    let signature = family
-        .and_then(|at| at.signature(certifier, tag).ok().flatten())
-        .filter(|signature| signature.len() == arity);
+    let signature = match family {
+        Some(at) => at.signature(certifier, tag).probed()?.flatten(),
+        None => None,
+    }
+    .filter(|signature| signature.len() == arity);
 
     certifier.scoped(|certifier| {
         let payload = match signature {
@@ -1341,7 +1377,7 @@ fn compare_cases(
             },
         ) => {
             let family = match scrutinee.map(|type_| &**type_) {
-                Some(Subterm::InductType(family)) => certifier.induct_at(family).ok(),
+                Some(Subterm::InductType(family)) => certifier.induct_at(family).probed()?,
                 _ => None,
             };
             let Some(compared) = paired(
@@ -1651,18 +1687,15 @@ pub fn proof_parts(certifier: &mut ByValue, term: &Term) -> Result<Vec<usize>, E
             at_a_proposition(certifier, telescope, &arguments)
         }
         Subterm::Variant(variant) => {
-            let params = induct_params(certifier, &variant.name, &variant.universes);
+            let params = induct_params(certifier, &variant.name, &variant.universes)?;
             let mut proofs = at_a_proposition(certifier, params, &variant.params)?;
-            let telescope = certifier
-                .induct_at_params(&variant.name, &variant.universes, &variant.params)
-                .ok()
-                .and_then(|at| at.signature(certifier, &variant.tag).ok().flatten());
+            let telescope = payload_telescope(certifier, variant)?;
             proofs.extend(at_a_proposition(certifier, telescope, &variant.payload)?);
             Ok(proofs)
         }
         // The parameters at the family's arity, then the indices at the telescope it terminates in, opened at the parameters: the types `induct_type_args` compares each at.
         Subterm::InductType(family) => {
-            let Some(arity) = induct_params(certifier, &family.name, &family.universes) else {
+            let Some(arity) = induct_params(certifier, &family.name, &family.universes)? else {
                 return Ok(Vec::new());
             };
             let mut cursor = arity.cursor();
@@ -1680,14 +1713,12 @@ pub fn proof_parts(certifier: &mut ByValue, term: &Term) -> Result<Vec<usize>, E
             Ok(proofs)
         }
         Subterm::StructType(structure) => {
-            let params = struct_params(certifier, &structure.name, &structure.universes);
+            let params = struct_params(certifier, &structure.name, &structure.universes)?;
             at_a_proposition(certifier, params, &structure.params)
         }
         Subterm::Struct(record) => {
-            let telescope = certifier
-                .struct_at(&record.name, &record.universes, &record.params)
-                .ok()
-                .and_then(|at| at.fields(certifier).ok());
+            let telescope =
+                field_telescope(certifier, &record.name, &record.universes, &record.params)?;
             at_a_proposition(certifier, telescope, &record.fields)
         }
         Subterm::Intrinsic(operation) => {
