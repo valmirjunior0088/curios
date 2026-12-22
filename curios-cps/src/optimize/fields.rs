@@ -15,8 +15,8 @@ mod tests;
 
 use {
     crate::{
-        Atom, CallAnalysis, Callee, ContinuationId, Demand, Edge, FunctionId, Intrinsic,
-        IntrinsicBinding, KnownCall, Literal, Module, Node, NodeId, Origin,
+        Atom, CallAnalysis, Callee, Continuation, ContinuationId, Demand, Edge, FunctionId,
+        Intrinsic, IntrinsicBinding, KnownCall, Literal, Module, Node, NodeId, Origin,
         PARAM_SPLIT_GROWTH_LIMIT, RowId, Transfer, UseTarget, ValueExpr, ValueId, WindowFamily,
         atoms, demand_of, rewire_node, visit_atoms_mut,
     },
@@ -72,7 +72,7 @@ enum Ahead {
     Rope,
     /// The operand's binder states it a rope of the row read ([`stated`]): its type says so of every value it holds, in every run that reaches the binder's scope, which the transfer handing it on is inside. A slot parameter is no binder erasure wrote, and states nothing.
     Stated,
-    /// Every path from the transfer's target reads the operand so before any call ([`awaited`]), so a run this read stops is one that read would have stopped.
+    /// Every path from the transfer's target reads the operand so before any call ([`awaited`]), so a run this read stops is one that read would have stopped. That is said of the runs that make the transfer and of no other, so on a switch's edge the read stands in a landing of the edge's own ([`land`]), which the switch's other arms never enter.
     Awaited,
 }
 
@@ -982,7 +982,7 @@ fn admitted_regions(
     regions
 }
 
-/// The nodes whose edges enter each continuation, in node order: read once a plan, since a split rewrites the edges into its own continuations and makes no node that carries one.
+/// The nodes whose edges enter each continuation, in node order: read once a plan, since a split rewrites the edges into its own continuations alone, and a landing it makes ([`land`]) carries one of those: a region that shares a continuation with one split waits for the next plan.
 fn carriers_of(module: &Module) -> BTreeMap<ContinuationId, Vec<NodeId>> {
     let mut carriers = BTreeMap::<ContinuationId, Vec<NodeId>>::new();
     for (id, node) in module.live_nodes() {
@@ -1202,15 +1202,17 @@ fn split_window(
 
     module.replace_values(&aliased);
 
-    // 4. Rewrite every edge into a split continuation, highest position first: a member argument travels as its fields, any other rope opens as its own whole window with one length read above the jump, which the region's admission licensed.
+    // 4. Rewrite every edge into a split continuation, highest position first: a member argument travels as its fields, any other rope opens as its own whole window with one length read on the way into the target, which the region's admission licensed: above a jump, and on a switch's edge in a landing that edge alone enters.
     let carriers = splits
         .iter()
         .flat_map(|(continuation, ..)| carriers.get(continuation).into_iter().flatten().copied())
         .collect::<BTreeSet<_>>();
     for carrier in carriers {
         let mut node = module[carrier].clone();
-        let mut openings = Vec::new();
+        let branches = matches!(node, Node::Switch { .. });
+        let mut landings = Vec::new();
         for edge in edges_of_mut(&mut node) {
+            let mut openings = Vec::new();
             for &(continuation, position, _) in &splits {
                 if edge.target != continuation {
                     continue;
@@ -1221,30 +1223,49 @@ fn split_window(
                     _ => {
                         let length =
                             module.add_value(Some(format!("window/{}/open", carrier.index())));
-                        openings.push(
-                            EarlyRead {
-                                result: length,
-                                op: region.row.len_op(),
-                                source: atom.clone(),
-                                // Admission held whatever is no rope by what flows into it, nor by its binder's statement, to a target that awaits it ([`enterable`]).
-                                ahead: if rope_of(origins, &atom) == Some(region.row) {
-                                    Ahead::Rope
-                                } else if stated(module, &atom) == Some(region.row) {
-                                    Ahead::Stated
-                                } else {
-                                    Ahead::Awaited
-                                },
-                            }
-                            .into_node(carrier),
-                        );
+                        openings.push(EarlyRead {
+                            result: length,
+                            op: region.row.len_op(),
+                            source: atom.clone(),
+                            // Admission held whatever is no rope by what flows into it, nor by its binder's statement, to a target that awaits it ([`enterable`]).
+                            ahead: if rope_of(origins, &atom) == Some(region.row) {
+                                Ahead::Rope
+                            } else if stated(module, &atom) == Some(region.row) {
+                                Ahead::Stated
+                            } else {
+                                Ahead::Awaited
+                            },
+                        });
                         vec![atom, Atom::Value(length), Atom::Value(length)]
                     }
                 };
                 edge.args.splice(position..=position, replacement);
             }
+            if openings.is_empty() {
+                continue;
+            }
+            if branches {
+                landings.push(land(module, edge, openings));
+            } else {
+                let openings = openings
+                    .into_iter()
+                    .map(|read| read.into_node(carrier))
+                    .collect();
+                insert_above(module, carrier, openings);
+            }
         }
-        insert_above(module, carrier, openings);
         module.set_node(carrier, node);
+        if !landings.is_empty() {
+            let held = module.reserve_node();
+            rewire_node(module, carrier, held);
+            module.define_node(
+                held,
+                Node::LetCont {
+                    continuations: landings,
+                    body: carrier,
+                },
+            );
+        }
     }
 
     // 5. The parameters and slice results have no remaining uses; the verifier would name any this pass missed.
@@ -1252,6 +1273,34 @@ fn split_window(
         module.remove_value(*member);
     }
     Some(())
+}
+
+/// Give a switch's `edge` a landing of its own, which makes `reads` in order and goes on where the edge went, and answer it for the switch to be held under. A run that takes another arm makes none of them.
+fn land(module: &mut Module, edge: &mut Edge, reads: Vec<EarlyRead>) -> ContinuationId {
+    let landing = module.reserve_continuation();
+    let taken = std::mem::replace(
+        edge,
+        Edge {
+            target: landing,
+            args: Vec::new(),
+        },
+    );
+    let jump = module.add_node(Node::ApplyCont(taken));
+    let body = reads
+        .into_iter()
+        .rev()
+        .fold(jump, |next, read| module.add_node(read.into_node(next)));
+    module.define_continuation(
+        landing,
+        Continuation {
+            lineage: None,
+            debug_name: Some("open".into()),
+            params: Vec::new(),
+            body,
+            terminates: false,
+        },
+    );
+    landing
 }
 
 /// The continuations that receive call results — the interface the return protocol owns.

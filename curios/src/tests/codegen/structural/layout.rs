@@ -223,6 +223,55 @@ fn a_recursion_of_a_computed_type_answers_what_each_branch_builds() {
     assert_eq!(run_raw(source, &args), b"16 | text 7".to_vec());
 }
 
+/// A loop over a text, entered from two arms of a match whose other arms hold no text: each opens the text on its own way into the loop, and the arm that holds nothing reads nothing, where one length read ahead of the match would be made of what that arm's slot holds.
+#[test]
+fn a_text_two_arms_walk_is_measured_in_those_arms_alone() {
+    let source = r#"
+        use /std/{Nat, Byte, Bytes, List, Proc}
+
+        induct Event: Type
+        | quiet()
+        | pair(Nat, Nat)
+        | word(Bytes)
+        | shout(Bytes)
+        end
+
+        let next(k: Nat, s: Bytes) -> Event =>
+            match k % 4
+            | 0 => Event/quiet()
+            | 1 => Event/word(s)
+            | 2 => Event/shout(s)
+            | _ => Event/pair(k, k * k)
+            end;
+
+        let score(event: Event, acc: Nat, k: Nat) -> Nat =>
+            let walk(t: Bytes, a: Nat) -> Nat =>
+                match t
+                | 0x[] => a
+                | 0x[h, ..r] => walk(r, (a * 31 + Byte/to_nat(h) * 7 + 5) % 65521)
+                end;
+            match event
+            | quiet() => acc + 1
+            | pair(x, y) => (x * 3 + y * 5 + acc * 7 + k) % 65521
+            | word(t) => walk(t, acc)
+            | shout(t) => walk(t, k)
+            end;
+
+        let go(k: Nat, s: Bytes, acc: Nat) -> Nat =>
+            match k
+            | 0 => acc
+            | m + 1 => go(m, s, (score(next(m, s), acc, m) * 3 + score(next(m + 1, s), m, acc)) % 65521)
+            end;
+
+        let entry() -> /std/Io({}) =>
+            let args = Proc/args()!;
+            let s = match List/try_get(args, 0) | some(b) => b | none() => 0x[] end;
+            /std/print(Nat/to_str(go(List/length(args) + 3, s, 0)));
+        entry()
+        "#;
+    assert_eq!(run_raw(source, &["prog"]), b"28312".to_vec());
+}
+
 /// The raw, pre-Binaryen wasm validates and executes without Binaryen repairing control flow. `run_raw` Cranelift-compiles the raw bytes directly (validation, including control-flow well-formedness, happens there) and runs them; its output must match the ordinary Binaryen path for the same input.
 #[test]
 fn raw_wasm_validates_and_executes_without_binaryen() {

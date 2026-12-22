@@ -1699,6 +1699,81 @@ fn a_window_is_opened_only_where_every_path_reads_it_before_a_call() {
     }
 }
 
+/// [`tagged_walk_module`]'s walk, entered from a switch on its tag whose other arm returns without the rope: the module, its `main`, the switch and the loop's header.
+fn walk_entered_from_a_switch() -> (Module, FunctionId, NodeId, ContinuationId) {
+    let mut module = tagged_walk_module(OtherArm::ReadsItsLength, None);
+    let main = module.entry().expect("the fixture has an entry");
+    let entry = module.function(main).expect("the entry is live");
+    let (tag, return_cont) = (entry.params[1], entry.return_cont);
+    let Node::LetCont { body: enter, .. } = module[entry.body] else {
+        panic!("the fixture binds its loop");
+    };
+    let Node::ApplyCont(walked) = module[enter].clone() else {
+        panic!("the loop is entered by a jump");
+    };
+    let header = walked.target;
+    module.set_node(
+        enter,
+        Node::Switch {
+            scrutinee: Atom::Value(tag),
+            cases: [(
+                0,
+                Edge {
+                    target: return_cont,
+                    args: vec![Atom::Literal(Literal::Nat(Natural::zero()))],
+                },
+            )]
+            .into(),
+            default: Some(walked),
+        },
+    );
+    (module, main, enter, header)
+}
+
+/// A read every path of the loop makes stops no run that enters the loop, and says nothing of a run that takes the switch's other arm, where the rope's slot may hold what another constructor put there. So the window of a loop a switch's edge enters is opened on that edge, and nothing is read above the switch.
+#[test]
+fn a_window_a_switch_enters_is_opened_on_its_edge_alone() {
+    let (mut module, main, enter, header) = walk_entered_from_a_switch();
+    module.verify().expect("the fixture is well-formed");
+    let entry = module.function(main).expect("the entry is live");
+    let (rope, mut above) = (entry.params[0], entry.body);
+
+    assert!(super::split_windows(&mut module), "{module}");
+    module
+        .verify()
+        .expect("the window split preserves well-formedness");
+
+    while above != enter {
+        let node = &module[above];
+        assert!(
+            !matches!(node, Node::LetIntrinsic { .. }),
+            "a read stands above the switch:\n{module}"
+        );
+        above = node.successor().expect("the switch ends its chain");
+    }
+    let Node::Switch {
+        default: Some(edge),
+        ..
+    } = &module[enter]
+    else {
+        panic!("the loop is entered from the switch:\n{module}");
+    };
+    let Node::LetIntrinsic {
+        op: Intrinsic::BytesLen,
+        args,
+        next,
+        ..
+    } = &module[module[edge.target].body]
+    else {
+        panic!("the edge has a landing that measures the rope:\n{module}");
+    };
+    assert_eq!(args.as_slice(), [Atom::Value(rope)]);
+    assert!(
+        matches!(&module[*next], Node::ApplyCont(taken) if taken.target == header),
+        "the landing goes on into the loop:\n{module}"
+    );
+}
+
 /// What the entry's rope parameter's binder states holds in every run that reaches its scope, so its walk opens its window though the host may hand anything and its loop tests its tag first; unstated, or stated a list, the same walk keeps its rope whole.
 #[test]
 fn a_window_is_opened_over_a_parameter_its_binder_states_a_text_whatever_its_loop_tests_first() {
