@@ -15,7 +15,8 @@ use {
     crate::{
         Atom, Callee, Continuation, ContinuationId, Droppable, Edge, FunctionId, Intrinsic, Kind,
         Literal, Module, Node, NodeId, RowId, ValueExpr, ValueId, atoms, collect_control_targets,
-        droppable_result, eliminate_dead_bindings, evaluate, operands, visit_atoms_mut,
+        droppable_result, eliminate_dead_bindings, evaluate, function_nodes, operands,
+        visit_atoms_mut,
     },
     curios_num::{Integer, Natural},
     curios_tracing::profile,
@@ -316,6 +317,10 @@ struct Shrink<'m> {
     recursive_by_name: BTreeSet<FunctionId>,
     /// The functions a closure call came to call by name in this pass. Such a call may close a cycle [`Shrink::recursive`] does not hold: `walk`, which hands `step` to a `hand` that applies it, calls `step` once `hand` is moved into it, and `step` may call `walk`. So one of these on a cycle of references waits for the next pass, whose analysis reads the call, and no function is moved into itself. One called by name from the start is not held, though a later reduction may close a cycle through it. The rest are moved as they are met, a nest of lambdas each returning the next among them.
     newly_called: BTreeSet<FunctionId>,
+    /// The function holding each node of the functions marked terminating where the pass begins ([`Function::terminates`](crate::Function::terminates)). A reduction rewrites a node where it stands or moves it within its function, and a switch [`Shrink::sever`] stands anew is entered beside the one it was, so only a move of the function changes the answer, which [`Shrink::moved`] follows.
+    marked: BTreeMap<NodeId, FunctionId>,
+    /// The function each function moved into a marked one went to.
+    moved: BTreeMap<FunctionId, FunctionId>,
     /// The continuations a jump from within their own body may enter, where the pass begins. Put in place at a jump within its own body, a continuation would hold itself, so one of these is put in place only once its one jump is found outside it.
     looping: BTreeSet<ContinuationId>,
     /// The groups, by their first member, one of whose members was put in place: a member put in place within a sibling's body brings its jumps to that sibling inside it, so every member of such a group is read as [`Shrink::looping`] is. A group's list holds still for the pass, since a member taken out of it leaves it at [`Shrink::finish`].
@@ -359,6 +364,13 @@ impl<'m> Shrink<'m> {
         let (recursive, recursive_by_name) =
             (calls.recursive.clone(), calls.recursive_by_name.clone());
         let looping = looping_continuations(module);
+        let mut marked = BTreeMap::new();
+        for (function, definition) in module.live_functions() {
+            if definition.terminates {
+                let nodes = function_nodes(module, function);
+                marked.extend(nodes.into_iter().map(|node| (node, function)));
+            }
+        }
         Self {
             module,
             census,
@@ -366,6 +378,8 @@ impl<'m> Shrink<'m> {
             recursive,
             recursive_by_name,
             newly_called: BTreeSet::new(),
+            marked,
+            moved: BTreeMap::new(),
             looping,
             looping_groups: BTreeSet::new(),
             unbound: Vec::new(),
@@ -898,6 +912,10 @@ impl<'m> Shrink<'m> {
             cases,
             default,
         });
+        // The switch stands in the function it stood in ([`Shrink::marked`]).
+        if let Some(&function) = self.marked.get(&id) {
+            self.marked.insert(switch, function);
+        }
         let node = &self.module[switch];
         self.census.note(switch, node, &mut self.pending);
         self.set(
@@ -1025,6 +1043,21 @@ impl<'m> Shrink<'m> {
         }
     }
 
+    /// Take the termination from the function holding `call`, where it carries one that `function`, whose body moves there, does not ([`Function::terminates`](crate::Function::terminates)).
+    fn take_in(&mut self, function: FunctionId, call: NodeId) {
+        let Some(&(mut owner)) = self.marked.get(&call) else {
+            return;
+        };
+        while let Some(&into) = self.moved.get(&owner) {
+            owner = into;
+        }
+        self.moved.insert(function, owner);
+        // One that went into a function without a termination is gone, and has none to lose.
+        if self.module.function(owner).is_some() && !self.module[function].terminates {
+            self.module[owner].terminates = false;
+        }
+    }
+
     /// Move `function`'s body into `call`, its one call: each parameter replaced by its argument, and each return made a jump to where the call returns.
     fn move_function(
         &mut self,
@@ -1037,6 +1070,7 @@ impl<'m> Shrink<'m> {
         if !self.bind_params(&definition.params, args) {
             return;
         }
+        self.take_in(function, call);
         let returns = self
             .census
             .transfers

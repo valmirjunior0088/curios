@@ -927,3 +927,120 @@ pub fn nest_helpers(module: &mut Module, owner: FunctionId, weight: usize) -> Fu
     module.verify().expect("the module verifies");
     inner
 }
+
+/// `main` calls `walk(3)`, reads nothing of its answer and returns `0`. `walk(n)`, marked terminating, returns `n` at `0` and otherwise answers `step(n, walk)`, `step(m, f)` being `f(m)`, marked where `marked`: with `step`'s body in `walk`, the call it makes is `walk`'s own. `through` a `mid`, marked, which stands between the two and hands `step` what it is handed. Answers the module and `walk`.
+pub fn handing_itself(marked: bool, through: bool) -> (Module, FunctionId) {
+    let mut module = Module::new();
+    let main = module.reserve_function();
+    let main_return = module.reserve_continuation();
+    let walk = module.reserve_function();
+    let walk_return = module.reserve_continuation();
+    let step = module.reserve_function();
+    let step_return = module.reserve_continuation();
+    let [n, m, f, answer] = std::array::from_fn(|_| module.add_value(None));
+    let function = |name: &str, params, return_cont, body, terminates| Function {
+        lineage: None,
+        debug_name: Some(name.into()),
+        params,
+        return_cont,
+        body,
+        droppable: Droppable::Never,
+        terminates,
+    };
+    let continuation = |params, body| Continuation {
+        lineage: None,
+        debug_name: None,
+        params,
+        body,
+        terminates: false,
+    };
+
+    let applied = module.add_node(Node::ApplyFun {
+        callee: Callee::Closure(f),
+        args: vec![Atom::Value(m)],
+        return_to: step_return,
+    });
+    module.define_function(
+        step,
+        function("step", vec![m, f], step_return, applied, marked),
+    );
+    let mut functions = vec![walk, step];
+    let mut called = step;
+    if through {
+        let mid = module.reserve_function();
+        let mid_return = module.reserve_continuation();
+        let [p, g] = std::array::from_fn(|_| module.add_value(None));
+        let handed = module.add_node(Node::ApplyFun {
+            callee: Callee::Known(step),
+            args: vec![Atom::Value(p), Atom::Value(g)],
+            return_to: mid_return,
+        });
+        module.define_function(mid, function("mid", vec![p, g], mid_return, handed, true));
+        functions.push(mid);
+        called = mid;
+    }
+
+    let handing = module.add_node(Node::ApplyFun {
+        callee: Callee::Known(called),
+        args: vec![Atom::Value(n), Atom::Fun(walk)],
+        return_to: walk_return,
+    });
+    let again = module.add_continuation(continuation(vec![], handing));
+    let test = module.add_node(Node::Switch {
+        scrutinee: Atom::Value(n),
+        cases: BTreeMap::from([(
+            0,
+            Edge {
+                target: walk_return,
+                args: vec![Atom::Value(n)],
+            },
+        )]),
+        default: Some(Edge {
+            target: again,
+            args: vec![],
+        }),
+    });
+    let walk_body = module.add_node(Node::LetCont {
+        continuations: vec![again],
+        body: test,
+    });
+    module.define_function(
+        walk,
+        function("walk", vec![n], walk_return, walk_body, true),
+    );
+
+    let deliver = module.add_node(Node::ApplyCont(Edge {
+        target: main_return,
+        args: vec![Atom::Literal(Literal::Nat(Natural::from(0u32)))],
+    }));
+    let resume = module.add_continuation(continuation(vec![answer], deliver));
+    let call = module.add_node(Node::ApplyFun {
+        callee: Callee::Known(walk),
+        args: vec![Atom::Literal(Literal::Nat(Natural::from(3u32)))],
+        return_to: resume,
+    });
+    let held = module.add_node(Node::LetCont {
+        continuations: vec![resume],
+        body: call,
+    });
+    let body = module.add_node(Node::LetFun {
+        functions,
+        body: held,
+    });
+    module.define_function(main, function("main", vec![], main_return, body, false));
+    module.set_entry(main);
+    module.verify().expect("the module verifies");
+    (module, walk)
+}
+
+/// Whether the loop [`handing_itself`]'s `walk` becomes is dropped, once what is left to reduce and to contify has been.
+pub fn drops_the_walk_handing_itself(module: &mut Module, walk: FunctionId) -> bool {
+    shrink(module);
+    while contify_calls(module) {}
+    module.verify().expect("the module verifies");
+    assert!(
+        module.function(walk).is_none(),
+        "`walk` is a loop of `main`:\n{module}"
+    );
+    eliminate_dead_loops(module)
+}

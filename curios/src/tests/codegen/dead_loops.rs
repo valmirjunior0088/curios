@@ -1,5 +1,6 @@
 //! A loop contification made of a total recursion goes where nothing reads its answer and its body observes nothing, and stays where either fails.
 use {
+    curios_common::fill,
     curios_cps::Module,
     curios_module::RootSource,
     curios_pipeline::{Judging, Stage, compile_with_prelude},
@@ -75,6 +76,39 @@ fn a_total_walk_nothing_reads_leaves_no_loop() {
     for walk in ["/through_field", "/through_param"] {
         assert!(!holds(&module, walk), "{walk} stayed:\n{module}");
     }
+}
+
+/// A total walk its own step calls back leaves no loop where nothing reads its answer: the step, a function of a total definition, carries a termination of its own, so the walk that takes it in keeps the one it has.
+#[test]
+fn a_total_walk_its_own_step_calls_back_leaves_no_loop() {
+    let [unread, read] = ["n", "a"].map(|answer| {
+        optimized(&fill!(
+            r#"
+            use /std/{Nat, List, Proc, Fmt}
+            pub struct Ops: pub Type {
+                mix: (Nat) -> Nat,
+                tag: Nat,
+            }
+            let walk(ops: Ops, n: Nat, acc: Nat) -> Nat =>
+                match n
+                | 0 => acc
+                | k + 1 =>
+                    let step(a: Nat) -> Nat => walk(ops, k, a);
+                    step(ops.mix(acc))
+                end;
+            let walked(n: Nat) -> Nat =>
+                let a = walk(Ops { mix = (x) => x + 1, tag = 0 }, n, 0);
+                ${answer} + 1;
+            let entry() -> /std/Io({}) =>
+                let arguments = Proc/args()!;
+                Fmt/print("%\n")(walked(List/length(arguments)));
+            entry()
+            "#,
+            answer
+        ))
+    });
+    assert!(!holds(&unread, "/walk"), "the walk stayed:\n{unread}");
+    assert!(holds(&read, "/walk"), "the walk went:\n{read}");
 }
 
 /// A total walk handed a partial function stays, its answer unread, where the function's loop enters a total one each round and resumes at its exit: `g` is contified into the walk's loop and `h`'s into `g`'s, so `g`'s cycle passes through `h`'s marked loop, and closes by `g`'s own back edge, which no termination covers. Run, the program never ends.

@@ -1405,7 +1405,7 @@ fn handed_a_step(calls_back: bool) -> (Module, FunctionId) {
     (module, step)
 }
 
-/// `hand` moved into `walk` makes `walk` call `step`, which calls `walk` back. Moved in after it, `step` would leave `walk` a loop its termination says nothing of, and a loop no run leaves would go, its answer unread. Left where it is, `step` closes the cycle by a call, and no pass after makes a loop of it that goes.
+/// `hand` moved into `walk` makes `walk` call `step`, which calls `walk` back. Moved in after it, `step` would make `walk` a loop of its own, which no run leaves. Left where it is, `step` closes the cycle by a call, and no pass after makes a loop of it that goes.
 #[test]
 fn a_function_a_reduction_came_to_call_is_not_moved_around_a_cycle() {
     let (mut module, step) = handed_a_step(true);
@@ -1507,4 +1507,20 @@ fn a_function_a_reduction_made_call_itself_stays_where_it_is() {
         ),
         "`spin` holds its own call:\n{module}"
     );
+}
+
+/// A function without a termination moved into its one call takes the caller's, through one moved between them as well: the loop the caller becomes stays, its answer unread. The control is the same with every body marked, where the loop goes.
+#[test]
+fn a_function_moved_in_without_a_termination_takes_its_callers() {
+    for (marked, through) in [(false, false), (false, true), (true, false), (true, true)] {
+        let (mut module, walk) = handing_itself(marked, through);
+        assert!(shrink(&mut module));
+        module.verify().unwrap();
+        assert_eq!(
+            module.function(walk).unwrap().terminates,
+            marked,
+            "{module}"
+        );
+        assert_eq!(drops_the_walk_handing_itself(&mut module, walk), marked);
+    }
 }

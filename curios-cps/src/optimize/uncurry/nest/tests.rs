@@ -332,3 +332,21 @@ fn an_application_in_a_collapsed_innermost_tail_resumes_where_the_function_retur
             .unwrap_or_else(|error| panic!("itself = {itself}: {error:?}\n{module}"));
     }
 }
+
+/// A call of a collapsed nest runs its innermost level's body, so the function keeps its termination only where that level carries one, and gains none from it.
+#[test]
+fn a_collapsed_nest_terminates_where_its_function_and_its_innermost_level_do() {
+    for (outer, inner) in [(true, true), (true, false), (false, true)] {
+        let (mut module, g) = called_twice(1, 1, 1, false);
+        let Some(Node::LetFun { functions, .. }) = module.node(module.function(g).unwrap().body)
+        else {
+            unreachable!("a level binds the next");
+        };
+        let level = functions[0];
+        module[g].terminates = outer;
+        module[level].terminates = inner;
+
+        assert!(uncurry_nests(&mut module));
+        assert_eq!(module.function(g).unwrap().terminates, outer && inner);
+    }
+}

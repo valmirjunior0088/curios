@@ -667,3 +667,22 @@ fn a_callee_enlarged_earlier_in_the_sweep_is_measured_at_its_current_extent() {
     }
     module.verify().unwrap();
 }
+
+/// A function without a termination copied into a call takes the caller's, through one copied between them as well: the loop the caller becomes stays, its answer unread. The control is the same with every body marked, where the loop goes.
+#[test]
+fn a_function_copied_in_without_a_termination_takes_its_callers() {
+    for (marked, through) in [(false, false), (false, true), (true, false), (true, true)] {
+        let (mut module, walk) = handing_itself(marked, through);
+        assert!(inline_known_calls(
+            &mut module,
+            &mut known_function_allowance()
+        ));
+        module.verify().unwrap();
+        assert_eq!(
+            module.function(walk).unwrap().terminates,
+            marked,
+            "{module}"
+        );
+        assert_eq!(drops_the_walk_handing_itself(&mut module, walk), marked);
+    }
+}

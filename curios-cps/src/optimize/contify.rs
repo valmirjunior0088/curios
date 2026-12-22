@@ -19,6 +19,7 @@ use {
 pub fn contify_calls(module: &mut Module) -> bool {
     let analysis = module.calls();
     let mut admitted = Vec::new();
+    let mut owners = BTreeMap::new();
     // Which function's body introduces each function a `LetFun` binds.
     let definers = analysis
         .node_owners
@@ -73,10 +74,24 @@ pub fn contify_calls(module: &mut Module) -> bool {
             analysis.node_owners[&site.id] != callee || site.return_to == function.return_cont
         });
         if compatible {
+            owners.insert(callee, owner);
             admitted.push((
                 callee,
                 external.iter().map(|site| site.id).collect::<Vec<_>>(),
             ));
+        }
+    }
+
+    // An owner that takes in the body of a callee without a termination keeps none ([`Function::terminates`]), nor does the owner that takes it in turn. Settled before any body moves, since a move leaves the owners read here behind.
+    let mut unproved = owners
+        .iter()
+        .filter(|(callee, _)| !module[**callee].terminates)
+        .map(|(_, &owner)| owner)
+        .collect::<Vec<_>>();
+    while let Some(owner) = unproved.pop() {
+        if module[owner].terminates {
+            module[owner].terminates = false;
+            unproved.extend(owners.get(&owner));
         }
     }
 
@@ -107,6 +122,8 @@ const CONTIFICATION_OVERHEAD: usize = 1;
 /// The copy's complete extent must contain no call back to the root from a nested function: that call would follow the copy and give it another external entry. Ordinary self-tail calls belong to the root itself and become backedges. Preparation mints nothing and reads the loop's extent as the module stands; application copies and contifies immediately, with no graph mutation between them that could invalidate admission.
 struct LoopEntryPlan {
     function: FunctionId,
+    /// The function whose body holds `call`, and takes the copy in.
+    owner: FunctionId,
     call: KnownCall,
     intro: FunctionIntroduction,
     copy: CopyPlan,
@@ -149,11 +166,13 @@ impl LoopEntryPlan {
             return None;
         }
         // A plan applied before this one may have rewritten the call, so it is read as the module stands.
+        let site = external.get(entry)?.id;
         let call = module
-            .known_call(external.get(entry)?.id)
+            .known_call(site)
             .filter(|call| call.callee == callee)?;
         Some(Self {
             function: callee,
+            owner: analysis.node_owners[&site],
             call,
             intro: introducing_letfun(module, &BTreeSet::from([callee]))?,
             copy,
@@ -177,6 +196,10 @@ impl LoopEntryPlan {
 
     /// Copy the loop for the plan's call and contify the copy into it.
     fn apply(self, module: &mut Module) {
+        // See [`Function::terminates`].
+        if !module[self.function].terminates {
+            module[self.owner].terminates = false;
+        }
         let call = self.copied(module);
         let copy = call.callee;
         contify_call(module, call);

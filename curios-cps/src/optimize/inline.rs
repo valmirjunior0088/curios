@@ -32,9 +32,9 @@ pub fn inline_known_calls(module: &mut Module, budget: &mut CopyBudget) -> bool 
             {
                 continue;
             }
-            if !analysis.node_owners.contains_key(&node_id) {
+            let Some(&owner) = analysis.node_owners.get(&node_id) else {
                 continue;
-            }
+            };
             let sites = analysis.call_sites.get(&callee).map_or(0, Vec::len);
             let escapes = analysis.escaping.contains(&callee);
             let duplicated = sites > 1 || escapes;
@@ -68,6 +68,10 @@ pub fn inline_known_calls(module: &mut Module, budget: &mut CopyBudget) -> bool 
                 continue;
             }
             if inline_call(module, node_id, callee, &args, return_to, plan) {
+                // See [`Function::terminates`].
+                if !module[callee].terminates {
+                    module[owner].terminates = false;
+                }
                 if charged {
                     budget.charge(weight);
                 }

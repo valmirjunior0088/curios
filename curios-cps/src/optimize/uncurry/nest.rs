@@ -332,5 +332,7 @@ fn collapse(module: &mut Module, nest: Nest) -> bool {
     rewritten.body = inner.body;
     // A call now runs the innermost body, which the outer levels only bound: its claim is the call's, naming values every level's parameters still hold.
     rewritten.droppable = inner.droppable;
+    // The outer levels' verdict is no verdict on a body it was not made of ([`Function::terminates`](crate::Function::terminates)).
+    rewritten.terminates &= inner.terminates;
     true
 }

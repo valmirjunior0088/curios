@@ -927,3 +927,182 @@ fn does_not_contify_a_step_one_of_whose_sites_is_no_tail_call() {
         "the step stays a function:\n{module}"
     );
 }
+
+/// `main` calls `walk(3)`, reads nothing of its answer and returns `0`. `walk(n)`, marked terminating where `marked`, returns `n` at `0` and otherwise goes on by a tail call: of itself, or, `through_step`, of `step`, a function it defines that no mark covers and that tail-calls `walk`.
+fn walked(marked: bool, through_step: bool) -> (Module, FunctionId, FunctionId) {
+    let mut module = Module::new();
+    let entry = module.reserve_function();
+    let entry_return = module.reserve_continuation();
+    let walk = module.reserve_function();
+    let walk_return = module.reserve_continuation();
+    let step = module.reserve_function();
+    let step_return = module.reserve_continuation();
+
+    let n = module.add_value(Some("n".into()));
+    let again = module.reserve_continuation();
+    let going_on = module.add_node(Node::ApplyFun {
+        callee: Callee::Known(if through_step { step } else { walk }),
+        args: vec![Atom::Value(n)],
+        return_to: walk_return,
+    });
+    module.define_continuation(
+        again,
+        Continuation {
+            lineage: None,
+            debug_name: Some("again".into()),
+            params: vec![],
+            body: going_on,
+            terminates: false,
+        },
+    );
+    let test = module.add_node(Node::Switch {
+        scrutinee: Atom::Value(n),
+        cases: BTreeMap::from([(
+            0,
+            Edge {
+                target: walk_return,
+                args: vec![Atom::Value(n)],
+            },
+        )]),
+        default: Some(Edge {
+            target: again,
+            args: vec![],
+        }),
+    });
+    let mut walk_body = module.add_node(Node::LetCont {
+        continuations: vec![again],
+        body: test,
+    });
+    if through_step {
+        let m = module.add_value(Some("m".into()));
+        let back = module.add_node(Node::ApplyFun {
+            callee: Callee::Known(walk),
+            args: vec![Atom::Value(m)],
+            return_to: step_return,
+        });
+        module.define_function(
+            step,
+            Function {
+                lineage: None,
+                debug_name: Some("step".into()),
+                params: vec![m],
+                return_cont: step_return,
+                body: back,
+                droppable: Droppable::Never,
+                terminates: false,
+            },
+        );
+        walk_body = module.add_node(Node::LetFun {
+            functions: vec![step],
+            body: walk_body,
+        });
+    }
+    module.define_function(
+        walk,
+        Function {
+            lineage: None,
+            debug_name: Some("walk".into()),
+            params: vec![n],
+            return_cont: walk_return,
+            body: walk_body,
+            droppable: Droppable::Never,
+            terminates: marked,
+        },
+    );
+
+    let answer = module.add_value(None);
+    let resume_body = module.add_node(Node::ApplyCont(Edge {
+        target: entry_return,
+        args: vec![Atom::Literal(Literal::Nat(Natural::from(0u32)))],
+    }));
+    let resume = module.add_continuation(Continuation {
+        lineage: None,
+        debug_name: Some("resume".into()),
+        params: vec![answer],
+        body: resume_body,
+        terminates: false,
+    });
+    let call = module.add_node(Node::ApplyFun {
+        callee: Callee::Known(walk),
+        args: vec![Atom::Literal(Literal::Nat(Natural::from(3u32)))],
+        return_to: resume,
+    });
+    let resumed = module.add_node(Node::LetCont {
+        continuations: vec![resume],
+        body: call,
+    });
+    let body = module.add_node(Node::LetFun {
+        functions: vec![walk],
+        body: resumed,
+    });
+    module.define_function(
+        entry,
+        Function {
+            lineage: None,
+            debug_name: Some("main".into()),
+            params: vec![],
+            return_cont: entry_return,
+            body,
+            droppable: Droppable::Never,
+            terminates: false,
+        },
+    );
+    module.set_entry(entry);
+    (module, walk, step)
+}
+
+/// Whether the loop contification makes of [`walked`]'s `walk` is dropped, its answer unread.
+fn drops_the_walk(marked: bool, through_step: bool) -> bool {
+    let (mut module, walk, step) = walked(marked, through_step);
+    while contify_calls(&mut module) {}
+    assert!(
+        module.function(walk).is_none() && module.function(step).is_none(),
+        "both are continuations of `main`:\n{module}"
+    );
+    module.verify().unwrap();
+    eliminate_dead_loops(&mut module)
+}
+
+/// A step without a termination that calls its definer back closes a cycle no verdict covers: contified into it, the step's body takes the definer's mark, so the loop stays, its answer unread.
+#[test]
+fn a_loop_an_unmarked_step_calls_back_keeps_no_termination() {
+    assert!(!drops_the_walk(true, true));
+}
+
+/// The two controls: the same loop closed by its own tail call goes where it is marked, and stays where it is not.
+#[test]
+fn a_loop_closed_by_its_own_call_keeps_its_termination() {
+    assert!(drops_the_walk(true, false));
+    assert!(!drops_the_walk(false, false));
+    assert!(!drops_the_walk(false, true));
+}
+
+/// A callee without a termination contified into its caller takes the caller's, though it calls nothing back by name, and through one contified between them in the same sweep: what it was handed may be the caller. The control is the same with every body marked, where the loop goes.
+#[test]
+fn a_callee_contified_without_a_termination_takes_its_callers() {
+    for (marked, through) in [(false, false), (false, true), (true, false), (true, true)] {
+        let (mut module, walk) = handing_itself(marked, through);
+        assert!(contify_calls(&mut module));
+        module.verify().unwrap();
+        assert_eq!(
+            module.function(walk).unwrap().terminates,
+            marked,
+            "{module}"
+        );
+        assert_eq!(drops_the_walk_handing_itself(&mut module, walk), marked);
+    }
+}
+
+/// A copy of a loop without a termination, contified for a call past the first, takes the termination of the function that call stands in, and a copy of a marked one leaves it.
+#[test]
+fn a_loop_copied_for_an_entry_without_a_termination_takes_its_callers() {
+    for marked in [false, true] {
+        let (mut module, loop_function, _) = loop_called(2);
+        let main = module.entry().unwrap();
+        module[main].terminates = true;
+        module[loop_function].terminates = marked;
+
+        assert!(separate_loop_entries(&mut module, &mut 1));
+        assert_eq!(module[main].terminates, marked);
+    }
+}

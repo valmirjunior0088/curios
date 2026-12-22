@@ -541,7 +541,7 @@ pub struct Function {
     ///
     /// [`Droppable::Never`] is the safe reading: a function this could not be filled from is kept.
     pub droppable: Droppable,
-    /// Whether every call of this function returns: the checkers' termination verdict, carried down from the source as [`Droppable`]'s half is, and handed to the loop contification makes of it ([`Continuation::terminates`]). `false` is the safe reading, and a pass that cannot keep it may drop it, since only its presence is ever relied on, as LLVM's `mustprogress` is.
+    /// Whether every call of this function returns, given that each function among its parameters and its captures does: the checkers' termination verdict, carried down from the source as [`Droppable`]'s half is, and handed to the loop contification makes of it ([`Continuation::terminates`]). `false` is the safe reading, and a pass that cannot keep it may drop it, since only its presence is ever relied on, as LLVM's `mustprogress` is. A function that takes in the body of one without it loses it, at each pass that moves a body, `shrink`, the inliner, contification and the collapse of a nest: a call that body makes may be what closes a cycle through the function, which no verdict covers.
     pub terminates: bool,
 }
 
@@ -594,7 +594,7 @@ pub struct Continuation {
     pub debug_name: Option<String>,
     pub params: Vec<ValueId>,
     pub body: NodeId,
-    /// Whether every run entering this continuation leaves it: set on the loop contification makes of a function the checkers proved total ([`Function::terminates`]), and `false` on every other, the safe reading. A loop so marked whose result nothing reads goes where its body does nothing a run observes (`eliminate_dead_loops`), which no claim stated at the function could say once its calls are jumps.
+    /// Whether every run entering this continuation leaves it: set on the loop contification makes of a function that still carries its termination ([`Function::terminates`]), and `false` on every other, the safe reading. A loop so marked whose result nothing reads goes where its body does nothing a run observes (`eliminate_dead_loops`), which no claim stated at the function could say once its calls are jumps.
     pub terminates: bool,
 }
 
