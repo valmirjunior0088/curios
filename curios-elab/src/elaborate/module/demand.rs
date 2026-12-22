@@ -20,10 +20,10 @@ use {
         withhold,
     },
     crate::{
-        Answered, Classified, Compared, Concluded, Context, Error, Established, GoalSite,
-        HeldTrace, Made, Parts, Question, Read, Readers, Same, TraceRecord, Traced, Traces, Walked,
-        bytes_of, concepts_alike, declaration_input, entries_alike, found, inducts_alike,
-        item_part_digest, items_of, lowered_digest, part_digest, structs_alike,
+        Answered, Compared, Concluded, Context, Error, Established, GoalSite, HeldTrace, Made,
+        Parts, Question, Read, Readers, Same, TraceRecord, Traced, Traces, Walked, bytes_of,
+        concepts_alike, declaration_input, entries_alike, found, inducts_alike, item_part_digest,
+        items_of, lowered_digest, part_digest, structs_alike,
     },
     curios_common::{Candidates, Facet, recurse},
     curios_core::{Abroad, Declarations, Definitions, Global, Item, Nominal, Place, Places, Trace},
@@ -1164,7 +1164,6 @@ impl<'a> Demand<'a> {
             let held = &over.baseline.items[place.item()];
             // The baseline's entry rides in the former that declares it.
             let entry = held.nominal(&name);
-            let unclassified = Classified::default();
             let same = Same::of(
                 Compared {
                     item: made,
@@ -1173,7 +1172,9 @@ impl<'a> Demand<'a> {
                 },
                 Compared {
                     item: held,
-                    classified: over.traces.classified(&name).unwrap_or(&unclassified),
+                    classified: over.traces.classified(&name).expect(
+                        "a baseline holds the record that concludes each declaration of it",
+                    ),
                     island: over.minted.island(&name),
                 },
                 member,

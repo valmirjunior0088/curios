@@ -1,6 +1,6 @@
 use {
     super::*,
-    crate::*,
+    crate::{test_support::filed, *},
     curios_common::{Qualifier, test_support::*},
     curios_core::{Build, DefinitionKind, Intrinsic, Trace, UniverseContext, Universes},
     std::rc::Rc,
@@ -81,8 +81,6 @@ fn a_filed_verdict_is_what_a_later_unit_reads_back() {
             .totality
     };
 
-    // Unfiled reads as partial, which is the fail-closed default rather than a verdict. Classifying against a clean prelude is what makes it total, so the flip is evidence the verdict was filed.
-    assert_eq!(read(&traces), Totality::Partial);
     classify_totality(&mut context, &caller, false).expect("classified");
     let classified = vec![(name("caller"), context.classified(&name("caller")))];
     traces.share(
@@ -105,27 +103,10 @@ fn an_unfounded_definition_of_another_unit_unfolds_to_nothing() {
         mentioning("looping", "elsewhere"),
         mentioning("reaching", "elsewhere"),
     ]);
-    let mut traces = Traces::default();
-    for (path, totality) in [
-        ("looping", Totality::Unfounded),
-        ("reaching", Totality::Partial),
-    ] {
-        let classified = Classified {
-            totality,
-            ..Classified::default()
-        };
-        traces.share(
-            name(path),
-            Rc::new(TraceRecord::new(Traced::new(
-                Trace::default(),
-                Concluded {
-                    classified: vec![(name(path), classified)],
-                    ..Concluded::default()
-                },
-            ))),
-        );
-    }
-    let classifications = traces.classifications();
+    let classifications = filed(&[
+        (name("looping"), Totality::Unfounded),
+        (name("reaching"), Totality::Partial),
+    ]);
     let established = Established::over(&[(&module, &[], &classifications)]);
     let body = |path: &str| {
         established

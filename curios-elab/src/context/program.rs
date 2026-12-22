@@ -349,10 +349,14 @@ impl<'s> Program<'s> {
         self.record_parameter_field(name, vectors.parameter_field, arity);
     }
 
-    /// What this unit's elaboration concluded of its definition `name`: the totality recorded of it, `Partial` where none is, and each of its vectors that says something.
+    /// What this unit's elaboration concluded of its definition `name`: the totality recorded of it as it was published, and each of its vectors that says something.
     pub fn classified(&self, name: &Global) -> Classified {
         Classified {
-            totality: self.totality.get(name).copied().unwrap_or_default(),
+            totality: self
+                .totality
+                .get(name)
+                .copied()
+                .expect("a declaration the unit made was classified as it was published"),
             applications: self.applications.get(name).cloned().unwrap_or_default(),
             vectors: Vectors {
                 variances: self

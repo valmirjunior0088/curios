@@ -154,7 +154,12 @@ impl<'a> Standing<'a> {
         let place = self.places().place(name)?;
         let item = self.item(place.item(), table);
         let classified = self.classifications.classified(name);
-        let totality = classified.map_or(Totality::Partial, |classified| classified.totality);
+        // Of a definition alone: a former and a constructor are total by construction, below.
+        let totality = || {
+            classified
+                .expect("a unit files a verdict of each definition it holds")
+                .totality
+        };
         let applications = classified
             .map(|classified| &classified.applications)
             .filter(|applications| !applications.states_nothing());
@@ -166,6 +171,7 @@ impl<'a> Standing<'a> {
         match place {
             Place::Let(at) => {
                 let definition = item.definition_at(at);
+                let totality = totality();
 
                 Some(Defined {
                     type_: &definition.type_,
@@ -191,6 +197,7 @@ impl<'a> Standing<'a> {
                 let rec = item.group_at(group);
                 let member = member as usize;
                 let definition = &rec.exports()[member];
+                let totality = totality();
                 let (type_, body) = self.consed.members.get_or_insert_with(*name, || {
                     let (type_, projection) = rec.member(member);
 

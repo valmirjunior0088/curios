@@ -2,7 +2,7 @@
 
 use {
     super::*,
-    crate::*,
+    crate::{test_support::filed, *},
     curios_common::{Qualifier, test_support::*},
     curios_core::{
         Applications, Build, Constructors, Definition, DefinitionKind, Definitions, Free, Global,
@@ -323,7 +323,7 @@ fn a_published_proof_is_marked_and_unfolds_to_nothing() {
     assert!(context.value_at(&same, &Universes::default()).is_none());
     assert!(context.declaration_body(&two).is_some());
 
-    let classifications = Classifications::default();
+    let classifications = filed(&[(same, Totality::Total), (two, Totality::Total)]);
     let scope = Established::over(&[(&elaborated, &[], &classifications)]);
     let unfolds = |path| {
         scope

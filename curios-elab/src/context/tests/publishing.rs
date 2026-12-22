@@ -1,12 +1,12 @@
 //! What a declaration reads of another: the nodes of the compile's one table, whichever unit declares it.
 
 use {
-    crate::{context::test_support::*, *},
+    crate::{context::test_support::*, test_support::filed, *},
     curios_common::Qualifier,
     curios_core::{
         Atom, Build, Constructors, Definition, DefinitionKind, Definitions, Free, Global,
         InductDecl, InductParam, Intrinsic, Item, Nominal, Nominals, RecItem, Telescope, Term,
-        UniverseContext,
+        Totality, UniverseContext,
     },
 };
 
@@ -135,7 +135,8 @@ fn a_unit_in_scope_is_read_as_the_tables_nodes() {
     let scope = Definitions {
         items: vec![definition("plain", plain()), family(), group()].into(),
     };
-    let classifications = Classifications::default();
+    let classifications =
+        filed(&["plain", "A", "f", "g"].map(|path| (name(path), Totality::Total)));
     let established = Established::over(&[(&scope, &[], &classifications)]).fixed(&[true]);
     let mut context = context();
     context.read_through(&established);
