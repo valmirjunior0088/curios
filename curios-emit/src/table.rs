@@ -5,7 +5,7 @@ use {
         EmissionValueName, FltHelper, LoadAs, call, concrete_val, emitted_name, get, i64_const,
         refuse_func_name, tee, when,
     },
-    curios_abi::{Carrier, ForeignFunction, Namespace, WireLeaf, WireType},
+    curios_abi::{Carrier, ForeignFunction, Namespace, WireScalar, WireType},
     curios_num::{Integer, Natural},
     std::{
         cell::{OnceCell, RefCell},
@@ -13,6 +13,34 @@ use {
         sync::Arc,
     },
 };
+
+/// What a list a host reads or answers flat holds, one number an element: the leaves of [`WireLeaf`](curios_abi::WireLeaf) that are no reference, the others crossing as their payloads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ScalarLeaf {
+    Nat,
+    Int,
+    Bool,
+}
+
+impl ScalarLeaf {
+    /// How the leaf is spelled in its helpers' names.
+    fn name(self) -> &'static str {
+        match self {
+            Self::Nat => "nat",
+            Self::Int => "int",
+            Self::Bool => "bool",
+        }
+    }
+
+    /// The number an element of it crosses as.
+    pub fn scalar(self) -> WireScalar {
+        match self {
+            Self::Nat => WireScalar::Nat,
+            Self::Int => WireScalar::Int,
+            Self::Bool => WireScalar::Bool,
+        }
+    }
+}
 
 #[derive(Debug, Clone)]
 pub struct FieldData {
@@ -488,9 +516,9 @@ pub struct Table<'a> {
     bytes_norm: OnceCell<curios_wasm::FuncName>,
     list_embed: OnceCell<curios_wasm::FuncName>,
     /// The scalar leaves whose list crosses to a host, each through `$list/<leaf>/to_<payload>`.
-    scalars_forces: RefCell<Vec<WireLeaf>>,
+    scalars_forces: RefCell<Vec<ScalarLeaf>>,
     /// The scalar leaves whose list a host answers, each through `$list/<leaf>/of_<payload>`.
-    scalars_embeds: RefCell<Vec<WireLeaf>>,
+    scalars_embeds: RefCell<Vec<ScalarLeaf>>,
     list_bytes_embed: OnceCell<curios_wasm::FuncName>,
     bytes_slice: OnceCell<curios_wasm::FuncName>,
     list_slice: OnceCell<curios_wasm::FuncName>,
@@ -908,13 +936,10 @@ impl<'a> Table<'a> {
     }
 
     /// The flat payload a list of the scalar `leaf` crosses the host boundary as: `$longs` for a `Nat` or `Int`, whose elements cross as a lone one does, and `$words` for a `Bool`.
-    pub fn scalars_type(&self, leaf: WireLeaf) -> curios_wasm::TypeName {
+    pub fn scalars_type(&self, leaf: ScalarLeaf) -> curios_wasm::TypeName {
         match leaf {
-            WireLeaf::Nat | WireLeaf::Int => self.longs_type.clone(),
-            WireLeaf::Bool => self.words_type.clone(),
-            WireLeaf::Bytes | WireLeaf::Handle => {
-                panic!("a list of `{leaf:?}` crosses as its payloads, never as scalars")
-            }
+            ScalarLeaf::Nat | ScalarLeaf::Int => self.longs_type.clone(),
+            ScalarLeaf::Bool => self.words_type.clone(),
         }
     }
 
@@ -1278,42 +1303,42 @@ impl<'a> Table<'a> {
     }
 
     /// `$list/<leaf>/to_<payload>`, the helper a list of `leaf` crosses to a host through, marked for emission by this first use.
-    pub fn scalars_force_func(&self, leaf: WireLeaf) -> curios_wasm::FuncName {
+    pub fn scalars_force_func(&self, leaf: ScalarLeaf) -> curios_wasm::FuncName {
         record_leaf(&self.scalars_forces, leaf);
         curios_wasm::FuncName::from(format!(
             "list/{}/to_{}",
-            scalar_leaf_name(leaf),
+            leaf.name(),
             self.scalars_type(leaf)
         ))
     }
 
     /// The leaves whose `to_<payload>` helper the emitted code referenced.
-    pub fn scalars_forces(&self) -> Vec<WireLeaf> {
+    pub fn scalars_forces(&self) -> Vec<ScalarLeaf> {
         self.scalars_forces.borrow().clone()
     }
 
     /// `$list/<leaf>/of_<payload>`, the helper a host's list of `leaf` comes back through, marked for emission by this first use.
-    pub fn scalars_embed_func(&self, leaf: WireLeaf) -> curios_wasm::FuncName {
+    pub fn scalars_embed_func(&self, leaf: ScalarLeaf) -> curios_wasm::FuncName {
         record_leaf(&self.scalars_embeds, leaf);
         curios_wasm::FuncName::from(format!(
             "list/{}/of_{}",
-            scalar_leaf_name(leaf),
+            leaf.name(),
             self.scalars_type(leaf)
         ))
     }
 
     /// The leaves whose `of_<payload>` helper the emitted code referenced.
-    pub fn scalars_embeds(&self) -> Vec<WireLeaf> {
+    pub fn scalars_embeds(&self) -> Vec<ScalarLeaf> {
         self.scalars_embeds.borrow().clone()
     }
 
-    /// Box one raw scalar the host answered, alone or as a list's element: a `Nat`'s `i64` read unsigned through `big/of_u64` and an `Int`'s read signed through `big/of_i64`, each answering the i31 below `2³⁰` in magnitude and the boxed magnitude past it; a `Bool` is its own i31. An `Flt` stays the raw `f64` its continuation takes, since `curios-cps` offers that parameter at its carrier.
-    pub fn box_word_instrs(&self, wire_type: &WireType) -> Vec<curios_wasm::Instr> {
-        match wire_type {
-            WireType::Nat => vec![call(&self.big_func(BigHelper::OfU64))],
-            WireType::Int => vec![call(&self.big_func(BigHelper::OfI64))],
-            WireType::Bool | WireType::Byte => vec![curios_wasm::Instr::RefI31],
-            _ => vec![],
+    /// Box one raw scalar the host answered, alone or as a list's element: a `Nat`'s `i64` read unsigned through `big/of_u64` and an `Int`'s read signed through `big/of_i64`, each answering the i31 below `2³⁰` in magnitude and the boxed magnitude past it; a `Bool` is its own i31. An `Flt` stays the raw `f64` the block it resumes into holds at its carrier (`resume_target`, `machine/structurize.rs`), so it has no box.
+    pub fn box_word_instrs(&self, scalar: WireScalar) -> Vec<curios_wasm::Instr> {
+        match scalar {
+            WireScalar::Nat => vec![call(&self.big_func(BigHelper::OfU64))],
+            WireScalar::Int => vec![call(&self.big_func(BigHelper::OfI64))],
+            WireScalar::Bool | WireScalar::Byte => vec![curios_wasm::Instr::RefI31],
+            WireScalar::Flt => vec![],
         }
     }
 
@@ -1677,21 +1702,9 @@ impl<'a> Table<'a> {
 mod tests;
 
 /// Record `leaf` once, in first-use order.
-fn record_leaf(used: &RefCell<Vec<WireLeaf>>, leaf: WireLeaf) {
+fn record_leaf(used: &RefCell<Vec<ScalarLeaf>>, leaf: ScalarLeaf) {
     let mut used = used.borrow_mut();
     if !used.contains(&leaf) {
         used.push(leaf);
-    }
-}
-
-/// How a scalar leaf is spelled in its helpers' names.
-fn scalar_leaf_name(leaf: WireLeaf) -> &'static str {
-    match leaf {
-        WireLeaf::Nat => "nat",
-        WireLeaf::Int => "int",
-        WireLeaf::Bool => "bool",
-        WireLeaf::Bytes | WireLeaf::Handle => {
-            panic!("a list of `{leaf:?}` crosses as its payloads, never as scalars")
-        }
     }
 }

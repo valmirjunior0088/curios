@@ -15,13 +15,10 @@
 mod force_walk;
 use force_walk::*;
 
-use {
-    super::{
-        BigHelper, Chunk, ImmediateLayout, RopeData, Scope, Table, block, br, br_if, branch, call,
-        cast, concrete_val, declare_helper, either, field_get, field_set, get, i32_const, i32_type,
-        i64_const, i64_type, null, repeat, set, tee, when,
-    },
-    curios_abi::{WireLeaf, WireType},
+use super::{
+    BigHelper, Chunk, ImmediateLayout, RopeData, ScalarLeaf, Scope, Table, block, br, br_if,
+    branch, call, cast, concrete_val, declare_helper, either, field_get, field_set, get, i32_const,
+    i32_type, i64_const, i64_type, null, repeat, set, tee, when,
 };
 
 #[derive(Debug)]
@@ -1525,7 +1522,7 @@ impl<'a, 'b> RopeEmitter<'a, 'b> {
     }
 
     /// `$list/<leaf>/to_<payload> (ref $rope/list) -> (ref $<payload>)`: a list of scalars as a host reads it, one flat element per value. The list is forced to its elements and each is narrowed as a host argument of its type is — a `Nat` or `Int` into `$longs`, read off its i31 and widened or handed to its wire helper, which refuses one past the wire — and a `Bool` into `$words`, as its word.
-    pub fn emit_scalars_force_func(&mut self, leaf: WireLeaf, func_name: curios_wasm::FuncName) {
+    pub fn emit_scalars_force_func(&mut self, leaf: ScalarLeaf, func_name: curios_wasm::FuncName) {
         let rope = self.table.list_rope();
         let payload = self.table.scalars_type(leaf);
         let r = curios_wasm::LocalName::from("r");
@@ -1537,33 +1534,28 @@ impl<'a, 'b> RopeEmitter<'a, 'b> {
             ref_type: Table::int_type(),
         };
 
+        let number = |wire: BigHelper| {
+            vec![
+                get(&x),
+                curios_wasm::Instr::RefTest {
+                    ref_type: Table::int_type(),
+                },
+                either(
+                    curios_wasm::ValType::Num(curios_wasm::NumType::I64),
+                    vec![
+                        get(&x),
+                        i31(),
+                        curios_wasm::Instr::I31GetS,
+                        curios_wasm::Instr::I64ExtendI32S,
+                    ],
+                    vec![get(&x), call(&self.table.big_func(wire))],
+                ),
+            ]
+        };
         let narrow = match leaf {
-            WireLeaf::Bool => vec![get(&x), i31(), curios_wasm::Instr::I31GetS],
-            WireLeaf::Nat | WireLeaf::Int => {
-                let wire = self.table.big_func(match leaf {
-                    WireLeaf::Nat => BigHelper::NatWire,
-                    _ => BigHelper::IntWire,
-                });
-                vec![
-                    get(&x),
-                    curios_wasm::Instr::RefTest {
-                        ref_type: Table::int_type(),
-                    },
-                    either(
-                        curios_wasm::ValType::Num(curios_wasm::NumType::I64),
-                        vec![
-                            get(&x),
-                            i31(),
-                            curios_wasm::Instr::I31GetS,
-                            curios_wasm::Instr::I64ExtendI32S,
-                        ],
-                        vec![get(&x), call(&wire)],
-                    ),
-                ]
-            }
-            WireLeaf::Bytes | WireLeaf::Handle => {
-                unreachable!("a list of `{leaf:?}` crosses as its payloads, never as scalars")
-            }
+            ScalarLeaf::Bool => vec![get(&x), i31(), curios_wasm::Instr::I31GetS],
+            ScalarLeaf::Nat => number(BigHelper::NatWire),
+            ScalarLeaf::Int => number(BigHelper::IntWire),
         };
 
         let body = [
@@ -1612,7 +1604,7 @@ impl<'a, 'b> RopeEmitter<'a, 'b> {
     }
 
     /// `$list/<leaf>/of_<payload> (ref $<payload>) -> (ref $rope/list)`: a host's list of scalars back as a list, each element boxed as a scalar result is (`Table::box_word_instrs`) into a fresh payload the list's own embed places in a leaf.
-    pub fn emit_scalars_embed_func(&mut self, leaf: WireLeaf, func_name: curios_wasm::FuncName) {
+    pub fn emit_scalars_embed_func(&mut self, leaf: ScalarLeaf, func_name: curios_wasm::FuncName) {
         let rope = self.table.list_rope();
         let payload = self.table.scalars_type(leaf);
         let w = curios_wasm::LocalName::from("w");
@@ -1629,7 +1621,7 @@ impl<'a, 'b> RopeEmitter<'a, 'b> {
             },
         ]
         .into_iter()
-        .chain(self.table.box_word_instrs(&WireType::from(leaf)))
+        .chain(self.table.box_word_instrs(leaf.scalar()))
         .chain([curios_wasm::Instr::ArraySet {
             type_name: rope.payload.clone(),
         }])

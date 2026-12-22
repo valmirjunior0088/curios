@@ -5,7 +5,8 @@ use {
         BigHelper, BlockData, ClsrData, EmissionArg, EmissionBlockName, EmissionCallTarget,
         EmissionCode, EmissionData, EmissionFunctionName, EmissionHostTarget, EmissionJumpTarget,
         EmissionMatchTarget, EmissionTail, EmissionValue, EmissionValueName, FieldData, Frame,
-        FuncData, ImmediateLayout, LocalData, Position, Table, concrete_val, get, i32_const, set,
+        FuncData, ImmediateLayout, LocalData, Position, ScalarLeaf, Table, concrete_val, get,
+        i32_const, set,
     },
     curios_abi::{ForeignFunction, WireLeaf, WireReference, WireShape, WireType},
     curios_common::Entropy,
@@ -1173,9 +1174,9 @@ impl<'a, 'b> Context<'a, 'b> {
             WireReference::List(inner) | WireReference::Option(inner) => match inner {
                 WireLeaf::Bytes => self.table().list_bytes_embed_func(),
                 WireLeaf::Handle => self.table().list_embed_func(),
-                leaf @ (WireLeaf::Nat | WireLeaf::Bool | WireLeaf::Int) => {
-                    self.table().scalars_embed_func(leaf)
-                }
+                WireLeaf::Nat => self.table().scalars_embed_func(ScalarLeaf::Nat),
+                WireLeaf::Int => self.table().scalars_embed_func(ScalarLeaf::Int),
+                WireLeaf::Bool => self.table().scalars_embed_func(ScalarLeaf::Bool),
             },
         };
 
@@ -1305,9 +1306,9 @@ impl<'a, 'b> Context<'a, 'b> {
 
                     for (wire_type, local) in &waiting {
                         output.push(get(local));
-                        match reference(wire_type) {
+                        match wire_type.shape() {
                             // `none` crosses as null and enters as the empty list; `some` crosses as its value or, for a scalar, its list of one, and enters as a list of one either way.
-                            Some(reference) if wire_type.admits_null() => {
+                            WireShape::Reference(reference) if wire_type.admits_null() => {
                                 let mut embedded =
                                     vec![get(local), curios_wasm::Instr::RefAsNonNull];
                                 embedded.extend(self.wire_embed_instrs(reference));
@@ -1328,14 +1329,15 @@ impl<'a, 'b> Context<'a, 'b> {
                                 ]);
                             }
                             // A handle is null where the reply carries none, so it is held to nothing.
-                            Some(WireReference::Handle) => {}
-                            Some(reference) => {
+                            WireShape::Reference(WireReference::Handle) => {}
+                            WireShape::Reference(reference) => {
                                 output.push(curios_wasm::Instr::RefAsNonNull);
                                 output.extend(self.wire_embed_instrs(reference));
                             }
-                            // An `Flt` stays the raw `f64` the block it resumes into holds at its carrier (`resume_target`, `machine/structurize.rs`). It never resumes into the sentinel: a row that answers one answers its lane's token beside it, and `host_multi_resume` refuses the sentinel.
-                            None if matches!(wire_type, WireType::Flt) => {}
-                            None => output.extend(self.table().box_word_instrs(wire_type)),
+                            // An `Flt`, which has no box, never resumes into the sentinel: a row that answers one answers its lane's token beside it, and `host_multi_resume` refuses the sentinel.
+                            WireShape::Scalar(scalar) => {
+                                output.extend(self.table().box_word_instrs(scalar));
+                            }
                         }
                     }
                 } else if let Some(reference) = results.last().and_then(reference) {
@@ -1482,9 +1484,9 @@ fn wire_forced(table: &Table, wire_type: &WireType) -> Vec<curios_wasm::Instr> {
         WireType::List(inner) | WireType::Option(inner) => match inner {
             WireLeaf::Bytes => table.list_bytes_force_func(),
             WireLeaf::Handle => table.list_exact_func(),
-            leaf @ (WireLeaf::Nat | WireLeaf::Bool | WireLeaf::Int) => {
-                table.scalars_force_func(*leaf)
-            }
+            WireLeaf::Nat => table.scalars_force_func(ScalarLeaf::Nat),
+            WireLeaf::Int => table.scalars_force_func(ScalarLeaf::Int),
+            WireLeaf::Bool => table.scalars_force_func(ScalarLeaf::Bool),
         },
     };
 
