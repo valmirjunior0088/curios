@@ -1,6 +1,11 @@
 //! The size-change obligation through a callback: a call in a lambda handed to a definition is graded where the definition applies the parameter the lambda stands for, as the summary `curios_analysis::group_applications` files states, and a parameter the definition uses any other way publishes nothing.
 
-use {super::test_support::*, crate::test_support::typecheck_within, curios_analysis::Erased};
+use {
+    super::test_support::*,
+    crate::test_support::{error, run, typecheck_within},
+    curios_analysis::Erased,
+    curios_common::fill,
+};
 
 // A summary holds every application of its parameter however the body reaches it, or holds nothing: `h` applies `f` below `n` and nowhere else, so `spin`'s recursion through the lambda it hands `h` descends, and each refusal has `h`'s `0` arm apply `f` once more, at `n + 1`, by one route the walk summarizing `h` must follow or count as a use it does not see — directly, through a `let` alias, a closure a `let` binds, a local function, a local recursive definition, a guard, a tuple's projection, a constructor's payload, and a witness's method. Read as unseen, any one of them leaves the summary holding `f(j)` alone, below `n`, and `spin(1)`, which is `h(1, …)`, which is `h(0, …)` applying the lambda at `1`, is `spin(1)` again.
 #[test]
@@ -818,4 +823,31 @@ fn a_budget_spent_reading_a_callback_refuses_for_the_budget_where_it_is_spent() 
     assert!(!spent.contains("not known to terminate"), "{spent}");
 
     typecheck_within(300_000, program).expect("the count is read and `walk` descends");
+}
+
+// A definition named through a `let` hands its arguments what it does named itself: `via` stands for `apply`, which applies its callback to its second argument, so `via(go, p)` calls `go` at `p`, below the `i` it matches on, and `go` is unfolded in the proof about `go(2)`. The control hands `go` to `apply`, and what `via` is handed at `i` descends nowhere.
+#[test]
+fn a_callback_handed_to_a_definition_through_a_let_is_graded_where_it_applies_it() {
+    let program = |callee: &str, at: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Eq}
+            let apply(g: (Nat) -> Nat, x: Nat) -> Nat => g(x);
+            let f(n: Nat) -> Nat =>
+                let go(i: Nat) -> Nat =>
+                    let via: ((Nat) -> Nat, Nat) -> Nat = apply;
+                    match i | 0 => 0 | p + 1 => ${callee}(go, ${at}) end;
+                let _: Eq()(go(2), 0) = Eq/refl();
+                go(n);
+            /std/print(Nat/to_str(f(3)))
+            "#,
+            callee,
+            at
+        )
+    };
+
+    assert_eq!(run(&program("apply", "p")), b"0");
+    assert_eq!(run(&program("via", "p")), b"0");
+    let refused = error(&program("via", "i"));
+    assert!(refused.contains("type mismatch"), "{refused}");
 }
