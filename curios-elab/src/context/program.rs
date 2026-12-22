@@ -1,6 +1,6 @@
 //! The program-wide declaration stores: flat, monotonic facts about the module being elaborated.
 //!
-//! Everything here is registry state — inductive, struct, and concept declarations, the witness table, and per-definition totality verdicts and variance vectors. None of it is lexically scoped: `enter_frame`/`leave_frame` never touch these stores, and entries are only ever added or refined in place, never popped — except a refused declaration's, which the item loop takes out whole (`remove_induct` and its siblings, `remove_witness`) so nothing a later item reads was written by an item that failed. The writes that must reach the cache stamps (`insert_witness`, `update_witness_scheme`, the removals) are stamped by the `Context` façade, which alone holds the [`Caches`](super::Caches).
+//! Everything here is registry state — inductive, struct, and concept declarations, the witness table, and per-definition totality verdicts and variance vectors. None of it is lexically scoped: `enter_frame`/`leave_frame` never touch these stores, and entries are only ever added or refined in place, never popped — except a refused declaration's, which the item loop takes out whole (`remove_induct` and its siblings, `remove_witness`, `forget_definition`) so nothing a later item reads was written by an item that failed. The writes that must reach the cache stamps (`insert_witness`, `update_witness_scheme`, the removals) are stamped by the `Context` façade, which alone holds the [`Caches`](super::Caches).
 
 use {
     crate::{Cause, Classified, Error, Established, Vectors, Witness},
@@ -301,6 +301,17 @@ impl<'s> Program<'s> {
     /// Take out the totality recorded of `name` as it was defined: what a declaration published by its types alone leaves of its body.
     pub fn forget_definition_totality(&mut self, name: &Global) {
         self.totality.remove(name);
+    }
+
+    /// Take out everything recorded of the definition `name`: what an attempt that is undone leaves, since the next records nothing where it concludes nothing.
+    pub fn forget_definition(&mut self, name: &Global) {
+        self.totality.remove(name);
+        self.causes.remove(name);
+        self.applications.remove(name);
+        self.variances.remove(name);
+        self.field_variances.remove(name);
+        self.parameter_fields.remove(name);
+        self.value_sorts.remove(name);
     }
 
     /// Record why a definition is not total as its item is classified, or take out what an earlier elaboration of the name left where nothing is concluded.

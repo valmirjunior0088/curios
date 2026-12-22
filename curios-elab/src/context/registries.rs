@@ -115,6 +115,11 @@ impl<'s> Context<'s> {
         self.typing.program.forget_definition_totality(name);
     }
 
+    /// [`Program::forget_definition`](crate::Program::forget_definition).
+    pub(crate) fn forget_definition(&mut self, name: &Global) {
+        self.typing.program.forget_definition(name);
+    }
+
     pub(crate) fn record_definition_cause(&mut self, name: &Global, cause: Option<Cause>) {
         self.typing.program.record_definition_cause(name, cause);
     }

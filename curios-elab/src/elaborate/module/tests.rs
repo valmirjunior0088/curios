@@ -5,8 +5,9 @@ use {
     crate::*,
     curios_common::{Qualifier, test_support::*},
     curios_core::{
-        Build, Constructors, Definition, DefinitionKind, Definitions, Free, Global, InductDecl,
-        Intrinsic, Item, Nat, Nominal, Nominals, Telescope, Term, UniverseContext, Universes,
+        Applications, Build, Constructors, Definition, DefinitionKind, Definitions, Free, Global,
+        InductDecl, Intrinsic, Item, Nat, Nominal, Nominals, PartApplications, Telescope, Term,
+        UniverseContext, Universes,
     },
     curios_surface::{Lowered, embed},
     std::{collections::BTreeSet, rc::Rc},
@@ -355,4 +356,32 @@ fn a_void_attempt_takes_back_the_written_sites_it_opened() {
 
     assert_eq!(binders.len(), 1);
     assert_eq!(binders[0].1, Term::type_ground());
+}
+
+/// A void attempt and a refused one take back what they recorded of a definition: an attempt that reads applications stating nothing records none, so a summary left standing would be filed as its answer.
+#[test]
+fn an_undone_attempt_takes_back_what_it_recorded_of_a_definition() {
+    let name = nominal("applies");
+    let definitions = definitions(Vec::new());
+    let recorded = |context: &mut Context| {
+        let part = PartApplications::new(Vec::new(), vec![Some(Vec::new())], Vec::new());
+        let mark = ItemMark::begin(context);
+        context.attempt(&[name]);
+        context.record_definition_totality(&name, Totality::Total);
+        context.record_definition_applications(&name, Applications::new(vec![part]));
+        assert!(context.definition_totality(&name).is_some());
+        assert!(context.definition_applications(&name).is_some());
+
+        mark
+    };
+
+    let mut voided = context();
+    recorded(&mut voided).void(&mut voided, &definitions, &[name]);
+    assert_eq!(voided.definition_totality(&name), None);
+    assert!(voided.definition_applications(&name).is_none());
+
+    let mut refused = context();
+    recorded(&mut refused).undo(&mut refused, &[name]);
+    assert_eq!(refused.definition_totality(&name), None);
+    assert!(refused.definition_applications(&name).is_none());
 }
