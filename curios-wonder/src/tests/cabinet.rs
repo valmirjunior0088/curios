@@ -489,6 +489,28 @@ fn a_kept_unit_is_asked_again_what_it_read_of_a_changed_predecessor() {
     assert_mismatch(&checked(&root, &retyped, &session));
 }
 
+/// An edit that closes a cycle is told as its refusal alone: a lint of the text before, on a binder the edit reads, is no lint of this one.
+#[test]
+fn a_cycle_an_edit_closes_is_told_with_no_lint_of_the_text_before() {
+    let root = mounted_project("session-cycle");
+    let module = "use /std/{Nat}\n\npub let f(n: Nat, m: Nat) -> Nat =>\n    n;\n\npub let g(n: Nat) -> Nat =>\n    f(n, 1);\n";
+    write(&root, "b/lib.crs", module);
+    let session = Session::default();
+    let before = checked(&root, &Overlay::default(), &session);
+    assert_eq!(before.len(), 1, "`m` is read by nothing: {before:?}");
+
+    let closed = Overlay::of(BTreeMap::from([(
+        root.join("b/lib.crs"),
+        module.replace("=>\n    n;", "=>\n    g(m);"),
+    )]));
+    let after = checked(&root, &closed, &session);
+
+    let [record] = after.as_slice() else {
+        panic!("one record, got {after:?}");
+    };
+    assert_eq!(record.severity, Severity::Error);
+}
+
 /// The same holds over a predecessor the cabinet could not take.
 ///
 /// `/beta` is held edited and the cabinet cannot be written, so neither unit is filed and `/alpha` has no bytes to be known again by: that it moved is told by the unit in hand being another than the one `/beta` was compiled after.

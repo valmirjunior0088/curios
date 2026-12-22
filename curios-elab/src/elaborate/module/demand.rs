@@ -884,6 +884,9 @@ impl<'a> Demand<'a> {
         let outcome = match settled {
             Ok(()) => Ok(()),
             Err(cycle) => {
+                // No attempt at it stands, so it concludes nothing: what the baseline recorded is of a text it was refused in place of.
+                let names = self.names(declaration);
+                self.unfile(&names);
                 for item in self.declarations.items(declaration).iter() {
                     let item = &definitions.items[*item];
                     withhold(context, item);
@@ -1132,18 +1135,24 @@ impl<'a> Demand<'a> {
     /// File `record` as the declaration declaring `names`'s, under the first: in place of the baseline's record of it, and of any record the baseline held under another of its names, which was a declaration this one now holds the name of. A record made now, or one a cabinet held, which the declaration was taken from.
     fn file(&mut self, names: &[Global], record: HeldTrace) {
         let (first, others) = names.split_first().expect("a declaration declares a name");
-        if let Some(over) = self.over {
-            for name in others {
-                if let (Some(readers), Some(held)) = (&mut self.readers, over.traces.of(name)) {
-                    readers.replace(*name, Some(held), None);
-                }
-                self.traces.forget(name);
-            }
-            if let Some(readers) = &mut self.readers {
-                readers.replace(*first, over.traces.of(first), Some(&**record));
-            }
+        self.unfile(others);
+        if let (Some(over), Some(readers)) = (self.over, &mut self.readers) {
+            readers.replace(*first, over.traces.of(first), Some(&**record));
         }
         self.traces.share(*first, record);
+    }
+
+    /// Take out each record the baseline held under one of `names`, with what it read: none over no baseline.
+    fn unfile(&mut self, names: &[Global]) {
+        let Some(over) = self.over else {
+            return;
+        };
+        for name in names {
+            if let (Some(readers), Some(held)) = (&mut self.readers, over.traces.of(name)) {
+                readers.replace(*name, Some(held), None);
+            }
+            self.traces.forget(name);
+        }
     }
 
     /// Note which parts of `made`, an item elaborated again over a baseline, came out as the baseline holds them.
