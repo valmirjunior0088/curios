@@ -864,9 +864,9 @@ pub fn resolve_unit<'a>(
     Ok(public)
 }
 
-/// [`resolve_unit`] over the export view of `baseline`, the unit an earlier text of the same sources lowered to, `public` holding it as the unit's own half: every module whose text `touched` holds is seeded again, with every module whose `use` declarations read a binding that moved and every one after them, until nothing more moved; every other module's view is the baseline's. `removed` holds every module discovery took away. Beside the view, the modules seeded again, the bindings that moved and the modules whose tables are not the baseline's.
+/// [`resolve_unit`] over the export view of `baseline`, the unit an earlier text of the same sources lowered to, `public` holding it as the unit's own half: every module whose text `touched` holds is seeded again, with every module that holds a `pub use` and whose `use` declarations read what one seeded again does not show as the baseline does, at its seed or once resolved, and the `pub use` declarations of all of them are resolved together, from their seeds. Every other module's view is the baseline's. `removed` holds every module discovery took away. Beside the view, the modules whose scope an edit may have moved, the bindings that moved and the modules whose tables are not the baseline's.
 ///
-/// **A view seeded again is the one a whole resolution makes**, since a module's view is its own seed and what its `pub use` declarations select, and a module none of whose selections read a moved binding selects what it did.
+/// **A view seeded again is the one a whole resolution makes**, since a module's view is its own seed and what its `pub use` declarations select, and nothing is resolved before every view that could rest on an entry of the earlier text is back at its seed. An entry a re-export made is gone from a seed, so whoever re-exports it on is seeded again too, whatever the resolution then gives it: left standing, two modules that re-export each other would hold up an entry no declaration makes.
 pub fn resolve_unit_over<'a>(
     sources: Sources<'_, '_>,
     order: &HashMap<Qualifier, usize>,
@@ -886,57 +886,83 @@ pub fn resolve_unit_over<'a>(
         public.remove(module);
     }
     let readers = baseline.lookup_readers();
+    // A module's view reads another's through its `pub use` declarations alone, which its heads hold: what its other `use` declarations read is its scope's.
+    let re_exports = |module: &Qualifier| {
+        heads_of(module, root, modules).is_some_and(|heads| {
+            heads
+                .iter()
+                .any(|headed| matches!(&headed.head, Head::Use(use_item) if use_item.vis_pub))
+        })
+    };
+
     let in_order = |modules: &mut Vec<Qualifier>| {
         modules.sort_by_key(|module| (order.get(module).copied(), *module));
     };
 
-    let mut affected = HashSet::new();
-    let mut seeded = BTreeSet::new();
-    let mut pub_uses = Vec::new();
-    let mut moved = HashSet::new();
-    let mut changed;
-    let mut pending = touched.iter().copied().collect::<Vec<_>>();
-    loop {
-        in_order(&mut pending);
-        for module in pending.drain(..) {
-            if !affected.insert(module) {
-                continue;
+    let mut again = touched.clone();
+    let (moved, changed) = loop {
+        // Every module known to be resolved again is at its seed before any `pub use` is resolved, with those that re-export what a seed lacks.
+        let mut seeded = BTreeSet::new();
+        let mut pub_uses = Vec::new();
+        let mut emptied = removed.iter().copied().collect::<BTreeSet<_>>();
+        let mut pending = again.iter().copied().collect::<Vec<_>>();
+        while !pending.is_empty() {
+            in_order(&mut pending);
+            for module in pending.drain(..) {
+                if let Some(heads) = heads_of(&module, root, modules) {
+                    seed_module(
+                        heads,
+                        &module,
+                        table,
+                        &mut public,
+                        &mut pub_uses,
+                        &mut emptied,
+                    )?;
+                }
             }
-            if let Some(heads) = heads_of(&module, root, modules) {
-                seed_module(
-                    heads,
-                    &module,
-                    table,
-                    &mut public,
-                    &mut pub_uses,
-                    &mut seeded,
-                )?;
+            let (lacking, _) = moved_between(baseline, table.own(), public.own(), &emptied);
+            seeded.append(&mut emptied);
+            for module in lacking
+                .iter()
+                .flat_map(|consulted| readers.of_body(consulted))
+            {
+                if re_exports(module) && again.insert(*module) {
+                    pending.push(*module);
+                }
             }
         }
         // A whole resolution meets the `pub use` declarations in the order of their modules.
         pub_uses.sort_by_key(|use_| order.get(&use_.module).copied());
         fixed_point(&mut public, table, reach, &pub_uses)?;
 
-        let found;
-        (found, changed) = moved_between(
+        // What a `pub use` the edit wrote adds is in no seed: whoever re-exports that is resolved again too, from the seeds.
+        let (moved, changed) = moved_between(
             baseline,
             table.own(),
             public.own(),
             seeded.iter().chain(removed),
         );
-        pending = found
+        let mut gained = false;
+        for module in moved
             .iter()
-            .filter(|consulted| !moved.contains(*consulted))
             .flat_map(|consulted| readers.of_body(consulted))
-            .filter(|module| !affected.contains(*module))
-            .copied()
-            .collect();
-        moved.extend(found);
-        if pending.is_empty() {
-            break;
+        {
+            gained |= re_exports(module) && again.insert(*module);
         }
-    }
-    classify_dead(&public, table, reach, &pub_uses)?;
+        if !gained {
+            classify_dead(&public, table, reach, &pub_uses)?;
+            break (moved, changed);
+        }
+    };
+    let affected = touched
+        .iter()
+        .chain(
+            moved
+                .iter()
+                .flat_map(|consulted| readers.of_body(consulted)),
+        )
+        .copied()
+        .collect();
 
     Ok((
         public,
@@ -956,7 +982,7 @@ pub struct Sources<'s, 't> {
     pub reach: Reach<'s>,
 }
 
-/// What resolving a unit's export view over a baseline's found ([`resolve_unit_over`]): the modules it seeded again, and the bindings whose entries are not the baseline's ([`Consulted`]).
+/// What resolving a unit's export view over a baseline's found ([`resolve_unit_over`]): the modules whose text the edit touched or whose `use` declarations read a binding that moved, the bindings whose entries are not the baseline's ([`Consulted`]), and the modules that hold one. A module seeded again whose view came back as the baseline's is none of these.
 pub struct Resolution {
     pub affected: HashSet<Qualifier>,
     pub moved: HashSet<Consulted>,

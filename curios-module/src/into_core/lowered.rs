@@ -153,7 +153,7 @@ pub struct Moved {
 }
 
 impl Moved {
-    /// What moved, as resolving the unit's export view over the baseline's found it ([`Resolution`]): every module it seeded again is asked whole, its text touched or its scope read through a binding that moved, and of the others each declaration whose lookups read a binding that moved.
+    /// What moved, as resolving the unit's export view over the baseline's found it ([`Resolution`]): every module it found affected is asked whole, its text touched or its scope read through a binding that moved, and of the others each declaration whose lookups read a binding that moved.
     pub fn found(baseline: &PreparedText, revised: Resolution) -> Self {
         let readers = baseline.lookup_readers();
         let reached = revised

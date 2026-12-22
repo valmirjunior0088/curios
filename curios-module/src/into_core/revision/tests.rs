@@ -432,6 +432,100 @@ fn a_binding_made_private_is_seen_by_its_module_alone() {
     same_unit(&over, &whole);
 }
 
+/// A name a module comes to re-export is one a glob over that module exports, and a glob over that one, over a baseline as whole: no text of theirs moved, and the module showed no less than before.
+#[test]
+fn a_re_export_an_edit_adds_is_exported_on_by_the_globs_over_it() {
+    let root = files(
+        "re-export-added",
+        &[
+            ("lib.crs", "pub mod a\npub mod b\npub mod c\npub mod d\n"),
+            ("a.crs", "pub let x: Type = Type;\n"),
+            ("b.crs", "pub use /lib/a/*\n"),
+            ("c.crs", "pub use /lib/b/*\n"),
+            ("d.crs", "pub let z: Type = Type;\n"),
+        ],
+    );
+    let baseline =
+        into_core_unit(&UnitSource::mounted(&library(&root)), &[], syntax(), None).unwrap();
+
+    let (over, whole) = rewritten(
+        &root,
+        "a.crs",
+        "pub use /lib/d/{z}\n\npub let x: Type = Type;\n",
+        &baseline,
+    );
+
+    same_unit(&over, &whole);
+}
+
+/// Two modules that come to re-export each other's name are refused over a baseline as whole, though each held an entry for it in the earlier text: the one the edit left alone is resolved again with the one it touched, so neither entry stands on the other. The name was a third module's, which still declares it, or the touched module's own, which declares it no more; and with the re-export left where it was, the unit lowers both ways.
+#[test]
+fn a_re_export_cycle_an_edit_closes_is_refused_as_a_whole_lowering_refuses_it() {
+    for (name, header, declared, a, closed) in [
+        (
+            "cycle-third",
+            "pub mod a\npub mod b\npub mod d\n",
+            "pub let x: Type = Type;\n",
+            "pub use /lib/d/{x}\n",
+            true,
+        ),
+        (
+            "cycle-own",
+            "pub mod a\npub mod b\n",
+            "",
+            "pub let x: Type = Type;\n",
+            true,
+        ),
+        (
+            "cycle-none",
+            "pub mod a\npub mod b\npub mod d\n",
+            "pub let x: Type = Type;\n",
+            "pub use /lib/d/{x}\n",
+            false,
+        ),
+    ] {
+        let root = files(
+            name,
+            &[
+                ("lib.crs", header),
+                ("d.crs", declared),
+                ("a.crs", a),
+                ("b.crs", "pub use /lib/a/{x}\n"),
+            ],
+        );
+        let baseline =
+            into_core_unit(&UnitSource::mounted(&library(&root)), &[], syntax(), None).unwrap();
+        let edit = match closed {
+            true => "pub use /lib/b/{x}\n".to_string(),
+            false => format!("{a}\npub let y: Type = Type;\n"),
+        };
+
+        let (over, whole) = outcomes(&root, "a.crs", &edit, &baseline);
+
+        assert_eq!(over, whole, "{name}");
+        assert_eq!(whole.contains("re-export cycle"), closed, "{name}: {whole}");
+    }
+}
+
+/// Two modules that come to re-export each other by a glob export nothing, over a baseline as whole: the name one of them declared in the earlier text is in neither view.
+#[test]
+fn globs_that_come_to_read_each_other_keep_no_name_of_the_earlier_text() {
+    let root = files(
+        "cycle-glob",
+        &[
+            ("lib.crs", "pub mod a\npub mod b\n"),
+            ("a.crs", "pub let x: Type = Type;\n"),
+            ("b.crs", "pub use /lib/a/*\n"),
+        ],
+    );
+    let baseline =
+        into_core_unit(&UnitSource::mounted(&library(&root)), &[], syntax(), None).unwrap();
+
+    let (over, whole) = rewritten(&root, "a.crs", "pub use /lib/b/*\n", &baseline);
+
+    same_unit(&over, &whole);
+}
+
 /// The refusal of the file `path` under `root` written as `text`, lowered over `baseline` and lowered whole, each as a report prints it.
 fn refusals(root: &Path, path: &str, text: &str, baseline: &PreparedText) -> (String, String) {
     fs::write(root.join(path), text).unwrap();
