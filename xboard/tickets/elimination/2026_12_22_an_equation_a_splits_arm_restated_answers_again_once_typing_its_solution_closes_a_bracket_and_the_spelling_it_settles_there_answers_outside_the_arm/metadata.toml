@@ -14,4 +14,4 @@ refused = [{ by = "certifier", error = "Mismatch", within = "entry" }]
 [[witness]]
 what = "a program whose guard each checker settles in an arm of its own: the elaborator where a second guard's instance takes the first's key, the certifier where the index solves a variable to a function"
 source = "a_guard_each_checker_settles_in_another_arm.crs"
-refused = [{ by = "certifier", error = "Mismatch", within = "/lemma" }]
+refused = [{ by = "elaborator", error = "TypeMismatch", within = "/lemma" }]

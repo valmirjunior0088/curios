@@ -1343,22 +1343,12 @@ impl<'s> Frames<'s> {
     }
 }
 
-/// Keep in `frame` what `entry`, which it is about to register under its key, makes of the keys set aside ([`Frame`]'s `entries_aside`): the key at the frame's own depth where the entry withholds or restates the equation the key holds outside, and as the frame beneath carries it where an entry the frame registered under the key before set it aside and this one does not.
+/// Keep in `frame` what `entry`, which it is about to register under its key, makes of the keys set aside ([`Frame`]'s `entries_aside`): the key at the frame's own depth where the entry withholds or restates the equation the key holds outside.
+///
+/// **Set aside for as long as the frame stands**, whatever the frame registers under the key afterwards: an arm's solution can spell another equation's instance as a key the arm has set aside, and that instance answers in the arm while the recorded equation stays out of it. In view again, the recorded one would be settled at the types the arm re-types its locals at, and keep that spelling past the arm.
 fn set_entry_aside(frame: &mut Frame, entry: &ScrutineeEntry) {
-    let key = &entry.key;
     if entry.withheld || entry.restates {
-        frame.entries_aside.insert(key.clone(), frame.depth);
-    } else if frame.entries_aside.get(key) == Some(&frame.depth) {
-        let beneath = frame
-            .beneath
-            .as_ref()
-            .and_then(|beneath| beneath.entries_aside.get(key).copied());
-        match beneath {
-            Some(inside) => frame.entries_aside.insert(key.clone(), inside),
-            None => {
-                frame.entries_aside.remove(key);
-            }
-        }
+        frame.entries_aside.insert(entry.key.clone(), frame.depth);
     }
 }
 

@@ -332,9 +332,9 @@ fn an_arm_that_withholds_an_equation_sets_it_aside() {
     }
 }
 
-/// A frame's entry under a key is the last it registered: where an arm withholds the equation a key holds outside it and then records an equation of its own under that key, the arm sets nothing aside, and both equations are in view, the arm's first.
+/// An arm that withholds the equation a key holds outside it and then records an equation of its own under that key keeps the recorded one aside: the arm's alone is in view, and the recorded one again once the arm is left.
 #[test]
-fn an_arm_that_records_under_a_key_it_withheld_sets_nothing_aside() {
+fn an_arm_that_records_under_a_key_it_withheld_keeps_it_aside() {
     let mut context = context();
     let n = context.fresh(Some("n"));
     let literal = |value: usize| Term::intrinsic(Intrinsic::Nat(Nat::new(value)));
@@ -360,10 +360,56 @@ fn an_arm_that_records_under_a_key_it_withheld_sets_nothing_aside() {
 
             context.refine_scrutinee_spellings(vec![(guard.clone(), guard.clone(), false)], &truth);
             let in_view = depths(context);
-            assert_eq!(in_view.len(), 2, "{in_view:?}");
-            assert!(in_view[0] > in_view[1], "{in_view:?}");
-            assert_eq!(in_view[1], recorded[0]);
+            assert_eq!(in_view.len(), 1, "{in_view:?}");
+            assert!(in_view[0] > recorded[0], "{in_view:?}");
         });
+
+        assert_eq!(depths(context), recorded, "it answers again after the arm");
+    });
+}
+
+/// Two equations one solution spells alike leave one in view, the arm's: over `bound < 3`, which reads `n` through the type of `bound` alone and is restated under its own key, and `bound < n` inside it, whose instance at `3` is that same key, the arm that refines `n` to `3` keeps the first aside though the second is recorded under its key.
+#[test]
+fn an_instance_spelled_as_a_restated_equation_leaves_that_one_aside() {
+    let mut context = context();
+    let n = context.fresh(Some("n"));
+    let bound = context.fresh(Some("bound"));
+    let literal = |value: usize| Term::intrinsic(Intrinsic::Nat(Nat::new(value)));
+    let truth = Term::intrinsic(Intrinsic::Bool(true));
+    let bounded = Term::intrinsic(Intrinsic::nat_lt(Term::free_var(&n), literal(9)));
+    let outer = Term::intrinsic(Intrinsic::nat_lt(Term::free_var(&bound), literal(3)));
+    let inner = Term::intrinsic(Intrinsic::nat_lt(
+        Term::free_var(&bound),
+        Term::free_var(&n),
+    ));
+    let depths = |context: &Context| {
+        context
+            .visible_scrutinee_entries()
+            .filter(|(_, entry)| entry.key == outer)
+            .map(|(name, _)| name.depth())
+            .collect::<Vec<_>>()
+    };
+
+    context.with_frame(|context| {
+        context.assume(&n, &nat());
+        context.assume(&bound, &bounded);
+        context.refine_scrutinee_spellings(vec![(outer.clone(), outer.clone(), false)], &truth);
+        let recorded = depths(context);
+        assert_eq!(recorded.len(), 1);
+
+        context.with_frame(|context| {
+            context.refine_scrutinee_spellings(vec![(inner.clone(), inner.clone(), false)], &truth);
+
+            context.with_frame(|context| {
+                context.refine(&n, &literal(3));
+
+                let in_view = depths(context);
+                assert_eq!(in_view.len(), 1, "{in_view:?}");
+                assert!(in_view[0] > recorded[0], "{in_view:?}");
+            });
+        });
+
+        assert_eq!(depths(context), recorded, "it answers again after the arm");
     });
 }
 

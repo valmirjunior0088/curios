@@ -847,3 +847,57 @@ fn a_fact_is_read_past_a_proof_beside_a_part_at_a_type_an_arm_reveals() {
         assert_eq!(run(program), b"0", "{program}");
     }
 }
+
+/// Two guards an arm spells alike each step aside for the whole arm: `f`'s guard at `b` is, in the `true` arm of `match b`, the guard at `true` around it, and neither recorded one is settled there, where `p` and `q` are units, `h(p)` is `h(q)` and the guard is `k(0)`. After the arm `b` is open and nothing says `k(0)`. The elaborator refuses it in either order of the two, and where the guard at `true` stands alone.
+#[test]
+fn guards_an_arm_spells_alike_prove_nothing_after_it() {
+    let at = |last: &str| fill!("f(k, h(p), h(q), ${last})", last);
+    for (outer, inner) in [
+        (at("true"), at("b")),
+        (at("b"), at("true")),
+        (at("true"), "k(7)".to_owned()),
+    ] {
+        let error = error(&fill!(
+            r#"
+            use /std/{Bool, Nat, Eq}
+            use /std/Bool/{True, Holds}
+
+            let Fam(b: Bool) -> Type => match b | true => {} | false => Nat end;
+            let same(b: Bool) -> Bool => b;
+            let f(k: (Nat) -> Bool, x: Nat, y: Nat, c: Bool) -> Bool =>
+                match x - y == 0
+                | true => k(0)
+                | false => match c | true => k(1) | false => k(2) end
+                end;
+
+            let lemma(b: Bool, h: (Fam(b)) -> Nat, k: (Nat) -> Bool, p: Fam(b), q: Fam(b)) -> Nat =>
+                match ${outer}
+                | false => 0
+                | true =>
+                    match ${inner}
+                    | false => 0
+                    | true =>
+                        let w: Nat =
+                            match b
+                            | true => let _: Eq()(same(k(5)), k(5)) = Eq/refl(); 1
+                            | false => 3
+                            end;
+                        let _: Holds(k(0)) = True/qed();
+                        w
+                    end
+                end;
+
+            /std/print("ok")
+            "#,
+            outer,
+            inner
+        ));
+
+        assert!(
+            error.contains("type mismatch")
+                && error.contains("Holds(k(0))")
+                && !error.contains("certifier refusal"),
+            "expected the elaborator to refuse `k(0)` after the arm, under {outer} and {inner}, got: {error}"
+        );
+    }
+}
