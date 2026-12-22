@@ -8,7 +8,7 @@
 
 use {
     super::{Eraser, Outcome},
-    crate::{Error, advance_assumed, emitted, reduced},
+    crate::{Error, advance_assumed, emitted, reduced, registered_family},
     curios_cert::Reader,
     curios_core::Build,
 };
@@ -286,10 +286,9 @@ impl Eraser<'_> {
             return Ok(false);
         };
         // The sort alone, rather than the declaration with every constructor: a call is erased in its own size. A constructor is its family's at the family's universes, so the call's instance is the family's.
-        let Some(declaration) = context.induct_decl(&curios_core::Global::Authored(owner)) else {
-            return Ok(false);
-        };
-        let result_sort = declaration.at(universes).result_sort()?;
+        let result_sort = registered_family(context, &curios_core::Global::Authored(owner))
+            .at(universes)
+            .result_sort()?;
 
         Ok(matches!(
             &*reduced(context, &result_sort)?,

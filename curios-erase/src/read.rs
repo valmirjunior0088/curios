@@ -43,3 +43,22 @@ pub fn open_opaque<B: Bound>(
     }
     cursor.into_args()
 }
+
+/// What a miss of a declaration is: erasure reads the term the certifier accepted through the certifier that accepted it, and a term it accepted names no family and no record but a registered one.
+const REGISTERED: &str = "erase: a certified term names registered declarations alone";
+
+/// The family registered under `name`, which a certified term names.
+pub fn registered_family<'c>(
+    reader: &'c Reader,
+    name: &curios_core::Global,
+) -> &'c curios_core::InductDecl {
+    reader.induct_decl(name).expect(REGISTERED)
+}
+
+/// The record registered under `name`, which a certified term names.
+pub fn registered_record<'c>(
+    reader: &'c Reader,
+    name: &curios_core::Global,
+) -> &'c curios_core::StructDecl {
+    reader.struct_decl(name).expect(REGISTERED)
+}

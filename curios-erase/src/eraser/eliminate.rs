@@ -6,7 +6,7 @@
 
 use {
     super::{Demanded, Eraser, Outcome, demanded_type},
-    crate::{Error, Sorts, emitted, reduced},
+    crate::{Error, Sorts, emitted, reduced, registered_family},
     curios_analysis::{case_target_indices, pinned_by_targets},
     curios_cert::{Arm, Reader},
     curios_core::Build,
@@ -65,9 +65,7 @@ struct InductMatch<'a> {
 impl InductMatch<'_> {
     /// The scrutinee's family as the registry holds it, read by reference.
     fn family<'c>(&self, context: &'c Reader) -> &'c curios_core::InductDecl {
-        context
-            .induct_decl(&self.family.name)
-            .expect("erase: scrutinee type names a registered inductive")
+        registered_family(context, &self.family.name)
     }
 
     /// The payload of `tag`'s case at the scrutinee's parameters and universes: that one constructor of the family instantiated.

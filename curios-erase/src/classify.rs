@@ -3,7 +3,10 @@
 //! **Only a declaration drops.** A structure's fields and a constructor's payload are classified once, against the declaration's own signature, and every construction and elimination reads that one row. A function type and an anonymous tuple type have no declaration: the type a value of one stands at differs from site to site by a substitution or a refinement, and a domain one site reads as a proof or a type another reads as a variable. So neither is classified for its shape at all — a function has a parameter for each binder and a tuple a field for each member — and what [`Eraser::is_erasable`] decides of a slot is only what fills it.
 
 use {
-    crate::{AtSorts, Eraser, Error, Sorts, advance_assumed, function_type, reduced},
+    crate::{
+        AtSorts, Eraser, Error, Sorts, advance_assumed, function_type, reduced, registered_family,
+        registered_record,
+    },
     curios_analysis::Erased,
     curios_cert::Reader,
     curios_core::{Advance, Bound},
@@ -118,20 +121,25 @@ impl Relevance {
     }
 }
 
-/// The type of the entry at `place` of `telescope`, the entries before it opened as fresh variables.
+/// The type of the entry at `place` of `telescope`, the entries before it opened as fresh variables: a place the mask of the telescope's own declaration named.
 fn entry_at<B: Bound>(
     context: &mut Reader,
     telescope: curios_core::Telescope<B>,
     place: usize,
-) -> Option<curios_core::Term> {
+) -> curios_core::Term {
+    assert!(
+        place < telescope.len(),
+        "erase: a row's relevant field is one of its declaration's"
+    );
     let mut cursor = telescope.cursor();
     for _ in 0..place {
-        if cursor.is_done() {
-            return None;
-        }
         cursor.advance_fresh(|hint| context.fresh(hint));
     }
-    cursor.entry().map(|entry| entry.domain)
+
+    cursor
+        .entry()
+        .expect("a cursor stands at an entry short of its telescope's length")
+        .domain
 }
 
 /// The walk behind [`field_shape`] and [`binder_shape`]. A nominal type is what its declaration's row says ([`Relevance`]), read where the row is registered, and `rows` says whether a product or a family names its row.
@@ -180,18 +188,12 @@ fn shape_walk(
                     if !visited.insert(name) {
                         return Ok(curios_anf::FieldShape::Opaque);
                     }
-                    let Some(fields) = context.struct_decl(&struct_type.name).map(|struct_decl| {
-                        struct_decl
-                            .at(&struct_type.universes)
-                            .fields_at(&struct_type.params)
-                    }) else {
-                        return Ok(curios_anf::FieldShape::Opaque);
-                    };
-                    let fields = fields?;
-                    match entry_at(context, fields, place) {
-                        Some(domain) => shape_walk(lowering, rows, context, visited, &domain),
-                        None => Ok(curios_anf::FieldShape::Opaque),
-                    }
+                    let fields = registered_record(context, &struct_type.name)
+                        .at(&struct_type.universes)
+                        .fields_at(&struct_type.params)?;
+                    let domain = entry_at(context, fields, place);
+
+                    shape_walk(lowering, rows, context, visited, &domain)
                 }
                 Relevance::Many => match rows {
                     Rows::Named => Ok(lowering
@@ -228,13 +230,12 @@ fn shape_walk(
                 )),
                 Rows::Unnamed => Ok(curios_anf::FieldShape::Opaque),
             };
-            match context
-                .induct_decl(&induct_type.name)
-                .map(|induct_decl| induct_decl.constructors().len())
+            if registered_family(context, &induct_type.name)
+                .constructors()
+                .len()
+                != 1
             {
-                Some(1) => {}
-                Some(_) => return family(lowering, context),
-                None => return Ok(curios_anf::FieldShape::Opaque),
+                return family(lowering, context);
             }
             if !visited.insert(name) {
                 return Ok(curios_anf::FieldShape::Opaque);
@@ -247,23 +248,18 @@ fn shape_walk(
                 // No payload rides the interned `Nat` zero; one payload is the value itself; two or more are the family's own row, which the collapsed encoding lays out exactly as the equivalent struct.
                 Relevance::None => Ok(curios_anf::FieldShape::Immediate),
                 Relevance::One(place) => {
-                    let Some(payload) =
-                        context
-                            .induct_decl(&induct_type.name)
-                            .and_then(|induct_decl| {
-                                let (tag, _) = induct_decl.constructors().first()?;
-                                induct_decl
-                                    .at(&induct_type.universes)
-                                    .payload(tag, &induct_type.params)
-                            })
-                    else {
-                        return Ok(curios_anf::FieldShape::Opaque);
-                    };
-                    let payload = payload?;
-                    match entry_at(context, payload, place) {
-                        Some(domain) => shape_walk(lowering, rows, context, visited, &domain),
-                        None => Ok(curios_anf::FieldShape::Opaque),
-                    }
+                    let induct_decl = registered_family(context, &induct_type.name);
+                    let (tag, _) = induct_decl
+                        .constructors()
+                        .first()
+                        .expect("a family of one constructor");
+                    let payload = induct_decl
+                        .at(&induct_type.universes)
+                        .payload(tag, &induct_type.params)
+                        .expect("erase: constructor instantiates at its inductive's parameters")?;
+                    let domain = entry_at(context, payload, place);
+
+                    shape_walk(lowering, rows, context, visited, &domain)
                 }
                 Relevance::Many => family(lowering, context),
             }

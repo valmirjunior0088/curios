@@ -8,7 +8,7 @@
 
 use {
     super::Eraser,
-    crate::{Error, advance_assumed, inferred, reduced},
+    crate::{Error, advance_assumed, inferred, reduced, registered_family, registered_record},
     curios_cert::Reader,
     curios_common::recurse,
     curios_core::{Bound, Build},
@@ -127,9 +127,7 @@ impl Eraser<'_> {
                         name,
                         universes,
                         params,
-                    }) => context
-                        .struct_decl(name)
-                        .expect("erase: a registered struct")
+                    }) => registered_record(context, name)
                         .at(universes)
                         .field_type(params, head, field)?,
                     _ => unreachable!("erase: projected a non-tuple/struct"),
@@ -164,9 +162,7 @@ impl Eraser<'_> {
                 tag,
                 payload,
             }) => {
-                let indices = context
-                    .induct_decl(name)
-                    .expect("erase: a registered inductive")
+                let indices = registered_family(context, name)
                     .at(universes)
                     .constructor(tag)
                     .expect("erase: constructor instantiates at its inductive's parameters")?

@@ -4,7 +4,7 @@
 
 use {
     super::{Eraser, Outcome},
-    crate::{Error, Sorts, emitted},
+    crate::{Error, Sorts, emitted, registered_family},
     curios_cert::Reader,
     curios_common::SyntaxName,
     curios_core::Build,
@@ -60,16 +60,13 @@ impl Eraser<'_> {
     pub fn outcome_constructor(
         &mut self,
         context: &mut Reader,
-        (family, sorts): (SyntaxName, Sorts),
+        (family, sorts): (&curios_core::Global, Sorts),
         constructor: SyntaxName,
     ) -> Result<curios_anf::ConstructorId, Error> {
-        let name = curios_core::Global::Authored(family.qualifier());
-        let index = context
-            .induct_decl(&name)
-            .expect("erase: registered outcome family")
+        let index = registered_family(context, family)
             .constructor_index(&constructor.last().into())
             .expect("erase: registered outcome constructor");
-        let name = self.named(name, sorts);
+        let name = self.named(*family, sorts);
         Ok(self.induct_constructor(context, name, index)?.id)
     }
 

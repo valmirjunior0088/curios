@@ -180,8 +180,8 @@ impl Eraser<'_> {
         let sorts = Sorts::of(&universes.qualities);
         Ok(Polled {
             family: self.induct_family(context, self.named(*name, sorts))?,
-            some: self.outcome_constructor(context, (syntax.family, sorts), syntax.some)?,
-            none: self.outcome_constructor(context, (syntax.family, sorts), syntax.none)?,
+            some: self.outcome_constructor(context, (name, sorts), syntax.some)?,
+            none: self.outcome_constructor(context, (name, sorts), syntax.none)?,
         })
     }
 

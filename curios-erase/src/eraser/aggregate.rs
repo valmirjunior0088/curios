@@ -8,7 +8,7 @@ use {
     super::{Eraser, Outcome},
     crate::{
         AtSorts, ConstructorRow, Error, FamilyRow, ProductRow, Relevance, Sorts,
-        constructor_entries, emitted, open_opaque, reduced,
+        constructor_entries, emitted, open_opaque, reduced, registered_family, registered_record,
     },
     curios_cert::Reader,
     std::borrow::Cow,
@@ -44,10 +44,7 @@ impl<'s> Eraser<'s> {
             return Ok(row);
         }
         let sorts = self.read_at(name);
-        let struct_decl = context
-            .struct_decl(&name.0)
-            .map(|declaration| declaration.at_qualities(&sorts.qualities()))
-            .expect("erase: a registered struct");
+        let struct_decl = registered_record(context, &name.0).at_qualities(&sorts.qualities());
         self.in_flight.insert(name);
         let entries = context.scoped(|context| {
             let params = open_opaque(context, struct_decl.arity.clone());
@@ -173,10 +170,7 @@ impl<'s> Eraser<'s> {
     /// Build and register `name`'s row from its declaration, each constructor read where the walk over them stands.
     fn build_induct_row(&mut self, context: &mut Reader, name: AtSorts) -> Result<(), Error> {
         let sorts = self.read_at(name);
-        let induct_decl = context
-            .induct_decl(&name.0)
-            .map(|declaration| declaration.at_qualities(&sorts.qualities()))
-            .expect("erase: a registered inductive");
+        let induct_decl = registered_family(context, &name.0).at_qualities(&sorts.qualities());
         let family = self
             .builder
             .family(Some(format!("{}{sorts}", name.0.faithful())));
@@ -396,9 +390,7 @@ impl<'s> Eraser<'s> {
             context,
             self.named(value.name, Sorts::of(&value.universes.qualities)),
         )?;
-        let telescope = context
-            .struct_decl(&value.name)
-            .expect("erase: a registered struct")
+        let telescope = registered_record(context, &value.name)
             .at(&value.universes)
             .fields_at(&value.params)?;
         let atoms = match self.masked_fields(context, &row.mask, telescope, &value.fields)? {
@@ -426,9 +418,7 @@ impl<'s> Eraser<'s> {
         variant: &curios_core::Variant,
         hint: Option<&str>,
     ) -> Result<Outcome, Error> {
-        let index = context
-            .induct_decl(&variant.name)
-            .expect("erase: a registered inductive")
+        let index = registered_family(context, &variant.name)
             .constructor_index(&variant.tag)
             .expect("erase: constructor tag registered with its inductive");
         let constructor = self.induct_constructor(
@@ -437,9 +427,7 @@ impl<'s> Eraser<'s> {
             index,
         )?;
         // The one constructor this value is built with, instantiated alone: a family of many cases is erased a construction at a time in its constructor's size.
-        let telescope = context
-            .induct_decl(&variant.name)
-            .expect("erase: a registered inductive")
+        let telescope = registered_family(context, &variant.name)
             .at(&variant.universes)
             .constructor(&variant.tag)
             .expect("erase: constructor tag registered with its inductive")?
