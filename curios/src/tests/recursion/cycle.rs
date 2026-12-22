@@ -228,6 +228,56 @@ fn a_value_read_through_either_call_of_one_function_is_refused() {
     }
 }
 
+/// A local recursive value is computed where it is first read, whether the function around it reads it or calls a local function that does, so what its initializer reads and applies is read there either way: a cycle through it is refused, and a program without one prints.
+#[test]
+fn a_cycle_through_a_local_value_is_refused_where_a_local_function_reads_it() {
+    let program = |rest: &str| {
+        fill!(
+            r#"
+            use /std/{Nat}
+            induct Knot: Type | stop() | knot(Nat, () -> Knot) end
+            let head(k: Knot) -> Nat => match k | stop() => 0 | knot(n, _) => n end;
+            ${rest}
+            /std/print(Nat/to_str(n))
+            "#,
+            rest
+        )
+    };
+    let applying = |argument: &str| {
+        program(&fill!(
+            r#"let f(h: () -> Nat) -> Nat =>
+                let k: Knot = Knot/knot(h(), () => k);
+                let read(q: Nat) -> Nat => head(k) + q;
+                read(0);
+            let n: Nat = f(() => ${argument});"#,
+            argument
+        ))
+    };
+    let naming = |value: &str| {
+        program(&fill!(
+            r#"let n: Nat = f(0)
+            and f(p: Nat) -> Nat =>
+                let k: Knot = ${value};
+                let read() -> Nat => head(k);
+                read();"#,
+            value
+        ))
+    };
+
+    for source in [applying("n"), naming("Knot/knot(n + p, () => k)")] {
+        let report = error(&source);
+        assert!(
+            report.contains("`n` evaluates itself through a call"),
+            "{source}\n{report}"
+        );
+    }
+    assert_eq!(run(&applying("4")), b"4");
+    assert_eq!(
+        run(&naming("Knot/knot(p, () => Knot/knot(n, () => k))")),
+        b"0"
+    );
+}
+
 // The shadowing idiom: the new `n` is in scope of its own value, so the value mentions it, and an untyped recursive binding is refused before elaboration — with the rename it needs.
 #[test]
 fn a_shadowing_rebinding_is_refused_as_a_self_reference() {

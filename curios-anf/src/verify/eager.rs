@@ -314,8 +314,10 @@ fn answered(module: &Module, function: FunctionId, seen: &mut BTreeSet<FunctionI
     None
 }
 
-/// One region being evaluated: what it binds, the atoms its aliases name, the nested members a read would force, and the functions already composed into it: what one does itself is composed once, however often it is reached, and what it applies of its arguments is read at every call that states them.
+/// One region being evaluated: the blocks left to read, what it binds, the atoms its aliases name, the nested members a read would force, and the functions already composed into it: what one does itself is composed once, however often it is reached, and what it applies of its arguments is read at every call that states them.
 struct Scope<'a> {
+    /// The blocks the region evaluates and the walk has not read yet.
+    blocks: Vec<BlockId>,
     params: &'a [ValueId],
     bound: BTreeSet<ValueId>,
     aliases: BTreeMap<ValueId, Atom>,
@@ -325,6 +327,11 @@ struct Scope<'a> {
 }
 
 impl Scope<'_> {
+    /// `value` is read, which forces it where it is a nested group's computed member no read has forced yet: its initializer is evaluated in this region.
+    fn force(&mut self, value: ValueId) {
+        self.blocks.extend(self.nested.remove(&value));
+    }
+
     /// Follow a local alias chain to the atom it names.
     fn resolve(&self, atom: Atom) -> Atom {
         let mut atom = atom;
@@ -408,14 +415,14 @@ impl<'c> Summaries<'c> {
     fn region(&mut self, module: &Module, block: BlockId, params: &[ValueId]) -> Evaluation {
         let mut evaluation = Evaluation::default();
         let mut scope = Scope {
+            blocks: vec![block],
             params,
             bound: BTreeSet::new(),
             aliases: BTreeMap::new(),
             nested: BTreeMap::new(),
             evaluated: BTreeSet::new(),
         };
-        let mut blocks = vec![block];
-        while let Some(block) = blocks.pop() {
+        while let Some(block) = scope.blocks.pop() {
             let Some(block) = module.block(block) else {
                 continue;
             };
@@ -431,18 +438,17 @@ impl<'c> Summaries<'c> {
                         for atom in rhs.operands() {
                             if let Atom::Value(value) = atom {
                                 evaluation.direct.insert(value);
-                                if let Some(init) = scope.nested.remove(&value) {
-                                    blocks.push(init);
-                                }
+                                scope.force(value);
                             }
                         }
                         if performs(&Semantics::local_behavior(rhs)) {
                             evaluation.effect.get_or_insert(None);
                         }
                         self.application(module, rhs, &mut scope, &mut evaluation);
-                        blocks.extend(taken(module, rhs, &scope, self.constructed));
+                        let taken = taken(module, rhs, &scope, self.constructed);
+                        scope.blocks.extend(taken);
                     }
-                    // A nested group's members are forced by need like the outer one's: an initializer is read into this region the first time the region reads its member, not merely because the group is bound here.
+                    // A nested group's members are forced by need like the outer one's: an initializer is read into this region the first time the region reads its member, itself or through a function it evaluates, not merely because the group is bound here.
                     Some(Statement::Rec { group }) => {
                         if let Some(group) = module.rec_group(*group) {
                             for member in &group.values {
@@ -457,9 +463,7 @@ impl<'c> Summaries<'c> {
             for atom in block.terminator.atoms() {
                 if let Atom::Value(value) = atom {
                     evaluation.direct.insert(value);
-                    if let Some(init) = scope.nested.remove(&value) {
-                        blocks.push(init);
-                    }
+                    scope.force(value);
                 }
             }
             if Semantics::terminator(&block.terminator).may_exit {
@@ -542,6 +546,7 @@ impl<'c> Summaries<'c> {
         if first {
             for &value in summary.direct.iter().chain(summary.composed.keys()) {
                 evaluation.composed.entry(value).or_insert(function);
+                scope.force(value);
             }
             if summary.effect.is_some() {
                 evaluation.effect.get_or_insert(Some(function));
