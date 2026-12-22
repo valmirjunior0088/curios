@@ -185,7 +185,7 @@ fn contents(reach: &BTreeSet<String>, taken: &[Taken]) -> Option<Vec<(String, St
 pub struct Verdicts {
     /// `None` for a handle with no cabinet behind it ([`Verdicts::kept_by`]): nothing is read and nothing is filed, and the handle is what its session keeps a unit through.
     cabinet: Option<Cabinet>,
-    /// The identity of the compiler running now, asked for on the first address that needs it and not before. `None` when the compiler cannot identify itself — in which case nothing is read and nothing is written, because a verdict recorded under an identity nobody can reproduce would later be believed on behalf of a different compiler.
+    /// The identity of the compiler running now, asked for where the cabinet is first read or filed into and not before. `None` when the compiler cannot identify itself — in which case nothing is read and nothing is written, because a verdict recorded under an identity nobody can reproduce would later be believed on behalf of a different compiler.
     ///
     /// Lazy because identifying the compiler writes its memo beside the cabinet, and opening a cabinet is not yet a decision to file anything in it: a compilation that is refused before its first unit is addressed — a package claiming a prefix the prelude mounts — would otherwise leave a `.curios/` holding that memo and nothing else.
     compiler: OnceCell<Option<String>>,
@@ -409,7 +409,7 @@ impl Verdicts {
 
     /// The address `source` is filed at, or `None` when it may not be filed at all.
     ///
-    /// A source with nothing on disk has no reads to verify against, so a record of it would confirm nothing. That is the fixed prelude, which has an archive of its own. And an entry is filed as the executable this handle was told it is, so one it was told nothing of has no object. The address names no compiler, but a compiler that cannot identify itself reads and files nothing, so nothing is addressed for it.
+    /// A source with nothing on disk has no reads to verify against, so a record of it would confirm nothing. That is the fixed prelude, which has an archive of its own. And an entry is filed as the executable this handle was told it is, so one it was told nothing of has no object. The address names no compiler, and a compiler that cannot identify itself has one all the same: it reads and files nothing at it ([`Verdicts::compiler`]), and its session keeps a unit by it, which dies with the process that compiled it.
     fn address(&self, source: &UnitSource<'_>) -> Option<String> {
         if source.headers().is_empty() {
             return None;
@@ -418,7 +418,6 @@ impl Verdicts {
         if self.cabinet.is_none() {
             return Some(String::new());
         }
-        self.compiler()?;
         if source.is_entry() {
             let (package, executable) = self.executable.as_ref()?;
 
@@ -683,6 +682,8 @@ impl Verdicts {
 
         // A unit that read a file for no package has nothing a record can name it by.
         let reads = recorded(&source.reads())?;
+        // What the certifier records of each judgment is completed where the unit is filed, by the certifier, so a later walk at this address finds each verdict by the item it judged.
+        complete_records(unit);
         let stored = unit.stored().ok()?;
 
         Some(Placement {
@@ -763,10 +764,6 @@ impl Cache for Verdicts {
     /// Filed, and taken into the fold with what its object holds: [`Verdicts::payload_put`] files a payload under what every unit of the fold was filed as.
     fn put(&self, source: &UnitSource<'_>, unit: &Unit) {
         profile!("verdicts::put");
-        // What the certifier records of each judgment is completed where the unit is filed, by the certifier, so a later walk at this address finds each verdict by the item it judged.
-        if self.address(source).is_some() {
-            complete_records(unit);
-        }
         let Some(placement) = self.placement(source, unit) else {
             // A unit with no place is still one the fold took: every unit after it is checked against it.
             if self

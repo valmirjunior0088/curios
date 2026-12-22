@@ -419,3 +419,29 @@ fn two_executables_of_one_directory_are_each_compiled_over_their_own() {
     assert_eq!(asked("two"), "compiled");
     assert_eq!(asked("one"), "recompiled");
 }
+
+/// A compiler that cannot name itself, as one replaced while its server runs, files nothing, and its session still offers the unit it kept, so the next question compiles over it. A session that kept nothing has it compiled whole.
+#[test]
+fn a_session_keeps_the_units_of_a_compiler_with_no_identity() {
+    let root = project("nameless-compiler");
+    let session = Session::default();
+    let asked = |session: &Session| {
+        let mut verdicts = Verdicts::at(own(&root));
+        verdicts
+            .compiler
+            .set(None)
+            .expect("a fresh handle's compiler");
+        verdicts.reuse(session.clone());
+        let cache = Unfiled(Watching {
+            verdicts: &verdicts,
+            entry: RefCell::new(None),
+        });
+
+        folded_through(&root, &root.join("shape"), &cache, Compiled::Built)
+    };
+
+    assert_eq!(asked(&session), ["compiling /shape"]);
+    assert_eq!(asked(&session), ["recompiling /shape"]);
+    assert_eq!(asked(&Session::default()), ["compiling /shape"]);
+    assert!(filed(&root).is_empty());
+}
