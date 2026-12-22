@@ -302,6 +302,32 @@ fn a_chain_of_parked_problems_holds_its_ends_to_the_outer_term() {
     assert!(!awaited(&context, 3));
 }
 
+// What is parked is told by which problems stand and never by how many: one parked since and answered leaves what stood, and one parked where another was taken, as a retry still blocked parks what is left of it, does not.
+#[test]
+fn a_problem_parked_in_place_of_another_is_told_from_it() {
+    let mut context = context();
+    for id in 0..3 {
+        birth(&mut context, id);
+    }
+    park_on(&mut context, &[0]);
+    let mark = context.parked_mark();
+
+    park_on(&mut context, &[1]);
+    assert!(!context.parked_stands(mark), "one was parked since");
+    context.solve_metavar(MetavarId(1), Term::type_ground());
+    assert_eq!(context.wake_parked().len(), 1);
+    assert!(context.parked_stands(mark), "and it is gone again");
+
+    context.solve_metavar(MetavarId(0), Term::type_ground());
+    assert_eq!(context.wake_parked().len(), 1);
+    park_on(&mut context, &[2]);
+    assert_eq!(context.parked_len(), 1);
+    assert!(
+        !context.parked_stands(mark),
+        "the one that stands is another"
+    );
+}
+
 // A rollback unwinds the links made since its mark and no other: a problem parked ahead of the mark, with no solution committed between the two, still holds together what it watches.
 #[test]
 fn a_rollback_keeps_what_was_linked_before_its_mark() {

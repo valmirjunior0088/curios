@@ -9,17 +9,18 @@ use convoy::*;
 use {
     super::{Expectation, Fill, Misaligned, Mode, align, elaborate, stands_at},
     crate::{
-        BinderSite, Context, DeadArm, Error, SortReader, check_as, check_is_sort,
-        contradicted_guard, decided_sort_of, expect, hold_prop, is_prop, mismatch, pending,
-        quality_of, reduce_with, refine_case, refine_head, refuted_guard, resolved_for_display,
-        same_uncommitted, solve_case_indices, stuck_on_metavar, zonk_solved_term_metas,
+        BinderSite, Context, DeadArm, Error, ParkedMark, SolutionMark, SortReader, check_as,
+        check_is_sort, contradicted_guard, decided_sort_of, expect, hold_prop, is_prop, mismatch,
+        pending, quality_of, reduce_with, refine_case, refine_head, refuted_guard,
+        resolved_for_display, same_uncommitted, solve_case_indices, stuck_on_metavar,
+        zonk_solved_term_metas,
     },
     curios_analysis::{Invert, catch_all_tests, retyped, scrutinee_solution, wholly_pinned},
     curios_common::Plicity,
     curios_core::{
-        Advance, Atom, Build, Carrier, Cases, Entry, Free, Global, InductArm, InductDecl,
-        InductType, Intrinsic, IntrinsicHead, Keys, Many, Match, Nat, One, Quality, Scope,
-        StructType, Subterm, Telescope, Term, Two, Universes, goal_at,
+        Advance, Atom, Build, Carrier, Cases, Entry, Exhaustion, Free, Global, InductArm,
+        InductDecl, InductType, Intrinsic, IntrinsicHead, Keys, Many, Match, Nat, One, Quality,
+        Scope, StructType, Subterm, Telescope, Term, Two, Universes, goal_at,
     },
     curios_num::{Binary, Natural},
     curios_surface::{Lowered, Node, WrittenPlace, embed},
@@ -265,6 +266,102 @@ fn in_arm<R>(
     })
 }
 
+/// Whether `goal` is stated, which is how a match elaboration built is told from one it was handed: a rebuilt match holds the type it was checked at, and a conjunction's holds `Bool`, where lowering, the matrix and a derivation leave a hole. No source that is elaborated has a place to write one: Curios/Core's text does, and the certifier alone judges it.
+fn states_its_goal(goal: &Lowered) -> bool {
+    !matches!(&**goal, Node::Core(Subterm::Metavar(metavar)) if metavar.is_hole())
+}
+
+/// An arm of a match elaboration built, beside where the solvers stood before it is checked again: what leaving it as it stands takes ([`or_as_built`]).
+struct AsBuilt {
+    arm: Term,
+    mark: SolutionMark,
+    parked: ParkedMark,
+}
+
+impl AsBuilt {
+    /// `arm` of a match at the written `goal`, which is `result` elaborated: `None` where the match was not built, and where, outside an oracle, the arm or the goal holds an unsolved metavariable, which an arm left unchecked would leave to nothing.
+    fn of(context: &mut Context, goal: &Lowered, result: &Term, arm: &Lowered) -> Option<Self> {
+        if !states_its_goal(goal) {
+            return None;
+        }
+        let arm = arm.core()?;
+        let open = arm.metavars().into_iter().chain(result.metavars());
+        if !context.parking_suppressed() && !context.unsolved_among(open).is_empty() {
+            return None;
+        }
+
+        Some(Self {
+            arm,
+            mark: context.solution_mark(),
+            parked: context.parked_mark(),
+        })
+    }
+}
+
+/// `checked`, what an arm's check answered, or the arm as it was built where it was refused and is never taken, which `dead` says with the arm's frame closed: the certifier's rule, which types no arm a reduction never takes.
+///
+/// A type the elaborator derived puts a value where a variable stood, so an arm typed under an equation over the variable is met where nothing records it. An arm a reader wrote is no such arm and stays refused. A spent budget, a question that would have waited and a read of a declaration withheld or unfinished are no refusals of the arm, and are handed on.
+fn or_as_built<T>(
+    context: &mut Context,
+    built: Option<AsBuilt>,
+    checked: Result<T, Error>,
+    dead: impl Fn(&mut Context) -> Result<bool, Error>,
+    rebuild: impl FnOnce(Term) -> T,
+) -> Result<T, Error> {
+    let Some(AsBuilt { arm, mark, parked }) = built else {
+        return checked;
+    };
+    let answer = match checked {
+        // The parked work is not put back with the solutions. Where the arm's check left any of its own, or took any that stood before it, whose refusal this may be, the refusal stands.
+        Err(error) if refuses_the_arm(&error) && context.parked_stands(parked) => {
+            match left_out(context, mark, dead) {
+                Ok(true) => Ok(rebuild(arm)),
+                Ok(false) => Err(error),
+                Err(spent) => Err(spent),
+            }
+        }
+        checked => checked,
+    };
+    context.end_solutions(mark);
+
+    answer
+}
+
+/// Whether the arm is never taken, what its check solved undone where it is. Asked again once that is undone, so the answer rests on nothing a refused arm solved.
+fn left_out(
+    context: &mut Context,
+    mark: SolutionMark,
+    dead: impl Fn(&mut Context) -> Result<bool, Error>,
+) -> Result<bool, Error> {
+    if !dead(context)? {
+        return Ok(false);
+    }
+    context.rollback_solutions(mark);
+
+    dead(context)
+}
+
+/// Whether `error` judges the arm it was raised in.
+fn refuses_the_arm(error: &Error) -> bool {
+    error.refusal().is_none()
+        && !error.is_undecided()
+        && !matches!(error.unwrapped(), Error::Poisoned | Error::Unfinished)
+}
+
+/// Whether a guard says the arm at `value` of a match on `head` is never taken: its own, or one around it, asked in a frame opened again as the arm's was.
+fn guarded_out(context: &mut Context, head: &Term, value: &Term) -> Result<bool, Error> {
+    if refuted_guard(context, head, value).is_some() {
+        return Ok(true);
+    }
+
+    context.with_frame(|context| {
+        open_arm(context, head, value)?;
+        let arm = context.hold_frames();
+
+        Ok(contradicted_guard(context, &arm).is_some())
+    })
+}
+
 /// A `Nat` case split with its scrutinee and its result resolved: `0` and `predecessor + 1`.
 pub struct NatSplit {
     head: Term,
@@ -285,13 +382,27 @@ impl NatSplit {
         Ok(Self { head, goal })
     }
 
+    /// The value of the case `0`.
+    fn zero_value() -> Term {
+        Subterm::Intrinsic(Intrinsic::Nat(Nat::new(0usize))).into()
+    }
+
+    /// The value of the case `predecessor + 1`.
+    fn successor_value(predecessor: &Free) -> Term {
+        Subterm::Intrinsic(Intrinsic::nat_add(
+            Term::free_var(predecessor),
+            Subterm::Intrinsic(Intrinsic::Nat(Nat::new(1usize))),
+        ))
+        .into()
+    }
+
     /// The case `0`: `body` is handed the type the arm is typed at, in the frame it is typed in, and answers the arm. The scrutinee is refined to the case (as `Bool`/`Switch` do), so a hypothesis whose type mentions it reduces at the arm's value with no hand-written convoy.
     pub fn zero(
         &self,
         context: &mut Context,
         body: impl FnOnce(&mut Context, Term) -> Result<Term, Error>,
     ) -> Result<Term, Error> {
-        let value: Term = Subterm::Intrinsic(Intrinsic::Nat(Nat::new(0usize))).into();
+        let value = Self::zero_value();
 
         split_arm(context, &self.head, &self.goal, &value, &[], body)
     }
@@ -304,11 +415,7 @@ impl NatSplit {
         body: impl FnOnce(&mut Context, Term) -> Result<Term, Error>,
     ) -> Result<Term, Error> {
         let natural = Term::intrinsic(Intrinsic::NatType);
-        let value: Term = Subterm::Intrinsic(Intrinsic::nat_add(
-            Term::free_var(predecessor),
-            Subterm::Intrinsic(Intrinsic::Nat(Nat::new(1usize))),
-        ))
-        .into();
+        let value = Self::successor_value(predecessor);
 
         split_arm(
             context,
@@ -354,16 +461,33 @@ fn elaborate_nat_match(
     mode: Mode,
 ) -> Result<(Term, Term), Error> {
     let split = NatSplit::resolve(context, scrutinee, goal, &mode)?;
-    let zero = split.zero(context, |context, expected| {
+    let value = NatSplit::zero_value();
+    let built = AsBuilt::of(context, goal, &split.goal, zero_case);
+    let checked = split.zero(context, |context, expected| {
         check_as(context, zero_case, mode.at(expected))
-    })?;
+    });
+    let zero = or_as_built(
+        context,
+        built,
+        checked,
+        |context| guarded_out(context, &split.head, &value),
+        |arm| arm,
+    )?;
 
     let predecessor = context.fresh_from(succ_case.label(0));
-    let successor = split.successor(context, &predecessor, |context, expected| {
-        let body = succ_case.open(&[&Lowered::free_var(&predecessor)]);
-
+    let body = succ_case.open(&[&Lowered::free_var(&predecessor)]);
+    let value = NatSplit::successor_value(&predecessor);
+    let built = AsBuilt::of(context, goal, &split.goal, &body);
+    let checked = split.successor(context, &predecessor, |context, expected| {
         check_as(context, &body, mode.at(expected))
-    })?;
+    });
+    let successor = or_as_built(
+        context,
+        built,
+        checked,
+        |context| guarded_out(context, &split.head, &value),
+        |arm| arm,
+    )?;
 
     Ok(split.rebuild(zero, &predecessor, successor))
 }
@@ -447,32 +571,21 @@ impl SequenceSplit {
         })
     }
 
-    /// The empty case: `body` is handed the type the arm is typed at, in the frame it is typed in, and answers the arm. The scrutinee is refined to the case (as `Bool`/`Switch` do), so a hypothesis whose type mentions it reduces at the arm's value with no hand-written convoy.
-    pub fn empty(
-        &self,
-        context: &mut Context,
-        body: impl FnOnce(&mut Context, Term) -> Result<Term, Error>,
-    ) -> Result<Term, Error> {
-        let value: Term = Subterm::Intrinsic(match &self.atoms {
+    /// The empty case's value.
+    fn empty_value(&self) -> Term {
+        Subterm::Intrinsic(match &self.atoms {
             Atoms::List { element } => Intrinsic::List {
                 element: element.clone(),
                 items: vec![].into(),
             },
             Atoms::Bytes => Intrinsic::Bytes(Binary::empty()),
         })
-        .into();
-
-        split_arm(context, &self.head, &self.goal, &value, &[], body)
+        .into()
     }
 
-    /// The case of an atom ahead of a tail, under the two binders it opens.
-    pub fn cons(
-        &self,
-        context: &mut Context,
-        [atom, tail]: &[Free; 2],
-        body: impl FnOnce(&mut Context, Term) -> Result<Term, Error>,
-    ) -> Result<Term, Error> {
-        let (atom_type, value): (Term, Term) = match &self.atoms {
+    /// The value of the case of `atom` ahead of `tail`, behind the atom's type.
+    fn cons_value(&self, [atom, tail]: &[Free; 2]) -> (Term, Term) {
+        match &self.atoms {
             Atoms::List { element } => {
                 // The cons value `head :: tail`, encoded as the monoid operation on a singleton and the tail (no separate prepend intrinsic).
                 let value = Subterm::Intrinsic(Intrinsic::ListConcat {
@@ -503,7 +616,29 @@ impl SequenceSplit {
 
                 (atom_type.into(), value.into())
             }
-        };
+        }
+    }
+
+    /// The empty case: `body` is handed the type the arm is typed at, in the frame it is typed in, and answers the arm. The scrutinee is refined to the case (as `Bool`/`Switch` do), so a hypothesis whose type mentions it reduces at the arm's value with no hand-written convoy.
+    pub fn empty(
+        &self,
+        context: &mut Context,
+        body: impl FnOnce(&mut Context, Term) -> Result<Term, Error>,
+    ) -> Result<Term, Error> {
+        let value = self.empty_value();
+
+        split_arm(context, &self.head, &self.goal, &value, &[], body)
+    }
+
+    /// The case of an atom ahead of a tail, under the two binders it opens.
+    pub fn cons(
+        &self,
+        context: &mut Context,
+        binders: &[Free; 2],
+        body: impl FnOnce(&mut Context, Term) -> Result<Term, Error>,
+    ) -> Result<Term, Error> {
+        let [atom, tail] = binders;
+        let (atom_type, value) = self.cons_value(binders);
 
         split_arm(
             context,
@@ -584,20 +719,37 @@ fn elaborate_sequence_match(
     mode: Mode,
 ) -> Result<(Term, Term), Error> {
     let split = SequenceSplit::resolve(context, sequence, scrutinee, goal, &mode)?;
-    let empty = split.empty(context, |context, expected| {
+    let value = split.empty_value();
+    let built = AsBuilt::of(context, goal, &split.goal, empty_case);
+    let checked = split.empty(context, |context, expected| {
         check_as(context, empty_case, mode.at(expected))
-    })?;
+    });
+    let empty = or_as_built(
+        context,
+        built,
+        checked,
+        |context| guarded_out(context, &split.head, &value),
+        |arm| arm,
+    )?;
 
     let binders = [
         context.fresh_from(cons_case.label(0)),
         context.fresh_from(cons_case.label(1)),
     ];
-    let cons = split.cons(context, &binders, |context, expected| {
-        let [atom, tail] = &binders;
-        let body = cons_case.open(&[&Lowered::free_var(atom), &Lowered::free_var(tail)]);
-
+    let [atom, tail] = &binders;
+    let body = cons_case.open(&[&Lowered::free_var(atom), &Lowered::free_var(tail)]);
+    let (_, value) = split.cons_value(&binders);
+    let built = AsBuilt::of(context, goal, &split.goal, &body);
+    let checked = split.cons(context, &binders, |context, expected| {
         check_as(context, &body, mode.at(expected))
-    })?;
+    });
+    let cons = or_as_built(
+        context,
+        built,
+        checked,
+        |context| guarded_out(context, &split.head, &value),
+        |arm| arm,
+    )?;
 
     Ok(split.rebuild(empty, &binders, cons))
 }
@@ -705,9 +857,17 @@ fn elaborate_switch(
 
     // Elaborating an arm rewrites its body, never its key.
     let keys = keys.try_map_at(|literal, body| {
-        split.arm(context, literal, |context, expected| {
+        let built = AsBuilt::of(context, goal, &split.goal, body);
+        let checked = split.arm(context, literal.clone(), |context, expected| {
             check_as(context, body, mode.at(expected))
-        })
+        });
+        or_as_built(
+            context,
+            built,
+            checked,
+            |context| guarded_out(context, &split.head, &literal),
+            |arm| arm,
+        )
     })?;
     let default = split.default(context, &keys, |context, expected| {
         check_as(context, default, mode.at(expected))
@@ -732,14 +892,11 @@ pub fn elaborate_match(
     mode: Mode,
 ) -> Result<(Term, Term), Error> {
     // A rebuilt match coming back through re-elaboration at its goal: the goal *is* the expected type it was elaborated against, so it re-elaborates checked against that goal, where lowering's goal is a hole the mode decides. Checked at another spelling of that type — the one an arm around it specializes now, where its first elaboration met the scrutinee behind a metavariable not yet substituted — it keeps the goal it holds, so elaborating what elaboration built gives it back: conversion compares two goals with no arm's equation, and a rebuilt copy of a recursive member that differed from the member in a goal's spelling would be another term to it.
-    let stated = match &*m.goal {
-        Node::Core(Subterm::Metavar(metavar)) if metavar.is_hole() => None,
-        _ => Some(
-            m.goal
-                .core()
-                .expect("a goal a match states is the type elaboration checked it at"),
-        ),
-    };
+    let stated = states_its_goal(&m.goal).then(|| {
+        m.goal
+            .core()
+            .expect("a goal a match states is the type elaboration checked it at")
+    });
     let mode = match (stated, mode) {
         (Some(goal), Mode::Infer) => Mode::Check(Expectation::own(goal)),
         (Some(goal), Mode::Check(expected))
@@ -882,12 +1039,31 @@ fn elaborate_bool_match(
     mode: Mode,
 ) -> Result<(Term, Term), Error> {
     let split = BoolSplit::resolve(context, scrutinee, goal, &mode)?;
-    let false_case = split.arm(context, false, |context, expected| {
+    let [no, yes] = [false, true].map(|value| Term::intrinsic(Intrinsic::Bool(value)));
+
+    let built = AsBuilt::of(context, goal, &split.goal, false_case);
+    let checked = split.arm(context, false, |context, expected| {
         check_as(context, false_case, mode.at(expected))
-    })?;
-    let true_case = split.arm(context, true, |context, expected| {
+    });
+    let false_case = or_as_built(
+        context,
+        built,
+        checked,
+        |context| guarded_out(context, &split.head, &no),
+        |arm| arm,
+    )?;
+
+    let built = AsBuilt::of(context, goal, &split.goal, true_case);
+    let checked = split.arm(context, true, |context, expected| {
         check_as(context, true_case, mode.at(expected))
-    })?;
+    });
+    let true_case = or_as_built(
+        context,
+        built,
+        checked,
+        |context| guarded_out(context, &split.head, &yes),
+        |arm| arm,
+    )?;
 
     Ok(split.rebuild(false_case, true_case))
 }
@@ -1233,6 +1409,18 @@ impl NominalSplit {
             .map_err(Error::from)
     }
 
+    /// The value of `tag`'s case over `labels`, its payload's binders: what the arm's refinement puts for the other occurrences of the scrutinee in its body.
+    fn case_value(&self, tag: &Atom, labels: &[Free]) -> Term {
+        // Built at the scrutinee's own universe levels, because this value outlives the refinement: the goal is read at it, so it is what a metavariable in an arm's expected type is solved to — the `@z` of an `Eq/refl()` against `Eq()(len(xs), len(xs))` — and a level-less occurrence of a polymorphic family zonks into the definition, where the arity check (or, for a prelude family it cannot see, the certifier) refuses it.
+        Term::variant_at(
+            self.name,
+            self.universes.clone(),
+            self.params.clone(),
+            tag.clone(),
+            labels.iter().map(Term::free_var).collect::<Vec<_>>(),
+        )
+    }
+
     /// The case of `tag`, whose `payload` is opened under `labels`, one for each of its binders, each assumed at its declared (dependent) type: `body` is handed the type the arm is typed at, in the frame it is typed in, and answers the arm, which is closed over every payload.
     pub fn arm(
         &self,
@@ -1244,16 +1432,7 @@ impl NominalSplit {
     ) -> Result<(Atom, InductArm), Error> {
         let arity = payload.len();
         let payload_plicities = payload.marks();
-        let vars = labels.iter().map(Term::free_var).collect::<Vec<_>>();
-
-        // Refinement propagates `head := ctor_val` to other occurrences of the scrutinee in the arm body; the binder types themselves came from the telescope below. Built at the scrutinee's own universe levels, because this value outlives the refinement: the goal is read at it, so it is what a metavariable in an arm's expected type is solved to — the `@z` of an `Eq/refl()` against `Eq()(len(xs), len(xs))` — and a level-less occurrence of a polymorphic family zonks into the definition, where the arity check (or, for a prelude family it cannot see, the certifier) refuses it.
-        let ctor_val = Term::variant_at(
-            self.name,
-            self.universes.clone(),
-            self.params.clone(),
-            tag.clone(),
-            vars,
-        );
+        let ctor_val = self.case_value(tag, labels);
 
         // A function's body is matched on its own parameter, at the equation's left side twice over: the side moved is read as the one kept ([`Convoy::enter`]).
         let (head, actual_indices) = match &self.convoy {
@@ -1270,7 +1449,7 @@ impl NominalSplit {
             // Before the arm is opened, which records the scrutinee as its case ([`solve_case_indices`]).
             let indices = self.indices(context)?;
             let inversion = solve_case_indices(context, &indices, &actual_indices, &ix_c, labels)?;
-            // The index equations: the most-general solution of `actual indices ~ case targets` over the arm's binders and the outer variables, by the certifier's own function, and recorded as the same frame-scoped refinements. A definite clash means the arm is unreachable; it was written, so it is simply checked as is, with nothing solved, and an error it raises is reported as one in an arm that may be left out. Refinements never justify the typing (the goal at the case does); they are convertibility aids, so the body's occurrences of a solved variable reduce at the arm's indices.
+            // The index equations: the most-general solution of `actual indices ~ case targets` over the arm's binders and the outer variables, by the certifier's own function, and recorded as the same frame-scoped refinements. A definite clash means the arm is unreachable; it is checked as is, with nothing solved, and an error it raises is reported as one in an arm that may be left out, or withdrawn with the arm where elaboration built the match ([`or_as_built`]). Refinements never justify the typing (the goal at the case does); they are convertibility aids, so the body's occurrences of a solved variable reduce at the arm's indices.
             let (solutions, fields, clash) = match inversion {
                 Invert::Solved { variables, fields } => (variables, fields, false),
                 Invert::Impossible => (Vec::new(), Vec::new(), true),
@@ -1495,11 +1674,28 @@ fn elaborate_induct_match(
             .map(|(label, _)| Lowered::free_var(label))
             .collect::<Vec<_>>();
         let written = written.iter().collect::<Vec<_>>();
-        cases_elaborated.push(
-            split.arm(context, tag, payload, &labels, |context, expected| {
-                check_as(context, &scope.open(&written), mode.at(expected))
-            })?,
-        );
+        let body = scope.open(&written);
+        let marks = payload.marks();
+        let value = split.case_value(tag, &labels);
+        let built = AsBuilt::of(context, goal, &split.goal, &body);
+        let checked = split.arm(context, tag, payload, &labels, |context, expected| {
+            check_as(context, &body, mode.at(expected))
+        });
+        cases_elaborated.push(or_as_built(
+            context,
+            built,
+            checked,
+            |context| {
+                Ok(split.ruled_out(context, tag)? || guarded_out(context, &split.head, &value)?)
+            },
+            |arm| {
+                let labels = labels.iter().collect::<Vec<_>>();
+                (
+                    tag.clone(),
+                    InductArm::new(Scope::close(Many(labels.len()), &labels, arm), marks),
+                )
+            },
+        )?);
     }
 
     let default = default

@@ -288,6 +288,13 @@ impl Parked {
     }
 }
 
+/// The parked problems that stand at a moment, as a later one can ask whether they are what stands still ([`Solutions::parked_stands`]): the serial the next problem takes, and how many stand. A problem keeps its serial while it stands and none is given twice, so a later moment holds the same problems exactly where none that stands has a serial given since and as many stand.
+#[derive(Debug, Clone, Copy)]
+pub struct ParkedMark {
+    next: u64,
+    standing: usize,
+}
+
 /// `serial` out of what `index` holds under `key`, and the key with it where nothing else stands under it.
 fn unindex(index: &mut HashMap<MetavarId, BTreeSet<u64>>, key: &MetavarId, serial: u64) {
     if let Some(serials) = index.get_mut(key) {
@@ -1122,6 +1129,24 @@ impl Solutions {
 
     pub fn parked_len(&self) -> usize {
         self.parked.len()
+    }
+
+    /// The parked problems as they stand, for [`Solutions::parked_stands`] to be asked about later.
+    pub fn parked_mark(&self) -> ParkedMark {
+        ParkedMark {
+            next: self.parked.serials,
+            standing: self.parked.len(),
+        }
+    }
+
+    /// Whether the problems that stood at `mark` are the ones that stand: none taken, and none parked since left standing. A count alone does not say so: a retry still blocked is parked again, in what is left of it under the solutions it read.
+    pub fn parked_stands(&self, mark: ParkedMark) -> bool {
+        self.parked.len() == mark.standing
+            && self
+                .parked
+                .problems
+                .last_key_value()
+                .is_none_or(|(serial, _)| *serial < mark.next)
     }
 
     pub fn has_newly_solved(&self) -> bool {

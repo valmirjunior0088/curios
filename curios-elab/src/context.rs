@@ -51,8 +51,8 @@ pub use traced::{Answered, ArchivedAnswered, ArchivedQuestion, Question};
 mod solutions;
 use solutions::*;
 pub use solutions::{
-    AwaitId, BoundAt, MetaEntry, ParkedChoice, ParkedConversion, ParkedProblem, ParkedWork, Scoped,
-    ShapedLiteral, Waiting,
+    AwaitId, BoundAt, MetaEntry, ParkedChoice, ParkedConversion, ParkedMark, ParkedProblem,
+    ParkedWork, Scoped, ShapedLiteral, Waiting,
 };
 
 mod spend;

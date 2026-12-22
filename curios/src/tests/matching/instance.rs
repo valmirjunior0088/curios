@@ -112,7 +112,7 @@ fn a_literal_is_another_case_than_the_one_beside_it_at_every_carrier() {
     }
 }
 
-// The same instance wherever the elaborator writes it: as the domain of a lambda checked at an arm's goal, as the goal of a match inside an arm, over a comparison a match on its operand decides, and in a local function elaborated again.
+// The same instance wherever the elaborator writes it: as the domain of a lambda checked at an arm's goal, as the goal of a match inside an arm, over a comparison a match on its operand decides, and in a local function's body.
 #[test]
 fn an_arms_goal_is_typed_wherever_it_is_written() {
     let domain = format!(
@@ -278,4 +278,78 @@ fn a_row_reached_at_two_leaves_holds_what_inference_solved_at_each() {
         "#;
 
     assert_eq!(run(source), b"5");
+}
+
+// The elaborator reads such an arm as the certifier does where it checks a term it built. `same`'s type holds a proof whose `true` arm rests on `d == 0`; at `256` that guard is `false`, and `Eq/sym` has its hidden argument solved to a side holding the proof, which the check of a solution types again.
+#[test]
+fn a_solution_holding_an_arm_no_value_reaches_is_accepted() {
+    let with = |back: &str| {
+        fill!(
+            r#"
+        use /std/{Nat, Eq}
+        use /std/Bool/{True, False, Holds}
+        use /std/ops/{Eql}
+        let positive_is_not_zero(d: Nat, ok: Holds(0 < d), z: Holds(d == 0)) -> False =>
+            let refl() = Eql/Lawful/eq(d, 0, z);
+            ok;
+        let same(n: Nat, d: Nat, @ok: Holds(0 < d)) -> Eq()(Nat/rem(n, d, @(match d == 0 | true => match positive_is_not_zero(d, ok, True/qed()) end | false => True/qed() end)), n % d) =>
+            Eq/refl();
+        ${back}
+        /std/print("held")
+        "#,
+            back
+        )
+    };
+
+    for back in [
+        "let back(n: Nat) -> {} => let own = same(n, 256); let _ = Eq/sym(own); ();",
+        "let at(n: Nat) -> Eq()(Nat/rem(n, 256, @True/qed()), n % 256) => same(n, 256);",
+    ] {
+        assert_eq!(run(&with(back)), b"held", "{back}");
+    }
+}
+
+// An action under `!` is elaborated by itself and once more where it stands, so the type its `let` was given is checked as a term elaboration built. Named first, the action is elaborated once; at `Bool/not(false)` the arm is the one taken.
+#[test]
+fn an_action_elaborated_again_keeps_an_arm_no_value_reaches() {
+    let at = |main: &str| {
+        fill!(
+            r#"${BOUNDED}
+        use /std/{Io, print}
+        let h(c: Bool) -> Holds((match c | true => g(c, @True/qed()) | false => 0 end) <= 1) =>
+            match c | true => True/qed() | false => True/qed() end;
+        let run(f: (Nat) -> Io(Nat)) -> Io(Nat) => f(0);
+        pub let main() -> Io({}) =>
+            ${main}
+            print(Nat/to_str(n));
+        main()
+        "#,
+            BOUNDED,
+            main
+        )
+    };
+
+    for main in [
+        "let n = run((_k) => let x = h(Bool/not(true)); Io/pure(0))!;",
+        "let act: Io(Nat) = run((_k) => let x = h(Bool/not(true)); Io/pure(0)); let n = act!;",
+        "let n = run((_k) => let x = h(Bool/not(false)); Io/pure(0))!;",
+    ] {
+        assert_eq!(run(&at(main)), b"0", "{main}");
+    }
+}
+
+// An arm a reader wrote is typed whether a value reaches it or not.
+#[test]
+fn an_arm_a_reader_wrote_that_no_value_reaches_is_refused_where_it_is_written() {
+    let error = error(
+        r#"
+        use /std/{Nat, print}
+        let dead() -> Nat => match 256 == 0 | true => 1 / 0 | false => 0 end;
+        print(Nat/to_str(dead()))
+        "#,
+    );
+    assert!(
+        error.contains("this arm is never taken") && !error.contains("certifier refusal"),
+        "expected the elaborator to refuse the dead arm, got: {error}"
+    );
 }

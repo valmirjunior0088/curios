@@ -1,7 +1,7 @@
 //! The context's doors to parked work: what waits on an unsolved metavariable and the frames it waits under, and the brackets that suppress, report or decline parking.
 
 use {
-    super::{Bracket, MetaKind},
+    super::{Bracket, MetaKind, ParkedMark},
     crate::{
         AwaitId, Context, Error, HeldFrames, ParkedChoice, ParkedConversion, ParkedProblem,
         ParkedWork, ReaderScope, Scoped, ShapedLiteral,
@@ -250,6 +250,16 @@ impl<'s> Context<'s> {
 
     pub(crate) fn parked_len(&self) -> usize {
         self.underway.attempt.solutions.parked_len()
+    }
+
+    /// [`Solutions::parked_mark`](super::Solutions::parked_mark).
+    pub(crate) fn parked_mark(&self) -> ParkedMark {
+        self.underway.attempt.solutions.parked_mark()
+    }
+
+    /// [`Solutions::parked_stands`](super::Solutions::parked_stands).
+    pub(crate) fn parked_stands(&self, mark: ParkedMark) -> bool {
+        self.underway.attempt.solutions.parked_stands(mark)
     }
 
     pub(crate) fn has_newly_solved(&self) -> bool {

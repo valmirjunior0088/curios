@@ -5,8 +5,8 @@ use {
     crate::*,
     curios_common::Plicity,
     curios_core::{
-        Atom, Build, Cases, Free, InductArm, InductDecl, Many, Match, Scope, Subterm, Telescope,
-        Term, UniverseContext, test_support::BuildMatch,
+        Atom, Build, Carrier, Cases, Free, InductArm, InductDecl, Intrinsic, Many, Match, Scope,
+        Subterm, Telescope, Term, Two, UniverseContext, test_support::BuildMatch,
     },
     curios_surface::embed,
 };
@@ -268,4 +268,91 @@ fn inductive_match_default_is_allowed_on_an_indexed_family() {
 
     let (_, type_) = elaborate(&mut context, &embed(&term), Mode::Infer).unwrap();
     assert_eq!(type_, nat());
+}
+
+fn truth(value: bool) -> Term {
+    Term::intrinsic(Intrinsic::Bool(value))
+}
+
+// A match that states its goal is one elaboration built: an arm its scrutinee never takes is left as it stands, and one it takes, or may take, is refused. The arm refused is a truth value where a `Nat` is due.
+#[test]
+fn an_arm_of_a_built_match_is_left_where_its_scrutinee_is_another_case() {
+    let mut context = context();
+    register_opt(&mut context);
+    let [flag, bound, atom, tail] = ["b", "n", "a", "t"].map(|name| context.fresh(Some(name)));
+    context.assume(&flag, &Term::intrinsic(Intrinsic::BoolType));
+
+    let on_bool = |head: Term, goal: Term| Term::bool_match(head, goal, nat_lit(0), truth(true));
+    let on_nat = |head| Term::nat_match(nat_lit(head), nat(), truth(true), &bound, nat_lit(1));
+    let on_opt = |tag: &str, payload: Vec<Term>| {
+        Term::induct_match(
+            nominal("Opt"),
+            Term::variant(nominal("Opt"), Vec::<Term>::new(), tag, payload),
+            nat(),
+            [
+                ("none", Vec::<Free>::new(), nat_lit(0)),
+                ("some", vec![bound], truth(true)),
+            ],
+        )
+    };
+    let on_list = |items: Vec<Term>| -> Term {
+        Subterm::Match(Match {
+            head: Term::intrinsic(Intrinsic::List {
+                element: nat(),
+                items: items.into(),
+            }),
+            goal: nat(),
+            cases: Cases::FreeMonoid {
+                carrier: Carrier::List {
+                    elem: nat(),
+                    empty_case: nat_lit(0),
+                    cons_case: Scope::close(Two, &[&atom, &tail], truth(true)),
+                },
+            },
+        })
+        .into()
+    };
+    let mut elaborated = |term: &Term| {
+        elaborate(
+            &mut context,
+            &embed(term),
+            Mode::Check(Expectation::own(nat())),
+        )
+    };
+
+    for never_taken in [
+        on_bool(truth(false), nat()),
+        on_nat(3),
+        on_opt("none", vec![]),
+        on_list(vec![]),
+    ] {
+        assert_eq!(elaborated(&never_taken).unwrap().0, never_taken);
+    }
+    for taken in [
+        on_bool(truth(true), nat()),
+        on_bool(Term::free_var(&flag), nat()),
+        on_nat(0),
+        on_opt("some", vec![nat_lit(5)]),
+        on_list(vec![nat_lit(5)]),
+    ] {
+        assert!(elaborated(&taken).is_err());
+    }
+    // The same dead arm under a goal nothing states is an arm somebody wrote.
+    assert!(matches!(
+        elaborated(&on_bool(truth(false), Term::hole(0))),
+        Err(Error::InDeadArm { .. })
+    ));
+}
+
+// Outside an oracle an arm that holds an unsolved metavariable is refused though it is never taken: left unchecked, nothing would solve it.
+#[test]
+fn an_arm_of_a_built_match_that_holds_a_metavariable_is_left_in_an_oracle_alone() {
+    let mut context = context();
+    let open = Term::intrinsic(Intrinsic::nat_add(truth(true), Term::hole(0)));
+    let term = embed(&Term::bool_match(truth(false), nat(), nat_lit(0), open));
+    let check =
+        |context: &mut Context| elaborate(context, &term, Mode::Check(Expectation::own(nat())));
+
+    assert!(check(&mut context).is_err());
+    assert!(context.with_oracle(check).is_ok());
 }
