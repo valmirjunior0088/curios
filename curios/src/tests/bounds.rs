@@ -124,6 +124,23 @@ const ROWS: &[Row] = &[
     // `Bool/not` of an order, read as the order true exactly where it fails: a hypothesis, the goal, a side of a disjunction, a guard in either arm, at `Int`, and negated twice.
     claim("x: Nat, p: Holds(Bool/not(10 <= x))", "Holds(x < 11)"),
     claim("x: Nat, p: Holds(x < 10)", "Holds(Bool/not(11 <= x))"),
+    // The goal so negated where a literal stands beside what an operation defines, a truncated difference and a magnitude, each after the same claim written as the order.
+    claim(
+        "x: Nat, y: Nat, z: Nat, p: Holds(x + 2 < y)",
+        "Holds((x - z) + 2 < y)",
+    ),
+    claim(
+        "x: Nat, y: Nat, z: Nat, p: Holds(x + 2 < y)",
+        "Holds(Bool/not(y <= (x - z) + 2))",
+    ),
+    claim(
+        "i: Int, y: Nat, p: Holds(+0 <= i), q: Holds(i + +2 < Int/of_nat(y))",
+        "Holds(Int/abs(i) + 2 < y)",
+    ),
+    claim(
+        "i: Int, y: Nat, p: Holds(+0 <= i), q: Holds(i + +2 < Int/of_nat(y))",
+        "Holds(Bool/not(y <= Int/abs(i) + 2))",
+    ),
     claim(
         "x: Nat, p: Holds(x < 10)",
         "Holds(Bool/not(x < 12) || x < 11)",
@@ -869,6 +886,11 @@ const CONTROLS: &[Row] = &[
     claim("x: Nat", "Holds(x < 3 || 7 < x)"),
     // A negated order read as the order it negates rather than the one it is.
     claim("x: Nat, p: Holds(Bool/not(x < 10))", "Holds(x < 11)"),
+    // The negated goal over a truncated difference, a literal too far: it fails at `z = 0`, `y = x + 3`.
+    claim(
+        "x: Nat, y: Nat, z: Nat, p: Holds(x + 2 < y)",
+        "Holds(Bool/not(y <= (x - z) + 3))",
+    ),
     // A fact too weak for the goal.
     claim("i: Nat, n: Nat, p: Holds(i <= n)", "Holds(i < n)"),
     // A natural's quotient and remainder with Euclid's facts of them unbound: true at every value, and a lemma's to say.

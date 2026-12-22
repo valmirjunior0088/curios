@@ -180,7 +180,7 @@ pub struct Target {
     pub right: Term,
     /// `left` and `right` as the search read them ([`reading`]).
     pub read: [Term; 2],
-    /// `left - right`, aligned to `<=`: the goal's view where it is an order, and the view of `left <= right` where it is an equality or a disequality, which names the goal's atoms.
+    /// The view of `left <= right`, whatever the goal's relation: what names the goal's atoms, and which of them are naturals.
     pub form: LinearForm,
     /// The decision as the bound's reduct spells it, by which an arm that decides it is told.
     pub decision: Term,
@@ -460,12 +460,8 @@ impl<'a> Reader<'a> {
             Some(negated) => (negated.clone(), true),
             None => (decision.clone(), false),
         };
-        // An equality and a disequality have no view aligned to `<=`: theirs is the order's over the same two sides.
-        let viewed = match relation {
-            Operation::Less => Operation::Less,
-            _ => Operation::AtMost,
-        };
-        let Some((form, read)) = self.form(context, carrier, viewed, &left, &right)? else {
+        // Read at `<=` whatever the goal's relation, since the form is asked for its atoms alone. A strict order's own would be over its left side's successor, a `1` written beside the reduced side, where a side with a literal of its own is one atom and what stands beside that literal is never read.
+        let Some((form, read)) = self.form(context, carrier, &left, &right)? else {
             return Ok(None);
         };
         Ok(Some(Target {
@@ -1329,7 +1325,7 @@ impl<'a> Reader<'a> {
         self.admit(context, statement, proof, origin)
     }
 
-    /// Admit the fact `proof` proves of `statement`, its operands read reduced — in the fold's normal form, a local definition unfolded, a refined variable read as what its arm refined it to — so its view is the one conversion computes; nothing where `statement` is no `Nat` or `Int` `<` or `<=`.
+    /// Admit the fact `proof` proves of `statement`, its operands read reduced — in the fold's normal form, a local definition unfolded, a refined variable read as what its arm refined it to — so its view is the one conversion computes; nothing where `statement` is no `Nat` or `Int` `<=`, a strict order among them as the `a + 1 <= b` it is spelled as, whose left side is the successor the lemmas take. The negation of a bound is read by [`Reader::failed`] and never here.
     ///
     /// The operands are reduced and the comparison is not: a guard's own comparison, and a natural's non-negativity, would reduce to `true` under the arm's refinement and by `<=`'s own equation, and a fact computed away is a fact lost.
     fn admit(
@@ -1340,20 +1336,11 @@ impl<'a> Reader<'a> {
         origin: Origin,
     ) -> Result<(), Error> {
         let stated = Term::intrinsic(statement.clone());
-        let Some((carrier, relation @ (Operation::Less | Operation::AtMost), left, right)) =
-            sides(&statement)
-        else {
+        let Some((carrier, Operation::AtMost, left, right)) = sides(&statement) else {
             return Ok(());
         };
-        let Some((form, [read_left, read_right])) =
-            self.form(context, carrier, relation, &left, &right)?
-        else {
+        let Some((form, read)) = self.form(context, carrier, &left, &right)? else {
             return Ok(());
-        };
-        // A strict fact is the loose one of its successor, which is the spelling the lemmas take; the stated sides are the proof's, not the reduct's.
-        let (left, read_left) = match relation {
-            Operation::Less => (successor(carrier, left), successor(carrier, read_left)),
-            _ => (left, read_left),
         };
         self.read.facts.push(Fact {
             origin,
@@ -1361,7 +1348,7 @@ impl<'a> Reader<'a> {
             carrier,
             left,
             right,
-            read: [read_left, read_right],
+            read,
             form,
             proof,
         });
@@ -1394,12 +1381,11 @@ impl<'a> Reader<'a> {
         Ok(())
     }
 
-    /// The form of `left ⋈ right` at `carrier`, aligned to `<=`, beside the two operands' readings: its operands read reduced — in the fold's normal form, a local definition unfolded, a refined variable read as what its arm refined it to, an atom as the one conversion holds it one with ([`reading`]), a product of two sums distributed ([`distributed_reading`]) — so its view is the one conversion computes, and each reduct recorded beside the spelling it was read from ([`spell`]). The readings are handed back before their products are distributed, which a certificate's normal form does as the theorem computes it. `None` where the view does not read it.
+    /// The form of `left <= right` at `carrier`, beside the two operands' readings: its operands read reduced — in the fold's normal form, a local definition unfolded, a refined variable read as what its arm refined it to, an atom as the one conversion holds it one with ([`reading`]), a product of two sums distributed ([`distributed_reading`]) — so its view is the one conversion computes, and each reduct recorded beside the spelling it was read from ([`spell`]). The readings are handed back before their products are distributed, which a certificate's normal form does as the theorem computes it. `None` where the view does not read it.
     fn form(
         &mut self,
         context: &mut Context,
         carrier: Carrier,
-        relation: Operation,
         left: &Term,
         right: &Term,
     ) -> Result<Option<(LinearForm, [Term; 2])>, Error> {
@@ -1411,7 +1397,7 @@ impl<'a> Reader<'a> {
         ];
         let compared = comparison_of(
             carrier,
-            relation,
+            Operation::AtMost,
             &distributed_reading(context, carrier, &read[0], left)?,
             &distributed_reading(context, carrier, &read[1], right)?,
         );
