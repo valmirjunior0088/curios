@@ -62,10 +62,12 @@ pub struct Concluded {
     pub resolved: Vec<(Extent, Resolved)>,
 }
 
-/// `type_` as a declaration's record keeps it ([`Concluded::settled`], [`Concluded::binders`]): its locals numbered in the order they first appear in it, each under its hint. A local's number is how many its declaration had minted before it, so the same type read off two elaborations that minted differently is two terms, where a record kept for what it says is one.
-pub fn recorded(type_: &Term) -> Term {
+/// `types` as a declaration's record keeps them ([`Concluded::settled`], [`Concluded::binders`]): their locals numbered in the order they first appear, the types read in turn, each under its hint. A local's number is how many its declaration had minted before it, so the same types read off two elaborations that minted differently are other terms, where a record kept for what it says is one.
+///
+/// One numbering serves them all, so a part several of them share is read once and is one node in the record: the places of an application written a group at a time settle at the tails of one type, and numbering each on its own would read, and hold, each tail whole.
+pub fn recorded<'t>(types: impl IntoIterator<Item = &'t Term>) -> Vec<Term> {
     let mut numbered = HashMap::<Free, Free>::new();
-    // A variable in a metavariable's spine is asked of this hook alone, so each is numbered here. Memoized on node identity: the first visit numbers a node's locals, and every later one would answer the same.
+    // A variable in a metavariable's spine is asked of this hook alone, so each is numbered here. Memoized on node identity, every type being borrowed until the last is read: the first visit numbers a node's locals, and every later one would answer the same.
     let mut visit = Visit::rewriting_shared(
         move |_, var| {
             let local = var.as_free()?;
@@ -78,7 +80,10 @@ pub fn recorded(type_: &Term) -> Term {
         Box::new(|_, term: &Term| (!term.has_local_free()).then(|| term.clone())),
     );
 
-    type_.traverse(&mut visit)
+    types
+        .into_iter()
+        .map(|type_| type_.traverse(&mut visit))
+        .collect()
 }
 
 /// What a word a declaration writes names, where elaboration resolved it rather than the lowering ([`Concluded::resolved`]): a declaration — the constructor a pattern's tag names, the method a concept's field label names — or a structure's field, by its label, which no declaration is.

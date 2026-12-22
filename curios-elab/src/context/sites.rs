@@ -259,19 +259,25 @@ impl Context<'_> {
         for (binder, type_) in opened {
             if !binders.iter().any(|(written, _)| *written == binder) {
                 let type_ = zonk_solved_term_metas(self, &type_);
-                binders.push((binder, recorded(&type_)));
+                binders.push((binder, type_));
             }
         }
+        let types = recorded(binders.iter().map(|(_, type_)| type_));
 
         binders
+            .into_iter()
+            .zip(types)
+            .map(|((binder, _), type_)| (binder, type_))
+            .collect()
     }
 
     /// Keep `settled`, what the item published now settled at its written places, for the record of the declaration it belongs to.
-    pub(crate) fn keep_settled(&mut self, settled: impl IntoIterator<Item = SettledPlace>) {
-        let settled = settled.into_iter().map(|settled| SettledPlace {
-            type_: recorded(&settled.type_),
-            ..settled
-        });
+    pub(crate) fn keep_settled(&mut self, settled: Vec<SettledPlace>) {
+        let types = recorded(settled.iter().map(|settled| &settled.type_));
+        let settled = settled
+            .into_iter()
+            .zip(types)
+            .map(|(settled, type_)| SettledPlace { type_, ..settled });
         self.underway.settled.extend(settled);
     }
 

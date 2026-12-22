@@ -109,7 +109,7 @@ fn a_recorded_type_numbers_its_locals_by_first_appearance() {
     let [early, late, spined] = [(3, "n"), (8, "n"), (40, "m")]
         .map(|(index, hint)| Term::free_var(&Free::local(index, Some(hint))));
     let hole = Term::metavar_birthed(0, MetavarOrigin::Hole, vec![early.clone(), spined]);
-    let read = recorded(&Term::apply(late.clone(), [early, hole, late]));
+    let read = recorded([&Term::apply(late.clone(), [early, hole, late])]).remove(0);
 
     let [first, second, third] = [(0, "n"), (1, "n"), (2, "m")]
         .map(|(index, hint)| Term::free_var(&Free::local(index, Some(hint))));
@@ -121,4 +121,24 @@ fn a_recorded_type_numbers_its_locals_by_first_appearance() {
         .map(|local| local.hint().map(str::to_string))
         .collect::<Vec<_>>();
     assert_eq!(hints, ["n", "n", "m"].map(|hint| Some(hint.to_string())));
+}
+
+/// Types recorded together are numbered as one: a part two of them share is one node in both, read once, and a local keeps its number from one type to the next.
+#[test]
+fn types_recorded_together_share_what_they_shared() {
+    let [early, late] =
+        [(3, "n"), (8, "m")].map(|(index, hint)| Term::free_var(&Free::local(index, Some(hint))));
+    let shared = Term::apply(late.clone(), [late.clone()]);
+    let around = Term::apply(shared.clone(), [early]);
+
+    let read = recorded([&shared, &around]);
+
+    let [first, second] =
+        [(0, "m"), (1, "n")].map(|(index, hint)| Term::free_var(&Free::local(index, Some(hint))));
+    let part = Term::apply(first.clone(), [first]);
+    assert_eq!(read, [part.clone(), Term::apply(part, [second])]);
+    let Subterm::Apply(outer) = &*read[1] else {
+        panic!("an application is recorded as one");
+    };
+    assert_eq!(outer.head.identity(), read[0].identity());
 }

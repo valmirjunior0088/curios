@@ -27,7 +27,7 @@ fn a_record_keeps_the_types_it_would_from_another_first_number() {
         assert_eq!(first, Free::local(started, None));
         let type_ = Term::apply(Term::free_var(&second), [Term::free_var(&first)]);
         context.open_site(Some(0), &type_, Binding::Slot);
-        context.keep_settled([SettledPlace {
+        context.keep_settled(vec![SettledPlace {
             at: Extent {
                 anchor: Anchor::of(Anchored::Entry),
                 start: 0,
