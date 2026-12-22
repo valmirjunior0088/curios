@@ -753,3 +753,56 @@ fn a_concept_holds_no_superclass_its_premise_answers() {
     );
     assert_eq!(run(&beside), b"ok");
 }
+
+// An entry reads what stands before it, so a type that needs a dictionary written after it is refused, and is told so where the later premise is the one it needs: a parameter's and a concept's field alike, and through the later premise's own superclass. Written in the other order each is accepted, and where no later premise answers, no witness is what it is told.
+#[test]
+fn a_type_that_needs_a_later_premise_is_told_where_it_stands() {
+    let program = |declared: &str| {
+        fill!(
+            r#"
+            use /std/{Bool, Nat, print}
+            use /std/Bool/{Holds}
+            pub concept Same(A: Type): pub Type { same(A, A) -> Bool }
+            pub concept Order(A: Type): pub Type { use Same(A), below(A, A) -> Bool }
+            pub concept Law(A: Type, use Same(A)): pub Type { refl(a: A) -> Holds(Same/same(a, a)) }
+            ${declared}
+            print("ok")
+            "#,
+            declared,
+        )
+    };
+
+    for (declared, premise) in [
+        (
+            "let f(@A: Type, use Law(A), use Same(A), a: A) -> Bool => Same/same(a, a);",
+            "Same(A)",
+        ),
+        (
+            "let f(@A: Type, use Law(A), n: Nat, use Order(A), a: A) -> Bool => Same/same(a, a);",
+            "Order(A)",
+        ),
+        (
+            "pub concept Both(A: Type): pub Type { use Law(A), use Same(A) }",
+            "Same(A)",
+        ),
+    ] {
+        let told = error(&program(declared));
+        assert!(
+            told.contains("premise written after its use")
+                && told.contains(&format!("the premise `{premise}`")),
+            "got: {told}"
+        );
+    }
+
+    for declared in [
+        "let f(@A: Type, use Same(A), use Law(A), a: A) -> Bool => Same/same(a, a);",
+        "pub concept Both(A: Type): pub Type { use Same(A), use Law(A) }",
+    ] {
+        assert_eq!(run(&program(declared)), b"ok");
+    }
+
+    let unanswered = error(&program(
+        "let f(@A: Type, @B: Type, use Law(A), use Same(B), a: A) -> Nat => 0;",
+    ));
+    assert!(unanswered.contains("no witness"), "got: {unanswered}");
+}

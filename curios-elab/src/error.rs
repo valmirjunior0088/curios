@@ -845,6 +845,7 @@ macro_rules! shown_terms {
                 $visit(held);
                 $visit(premise);
             }
+            Self::PremiseWrittenAfter { premise } => $visit(premise),
             Self::InvalidWitnessHead { head, .. } => $visit(head),
             Self::GroupApart { parts } => {
                 for part in parts {
@@ -1450,6 +1451,10 @@ pub enum Error {
         held: Box<Reported>,
         premise: Box<Reported>,
     },
+    /// The type of a telescope's entry needs a dictionary that `premise`, a `use` member written after it, answers: an entry reads what stands before it alone.
+    PremiseWrittenAfter {
+        premise: Box<Reported>,
+    },
     /// A witness's concept parameter at `position` (0-based) does not reduce to a keyable head — a declared type, an intrinsic type or a tuple type, or a function whose body applies one as written — nothing to key the table entry on.
     InvalidWitnessHead {
         position: usize,
@@ -1655,6 +1660,7 @@ variants!(Error {
     CyclicSuperclass,
     UnknownSuperclass,
     SuperclassOfPremise,
+    PremiseWrittenAfter,
     InvalidWitnessHead,
     WitnessKeyNotSpelled,
     ParameterlessWitnessConcept,
@@ -2569,6 +2575,12 @@ impl Error {
         Self::SuperclassOfPremise {
             concept,
             held: Box::new(Reported::from(held)),
+            premise: Box::new(Reported::from(premise)),
+        }
+    }
+
+    pub fn premise_written_after(premise: Term) -> Self {
+        Self::PremiseWrittenAfter {
             premise: Box::new(Reported::from(premise)),
         }
     }

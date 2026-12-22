@@ -2884,6 +2884,14 @@ impl Displayed<'_> {
                 ));
                 f.stating("a concept holds no copy of a dictionary it takes");
             }
+            Error::PremiseWrittenAfter { premise } => {
+                f.text("premise written after its use");
+                f.stating(format_args!(
+                    "this type needs the premise {}, which is written after it",
+                    Code(premise.spelled(spelling))
+                ));
+                f.stating("a parameter or a field reads only the ones before it");
+            }
             Error::InvalidWitnessHead { position, head } => {
                 f.text("unkeyed witness");
                 f.stating(format_args!(

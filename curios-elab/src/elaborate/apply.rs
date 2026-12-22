@@ -9,8 +9,8 @@ use {
     },
     curios_common::{Plicity, Symbol},
     curios_core::{
-        Advance, Apply, ArgumentSite, Build, CalleeId, Entry, Free, FuncType, Level, MetavarId,
-        One, Probe, Scope, Sort, Subterm, Telescope, Term, WitnessOrigin, WitnessRole,
+        Advance, Apply, ArgumentSite, Bound, Build, CalleeId, Cursor, Entry, Free, FuncType, Level,
+        MetavarId, One, Probe, Scope, Sort, Subterm, Telescope, Term, WitnessOrigin, WitnessRole,
     },
     curios_surface::{Lowered, Method, Node, Transient},
     curios_tracing::profile,
@@ -37,7 +37,10 @@ pub fn elaborate_func_type_sized(
     let (output, output_sort) = context.with_frame(|context| {
         let mut cursor = ft.telescope.cursor();
         while let Some(Entry { mark, domain: ty, .. }) = cursor.entry() {
-            let (domain, domain_sort) = check_is_sort(context, &ty)?;
+            let (domain, domain_sort) = match check_is_sort(context, &ty) {
+                Ok(checked) => checked,
+                Err(error) => return Err(refused_entry(context, &ty, cursor, error)),
+            };
             levels.push(domain_sort.level);
             // A definition sugar's parameter is one written binder in its type and in its lambda, so a proof written under it here credits it as one written in the body does.
             let name = cursor.advance_labelled(|label| context.fresh_from(label));
@@ -85,6 +88,56 @@ pub fn elaborate_func_type_sized(
         level: Level::max(levels),
     };
     Ok((rebuilt, sort, domains))
+}
+
+/// What refuses the entry `cursor` stands at, whose type `domain` was refused with `error`: that it reads a dictionary written after it, where the type checks once the entries after it are in scope as far as one of its `use` members, and `error` otherwise.
+///
+/// Asked as a report asks ([`Context::reporting`], [`Context::asking`]), so nothing it tries is left behind. An oracle holds no type to its privacy, so a type that checks there with nothing added was refused for another reason.
+pub fn refused_entry<B: Bound<Lowered>>(
+    context: &mut Context,
+    domain: &Lowered,
+    mut cursor: Cursor<'_, B, Lowered>,
+    error: Error,
+) -> Error {
+    let is_premise = |mark| mark == Plicity::Witness;
+    if !cursor.rest().marks().into_iter().skip(1).any(is_premise) {
+        return error;
+    }
+
+    let answering = context.reporting(|context| {
+        context.asking(|context| {
+            context.with_frame(|context| {
+                if check_is_sort(context, domain).is_ok() {
+                    return None;
+                }
+
+                cursor.advance_labelled(|label| context.fresh_from(label));
+                while let Some(Entry {
+                    mark,
+                    domain: later,
+                    ..
+                }) = cursor.entry()
+                {
+                    let name = cursor.advance_labelled(|label| context.fresh_from(label));
+                    // One that reads the refused entry, or another left out here, does not check and answers nothing.
+                    let Ok((premise, _)) = check_is_sort(context, &later) else {
+                        continue;
+                    };
+                    context.enter(&name, &premise, mark);
+                    if is_premise(mark) && check_is_sort(context, domain).is_ok() {
+                        return Some(zonk_solved_term_metas(context, &premise));
+                    }
+                }
+
+                None
+            })
+        })
+    });
+
+    match answering {
+        Some(premise) => Error::premise_written_after(premise).at_opt(domain.extent()),
+        None => error,
+    }
 }
 
 /// Refuse a written `use` binder whose type is not a concept application.

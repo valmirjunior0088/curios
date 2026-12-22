@@ -12,7 +12,9 @@ use recovery::*;
 mod tests;
 
 use {
-    super::{Expectation, Mode, check_args_against, elaborate, elaborate_func_type_sized},
+    super::{
+        Expectation, Mode, check_args_against, elaborate, elaborate_func_type_sized, refused_entry,
+    },
     crate::{
         Answered, Context, Declared, ErasedSite, Error, Established, GoalReport, GoalSite,
         Published, Readers, RecordKeyword, Settling, Traces, Vectors, Zonked, body_levels, check,
@@ -99,7 +101,10 @@ fn check_telescope_entries<B: Bound<Lowered>>(
         mark, domain: ty, ..
     }) = cursor.entry()
     {
-        let (rebuilt, sort) = check_is_sort(context, &ty)?;
+        let (rebuilt, sort) = match check_is_sort(context, &ty) {
+            Ok(checked) => checked,
+            Err(error) => return Err(refused_entry(context, &ty, cursor, error)),
+        };
         let label = cursor.advance_labelled(|label| context.fresh_from(label));
         context.enter(&label, &rebuilt, mark);
         entries.push((mark, label, rebuilt));
