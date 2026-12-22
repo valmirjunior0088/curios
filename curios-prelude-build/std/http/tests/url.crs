@@ -113,7 +113,7 @@ test a_path_and_a_query_hold_what_rfc_3986_writes_as_itself =>
             read(Url/to_str(Url/with_query(Url/of_str("http://h/"), [("q", "{a|b}")]))),
             "http://h/?q=%7Ba%7Cb%7D")]);
 
--- A host is a registered name in RFC 3986's alphabet or an IPv6 address in brackets, kept as it was written (§3.2.2); what is neither is refused where it is read, user information before it among them.
+-- A host is a registered name in RFC 3986's alphabet or an IPv6 address in brackets (§3.2.2), kept as it was written but for an escape of an unreserved character, which is that character (§6.2.2.2); what is neither is refused where it is read, user information before it among them.
 test a_host_is_a_name_or_an_address_in_brackets =>
     let read(s: Str) -> Str =>
         match Url/try_of_str(s)
@@ -132,7 +132,16 @@ test a_host_is_a_name_or_an_address_in_brackets =>
             "http://[::1:2:3:4:5:6:7:8]/", "http://[:::]/", "http://[12345::]/", "http://[::g]/",
             "http://[::1.2.3]/", "http://[::256.1.1.1]/", "http://[::01.1.1.1]/",
             "http://[1.2.3.4::]/", "http://[v1.a]/", "http://[fe80::1%25eth0]/", "http://[h]/",
-            "http://u@h/", "http://u:p@h/", "http://h|i/", "http://a]/", "http://a%zz/"];
+            "http://u@h/", "http://u:p@h/", "http://h|i/", "http://a]/", "http://a%zz/",
+            "http://a%6/", "http://a%/"];
+    let one_name =
+        [
+            ("http://%6cocalhost/", "http://localhost/"),
+            ("http://%6Cocalhost/", "http://localhost/"),
+            ("http://a%2Db%2ec/", "http://a-b.c/"),
+            ("http://%31%32%37.0.0.1/", "http://127.0.0.1/"),
+            ("http://a%2fb%40c%3A1/", "http://a%2fb%40c%3A1/"),
+            ("http://%25%36c/", "http://%256c/")];
     let why(s: Str) -> Str =>
         match Url/try_of_str(s)
         | success(_) => "read"
@@ -144,6 +153,7 @@ test a_host_is_a_name_or_an_address_in_brackets =>
             List/map(["http://u@h/", "http://u:p@h/", "http://u:1@h/", "http://h:p/@"], why),
             [named, named, named, "a port is a number"]),
         Test/equal(List/map(kept, read), kept),
+        Test/equal(List/map(one_name, (c) => read(c.0)), List/map(one_name, (c) => c.1)),
         Test/equal(List/map(refused, read), List/map(refused, (_) => "refused")),
         Test/equal(Url/host(Url/of_str("http://[::1]:8080/")), "[::1]")]);
 
@@ -190,7 +200,7 @@ let _refuses_a_short_escape_in_a_type: Eq()(Url/decode("a%2"), Option/none()) =
 let _refuses_a_brace_in_a_type: Eq()(Result/is_failure(Url/try_of_str("http://h/a{b}")), true) =
     Eq/refl();
 
--- RFC 3986 §5.4's examples, normal and abnormal, resolved against its base as that section answers them, and two references that name their host, as §5.2.2 reads one; `g:h` and `http:g` name no scheme or no host a `Url` holds and are refused, and a URL with no path is written with `/`, as a `Url` holds one.
+-- RFC 3986 §5.4's examples, normal and abnormal, resolved against its base as that section answers them, and three references that name their host, as §5.2.2 reads one; `g:h` and `http:g` name no scheme or no host a `Url` holds and are refused, and a URL with no path is written with `/`, as a `Url` holds one.
 test a_reference_resolves_as_rfc_3986_answers_its_examples =>
     let base = Url/of_str("http://a/b/c/d;p?q");
     let resolved(r: Str) -> Str =>
@@ -206,6 +216,7 @@ test a_reference_resolves_as_rfc_3986_answers_its_examples =>
             ("g/", "http://a/b/c/g/"),
             ("/g", "http://a/g"),
             ("//g", "http://g/"),
+            ("//%67", "http://g/"),
             ("?y", "http://a/b/c/d;p?y"),
             ("g?y", "http://a/b/c/g?y"),
             ("#s", "http://a/b/c/d;p?q"),

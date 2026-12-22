@@ -1,5 +1,5 @@
 -- What a redirect asks for: RFC 9110 §15.4's methods and contents, and the credentials handed on only within the origin.
-use /std/{Str, Nat, Bytes, List, Test}
+use /std/{Str, Nat, Bytes, List, Option, Test}
 use /std/http/{Method, Url, Request, Response, Field}
 use /std/http/Client/{redirected, redirect_of, peer}
 
@@ -58,11 +58,14 @@ test a_redirect_to_another_origin_hands_on_no_credentials =>
             carried(redirected(sent, 307, Url/of_str("http://a.example/form"))),
             "POST http://a.example/form content-type,accept 2")]);
 
--- A connection names an address without the brackets its URL writes, and a name as it is.
+-- A connection names an address without the brackets its URL writes, and a name as its URL holds it, so one spelled with an escape is the name it spells; one that holds an escape still is no name to connect to.
 test a_connection_names_an_address_without_its_brackets =>
     Test/all([
-        Test/equal(peer(Url/of_str("http://[::1]:8080/")), "::1"),
-        Test/equal(peer(Url/of_str("http://example.com/")), "example.com")]);
+        Test/equal(peer(Url/of_str("http://[::1]:8080/")), Option/some("::1")),
+        Test/equal(peer(Url/of_str("http://example.com/")), Option/some("example.com")),
+        Test/equal(peer(Url/of_str("http://%65xample%2Ecom/")), Option/some("example.com")),
+        Test/equal(peer(Url/of_str("http://caf%C3%A9/")), Option/none()),
+        Test/equal(peer(Url/of_str("http://a%2Fb/")), Option/none())]);
 
 -- What came of a redirect: the URL it is followed to, the reply itself, or the error that says why it is not followed.
 let pointed(r: Response) -> Str =>
@@ -77,6 +80,7 @@ let pointed(r: Response) -> Str =>
         | incomplete(_) => "incomplete"
         | timeout() => "timeout"
         | redirected(_) => "redirected"
+        | unresolvable(_) => "unresolvable"
         end
     end;
 

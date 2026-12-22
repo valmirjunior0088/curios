@@ -438,6 +438,7 @@ const CLIENT: &str = r#"
                 | timeout() => "timeout"
                 | redirected(_) => "redirected"
                 | unfollowed(why) => Str/concat("unfollowed ", why)
+                | unresolvable(host) => Str/concat("unresolvable ", host)
                 end
             end);
     let program() -> Io({}) =>
@@ -567,18 +568,32 @@ fn a_reply_sent_ahead_of_a_failed_write_is_the_answer(client: &Compiled) {
     assert_eq!(got(client, silent), "net broken_pipe");
 }
 
-// A redirect goes where its `Location` resolves against the URL asked for: `//host/path` names another host, which the client connects to, rather than a path on the first.
+// A redirect goes where its `Location` resolves against the URL asked for: `//host/path` names another host, which the client connects to, rather than a path on the first. A letter of that host written as its escape is the letter, and a host that holds an escape still is one no connection is made to, whatever listens under its letters.
 fn a_redirect_goes_where_its_location_resolves(client: &Compiled) {
-    let host = MockHost::builder().net_open([
-        (
-            "example.com:80",
-            vec!["HTTP/1.1 303 See Other\r\nLocation: //other.example/x\r\nContent-Length: 0\r\n\r\n"],
-        ),
-        (
-            "other.example:80",
-            vec!["HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok"],
-        ),
-    ]);
+    let pointing = |location: &str| {
+        MockHost::builder().net_open([
+            (
+                "example.com:80",
+                vec![format!(
+                    "HTTP/1.1 303 See Other\r\nLocation: {location}\r\nContent-Length: 0\r\n\r\n"
+                )],
+            ),
+            (
+                "other.example:80",
+                vec!["HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok".to_string()],
+            ),
+            (
+                "caf%C3%A9:80",
+                vec!["HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nno".to_string()],
+            ),
+        ])
+    };
 
-    assert_eq!(got(client, host), "200 ok");
+    for location in ["//other.example/x", "//%6Fther.example/x"] {
+        assert_eq!(got(client, pointing(location)), "200 ok", "{location}");
+    }
+    assert_eq!(
+        got(client, pointing("http://caf%C3%A9/")),
+        "unresolvable caf%C3%A9"
+    );
 }

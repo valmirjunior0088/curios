@@ -362,6 +362,7 @@ const HTTP_GET: &str = r#"
             | timeout() => /std/print("timeout")
             | redirected(_) => /std/print("redirected")
             | unfollowed(_) => /std/print("unfollowed")
+            | unresolvable(_) => /std/print("unresolvable")
             end
         end;
     program()

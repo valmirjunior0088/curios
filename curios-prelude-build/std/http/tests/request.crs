@@ -136,6 +136,8 @@ test a_request_is_addressed_by_its_host_or_its_target =>
             "https://a:8443/b?c",
             ""),
         is("GET http://a/b HTTP/1.0\r\n\r\n", Method/get(), "http://a/b", ""),
+        is("GET /x HTTP/1.1\r\nHost: %6cocalhost\r\n\r\n", Method/get(), "http://localhost/x", ""),
+        is("GET http://%61/b HTTP/1.1\r\nHost: h\r\n\r\n", Method/get(), "http://a/b", ""),
         answers("GET http://a/b HTTP/1.1\r\n\r\n", 400),
         answers("GET /x HTTP/1.1\r\n\r\n", 400),
         answers("GET /x HTTP/1.0\r\n\r\n", 400),

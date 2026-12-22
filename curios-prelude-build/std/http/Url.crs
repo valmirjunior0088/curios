@@ -8,7 +8,7 @@ use /std/http/{Field}
 use /std/tcp/{Port}
 use /std/Bool/{True, False, Holds}
 
---- Where a request goes. A fragment is the client's and is dropped. Its representation is sealed, so a URL is one `try_of_str` or `of_str` read, `resolve` resolved or `with_query` rebuilt: it names a host, by a registered name or an address, its port is one, no part of it holds a space, a control octet or an octet past ASCII, and its path and its query hold what RFC 3986 writes as itself there and every other octet as `%` and two hexadecimal digits, so it is written as it is held.
+--- Where a request goes. A fragment is the client's and is dropped. Its representation is sealed, so a URL is one `try_of_str` or `of_str` read, `resolve` resolved or `with_query` rebuilt: it names a host, by a registered name or an address, a letter, a digit or one of `-._~` in a name held as itself where it was written `%XX`, its port is one, no part of it holds a space, a control octet or an octet past ASCII, and its path and its query hold what RFC 3986 writes as itself there and every other octet as `%` and two hexadecimal digits, so it is written as it is held.
 pub struct Url: Type {
     scheme: Scheme,
     host: Str,
@@ -30,7 +30,7 @@ satisfy Eql/Lawful(Url) {
 pub let scheme(u: Url) -> Scheme =>
     u.scheme;
 
---- The host of `u`, as it was written: an IPv6 address in its brackets.
+--- The host of `u`: an IPv6 address in its brackets, or a name, where a `%XX` that spells a letter, a digit or one of `-._~` is read as that character and any other stays as it was written.
 pub let host(u: Url) -> Str =>
     u.host;
 
@@ -53,7 +53,7 @@ let until(stops: List(Char)) -> (Char) -> Bool =>
 let visible(b: Byte) -> Bool =>
     Nat/in_range(Byte/to_nat(b), 33, 126);
 
--- The fragment of a URL: a space, a control octet and an octet past ASCII have no place in it, each being written percent-encoded, and one left bare is refused. A host's name, a path and a query are read by `percent_encoded`, over the octets RFC 3986 writes as themselves there, `name_octet`'s, `path_octet`'s and `query_octet`'s, and `%` before two hexadecimal digits.
+-- The fragment of a URL: a space, a control octet and an octet past ASCII have no place in it, each being written percent-encoded, and one left bare is refused. A path and a query are read by `percent_encoded`, over the octets RFC 3986 writes as themselves there, `path_octet`'s and `query_octet`'s, and `%` before two hexadecimal digits; a host's name by `name_at`, over `name_octet`'s.
 let part(s: Str) -> Parse(Str, Str) =>
     match Bytes/all(Str/to_bytes(s), visible)
     | true => Parse/pure(s)
@@ -181,8 +181,11 @@ let registered_name() -> Parse(Str, Str) =>
     match
     | Str/is_empty(named) => Parse/fail("a URL names a host")
     | Str/contains(named, "@") => Parse/fail("a URL holds no user information before its host")
-    | percent_encoded(Str/to_bytes(named), name_octet) => Parse/pure(named)
-    | _ => Parse/fail("a URL's host holds letters, digits, -._~!$&'()*+,;= and %XX")
+    | _ =>
+        match name_at(Str/to_bytes(named), 0x[])
+        | some(name) => Parse/pure(name)
+        | none() => Parse/fail("a URL's host holds letters, digits, -._~!$&'()*+,;= and %XX")
+        end
     end;
 
 -- A host and the port written after it (RFC 3986 §3.2): an IPv6 address in brackets, or a registered name, which an IPv4 address reads as. The one reading of an authority, a URL's and a `Host` field's.
@@ -201,7 +204,7 @@ let whole_authority() -> Parse(Str, {Str, Option(Port)}) =>
     let () = Parse/eof()!;
     Parse/pure(read);
 
---- Whether `s` is an authority, as a `Host` field states one (RFC 9110 §7.2): a host and, after a `:`, a port, each as a URL holds it.
+--- Whether `s` is an authority, as a `Host` field states one (RFC 9110 §7.2): a host and, after a `:`, a port, each as a URL writes it.
 pub let is_authority(s: Str) -> Bool =>
     Result/is_success(Parse/run(whole_authority(), s));
 
@@ -454,7 +457,7 @@ let path_octet(n: Nat) -> Bool =>
 let query_octet(n: Nat) -> Bool =>
     path_octet(n) || n == '?';
 
--- Whether `b` is percent-encoded as RFC 3986 writes a host's name, a path or a query (§2.1): each octet one `bare` admits as itself, or a `%` and the two hexadecimal digits it heads, of either case, which `decode` reads.
+-- Whether `b` is percent-encoded as RFC 3986 writes a path or a query (§2.1): each octet one `bare` admits as itself, or a `%` and the two hexadecimal digits it heads, of either case, which `decode` reads.
 let percent_encoded(b: Bytes, bare: (Nat) -> Bool) -> Bool =>
     match b
     | 0x[] => true
@@ -488,7 +491,7 @@ let percent(c: Char) -> Option(Str) =>
 pub let encode(component: Str) -> Str =>
     Str/escape(component, percent);
 
--- The digit `byte` spells, with the evidence that it is below sixteen as `Char/try_to_hex_digit` answers it: `decode_at` combines two of them into a byte, and `percent_encoded` asks only that both are digits, so an escape a path or a query holds is one `decode` reads.
+-- The digit `byte` spells, with the evidence that it is below sixteen as `Char/try_to_hex_digit` answers it: `decode_at` and `name_at` combine two of them into a byte, and `percent_encoded` asks only that both are digits, so an escape a path or a query holds is one `decode` reads.
 let hex_value(byte: Byte) -> Option({value: Nat, below: Holds(value < 16)}) =>
     Option/bind(Char/try_of_ascii(byte), Char/try_to_hex_digit);
 
@@ -503,6 +506,28 @@ let decode_at(rest: Bytes, acc: Bytes) -> Option(Bytes) =>
         end
     | 0x['%', .._] => Option/none()
     | 0x[byte, ..after] => decode_at(after, 0x[..acc, byte])
+    end;
+
+-- `rest`, a host's name as RFC 3986 writes one (§3.2.2), after `acc`: an escape of an unreserved character is that character, the two spellings being one name (§6.2.2.2), so what connects, what a `Host` field says and what tells two origins apart read one; any other escape is kept as it is written, since a reserved character and its escape are two names (§2.2) and no other octet has a bare spelling. `none` where `rest` is no name.
+let name_at(rest: Bytes, acc: Bytes) -> Option(Str) =>
+    match rest
+    | 0x[] => Result/to_option(Str/try_of_bytes(acc))
+    | 0x['%', high, low, ..onward] =>
+        match (hex_value(high), hex_value(low))
+        | (some(hi), some(lo)) =>
+            let spelled = hi.value * 16 + lo.value;
+            match unreserved(spelled)
+            | true => name_at(onward, 0x[..acc, Byte/of_nat(spelled)])
+            | false => name_at(onward, 0x[..acc, '%', high, low])
+            end
+        | (some(_), none()) | (none(), _) => Option/none()
+        end
+    | 0x['%', .._] => Option/none()
+    | 0x[byte, ..after] =>
+        match name_octet(Byte/to_nat(byte))
+        | true => name_at(after, 0x[..acc, byte])
+        | false => Option/none()
+        end
     end;
 
 --- `component` percent-decoded, as a segment of a path is: each `%XX` is the byte it spells and every other character itself, `+` among them. `none` when an escape is malformed or the result is not text.
