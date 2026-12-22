@@ -55,7 +55,7 @@ impl Totality {
     }
 }
 
-/// What the certifier concluded about the declarations one of its walks judged: each definition's totality, closed over everything it mentions, with what judging it read of other items, and each `induct` and `struct` entry's polarity vector.
+/// What the certifier concluded about the declarations one of its walks judged: each definition's totality, closed over what it rests on ([`Definition::closed_over`]), with what judging it read of other items, and each `induct` and `struct` entry's polarity vector.
 ///
 /// **A version of its baseline's where its walk was over one.** Its tables are persistent and read back in the order of their names, so a walk over the unit as a baseline starts from the record it adopts verdicts from and changes it at the declarations it judges or drops alone ([`Certification::revised`]).
 ///
@@ -63,7 +63,7 @@ impl Totality {
 #[derive(Debug, Clone, Default)]
 #[curios_archive::archived]
 pub struct Certification {
-    /// Each judged definition's totality: `Unfounded` where its item's recursion does not descend, and otherwise closed over everything it mentions.
+    /// Each judged definition's totality: `Unfounded` where its item's recursion does not descend, and otherwise closed over what it rests on ([`Definition::closed_over`]).
     #[archived_with(InKeyOrder)]
     totalities: Sorted<Global, Totality>,
     /// How each judged definition applies its parameters, where it applies one every use of which is seen: what a later walk grades a call in a callback the definition is handed by.
@@ -163,7 +163,7 @@ pub struct Concluded {
     pub signatures: Vec<Option<Option<[u8; 32]>>>,
     /// The same, of each body read.
     pub bodies: Vec<Option<Option<[u8; 32]>>>,
-    /// The definition's totality: `Unfounded` where its item's recursion does not descend, and otherwise closed over what it mentions.
+    /// The definition's totality: `Unfounded` where its item's recursion does not descend, and otherwise closed over what it rests on ([`Definition::closed_over`]).
     pub totality: Totality,
     /// How it applies its parameters ([`Applications`]).
     pub applications: Applications,
@@ -260,7 +260,7 @@ impl Eq for Certification {}
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 #[curios_archive::archived]
 pub struct Certified {
-    /// Whether the definition terminates: `Unfounded` where its item's recursion does not descend, and otherwise closed over everything it mentions.
+    /// Whether the definition terminates: `Unfounded` where its item's recursion does not descend, and otherwise closed over what it rests on ([`Definition::closed_over`]).
     pub totality: Totality,
     /// How it applies its parameters ([`Applications`]).
     pub applications: Applications,
@@ -736,7 +736,7 @@ pub struct Definition<T: Shaped = Term> {
     pub name: Global,
     pub kind: DefinitionKind,
     pub universe_context: UniverseContext,
-    /// Whether this definition is a proof a declaration wrote: one introduced as [`DefinitionKind::Authored`] whose type is a proposition, or a function into one. Its body is then read by its own check and by nothing after it: a judgment that asks what the name unfolds to is answered with nothing, in both checkers, so the name stands for a constant of its type. No judgment reads a proof's value, which is what a binder's mark rests on too ([`Scope::binds_proof`](super::Scope::binds_proof)), so a body withheld refuses nothing a body unfolded would admit, and what a later declaration reads of this one is its type.
+    /// Whether this definition is a proof a declaration wrote: one introduced as [`DefinitionKind::Authored`] whose type is a proposition, or a function into one. Its body is then read by its own check and by nothing after it: a judgment that asks what the name unfolds to is answered with nothing, in both checkers, so the name stands for a constant of its type. No judgment reads a proof's value, which is what a binder's mark rests on too ([`Scope::binds_proof`](super::Scope::binds_proof)), so a body withheld changes no conversion, and what a later declaration reads of this one is its type. Proof totality alone tells the two apart: it reads the arguments of a proof's call, which the body unfolded might discard.
     ///
     /// Stated by each checker of its own run, as the definition's item is published, with its binders' marks, and `false` until then: `curios-elab` states it for the module it elaborates, and the certifier states it again by its own reading, reading none a module arrives with, in the module it hands back, which is the one a unit stores. A constructor of a proposition is the compiler's own term and stays what it unfolds to.
     pub proof: bool,
@@ -1222,9 +1222,19 @@ impl<T: Shaped> Definition<T> {
             .collect()
     }
 
+    /// The declarations this definition's totality is closed over: every one it [`mentions`](Self::mentions), and none for a proof a declaration wrote ([`Self::proof`]). A proof's own check read its whole body as the checkers reduce it, and no later judgment unfolds it, so a name that reading discarded is reached by nothing that names the proof.
+    ///
+    /// It holds of a proof its check accepted. One it refused is closed over its mentions, as any definition is.
+    pub fn closed_over(&self) -> BTreeSet<Global> {
+        match self.proof {
+            true => BTreeSet::new(),
+            false => self.mentions(),
+        }
+    }
+
     /// Every top-level name this definition's elaboration consumed: what it [`mentions`](Self::mentions), plus the nominal heads its constructions and type-former normal forms name. Those live in the registry rather than in a reference, so `mentions` cannot see them — and an item that builds a `Struct` or matches a `Variant` depends on that declaration exactly as one that names it does.
     ///
-    /// This is the edge set an invalidation is closed over, a refusal is poisoned along and, with what an item's registry entries reach ([`Item::reaches`]), the certifier's order follows. [`mentions`](Self::mentions) is what the totality closure needs, which the reference edges alone serve.
+    /// This is the edge set an invalidation is closed over, a refusal is poisoned along and, with what an item's registry entries reach ([`Item::reaches`]), the certifier's order follows. [`closed_over`](Self::closed_over) is what the totality closure needs, which the reference edges alone serve.
     pub fn reaches(&self) -> BTreeSet<Global> {
         let mut names = self.type_.reaches();
         names.extend(self.body.reaches());

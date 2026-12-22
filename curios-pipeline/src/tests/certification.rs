@@ -21,8 +21,9 @@ pub let spin(n: Nat) -> Nat => spin(n);
 pub let twice: Nat = double(2);
 ";
 
-/// Each way an item's recursion fails to descend, and two definitions whose own recursion descends: a group of two whose calls come back to where they started, a definition enclosing a group that calls itself unchanged, a definition reaching one that loops, which is partial, and one calling a host row that never returns, which is total.
+/// Each way an item's recursion fails to descend, and four definitions whose own recursion descends: a group of two whose calls come back to where they started, a definition enclosing a group that calls itself unchanged, a definition reaching one that loops, which is partial, one calling a host row that never returns, which is total, a proof whose reduction discards a loop, which is total, and the same term at `Nat`, which is partial.
 const VERDICTS: &str = "use /std/{Nat, Byte, Io}
+use /std/Bool/{True}
 
 pub let looping(n: Nat) -> Nat => sibling(n + 1)
 pub and sibling(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => looping(k) end;
@@ -36,6 +37,14 @@ pub let reaches(n: Nat) -> Nat => looping(n);
 foreign abort(Byte) -> Never;
 
 pub let quits(b: Byte) -> Io(Nat) => abort(b);
+
+let first(a: Nat, _b: Nat) -> Nat => a;
+
+let closed(_n: Nat) -> True => True/qed();
+
+pub let discards: True = closed(first(0, looping(3)));
+
+pub let value: Nat = first(0, looping(3));
 ";
 
 /// A type named by a value typed at it, a value that names neither, and a family whose one constructor takes it.
@@ -128,7 +137,7 @@ fn a_compiled_unit_files_the_certifiers_record_of_every_definition() {
     assert_eq!(classified(&unit, "twice"), Some(Totality::Total));
 }
 
-/// An item whose recursion does not descend is `Unfounded` in both checkers' records, each of its definitions alike, the member whose own calls descend among them, and so is a definition enclosing a group that does not; a definition that reaches one is `Partial`, its own recursion descending, and one that calls a host row that never returns is `Total`, the call being a description.
+/// An item whose recursion does not descend is `Unfounded` in both checkers' records, each of its definitions alike, the member whose own calls descend among them, and so is a definition enclosing a group that does not; a definition that reaches one is `Partial`, its own recursion descending, one that calls a host row that never returns is `Total`, the call being a description; and a proof is `Total` whatever its reduction discarded, its own check having answered for it, where a value written the same is `Partial`.
 #[test]
 fn an_item_whose_recursion_does_not_descend_is_unfounded_in_both_records() {
     let unit = unit_of(VERDICTS);
@@ -144,6 +153,8 @@ fn an_item_whose_recursion_does_not_descend_is_unfounded_in_both_records() {
         ("encloses", Totality::Unfounded),
         ("reaches", Totality::Partial),
         ("quits", Totality::Total),
+        ("discards", Totality::Total),
+        ("value", Totality::Partial),
     ] {
         assert_eq!(classified(&unit, symbol), Some(totality), "{symbol}");
         assert_eq!(elaborated(symbol), Some(totality), "{symbol}");

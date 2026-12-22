@@ -41,14 +41,14 @@ fn a_partial_name_from_another_unit_still_taints_what_mentions_it() {
     let mut context = Context::with_default_budget(SYNTAX);
     context.record_definition_totality(&name("prelude_partial"), Totality::Partial);
     let caller = mentioning("caller", "prelude_partial");
-    classify_totality(&mut context, &caller).expect("classified");
+    classify_totality(&mut context, &caller, false).expect("classified");
     assert_eq!(classified(&context, &caller), Totality::Partial);
 
     // And the verdict is read, not assumed: the same item against a total prelude name is total.
     let mut context = Context::with_default_budget(SYNTAX);
     context.record_definition_totality(&name("prelude_partial"), Totality::Total);
     let caller = mentioning("caller", "prelude_partial");
-    classify_totality(&mut context, &caller).expect("classified");
+    classify_totality(&mut context, &caller, false).expect("classified");
     assert_eq!(classified(&context, &caller), Totality::Total);
 }
 
@@ -60,8 +60,8 @@ fn partiality_crosses_a_chain_of_declarations_one_verdict_at_a_time() {
     let second = mentioning("second", "outside");
     let first = mentioning("first", "second");
 
-    classify_totality(&mut context, &second).expect("classified");
-    classify_totality(&mut context, &first).expect("classified");
+    classify_totality(&mut context, &second, false).expect("classified");
+    classify_totality(&mut context, &first, false).expect("classified");
 
     assert_eq!(classified(&context, &second), Totality::Partial);
     assert_eq!(classified(&context, &first), Totality::Partial);
@@ -83,7 +83,7 @@ fn a_filed_verdict_is_what_a_later_unit_reads_back() {
 
     // Unfiled reads as partial, which is the fail-closed default rather than a verdict. Classifying against a clean prelude is what makes it total, so the flip is evidence the verdict was filed.
     assert_eq!(read(&traces), Totality::Partial);
-    classify_totality(&mut context, &caller).expect("classified");
+    classify_totality(&mut context, &caller, false).expect("classified");
     let classified = vec![(name("caller"), context.classified(&name("caller")))];
     traces.share(
         name("caller"),

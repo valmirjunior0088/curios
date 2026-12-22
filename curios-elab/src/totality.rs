@@ -31,7 +31,7 @@ use {
     },
 };
 
-/// Classify one definition against the verdicts already recorded, and record it, by the rule `classify_totality` states, while its declaration is still elaborating: what the rest of that declaration reads it by, so a bound that names it is refused by name before it is reduced. The verdict every other declaration reads is the one `classify_totality` records as the item is published.
+/// Classify one definition against the verdicts already recorded, and record it, by the rule `classify_totality` states, a proof by its mentions, since nothing has marked it yet, while its declaration is still elaborating: what the rest of that declaration reads it by, so a bound that names it is refused by name before it is reduced. The verdict every other declaration reads is the one `classify_totality` records as the item is published.
 ///
 /// Everything a definition mentions outside its own group has finished, so it is already classified and a single pass suffices. A name with no verdict is a member of the group currently elaborating, which [`group_totality`] settles for the group as a whole, or one published by its types alone, whose verdict waits on its goal.
 pub fn record_definition_totality(
@@ -252,10 +252,10 @@ pub fn bound_over_a_loop(context: &Context, reduced: &Term, site: ErasedSite) ->
 
 /// Classify a published item and record each of its definitions' verdict, the one every other declaration reads and the one the unit files ([`crate::Classified::totality`]), with why one is not total ([`crate::Classified::cause`]): the first definition not known to terminate it reaches, as its verdict was raised by it, or what it writes that may not return, the circuit of the group that does not descend.
 ///
-/// The item's own recursion is one verdict: where its group does not descend, or a definition it holds encloses a group that does not, every definition it holds is `Unfounded`, a sibling reaching the loop through the group's own spelling as readily as by its name. Short of that, a definition is `Partial` if it mentions anything not known to terminate. That is a transitive closure, and it is what makes the verdict a usable summary across declarations and across units: "this definition is partial" means something partial is in its closure, so a proof mentioning it inherits the same.
+/// The item's own recursion is one verdict: where its group does not descend, or a definition it holds encloses a group that does not, every definition it holds is `Unfounded`, a sibling reaching the loop through the group's own spelling as readily as by its name. Short of that, a definition is `Partial` if it is closed over anything not known to terminate ([`Definition::closed_over`]): everything it mentions, and nothing for a proof, which its own check answers for unless it `refused` the item. That is a transitive closure, and it is what makes the verdict a usable summary across declarations and across units: "this definition is partial" means something partial is in its closure, so a value mentioning it inherits the same.
 ///
 /// Runs as the item is published, where its terms are final and meta-free, so no metavariable can be solved to a partial term after the fact. Everything the item mentions outside itself has finished, a declaration elaborating after what it reads, so its verdict is recorded and is a closure already, and the walk stops there: at a predecessor unit's definition, which is why the standard library is not analyzed again on every compilation, and at an earlier declaration's of this unit alike. Among the members of one group the closure is iterated, since each may mention the others. A name with no verdict is a declaration that holds a written goal, published by its types alone: it is taken as total, and no obligation of what reads it is told until the goal is filled.
-pub fn classify_totality(context: &mut Context, item: &Item) -> Result<(), Error> {
+pub fn classify_totality(context: &mut Context, item: &Item, refused: bool) -> Result<(), Error> {
     profile!("classify_totality");
     let group = match item {
         Item::Let(_) | Item::Nominal(_) => Totality::Total,
@@ -281,7 +281,10 @@ pub fn classify_totality(context: &mut Context, item: &Item) -> Result<(), Error
     let mut reached = BTreeMap::new();
     let mut mentions = Vec::with_capacity(definitions.len());
     for definition in &definitions {
-        let named = definition.mentions();
+        let named = match refused {
+            true => definition.mentions(),
+            false => definition.closed_over(),
+        };
         let not_total = |name: &Global| {
             !own.contains(name)
                 && context

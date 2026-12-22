@@ -24,7 +24,7 @@ use {
 ///
 /// What an environment already answers for is read rather than recomputed: a name of a unit in scope is classified as the certifier's record of that unit classifies it, asked where a judgment reaches the name, and of a module's items only the judged ones are classified — the walk's own answer to which are new, the rest being the environment's own. That is what keeps a compile from re-analyzing the standard library, and from copying its classification.
 ///
-/// **Reading the environment is load-bearing rather than an optimization.** A definition is partial where anything it *mentions* is, and the already-judged items are not carried inside the module, so nothing else in a walk knows that a partial definition, a parser of `/std/Json/decode`, is partial. A user proof reaching it would then be read against a set the name is absent from and pass as total, which is exactly the identification type totality and proof totality exist to prevent.
+/// **Reading the environment is load-bearing rather than an optimization.** A definition is partial where anything it is closed over is ([`Definition::closed_over`](curios_core::Definition::closed_over)), and the already-judged items are not carried inside the module, so nothing else in a walk knows that a partial definition, a parser of `/std/Json/decode`, is partial. A user proof reaching it would then be read against a set the name is absent from and pass as total, which is exactly the identification type totality and proof totality exist to prevent.
 ///
 /// **No name is read here that nothing answers for.** Every name an item or the entry mentions is read for its verdict before it is judged ([`Totals::outside`]), and one with none refuses it there; an item so refused never enters the environment. So every name a position names or a reduction reaches afterwards is an item's own, settled before its positions are read, one an earlier item settled, or one a unit in scope holds, and a miss is a construction bug, read as one.
 pub struct Totals<'g> {
@@ -105,8 +105,14 @@ impl<'g> Totals<'g> {
 
     /// Classify a judged `item`, recording a verdict for every name it declares: what it reaches outside itself not known to terminate is `outside` ([`Totals::outside`]), and `unfounded` says whether its recursion does not descend — its group does not, or a definition it holds encloses a group that does not, as its check found.
     ///
-    /// A former and a constructor are `Total`, each being made of an entry the walk accepted. A definition is `Unfounded` where the item's recursion is, a sibling reaching the loop through the group's own spelling as readily as by its name; `Partial` where it mentions a name of `outside`; and the item's definitions are then closed over one another.
-    pub fn classify(&mut self, item: &Item, outside: &BTreeSet<Global>, unfounded: bool) {
+    /// A former and a constructor are `Total`, each being made of an entry the walk accepted. A definition is `Unfounded` where the item's recursion is, a sibling reaching the loop through the group's own spelling as readily as by its name; `Partial` where it is closed over a name of `outside` ([`Definition::closed_over`](curios_core::Definition::closed_over)); and the item's definitions are then closed over one another. `refused` says the item's check refused it, and a proof is then closed over what it mentions, no check vouching for it.
+    pub fn classify(
+        &mut self,
+        item: &Item,
+        outside: &BTreeSet<Global>,
+        unfounded: bool,
+        refused: bool,
+    ) {
         if let Item::Nominal(_) = item {
             for name in item.declared_names() {
                 self.settled.insert(name, Totality::Total);
@@ -122,7 +128,10 @@ impl<'g> Totals<'g> {
         let mut verdicts = Vec::with_capacity(definitions.len());
         let mut siblings = Vec::with_capacity(definitions.len());
         for definition in &definitions {
-            let mentioned = definition.mentions();
+            let mentioned = match refused {
+                true => definition.mentions(),
+                false => definition.closed_over(),
+            };
             let verdict = if unfounded {
                 Totality::Unfounded
             } else if mentioned.iter().any(|name| outside.contains(name)) {
@@ -145,7 +154,7 @@ impl<'g> Totals<'g> {
     }
 }
 
-/// Close one item's `verdicts` over `siblings`, each definition's the places among them of the definitions it mentions: a definition that mentions a partial one is `Partial`, iterated until nothing joins.
+/// Close one item's `verdicts` over `siblings`, each definition's the places among them of the definitions it is closed over: a definition closed over a partial one is `Partial`, iterated until nothing joins.
 fn close(verdicts: &mut [Totality], siblings: &[Vec<usize>]) {
     loop {
         let mut changed = false;

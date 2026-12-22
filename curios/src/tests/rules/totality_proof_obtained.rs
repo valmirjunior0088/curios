@@ -999,3 +999,72 @@ fn a_proof_at_a_proposition_an_arm_reveals_is_held_to_end() {
         )
     });
 }
+
+// A proof is filed by its own check: what its reduction discards is reached by nothing that names it, whether the loop stands in its body or in its type. A proof whose check refuses it is still told of to what names it, a proof at a function type among them.
+#[test]
+fn a_proof_whose_reduction_discards_a_loop_is_named_by_another_proof() {
+    let control = control(
+        r#"
+        use /std/{Nat}
+        use /std/Bool/{True}
+
+        let spin(n: Nat) -> Nat => spin(n);
+        let first(a: Nat, _b: Nat) -> Nat => a;
+        let closed(_n: Nat) -> True => True/qed();
+        let same(p: True) -> True => p;
+        let Any(_n: Nat) -> Prop => True;
+
+        let p: True = closed(first(0, spin(3)));
+        let q: True = same(p);
+        let typed: Any(spin(3)) = True/qed();
+        let r: True = typed;
+        let f: (Nat) -> True = closed;
+        let g: True = f(3);
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    );
+
+    for (edit, refused, reached, naming) in [
+        (
+            ("closed(first(0, spin(3)))", "closed(spin(3))"),
+            "/p",
+            "/spin",
+            "/q",
+        ),
+        (
+            (
+                "let f: (Nat) -> True = closed;",
+                "let loops(n: Nat) -> (Nat) -> True => loops(n);\n        let f: (Nat) -> True = loops(0);",
+            ),
+            "/f",
+            "/loops",
+            "/g",
+        ),
+    ] {
+        let refusals = control.refused(&[edit]);
+        for (place, offender) in [(refused, reached), (naming, refused)] {
+            refusals
+                .by_elaborator_in(place, |error| {
+                    matches!(
+                        error,
+                        curios_elab::Error::PartialInErasedPosition {
+                            erased: Erased::Proof,
+                            followed,
+                            ..
+                        } if followed.offender == Some(global(offender))
+                    )
+                })
+                .by_certifier_in(place, |error| {
+                    matches!(
+                        error,
+                        curios_cert::Error::NotTotal {
+                            erased: Erased::Proof,
+                            reached: Some(name),
+                        } if *name == global(offender)
+                    )
+                });
+        }
+    }
+}

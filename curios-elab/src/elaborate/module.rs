@@ -1717,7 +1717,7 @@ fn settle_published(
         hold_variances(context, published)?;
     }
     context.restore_budget();
-    classify_totality(context, &published.item)?;
+    classify_totality(context, &published.item, false)?;
     context.withhold_unfounded(&published.item);
 
     context.restore_budget();
@@ -1727,13 +1727,20 @@ fn settle_published(
     // One cache across both: they are seeded from the same recorded entries, so a cache each zonks every distinct recorded type twice.
     let mut zonked = Zonked::default();
 
-    Ok([
+    let broken = [
         check_type_totality(context, &alone, None, recorded, &mut zonked),
         check_proof_totality(context, recorded, &mut zonked),
     ]
     .into_iter()
     .filter_map(Result::err)
-    .collect())
+    .collect::<Vec<_>>();
+    // A refused item vouches for no proof of its own, so what names one is told of it as of any definition.
+    if !broken.is_empty() {
+        context.restore_budget();
+        classify_totality(context, &published.item, true)?;
+    }
+
+    Ok(broken)
 }
 
 /// What one attempt at an item came to.

@@ -204,7 +204,7 @@ impl<T> Rechecked<T> {
 pub struct Accepted<T> {
     /// The module handed in, with what the walk stated of each item it judged or took in place of what the module said (`certifier::stating`): which binders and payloads bind a proof, which names are proofs, and the sort a type-valued definition's value inhabits. An item it did not judge again, adopted or never visited, states what the walk that filed the baseline stated of the baseline's item in its place, under its own binders' names (`certifier::stating::carried_marks`), and every other part of every item is the module's. What a unit stores and erases, so the walk over a later unit reads this one by what this walk stated. For a program, the term it closes with as well, as the walk stated its binders where it checked it.
     module: T,
-    /// Each judged definition's totality, closed over everything it mentions, and each accepted registry entry's polarity and variance vectors — what a later walk reads once the unit is in its scope.
+    /// Each judged definition's totality, closed over what it rests on ([`curios_core::Definition::closed_over`]), and each accepted registry entry's polarity and variance vectors — what a later walk reads once the unit is in its scope.
     certification: Certification,
     /// Whether judging the term a program closes with withdrew a refused arm: what [`Certification::withdrew`] files of a definition, and the closing term is none. A unit closes with no term, so no arm of one was withdrawn.
     closing_withdrew: bool,
@@ -1427,7 +1427,7 @@ pub fn verdicts_visiting<'s>(
         let item = &item;
 
         // The item's classification, what it reaches outside itself read before it was judged, so the set its positions are read against below is closed where they are read.
-        totals.classify(item, &outside, unfounded);
+        totals.classify(item, &outside, unfounded, false);
 
         // What the item's judgment read, its classification's reading of what it mentions among it.
         let mut read = certifier.take_reads();
@@ -1475,6 +1475,10 @@ pub fn verdicts_visiting<'s>(
                 name: item_name,
                 error,
             });
+        }
+        // A refused item vouches for no proof of its own, so what names one is told of it as of any definition.
+        if verdicts.len() > refusals {
+            totals.classify(item, &outside, unfounded, true);
         }
         // What reading a proof as reduced unfolded is read by the item, as what its judgment unfolded is.
         read.extend(certifier.take_reads());
