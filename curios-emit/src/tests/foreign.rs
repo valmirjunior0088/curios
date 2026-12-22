@@ -189,3 +189,96 @@ fn a_handle_an_option_holds_is_asserted_not_to_be_null() {
         "{caller}"
     );
 }
+
+/// A float a row answers into a continuation something else enters with a tuple is boxed on its way in: the parameter is held as the reference both can be, and only the read takes the float out.
+#[test]
+fn a_float_result_sharing_its_continuation_with_a_tuple_is_held_as_a_reference() {
+    let measure = row(
+        "measure",
+        vec![WireType::Nat],
+        WireResults::single(WireType::Flt),
+    );
+
+    let mut module = curios_cps::Module::new();
+    let main = module.reserve_function();
+    let return_cont = module.reserve_continuation();
+    let value = module.add_value(Some("value".into()));
+    let lane = module.add_value(Some("lane".into()));
+    let sum = module.add_value(Some("sum".into()));
+    let none = module.add_value(Some("none".into()));
+    let pair = module.add_value(Some("pair".into()));
+
+    let exit = module.add_node(halt_zero());
+    let add = module.add_node(curios_cps::Node::LetIntrinsic {
+        result: sum,
+        op: curios_cps::Intrinsic::FltAdd(Rounding::TiesToEven),
+        args: vec![curios_cps::Atom::Value(value); 2],
+        next: exit,
+    });
+    let resume = module.add_continuation(curios_cps::Continuation {
+        lineage: None,
+        debug_name: Some("resume".into()),
+        params: vec![value, lane],
+        body: add,
+        terminates: false,
+    });
+    let call = module.add_node(curios_cps::Node::Foreign {
+        function: measure,
+        args: vec![nat(0), curios_cps::Atom::Value(none), nat(0)],
+        return_to: resume,
+    });
+    let asking = module.add_continuation(curios_cps::Continuation {
+        lineage: None,
+        debug_name: Some("asking".into()),
+        params: vec![],
+        body: call,
+        terminates: false,
+    });
+
+    let choose = module.add_node(curios_cps::Node::Switch {
+        scrutinee: nat(0),
+        cases: [(
+            0,
+            curios_cps::Edge {
+                target: asking,
+                args: vec![],
+            },
+        )]
+        .into(),
+        default: Some(curios_cps::Edge {
+            target: resume,
+            args: vec![curios_cps::Atom::Value(pair), curios_cps::Atom::Value(none)],
+        }),
+    });
+    let scope = module.add_node(curios_cps::Node::LetCont {
+        continuations: vec![resume, asking],
+        body: choose,
+    });
+    let build = module.add_node(curios_cps::Node::LetValue {
+        result: pair,
+        value: curios_cps::ValueExpr::Tuple(vec![nat(1), nat(2)]),
+        next: scope,
+    });
+    let body = module.add_node(curios_cps::Node::LetValue {
+        result: none,
+        value: curios_cps::ValueExpr::List(Vec::new()),
+        next: build,
+    });
+    module.define_function(
+        main,
+        curios_cps::Function {
+            lineage: None,
+            debug_name: Some("main".into()),
+            params: vec![],
+            return_cont,
+            body,
+            droppable: curios_cps::Droppable::Never,
+            terminates: false,
+        },
+    );
+    module.set_entry(main);
+
+    let wat = wat(&module);
+    // The float on its way in, and the sum.
+    assert_eq!(count(&wat, "struct.new $flt"), 2, "{wat}");
+}

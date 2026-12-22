@@ -602,9 +602,7 @@ impl<'a, 'b> Context<'a, 'b> {
 
     /// Enter a resume block with `arity` values already on the stack, each in the carrier its parameter is held at, after anything but a direct call — whose results [`Self::call_resume_instrs`] enters at the callee's own positions.
     ///
-    /// **A resume parameter here is a reference, with one exception the analysis is allowed to make.** `represent.rs` withdraws the register offer on every continuation a closure call, a cell operation or a call-shaped intrinsic returns to, because the emitter hands those results over as references and has no cheaper store to make. A host import is withdrawn the same way but for one wire type: an `Flt` result crosses back as a raw `f64`, so its parameter is held in a register and `local_type` declares it `f64`.
-    ///
-    /// The assert states the rest rather than trusting it — any *other* raw carrier here is a broken analysis, and it would otherwise surface as a wasm validation failure with nothing pointing back. `Repr::Flt` is admitted rather than the assert being dropped, because it is the only carrier a host result can legitimately arrive at, and every other one is a bug.
+    /// **A result arrives as a reference, or as the `f64` a host's `Flt` crosses back as.** The block entered here is the one structurization mints in front of the resume (`resume_target`), which holds each result as it arrives and loads it onward as the parameter it feeds is held. The assert states that: any other carrier here is a broken lowering, which would otherwise surface as a wasm validation failure with nothing pointing back.
     fn resume_instrs(&self, resume: &EmissionBlockName, arity: usize) -> Vec<curios_wasm::Instr> {
         let block_data = self.find_block(resume);
 

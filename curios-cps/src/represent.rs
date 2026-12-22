@@ -12,7 +12,7 @@
 //!
 //! **A word holds only what lies below `2³⁰`.** A `Nat` is a reference whatever its size, and narrowing one to a word keeps every value below the i31 exactly but saturates the rest, so a value a word holds has to lie below it. What every value a site may hold lies below is a lattice of its own, `Bound`, solved before any demand is read: an operation's result lies below what its operands' bounds give (`Intrinsic::result_bound`), a literal below its own value, a join below what every argument reaching it lies below, and a reference by declaration below nothing unless erasure read its type as a word. A site is offered the word where its bound is `2³⁰` or less, so a remainder by a literal, a counter counted down from one, a byte taken apart and the fields a scan carries ride words with no rule naming them; and a word read unsigned, `Repr::Length`, where its bound is `2³²` or less, so a sequence's length, a window's fields and what a monus of one leaves ride one too. A word serves where a length is asked, and arithmetic that takes an i31 apart takes a length boxed.
 //!
-//! **A float register holds only what a float was handed.** A parameter has one type only where no type computes one. A variant's constructors share a payload slot, and scalar replacement makes that slot a parameter, `success`'s float and `failure`'s error in the one; and a value whose type is a match on another is a float on one edge and a string on the next. What its uses read under one tag or one branch says nothing of what arrives under another, and an edge coerces its argument to the parameter's carrier before anything is consulted, so a float register there casts the reference, and loses it where it does not trap. Only a type says which reference is a float, and erasure, the one walk holding it, states it on a binder whose producer names no carrier ([`BinderShape`]): so a position is offered the float only when every argument reaching it is one already, a float literal, a filler, a definition producing a float, a reference stating a float, or another such position, which [`float_params`] decides beside the word. A stated reference feeds the register by one unbox on the edge or the call, and keeps its own storage: the statement is what lets it feed, never what decides how it is held.
+//! **A float register holds only what a float was handed.** A parameter has one type only where no type computes one. A variant's constructors share a payload slot, and scalar replacement makes that slot a parameter, `success`'s float and `failure`'s error in the one; and a value whose type is a match on another is a float on one edge and a string on the next. What its uses read under one tag or one branch says nothing of what arrives under another, and an edge coerces its argument to the parameter's carrier before anything is consulted, so a float register there casts the reference, and loses it where it does not trap. Only a type says which reference is a float, and erasure, the one walk holding it, states it on a binder whose producer names no carrier ([`BinderShape`]): so a position is offered the float only when every argument reaching it is one already, a float literal, a filler, a definition producing a float, a float a host answers, a reference stating a float, or another such position, which [`float_params`] decides beside the word. A stated reference feeds the register by one unbox on the edge or the call, and keeps its own storage: the statement is what lets it feed, never what decides how it is held.
 //!
 //! **A use can only take what the definition can give**, which is what [`Offer`] states. What arrives through a position no single party controls is a reference by declaration: an escaping function's parameters, which its closure wrapper passes at the shared `clsr/N` type, and the entry's, which the host passes; the results of a class whose results something else fixes; and what a cell, a box, a call-shaped intrinsic or a host import hands back, a host's `Flt` aside. Coercing at the definition instead of excluding it was the alternative, and it buys nothing: the definition would coerce back to a register exactly what it had just been handed as a reference.
 //!
@@ -92,11 +92,13 @@ enum Site {
     },
 }
 
-/// What reaches a site: an atom an edge, a call or a return hands over, or a result slot a call's resume parameter receives.
+/// What reaches a site: an atom an edge, a call or a return hands over, a result slot a call's resume parameter receives, or the float a host call answers.
 #[derive(Clone, Copy)]
 enum Source<'a> {
     Atom(&'a Atom),
     Site(Site),
+    /// The `f64` a host's `Flt` result crosses back as, which no value of the module names before its parameter does.
+    HostFloat,
 }
 
 /// What a site's definition can hand to a machine register.
@@ -280,9 +282,7 @@ fn offers(
                 withdraw_params(module, *return_to, &mut withdrawn)
             }
 
-            // A host import's results are references too, with one exception: an `Flt` is held at its carrier. Every scalar crosses back raw, and the emitter boxes an integral one at the call — a `Nat` or `Int` past the i31 into the boxed magnitude only the guest can build — and embeds a reference into the rope; but a float's box is one allocation a use may never need. So that parameter *is* the `f64`, offered at its carrier like any other definition, and a use wanting a reference boxes at its own site through the coercion every raw carrier already has.
-            //
-            // Withdrawing it with the rest would make an `Flt` result unrepresentable: the parameter would become a reference the call has no way to produce, and the module would fail validation with an `f64` where an `anyref` is wanted.
+            // A host import's results are references too, an `Flt` aside: it crosses back as the `f64` it is, and its parameter stays a join that float reaches ([`flows`]), held in a register where all that reaches it is a float and something reads one. Where it is held as a reference, the emitter boxes the float on its way in.
             Node::Foreign {
                 function,
                 return_to,
@@ -292,13 +292,8 @@ fn offers(
                     let results = function.signature().imported_results();
 
                     for (index, &param) in continuation.params.iter().enumerate() {
-                        match results.get(index) {
-                            Some(WireType::Flt) => {
-                                offers.insert(Site::Value(param), Offer::Fixed(Repr::Flt));
-                            }
-                            _ => {
-                                withdrawn.insert(param);
-                            }
+                        if !matches!(results.get(index), Some(WireType::Flt)) {
+                            withdrawn.insert(param);
                         }
                     }
                 }
@@ -364,7 +359,7 @@ fn offers(
     offers
 }
 
-/// Every argument the module hands to a join: an edge's to a continuation's parameters, or to its function's result slots where it returns; a known call's to its callee's parameters; and a result slot's to the resume parameters of every call into its class.
+/// Every argument the module hands to a join: an edge's to a continuation's parameters, or to its function's result slots where it returns; a known call's to its callee's parameters; a result slot's to the resume parameters of every call into its class; and a host's float to the parameter it lands in.
 fn flows<'m>(module: &'m Module, boundaries: &Boundaries) -> Vec<(Source<'m>, Site)> {
     let mut flows = Vec::new();
 
@@ -416,13 +411,26 @@ fn flows<'m>(module: &'m Module, boundaries: &Boundaries) -> Vec<(Source<'m>, Si
                     }
                 }
             }
+            Node::Foreign {
+                function,
+                return_to,
+                ..
+            } => {
+                if let Some(resume) = module.continuation(*return_to) {
+                    let results = function.signature().imported_results();
+                    for (wire, &param) in results.iter().zip(&resume.params) {
+                        if matches!(wire, WireType::Flt) {
+                            flows.push((Source::HostFloat, Site::Value(param)));
+                        }
+                    }
+                }
+            }
             Node::LetIntrinsic { .. }
             | Node::LetValue { .. }
             | Node::ApplyFun { .. }
             | Node::Cell { .. }
             | Node::Box { .. }
             | Node::Intrinsic { .. }
-            | Node::Foreign { .. }
             | Node::LetFun { .. }
             | Node::LetCont { .. }
             | Node::Halt { .. }
@@ -485,6 +493,7 @@ fn bounds(
                 let bound = match source {
                     Source::Atom(atom) => atom_bound(module, atom, solver),
                     Source::Site(site) => site_bound(module, site, solver),
+                    Source::HostFloat => Bound::UNBOUNDED,
                 };
                 solver.join(target, bound);
             });
@@ -524,20 +533,22 @@ fn site_bound(module: &Module, site: Site, solver: &Solver<Bound, Site>) -> Boun
     }
 }
 
-/// The open sites a float register may hold: those every argument reaching them is a float already — a float literal, a filler, a definition producing a float, a reference stating one, or another such site.
+/// The open sites a float register may hold: those every argument reaching them is a float already — a float literal, a filler, a definition producing a float, a float a host answers, a reference stating one, or another such site.
 fn float_params(
     module: &Module,
     offers: &BTreeMap<Site, Offer>,
     flows: &[(Source, Site)],
 ) -> BTreeSet<Site> {
-    fed_only_by(offers, flows, |arg| match arg {
-        Atom::Value(value) => {
+    fed_only_by(offers, flows, |source| match source {
+        Source::HostFloat => true,
+        Source::Site(_) => false,
+        Source::Atom(Atom::Value(value)) => {
             offers.get(&Site::Value(*value)) == Some(&Offer::Fixed(Repr::Flt))
                 || states(module, *value, Register::Float)
         }
-        Atom::Literal(literal) => literal_repr(literal) == Repr::Flt,
-        Atom::Filler => true,
-        Atom::Fun(_) => false,
+        Source::Atom(Atom::Literal(literal)) => literal_repr(literal) == Repr::Flt,
+        Source::Atom(Atom::Filler) => true,
+        Source::Atom(Atom::Fun(_)) => false,
     })
 }
 
@@ -556,7 +567,7 @@ fn states(module: &Module, value: ValueId, register: Register) -> bool {
 fn fed_only_by(
     offers: &BTreeMap<Site, Offer>,
     flows: &[(Source, Site)],
-    feeds: impl Fn(&Atom) -> bool,
+    feeds: impl Fn(Source) -> bool,
 ) -> BTreeSet<Site> {
     let open = |site: &Site| matches!(offers.get(site), Some(Offer::Open { .. }));
     let mut admitted = offers.keys().copied().filter(open).collect::<BTreeSet<_>>();
@@ -567,12 +578,12 @@ fn fed_only_by(
         let from = match source {
             Source::Site(site) => Some(site),
             Source::Atom(Atom::Value(value)) => Some(Site::Value(*value)),
-            Source::Atom(_) => None,
+            Source::Atom(_) | Source::HostFloat => None,
         };
         // An argument that feeds the carrier itself is asked first: a stated value feeds it by its statement, whatever the fixpoint decides of its own storage.
-        match (from, source) {
-            (_, Source::Atom(arg)) if feeds(arg) => {}
-            (Some(site), _) if open(&site) => reaches.entry(site).or_default().push(target),
+        match from {
+            _ if feeds(source) => {}
+            Some(site) if open(&site) => reaches.entry(site).or_default().push(target),
             _ => dropped.push(target),
         }
     }
@@ -735,6 +746,8 @@ pub fn representation(module: &Module) -> Representation {
                 match source {
                     Source::Atom(atom) => demand(atom, Some(carrier), offers, solver),
                     Source::Site(site) => demand_site(site, carrier, offers, solver),
+                    // It crosses as the `f64` it is, whatever its parameter is held as.
+                    Source::HostFloat => {}
                 }
             });
         }
@@ -844,7 +857,7 @@ fn closures(
                         .unwrap_or(Closures::Mixed),
                     Source::Atom(Atom::Filler) => Closures::Nothing,
                     Source::Atom(Atom::Literal(_)) => Closures::Mixed,
-                    Source::Site(_) => Closures::Mixed,
+                    Source::Site(_) | Source::HostFloat => Closures::Mixed,
                 };
                 solver.join(target, fact);
             });
