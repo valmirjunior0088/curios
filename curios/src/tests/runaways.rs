@@ -6,7 +6,7 @@
 //!
 //! What a budget may never do is decide: the two fixtures at the end are a program refused at every budget, where a clash concluded from an unfinished computation would have excused an arm at an equation a lemma inhabits, and a pair of programs with one edge, where a memo crossing a declaration boundary would have let a neighbour pay for a fold. Both are stated at budgets rather than at sizes, so they read what exhaustion is allowed to conclude rather than what a unit buys.
 
-use crate::test_support::*;
+use {crate::test_support::*, curios_common::fill};
 
 /// What `shape` is refused for under `budget`.
 fn refused(budget: u64, shape: Runaway) -> String {
@@ -18,6 +18,37 @@ fn refused(budget: u64, shape: Runaway) -> String {
 fn a_recursion_no_budget_reaches_is_ended_by_its_budget() {
     let report = refused(25_000, Runaway::Spin);
 
+    assert!(report.contains("budget spent"), "{report}");
+}
+
+/// `held`, which hands a proof about `spin` at `p` back as one about it at `q`, `p` and `q` two values of a `T` declared at `${sort}`: a call a hundred billion steps from its answer.
+const TWO_CALLS_NO_BUDGET_RUNS: &str = r#"
+    use /std/{Eq, Io, Nat}
+
+    induct T: pub ${sort} | t() end
+
+    let spin(n: Nat, p: T) -> Nat => match n | 0 => 0 | k + 1 => spin(k, p) end;
+
+    pub let held(
+        p: T,
+        q: T,
+        x: Eq()(spin(100000000000, p), 0),
+    ) -> Eq()(spin(100000000000, q), 0) =>
+        x;
+
+    Io/pure(())
+    "#;
+
+/// Two calls no budget runs to their end are one where their arguments are, and both checkers say so inside a small budget: they differ in a proof, so the spines decide them and neither is run. The control is the same program over a `T` whose two values are two: the arguments are apart, so the calls are run, until the budget is spent.
+#[test]
+fn two_calls_no_budget_runs_are_one_by_their_arguments() {
+    assert_eq!(
+        typecheck_within(25_000, &fill!(TWO_CALLS_NO_BUDGET_RUNS, sort = "Prop")),
+        Ok(())
+    );
+
+    let report = typecheck_within(25_000, &fill!(TWO_CALLS_NO_BUDGET_RUNS, sort = "Type"))
+        .expect_err("two calls apart in a value are not one");
     assert!(report.contains("budget spent"), "{report}");
 }
 

@@ -65,7 +65,7 @@ fn a_spines_arguments_are_typed_under_a_list_read() {
     });
 }
 
-// **Two applications of one definition are decided by their spines before either is unfolded, in both checkers.** Forcing both sides first would land the proof they differ in in a stuck match's scrutinee, which is compared with no type, and refuse what comparing the spines of one global first accepts.
+// **Two applications of one definition are decided by their spines before either is unfolded, in both checkers.** Forced first the two are one as well, since a call stuck on its proof is kept as the call it is and its spine is compared there; what the rule alone holds is `tests::runaways`'s `two_calls_no_budget_runs_are_one_by_their_arguments`.
 #[test]
 fn a_definition_applied_to_two_proofs_converts_before_unfolding() {
     assert_eq!(
@@ -164,7 +164,7 @@ fn an_intrinsic_applied_to_two_proofs_converts_at_their_proposition() {
     );
 }
 
-// An ordinary program that forcing first refuses: a recursive function passing a proof along is unfolded once, and its unfolding poses the two calls again, where they are apart.
+// A recursive function passing a proof along. Its call stuck on `n` is kept folded, forced or not, so the two are compared by their spines, the proofs at the function's own type for them, and neither is unfolded.
 #[test]
 fn a_recursive_function_carrying_a_proof_converts_without_unfolding() {
     assert_eq!(
@@ -173,7 +173,7 @@ fn a_recursive_function_carrying_a_proof_converts_without_unfolding() {
     );
 }
 
-// The same function eliminating its proof in an arm, which unfolding first refuses outright: the two eliminations differ only in their scrutinees, and a scrutinee is compared with no type.
+// The same function eliminating its proof in an arm. Its two calls are compared by their spines as the ones above are, so the two eliminations are never reached.
 #[test]
 fn a_recursive_function_matching_its_proof_converts() {
     assert_eq!(run(A_RECURSIVE_FUNCTION_MATCHING_ITS_PROOF_CONVERTS), b"1");
