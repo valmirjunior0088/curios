@@ -1,6 +1,6 @@
 //! What a refusal at an argument tells the reader about the call it sits in.
 
-use crate::test_support::*;
+use {crate::test_support::*, curios_common::fill};
 
 // A lambda handed in where the callee takes its list — the argument order every other language uses for `map` — is refused as a lambda against a non-function type, which is true and not what the reader needs. The report names the parameter the lambda filled and the parameter the callee takes a function as.
 #[test]
@@ -180,6 +180,36 @@ fn a_mismatched_argument_names_the_parameter_it_was_checked_as() {
         report.contains("expected: `/std/Str`\n│  checked as `s`, the 2nd argument of `pair`"),
         "unexpected report:\n{report}"
     );
+}
+
+// A local function is named as every other name of the report is: where a type beside it names an outer binder spelled alike, the binder keeps the bare name and the function is suffixed, whether or not a type names the function too.
+#[test]
+fn a_local_callee_is_told_from_a_binder_of_its_name_in_the_type_beside_it() {
+    for (function, argument, callee) in [
+        ("g", "p", "g2"),
+        ("g", "pe", "g2"),
+        ("h", "p", "h"),
+        ("h", "pe", "h"),
+    ] {
+        let report = error(&fill!(
+            r#"
+            use /std/{Nat, Eq}
+            let at(g: Nat, P: (Nat) -> Type, p: P(g)) -> Nat =>
+                let ${function}(x: Nat) -> Nat => x;
+                let e: Eq()(${function}(0), 0) = Eq/refl();
+                let pe = (p, e);
+                ${function}(${argument});
+            /std/print("no")
+            "#,
+            function,
+            argument
+        ));
+        assert!(
+            report.contains("P(g)")
+                && report.contains(&format!("checked as `x`, the 1st argument of `{callee}`")),
+            "unexpected report:\n{report}"
+        );
+    }
 }
 
 // The parameter travels with the type the argument is checked at, into an arm of a `match` the argument is: the arm is checked at that type, and refused there.

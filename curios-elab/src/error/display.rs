@@ -447,7 +447,7 @@ fn written_as_comparison(guard: &Reported, spelling: &Spelling) -> bool {
 fn spelled_mention(name: &Mention, spelling: &Spelling) -> String {
     match name {
         Mention::Declaration(declaration) => spelling.symbol(declaration),
-        Mention::Local(local) => local.hint().unwrap_or("_").to_string(),
+        Mention::Local(local) => spelling.label(local),
     }
 }
 

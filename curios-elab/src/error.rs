@@ -2897,7 +2897,7 @@ impl Error {
         }
     }
 
-    /// The collision-aware rename map axis (a) needs: one map over every name this error's terms mention, so `inferred` and `expected` agree on what each name means. Globals are reserved under the spelling `spelling` displays them by, which stands where this error's reader does.
+    /// The collision-aware rename map axis (a) needs: one map over every name this error's terms mention and every local it names beside them, so `inferred`, `expected` and the callee a term is an argument of agree on what each name means. Globals are reserved under the spelling `spelling` displays them by, which stands where this error's reader does.
     fn rename_map(&self, spelling: &Spelling) -> Rc<Rename> {
         let mut terms = Vec::new();
         self.collect_terms(&mut terms);
@@ -3242,29 +3242,90 @@ impl Error {
         shown_terms!(self, visit, visit_terms_mut, terms_mut);
     }
 
-    /// Hand `visit` every variable this error's message prints that it holds as elaboration does, through every wrapper: the one a wanted premise is at, which a role of Core's states.
-    fn visit_variables<'a>(&'a self, visit: &mut dyn FnMut(&'a Term)) {
+    /// Hand `visit` every variable this error's message prints that it holds as elaboration does, through every wrapper: the local a callee is, and the one a wanted premise is at, which a role of Core's states.
+    fn visit_variables(&self, visit: &mut dyn FnMut(&Term)) {
         match self {
             Self::Located { error, .. }
             | Self::InDeclaration { error, .. }
             | Self::InDeadArm { error, .. }
             | Self::InAlternative { error, .. }
-            | Self::CheckedAs { error, .. }
             | Self::Undecided { error: Some(error) }
             | Self::KeptFolded { error, .. }
             | Self::BeingDeclared { error, .. }
-            | Self::InScope { error, .. }
-            | Self::RejectedCandidate { error, .. } => error.visit_variables(visit),
+            | Self::InScope { error, .. } => error.visit_variables(visit),
+            Self::CheckedAs { site, error } => {
+                visit_callee_id(&site.callee, visit);
+                error.visit_variables(visit);
+            }
+            Self::RejectedCandidate { watched, error, .. } => {
+                visit_watched(watched, visit);
+                error.visit_variables(visit);
+            }
             Self::Batch(errors) => {
                 for error in errors {
                     error.visit_variables(visit);
                 }
             }
-            Self::NoWitness {
-                role: Some(role), ..
-            } => role.terms().for_each(visit),
+            Self::NotAFunctionType {
+                function_typed: Some(hint),
+                ..
+            } => visit_callee_id(&hint.callee, visit),
+            Self::BinderOutOfScope { watched, .. } | Self::AmbiguousSpines { watched, .. } => {
+                visit_watched(watched, visit);
+            }
+            Self::PostponedCheck { watching, .. } | Self::PostponedConversion { watching, .. } => {
+                for watched in watching {
+                    visit_watched(watched, visit);
+                }
+            }
+            Self::WrongNumberOfArguments {
+                callee: Some(callee),
+                ..
+            }
+            | Self::UndischargedBound { callee, .. }
+            | Self::UninferredImplicit { callee, .. }
+            | Self::ImplicitAtOtherSort { callee, .. }
+            | Self::NoHiddenParameter { callee, .. }
+            | Self::PartialInErasedPosition {
+                site: ErasedSite::Bound { callee, .. },
+                ..
+            } => visit_callee(callee, visit),
+            Self::NoWitness { callee, role, .. } => {
+                visit_callee(callee, visit);
+                if let Some(role) = role {
+                    role.terms().for_each(visit);
+                }
+            }
             _ => {}
         }
+    }
+}
+
+/// The local `callee` is, where it is one, handed to `visit`: [`Error::visit_variables`].
+fn visit_callee(callee: &Callee, visit: &mut dyn FnMut(&Term)) {
+    if let Callee::Function(Mention::Local(local)) = callee {
+        visit(&Term::free_var(local));
+    }
+}
+
+/// [`visit_callee`], of a callee a report holds as Core names it.
+fn visit_callee_id(callee: &CalleeId, visit: &mut dyn FnMut(&Term)) {
+    if let CalleeId::Function(Mention::Local(local)) = callee {
+        visit(&Term::free_var(local));
+    }
+}
+
+/// The variables a report names a watched metavariable by, handed to `visit`: its callee's, and its role's.
+fn visit_watched(watched: &Watched, visit: &mut dyn FnMut(&Term)) {
+    match watched {
+        Watched::Implicit { callee, .. } => visit_callee(callee, visit),
+        Watched::Witness { callee, role } => {
+            visit_callee(callee, visit);
+            if let Some(role) = role {
+                role.terms().for_each(visit);
+            }
+        }
+        Watched::Described(_) | Watched::Goal(_) => {}
     }
 }
 
