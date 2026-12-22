@@ -2,7 +2,7 @@
 
 **A bug.** `curios-analysis` takes three least fixpoints over a recursive group's unfolding, variance's and positivity's two, and only variance's keeps every climb in progress; and positivity's walk of the records keeps of a member a summary of its own parameters alone, and refuses a structure from inside the climb that reaches it. So a record that holds itself through a recursion written inside it is accepted, by a name from around the recursion or by the order two records are walked in, and one that holds a member of a recursion is refused for what another member holds, both against [the decision](../../design/theory/strict-positivity-modulo-polarity.md); and a type over two local recursions that reach each other takes all the memory there is, in a valid program. Both checkers share the walks.
 
-**Its next step is a delivery**: stage 2.
+**Its next step is a delivery**: stage 3.
 
 ## What is wrong today
 
@@ -58,7 +58,6 @@ None of the three takes a least fixpoint over a group closed over binders, so no
 
 ## Stages
 
-2. **Positivity's walk climbs through it.** Check: the `induct` over `Outer`, and one over the chain, are accepted within a small budget through the elaborator and the certifier, with their controls; whatever the walk answers today it answers still, and no image of `/std` moves.
 3. **A structure is climbed, and refused by its own summary**, with the decision's sentences on a recursive definition's unfolding restated to say so. Check: each of the first two programs is refused, "holds itself", in both checkers, the second under either name; the third is accepted; their controls stand; the structure over `Outer` and the one over the chain are accepted within a small budget; and each structure of `/std` and the corpus this refuses is named, none being expected.
 4. **What a declaration reaches is read once a call.** Check: what the fixture's looks add from 8 to 64 constructors stays within a small multiple of what its control's add.
 

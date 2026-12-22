@@ -1040,6 +1040,64 @@ fn a_recursion_rotating_its_parameters_reaches_the_family_negatively_several_unf
     );
 }
 
+/// `/Outer(X, n)` is `answered` at zero, and past it opens a recursion that answers `/Outer(X, m)` at its own zero, placed before `/Good`, which holds an `/Outer(/Good, n)`.
+fn a_recursion_leading_back(answered: &str) -> String {
+    fill!(
+        r#"
+induct /Void: pub Type
+end
+
+#{node = Rec, descends = true}
+let /Outer: (X: Type, n: #NatType) -> Type =
+    (X: Type, n: #NatType) =>
+        #{goal = Type}
+        match n
+        | 0 => ${answered}
+        | m + 1 =>
+            #{node = Rec, descends = true}
+            (let Inner: (k: #NatType) -> Type =
+                (k2: #NatType) =>
+                    #{goal = Type}
+                    match k2 | 0 => /Outer(X, m) | j + 1 => {#NatType, Inner(j)} end;
+            {#NatType, Inner(m)})
+        end;
+
+induct /Good: pub Type
+| leaf()
+| c(n: #NatType, f: /Outer(#{node = InductType} /Good(), n))
+end
+
+/std/Bool/True/qed()
+"#,
+        answered
+    )
+}
+
+// Each recursion leads back to the other, so the summary of the inner one is climbed inside the outer's and reads what the outer holds so far: `/Good` stands in a tuple at every depth, and left of an arrow where the outer recursion negates what it is handed. `curios`'s `tests::rules::positivity_recursion` puts the same declarations to the elaborator under this name. Rename both or neither.
+#[test]
+fn a_group_nested_in_a_member_that_leads_back_to_it_is_read_by_the_two_unfoldings() {
+    let refusals = |answered: &str| {
+        let module = a_recursion_leading_back(answered);
+        core_text_refusals(&fill!("${PROPOSITIONS}\n${module}", PROPOSITIONS, module))
+    };
+
+    // The closing term proves `True` and not `False`, so it is all the control has refused.
+    let control = refusals("X");
+    assert!(
+        control.iter().all(|verdict| verdict.name.is_none()),
+        "{control:?}"
+    );
+
+    let verdicts = refusals("(x: X) -> #{node = InductType} /Void()");
+    assert!(
+        verdicts
+            .iter()
+            .any(|verdict| verdict.name == Some(global("Good"))
+                && matches!(verdict.error, Error::NotPositive { .. })),
+        "{verdicts:?}"
+    );
+}
+
 /// `/D(Z, n)` is `Z` at zero and `/D((x: /A) -> /Void, k)` past it, placed before `/A`, which holds a `/D(Nat, n)`: `/A` stands in no arm, only in the argument the recursive call is handed, which lands in the first arm one unfolding down, left of an arrow.
 const A_DEFINITION_NAMING_ITS_FAMILY_IN_ITS_OWN_CALL: &str = r#"
 induct /Void: pub Type

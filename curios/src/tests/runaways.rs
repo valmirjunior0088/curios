@@ -191,6 +191,42 @@ fn a_family_holding_a_proof_about_a_lowered_text_is_judged_inside_a_small_budget
     assert_eq!(typecheck_within(25_000, program), Ok(()));
 }
 
+/// A chain of `length` definitions past the first, each answering a type by a recursion of its own and reaching the one before it in both its arms.
+fn chained(length: usize) -> String {
+    let links = (1..=length)
+        .map(|link| {
+            fill!(
+                "let F${link}(X: Type, n: Nat) -> Type => match n | 0 => F${last}(X, n) | k + 1 => {F${last}(X, k), F${link}(X, k)} end;\n",
+                link,
+                last = link - 1,
+            )
+        })
+        .collect::<String>();
+    fill!(
+        "let F0(X: Type, n: Nat) -> Type => match n | 0 => X | k + 1 => {Nat, F0(X, k)} end;\n${links}",
+        links
+    )
+}
+
+/// A family over a type its recursions compute is judged inside a small budget in both checkers, each group met being climbed under the climbs around it and once a step: a definition whose body opens a recursion that leads back to it, which would climb each inside the other without end, inside twenty-five thousand units, and the last of a chain of six definitions inside a hundred thousand.
+#[test]
+fn a_family_over_recursions_that_reach_each_other_is_judged_inside_a_small_budget() {
+    let led_back = "let Outer(X: Type, n: Nat) -> Type => match n | 0 => X | m + 1 => (() => let Inner(k: Nat) -> Type => match k | 0 => Outer(X, m) | j + 1 => {Nat, Inner(j)} end; {Nat, Inner(m)})() end;\n";
+
+    for (budget, computed, type_) in [
+        (25_000, led_back, "Outer(X, n)"),
+        (100_000, chained(6).as_str(), "F6(X, n)"),
+    ] {
+        let program = fill!(
+            "use /std/{Io, Nat}\n\n${computed}\ninduct _Held(X: Type): Type\n| mk(n: Nat, f: ${type_})\nend\n\nIo/pure(())\n",
+            computed,
+            type_,
+        );
+
+        assert_eq!(typecheck_within(budget, &program), Ok(()), "{type_}");
+    }
+}
+
 /// Two types nested alike five hundred deep and apart at their core are told apart inside a million units.
 #[test]
 fn two_types_nested_alike_are_told_apart_inside_their_budget() {

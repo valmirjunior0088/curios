@@ -216,6 +216,38 @@ fn a_group_nested_in_a_member_reads_the_members_parameter_through_its_own_summar
     );
 }
 
+// `Inner`, nested in `Outer`'s second arm, answers `Outer` again at nought, so each leads back to the other: a summary of the one is climbed inside the other's, and reads what the other holds so far. `Good`, holding an `Outer` of itself, stands in a tuple at every depth, and left of an arrow once `Outer`'s first arm negates what it is handed, which `Inner` alone reaches. `curios-cert`'s `recheck::positivity_tests` puts the same declarations to the certifier under this name, and `tests::runaways` states the budget they answer inside.
+#[test]
+fn a_group_nested_in_a_member_that_leads_back_to_it_is_read_by_the_two_unfoldings() {
+    control(
+        r#"
+        use /std/{Nat}
+
+        induct Void: pub Type
+        end
+
+        let Outer(X: Type, n: Nat) -> Type =>
+            match n
+            | 0 => X
+            | m + 1 => (() => let Inner(k: Nat) -> Type => match k | 0 => Outer(X, m) | j + 1 => {Nat, Inner(j)} end; {Nat, Inner(m)})()
+            end;
+
+        induct Good: pub Type
+        | leaf()
+        | c(n: Nat, f: Outer(Good, n))
+        end
+
+        /std/print("led back")
+        "#,
+        b"led back",
+    )
+    .refused(&[("| 0 => X", "| 0 => (X) -> Void")])
+    .by_elaborator_in(
+        "/Good",
+        |error| matches!(error, Error::NotStrictlyPositive { name, .. } if *name == global("/Good")),
+    );
+}
+
 // `Twice` hands its type parameter on to `AllSmall`, which passes it over as its list's element type, so `Twice` passes it over too, one summary reading the other's: unfolded, the element type names the family, an annotation read at `Mixed` for the family it names, so `T` holding the predicate over a list of itself is refused. Held through `Bag`, whose parameter stands at both, the family is admitted, as `a_predicate_over_a_list_of_the_family_itself_is_held_through_a_container` admits it one summary deep.
 #[test]
 fn a_predicate_handing_the_parameter_it_passes_over_to_another_reads_its_argument_as_an_annotation()

@@ -16,7 +16,7 @@
 //!
 //! A value standing where data is expected is a datum ([`crate::Data`]): an index of a family occurrence at its index telescope's type, a value parameter of a family or record occurrence at its parameter telescope's, the head of a `match` whose cases state a data carrier, and a `match` whose goal is data. A datum is the same value at every instance of the declaration's type parameters — no part of it is a type, and no term computes on one — so no type parameter is read inside it ([`answers_a_type`]); a value parameter and a declaration are read there as anywhere, a datum being free to compute on the one and to take apart a value of the other.
 //!
-//! A recursive call reduction leaves folded — stuck, no unfolding of it getting anywhere — and a member the walk meets again on its own path, a call read as reduction reads one ([`curios_core::Subterm::called_member`]), are not forced further, which would expose the same node one level deeper forever. Each is read by the least fixpoint of its group's unfolding ([`Summary`]): the polarity each of its parameters stands at in its body, and every other target the body reaches, its type read as an annotation, computed for the group's members together from `Unused` and kept for the walk alone, since a group may close over binders the walk opened. Only a group that terminates is read so ([`RecGroup::descends`]): one that may not is read as written, at `Mixed`, its unfolding being one neither checker makes.
+//! A recursive call reduction leaves folded — stuck, no unfolding of it getting anywhere — and a member the walk meets again on its own path, a call read as reduction reads one ([`curios_core::Subterm::called_member`]), are not forced further, which would expose the same node one level deeper forever. Each is read by the least fixpoint of its group's unfolding ([`Summary`]): the polarity each of its parameters stands at in its body, and every other target the body reaches, its type read as an annotation, computed for the group's members together from `Unused` ([`crate::Climbs`]) and kept for the reading of one declaration, since a group may close over the binders it was opened at. Only a group that terminates is read so ([`RecGroup::descends`]): one that may not is read as written, at `Mixed`, its unfolding being one neither checker makes.
 //!
 //! A term that names nothing a verdict reads is not walked ([`Walk::names_a_target`]): no parameter or local of the walk, no metavariable, no family of the set or one its driver has not judged, and no declaration or local definition reaching one through what it unfolds to, read off the bodies the driver holds without reducing them. A declaration judged before the set cannot mention it, so forcing such a term exposes sinks alone, which record nothing the diagonal reads, while it would spend what every definition it unfolds holds: `Holds(ok(s))` over `Str/to_lower` forces each case of the library's tables.
 //!
@@ -31,8 +31,8 @@ mod tests;
 
 use {
     crate::{
-        Data, Driver, Peeled, Segment, call_path, codomain, forceable, least_fixpoint, opened,
-        opened_block, peel,
+        Climbing, Climbs, Data, Driver, Peeled, Segment, call_path, climb, codomain, forceable,
+        least_fixpoint, opened, opened_block, peel,
     },
     curios_common::recurse,
     curios_core::{
@@ -629,10 +629,11 @@ fn sweep<D: Driver>(
     vectors: &Vectors,
     split: &Split,
 ) -> (BTreeMap<Target, Polarity>, Option<D::Error>) {
+    let mut climbs = Climbs::default();
     let mut found = BTreeMap::new();
     let mut refused = None;
     for part in &split.parts {
-        let mut walk = Walk::over(driver, data, vectors, split);
+        let mut walk = Walk::over(driver, data, &mut climbs, vectors, split);
         walk.walk(&part.type_, Polarity::Strict);
         for (target, polarity) in walk.found {
             found
@@ -644,7 +645,7 @@ fn sweep<D: Driver>(
     }
     // A target's index is read as an occurrence's is, at `Mixed` and as a datum where its type is data, for the declaration's parameters alone: what fills one it names stands, at every occurrence, where a match equates it with that occurrence's index. A declaration it names is no occurrence, an index storing nothing, so a family named in its own target is still admitted.
     for (index, type_) in &split.targets {
-        let mut walk = Walk::over(driver, data, vectors, split);
+        let mut walk = Walk::over(driver, data, &mut climbs, vectors, split);
         walk.value_at(index, type_.as_ref(), Polarity::Mixed);
         for (target, polarity) in walk.found {
             if matches!(target, Target::Param(_)) {
@@ -798,8 +799,9 @@ fn refusal<D: Driver>(
     diagonal: Polarity,
 ) -> NotPositive {
     let entry = &split[name];
+    let mut climbs = Climbs::default();
     for part in &entry.parts {
-        let mut walk = Walk::over(driver, data, vectors, entry);
+        let mut walk = Walk::over(driver, data, &mut climbs, vectors, entry);
         walk.walk(&part.type_, Polarity::Strict);
 
         for (target, polarity) in walk.found {
@@ -908,10 +910,8 @@ struct Walk<'a, 'd, D: Driver> {
     locals: Vec<Free>,
     /// Which of `locals` is a type parameter, which a datum carries none of.
     type_locals: BTreeSet<Free>,
-    /// The summaries this traversal computed, by group: a group it meets again is read by them ([`Summary`]). Kept for the traversal alone, since a group may close over the binders it opened.
-    summaries: HashMap<RecGroup, Option<Vec<Summary>>>,
-    /// The group whose summaries this traversal is a step of estimating, with the estimates so far, which a meet of one of its members reads.
-    estimates: Option<(RecGroup, Vec<Summary>)>,
+    /// The climbs this traversal is a step of, and what the reading of the declaration has found of each group's members ([`Summary`]).
+    climbs: &'a mut Climbs<RecGroup, Vec<Summary>>,
     /// Definitions already unfolded on this traversal. A type-level `let` can be mentioned from many positions, and a recursive group can mention itself; without this the sweep in `blocked` would not terminate.
     unfolded: BTreeSet<Mention>,
     /// The `rec` members this walk is already inside, innermost last — the path, not the traversal.
@@ -1078,11 +1078,21 @@ impl Hash for Entered {
     }
 }
 
+impl<D: Driver> Climbing for Walk<'_, '_, D> {
+    type Key = RecGroup;
+    type Found = Vec<Summary>;
+
+    fn climbs(&mut self) -> &mut Climbs<RecGroup, Vec<Summary>> {
+        self.climbs
+    }
+}
+
 impl<'a, 'd, D: Driver> Walk<'a, 'd, D> {
     /// A traversal of one of `split`'s parts, with nothing found yet.
     fn over(
         driver: &'a mut D,
         data: &'a mut Data<'d>,
+        climbs: &'a mut Climbs<RecGroup, Vec<Summary>>,
         vectors: &'a Vectors,
         split: &Split,
     ) -> Self {
@@ -1094,8 +1104,7 @@ impl<'a, 'd, D: Driver> Walk<'a, 'd, D> {
             data,
             locals: Vec::new(),
             type_locals: BTreeSet::new(),
-            summaries: HashMap::new(),
-            estimates: None,
+            climbs,
             unfolded: BTreeSet::new(),
             forcing: Vec::new(),
             entered: HashSet::new(),
@@ -1397,10 +1406,11 @@ impl<'a, 'd, D: Driver> Walk<'a, 'd, D> {
     /// A recursive member met again on its own path, read through its [`Summary`]: each argument at the polarity its parameter stands at in the member's body composed with where the call stands, and as an annotation too where that parameter stands where a parameter is passed over, as the unfolding would read what the argument names there; an argument past the member's parameters at `Mixed`, and every other target its unfolding reaches at where the call stands composed with its own.
     fn meet(&mut self, term: &Term, group: &RecGroup, index: usize, polarity: Polarity) {
         // A group not read by its unfolding is read as written ([`RecGroup::descends`]).
-        let Some(summary) = self.summary(group, index) else {
+        let Some(summaries) = self.summaries(group) else {
             self.opaque(term);
             return;
         };
+        let summary = &summaries[index];
         // The member's own arguments are the path's before its first field; a field's own, past it, are read at `Mixed`, as an argument past the member's parameters is.
         let (_, steps) = call_path(term);
         for (place, argument) in placed(&steps) {
@@ -1415,58 +1425,21 @@ impl<'a, 'd, D: Driver> Walk<'a, 'd, D> {
                 self.annotation(argument);
             }
         }
-        for (target, found) in summary.found {
-            self.record(target, polarity.compose(found));
+        for (target, found) in &summary.found {
+            self.record(target.clone(), polarity.compose(*found));
         }
     }
 
-    /// The summary of `group`'s member at `index`: the estimate where this traversal is a step of computing it, and otherwise the fixpoint, computed once a traversal. `None` for a group not read by its unfolding.
-    fn summary(&mut self, group: &RecGroup, index: usize) -> Option<Summary> {
-        if let Some((estimating, estimates)) = &self.estimates
-            && estimating == group
-        {
-            return Some(estimates[index].clone());
-        }
-        if let Some(summaries) = self.summaries.get(group) {
-            return summaries.as_ref().map(|summaries| summaries[index].clone());
-        }
-        let summaries = self.summarize(group);
-        let summary = summaries.as_ref().map(|summaries| summaries[index].clone());
-        self.summaries.insert(group.clone(), summaries);
-        summary
-    }
-
-    /// The least fixpoint of what `group`'s members' unfoldings hold ([`least_fixpoint`]): every member's body walked at `Strict` under the others' current summaries, from every parameter `Unused` and nothing found, each step's reading joined with the estimate it read under, so the estimates only climb. Each step is a traversal of its own, with every member of the group on its path, so a member it meets is read by the estimate; it tracks the member's parameters beside this traversal's targets, and reads the member's type as an annotation.
-    fn summarize(&mut self, group: &RecGroup) -> Option<Vec<Summary>> {
+    /// The summary of each of `group`'s members, as the reading of the declaration knows them ([`Climbs::known`]) or by a climb of the group: every member's body walked at `Strict` under the others' current summaries, from every parameter `Unused` and nothing found, each step's reading joined with the estimate it read under, so the estimates only climb. `None` for a group not read by its unfolding.
+    fn summaries(&mut self, group: &RecGroup) -> Option<Vec<Summary>> {
         if !group.descends() {
             return None;
         }
-        // A member's parameters are its leading lambdas', as totality counts them ([`peel`]); its type is read as an annotation.
+        if let Some(summaries) = self.climbs.known(group) {
+            return Some(summaries);
+        }
         let members = (0..group.length())
-            .map(|index| {
-                let Peeled {
-                    params,
-                    types: domains,
-                    body,
-                    ..
-                } = peel(self.driver, group.member_body(index));
-                // A refused reduction reads the binder as a value, and is kept for the analysis to report.
-                let type_params = domains
-                    .iter()
-                    .map(|domain| {
-                        answers_a_type(self.driver, domain).unwrap_or_else(|error| {
-                            self.refused.get_or_insert(error);
-                            false
-                        })
-                    })
-                    .collect::<Vec<_>>();
-                OpenedMember {
-                    params,
-                    type_params,
-                    body,
-                    type_: group.member_type(index),
-                }
-            })
+            .map(|index| self.opened_member(group, index))
             .collect::<Vec<_>>();
         let seed = members
             .iter()
@@ -1477,72 +1450,100 @@ impl<'a, 'd, D: Driver> Walk<'a, 'd, D> {
             })
             .collect::<Vec<_>>();
 
-        Some(least_fixpoint(seed, |estimates| {
+        Some(climb(self, group.clone(), seed, |walk, estimates| {
             let mut climbed = estimates.clone();
-            for (index, member) in members.iter().enumerate() {
-                let mut locals = self.locals.clone();
-                locals.extend(&member.params);
-                let mut type_locals = self.type_locals.clone();
-                type_locals.extend(
-                    member
-                        .params
-                        .iter()
-                        .zip(&member.type_params)
-                        .filter(|(_, type_param)| **type_param)
-                        .map(|(param, _)| *param),
-                );
-                let mut step = Walk {
-                    driver: &mut *self.driver,
-                    params: self.params.clone(),
-                    vectors: self.vectors,
-                    type_params: self.type_params.clone(),
-                    data: &mut *self.data,
-                    locals,
-                    type_locals,
-                    summaries: HashMap::new(),
-                    estimates: Some((group.clone(), estimates.clone())),
-                    unfolded: BTreeSet::new(),
-                    forcing: (0..group.length())
-                        .map(|member| (group.clone(), member))
-                        .collect(),
-                    entered: HashSet::new(),
-                    reading: Reading::Content,
-                    found: BTreeMap::new(),
-                    refused: None,
-                    // What a node names depends on the locals, which the step extends; what a declaration reaches does not.
-                    naming: HashMap::new(),
-                    reaching: std::mem::take(&mut self.reaching),
-                    named: std::mem::take(&mut self.named),
-                };
-                step.walk(&member.body, Polarity::Strict);
-                step.annotation(&member.type_);
-                let refused = step.refused.take();
-                self.reaching = std::mem::take(&mut step.reaching);
-                self.named = std::mem::take(&mut step.named);
-                let mut found = step.found;
-                if self.refused.is_none() {
-                    self.refused = refused;
-                }
-
-                let summary = &mut climbed[index];
-                for (position, param) in member.params.iter().enumerate() {
-                    summary.passed_over[position] |=
-                        found.remove(&Target::PassedOver(*param)).is_some();
-                    let read = found
-                        .remove(&Target::Local(*param))
-                        .unwrap_or(Polarity::Unused);
-                    summary.params[position] = summary.params[position].join(read);
-                }
-                for (target, polarity) in found {
-                    summary
-                        .found
-                        .entry(target)
-                        .and_modify(|entry| *entry = entry.join(polarity))
-                        .or_insert(polarity);
-                }
+            for (member, summary) in members.iter().zip(&mut climbed) {
+                walk.summarize(group, member, summary);
             }
             climbed
         }))
+    }
+
+    /// `group`'s member at `index`, opened at its parameters: its leading lambdas', as totality counts them ([`peel`]).
+    fn opened_member(&mut self, group: &RecGroup, index: usize) -> OpenedMember {
+        let Peeled {
+            params,
+            types: domains,
+            body,
+            ..
+        } = peel(self.driver, group.member_body(index));
+        // A refused reduction reads the binder as a value, and is kept for the analysis to report.
+        let type_params = domains
+            .iter()
+            .map(|domain| {
+                answers_a_type(self.driver, domain).unwrap_or_else(|error| {
+                    self.refused.get_or_insert(error);
+                    false
+                })
+            })
+            .collect::<Vec<_>>();
+
+        OpenedMember {
+            params,
+            type_params,
+            body,
+            type_: group.member_type(index),
+        }
+    }
+
+    /// Join into `summary` what one walk of `group`'s `member` finds, its type read as an annotation. The walk is a traversal of its own, with every member of the group on its path, so a member it meets is read by the estimate; it tracks the member's parameters beside this traversal's targets.
+    fn summarize(&mut self, group: &RecGroup, member: &OpenedMember, summary: &mut Summary) {
+        let mut locals = self.locals.clone();
+        locals.extend(&member.params);
+        let mut type_locals = self.type_locals.clone();
+        type_locals.extend(
+            member
+                .params
+                .iter()
+                .zip(&member.type_params)
+                .filter(|(_, type_param)| **type_param)
+                .map(|(param, _)| *param),
+        );
+        let mut step = Walk {
+            driver: &mut *self.driver,
+            params: self.params.clone(),
+            vectors: self.vectors,
+            type_params: self.type_params.clone(),
+            data: &mut *self.data,
+            locals,
+            type_locals,
+            climbs: &mut *self.climbs,
+            unfolded: BTreeSet::new(),
+            forcing: (0..group.length())
+                .map(|member| (group.clone(), member))
+                .collect(),
+            entered: HashSet::new(),
+            reading: Reading::Content,
+            found: BTreeMap::new(),
+            refused: None,
+            // What a node names depends on the locals, which the step extends; what a declaration reaches does not.
+            naming: HashMap::new(),
+            reaching: std::mem::take(&mut self.reaching),
+            named: std::mem::take(&mut self.named),
+        };
+        step.walk(&member.body, Polarity::Strict);
+        step.annotation(&member.type_);
+        self.reaching = std::mem::take(&mut step.reaching);
+        self.named = std::mem::take(&mut step.named);
+        let (mut found, refused) = (step.found, step.refused);
+        if self.refused.is_none() {
+            self.refused = refused;
+        }
+
+        for (position, param) in member.params.iter().enumerate() {
+            summary.passed_over[position] |= found.remove(&Target::PassedOver(*param)).is_some();
+            let read = found
+                .remove(&Target::Local(*param))
+                .unwrap_or(Polarity::Unused);
+            summary.params[position] = summary.params[position].join(read);
+        }
+        for (target, polarity) in found {
+            summary
+                .found
+                .entry(target)
+                .and_modify(|entry| *entry = entry.join(polarity))
+                .or_insert(polarity);
+        }
     }
 
     /// A form the walk cannot see through: descend into every direct child at `Mixed`.
