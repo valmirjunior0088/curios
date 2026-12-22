@@ -25,6 +25,7 @@ use {
     },
     signal_hook::{
         consts::{SIGHUP, SIGINT, SIGQUIT, SIGTERM},
+        flag,
         low_level::{emulate_default_handler, pipe},
     },
     socket2::{Domain, SockAddr, Socket, Type},
@@ -1080,9 +1081,18 @@ pub fn standard_error_farewell() {
     let _ = std::io::stderr().write_all(&mem::take(&mut endings.farewell));
 }
 
+/// Held by the thread that meets a terminating signal for as long as it runs: dropped, however the thread ends, a panic's unwinding included, it has each handler take its signal's default action itself ([`handle`]).
+struct Watch(Arc<AtomicBool>);
+
+impl Drop for Watch {
+    fn drop(&mut self) {
+        self.0.store(true, Ordering::SeqCst);
+    }
+}
+
 /// Start, once in the process, the thread that meets a terminating signal: it gives back every terminal a host still holds, writes the farewell, and lets the signal end the process, so its parent sees it end by that signal.
 ///
-/// Each signal wakes the thread through a pipe of its own, which its handler writes with `write(2)`. A socket pair would be woken with `send(2)`, which a sandbox that forbids sending on sockets refuses, and the signal would be caught and never acted on. The thread is waiting before any handler is registered, and a signal whose registration fails keeps its default action, so no signal is caught that nothing reads.
+/// Each signal wakes the thread through a pipe of its own, which its handler writes with `write(2)`. A socket pair would be woken with `send(2)`, which a sandbox that forbids sending on sockets refuses, and the signal would be caught and never acted on. The thread is started before any handler is registered, a signal whose registration fails keeps its default action, and once the thread has ended and the process has not, as where the system refuses its wait, each handler takes that action itself ([`Watch`]), giving back no terminal and writing no farewell, so no signal is caught that nothing acts on, but one that arrives between the end of the wait and the handlers' being told.
 fn watch_endings() {
     static WATCHING: OnceLock<()> = OnceLock::new();
     WATCHING.get_or_init(|| {
@@ -1094,8 +1104,11 @@ fn watch_endings() {
             return;
         };
         let (reads, writes): (Vec<_>, Vec<_>) = pipes.into_iter().unzip();
+        let unwatched = Arc::new(AtomicBool::new(false));
+        let watch = Watch(Arc::clone(&unwatched));
 
         let waiting = std::thread::Builder::new().spawn(move || {
+            let _watch = watch;
             let watched = reads
                 .iter()
                 .map(|read| Watched {
@@ -1105,24 +1118,36 @@ fn watch_endings() {
                 })
                 .collect::<Vec<_>>();
 
-            if let Ok(arrived) = ready(&watched, None)
-                && let Some(place) = arrived.first()
-            {
-                let endings = ENDINGS.lock().unwrap_or_else(PoisonError::into_inner);
-                for taken in endings.taken.iter().filter_map(Weak::upgrade) {
-                    give_back_all(&taken);
-                }
-                let _ = std::io::stderr().write_all(&endings.farewell);
-                let _ = emulate_default_handler(ENDING[*place]);
+            let Ok(arrived) = ready(&watched, None) else {
+                return;
+            };
+            let place = *arrived
+                .first()
+                .expect("a wait with no deadline ends where a descriptor is ready");
+
+            let endings = ENDINGS.lock().unwrap_or_else(PoisonError::into_inner);
+            for taken in endings.taken.iter().filter_map(Weak::upgrade) {
+                give_back_all(&taken);
             }
+            let _ = std::io::stderr().write_all(&endings.farewell);
+            // A signal whose default action ends the process ends it here, or aborts it.
+            let _ = emulate_default_handler(ENDING[place]);
         });
 
         if waiting.is_ok() {
             for (signal, write) in ENDING.into_iter().zip(writes) {
-                let _ = pipe::register(signal, write);
+                handle(signal, write, &unwatched);
             }
         }
     });
+}
+
+/// Have `signal` write to `write`, and take its default action itself wherever `unwatched` holds. The write is registered first: where that fails nothing else is, so the signal keeps its default action.
+fn handle(signal: i32, write: std::io::PipeWriter, unwatched: &Arc<AtomicBool>) {
+    if pipe::register(signal, write).is_ok() {
+        flag::register_conditional_default(signal, Arc::clone(unwatched))
+            .expect("a second action for a signal one is registered for takes no new handler, and the signal's name is known");
+    }
 }
 
 /// The terminals a host took and has not given back, held past a poison: the host's drop, which a panic's unwinding runs, and the thread that meets a terminating signal each give every one back whatever struck, and a record is pushed or removed in one step, so the list is whole wherever a panic strikes.

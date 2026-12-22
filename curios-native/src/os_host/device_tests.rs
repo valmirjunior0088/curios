@@ -276,6 +276,47 @@ fn a_farewell_written_before_a_signal_leaves_nothing_for_it() {
     );
 }
 
+/// What the child half of [`a_terminating_signal_nothing_waits_for_ends_the_process`] runs under, named by the variable its parent sets: `true` where nothing waits for the signal.
+const UNWATCHED_SIGNAL: &str = "CURIOS_TEST_UNWATCHED_SIGNAL";
+
+/// A terminating signal that no thread waits for any more ends the process by its default action, though its handler stands; the control, one a thread still waits for, is caught, and the process goes on to its end. The child raises the signal on its own thread, and a raise returns only once the handler has, so neither half waits on a clock.
+#[test]
+fn a_terminating_signal_nothing_waits_for_ends_the_process() {
+    if let Some(unwatched) = env::var_os(UNWATCHED_SIGNAL) {
+        let (_read, write) = std::io::pipe().unwrap();
+        handle(
+            SIGTERM,
+            write,
+            &Arc::new(AtomicBool::new(unwatched == "true")),
+        );
+        signal_hook::low_level::raise(SIGTERM).expect("the child signals itself");
+
+        return;
+    }
+
+    for (unwatched, ending) in [("true", Some(SIGTERM)), ("false", None)] {
+        let status = std::process::Command::new(env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "os_host::device_tests::a_terminating_signal_nothing_waits_for_ends_the_process",
+                "--nocapture",
+            ])
+            .env(UNWATCHED_SIGNAL, unwatched)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()
+            .expect("the test runs again as a child");
+
+        assert_eq!(
+            std::os::unix::process::ExitStatusExt::signal(&status),
+            ending,
+            "unwatched: {unwatched}"
+        );
+        assert_eq!(status.success(), ending.is_none(), "unwatched: {unwatched}");
+    }
+}
+
 /// A host dropped with a terminal still taken gives it back, as a trap or an `exit` drops it: the leave bytes reach the terminal and its settings are the ones it had.
 #[test]
 fn a_dropped_host_gives_back_every_terminal_still_taken() {
