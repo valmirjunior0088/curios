@@ -20,6 +20,9 @@ const NAT_MAX = 2n ** 64n - 1n;
 const INT_MIN = -(2n ** 63n);
 const INT_MAX = 2n ** 63n - 1n;
 
+/** The longest a timer holds, in milliseconds: `setTimeout` keeps its delay in 32 signed bits, and one past them fires at once. */
+const TIMER_MAX = 2 ** 31 - 1;
+
 /** A value as a refusal names it. */
 const describe = (value) => {
   if (typeof value === "bigint") {
@@ -186,6 +189,17 @@ export async function run(config) {
 
   const denied = () => status.PERMISSION_DENIED;
 
+  // The monotonic clock in whole nanoseconds, its one reading here: what `clock_mono` answers, what a deadline is held to and what a wait sleeps by, so none is past an instant another has not reached. Floored, so it never reads ahead of the engine's clock; the milliseconds are whole before they are scaled, so no fraction carries into them.
+  const monotonic = () => {
+    const millis = performance.now();
+    const whole = Math.floor(millis);
+
+    return (
+      BigInt(whole) * 1_000_000n +
+      BigInt(Math.floor((millis - whole) * 1_000_000))
+    );
+  };
+
   // The code the program asked to exit with, the first standing: the run ends with it where the program next waits, past the cancel of what it waits in.
   let exitAsked;
 
@@ -276,19 +290,15 @@ export async function run(config) {
       return [BigInt(secs), BigInt((millis - secs * 1000) * 1_000_000)];
     },
     clock_mono: () => {
-      const millis = performance.now();
+      const nanos = monotonic();
 
-      // Floor, not round: a fractional millisecond just below 1000 would otherwise round the nanos limb up to exactly 10⁹, which the seconds limb owns.
-      return [
-        BigInt(Math.floor(millis / 1000)),
-        BigInt(Math.floor((millis % 1000) * 1_000_000)),
-      ];
+      return [nanos / 1_000_000_000n, nanos % 1_000_000_000n];
     },
     // A deadline at an instant of the clock `clock_mono` reads: one already past is ready at once.
     clock_deadline: (secs, nanos) => {
-      const at = Number(secs) * 1000 + Number(nanos) / 1_000_000;
+      const at = secs * 1_000_000_000n + BigInt.asUintN(64, nanos);
 
-      return new Made({ ready: () => performance.now() >= at, at });
+      return new Made({ ready: () => monotonic() >= at, at });
     },
     // Sixty-four random bits: a `Nat`, so a `BigInt`.
     rand_word: () => crypto.getRandomValues(new BigUint64Array(1))[0],
@@ -636,7 +646,10 @@ export async function run(config) {
     return values.length === 1 ? values[0] : values;
   };
 
-  // File a hook's promise under a handle of its own, ready once the promise settles, and answer the token the call suspends on: that handle, as an `Option(Handle)` holding it crosses. Closing the handle aborts the hook's signal.
+  // What ends the sleep of the wait in force, where one is.
+  let wake;
+
+  // File a hook's promise under a handle of its own, ready once the promise settles, and answer the token the call suspends on: that handle, as an `Option(Handle)` holding it crosses. The promise is attached to here and nowhere else, so one pending through any number of waits holds nothing of them: settling, it says so in its entry, which the next wait reads, and wakes the wait in force. Closing the handle aborts the hook's signal.
   const filed = (pending) => {
     const entry = {
       settled: false,
@@ -645,7 +658,7 @@ export async function run(config) {
       lowered: pending.lowered,
     };
 
-    entry.done = Promise.resolve(pending.promise)
+    Promise.resolve(pending.promise)
       .then(
         (value) => {
           entry.outcome = { value };
@@ -656,6 +669,7 @@ export async function run(config) {
       )
       .then(() => {
         entry.settled = true;
+        wake?.();
       });
 
     return new Made(entry);
@@ -679,7 +693,7 @@ export async function run(config) {
       if (handle !== null) {
         const entry = Made.entry(handle);
 
-        if (entry?.done === undefined) {
+        if (entry?.settled === undefined) {
           throw new Error(
             `ffi ${row.name}: the call asks again with a token that names no reply this host holds`,
           );
@@ -762,7 +776,7 @@ export async function run(config) {
       handled(bridge.list_get(list, i)),
     );
 
-  // Hold out until a handle of `on` is ready: at once where one is, and otherwise until the soonest of its deadlines or the first of its hooks' promises to settle, the things here that become ready with time — asking again after each, since a timeout may fire before the clock `clock_mono` reads has reached its instant. A wait on neither could never end, and is refused.
+  // Hold out until a handle of `on` is ready: at once where one is, and otherwise until the soonest of its deadlines or the first of its hooks' promises to settle, the things here that become ready with time — asking again after each, since a timer may fire before the clock has reached the instant, holds less than a long sleep asks, and is ended by a reply this wait is not on. A wait on neither could never end, and is refused.
   const waited = async (on) => {
     while (!on.some(ready)) {
       const entries = on
@@ -771,31 +785,30 @@ export async function run(config) {
       const instants = entries
         .map((entry) => entry.at)
         .filter((at) => at !== undefined);
-      const replies = entries
-        .map((entry) => entry.done)
-        .filter((done) => done !== undefined);
 
-      if (instants.length === 0 && replies.length === 0) {
+      if (
+        instants.length === 0 &&
+        entries.every((entry) => entry.settled === undefined)
+      ) {
         throw new Error(
           "the program waits on handles nothing in this host can ready",
         );
       }
 
-      // A sleep a reply ends first is cleared, so no browser timer outlives the wait it was set for.
+      // Nothing runs between the look above and `wake` standing, so no reply settles unseen. A sleep a reply ends first is cleared, so no browser timer outlives the wait it was set for.
       let timeout;
-      const slept =
-        instants.length === 0
-          ? []
-          : [
-              new Promise((resolve) => {
-                timeout = setTimeout(
-                  resolve,
-                  Math.max(0, Math.min(...instants) - performance.now()),
-                );
-              }),
-            ];
 
-      await Promise.race([...slept, ...replies]);
+      await new Promise((resolve) => {
+        wake = resolve;
+
+        if (instants.length > 0) {
+          const [soonest] = instants.sort((a, b) => Number(a - b));
+          const left = Number(soonest - monotonic()) / 1_000_000;
+
+          timeout = setTimeout(resolve, Math.min(Math.max(0, left), TIMER_MAX));
+        }
+      });
+      wake = undefined;
       clearTimeout(timeout);
     }
   };

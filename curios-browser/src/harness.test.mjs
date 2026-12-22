@@ -802,6 +802,173 @@ main()
   assert.deepEqual([exitCode, heard.join(""), ticked], [0, "slept 7", true]);
 });
 
+test("a sleep ends no sooner than the clock the program reads says it does", async (t) => {
+  // The engine's clock stands at one reading until a timer fires, and then at the next. In the first row 1024.3 is past the instant as a fraction of a millisecond and a nanosecond short of it as the program reads the clock, so the sleep goes on to the reading after; in the second the first timer ends it.
+  for (const [readings, slept] of [
+    [[1019.3000000000001, 1024.3, 1024.4], "+5100000"],
+    [[1019.5, 1024.5, 1024.6], "+5000000"],
+  ]) {
+    const left = [...readings];
+    const { setTimeout: timer } = globalThis;
+    const now = t.mock.method(globalThis.performance, "now", () => left[0]);
+    const set = t.mock.method(globalThis, "setTimeout", (fired) =>
+      timer(() => {
+        if (left.length > 1) {
+          left.shift();
+        }
+
+        fired();
+      }, 0),
+    );
+
+    const { stdout } = await execute(`
+use /std/{Io, Int, print}
+use /std/time/{Instant, Duration}
+let main() -> Io({}) =>
+    let a = Instant/now()!;
+    let _ = Io/sleep(Duration/of_millis(5))!;
+    let b = Instant/now()!;
+    print(Int/to_str(Duration/to_nanos(Instant/diff(b, a))));
+main()
+`);
+
+    set.mock.restore();
+    now.mock.restore();
+    assert.equal(stdout, slept);
+  }
+});
+
+test("a wait past what a timer holds sets one that fits, and no more than a shorter one does", async (t) => {
+  for (const [millis, shortest, longest] of [
+    [2_592_000_000, 2 ** 31 - 1, 2 ** 31 - 1],
+    [1_728_000_000, 1_727_990_000, 1_728_000_000],
+  ]) {
+    const { setTimeout: timer } = globalThis;
+    const delays = [];
+    const set = t.mock.method(globalThis, "setTimeout", (fired, delay) => {
+      delays.push(delay);
+
+      return timer(fired, delay);
+    });
+
+    const { stdout } = await execute(
+      `
+foreign slow() -> Nat;
+use /std/{Io, print}
+use /std/time/{Duration}
+let main() -> Io({}) =>
+    let came = Io/timeout(Duration/of_millis(${millis}), slow())!;
+    print(match came | some(_) => "came" | none() => "timed out" end);
+main()
+`,
+      {
+        foreign: {
+          "/slow": () =>
+            new Promise((resolve) => {
+              timer(() => resolve(1n), 50);
+            }),
+        },
+      },
+    );
+
+    set.mock.restore();
+    assert.deepEqual([stdout, delays.length], ["came", 1]);
+    assert.ok(delays[0] >= shortest && delays[0] <= longest, `${delays[0]}`);
+  }
+});
+
+test("a reply pending through any number of waits is attached to no more for each", async (t) => {
+  const { then } = Promise.prototype;
+  let attached = new Map();
+
+  t.mock.method(Promise.prototype, "then", function (...reactions) {
+    attached.set(this, (attached.get(this) ?? 0) + 1);
+
+    return then.apply(this, reactions);
+  });
+
+  // The most reactions any one promise was given over a run that sleeps `sleeps` times beside a reply that comes after the last.
+  const most = async (sleeps) => {
+    let answer;
+    attached = new Map();
+
+    const { stdout } = await execute(
+      `
+foreign slow() -> Nat;
+foreign release() -> {};
+use /std/{Io, Nat, print}
+use /std/time/{Duration}
+let ticks(n: Nat) -> Io({}) =>
+    match n
+    | 0 => release()
+    | k + 1 =>
+        let _ = Io/sleep(Duration/of_millis(1))!;
+        ticks(k)
+    end;
+let main() -> Io({}) =>
+    let (n, _) = Io/both(slow(), ticks(${sleeps}))!;
+    print(Nat/to_str(n));
+main()
+`,
+      {
+        foreign: {
+          "/slow": () =>
+            new Promise((resolve) => {
+              answer = resolve;
+            }),
+          "/release": () => {
+            answer(6n);
+          },
+        },
+      },
+    );
+
+    assert.equal(stdout, "6");
+
+    return Math.max(...attached.values());
+  };
+
+  assert.equal(await most(60), await most(6));
+});
+
+test("replies that settle in one turn, or after the one that woke the wait, are each answered", async () => {
+  for (const apart of [false, true]) {
+    const settle = [];
+    const { stdout } = await execute(
+      `
+foreign slow(Nat) -> Nat;
+use /std/{Io, Nat, print}
+let main() -> Io({}) =>
+    let (a, b) = Io/both(slow(1), slow(2))!;
+    print(Nat/to_str(a * 10 + b));
+main()
+`,
+      {
+        foreign: {
+          "/slow": (n) =>
+            new Promise((resolve) => {
+              settle.push(() => resolve(n));
+
+              if (settle.length === 2) {
+                setTimeout(() => {
+                  settle[0]();
+
+                  if (apart) {
+                    setTimeout(settle[1], 5);
+                  } else {
+                    settle[1]();
+                  }
+                }, 5);
+              }
+            }),
+        },
+      },
+    );
+
+    assert.equal(stdout, "12");
+  }
+});
+
 test("a program suspended on no handle runs its cancel, reports the deadlock and ends with code 1", async () => {
   const { exitCode, stdout, stderr } = await execute(`
 use /std/{Io, print}
