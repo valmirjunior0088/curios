@@ -92,16 +92,16 @@ mod variance_tests;
 use {
     super::{
         Adopting, Certifier, CheckedGroup, Error, Filed, Globals, Stated, Totals, Unvisited,
-        bytes_of, carried_marks, check_case_counts, check_definition, check_entrypoint,
-        check_induct_decl, check_positions, check_rec_group, check_struct_decl, define_as_stated,
-        held_digest, read_digest, state_definition, state_rec_group, stated_entrypoint,
-        stated_marks, universe_verdict, unstated_entry,
+        carried_marks, check_case_counts, check_definition, check_entrypoint, check_induct_decl,
+        check_positions, check_rec_group, check_struct_decl, define_as_stated, held_digest,
+        read_digest, state_definition, state_rec_group, stated_entrypoint, stated_marks,
+        universe_verdict, unstated_entry,
     },
     curios_analysis::{
         Declarations, PositivityRefusal, definition_applications, group_applications,
         positivity_vectors, variance_vectors,
     },
-    curios_common::{Candidates, Facet, SyntaxRegistry, grown},
+    curios_common::{Candidates, Facet, SyntaxRegistry, grown, part_bytes},
     curios_core::{
         Abroad, Applications, Bound, Build, Cases, Certification, Certified, Changes, Definition,
         Definitions, Enter, Entrypoint, Field, Global, Hearing, HeldReads, InductDecl, Item,
@@ -1984,7 +1984,8 @@ fn stands(
             };
             return held_digest(now.stated, now.places, read, verdict, body)
                 .ok()
-                .map(|digest| Some(digest.as_deref().and_then(bytes_of)));
+                .and_then(|digest| part_bytes(digest.as_deref()))
+                .map(Some);
         }
         if !globals.in_scope(read) {
             return None;
@@ -1995,7 +1996,8 @@ fn stands(
 
         read_digest(globals, read, body)
             .ok()
-            .map(|digest| digest.as_deref().map(bytes_of))
+            .and_then(|digest| part_bytes(digest.as_deref()))
+            .map(|read| read.map(Some))
     };
 
     record

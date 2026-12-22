@@ -12,10 +12,9 @@
 
 use {
     crate::{
-        ErasedUnit, Erasures, Held, HeldAsked, Part, Read, bytes_of, declared_digest,
-        erased_digest, found,
+        ErasedUnit, Erasures, Held, HeldAsked, Part, Read, declared_digest, erased_digest, found,
     },
-    curios_common::Candidates,
+    curios_common::{Candidates, part_bytes},
     curios_tracing::profile,
     std::{
         collections::{BTreeSet, HashMap},
@@ -345,7 +344,8 @@ impl<'a> ErasedOver<'a> {
 
         digest
             .ok()
-            .map(|digest| Some(digest.as_deref().and_then(bytes_of)))
+            .and_then(|digest| part_bytes(digest.as_deref()))
+            .map(Some)
     }
 
     /// Whether `part` of `name` reads now as the baseline's erasure read it.

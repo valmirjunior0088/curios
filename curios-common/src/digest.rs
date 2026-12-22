@@ -185,6 +185,14 @@ impl Default for Fingerprint {
     }
 }
 
+/// The thirty-two bytes of a part's digest as [`digest`] spells it: `None` within where there is no such part, and `None` where the text spells no digest, which is one nothing can be compared with.
+pub fn part_bytes(digest: Option<&str>) -> Option<Option<[u8; Digest::LENGTH]>> {
+    match digest {
+        Some(hex) => Digest::from_hex(hex).map(|digest| Some(*digest.as_bytes())),
+        None => Some(None),
+    }
+}
+
 /// Why a part read from a reader was not fed ([`Fingerprint::fed_from`]).
 #[derive(Debug)]
 pub enum Unfed {

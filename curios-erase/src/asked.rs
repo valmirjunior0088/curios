@@ -226,8 +226,3 @@ pub fn erased_digest(
         Part::Signature | Part::Body => Ok(None),
     }
 }
-
-/// The thirty-two bytes a digest spells.
-pub fn bytes_of(digest: &str) -> Option<[u8; 32]> {
-    Digest::from_hex(digest).map(|digest| *digest.as_bytes())
-}

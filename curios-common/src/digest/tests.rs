@@ -110,3 +110,16 @@ fn a_digest_reads_back_from_its_hex() {
     assert_eq!(Digest::from_hex(&"+1".repeat(32)), None);
     assert_eq!(Digest::from_hex(&"é".repeat(32)), None);
 }
+
+/// Text that spells no digest is told apart from no part at all, so a damaged record is never read as a name that holds nothing.
+#[test]
+fn a_part_whose_digest_does_not_read_is_no_absent_part() {
+    let spelled = digest(b"part");
+
+    assert_eq!(
+        part_bytes(Some(&spelled)),
+        Some(Some(*Digest::of(b"part").as_bytes()))
+    );
+    assert_eq!(part_bytes(None), Some(None));
+    assert_eq!(part_bytes(Some("not a digest")), None);
+}

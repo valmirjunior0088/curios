@@ -6,10 +6,10 @@
 
 use {
     crate::{
-        AskedRecord, AskedTable, ErasedOver, ErasedUnit, HeldAsked, Made, Part, Read, bytes_of,
+        AskedRecord, AskedTable, ErasedOver, ErasedUnit, HeldAsked, Made, Part, Read,
         declared_digest, erased_digest,
     },
-    curios_common::{Candidates, Digest, Facet},
+    curios_common::{Candidates, Digest, Facet, part_bytes},
     curios_tracing::profile,
     std::{collections::HashMap, rc::Rc},
 };
@@ -96,16 +96,16 @@ impl ErasedUnit {
 
         digest
             .ok()
-            .map(|digest| Some(digest.as_deref().and_then(bytes_of)))
+            .and_then(|digest| part_bytes(digest.as_deref()))
+            .map(Some)
     }
 
-    /// What the unit's erasure recorded of `part` of `name`, a declaration of another unit: nothing of a fixed unit's, which it records nothing of.
+    /// What the unit's erasure recorded of `part` of `name`, a declaration of another unit: nothing of a fixed unit's, which it records nothing of, and `None` where what it recorded spells no digest.
     fn recorded_read(&self, name: &curios_core::Global, part: Part) -> Option<Read> {
-        Some(
-            self.asked_items()
-                .abroad(name, part)
-                .map(|digest| digest.as_deref().and_then(bytes_of)),
-        )
+        match self.asked_items().abroad(name, part) {
+            Some(digest) => part_bytes(digest.as_deref()).map(Some),
+            None => Some(None),
+        }
     }
 }
 

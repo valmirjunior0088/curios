@@ -159,7 +159,7 @@ impl ReadBy {
 pub struct Concluded {
     /// The identity of the item judged ([`ItemRun::identity`](crate::ItemRun::identity)).
     pub input: Digest,
-    /// The digest of what each signature read read, in the order of the reads: `None` where nothing is recorded of it — a fixed unit's, of which no read is recorded, or a part that would not digest — and otherwise the digest, `None` within where the recorded digest does not decode.
+    /// The digest of what each signature read read, in the order of the reads: `None` where nothing is recorded of it — a fixed unit's, of which no read is recorded, or a part of another unit that would not digest — and otherwise the digest, `None` within where the unit holds no such part.
     pub signatures: Vec<Option<Option<[u8; 32]>>>,
     /// The same, of each body read.
     pub bodies: Vec<Option<Option<[u8; 32]>>>,

@@ -13,7 +13,7 @@ use {
         Answered, HeldTrace, Made, Question, Read, TraceRecord, TraceTable, Traced, Traces,
         part_digest,
     },
-    curios_common::{Blob, Candidates, Digest, Facet},
+    curios_common::{Blob, Candidates, Digest, Facet, part_bytes},
     curios_core::{Declarations, Declared, Definitions, Global, Item, ItemRun, Places},
     curios_surface::{Lowered, Minted},
     curios_tracing::profile,
@@ -192,10 +192,10 @@ impl<'a> Candidating<'a> {
                 question,
             )
             .ok()
-            .map(|digest| digest.and_then(|digest| bytes_of(&digest))),
-            // What a unit records of a read of another is every read but a fixed unit's.
+            .and_then(|digest| part_bytes(digest.as_deref())),
+            // What a unit records of a read of another is every read but a fixed unit's and one of a part that would not digest, and neither is ever equal to a part that digests now.
             None => match self.traces.abroad().digest(question) {
-                Some(digest) => Some(digest.as_deref().and_then(bytes_of)),
+                Some(digest) => part_bytes(digest.as_deref()),
                 None => return Some(None),
             },
         };
@@ -203,11 +203,6 @@ impl<'a> Candidating<'a> {
 
         read.map(Some)
     }
-}
-
-/// The thirty-two bytes a part's digest spells.
-pub fn bytes_of(digest: &str) -> Option<[u8; 32]> {
-    Digest::from_hex(digest).map(|digest| *digest.as_bytes())
 }
 
 /// The completed records of the declaration written as `name` that `facet` made from `input`, as `candidates` holds them, each with the digest it is stored under: what a walk looks among before it makes the declaration.

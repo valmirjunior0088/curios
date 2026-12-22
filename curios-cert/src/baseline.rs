@@ -12,7 +12,7 @@
 
 use {
     super::{Globals, Held, held, induct_alike, struct_alike},
-    curios_common::{Digest, digest},
+    curios_common::{Digest, digest, part_bytes},
     curios_core::{
         Applications, Certification, Concluded, Definition, DefinitionKind, Definitions, Global,
         InductDecl, Item, ItemRun, Nominal, Nominals, Places, Polarity, Reads, RecDefinition,
@@ -385,7 +385,7 @@ impl Completing<'_> {
             let digest = *self.digests.entry((*read, body)).or_insert_with(|| {
                 read_digest(globals, read, body)
                     .ok()
-                    .map(|digest| digest.as_deref().and_then(bytes_of))
+                    .and_then(|digest| part_bytes(digest.as_deref()))
             });
 
             return digest.map(Some);
@@ -397,13 +397,8 @@ impl Completing<'_> {
             .digest(&(*read, body))
             .and_then(Option::as_deref);
 
-        Some(recorded.map(bytes_of))
+        part_bytes(recorded).map(|read| read.map(Some))
     }
-}
-
-/// The thirty-two bytes a digest spells.
-pub fn bytes_of(digest: &str) -> Option<[u8; 32]> {
-    Digest::from_hex(digest).map(|digest| *digest.as_bytes())
 }
 
 /// How a declaration a walk has settled came out against the baseline's under its name: whether everything a signature read reads of it is the baseline's — its type, its universe context, its registry entries and the certifier's verdict on it — and whether what it unfolds to is. A proof unfolds to nothing whatever its body, so an edit to one moves no read of it.

@@ -21,11 +21,11 @@ use {
     },
     crate::{
         Answered, Compared, Concluded, Context, Error, Established, GoalSite, HeldTrace, Made,
-        Parts, Question, Read, Readers, Same, TraceRecord, Traced, Traces, Walked, bytes_of,
-        concepts_alike, declaration_input, entries_alike, found, inducts_alike, item_part_digest,
-        items_of, lowered_digest, part_digest, structs_alike,
+        Parts, Question, Read, Readers, Same, TraceRecord, Traced, Traces, Walked, concepts_alike,
+        declaration_input, entries_alike, found, inducts_alike, item_part_digest, items_of,
+        lowered_digest, part_digest, structs_alike,
     },
-    curios_common::{Candidates, Facet, recurse},
+    curios_common::{Candidates, Facet, part_bytes, recurse},
     curios_core::{Abroad, Declarations, Definitions, Global, Item, Nominal, Place, Places, Trace},
     curios_surface::{Lowered, Minted},
     curios_tracing::{profile, sample},
@@ -1367,7 +1367,8 @@ impl<'a> Demand<'a> {
         };
         let read = digest
             .ok()
-            .map(|digest| Some(digest.as_deref().and_then(bytes_of)));
+            .and_then(|digest| part_bytes(digest.as_deref()))
+            .map(Some);
         self.now.borrow_mut().insert(*question, read);
 
         read
