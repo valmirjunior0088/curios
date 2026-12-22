@@ -8,7 +8,7 @@ use {
     super::{FamilyEncoding, Layout, edge, sequence_get_op, sequence_rest_op},
     curios_common::Lineage,
     curios_num::Natural,
-    std::collections::BTreeMap,
+    std::collections::{BTreeMap, BTreeSet},
 };
 
 /// One computed member: a write-once result cell, a box holding what forcing it does next, the cycle a force that reaches it again runs, and its forcing function.
@@ -271,9 +271,13 @@ impl<'a> Explication<'a> {
         }
     }
 
-    /// What `arena` was explicated to, where it has been.
-    pub fn explicated(&self, arena: curios_anf::ValueId) -> Option<&curios_cps::Atom> {
-        self.values.get(&arena)
+    /// What a call of a function applying `applied` must hand it to go, its result unread ([`curios_cps::Droppable::applying`]), over what each value stands for here. A knot member no force on this path has bound stands for nothing a call can hand, so a function applying one is kept.
+    pub fn droppable(&self, applied: &BTreeSet<curios_anf::ValueId>) -> curios_cps::Droppable {
+        let atoms = applied.iter().copied().map(curios_anf::Atom::Value);
+        if !self.unforced_members(atoms.clone()).is_empty() {
+            return curios_cps::Droppable::Never;
+        }
+        curios_cps::Droppable::applying(&self.module, atoms.map(|atom| self.explicate_atom(atom)))
     }
 
     pub fn explicate_atom(&self, atom: curios_anf::Atom) -> curios_cps::Atom {

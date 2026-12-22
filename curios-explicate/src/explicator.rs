@@ -256,23 +256,16 @@ impl Explicator<'_> {
         }
     }
 
-    /// What a call of `arena` must hand it to go, its result unread, over the values explication bound for what it applies: one explicated to no value of its own is one no call can hand, and the function is then kept.
+    /// What a call of `arena` must hand it to go, its result unread: the summary's row for it, over what explication bound for the values it applies ([`Explication::droppable`]).
     fn droppable(&self, arena: curios_anf::FunctionId) -> curios_cps::Droppable {
         let given = self
             .droppable
             .get(&arena)
             .expect("the summary has a row for every live function");
-        let Some(given) = given else {
-            return curios_cps::Droppable::Never;
-        };
-        given
-            .iter()
-            .map(|&value| match self.explication.explicated(value) {
-                Some(curios_cps::Atom::Value(explicated)) => Some(*explicated),
-                _ => None,
-            })
-            .collect::<Option<_>>()
-            .map_or(curios_cps::Droppable::Never, curios_cps::Droppable::Given)
+        match given {
+            Some(given) => self.explication.droppable(given),
+            None => curios_cps::Droppable::Never,
+        }
     }
 
     /// Reserve every function of a group before defining any, so a member body can reference itself and its siblings; return the CPS ids in group order.

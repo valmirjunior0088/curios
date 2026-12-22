@@ -565,16 +565,13 @@ impl Droppable {
         matches!(self, Self::Given(values) if values.is_empty())
     }
 
-    /// The same claim over a copy, which renames what this names or hands a function for it: a value renamed is named as renamed, one handed a function droppable at every call is discharged, and one handed anything else is no longer one a call can hand.
-    pub fn mapped(&self, module: &Module, atom: impl Fn(ValueId) -> Atom) -> Self {
-        let Self::Given(values) = self else {
-            return Self::Never;
-        };
+    /// The claim of a function that applies `atoms` and does nothing observable besides: a value is one a call must hand it, a function droppable at every call is discharged, and anything else is nothing a call can hand, so the function is kept. A literal is applied only in an arm no run takes.
+    pub fn applying(module: &Module, atoms: impl IntoIterator<Item = Atom>) -> Self {
         let mut given = BTreeSet::new();
-        for &value in values {
-            match atom(value) {
-                Atom::Value(renamed) => {
-                    given.insert(renamed);
+        for atom in atoms {
+            match atom {
+                Atom::Value(value) => {
+                    given.insert(value);
                 }
                 Atom::Fun(function)
                     if module
@@ -584,6 +581,14 @@ impl Droppable {
             }
         }
         Self::Given(given)
+    }
+
+    /// The same claim over a copy, which renames what this names or hands a function for it ([`Droppable::applying`]).
+    pub fn mapped(&self, module: &Module, atom: impl Fn(ValueId) -> Atom) -> Self {
+        match self {
+            Self::Never => Self::Never,
+            Self::Given(values) => Self::applying(module, values.iter().map(|&value| atom(value))),
+        }
     }
 }
 
