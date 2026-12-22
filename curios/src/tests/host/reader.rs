@@ -174,25 +174,80 @@ fn a_refusal_past_the_bound_leaves_the_bytes_held() {
     assert_eq!(String::from_utf8_lossy(&io.output()), "too_long|abcdef|ab");
 }
 
-/// Two branches that read one reader each get a whole line. Both have searched six bytes for a newline when one of them takes the arrival that holds it, cuts its line and leaves `b` and a newline held; the stream then sent, and the other is asked again of what is held now, from the start, where the search it had made would pass the newline by.
+/// Two branches that read one reader each get a whole line, though one arrival held both and nothing follows it: the branch that takes the arrival cuts its line and leaves the other's held, which wakes the other. In the first row both have searched six bytes for a newline by then, and the second line is searched from its start, where the search made so far would pass its newline by. The program yields twice before the arrival, so both branches wait when it comes: the scope takes them up at the first yield and starts them in the pass after it.
 #[test]
 fn two_branches_on_one_reader_each_get_a_whole_line() {
+    for (before, arrival, expected) in [
+        ("aaaaaa", r"\nb\n", ["<aaaaaa>", "<b>"]),
+        ("", r"x\ny\n", ["<x>", "<y>"]),
+    ] {
+        let source = fill!(
+            r#"${WIRE}
+            let reading(input: Io/Reader(Wire)) -> Io({}) =>
+                let read = Try/run(Io/Reader/line(input))!;
+                print(Str/flatten(["<", line(read), ">"]));
+            let both_read(s: Io/Scope) -> Io/Within(s, {}) =>
+                let sent = Channel/new(@Bytes, 4)!;
+                let input = Io/Reader/new(Wire { sent })!;
+                let _ = Channel/try_push(sent, Str/to_bytes("${before}"))!;
+                let first = Io/Scope/spawn(s, reading(input))!;
+                let second = Io/Scope/spawn(s, reading(input))!;
+                let _ = Io/yield()!;
+                let _ = Io/yield()!;
+                let _ = Channel/try_push(sent, Str/to_bytes("${arrival}"))!;
+                let _ = Io/Scope/Task/join(first)!;
+                let _ = Io/Scope/Task/join(second)!;
+                Monad/pure(());
+            Io/scope(both_read)
+            "#,
+            WIRE,
+            before,
+            arrival
+        );
+        let (system, io) = MockHost::builder().build();
+
+        run_text(&source, system).expect("the reads run");
+
+        let output = String::from_utf8_lossy(&io.output()).into_owned();
+        let mut lines = output
+            .split_inclusive('>')
+            .map(str::to_owned)
+            .collect::<Vec<_>>();
+        lines.sort();
+
+        assert_eq!(lines, expected, "{output:?}");
+    }
+}
+
+/// Bytes a piece leaves wake a branch as an arrival does: `led` wants a `b` at the front and waits while `ab` is held, and the read that takes the `a` leaves it one. The stream sends nothing after `ab`.
+#[test]
+fn bytes_left_by_a_piece_wake_a_branch_waiting_on_the_reader() {
     let source = fill!(
         r#"${WIRE}
+        let led(_: {}, held: Bytes) -> Io/Reader/Step({}, {}, Bytes) =>
+            match held
+            | 0x[] => Io/Reader/Step/more((), held)
+            | 0x[first, ..rest] =>
+                match first == 'b'
+                | true => Io/Reader/Step/took(0x[first], rest)
+                | false => Io/Reader/Step/more((), held)
+                end
+            end;
         let reading(input: Io/Reader(Wire)) -> Io({}) =>
-            let read = Try/run(Io/Reader/line(input))!;
-            print(Str/flatten(["<", line(read), ">"]));
+            let read = Try/run(Io/Reader/take(input, led, ()))!;
+            print(match read | success(found) => text(found) | failure(_) => "unread" end);
+        let one_cut(input: Io/Reader(Wire)) -> Io({}) =>
+            let _ = Try/run(Io/Reader/exactly(input, 1))!;
+            Io/pure(());
         let both_read(s: Io/Scope) -> Io/Within(s, {}) =>
             let sent = Channel/new(@Bytes, 4)!;
             let input = Io/Reader/new(Wire { sent })!;
-            let _ = Channel/try_push(sent, Str/to_bytes("aaaaaa"))!;
-            let first = Io/Scope/spawn(s, reading(input))!;
-            let second = Io/Scope/spawn(s, reading(input))!;
+            let _ = Channel/try_push(sent, Str/to_bytes("ab"))!;
+            let waiting = Io/Scope/spawn(s, reading(input))!;
             let _ = Io/yield()!;
-            let _ = Channel/try_push(sent, Str/to_bytes("\nb\n"))!;
-            let _ = Channel/finish(sent)!;
-            let _ = Io/Scope/Task/join(first)!;
-            let _ = Io/Scope/Task/join(second)!;
+            let _ = Io/yield()!;
+            let _ = one_cut(input)!;
+            let _ = Io/Scope/Task/join(waiting)!;
             Monad/pure(());
         Io/scope(both_read)
         "#,
@@ -201,15 +256,7 @@ fn two_branches_on_one_reader_each_get_a_whole_line() {
     let (system, io) = MockHost::builder().build();
 
     run_text(&source, system).expect("the reads run");
-
-    let output = String::from_utf8_lossy(&io.output()).into_owned();
-    let mut lines = output
-        .split_inclusive('>')
-        .map(str::to_owned)
-        .collect::<Vec<_>>();
-    lines.sort();
-
-    assert_eq!(lines, ["<aaaaaa>", "<b>"], "{output:?}");
+    assert_eq!(String::from_utf8_lossy(&io.output()), "b");
 }
 
 /// A line read as text is the text of its bytes, `none` once the input has ended, and a refusal where the bytes are not text, with the length of their longest prefix that is: the line is taken all the same, so the read after it is of the next.

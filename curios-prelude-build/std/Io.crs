@@ -78,6 +78,20 @@ satisfy (
     lift(@A, m) => Try/attempt(Monad/bind(Monad/lift(m), (a: A) => Monad/pure(Result/success(a)))),
 }
 
+--- A monad whose actions can be dropped where they wait once a latch is tripped: what a function over any stream waits through where the program itself may end the wait.
+pub concept Cancel(M: (Type) -> Type): pub Type {
+    --- The action's answer, or `none` where the latch is tripped while it waits, the action then cancelled there. An action that never waits gives its answer, tripped or not.
+    unless_tripped(@A: Type, Latch, M(A)) -> M(Option(A)),
+}
+
+satisfy Cancel(Io) {
+    unless_tripped(@_, latch, a) => cut_by(latch, a),
+}
+
+satisfy (@s: Scope) -> Cancel((A: Type) => Within(s, A)) {
+    unless_tripped(@_, latch, a) => Within { cut_by(latch, a.0) },
+}
+
 --- A description that yields nothing is the program it describes.
 satisfy Program(Io({})) {
     execute(program) => program,
@@ -214,6 +228,24 @@ let using(@A: Type, release: (Ended) -> Io({}), body: Io(A)) -> Io(A) =>
                 using((_) => release(Ended/cancelled()), cancel),
                 using(release, rest)));
 
+-- `a`'s answer, or `none` where `latch` is tripped while `a` waits: each of its suspensions waits on the latch as well, and the step after one that finds it tripped performs the cancel in place of the rest.
+let cut_by(@A: Type, latch: Latch, a: Io(A)) -> Io(Option(A)) =>
+    /sys/Io/advance(
+        a,
+        (x) => pure(Option/some(x)),
+        (on, tripped, cancel, rest) =>
+            /sys/Io/suspend(
+                on,
+                [latch, ..tripped],
+                cancel,
+                bind(
+                    Latch/tripped(latch),
+                    (cut) =>
+                        match cut
+                        | true => bind(cancel, (()) => pure(Option/none()))
+                        | false => cut_by(latch, rest)
+                        end)));
+
 -- `body`, with `first` done before anything that cancels it, where a release of `using` is run after.
 let before_cancel(first: Io({}), body: Io({})) -> Io({}) =>
     /sys/Io/advance(
@@ -232,13 +264,14 @@ pub induct Chunk: pub Type
 | ended()
 end
 
---- What a stream is read through. A read asks for a positive count and answers a chunk of between one byte and that count or the end of the stream, or fails; a read the host cannot answer yet waits until it can, by suspending, so it holds only the branch that reads.
+--- What a stream is read through. A read asks for a positive count and answers a chunk of between one byte and that count or the end of the stream, or fails; a read the host cannot answer yet waits until it can, by suspending, so it holds only the branch that reads. A read cancelled where it waits has taken nothing of the stream: a `Reader` cancels its own once another branch leaves it bytes to look at.
 ---
 --- The lower bound is the chunk's own, stated in its type, so a witness for a stream of its own proves every chunk it hands out holds a byte — `Bool/holds` decides it of a length the witness cannot see. The upper bound is the witness's promise, which the host's rows hold `Handle` to.
 pub concept Read(S: Type): pub Type {
     --- The monad it is read in: that of the scope it was opened into, or `Io` where it has none.
     On(Type) -> Type,
     use Monad/Lift(Io, (A: Type) => On(A)),
+    use Cancel((A: Type) => On(A)),
     --- At most `n` bytes of the stream, or its end.
     read(s: S, n: Nat, @positive: Holds(0 < n)) -> Try((A: Type) => On(A), Error, Chunk),
 }
@@ -401,7 +434,7 @@ let pass(
         end
     end;
 
--- `branches`, with whatever `intake` hands over before each pass, advanced pass after pass until `settled` holds or none is left: the one place `/std` holds a branch's rest and performs a dropped branch's cancel, under every combinator. A pass that moved something yields outward on a latch tripped already, so whatever advances this description runs its own branches between passes; a pass that moved nothing suspends outward on every handle and latch its branches wait on, and on nothing where they wait on nothing. The branches still waiting when it ends are cancelled, each once, and so is every one of them where whatever advances it cancels it.
+-- `branches`, with whatever `intake` hands over before each pass, advanced pass after pass until `settled` holds or none is left: the one place `/std` holds the rests of several branches and performs a dropped one's cancel, under every combinator. A pass that moved something yields outward on a latch tripped already, so whatever advances this description runs its own branches between passes; a pass that moved nothing suspends outward on every handle and latch its branches wait on, and on nothing where they wait on nothing. The branches still waiting when it ends are cancelled, each once, and so is every one of them where whatever advances it cancels it.
 let drive(held: List(Branch), intake: Io(List(Branch)), settled: Io(Bool)) -> Io({}) =>
     let incoming = intake!;
     let branches = [..held, ..incoming];
