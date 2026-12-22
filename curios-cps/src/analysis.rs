@@ -21,6 +21,8 @@ pub struct CallAnalysis {
     pub escaping: BTreeSet<FunctionId>,
     /// On a cycle of the call graph closed under definition — a callee inherits the calls of every function nested within it — which is the inliner's question, and the specializer's of a component no member calls directly (`eligible_sccs`): see `analyze_calls`.
     pub recursive: BTreeSet<FunctionId>,
+    /// On a cycle of that graph with every reference read as a call, whoever names it: what a rewrite that goes on past this reading may put on a cycle of calls, and [`CallAnalysis::recursive`] within it.
+    pub recursive_by_name: BTreeSet<FunctionId>,
     pub sccs: SccAnalysis,
 }
 /// Strongly-connected components of a graph, the known-callee call graph's by default, computed at an explicit phase boundary. `SccId` is a dense index into `members`; each component lists its nodes in their order.
@@ -180,16 +182,37 @@ pub fn analyze_calls(module: &Module) -> CallAnalysis {
             .or_default()
             .extend(nested.iter().copied().map(Within::Definitions));
     }
-    let closed_sccs = analyze_sccs(&reaches);
-    for (node, &component) in &closed_sccs.component_of {
-        if let Within::Function(function) = node
-            && closed_sccs.members[component].len() > 1
-        {
-            analysis.recursive.insert(*function);
+    analysis.recursive = on_a_cycle(&reaches);
+    let handed_on = named_in
+        .iter()
+        .filter(|(owner, _)| !applies_a_closure.contains(owner))
+        .collect::<Vec<_>>();
+    analysis.recursive_by_name = match handed_on.is_empty() {
+        true => analysis.recursive.clone(),
+        false => {
+            for (owner, referenced) in handed_on {
+                reaches
+                    .entry(Within::Definitions(*owner))
+                    .or_default()
+                    .extend(referenced.iter().copied().map(Within::Function));
+            }
+            on_a_cycle(&reaches)
         }
-    }
+    };
     analysis.sccs = analyze_sccs(&analysis.call_graph);
     analysis
+}
+
+/// The functions on a cycle of `reaches`.
+fn on_a_cycle(reaches: &BTreeMap<Within, BTreeSet<Within>>) -> BTreeSet<FunctionId> {
+    let sccs = analyze_sccs(reaches);
+    sccs.component_of
+        .iter()
+        .filter_map(|(node, &component)| match node {
+            Within::Function(function) if sccs.members[component].len() > 1 => Some(*function),
+            _ => None,
+        })
+        .collect()
 }
 
 /// The functions a body may name, each function's and each continuation's, and the values a continuation's may, read off the one walk `verify_lexical_scopes` performs rather than restated here: what a pass that forwards a function reference or a value into a body asks, known-value propagation and component specialization alone, so it is built where one of them first meets a function a call hands or a value a loop is handed, and by no other reader of the call analysis.

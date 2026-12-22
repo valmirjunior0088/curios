@@ -308,8 +308,12 @@ struct Shrink<'m> {
     module: &'m mut Module,
     census: Census,
     pending: Pending,
-    /// The functions on a cycle of the call graph closed under definition where the pass begins ([`analyze_calls`](crate::analyze_calls)). A reduction makes no cycle that was not there — a substitution turns into a call only a reference the closed graph already counts as one, and a moved body brings its edges into the function that called it — so a function outside this set never comes to call itself, and moving its body into its one call never moves it into itself.
+    /// The functions on a cycle of the call graph closed under definition where the pass begins ([`analyze_calls`](crate::analyze_calls)). None is moved: its body may hold its own call.
     recursive: BTreeSet<FunctionId>,
+    /// The functions on a cycle of that graph with every reference read as a call, where the pass begins ([`CallAnalysis::recursive_by_name`](crate::CallAnalysis::recursive_by_name)). A closure call comes to call a function by name only where a body supplied a reference to it, so where such a call closes a cycle, the function it calls is on one here.
+    recursive_by_name: BTreeSet<FunctionId>,
+    /// The functions a closure call came to call by name in this pass. Such a call may close a cycle [`Shrink::recursive`] does not hold: `walk`, which hands `step` to a `hand` that applies it, calls `step` once `hand` is moved into it, and `step` may call `walk`. So one of these on a cycle of references waits for the next pass, whose analysis reads the call, and no function is moved into itself. One called by name from the start is not held, though a later reduction may close a cycle through it. The rest are moved as they are met, a nest of lambdas each returning the next among them.
+    newly_called: BTreeSet<FunctionId>,
     /// The continuations a jump from within their own body may enter, where the pass begins. Put in place at a jump within its own body, a continuation would hold itself, so one of these is put in place only once its one jump is found outside it.
     looping: BTreeSet<ContinuationId>,
     /// The groups, by their first member, one of whose members was put in place: a member put in place within a sibling's body brings its jumps to that sibling inside it, so every member of such a group is read as [`Shrink::looping`] is. A group's list holds still for the pass, since a member taken out of it leaves it at [`Shrink::finish`].
@@ -349,13 +353,17 @@ impl<'m> Shrink<'m> {
                 }
             }
         }
-        let recursive = module.calls().recursive.clone();
+        let calls = module.calls();
+        let (recursive, recursive_by_name) =
+            (calls.recursive.clone(), calls.recursive_by_name.clone());
         let looping = looping_continuations(module);
         Self {
             module,
             census,
             pending,
             recursive,
+            recursive_by_name,
+            newly_called: BTreeSet::new(),
             looping,
             looping_groups: BTreeSet::new(),
             unbound: Vec::new(),
@@ -535,6 +543,7 @@ impl<'m> Shrink<'m> {
                     }
                     if called {
                         self.census.calls.entry(*function).or_default().insert(site);
+                        self.newly_called.insert(*function);
                     }
                     self.pending.push(Redex::Function(*function));
                 }
@@ -955,6 +964,12 @@ impl<'m> Shrink<'m> {
         self.changed = true;
     }
 
+    /// Whether `function` may lie on a cycle of calls as the module stands: one the analysis found, or one a call this pass made may have closed.
+    fn may_recur(&self, function: FunctionId) -> bool {
+        self.recursive.contains(&function)
+            || (self.newly_called.contains(&function) && self.recursive_by_name.contains(&function))
+    }
+
     fn reduce_function(&mut self, function: FunctionId) {
         if self.module.entry() == Some(function) || self.module.function(function).is_none() {
             return;
@@ -963,9 +978,7 @@ impl<'m> Shrink<'m> {
         let names = Census::count(&self.census.names, &function);
         match (calls, names) {
             (0, 0) => self.drop_function(function),
-            (1, 0)
-                if !self.recursive.contains(&function) && !self.module.is_out_of_line(function) =>
-            {
+            (1, 0) if !self.may_recur(function) && !self.module.is_out_of_line(function) => {
                 let call = *self.census.calls[&function].first().expect("one call");
                 let Some(Node::ApplyFun {
                     callee: Callee::Known(callee),

@@ -156,3 +156,22 @@ fn every_program_of_the_corpus_is_rostered() {
             .collect::<BTreeSet<_>>()
     );
 }
+
+/// `spin` hands itself to `hand`, which `shrink` moves into it, and its one call from outside goes in the same pass, so the call left is `spin`'s own: moved into the place that calls it, `spin` would be moved into itself.
+#[test]
+fn a_function_handing_itself_to_a_helper_called_once_is_not_moved_into_itself() {
+    rounds_close_well_formed(
+        r#"
+        use /std/{Str, Nat, List, Try, Io, Proc, Fmt}
+        let hand(m: Nat, f: (Nat) -> Nat) -> Nat => f(m);
+        let spin(m: Nat) -> Nat => hand(m, spin);
+        let one(_n: Nat) -> Nat => 1;
+        let execute() -> Try(Io, Str, {}) =>
+            let arguments = Proc/args()!;
+            let n = List/length(arguments);
+            let () = Fmt/print("%\n")(match one(n) | 0 => spin(n) | _ => n end)!;
+            Try/pure(());
+        execute()
+        "#,
+    );
+}

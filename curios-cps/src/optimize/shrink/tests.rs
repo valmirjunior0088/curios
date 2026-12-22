@@ -1111,3 +1111,179 @@ fn unread_work_over_a_filler_ends_no_block() {
         "the call stands:\n{module}"
     );
 }
+
+/// `main` calls `walk(3)`, reads nothing of its answer and returns `0`. `walk(n)`, marked terminating, returns `n` at `0` and otherwise answers `hand(n, step)`, `hand(m, f)` being `f(m)`. `step(p)` is `walk(p)` where `calls_back`, and `p` otherwise. The three are one group, and `walk` names `step` while it calls neither it nor any closure.
+fn handed_a_step(calls_back: bool) -> (Module, FunctionId) {
+    let mut module = Module::new();
+    let [main, walk, hand, step] = std::array::from_fn(|_| module.reserve_function());
+    let [main_return, walk_return, hand_return, step_return] =
+        std::array::from_fn(|_| module.reserve_continuation());
+    let [n, m, f, p, answer] = std::array::from_fn(|_| module.add_value(None));
+    let function = |params: Vec<ValueId>, return_cont, body, terminates| Function {
+        lineage: None,
+        debug_name: None,
+        params,
+        return_cont,
+        body,
+        droppable: Droppable::Never,
+        terminates,
+    };
+
+    let handing = module.add_node(Node::ApplyFun {
+        callee: Callee::Known(hand),
+        args: vec![Atom::Value(n), Atom::Fun(step)],
+        return_to: walk_return,
+    });
+    let again = continuation(&mut module, vec![], handing);
+    let test = module.add_node(Node::Switch {
+        scrutinee: Atom::Value(n),
+        cases: BTreeMap::from([(
+            0,
+            Edge {
+                target: walk_return,
+                args: vec![Atom::Value(n)],
+            },
+        )]),
+        default: Some(Edge {
+            target: again,
+            args: vec![],
+        }),
+    });
+    let walk_body = holding(&mut module, vec![again], test);
+    module.define_function(walk, function(vec![n], walk_return, walk_body, true));
+    let hand_body = module.add_node(Node::ApplyFun {
+        callee: Callee::Closure(f),
+        args: vec![Atom::Value(m)],
+        return_to: hand_return,
+    });
+    module.define_function(hand, function(vec![m, f], hand_return, hand_body, true));
+    let step_body = match calls_back {
+        true => module.add_node(Node::ApplyFun {
+            callee: Callee::Known(walk),
+            args: vec![Atom::Value(p)],
+            return_to: step_return,
+        }),
+        false => jump(&mut module, step_return, vec![Atom::Value(p)]),
+    };
+    module.define_function(step, function(vec![p], step_return, step_body, false));
+
+    let deliver = jump(&mut module, main_return, vec![nat(0)]);
+    let resume = continuation(&mut module, vec![answer], deliver);
+    let call = module.add_node(Node::ApplyFun {
+        callee: Callee::Known(walk),
+        args: vec![nat(3)],
+        return_to: resume,
+    });
+    let held = holding(&mut module, vec![resume], call);
+    let body = module.add_node(Node::LetFun {
+        functions: vec![walk, hand, step],
+        body: held,
+    });
+    entry(&mut module, main, vec![], main_return, body);
+    module.verify().unwrap();
+    (module, step)
+}
+
+/// `hand` moved into `walk` makes `walk` call `step`, which calls `walk` back. Moved in after it, `step` would leave `walk` a loop its termination says nothing of, and a loop no run leaves would go, its answer unread. Left where it is, `step` closes the cycle by a call, and no pass after makes a loop of it that goes.
+#[test]
+fn a_function_a_reduction_came_to_call_is_not_moved_around_a_cycle() {
+    let (mut module, step) = handed_a_step(true);
+    shrink(&mut module);
+    module.verify().unwrap();
+    assert!(
+        module.function(step).is_some(),
+        "`step` is moved into `walk`:\n{module}"
+    );
+
+    while contify_calls(&mut module) {}
+    module.verify().unwrap();
+    assert!(
+        !eliminate_dead_loops(&mut module),
+        "a loop no run leaves goes:\n{module}"
+    );
+}
+
+/// The control: a `step` that calls nothing back is on no cycle, and is moved in the pass that came to call it.
+#[test]
+fn a_function_a_reduction_came_to_call_is_moved_where_no_cycle_holds_it() {
+    let (mut module, _) = handed_a_step(false);
+    shrink(&mut module);
+    module.verify().unwrap();
+
+    assert_eq!(
+        module.live_functions().count(),
+        1,
+        "each is moved into its call:\n{module}"
+    );
+}
+
+/// `spin(m)` is `fix(m, spin)`, `fix(m, f)` being `f(m)`, and the one call of `spin` from outside stands in an arm a switch on a literal does not take. `fix` moved into `spin` leaves `spin` one call, its own, which no closure call of `spin`'s own body told the analysis of: moved into it, `spin` would hold itself.
+#[test]
+fn a_function_a_reduction_made_call_itself_stays_where_it_is() {
+    let mut module = Module::new();
+    let [main, spin, fix] = std::array::from_fn(|_| module.reserve_function());
+    let [main_return, spin_return, fix_return] =
+        std::array::from_fn(|_| module.reserve_continuation());
+    let [a, m, x, f] = std::array::from_fn(|_| module.add_value(None));
+    let function = |params: Vec<ValueId>, return_cont, body| Function {
+        lineage: None,
+        debug_name: None,
+        params,
+        return_cont,
+        body,
+        droppable: Droppable::Never,
+        terminates: false,
+    };
+    let fix_body = module.add_node(Node::ApplyFun {
+        callee: Callee::Closure(f),
+        args: vec![Atom::Value(x)],
+        return_to: fix_return,
+    });
+    module.define_function(fix, function(vec![x, f], fix_return, fix_body));
+    let spin_body = module.add_node(Node::ApplyFun {
+        callee: Callee::Known(fix),
+        args: vec![Atom::Value(m), Atom::Fun(spin)],
+        return_to: spin_return,
+    });
+    module.define_function(spin, function(vec![m], spin_return, spin_body));
+
+    let call = module.add_node(Node::ApplyFun {
+        callee: Callee::Known(spin),
+        args: vec![Atom::Value(a)],
+        return_to: main_return,
+    });
+    let enter = continuation(&mut module, vec![], call);
+    let deliver = jump(&mut module, main_return, vec![Atom::Value(a)]);
+    let exit = continuation(&mut module, vec![], deliver);
+    let edge = |target| Edge {
+        target,
+        args: vec![],
+    };
+    let choose = module.add_node(Node::Switch {
+        scrutinee: nat(1),
+        cases: BTreeMap::from([(0, edge(enter)), (1, edge(exit))]),
+        default: None,
+    });
+    let chosen = holding(&mut module, vec![enter, exit], choose);
+    let body = module.add_node(Node::LetFun {
+        functions: vec![fix, spin],
+        body: chosen,
+    });
+    entry(&mut module, main, vec![a], main_return, body);
+    module.verify().unwrap();
+
+    shrink(&mut module);
+    module.verify().unwrap();
+    assert!(
+        module.function(fix).is_none(),
+        "`fix` is moved into its one call:\n{module}"
+    );
+    let own = module.function(spin).map(|definition| definition.body);
+    assert!(
+        matches!(
+            own.and_then(|body| module.node(body)),
+            Some(Node::ApplyFun { callee: Callee::Known(callee), .. }) if *callee == spin
+        ),
+        "`spin` holds its own call:\n{module}"
+    );
+}
