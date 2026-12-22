@@ -705,6 +705,20 @@ fn a_private_module_whose_declarations_go_unused_is_folded() {
     );
 }
 
+/// A declaration beside a module of its name is counted in the module that declares it, so an edit leaves a module with a used declaration unfolded, folds it once the declaration beside it alone is used, and reports that one by itself where nothing is.
+#[test]
+fn a_declaration_beside_a_module_of_its_name_is_counted_where_it_is_declared() {
+    let module = "mod inner {\n    pub let w: Type = Type;\n\n    pub let v: Type = Type;\n}\n\n";
+    let [neither, used, beside] = ["Type", "inner/v", "inner"]
+        .map(|read| format!("{module}let inner: Type = Type;\n\npub let x: Type = {read};\n"));
+
+    same_zeros(
+        "lint-named-alike",
+        &neither,
+        &[&used, &beside, &neither, &used],
+    );
+}
+
 /// A declaration made private is reported where nothing reads it, and made public again is not.
 #[test]
 fn a_declaration_made_private_is_reported_where_nothing_reads_it() {

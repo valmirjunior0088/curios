@@ -5,7 +5,7 @@
 //! A private module none of whose declarations is reachable is reported once, at the `mod`, and its members are not: the fix is one deletion, and one line says so.
 
 use {
-    super::{FlatItem, LoweredItem, ModuleInfo, PublicInterface, Scoped, owner_of},
+    super::{FlatItem, LoweredItem, ModuleInfo, PublicInterface, Scoped, module_of, owner_of},
     curios_common::{Mount, Qualifier, Span, SyntaxRegistry},
     curios_surface::{Lint, LintKind, Lowered},
     curios_tracing::profile,
@@ -103,7 +103,7 @@ pub fn unused_declarations(declarations: &Declarations<'_>) -> Vec<Lint> {
         .filter(|(node, _)| reached.contains(node))
         .flat_map(|(_, item)| item.declared())
         .filter(|(_, declared)| is_reportable(*declared))
-        .filter_map(|(name, _)| name.qualifier().cloned())
+        .filter_map(|(name, _)| module_of(&name))
         .collect::<Vec<_>>();
 
     // A private module every reportable declaration of which is dead is reported once, and its subtree is folded into it. Ancestors first, so a dead module inside a dead module is folded too.
@@ -115,11 +115,11 @@ pub fn unused_declarations(declarations: &Declarations<'_>) -> Vec<Lint> {
             .get(&module.without_last())
             .and_then(|parent| parent.get_child(module.last()))
             == Some(false);
-        let within = |qualifier: &Qualifier| qualifier.is_within(module);
+        let within = |declaring: &Qualifier| declaring.is_within(module);
         let has_dead = dead
             .iter()
-            .filter_map(|(name, _)| name.qualifier())
-            .any(within);
+            .filter_map(|(name, _)| module_of(name))
+            .any(|declaring| within(&declaring));
         let has_live = live.iter().any(within);
         let folded = dead_modules
             .iter()
@@ -136,9 +136,9 @@ pub fn unused_declarations(declarations: &Declarations<'_>) -> Vec<Lint> {
     lints.extend(
         dead.iter()
             .filter(|(name, _)| {
-                !name
-                    .qualifier()
-                    .is_some_and(|name| dead_modules.iter().any(|dead| name.is_within(dead)))
+                !module_of(name).is_some_and(|declaring| {
+                    dead_modules.iter().any(|dead| declaring.is_within(dead))
+                })
             })
             .map(|(name, label)| unused_declaration(name, **label)),
     );

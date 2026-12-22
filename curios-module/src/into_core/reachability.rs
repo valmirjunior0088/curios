@@ -145,8 +145,8 @@ pub fn entry_names(
         .unwrap_or_default()
 }
 
-/// The module a definition's name is declared in.
-fn module_of(name: &curios_core::Global) -> Option<Qualifier> {
+/// The module a definition's name is declared in: what the lint folds a module by, since a declaration may bear the name of a module beside it and stands in neither it nor what it holds.
+pub fn module_of(name: &curios_core::Global) -> Option<Qualifier> {
     name.qualifier().map(Qualifier::without_last)
 }
 
@@ -486,7 +486,7 @@ impl Reachability {
         for module in modules {
             let private = child(&module.without_last(), module.last()) == Some(false);
             let within = |name: &curios_core::Global| {
-                name.qualifier().is_some_and(|path| path.is_within(&module))
+                module_of(name).is_some_and(|declaring| declaring.is_within(&module))
             };
             let total = self.reportable_within(&module);
             let dead = dead_names.iter().filter(|name| within(name)).count();
@@ -507,9 +507,9 @@ impl Reachability {
             written
                 .iter()
                 .filter(|(name, _)| {
-                    !name
-                        .qualifier()
-                        .is_some_and(|name| dead_modules.iter().any(|dead| name.is_within(dead)))
+                    !module_of(name).is_some_and(|declaring| {
+                        dead_modules.iter().any(|dead| declaring.is_within(dead))
+                    })
                 })
                 .map(|(name, label)| unused_declaration(name, *label)),
         );

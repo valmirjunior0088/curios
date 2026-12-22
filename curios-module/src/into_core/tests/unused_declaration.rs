@@ -1,6 +1,6 @@
 //! `unused-declaration`: a private definition or module nothing reaches, the roots that reach one, and what a kept declaration reads.
 
-use {crate::into_core::test_support::*, curios_common::fill};
+use {crate::into_core::test_support::*, curios_common::fill, std::collections::BTreeSet};
 
 #[test]
 fn a_private_definition_nothing_reaches_is_reported_at_its_name() {
@@ -186,6 +186,43 @@ fn a_private_module_one_declaration_of_which_is_reached_reports_the_others() {
             "unused-declaration: unused declaration\n  `b` is never used\n  delete it, make it `pub`, or name it `_b` to keep it unused"
         ]
     );
+}
+
+/// A declaration beside a module of its name is none of the module's: it neither keeps the module from being folded nor counts as unused in it, and is reported by itself.
+#[test]
+fn a_declaration_beside_a_module_of_its_name_is_none_of_the_modules() {
+    let under = |beside: &str, tail: &str| {
+        lints(&fill!(
+            r#"
+            mod Internal {
+                pub let used : Type = Type;
+                pub let unused : Type = Type;
+            }
+            let ${beside} : Type = Type;
+            ${tail}
+            "#,
+            beside,
+            tail
+        ))
+        .iter()
+        .map(|lint| lint.lines().take(2).collect::<Vec<_>>().join("\n"))
+        .collect::<BTreeSet<_>>()
+    };
+    let declaration =
+        |name: &str| format!("unused-declaration: unused declaration\n  `{name}` is never used");
+    let module = "unused-declaration: unused module\n  `Internal` is never used".to_string();
+
+    for beside in ["Internal", "Other"] {
+        assert_eq!(
+            under(beside, "Internal/used"),
+            BTreeSet::from([declaration("unused"), declaration(beside)])
+        );
+        assert_eq!(
+            under(beside, "Type"),
+            BTreeSet::from([module.clone(), declaration(beside)])
+        );
+        assert_eq!(under(beside, beside), BTreeSet::from([module.clone()]));
+    }
 }
 
 #[test]
