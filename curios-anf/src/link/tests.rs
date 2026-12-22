@@ -384,6 +384,44 @@ fn an_initializer_is_refused_for_the_effect_an_imported_callee_performs() {
     ));
 }
 
+/// A description is run by nothing it is handed to, so an initializer that hands an imported one to a function it was given performs nothing, where one that applies it does.
+#[test]
+fn an_initializer_hands_on_an_imported_description() {
+    let mut builder = Builder::new();
+    let description = builder.import_function(
+        Some("description".into()),
+        0,
+        Interface {
+            performs: true,
+            applies: Vec::new(),
+            answers: None,
+        },
+    );
+    let pick = builder.reserve_function();
+    let given = builder.value(Some("given".into()));
+    let member = builder.value(Some("member".into()));
+
+    builder.open_block();
+    builder.open_block();
+    let result = builder.let_value(
+        None,
+        Rhs::Apply {
+            callee: Atom::Value(given),
+            arguments: vec![Atom::Function(description)],
+        },
+    );
+    let init = builder.seal_block(Terminator::Return(Atom::Value(result)));
+    let group = builder.rec_group(Vec::new(), vec![(member, init)]);
+    builder.let_rec(group);
+    let body = builder.seal_block(Terminator::Return(Atom::Value(member)));
+    builder.define_function(pick, Some("pick".into()), vec![given], body);
+    builder.item_functions(vec![pick]);
+
+    builder
+        .into_fragment()
+        .expect("a description handed on is not performed");
+}
+
 #[test]
 fn a_function_that_applies_its_parameter_says_so_in_its_interface() {
     let mut builder = Builder::new();

@@ -12,7 +12,7 @@ use {
         Atom, BlockId, CycleCall, CycleStep, FunctionId, Intrinsic, Module, Rhs, Statement,
         ValueId, VerifyError,
     },
-    crate::{Interface, LocalBehavior, RecValue, Semantics, Terminator},
+    crate::{Interface, LocalBehavior, RecValue, Role, Semantics, Terminator},
     std::collections::{BTreeMap, BTreeSet},
 };
 
@@ -131,6 +131,16 @@ fn imported(module: &Module, function: FunctionId, interface: &Interface) -> Eva
             .filter_map(|&position| params.get(position as usize).copied())
             .collect(),
         ..Evaluation::default()
+    }
+}
+
+/// Whether `function` is a description's performance, which no evaluation it is handed to runs: an `Io` is forced by a performance, by the machinery that runs one and by the entry alone, and an initializer applies none of them, so what takes one there holds it, hands it on or drops it. An imported one is told by its interface, since a function that performs is a description's, save one that applies a description in an arm no run takes.
+fn is_description(module: &Module, function: FunctionId) -> bool {
+    match module.imported(function) {
+        Some(interface) => interface.performs,
+        None => module
+            .function(function)
+            .is_some_and(|definition| definition.role == Role::Performance),
     }
 }
 
@@ -614,7 +624,7 @@ impl<'c> Summaries<'c> {
         }
     }
 
-    /// A function the region evaluates applies `value`, which it captured: it is whatever this scope calls that name.
+    /// A function the region evaluates applies `value`, which it captured: it is whatever this scope calls that name, and a description is run by nothing that takes it ([`is_description`]).
     fn applied_capture(
         &mut self,
         module: &Module,
@@ -623,6 +633,7 @@ impl<'c> Summaries<'c> {
         evaluation: &mut Evaluation,
     ) {
         match scope.resolve(Atom::Value(value)) {
+            Atom::Function(function) if is_description(module, function) => {}
             Atom::Function(function) => self.evaluated(module, function, &[], scope, evaluation),
             Atom::Value(value) if scope.is_outer(value) => {
                 evaluation.applies.insert(value);
@@ -631,7 +642,7 @@ impl<'c> Summaries<'c> {
         }
     }
 
-    /// `atom` reaches a position that applies it: a function atom is evaluated here, with arguments the callee chooses; a parameter or capture is thereby applied; anything else is a constant or a closure whose function cannot be seen.
+    /// `atom` reaches a position that applies it: a function atom is evaluated here, with arguments the callee chooses, save a description, which nothing it is handed to runs ([`is_description`]); a parameter or capture is thereby applied; anything else is a constant or a closure whose function cannot be seen.
     fn handed(
         &mut self,
         module: &Module,
@@ -640,6 +651,7 @@ impl<'c> Summaries<'c> {
         evaluation: &mut Evaluation,
     ) {
         match atom {
+            Atom::Function(function) if is_description(module, function) => {}
             Atom::Function(function) => self.evaluated(module, function, &[], scope, evaluation),
             Atom::Value(value) if scope.is_outer(value) => {
                 evaluation.applies.insert(value);

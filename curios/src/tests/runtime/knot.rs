@@ -275,6 +275,29 @@ fn a_read_a_transformation_brings_into_view_refuses_no_program_that_runs() {
     }
 }
 
+/// A description an initializer hands to a function it was given is not performed: `n` is computed, and the box it could have written holds what it held.
+#[test]
+fn an_initializer_hands_a_description_on_without_performing_it() {
+    let source = r#"
+        use /std/{Nat, List, Io, Proc, Box, print}
+        induct Tag: (Io({})) -> Type | tag(d: Io({})): (d) end
+        let after(x: Nat, d: Io({})) -> Io({}) => d;
+        let keep(g: () -> Nat) -> Nat => 1;
+        let ask(@d: Io({}), f: (Io({})) -> Nat, _: (Nat) -> Tag(d)) -> Nat => f(d);
+        let pick(f: (Io({})) -> Nat, b: Box(Nat)) -> Nat =>
+            let n: Nat = ask(f, (x) => Tag/tag(after(x, Box/set(b, 1)))) + keep(() => n);
+            n;
+        let main() -> Io({}) =>
+            let f: (Io({})) -> Nat = match List/length(Proc/args()!) | 0 => (_) => 4 | _ => (_) => 5 end;
+            let b = Box/new(@Nat, 0)!;
+            let n = pick(f, b);
+            print(Nat/to_str(n * 10 + Box/get(b)!));
+        main()
+        "#;
+
+    assert_eq!(run(source), b"50");
+}
+
 /// The same reads where a run takes them stop the program at the value, by its name, whether the read is answered as it is or placed in a list or a tuple: the compiler could not follow the call that reads it, and evaluation, which can, refuses nothing in its place.
 #[test]
 fn a_read_a_transformation_brings_into_view_stops_the_run_that_takes_it() {
