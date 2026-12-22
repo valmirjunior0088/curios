@@ -604,3 +604,68 @@ fn a_nest_of_applied_lambdas_is_checked_in_its_depth() {
 
     assert_eq!(compiles(&source), Ok(()));
 }
+
+/// Each element of a literal stands at every place it is written, whatever binds it: one written twice, one from outside the literal's region, one two literals hold, and one read again after the literal.
+#[test]
+fn a_literal_holds_each_element_where_it_is_written() {
+    assert_eq!(
+        run(r#"
+            use /std/{List, Nat, Option, Proc, print}
+            let at(xs: List(Nat), i: Nat) -> Nat => Option/unwrap_or(List/try_get(xs, i), 1000);
+            let entry() -> /std/Io({}) =>
+                let arguments = Proc/args()!;
+                let k = List/length(arguments);
+                let a = k + 3;
+                let b = a * 5;
+                let xs = [a, k, b, a, 7];
+                let ys = [b, a + 1];
+                let matched = at(xs, 0) == a && at(xs, 1) == k && at(xs, 2) == a * 5
+                    && at(xs, 3) == a && at(xs, 4) == 7 && at(ys, 0) == b && at(ys, 1) == a + 1;
+                print(match matched | true => "ok" | false => "no" end);
+            entry()
+            "#),
+        b"ok"
+    );
+}
+
+/// A literal holds its own elements wherever it stands: inside another, beside others that hold an element of it, in the arm of a branch over values bound ahead of it, and in a loop, where each turn makes its own; and a run of bytes as a list does.
+#[test]
+fn a_literal_inside_a_literal_an_arm_or_a_loop_holds_its_own_elements() {
+    assert_eq!(
+        run(r#"
+            use /std/{Byte, Bytes, List, Nat, Option, Proc, print}
+            let at(xs: List(Nat), i: Nat) -> Nat => Option/unwrap_or(List/try_get(xs, i), 1000);
+            let row(rows: List(List(Nat)), i: Nat) -> List(Nat) =>
+                Option/unwrap_or(List/try_get(rows, i), []);
+            let byte_at(b: Bytes, i: Nat) -> Nat =>
+                match Bytes/try_get(b, i) | some(x) => Byte/to_nat(x) | none() => 1000 end;
+            let turns(n: Nat, k: Nat, rows: List(List(Nat))) -> List(List(Nat)) =>
+                match n
+                | 0 => rows
+                | m + 1 => turns(m, k, [..rows, [m * 2 + k, k, m + k]])
+                end;
+            let entry() -> /std/Io({}) =>
+                let arguments = Proc/args()!;
+                let k = List/length(arguments);
+                let a = k + 3;
+                let nested = [[a, k + 1], [k + 2, a], [a, a]];
+                let chosen = match k | 0 => [a, k + 7, a * 2, 9] | _ => [9, a] end;
+                let second = match k | 0 => k + 7 | _ => a end;
+                let turned = turns(3, k, []);
+                let bytes = 0x[Byte/low(k + 65), Byte/low(a), 0x42, Byte/low(k + 65), Byte/low(a + 1)];
+                let in_literals = at(row(nested, 0), 0) == a && at(row(nested, 0), 1) == k + 1
+                    && at(row(nested, 1), 0) == k + 2 && at(row(nested, 1), 1) == a
+                    && at(row(nested, 2), 0) == a && at(row(nested, 2), 1) == a;
+                let in_an_arm = at(chosen, 1) == second;
+                let in_a_loop = at(row(turned, 0), 0) == k + 4 && at(row(turned, 1), 0) == k + 2
+                    && at(row(turned, 1), 2) == k + 1 && at(row(turned, 2), 0) == k;
+                let in_bytes = Bytes/length(bytes) == 5 && byte_at(bytes, 0) == k + 65
+                    && byte_at(bytes, 1) == a && byte_at(bytes, 2) == 66
+                    && byte_at(bytes, 3) == k + 65 && byte_at(bytes, 4) == a + 1;
+                let matched = in_literals && in_an_arm && in_a_loop && in_bytes;
+                print(match matched | true => "ok" | false => "no" end);
+            entry()
+            "#),
+        b"ok"
+    );
+}

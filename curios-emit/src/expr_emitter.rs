@@ -1,8 +1,8 @@
 use {
     super::{
         BlockData, CodeEmitter, Context, EmissionArg, EmissionBlockName, EmissionBody,
-        EmissionData, EmissionValue, EmissionValueName, Frame, LayoutItem, LoadAs, LocalData,
-        i32_const, null_instrs, region_layout, slot_zero_instrs,
+        EmissionData, EmissionValue, EmissionValueName, Frame, LayoutItem, LiteralPayload, LoadAs,
+        LocalData, i32_const, null_instrs, region_layout, slot_zero_instrs,
     },
     curios_common::recurse,
     curios_num::Natural,
@@ -78,23 +78,7 @@ impl<'a, 'b> ExprEmitter<'a, 'b> {
                     type_name: self.context.table().flt_type(),
                 },
             ]),
-            EmissionData::List(elems) => {
-                let rope = self.context.table().list_rope();
-
-                // A literal is a leaf: tag 0, the static length, the payload.
-                self.emit_instr(curios_wasm::Instr::I32Const { value: 0 });
-                self.emit_instr(curios_wasm::Instr::I32Const {
-                    value: elems.len() as i32,
-                });
-
-                let payload = self
-                    .context
-                    .payload_instrs(&rope.payload, elems, LoadAs::Null);
-                self.emit_instrs(payload);
-                self.emit_instr(curios_wasm::Instr::StructNew {
-                    type_name: rope.leaf,
-                });
-            }
+            EmissionData::List(elems) => self.emit_list(None, elems),
             // A tuple's slots are references all, so one it does not write holds null.
             EmissionData::Tuple(slots) => {
                 let tuple_n_type = self.context.table().find_tuple_type(slots.len());
@@ -157,6 +141,22 @@ impl<'a, 'b> ExprEmitter<'a, 'b> {
         }
     }
 
+    /// A list literal, which `literal` binds where it is no constant. It is a leaf: tag 0, the static length, the payload.
+    fn emit_list(&mut self, literal: Option<&EmissionValueName>, elems: &'a [EmissionValueName]) {
+        let rope = self.context.table().list_rope();
+        let payload = LiteralPayload::list(self.context.table(), elems);
+
+        self.emit_instr(curios_wasm::Instr::I32Const { value: 0 });
+        self.emit_instr(curios_wasm::Instr::I32Const {
+            value: elems.len() as i32,
+        });
+        let payload = self.context.payload_instrs(literal, &payload);
+        self.emit_instrs(payload);
+        self.emit_instr(curios_wasm::Instr::StructNew {
+            type_name: rope.leaf,
+        });
+    }
+
     /// A `Nat` or `Int` past the i31: a `$big` of this sign over the magnitude's limbs, which the constants' data segment holds little-endian, so a literal of any width is one `array.new_data`.
     fn emit_big(&mut self, negative: bool, magnitude: &Natural) {
         let big = self.context.table().big();
@@ -185,6 +185,7 @@ impl<'a, 'b> ExprEmitter<'a, 'b> {
             (Some(carrier), _) => panic!(
                 "`{value_name}` is a construction held in a register at {carrier:?}, which only a small `Nat` or an `Flt` literal is offered"
             ),
+            (None, EmissionData::List(elems)) => self.emit_list(Some(value_name), elems),
             (None, value) => self.emit_data(value),
         }
 
@@ -209,9 +210,24 @@ impl<'a, 'b> ExprEmitter<'a, 'b> {
             .insert(value_name, local_name);
     }
 
+    /// Emit a region's bindings in order, each element of a literal among them stored in it as it is bound, once the literal's array is begun ([`Context::bound_element_instrs`]).
     fn emit_let_values(&mut self, values: &'a [(EmissionValueName, EmissionValue)]) {
+        let literals = values
+            .iter()
+            .filter_map(|(literal, value)| {
+                Some((literal, LiteralPayload::of(self.context.table(), value)?))
+            })
+            .collect::<Vec<_>>();
+        // Where each element stands: the literal, and the place in it.
+        let mut places = HashMap::<_, Vec<_>>::new();
+        for (literal, (_, payload)) in literals.iter().enumerate() {
+            for (index, elem) in payload.elems().iter().enumerate() {
+                places.entry(elem).or_default().push((literal, index));
+            }
+        }
+
         for (value_name, value) in values {
-            // No aggregate has a back-edge — a recursive knot ties through a cell, and a read of a member forces it before what reads it is built — so every field is already bound and each construction is a single `struct.new` / `array.new_fixed` (via `emit_data`).
+            // No aggregate has a back-edge — a recursive knot ties through a cell, and a read of a member forces it before what reads it is built — so every field is already bound and each construction is a single `struct.new` (via `emit_data`), a list's over an array its elements are stored in one at a time.
             match value {
                 EmissionValue::Pure(value) => {
                     self.declare_local(value_name);
@@ -221,6 +237,17 @@ impl<'a, 'b> ExprEmitter<'a, 'b> {
                     self.declare_local(value_name);
                     CodeEmitter::new(&mut self.context).emit(value_name, op);
                 }
+            }
+            let Some(places) = places.get(value_name) else {
+                continue;
+            };
+            let is_alone = places.windows(2).all(|pair| pair[0].0 == pair[1].0);
+            for &(literal, index) in places {
+                let &(literal, ref payload) = &literals[literal];
+                let stored = self
+                    .context
+                    .bound_element_instrs(literal, payload, index, is_alone);
+                self.emit_instrs(stored);
             }
         }
     }

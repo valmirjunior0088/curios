@@ -3,14 +3,14 @@ mod coordination;
 use {
     super::{
         BigHelper, BlockData, ClsrData, EmissionArg, EmissionBlockName, EmissionCallTarget,
-        EmissionFunctionName, EmissionHostTarget, EmissionJumpTarget, EmissionMatchTarget,
-        EmissionTail, EmissionValueName, FieldData, Frame, FuncData, LocalData, Position, Table,
-        concrete_val, get, i32_const, set,
+        EmissionCode, EmissionData, EmissionFunctionName, EmissionHostTarget, EmissionJumpTarget,
+        EmissionMatchTarget, EmissionTail, EmissionValue, EmissionValueName, FieldData, Frame,
+        FuncData, ImmediateLayout, LocalData, Position, Table, concrete_val, get, i32_const, set,
     },
     curios_abi::{ForeignFunction, WireLeaf, WireReference, WireShape, WireType},
     curios_common::Entropy,
     std::{
-        collections::{BTreeMap, HashMap},
+        collections::{BTreeMap, BTreeSet, HashMap},
         iter,
         sync::Arc,
     },
@@ -34,6 +34,60 @@ pub fn constants_data_name() -> curios_wasm::DataName {
 
 fn is_sequential_from_zero(cases: &BTreeMap<u32, EmissionJumpTarget>) -> bool {
     cases.keys().enumerate().all(|(i, &k)| k == i as u32)
+}
+
+/// A place in a literal, or its length, as the module writes it.
+fn word(count: usize) -> i32 {
+    i32::try_from(count).expect("a literal's length is a word")
+}
+
+/// What a literal stores in an array of its own: the array's type, the elements in order, and what each is loaded as.
+#[derive(Debug)]
+pub struct LiteralPayload<'a> {
+    array: curios_wasm::TypeName,
+    elems: &'a [EmissionValueName],
+    load: LoadAs,
+}
+
+impl<'a> LiteralPayload<'a> {
+    pub fn list(table: &Table<'_>, elems: &'a [EmissionValueName]) -> Self {
+        Self {
+            array: table.list_rope().payload,
+            elems,
+            load: LoadAs::Null,
+        }
+    }
+
+    pub fn chunk(table: &Table<'_>, elems: &'a [EmissionValueName]) -> Self {
+        Self {
+            array: table.bytes_rope().payload,
+            elems,
+            load: LoadAs::Nat,
+        }
+    }
+
+    /// The payload of `value`, `None` where it is no literal or one an immediate holds.
+    pub fn of(table: &Table<'_>, value: &'a EmissionValue) -> Option<Self> {
+        match value {
+            EmissionValue::Pure(EmissionData::List(elems)) => Some(Self::list(table, elems)),
+            EmissionValue::Eval(EmissionCode::Intrinsic(
+                curios_cps::Intrinsic::BytesChunk(arity),
+                args,
+            )) if !ImmediateLayout::new().holds(*arity) => Some(Self::chunk(table, args)),
+            _ => None,
+        }
+    }
+
+    pub fn elems(&self) -> &'a [EmissionValueName] {
+        self.elems
+    }
+}
+
+/// A literal's array, made and not yet the literal's: the local holding it, and the places in it stored by now.
+#[derive(Debug)]
+pub struct BegunPayload {
+    array: curios_wasm::LocalName,
+    stored: BTreeSet<usize>,
 }
 
 #[derive(Debug)]
@@ -206,31 +260,88 @@ impl<'a, 'b> Context<'a, 'b> {
         ]
     }
 
-    /// A literal's flat payload, an array of `elems` in order, each loaded as `load`: made at its length, then stored an element at a time. A literal is as long as its author wrote it, and an instruction taking all of it at once holds every element on the stack, which each engine bounds and which Binaryen's passes pay for.
+    /// The payload of `literal`, or of a constant where that is `None`: made at its length, then stored an element at a time. A literal is as long as its author wrote it, and an instruction taking all of it at once holds every element on the stack, which each engine bounds and which Binaryen's passes pay for.
+    ///
+    /// What the array holds by now, where it was begun, is what the region bound since ([`Context::bound_element_instrs`]); what is stored here is every other element: one bound before the array was begun or outside the region, or a constant.
     pub fn payload_instrs(
         &mut self,
-        payload: &curios_wasm::TypeName,
-        elems: &'a [EmissionValueName],
-        load: LoadAs,
+        literal: Option<&EmissionValueName>,
+        payload: &LiteralPayload<'a>,
     ) -> Vec<curios_wasm::Instr> {
-        let array = self.push_local("payload", concrete_val(payload.clone(), false));
-        let length = i32::try_from(elems.len()).expect("a literal's length is a word");
+        let begun = literal.and_then(|literal| self.this_frame()?.payloads.remove(literal));
+        let mut instrs = Vec::new();
+        let begun = begun.unwrap_or_else(|| self.begin_payload(payload, &mut instrs));
+        for index in 0..payload.elems.len() {
+            if !begun.stored.contains(&index) {
+                instrs.extend(self.element_instrs(payload, &begun.array, index));
+            }
+        }
+        instrs.push(get(&begun.array));
 
-        let mut instrs = vec![
-            i32_const(length),
+        instrs
+    }
+
+    /// Store the element at `index` of `literal`, which the region has just bound, where the literal's array is begun, and begin it where `is_alone` says that no other literal of the region holds the element. Held until the literal stands, each element would have a local of its own, and a long literal more than an engine takes; stored here, it needs one until this read. Nothing sees the array before the literal does, and a region's bindings are pure, so none of them can tell.
+    ///
+    /// **An element two or more literals hold begins none of their arrays**, which would all be live from there, one for each, where the element is one local. So an array is live only while the element that began it would have been, and what still waits for its literal is such an element, bound before the literal's array is begun.
+    pub fn bound_element_instrs(
+        &mut self,
+        literal: &'a EmissionValueName,
+        payload: &LiteralPayload<'a>,
+        index: usize,
+        is_alone: bool,
+    ) -> Vec<curios_wasm::Instr> {
+        let mut instrs = Vec::new();
+        let begun = self
+            .this_frame()
+            .and_then(|frame| frame.payloads.remove(literal));
+        let mut begun = match begun {
+            Some(begun) => begun,
+            None if is_alone => self.begin_payload(payload, &mut instrs),
+            None => return instrs,
+        };
+        instrs.extend(self.element_instrs(payload, &begun.array, index));
+        begun.stored.insert(index);
+        self.this_frame()
+            .expect("a region binds its elements in its frame")
+            .payloads
+            .insert(literal, begun);
+
+        instrs
+    }
+
+    /// Make `payload`'s array, at its length and holding nothing yet, in a local of its own.
+    fn begin_payload(
+        &mut self,
+        payload: &LiteralPayload<'a>,
+        instrs: &mut Vec<curios_wasm::Instr>,
+    ) -> BegunPayload {
+        let array = self.push_local("payload", concrete_val(payload.array.clone(), false));
+        instrs.extend([
+            i32_const(word(payload.elems.len())),
             curios_wasm::Instr::ArrayNewDefault {
-                type_name: payload.clone(),
+                type_name: payload.array.clone(),
             },
             set(&array),
-        ];
-        for (index, elem) in (0..length).zip(elems) {
-            instrs.extend([get(&array), i32_const(index)]);
-            instrs.extend(self.load_value_instrs(elem, load.clone()));
-            instrs.push(curios_wasm::Instr::ArraySet {
-                type_name: payload.clone(),
-            });
+        ]);
+
+        BegunPayload {
+            array,
+            stored: BTreeSet::new(),
         }
-        instrs.push(get(&array));
+    }
+
+    fn element_instrs(
+        &self,
+        payload: &LiteralPayload<'a>,
+        array: &curios_wasm::LocalName,
+        index: usize,
+    ) -> Vec<curios_wasm::Instr> {
+        let mut instrs = vec![get(array), i32_const(word(index))];
+        instrs.extend(self.load_value_instrs(&payload.elems[index], payload.load.clone()));
+        instrs.push(curios_wasm::Instr::ArraySet {
+            type_name: payload.array.clone(),
+        });
 
         instrs
     }

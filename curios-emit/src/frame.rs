@@ -1,5 +1,5 @@
 use {
-    super::{EmissionBlockName, EmissionValueName},
+    super::{BegunPayload, EmissionBlockName, EmissionValueName},
     std::collections::{HashMap, HashSet},
 };
 
@@ -188,6 +188,8 @@ pub struct Frame<'a> {
     pub aggregates: HashSet<&'a EmissionValueName>,
     pub blocks: Vec<(&'a EmissionBlockName, BlockData<'a>)>,
     pub instrs: Vec<curios_wasm::Instr>,
+    /// The array of each literal of the region begun and not finished, with what it holds by now ([`Context::bound_element_instrs`](super::Context::bound_element_instrs)).
+    pub payloads: HashMap<&'a EmissionValueName, BegunPayload>,
     /// What a natural loop's frame runs before the loop each time it is entered from outside, and never on a back edge: the reset of what a read inside it keeps from one turn to the next.
     pub preheader: Vec<curios_wasm::Instr>,
 }
@@ -204,6 +206,7 @@ impl<'a> Frame<'a> {
             aggregates,
             blocks,
             instrs: Default::default(),
+            payloads: HashMap::new(),
             preheader: Vec::new(),
         }
     }

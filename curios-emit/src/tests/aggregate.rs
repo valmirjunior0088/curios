@@ -518,3 +518,219 @@ fn a_tuples_unwritten_slot_is_null() {
 
     assert_contains(&wat(&module), "ref.null none");
 }
+
+/// A body that adds each of `0..count` to `param` and answers the literal of the sums: a list, or a chunk of bytes.
+fn literal_body(
+    module: &mut curios_cps::Module,
+    param: curios_cps::ValueId,
+    f_return: curios_cps::ContinuationId,
+    count: usize,
+    is_list: bool,
+) -> curios_cps::NodeId {
+    let answer = module.add_value(None);
+    let sums = (0..count)
+        .map(|_| module.add_value(None))
+        .collect::<Vec<_>>();
+    let elems = sums
+        .iter()
+        .map(|sum| curios_cps::Atom::Value(*sum))
+        .collect();
+    let end = module.add_node(curios_cps::Node::ApplyCont(curios_cps::Edge {
+        target: f_return,
+        args: vec![curios_cps::Atom::Value(answer)],
+    }));
+    let mut body = module.add_node(match is_list {
+        true => curios_cps::Node::LetValue {
+            result: answer,
+            value: curios_cps::ValueExpr::List(elems),
+            next: end,
+        },
+        false => curios_cps::Node::LetIntrinsic {
+            result: answer,
+            op: curios_cps::Intrinsic::BytesChunk(count),
+            args: elems,
+            next: end,
+        },
+    });
+    for (index, sum) in sums.iter().enumerate().rev() {
+        body = module.add_node(curios_cps::Node::LetIntrinsic {
+            result: *sum,
+            op: curios_cps::Intrinsic::NatAdd,
+            args: vec![curios_cps::Atom::Value(param), nat(index as u32)],
+            next: body,
+        });
+    }
+
+    body
+}
+
+/// A body that joins `count` lists of two, one after another, and answers the whole: the second element of each is its place, and the first a sum over `param`, one that every list holds where `is_shared` and one of the list's own otherwise.
+fn joined_body(
+    module: &mut curios_cps::Module,
+    param: curios_cps::ValueId,
+    f_return: curios_cps::ContinuationId,
+    count: usize,
+    is_shared: bool,
+) -> curios_cps::NodeId {
+    let shared = is_shared.then(|| module.add_value(None));
+    let joins = (0..=count)
+        .map(|_| module.add_value(None))
+        .collect::<Vec<_>>();
+    let mut body = module.add_node(curios_cps::Node::ApplyCont(curios_cps::Edge {
+        target: f_return,
+        args: vec![curios_cps::Atom::Value(joins[count])],
+    }));
+    for index in (0..count).rev() {
+        let literal = module.add_value(None);
+        let first = shared.unwrap_or_else(|| module.add_value(None));
+        body = module.add_node(curios_cps::Node::LetIntrinsic {
+            result: joins[index + 1],
+            op: curios_cps::Intrinsic::ListConcat(2),
+            args: vec![
+                curios_cps::Atom::Value(joins[index]),
+                curios_cps::Atom::Value(literal),
+            ],
+            next: body,
+        });
+        body = module.add_node(curios_cps::Node::LetValue {
+            result: literal,
+            value: curios_cps::ValueExpr::List(vec![
+                curios_cps::Atom::Value(first),
+                nat(index as u32),
+            ]),
+            next: body,
+        });
+        if shared.is_none() {
+            body = module.add_node(curios_cps::Node::LetIntrinsic {
+                result: first,
+                op: curios_cps::Intrinsic::NatAdd,
+                args: vec![curios_cps::Atom::Value(param), nat(index as u32)],
+                next: body,
+            });
+        }
+    }
+    body = module.add_node(curios_cps::Node::LetValue {
+        result: joins[0],
+        value: curios_cps::ValueExpr::List(vec![]),
+        next: body,
+    });
+    if let Some(shared) = shared {
+        body = module.add_node(curios_cps::Node::LetIntrinsic {
+            result: shared,
+            op: curios_cps::Intrinsic::NatAdd,
+            args: vec![curios_cps::Atom::Value(param), nat(1)],
+            next: body,
+        });
+    }
+
+    body
+}
+
+/// The locals of a function `f` of one parameter, whose body is what `body` makes of the parameter and of the continuation `f` returns to.
+fn locals_of(
+    body: impl FnOnce(
+        &mut curios_cps::Module,
+        curios_cps::ValueId,
+        curios_cps::ContinuationId,
+    ) -> curios_cps::NodeId,
+) -> usize {
+    let mut module = curios_cps::Module::new();
+    let f = module.reserve_function();
+    let f_return = module.reserve_continuation();
+    let param = module.add_value(None);
+    let body = body(&mut module, param, f_return);
+    module.define_function(
+        f,
+        curios_cps::Function {
+            lineage: None,
+            debug_name: Some("f".into()),
+            params: vec![param],
+            return_cont: f_return,
+            body,
+            droppable: curios_cps::Droppable::Never,
+            terminates: false,
+        },
+    );
+
+    let main = module.reserve_function();
+    let main_return = module.reserve_continuation();
+    let resume = module.reserve_continuation();
+    let ignored = module.add_value(None);
+    let exit = module.add_node(halt_zero());
+    module.define_continuation(
+        resume,
+        curios_cps::Continuation {
+            lineage: None,
+            debug_name: None,
+            params: vec![ignored],
+            body: exit,
+            terminates: false,
+        },
+    );
+    let call = module.add_node(curios_cps::Node::ApplyFun {
+        callee: curios_cps::Callee::Known(f),
+        args: vec![nat(1)],
+        return_to: resume,
+    });
+    let call = module.add_node(curios_cps::Node::LetCont {
+        continuations: vec![resume],
+        body: call,
+    });
+    let body = module.add_node(curios_cps::Node::LetFun {
+        functions: vec![f],
+        body: call,
+    });
+    module.define_function(
+        main,
+        curios_cps::Function {
+            lineage: None,
+            debug_name: Some("main".into()),
+            params: vec![],
+            return_cont: main_return,
+            body,
+            droppable: curios_cps::Droppable::Never,
+            terminates: false,
+        },
+    );
+    module.set_entry(main);
+
+    let (mut wasm, _) = crate::into_wasm(&module, None);
+    let locals = wasm
+        .funcs_mut()
+        .filter(|(name, _)| {
+            let name = name.to_string();
+            name.starts_with("func/") && name.ends_with("$f")
+        })
+        .map(|(_, func)| func.locals.len())
+        .collect::<Vec<_>>();
+    assert_eq!(locals.len(), 1, "one function is emitted for `f`");
+    locals[0]
+}
+
+/// A computed element is stored where it is bound, so what a literal holds at once is its array and not its elements: twice the elements take as many locals, in a list and in a chunk of bytes.
+#[test]
+fn a_literal_of_computed_elements_takes_as_many_locals_at_any_length() {
+    for is_list in [true, false] {
+        let locals = |count| {
+            locals_of(|module, param, f_return| {
+                literal_body(module, param, f_return, count, is_list)
+            })
+        };
+
+        assert_eq!(locals(64), locals(128), "a list: {is_list}");
+    }
+}
+
+/// An element every literal of a region holds begins none of their arrays, which would all be live from where it is bound: literals each used up before the next take one local more over one sum between them than over a sum each, the sum's own, whatever their number.
+#[test]
+fn an_element_many_literals_hold_costs_one_local_whatever_their_number() {
+    for count in [64, 128] {
+        let locals = |is_shared| {
+            locals_of(|module, param, f_return| {
+                joined_body(module, param, f_return, count, is_shared)
+            })
+        };
+
+        assert_eq!(locals(true), locals(false) + 1, "{count} literals");
+    }
+}

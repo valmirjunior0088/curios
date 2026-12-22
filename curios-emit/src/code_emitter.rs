@@ -1,9 +1,9 @@
 use {
     super::{
         BigHelper, Bitwise, Chunk, Context, EmissionArg, EmissionCode, EmissionValueName,
-        FltHelper, ImmediateLayout, LoadAs, RopeData, Table, block, box_instrs, br, br_if, call,
-        concrete_val, either, get, i32_const, i32_type, null, rounding_code, set, slot_zero_instrs,
-        tee, when,
+        FltHelper, ImmediateLayout, LiteralPayload, LoadAs, RopeData, Table, block, box_instrs, br,
+        br_if, call, concrete_val, either, get, i32_const, i32_type, null, rounding_code, set,
+        slot_zero_instrs, tee, when,
     },
     curios_num::Rounding,
 };
@@ -2689,9 +2689,8 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
                 self.emit_instr(curios_wasm::Instr::I32Const {
                     value: arity as i32,
                 });
-                let payload = self
-                    .context
-                    .payload_instrs(&rope.payload, args, LoadAs::Nat);
+                let payload = LiteralPayload::chunk(self.context.table(), args);
+                let payload = self.context.payload_instrs(Some(value_name), &payload);
                 self.emit_instrs(payload);
                 self.emit_instr(curios_wasm::Instr::StructNew {
                     type_name: rope.leaf.clone(),
