@@ -384,12 +384,16 @@ export async function run(config) {
   const truth = (word, fail) =>
     word === 0 || word === 1 ? word === 1 : fail(`a Bool arrived as ${word}`);
 
+  // A `Byte` the program sent: its word is from `0` to `255`, and anything else is a module this compiler did not emit.
+  const octet = (word, fail) =>
+    word >= 0 && word <= 255 ? word : fail(`a Byte arrived as ${word}`);
+
   // What a hook is handed for each type a row spells: a `BigInt` for a `Nat` or an `Int`, a boolean for a `Bool`, a number for a `Byte` or an `Flt`, a `Uint8Array` for a `Bytes`, an array of those for a `List`, and for an `Option` its one value or `null` — each a copy the hook owns. A `Handle` is handed as itself: a standard stream's number, an object a hook answered, as that object, or one this harness made, whose state no hook can read.
   const lifts = {
     Nat: (value) => BigInt.asUintN(64, value),
     Int: (value) => value,
     Bool: truth,
-    Byte: (value) => value,
+    Byte: octet,
     Flt: (value) => value,
     Bytes: decodeBytes,
     Handle: (value, fail) =>
@@ -531,13 +535,16 @@ export async function run(config) {
     }
   }
 
+  // What stops a call of `row`, saying whose it is.
+  const failing = (row) => (what) => {
+    throw new Error(`ffi ${row.name}: ${what}`);
+  };
+
   // A program's own `foreign` row, implemented by `hook`: the operands decoded into copies the hook owns, then an `AbortSignal` that fires where the call is cancelled, and what it answers held to the row's results and copied in — nothing for a row with none, the one value for a row with one, and an object keyed by exactly the results' labels for a row with several, or a promise of one of those, which answers the row later. A row that does not return is answered by a hook that does not either, which ends the program by throwing. A violation stops the program, naming the row.
   const checked =
     (row, hook) =>
     (...operands) => {
-      const fail = (what) => {
-        throw new Error(`ffi ${row.name}: ${what}`);
-      };
+      const fail = failing(row);
 
       const controller = new AbortController();
       const answer = hook(
@@ -679,11 +686,11 @@ export async function run(config) {
   const laned =
     (row, answer) =>
     (...operands) => {
-      const dropped = operands.pop();
+      const dropped = truth(operands.pop(), failing(row));
       const pending = operands.pop();
       const handle = pending === null ? null : handled(pending);
 
-      if (dropped === 1) {
+      if (dropped) {
         Made.entry(handle)?.close?.();
         Made.forget(handle);
 

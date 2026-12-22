@@ -350,6 +350,48 @@ test("a Byte crosses whole at 0 and 255, and a hook's answer outside them stops 
   }
 });
 
+test("a Byte outside 0 to 255, or a dropped word that is no Bool, stops the program before its hook is called", async (t) => {
+  // The import is handed `operands` in place of the program's own, as a module this compiler did not emit could: the byte, no token, and whether the call is dropped.
+  let operands;
+  const instantiate = WebAssembly.instantiate;
+  t.mock.method(WebAssembly, "instantiate", (module, imports) => {
+    const byte = imports.ffi?.["/byte"];
+
+    if (byte !== undefined) {
+      imports.ffi["/byte"] = () => byte(...operands);
+    }
+
+    return instantiate(module, imports);
+  });
+
+  const handed = [];
+  const hooks = {
+    foreign: {
+      "/byte": (b) => {
+        handed.push(b);
+
+        return 0;
+      },
+    },
+  };
+
+  for (const word of [0, 255]) {
+    operands = [word, null, 0];
+    assert.equal((await execute(BYTE, hooks)).stdout, "0");
+  }
+
+  for (const [sent, pattern] of [
+    [[256, null, 0], /ffi \/byte: a Byte arrived as 256/],
+    [[-1, null, 0], /ffi \/byte: a Byte arrived as -1/],
+    [[7, null, 2], /ffi \/byte: a Bool arrived as 2/],
+  ]) {
+    operands = sent;
+    await stopped(BYTE, hooks, pattern);
+  }
+
+  assert.deepEqual(handed, [0, 255]);
+});
+
 test("a Bool is answered as a boolean, and a 1 in its place stops the program", async () => {
   const answering = (answer) => ({ foreign: { "/flag": () => answer } });
 
