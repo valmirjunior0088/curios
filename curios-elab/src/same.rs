@@ -207,7 +207,7 @@ impl Same {
 
 /// The digest of the part of a declaration `question` asks, where `definitions` holds the declaration at the place `places` keeps for it, `classified` answers what elaboration concluded of the definition it names and `island` the module it is declared in: what a unit records of a part it read of another unit, and what the part is asked again by, once the unit it was read from is no longer the one in scope. `Ok(None)` where the name declares no such part, which is an answer as any other is; `Err` where the part will not archive.
 ///
-/// **Two parts digest alike exactly where [`Same`] calls them one.** A part is consed alone ([`Sharing`]), which leaves one node for each structure under its binders' names and no position on any, then archived and digested, so what `spelled_alike` compares is what the bytes spell; a universe scheme is its inequalities alone ([`UniverseContext`]), so its bytes are what its equality reads. Each part holds what [`Same`] reads of it and nothing else: a signature its kind, a body its signature, and a group's member the group whole.
+/// **Two parts digest alike exactly where [`Same`] calls them one.** A part is consed alone ([`Sharing`]), which leaves one node for each structure under its binders' names and no position on any, then archived and digested, so what `spelled_alike` compares is what the bytes spell; a universe scheme is its inequalities alone ([`UniverseContext`]), so its bytes are what its equality reads. Each part holds what [`Same`] reads of it and nothing else: a signature its kind, a body its signature, and a group's member the group whole and which of its members it is.
 pub fn part_digest<'c>(
     definitions: &Definitions,
     places: &Places,
@@ -246,7 +246,8 @@ struct Asked<'a> {
 #[derive(Clone, Copy)]
 enum Holding<'a> {
     Whole(Plain<'a>),
-    Group(&'a RecItem),
+    /// The group, and which of its members the declaration is.
+    Group(&'a RecItem, u32),
 }
 
 /// What a digest reads of a declaration held whole: its type, its value, its scheme, and the sort its value inhabits, where it states one. A definition's, or a made name's.
@@ -311,7 +312,7 @@ pub fn item_part_digest(
                 written: Some(&definition.kind),
                 made: None,
                 proof: definition.proof,
-                parts: Holding::Group(rec),
+                parts: Holding::Group(rec, member),
             }
         }
         Place::Made { .. } => {
@@ -349,7 +350,7 @@ pub fn item_part_digest(
                 type_,
             )))
         }
-        Holding::Group(rec) => {
+        Holding::Group(rec, member) => {
             let members = rec
                 .group()
                 .iter()
@@ -365,6 +366,7 @@ pub fn item_part_digest(
 
             sealed(curios_archive::to_bytes(&(
                 kind.clone(),
+                member,
                 rec.universe_context().clone(),
                 members,
             )))
@@ -376,10 +378,10 @@ pub fn item_part_digest(
         Question::Kind(_) => sealed(curios_archive::to_bytes(&kind)).map(Some),
         Question::Signature(_) => signature().map(Some),
         Question::Body(_) => {
-            // A proof unfolds to nothing, and a group's member to its group, which its signature holds.
+            // A proof unfolds to nothing, and a group's member to its place in its group, which its signature holds.
             let body = match parts {
                 Holding::Whole(definition) if !proof => Some(sharing.share(definition.body)),
-                Holding::Whole(_) | Holding::Group(_) => None,
+                Holding::Whole(_) | Holding::Group(..) => None,
             };
             let part = (signature()?, totality, proof, body);
 
@@ -394,7 +396,7 @@ pub fn item_part_digest(
             // A group's member files none.
             let sort = match parts {
                 Holding::Whole(definition) => definition.sort.map(|sort| sharing.share(sort)),
-                Holding::Group(_) => None,
+                Holding::Group(..) => None,
             };
 
             sealed(curios_archive::to_bytes(&sort)).map(Some)

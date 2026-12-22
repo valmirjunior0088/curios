@@ -4,8 +4,8 @@ use {
     crate::*,
     curios_common::Qualifier,
     curios_core::{
-        Build, Definition, DefinitionKind, Global, Intrinsic, Item, Level, Nat, Sharing, Term,
-        Totality, UniverseConstraint, UniverseContext, UniverseParam,
+        Build, Definition, DefinitionKind, Free, Global, Intrinsic, Item, Level, Nat, RecItem,
+        Sharing, Term, Totality, UniverseConstraint, UniverseContext, UniverseParam,
     },
 };
 
@@ -118,4 +118,55 @@ fn a_signature_digests_as_it_is_compared() {
     assert_eq!(digest(&made), digest(&made.shared(&Sharing::new())));
     assert_ne!(digest(&made), digest(&further));
     assert!(!alike(&made, &further));
+}
+
+/// The name `path` in the root.
+fn named(path: &str) -> Global {
+    Global::Authored(Qualifier::from([path]))
+}
+
+/// The group of `first : Nat = 0` and `second : Nat = 1`, under the names given.
+fn paired(first: &str, second: &str) -> Item {
+    let member = |index: u8, path: &str| match stated(index.into(), false) {
+        Item::Let(definition) => (
+            Free::local(index.into(), Some(path)),
+            Definition {
+                name: named(path),
+                ..*definition
+            },
+        ),
+        Item::Rec(_) | Item::Nominal(_) => unreachable!("a definition of its own"),
+    };
+
+    Item::Rec(RecItem::new(vec![member(0, first), member(1, second)]))
+}
+
+/// A member's name is its place in the group: two members that change names leave every term of the group as it was, and each name reads the other's member, so its signature and its body compare otherwise and digest otherwise.
+#[test]
+fn a_member_that_takes_anothers_place_is_another_part() {
+    let (held, turned) = (paired("T", "U"), paired("U", "T"));
+    let total = total();
+    let compared = |item| Compared {
+        item,
+        classified: &total,
+        island: Qualifier::empty(),
+    };
+    let digest = |item: &Item, question: &Question| {
+        let place = item
+            .placed_alone(&named("T"))
+            .expect("the group declares the name");
+
+        item_part_digest(item, place, &total, Qualifier::empty(), question).expect("a part digests")
+    };
+    // `T` is the second of the members that changed names.
+    let same = Same::of(compared(&turned), compared(&held), 1);
+
+    for question in [Question::Signature(named("T")), Question::Body(named("T"))] {
+        assert!(!same.answers(&question));
+        assert_ne!(digest(&turned, &question), digest(&held, &question));
+        assert_eq!(
+            digest(&paired("T", "U"), &question),
+            digest(&held, &question)
+        );
+    }
 }

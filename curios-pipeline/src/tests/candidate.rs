@@ -13,17 +13,24 @@ use {
 
 /// `source` compiled as the unit `/lib` over `baseline`, against the prelude, taking what it can from `cabinet`.
 fn recompile_from(source: &str, baseline: &Unit, cabinet: &Filings) -> Unit {
+    compiled_from(source, Some((baseline, cabinet))).expect("the unit compiles over its baseline")
+}
+
+/// `source` compiled as the unit `/lib` against the prelude, or refused: over a baseline and taking what it can from a cabinet, where `over` holds them, and whole otherwise.
+fn compiled_from(source: &str, over: Option<(&Unit, &Filings)>) -> Result<Unit, String> {
     let modules = mounted("lib", source);
 
     with_prelude(|prelude| {
+        let moved = vec![false; prelude.len()];
+
         compile_unit(
             &Judging::default(),
             Predecessors::over(prelude),
             &SYNTAX,
             &UnitSource::mounted(&modules),
-            Some(Over {
+            over.map(|(baseline, cabinet)| Over {
                 baseline,
-                moved: &vec![false; prelude.len()],
+                moved: &moved,
                 candidates: Some(cabinet),
             }),
             &|_| {},
@@ -31,7 +38,6 @@ fn recompile_from(source: &str, baseline: &Unit, cabinet: &Filings) -> Unit {
         )
     })
     .map_err(String::from)
-    .expect("the unit compiles over its baseline")
 }
 
 /// The name `/lib/<name>`.
@@ -339,4 +345,53 @@ fn a_definition_taken_from_the_cabinet_publishes_the_kept_structure_it_names() {
 
     assert_stored_alike(&unit_of(&source("1", apart)), &back);
     assert!(cabinet.read().contains(&identity(&first, "made")));
+}
+
+/// Two members of a group that change names leave each term of the group as it was, and what read one by its name now reads the other: `same` was resolved at the `Eql` of `Nat`, which `T(0)` was, and is elaborated again at `Bool`'s, though the cabinet holds a candidate of it.
+#[test]
+fn a_candidate_that_read_a_member_that_changed_places_is_passed_over() {
+    let source = |zero: &str, other: &str| {
+        fill!(
+            "use /std/{Nat, Bool}\n\npub let ${zero}(n: Nat) -> Type => match n | 0 => Nat | k + 1 => ${other}(k) end\npub and ${other}(n: Nat) -> Type => match n | 0 => Bool | k + 1 => ${zero}(k) end;\n\npub let same(a: T(0), b: T(0)) -> Bool => a == b;\n",
+            zero,
+            other
+        )
+    };
+    let first = unit_of(&source("T", "U"));
+    let mut cabinet = Filings::default();
+    cabinet.file(&first);
+
+    let turned = recompile_from(&source("U", "T"), &first, &cabinet);
+
+    assert_eq!(
+        cabinet
+            .candidates(Facet::Elaboration, &input(&turned, "same"))
+            .len(),
+        1,
+        "the cabinet holds what the first text's declaration was made into"
+    );
+    assert_stored_alike(&unit_of(&source("U", "T")), &turned);
+}
+
+/// A proof of what a member computed is refused once the member changed places, over a cabinet that holds it proved, and refused as a whole compile refuses it: `even(0)` is `false` where the two names are turned.
+#[test]
+fn a_proof_over_a_member_that_changed_places_is_refused_as_a_whole_compile_refuses_it() {
+    let source = |holds: &str, fails: &str| {
+        fill!(
+            "use /std/{Nat, Bool, Eq}\n\npub let ${holds}(n: Nat) -> Bool => match n | 0 => true | k + 1 => ${fails}(k) end\npub and ${fails}(n: Nat) -> Bool => match n | 0 => false | k + 1 => ${holds}(k) end;\n\npub let proved: Eq()(even(0), true) = Eq/refl();\n",
+            holds,
+            fails
+        )
+    };
+    let first = unit_of(&source("even", "odd"));
+    let mut cabinet = Filings::default();
+    cabinet.file(&first);
+    let turned = source("odd", "even");
+    let refused = |over| {
+        compiled_from(&turned, over)
+            .map(|_| ())
+            .expect_err("`even(0)` is `false`")
+    };
+
+    assert_eq!(refused(Some((&first, &cabinet))), refused(None));
 }
