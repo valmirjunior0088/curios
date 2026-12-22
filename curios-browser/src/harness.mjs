@@ -857,7 +857,8 @@ export async function run(config) {
 
         await finished(advance, turn[3]);
 
-        if (deadlocked) {
+        // A standard error the program closed names nothing, so the report is written nowhere, as on every host.
+        if (deadlocked && !closed.has(STDERR)) {
           emitted("stderr", new TextEncoder().encode(config.deadlock));
         }
 

@@ -983,6 +983,24 @@ main()
   assert.match(stderr, /^deadlock: /);
 });
 
+test("a deadlock is reported on no standard error the program closed, and ends with code 1 all the same", async () => {
+  for (const [ended, reported] of [
+    ["stderr", /^$/],
+    ["stdout", /^deadlock: /],
+  ]) {
+    const { exitCode, stderr } = await execute(`
+use /std/{Io, Proc, Try}
+let main() -> Io({}) =>
+    let _ = Try/run(Io/finish(Proc/${ended}))!;
+    Io/select(@{}, []);
+main()
+`);
+
+    assert.equal(exitCode, 1);
+    assert.match(stderr, reported);
+  }
+});
+
 test("an exit releases the scope it is made in, told it was cancelled, before the run ends with its code", async () => {
   const { exitCode, stdout, stderr, returned } = await execute(`
 use /std/{Io, Proc, print}
