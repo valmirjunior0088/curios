@@ -14,8 +14,8 @@
 
 use {
     crate::{
-        Declarations, Driver, Segment, binders, call_path, forceable, labelled, least_fixpoint,
-        opened, opened_block, peel, rec_member,
+        Climbing, Climbs, Declarations, Driver, Segment, binders, call_path, climb, forceable,
+        labelled, opened, opened_block, peel, rec_member,
     },
     curios_common::recurse,
     curios_core::{
@@ -25,7 +25,7 @@ use {
     },
     curios_tracing::profile,
     std::{
-        collections::{BTreeMap, BTreeSet, HashMap, HashSet},
+        collections::{BTreeMap, BTreeSet, HashSet},
         hash::{Hash, Hasher},
     },
 };
@@ -177,17 +177,7 @@ fn sweep<D: Driver>(
     parts: &[Term],
 ) -> (Marked, Option<D::Error>) {
     let mut climbs = Climbs::default();
-    let mut walk = Walk {
-        driver,
-        vectors,
-        forcing: Vec::new(),
-        entered: HashSet::new(),
-        marked: Marked::default(),
-        refused: None,
-        climbs: &mut climbs,
-        fed: None,
-        groups: HashMap::new(),
-    };
+    let mut walk = Walk::over(driver, &mut climbs, vectors);
     for part in parts {
         walk.walk(part);
     }
@@ -347,8 +337,8 @@ pub fn held_by<D: Driver>(driver: &mut D, declarations: Declarations<'_>) -> Hel
 /// One declaration's traversal: which of its universe parameters something it holds mentions.
 struct Walk<'a, D: Driver> {
     driver: &'a mut D,
-    /// The climbs this walk is a step of, and the groups its reading has read ([`Climbs`]).
-    climbs: &'a mut Climbs,
+    /// The climbs this walk is a step of, and what its reading has found of each group's held levels.
+    climbs: &'a mut Climbs<RecGroup, Marked>,
     vectors: &'a Vectors,
     /// The `rec` members this walk is already inside, innermost last: positivity's guard, for positivity's reason.
     forcing: Vec<(RecGroup, usize)>,
@@ -356,98 +346,25 @@ struct Walk<'a, D: Driver> {
     entered: HashSet<Entered>,
     marked: Marked,
     refused: Option<D::Error>,
-    /// The outermost climb whose estimate what this walk marked rests on, by its depth in [`Climbs::climbing`], the walk's own climb's included.
-    fed: Option<usize>,
-    /// The held levels of each group this walk met whose climb read the estimate of a climb around it, which hold while those estimates do, through this walk; `None` for a group not read by its unfolding ([`RecGroup::descends`]).
-    groups: HashMap<RecGroup, Option<Marked>>,
-}
-
-/// What one reading of held levels shares across every climb it makes: the climbs in progress and the groups read once and for all.
-///
-/// The groups a reading meets are connected through reduction where no name connects them: a group's body forces to a call of another, minted anew by the substitution that opened it, whose body forces to a call of the first. A climb of a group already being climbed further out would climb it again, and that one the other again, without end, so a group met while it is climbed reads that climb's estimate, as a walk reads its own group's. That is the least fixpoint of the groups together taken one inside the other (Bekić): the inner climb settles under the outer's estimate, and the outer's next round climbs the inner again under its next.
-#[derive(Default)]
-struct Climbs {
-    /// The groups being climbed, outermost first, each with its estimate so far.
-    climbing: Vec<(RecGroup, Marked)>,
-    /// The held levels of each group whose climb read no estimate but its own and those of climbs inside it, for the rest of the reading; `None` for a group not read by its unfolding.
-    settled: HashMap<RecGroup, Option<Marked>>,
-}
-
-/// What a climb of one group found: what its unfolding holds, the first reduction a walk of it refused, and the outermost climb around it whose estimate it read.
-struct Climbed<E> {
-    held: Option<Marked>,
-    exhausted: Option<E>,
-    fed: Option<usize>,
 }
 
 /// The span each climb of a group's held levels opens: the group a reading starts at, and each it climbs into.
 pub const GROUP_HELD: &str = "group_held";
 
-/// The levels two instances of `group` are told apart by: what its members' unfoldings hold where conversion compares them, the least fixpoint over its members from none, a member met again contributing what the fixpoint holds so far. Each member's body is read under its leading lambdas, opened at fresh binders ([`peel`]), and its type is not read, as no parameter's type is. A reduction the driver refuses is kept, and the caller reads it as every level held. `None` for a group not read by its unfolding ([`RecGroup::descends`]), which the caller reads as written.
+/// The levels two instances of `group` are told apart by: what its members' unfoldings hold where conversion compares them, the least fixpoint over its members from none, a member met again contributing what the fixpoint holds so far. Each member's body is read under its leading lambdas, opened at fresh binders ([`peel`]), and its type is not read, as no parameter's type is. A reduction the driver refuses is kept, and holds every level. `None` for a group not read by its unfolding ([`RecGroup::descends`]), which the caller reads as written.
 pub fn group_held<D: Driver>(driver: &mut D, group: &RecGroup) -> Option<HeldLevels<D::Error>> {
-    let climbed = climb(driver, &mut Climbs::default(), group);
-    climbed.held.map(|held| HeldLevels {
-        heads: held.heads,
-        every: held.every,
-        exhausted: climbed.exhausted,
-    })
-}
-
-/// [`group_held`] inside a reading: the least fixpoint over `group`'s members from none, climbed with `climbs` holding the climbs around it.
-fn climb<D: Driver>(driver: &mut D, climbs: &mut Climbs, group: &RecGroup) -> Climbed<D::Error> {
-    profile!(GROUP_HELD);
-    if !group.descends() {
-        return Climbed {
-            held: None,
-            exhausted: None,
-            fed: None,
-        };
-    }
-    let bodies = (0..group.length())
-        .map(|index| peel(driver, group.member_body(index)).body)
-        .collect::<Vec<_>>();
     let vectors = Vectors {
         computed: BTreeMap::new(),
     };
+    let mut climbs = Climbs::default();
+    let mut walk = Walk::over(driver, &mut climbs, &vectors);
+    let marked = walk.group_marks(group)?;
 
-    let depth = climbs.climbing.len();
-    climbs.climbing.push((group.clone(), Marked::default()));
-    let mut exhausted = None;
-    let mut fed: Option<usize> = None;
-    let held = least_fixpoint(Marked::default(), |estimate| {
-        climbs.climbing[depth].1 = estimate.clone();
-        let mut walk = Walk {
-            driver: &mut *driver,
-            climbs: &mut *climbs,
-            vectors: &vectors,
-            forcing: (0..group.length())
-                .map(|member| (group.clone(), member))
-                .collect(),
-            entered: HashSet::new(),
-            marked: estimate.clone(),
-            refused: None,
-            fed: None,
-            groups: HashMap::new(),
-        };
-        for body in &bodies {
-            walk.walk(body);
-        }
-        if exhausted.is_none() {
-            exhausted = walk.refused;
-        }
-        // An estimate read from a climb around this one makes what it holds that climb's to settle; this climb's own is what it settles.
-        if let Some(read) = walk.fed.filter(|read| *read < depth) {
-            fed = Some(fed.map_or(read, |fed| fed.min(read)));
-        }
-        walk.marked
-    });
-    climbs.climbing.pop();
-
-    Climbed {
-        held: Some(held),
-        exhausted,
-        fed,
-    }
+    Some(HeldLevels {
+        heads: marked.heads,
+        every: marked.every,
+        exhausted: walk.refused,
+    })
 }
 
 /// A node as a walk entered it, inside the `rec` members of its path. Told apart by the node's address, and holding the node, so the address is the node's for as long as the walk keys by it: the walk forces and opens what it reads and drops what it made, and a node met later could take a freed one's address.
@@ -471,7 +388,33 @@ impl Hash for Entered {
     }
 }
 
-impl<D: Driver> Walk<'_, D> {
+impl<D: Driver> Climbing for Walk<'_, D> {
+    type Key = RecGroup;
+    type Found = Marked;
+
+    fn climbs(&mut self) -> &mut Climbs<RecGroup, Marked> {
+        self.climbs
+    }
+}
+
+impl<'a, D: Driver> Walk<'a, D> {
+    /// A walk inside no member, with nothing marked.
+    fn over(
+        driver: &'a mut D,
+        climbs: &'a mut Climbs<RecGroup, Marked>,
+        vectors: &'a Vectors,
+    ) -> Self {
+        Self {
+            driver,
+            climbs,
+            vectors,
+            forcing: Vec::new(),
+            entered: HashSet::new(),
+            marked: Marked::default(),
+            refused: None,
+        }
+    }
+
     /// A level standing where two instances would differ in it. The walk opens every binder it crosses and enters no universe binder, so a parameter here is the declaration's own.
     fn level(&mut self, level: &Level) {
         self.marked
@@ -503,48 +446,46 @@ impl<D: Driver> Walk<'_, D> {
         }
     }
 
-    /// The levels `group`'s unfolding holds: the estimate of the climb of it this walk is inside, and otherwise its climb, made once a reading where it reads no estimate around it and once a walk where it does, a reduction it refused holding every level. `None` for a group not read by its unfolding.
+    /// The levels `group`'s unfolding holds, as its reading knows them ([`Climbs::known`]) or by a climb of it, a reduction refused there holding every level. `None` for a group not read by its unfolding.
     fn group_marks(&mut self, group: &RecGroup) -> Option<Marked> {
-        if let Some(depth) = self
-            .climbs
-            .climbing
-            .iter()
-            .position(|(climbing, _)| climbing == group)
-        {
-            self.feed(Some(depth));
-            return Some(self.climbs.climbing[depth].1.clone());
+        if !group.descends() {
+            return None;
         }
-        if let Some(held) = self.climbs.settled.get(group) {
-            return held.clone();
+        if let Some(marked) = self.climbs.known(group) {
+            return Some(marked);
         }
-        if let Some(held) = self.groups.get(group) {
-            return held.clone();
-        }
-        let climbed = climb(self.driver, self.climbs, group);
-        let held = climbed.held.map(|held| Marked {
-            every: held.every || climbed.exhausted.is_some(),
-            ..held
-        });
-        if self.refused.is_none() {
-            self.refused = climbed.exhausted;
-        }
-        match climbed.fed {
-            Some(_) => {
-                self.feed(climbed.fed);
-                self.groups.insert(group.clone(), held.clone());
-            }
-            None => {
-                self.climbs.settled.insert(group.clone(), held.clone());
-            }
-        }
-        held
-    }
 
-    /// What this walk marked rests on the estimate of the climb at `depth` too.
-    fn feed(&mut self, depth: Option<usize>) {
-        if let Some(depth) = depth {
-            self.fed = Some(self.fed.map_or(depth, |fed| fed.min(depth)));
-        }
+        profile!(GROUP_HELD);
+        let bodies = (0..group.length())
+            .map(|index| peel(self.driver, group.member_body(index)).body)
+            .collect::<Vec<_>>();
+        let vectors = Vectors {
+            computed: BTreeMap::new(),
+        };
+
+        Some(climb(
+            self,
+            group.clone(),
+            Marked::default(),
+            |walk, estimate| {
+                let mut step = Walk {
+                    forcing: (0..group.length())
+                        .map(|member| (group.clone(), member))
+                        .collect(),
+                    marked: estimate.clone(),
+                    ..Walk::over(&mut *walk.driver, &mut *walk.climbs, &vectors)
+                };
+                for body in &bodies {
+                    step.walk(body);
+                }
+                let (mut marked, refused) = (step.marked, step.refused);
+                marked.every |= refused.is_some();
+                if walk.refused.is_none() {
+                    walk.refused = refused;
+                }
+                marked
+            },
+        ))
     }
 
     /// A nominal occurrence's instance: its levels at the family's invariant positions, and nothing at an irrelevant one.
