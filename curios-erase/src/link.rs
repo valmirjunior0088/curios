@@ -10,8 +10,8 @@
 
 use {
     crate::{
-        AtSorts, Environment, ErasedItem, ErasedNames, ErasedProgram, ErasedUnit, Erasures, Error,
-        Export, Origin, Sorts,
+        AtSorts, Environment, ErasedItem, ErasedProgram, ErasedUnit, Erasures, Export, Origin,
+        Sorts,
     },
     curios_tracing::{profile, sample},
     std::{
@@ -242,11 +242,8 @@ impl Linking {
                 _ => None,
             },
         )?;
-        // Held to what an erased fragment is held to where it is built, since this is the form that is stored.
-        taken
-            .module
-            .verify_fragment()
-            .expect("evaluating an item leaves what its erasure was held to");
+        // Held to the structure an erased fragment is held to where it is built, since this is the form that is stored. The recursion rules were asked of the item as it was erased.
+        taken.module.verify_fragment_structure();
         if taken.module.computes() {
             return None;
         }
@@ -415,11 +412,7 @@ pub fn reached<'a>(units: &[&ErasedUnit], roots: impl Iterator<Item = &'a Erased
 }
 
 /// Link a program: `own`, its module's erased items, and `entry`, its entry's, with what they reach of `scope` — verified whole, as the module the back half lowers.
-pub fn link(
-    scope: Erasures<'_>,
-    own: &ErasedUnit,
-    entry: &ErasedItem,
-) -> Result<ErasedProgram, Error> {
+pub fn link(scope: Erasures<'_>, own: &ErasedUnit, entry: &ErasedItem) -> ErasedProgram {
     profile!("link");
     let reached = reached(
         scope.units(),
@@ -442,10 +435,8 @@ pub fn link(
     let Linking {
         module, evaluating, ..
     } = linking;
-    // Every fragment was held to the recursion rules where it was erased: its own groups by its verification, and what it applies of another through that function's interface. So nothing here is expected to be refused, and a refusal would name nothing an extent was kept for.
-    module.verify().map_err(|error| {
-        Error::refused_by_verifier(error, &BTreeMap::new(), &ErasedNames::default())
-    })?;
+    // Every fragment was held to the recursion rules where it was erased: its own groups by its verification, and what it applies of another through that function's interface.
+    module.verify_structure();
 
-    Ok(ErasedProgram::new(module, evaluating))
+    ErasedProgram::new(module, evaluating)
 }

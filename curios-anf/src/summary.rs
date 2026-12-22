@@ -119,7 +119,7 @@ impl Summary {
             .join(composer.region(rhs.sub_blocks(), &mut context))
     }
 
-    /// The total behavior of executing a statement: a `Let` evaluates its right-hand side; binding functions performs nothing (dormancy), and so does binding a recursive group, whose computed members are forced by need — an initializer runs when something reads its member, and the verifier holds it to performing no effect, so what it can contribute then is a trap or divergence the language does not owe a program that never forces it.
+    /// The total behavior of executing a statement: a `Let` evaluates its right-hand side; binding functions performs nothing (dormancy), and so does binding a recursive group, whose computed members are forced by need — an initializer runs when something reads its member, and performs no effect, which a program is held to as it is erased, so what it can contribute then is a trap or divergence the language does not owe a program that never forces it.
     pub fn statement_behavior(&self, module: &Module, statement: &Statement) -> LocalBehavior {
         match statement {
             Statement::Let { rhs, .. } => self.rhs_behavior(module, rhs),

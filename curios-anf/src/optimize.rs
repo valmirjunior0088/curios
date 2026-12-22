@@ -36,7 +36,7 @@ pub const ANF_OPTIMIZE: &str = "anf_optimize";
 ///
 /// Each prune is followed by a compaction whose [`Compaction`](super::Compaction) is dropped, so this must run on a module nothing else indexes into: the pipeline hands it the module `ErasedProgram::into_module` released, a linked program no fragment holds an identity of.
 ///
-/// **The module is not verified again on entry: that would be a second reading of the same bytes.** A program's module arrives here straight from its link, which verifies the whole module ([`Module::verify`]) and hands it over unmutated; verifying again walks everything it linked a second time to reach the same verdict. Every other verification stays: erasure's, the one after closed-term evaluation, and the one each prune and compaction ends with.
+/// **The module is not verified again on entry: that would be a second reading of the same bytes.** A program's module arrives here straight from its link, which verifies the whole module ([`Module::verify_structure`]) and hands it over unmutated; verifying again walks everything it linked a second time to reach the same verdict. Every other verification stays: erasure's, the one after closed-term evaluation, and the one each prune and compaction ends with.
 ///
 /// The stage takes its first segment with [`grown`], as every stage does: what the transformations walk is as deep as the program they are handed.
 pub fn optimize(module: &mut Module) {
@@ -60,9 +60,7 @@ fn optimize_within(module: &mut Module) {
         }
     }
     // Verified once for the loop rather than once per round. Every round installs only what `apply` proved closed and in scope, so a violation is a defect of that proof either way, and naming the round it happened in is all a per-round walk would buy — eight walks over a module that grows tenfold under reification.
-    module
-        .verify()
-        .expect("closed-term evaluation preserves a verifiable module");
+    module.verify_structure();
     specialize_literal_spines(module);
     eliminate_reconstruction(module);
     rebase_monoid_recursion(module);
@@ -94,7 +92,5 @@ pub fn evaluate_since(module: &mut Module, mark: &Mark) -> bool {
 /// An identity the compaction's maps lack stops it. The verification after it holds what the passes before it wrote to the representation's contract, over the module as it is explicated.
 fn compact(module: &mut Module) {
     module.compact();
-    module
-        .verify()
-        .expect("compaction preserves the representation contract");
+    module.verify_structure();
 }

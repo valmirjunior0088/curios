@@ -205,7 +205,7 @@ pub fn erase_program(
                 )?
             };
 
-            link(scope, &own, &entry)
+            Ok(link(scope, &own, &entry))
         })
     })
 }

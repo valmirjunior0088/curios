@@ -1828,7 +1828,7 @@ where
     profile!(LOWER_FROM_ANF);
     observe(Stage::Anf(&anf_module));
 
-    // Shrink before lowering: drop the items the program neither reaches nor runs for effect, so CPS's whole-module fixpoint sees only the live slice (see `curios_anf::optimize`). Verified rather than verifying: erasure sealed this very module through `finalize`, which verified it.
+    // Shrink before lowering: drop the items the program neither reaches nor runs for effect, so CPS's whole-module fixpoint sees only the live slice (see `curios_anf::optimize`). Not verified on entry: the link verified this very module.
     curios_anf::optimize(&mut anf_module);
 
     observe(Stage::AnfOptm(&anf_module));

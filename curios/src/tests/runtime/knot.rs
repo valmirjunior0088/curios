@@ -215,3 +215,125 @@ fn an_initializer_is_read_through_the_arm_its_constructed_scrutinee_takes() {
         "{refused}"
     );
 }
+
+/// A read of the value being computed that only a transformation brings into view, in an arm no run takes, refuses nothing: evaluation answers the call of `id`, the recursion is specialized or inverted, and a description is handed to a function that drops it, each in an initializer whose value prints.
+#[test]
+fn a_read_a_transformation_brings_into_view_refuses_no_program_that_runs() {
+    for source in [
+        r#"
+        use /std/{Nat}
+        let id(f: (Nat) -> Nat) -> (Nat) -> Nat => f;
+        let spin(k: Nat, acc: Nat) -> Nat =>
+            match k | 0 => acc | j + 1 => spin(j, (acc + j) % 7) end;
+        let n: Nat = id((b) => match b | 0 => n | k + 1 => k + 3 end)(spin(100000, 0));
+        /std/print(Nat/to_str(n))
+        "#,
+        r#"
+        use /std/{Nat, List, Io, Proc, print}
+        let deep(d: Nat, h: (Nat) -> Nat) -> (Nat) -> Nat =>
+            match d
+            | 0 => h
+            | k + 1 =>
+                let g: (Nat) -> Nat = deep(k, h);
+                match g(1) | 0 => h | j + 1 => g end
+            end;
+        let pick(x: Nat) -> Nat =>
+            let n: Nat = deep(x, (b) => match b | 0 => n | k + 1 => k + 5 end)(1);
+            n;
+        let main() -> Io({}) => print(Nat/to_str(pick(List/length(Proc/args()!))));
+        main()
+        "#,
+        r#"
+        use /std/{Nat, List, Io, Proc, print}
+        induct Way: Type | direct() | other(Way) end
+        let go(way: Way, h: (Nat) -> Nat, x: Nat) -> Nat =>
+            let f: (Nat) -> Nat =
+                match way
+                | direct() => h
+                | other(rest) => let v = go(rest, h, x); (y) => v + y
+                end;
+            f(x);
+        let pick(x: Nat) -> Nat =>
+            let n: Nat = go(Way/direct(), (b) => match b | 0 => 5 | k + 1 => n + k end, x);
+            n;
+        let main() -> Io({}) => print(Nat/to_str(pick(List/length(Proc/args()!))));
+        main()
+        "#,
+        r#"
+        use /std/{Nat, List, Io, Proc, print}
+        let keep(g: () -> Nat) -> Nat => 1;
+        let pick(f: (Io({})) -> Nat) -> Nat =>
+            let n: Nat = f(print("never")) + keep(() => n);
+            n;
+        let main() -> Io({}) =>
+            let f: (Io({})) -> Nat = match List/length(Proc/args()!) | 0 => (_) => 4 | _ => (_) => 5 end;
+            print(Nat/to_str(pick(f)));
+        main()
+        "#,
+    ] {
+        assert_eq!(run(source), b"5", "{source}");
+    }
+}
+
+/// The same reads where a run takes them stop the program at the value, by its name, whether the read is answered as it is or placed in a list or a tuple: the compiler could not follow the call that reads it, and evaluation, which can, refuses nothing in its place.
+#[test]
+fn a_read_a_transformation_brings_into_view_stops_the_run_that_takes_it() {
+    for (name, source) in [
+        (
+            "/n",
+            r#"
+        use /std/{Nat}
+        let id(f: (Nat) -> Nat) -> (Nat) -> Nat => f;
+        let n: Nat = id((b) => b + n)(1);
+        /std/print(Nat/to_str(n))
+        "#,
+        ),
+        (
+            "/n",
+            r#"
+        use /std/{Nat}
+        let id(f: () -> Nat) -> () -> Nat => f;
+        let n: Nat = id(() => n)();
+        /std/print(Nat/to_str(n))
+        "#,
+        ),
+        (
+            "/xs",
+            r#"
+        use /std/{Nat, List}
+        let id(f: () -> List(Nat)) -> () -> List(Nat) => f;
+        let xs: List(Nat) = id(() => [1, ..xs])();
+        /std/print(Nat/to_str(List/length(xs)))
+        "#,
+        ),
+        (
+            "/p",
+            r#"
+        use /std/{Nat}
+        let id(f: () -> {Nat, Nat}) -> () -> {Nat, Nat} => f;
+        let p: {Nat, Nat} = id(() => (1, p.0))();
+        /std/print(Nat/to_str(p.0))
+        "#,
+        ),
+        (
+            "/n",
+            r#"
+        use /std/{Nat, Byte, Parse}
+        let n: Nat =
+            match Parse/run(Parse/map(Parse/bytes/byte(), (b) => Byte/to_nat(b) + n), 0x[0x01])
+            | success(v) => v
+            | failure(_) => 0
+            end;
+        /std/print(Nat/to_str(n))
+        "#,
+        ),
+    ] {
+        let error = error(source);
+        assert!(
+            error.contains(&format!(
+                "panic: the recursive value `{name}` was read while its own initializer was still running"
+            )),
+            "{source}\n{error}"
+        );
+    }
+}

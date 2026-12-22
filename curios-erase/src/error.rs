@@ -122,7 +122,7 @@ impl Error {
         extents: &BTreeMap<curios_anf::ValueId, curios_core::Extent>,
         names: &ErasedNames,
     ) -> Self {
-        // A member and a callee by the name erasure minted each for, and by the erased program's own where it minted it for none: a lambda written in place, a fragment linked past the names of its items.
+        // A member and a callee by the name erasure minted each for, and by the erased program's own where it minted it for none, as for a lambda written in place.
         let member = |value: curios_anf::ValueId, erased: String| match names.values.get(&value) {
             Some(name) => ErasedName::Named(*name),
             None => ErasedName::Erased(erased),
@@ -223,9 +223,7 @@ impl Error {
                         "{category} needed {attempted} units with {remaining} left"
                     ));
                 }
-                said.stating(
-                    "each declaration is erased on a budget of its own",
-                );
+                said.stating("each declaration is erased on a budget of its own");
 
                 said
             }

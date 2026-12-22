@@ -694,3 +694,23 @@ fn an_initializer_reads_its_own_member_through_a_call_of_the_function_that_binds
         );
     }
 }
+
+/// The recursion rules are a program's to break and are asked of it once: a module whose member reads itself is refused by them, and is whole by its structure, which is all a transformation is held to.
+#[test]
+fn a_modules_structure_is_checked_without_the_recursion_rules() {
+    let mut builder = Builder::new();
+    let value = builder.value(Some("value".into()));
+    builder.open_block();
+    let init = builder.seal_block(Terminator::Return(Atom::Value(value)));
+    let group = builder.rec_group(vec![], vec![(value, init)]);
+    builder.item_rec(group);
+    builder.open_block();
+    let entry = builder.seal_block(Terminator::Return(Atom::Value(value)));
+    builder.set_entry(entry);
+
+    builder.module().verify_structure();
+    assert!(matches!(
+        builder.finalize(),
+        Err(VerifyError::EvaluationCycle { .. })
+    ));
+}

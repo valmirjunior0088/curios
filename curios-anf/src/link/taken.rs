@@ -226,7 +226,7 @@ impl Module {
     ///
     /// `value` says whether a value before the mark is one a module may import, and `function` under what interface a function before the mark is applied, `None` where it is none a module may import. `None` where the suffix names a value or a function that cannot be imported, or holds something that what stands before the mark owns.
     ///
-    /// The module is not verified here: whoever takes it holds it to what a fragment is held to ([`Module::verify_fragment`]), as whoever builds one does.
+    /// The module is not verified here: whoever takes it holds it to the structure a fragment is held to ([`Module::verify_fragment_structure`]).
     pub fn taken(
         &self,
         mark: &Mark,

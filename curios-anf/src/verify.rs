@@ -6,6 +6,8 @@
 //!
 //! The two halves differ in whose fault a violation is. A broken structural rule is a malformed module, which only a faulty producer makes, so it panics — [`StructuralFault`] names which rule, and is a value only so this crate's tests can read one without the panic. A broken recursion rule is something a program can do, so it is the [`VerifyError`] handed back, naming members and calls by their source names for the refusal the elaborator renders.
 //!
+//! So the structure is asked of a module wherever one is made, and the recursion rules once, of a program as it is erased. A transformation may bring into view a read of a member those rules could not follow, in an arm no run takes, and refusing it there would refuse a program that runs right. Where a run does take it, the read stops the program by name, as every read the rules cannot follow does.
+//!
 //! The walk recurses over the module's block structure inside [`recurse`], so a deep module diagnoses on the default test-thread stack instead of overflowing it.
 
 mod eager;
@@ -195,7 +197,19 @@ impl Module {
         self.check_recursion()
     }
 
-    /// The first structural rule the module breaks as `entry` describes it, if any — what [`verify`](Self::verify) and [`verify_fragment`](Self::verify_fragment) panic on, handed back so a test can read which rule fired.
+    /// Check the module against the representation contract alone, and panic where a rule is broken: what whoever links a program or transforms one holds its own work to. The recursion rules were asked where it was erased.
+    pub fn verify_structure(&self) {
+        profile!("verify");
+        self.assert_structure(Entry::Required);
+    }
+
+    /// [`verify_structure`](Self::verify_structure) for a fragment, which carries no entry block.
+    pub fn verify_fragment_structure(&self) {
+        profile!("verify_fragment");
+        self.assert_structure(Entry::Absent);
+    }
+
+    /// The first structural rule the module breaks as `entry` describes it, if any — what every one of these checks panics on, handed back so a test can read which rule fired.
     pub(crate) fn structure_fault(&self, entry: Entry) -> Option<StructuralFault> {
         grown(|| Verifier::new(self).run(entry)).err()
     }

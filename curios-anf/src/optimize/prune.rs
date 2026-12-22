@@ -122,9 +122,7 @@ pub fn prune_unreachable(module: &mut Module) {
     module.retain_values(&keep_values);
     module.retain_rec_groups(&keep_rec_groups);
 
-    module
-        .verify()
-        .expect("the reachability prune preserves a verifiable module");
+    module.verify_structure();
 }
 
 /// Walk one region's whole subtree — statements, control sub-blocks, nested function bodies, recursive-group initializers — collecting what it binds, owns, and references. Iterative.
