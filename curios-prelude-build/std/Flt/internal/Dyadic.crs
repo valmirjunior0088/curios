@@ -1,10 +1,9 @@
-use /std/{Flt, Nat, Int, Bool, Option, Str, Show, Spell, Fmt}
-use /std/ops/{Add, Sub, Mul, Eql}
+use /std/{Flt, Int, Option}
 use /std/Flt/{Rounding, exact}
 
---- A dyadic rational, `mantissa · 2^exponent`. Every finite float's exact value is one, and so is every sum, difference and product of them, so the arithmetic here never rounds; `to_flt` is the one way back to a float.
+--- A dyadic rational, `mantissa · 2^exponent`. Every finite float's exact value is one, and `to_flt` is the one way back to a float.
 ---
---- Unnormalized: `3 · 2^0` and `6 · 2^-1` are two representations of one number, and arithmetic keeps whichever it arrives at rather than paying to normalize. Every comparison reads the number, not the representation.
+--- Unnormalized: `3 · 2^0` and `6 · 2^-1` are two representations of one number.
 pub struct Dyadic: pub Type {
     --- The whole number scaled, carrying the sign.
     mantissa: Int,
@@ -23,81 +22,6 @@ pub let try_of(f: Flt) -> Option(Dyadic) =>
     | none() => Option/none()
     end;
 
---- `d`, rounded once in the direction `r` names: the rounding every operation of `Flt/rounded` performs, stated over the exact value rather than over operands. An exact zero is `+0.0`.
+--- `d`, rounded once in the direction `r` names. An exact zero is `+0.0`.
 pub let to_flt(r: Rounding, d: Dyadic) -> Flt =>
     exact/round(r, d.mantissa < +0, Int/abs(d.mantissa), d.exponent, false);
-
---- `n`, exactly.
-pub let of_int(n: Int) -> Dyadic =>
-    Dyadic { mantissa = n, exponent = +0 };
-
---- `a`'s mantissa at an exponent `to` at or below its own, exactly.
-let lowered(a: Dyadic, to: Int) -> Int =>
-    Int/shl(a.mantissa, Int/abs(a.exponent - to));
-
---- The exponent both operands are exact at.
-let common(a: Dyadic, b: Dyadic) -> Int =>
-    Int/min(a.exponent, b.exponent);
-
---- The negation.
-pub let neg(a: Dyadic) -> Dyadic =>
-    Dyadic { mantissa = +0 - a.mantissa, exponent = a.exponent };
-
---- The exact sum.
-pub let add(a: Dyadic, b: Dyadic) -> Dyadic =>
-    let e = common(a, b);
-    Dyadic { mantissa = lowered(a, e) + lowered(b, e), exponent = e };
-
---- The exact difference.
-pub let sub(a: Dyadic, b: Dyadic) -> Dyadic =>
-    a + neg(b);
-
---- The exact product.
-pub let mul(a: Dyadic, b: Dyadic) -> Dyadic =>
-    Dyadic { mantissa = a.mantissa * b.mantissa, exponent = a.exponent + b.exponent };
-
---- The quotient of `a` by a nonzero `b` to 64 bits and past, truncated toward zero, with whether anything remained: `q · 2^e` falls short of the exact quotient by less than a unit exactly when `sticky`, and every rounding reads that pair as it would the exact quotient. Exact division leaves the dyadics (`1 / 3` is not one), hence a truncation and a flag rather than a value.
-pub let quotient(a: Dyadic, b: Dyadic, @ok: Int/NonZero(b.mantissa)) -> {Dyadic, Bool} =>
-    -- Sixty-four past the divisor's bit length: `log2` of its magnitude plus one, which is above zero as the divisor is not zero.
-    let k = 65 + Nat/log2(Int/abs(b.mantissa), @Int/abs/positive(b.mantissa, ok));
-    let scaled = Int/shl(a.mantissa, k);
-    (
-        Dyadic {
-            mantissa = scaled / b.mantissa,
-            exponent = a.exponent - b.exponent - Int/of_nat(k) },
-        scaled % b.mantissa != +0);
-
---- Whether the two are one number.
-pub let eql(a: Dyadic, b: Dyadic) -> Bool =>
-    let e = common(a, b);
-    lowered(a, e) == lowered(b, e);
-
---- `a` as it is held, `±mantissa*2^exponent`: `+3*2^-2` is three quarters.
-pub let to_str(a: Dyadic) -> Str =>
-    Fmt/render("%*2^%")(a.mantissa)(a.exponent);
-
---- Two representations of one number are equal, whatever exponent each is held at.
-satisfy Eql(Dyadic) {
-    eql = eql,
-}
-
-satisfy Add(Dyadic) {
-    add = add,
-}
-
-satisfy Sub(Dyadic) {
-    sub = sub,
-}
-
-satisfy Mul(Dyadic) {
-    mul = mul,
-}
-
-satisfy Show(Dyadic) {
-    show = to_str,
-}
-
---- The representation as it is held, so a spelled value reads back to the same one.
-satisfy Spell(Dyadic) {
-    ..
-}

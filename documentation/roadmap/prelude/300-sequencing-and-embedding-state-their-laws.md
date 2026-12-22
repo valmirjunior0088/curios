@@ -9,7 +9,7 @@
 
 ## Known
 
-- Of `/std`'s nine witnesses of `Monad`, the two identities and associativity are proved at `Option` and `Result` by cases, at `List` by five lemmas over `fold`, and at `State` by `Eq/refl()`, as they are at a struct over it of `Flt/Env`'s shape.
+- Of `/std`'s witnesses of `Monad`, the two identities and associativity are proved at `Option` and `Result` by cases, at `List` by five lemmas over `fold`, and at `State` by `Eq/refl()`, as they are at a struct whose one field is a `State`.
 - `Parse`, shown on a replica, proves the left identity. Its right identity is refused, and proved from a hypothesis of function extensionality, which the theory does not have.
 - `Io` proves none, a closed instance included, its `pure` and `bind` being inert as [Effects are descriptions, and the carrier has no eliminator](../../design/theory/effects-are-descriptions-and-the-carrier-has-no-eliminator.md) decides. `Try` is an `Io` beneath, and `Test` a `Try`, and neither proves any: `Try/bind(Try/pure(1), f)` and `f(1)` are told apart, where the same two over `Result` are one.
 - So `!` cannot ask for the laws of its region's monad: it would be refused in every `Io` region.

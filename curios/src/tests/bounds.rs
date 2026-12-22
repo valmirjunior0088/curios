@@ -79,8 +79,8 @@ const ROWS: &[Row] = &[
         "Holds(/std/time/Date/is_leap(y))",
     ),
     claim(
-        "f: /std/Flt, p: Holds(/std/Flt/is_signaling(f))",
-        "Holds(/std/Flt/is_nan(f))",
+        "f: /std/Flt, p: Holds(/std/Flt/is_subnormal(f))",
+        "Holds(Bool/not(/std/Flt/is_zero(f)))",
     ),
     // The same of a conjunction only a reduct is: of a hypothesis, in the arm that decides the match it is stated by, and of a guard whose match one assumed before it decides, at `Str` and at `Nat`, where the bound is one the conjunct gives.
     body(

@@ -1,7 +1,5 @@
-use /std/{Flt, Nat, Int, Bool, Str, Option, List}
-use /std/List/{Sized}
-use /std/Flt/{Rounding, exact, reduction}
-use /std/Flt/internal/{Dyadic}
+use /std/{Flt, Nat, Int, Bool, Str, Option}
+use /std/Flt/{Rounding, exact}
 use /std/Flt/grammar/{try_of_str_in, try_of_hex_str_in, of_decimal_in}
 use /std/Flt/digits/{to_str_significant_in}
 use /std/Bool/{Holds}
@@ -96,16 +94,6 @@ pub let to_integral(r: Rounding, a: Flt) -> Flt =>
     | toward_negative() => /sys/Flt/floor(a)
     end;
 
---- `f · 2^n`, rounded once in the direction `r` names (§5.3.3 `scaleB`). A NaN answers itself quieted; an infinity and a zero are their own scalings.
-pub let scale(r: Rounding, f: Flt, n: Int) -> Flt =>
-    match
-    | Flt/is_nan(f) => f + f
-    | Flt/is_zero(f) => f
-    | let some(d) = Dyadic/try_of(f) => Dyadic/to_flt(r, Dyadic { ..d, exponent = d.exponent + n })
-    -- An infinity, its own scaling.
-    | _ => f
-    end;
-
 --- Whether truncating to `t` moves away from zero when rounding in the direction `r` names, `fraction` being the magnitude truncation dropped: exact, since the fractional part of a float is a float.
 let steps_away(r: Rounding, negative: Bool, t: Nat, fraction: Flt) -> Bool =>
     exact/rounds_up(
@@ -151,33 +139,3 @@ pub let to_str_significant(r: Rounding, f: Flt, n: Nat, @ok: Holds(0 < n)) -> St
     | 0 => match ok end
     | k + 1 => to_str_significant_in(r, f, k + 1)
     end;
-
---- IEEE's `sum` (§9.4): the terms of `p` added exactly and rounded once in the direction `r` names. A NaN term answers the greatest of the NaNs' quieted patterns, the infinities of both signs answer the default NaN, and an exact zero is negative only when every term is a negative zero or `r` rounds toward negative.
-pub let sum(r: Rounding, p: List(Flt)) -> Flt =>
-    reduction/summed(r, List/map(p, reduction/of));
-
---- IEEE's `dot` (§9.4): `Σ p_i · q_i` over two vectors of one length, every product and the sum exact and rounded once in `r`. An infinity times a zero is invalid.
-pub let dot(r: Rounding, @n: Nat, p: Sized(Flt, n), q: Sized(Flt, n)) -> Flt =>
-    reduction/summed(r, List/map(Sized/zip(p, q).list, ((a, b)) => reduction/product(a, b)));
-
---- IEEE's `sumSquare` (§9.4): `Σ p_i²`, exact and rounded once in `r`.
-pub let sum_square(r: Rounding, p: List(Flt)) -> Flt =>
-    reduction/summed(r, List/map(p, (a) => reduction/product(a, a)));
-
---- IEEE's `sumAbs` (§9.4): `Σ |p_i|`, exact and rounded once in `r`.
-pub let sum_abs(r: Rounding, p: List(Flt)) -> Flt =>
-    reduction/summed(r, List/map(p, (a) => reduction/of(Flt/abs(a))));
-
---- IEEE's `scaledProd` (§9.4): `Π p_i` as `(pr, sf)` with `pr · 2^sf` the product and `pr`, rounded once in `r`, between one and two in magnitude, so that no product of floats overflows or underflows. A NaN, an infinity or a zero answers itself, signed as the product is, at a scale of zero; an infinity against a zero is invalid.
-pub let scaled_prod(r: Rounding, p: List(Flt)) -> {Flt, Int} =>
-    reduction/scaled(r, List/map(p, reduction/of));
-
---- IEEE's `scaledProdSum` (§9.4): `Π (p_i + q_i)` as `scaled_prod` answers a product, each sum exact.
-pub let scaled_prod_sum(r: Rounding, @n: Nat, p: Sized(Flt, n), q: Sized(Flt, n)) -> {Flt, Int} =>
-    reduction/scaled(r, List/map(Sized/zip(p, q).list, ((a, b)) => reduction/sum(r, a, b)));
-
---- IEEE's `scaledProdDiff` (§9.4): `Π (p_i - q_i)` as `scaled_prod` answers a product, each difference exact.
-pub let scaled_prod_diff(r: Rounding, @n: Nat, p: Sized(Flt, n), q: Sized(Flt, n)) -> {Flt, Int} =>
-    reduction/scaled(
-        r,
-        List/map(Sized/zip(p, q).list, ((a, b)) => reduction/sum(r, a, Flt/neg(b))));

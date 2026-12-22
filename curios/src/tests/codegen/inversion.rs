@@ -1,4 +1,4 @@
-//! A structural recursion is a loop: each `/std` function written as a recursion on one peel enters a worker after the ANF optimizer, which takes the levels in turn and which the CPS optimizer makes a loop, so it keeps no frame a level.
+//! A structural recursion is a loop: each `/std` function written as a recursion on one peel, and one of a program that answers a float, enters a worker after the ANF optimizer, which takes the levels in turn and which the CPS optimizer makes a loop, so it keeps no frame a level.
 
 use {
     crate::test_support::*,
@@ -15,13 +15,15 @@ const PROGRAM: &str = r#"
     use /std/Io/{Try}
     use /std/Tui/{Style, Frame, View}
     use /std/http/{Url, Field}
+    let power_of_ten(n: Nat) -> Flt =>
+        match n | 0 => +1.0 | k + 1 => power_of_ten(k) * +10.0 end;
     let execute() -> Try(Str, {}) =>
         let arguments = Proc/args()!;
         let bytes = Option/to_result(List/first(arguments), "no input")!;
         let s = Result/map_failure(Str/try_of_bytes(bytes), (_) => "invalid utf-8")!;
         let n = Str/length(s);
         let _ = Fmt/print("%\n")(Bytes/to_nat(bytes) % 1000003)!;
-        let _ = Fmt/print("%\n")(Flt/to_str(Flt/pow10(n)))!;
+        let _ = Fmt/print("%\n")(Flt/to_str(power_of_ten(n)))!;
         let cropped = View/crop(View/text(Style/plain, s), n / 2, 0);
         let fitted = View/fit(cropped, View/width(cropped), View/height(cropped));
         let _ = Fmt/print("%\n")(Str/join(Frame/to_lines(Frame/of_view(fitted)), "/"))!;
@@ -31,13 +33,13 @@ const PROGRAM: &str = r#"
     execute()
 "#;
 
-/// The `/std` functions written as a recursion on one peel, by the name each is erased under: a run's bytes read as a number, a power of ten, a frame's leading tiles dropped, a field value escaped, and one value's octets put ahead of another's.
+/// The functions written as a recursion on one peel, by the name each is erased under: of `/std`, a run's bytes read as a number, a frame's leading tiles dropped, a field value escaped, and one value's octets put ahead of another's; and of the program, a power of ten, whose answer is a float, which no such recursion of `/std` answers.
 const RECURSIONS: [&str; 5] = [
     "/std/Bytes/to_nat/to_nat",
-    "/std/Flt/pow10",
     "/std/Tui/Frame/drop_upto",
     "/std/http/Url/escaped_bytes",
     "/std/http/Field/Value/prepended",
+    "/power_of_ten",
 ];
 
 /// The module `source` is optimized into in ANF, and the one CPS emits from.
@@ -92,7 +94,7 @@ fn bodies_of(module: &curios_anf::Module, name: &str) -> Vec<BlockId> {
 }
 
 #[test]
-fn every_recursion_on_one_peel_std_writes_is_a_loop_and_keeps_no_twin() {
+fn every_recursion_on_one_peel_is_a_loop_and_keeps_no_twin() {
     let (anf, cps) = optimized(PROGRAM);
     for name in RECURSIONS {
         let bodies = bodies_of(&anf, name);

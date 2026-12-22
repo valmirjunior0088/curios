@@ -1,9 +1,17 @@
--- `/std/Flt` against IEEE 754-2019: the total order `ord` follows, the decimal text `to_str` writes and `try_of_str` reads back, and the operations built over the primitives. Each claim a type may depend on is stated twice: as a `let` whose type is the claim, which the certifier checks by reducing it on every build, and as a test that runs it in the compiled program.
-use /std/{Flt, Nat, Int, Ordering, List, Str, Option, Eq, Test, State, Spell, Toml, Map, Result,
-    Bool}
-use /std/List/{Sized}
+-- `/std/Flt` against IEEE 754-2019: the total order `ord` follows, the decimal text `to_str` writes and `try_of_str` reads back, the directions an operation rounds in, the narrowings, and what tells one float from another. Each claim a type may depend on is stated twice: as a `let` whose type is the claim, which the certifier checks by reducing it on every build, and as a test that runs it in the compiled program.
+use /std/{Flt, Nat, Int, Ordering, List, Str, Option, Eq, Test, Spell, Toml, Map, Result, Bool}
 use /std/Bool/{True}
-use /std/Flt/{Rounding, rounded, signals, Exceptions, Env, Class}
+use /std/Flt/{Rounding, rounded}
+
+-- Three NaNs no literal spells: the signaling one of the least payload, the signaling one of payload 18, and the quiet one of payload 5.
+let signaling: Flt =
+    Flt/of_le_bytes(0x[0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0xF0, 0x7F]);
+
+let signaling_18: Flt =
+    Flt/of_le_bytes(0x[0x12, 0x00, 0x00, 0x00, 0x00, 0x00, 0xF0, 0x7F]);
+
+let quiet_5: Flt =
+    Flt/of_le_bytes(0x[0x05, 0x00, 0x00, 0x00, 0x00, 0x00, 0xF8, 0x7F]);
 
 -- What a type can already compute: the shortest decimal, the total order, and the special spellings read back.
 let _renders_in_a_type: Eq()(Flt/to_str(+0.1), "+0.1") =
@@ -228,10 +236,7 @@ let _two_floats_of_one_encoding_are_one(
 -- `ord` is the order `Nat/ord` reads through `total_key`: over the zeros, the infinities, and NaNs of both signs and both kinds, every pair answers alike.
 test ord_is_the_order_of_its_key =>
     let specimens =
-        [
-            Flt/neg(Flt/signaling_nan(+1.0)),
-            -nan.0, -inf.0, -1.5, -0.0, +0.0, +1.5, +inf.0, +nan.0,
-            Flt/signaling_nan(+1.0)];
+        [Flt/neg(signaling), -nan.0, -inf.0, -1.5, -0.0, +0.0, +1.5, +inf.0, +nan.0, signaling];
     Test/equal(
         List/concat_map(specimens, (x: Flt) => List/map(specimens, (y: Flt) => Flt/ord(x, y))),
         List/concat_map(specimens, (x: Flt) =>
@@ -327,203 +332,24 @@ test try_to_decimal_answers_the_number_to_str_writes =>
             decimal(+nan.0)],
         ["+25 e-1", "-1 e-3", "+1 e+22", "+1 e-1", "-0 e+0", "none", "none"]);
 
--- IEEE's operations past the arithmetic hold in a type: the remainder is to the nearest quotient, `nextUp` steps a negative subnormal onto `-0`, the class tells the zeros apart, and a payload survives setting and reading it.
-let _the_remainder_takes_the_nearest_quotient: Eq()(Flt/to_str(Flt/remainder(+7.0, +2.0)), "-1") =
-    Eq/refl();
-
-let _next_up_steps_onto_negative_zero: Eq()(
-    Flt/to_str(
-        Flt/next_up(Flt/neg(Flt/of_le_bytes(0x[0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00])))),
-    "-0") =
-    Eq/refl();
-
-let _log_b_reads_the_leading_bit: Eq()(Flt/try_log_b(+8.0), Option/some(+3)) =
-    Eq/refl();
-
-let _the_class_of_negative_zero: Eq()(Flt/class(-0.0), Class/negative_zero()) =
-    Eq/refl();
-
-let _a_payload_reads_back: Eq()(Flt/to_str(Flt/payload(Flt/quiet_nan(+5.0))), "+5") =
-    Eq/refl();
-
-let _a_scaling_rounds_once: Eq()(Flt/to_str(Flt/scale(+1.0, +1024)), "+inf") =
-    Eq/refl();
-
-let _an_inexact_quotient_raises_inexact: Eq()(
-    Flt/signals/div(Rounding/ties_to_even(), +1.0, +3.0),
-    Exceptions { ..Exceptions/none, inexact = true }) =
-    Eq/refl();
-
--- A result is inexact where it differs from the exact value as a dyadic number, beside a sticky remainder: a sum and a root that round raise it, and ones that do not raise nothing; an augmented product whose error is below the least subnormal loses it, and so underflows.
-let _an_inexact_sum_raises_inexact: Eq()(
-    Flt/signals/add(Rounding/ties_to_even(), +1.0, Flt/scale(+1.0, -60)),
-    Exceptions { ..Exceptions/none, inexact = true }) =
-    Eq/refl();
-
-let _an_exact_sum_raises_nothing: Eq()(
-    Flt/signals/add(Rounding/ties_to_even(), +1.0, +2.0),
-    Exceptions/none) =
-    Eq/refl();
-
-let _an_inexact_root_raises_inexact: Eq()(
-    Flt/signals/sqrt(Rounding/ties_to_even(), +2.0),
-    Exceptions { ..Exceptions/none, inexact = true }) =
-    Eq/refl();
-
-let _an_exact_root_raises_nothing: Eq()(
-    Flt/signals/sqrt(Rounding/ties_to_even(), +4.0),
-    Exceptions/none) =
-    Eq/refl();
-
-let _a_lost_error_underflows: Eq()(
-    Flt/signals/augmented_mul(Flt/scale(+1.0, -540), Flt/scale(+1.0, -541)),
-    Exceptions { ..Exceptions/none, underflow = true, inexact = true }) =
-    Eq/refl();
-
-let _a_kept_error_raises_nothing: Eq()(Flt/signals/augmented_mul(+3.0, +5.0), Exceptions/none) =
-    Eq/refl();
-
-let show(f: Flt) -> Str =>
-    Flt/to_str(f);
-
--- The remainder takes the integer nearest the quotient, ties to even, and keeps the dividend's sign on a zero; it is invalid for an infinite dividend or a zero divisor, and leaves the dividend under an infinite divisor.
-test remainder_is_to_the_nearest_quotient =>
-    Test/equal(
-        List/map(
-            [
-                Flt/remainder(+5.0, +3.0),
-                Flt/remainder(+7.0, +2.0),
-                Flt/remainder(+5.0, +2.0),
-                Flt/remainder(-4.0, +2.0),
-                Flt/remainder(+1.0, +inf.0),
-                Flt/remainder(+inf.0, +1.0),
-                Flt/remainder(+1.0, +0.0)],
-            show),
-        ["-1", "-1", "+1", "-0", "+1", "+nan", "+nan"]);
-
--- `nextUp` and `nextDown` at every place IEEE names: the zeros, the negative least subnormal, both infinities and the largest finite value.
-test next_up_and_down_at_the_edges =>
-    let least = Flt/of_le_bytes(0x[0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00]);
-    let largest = Flt/of_le_bytes(0x[0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xEF, 0x7F]);
-    Test/equal(
-        List/map(
-            [
-                Flt/next_up(+1.0),
-                Flt/next_up(+0.0),
-                Flt/next_up(-0.0),
-                Flt/next_up(+inf.0),
-                Flt/next_up(-inf.0),
-                Flt/next_down(+0.0),
-                Flt/next_up(largest)],
-            Flt/to_le_bytes),
-        List/map(
-            [+1.0000000000000002, least, least, +inf.0, Flt/neg(largest), Flt/neg(least), +inf.0],
-            Flt/to_le_bytes));
-
--- The six §9.6 variants: a NaN gives way to a number only in the `_number` forms, and the magnitude forms compare absolute values, breaking a tie as `min` and `max` do.
-test the_min_and_max_variants =>
-    Test/equal(
-        List/map(
-            [
-                Flt/minimum_number(+nan.0, +1.0),
-                Flt/maximum_number(+1.0, +nan.0),
-                Flt/minimum_magnitude(-3.0, +2.0),
-                Flt/maximum_magnitude(-3.0, +2.0),
-                Flt/minimum_magnitude(-2.0, +2.0),
-                Flt/maximum_magnitude_number(+nan.0, -2.0),
-                Flt/minimum_magnitude(+nan.0, +1.0)],
-            show),
-        ["+1", "+1", "+2", "-3", "-2", "-2", "+nan"]);
-
--- The payload operations: a quiet and a signaling NaN built from a payload read it back, an inadmissible payload builds `+0`, and anything but a NaN has payload `-1`.
-test payloads_are_set_and_read =>
-    Test/all([
-        Test/equal(
-            List/map(
-                [
-                    Flt/payload(Flt/quiet_nan(+5.0)),
-                    Flt/payload(Flt/signaling_nan(+1.0)),
-                    Flt/payload(+1.0),
-                    Flt/signaling_nan(+0.0),
-                    Flt/quiet_nan(+0.5)],
-                show),
-            ["+5", "+1", "-1", "+0", "+0"]),
-        Test/assert("a signaling NaN is signaling", Flt/is_signaling(Flt/signaling_nan(+1.0))),
-        Test/assert(
-            "a quiet NaN is not signaling",
-            Bool/not(Flt/is_signaling(Flt/quiet_nan(+1.0))))]);
-
--- Every class IEEE names, and the predicates that answer it.
-test the_ten_classes =>
-    Test/equal(
-        List/map(
-            [
-                Flt/signaling_nan(+1.0),
-                +nan.0, -inf.0, -1.0,
-                Flt/neg(Flt/of_le_bytes(0x[0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00])),
-                -0.0, +0.0,
-                Flt/of_le_bytes(0x[0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00]),
-                +1.0, +inf.0],
-            (f) => Spell/spell(Flt/class(f))),
-        ["Class/signaling_nan()", "Class/quiet_nan()", "Class/negative_infinity()",
-            "Class/negative_normal()", "Class/negative_subnormal()", "Class/negative_zero()",
-            "Class/positive_zero()", "Class/positive_subnormal()", "Class/positive_normal()",
-            "Class/positive_infinity()"]);
-
--- Conversion to an integer in each direction, and `logB` where it is defined.
+-- Conversion to an integer in each direction.
 test to_int_rounds_in_its_direction =>
-    Test/all([
-        Test/equal(
-            List/map(
-                [
-                    Rounding/ties_to_even(),
-                    Rounding/ties_to_away(),
-                    Rounding/toward_zero(),
-                    Rounding/toward_positive(),
-                    Rounding/toward_negative()],
-                (r) => rounded/to_int(r, -2.5, @True/qed())),
-            [-2, -3, -2, -2, -3]),
-        Test/equal(
-            Flt/try_log_b(Flt/of_le_bytes(0x[0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00])),
-            Option/some(-1074)),
-        Test/equal(Flt/try_log_b(+inf.0), Option/none())]);
-
--- The environment rounds in its direction, restores the one before a block, and accumulates what every operation raised; a `State` over its status sequences in it.
-let rounds_and_records() -> Env(Flt) =>
-    let third = Env/with_rounding(Rounding/toward_positive(), Env/div(+1.0, +3.0))!;
-    let after = Env/rounding!;
-    let _ = Env/mul(Flt/of_le_bytes(0x[0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xEF, 0x7F]), +2.0)!;
-    let status = State/get()!;
-    Env/pure(
-        match after == status.rounding | true => third | false => +nan.0 end);
-
-test the_environment_rounds_and_records =>
-    let (third, raised) = Env/run(rounds_and_records());
-    Test/all([
-        Test/equal(show(third), show(rounded/div(Rounding/toward_positive(), +1.0, +3.0))),
-        Test/equal(raised, Exceptions { ..Exceptions/none, overflow = true, inexact = true })]);
-
--- IEEE's comparison table (§5.11): a quiet comparison is invalid only at a signaling NaN, a signaling one at any NaN; the saved flags test as they were.
-test comparisons_signal_as_ieee_tabulates =>
-    let raised(m: Env(Bool)) -> Exceptions => Env/run(m).1;
-    let invalid = Exceptions { ..Exceptions/none, invalid = true };
     Test/equal(
-        [
-            raised(Env/eql(+nan.0, +1.0)),
-            raised(Env/lt(+nan.0, +1.0)),
-            raised(Env/lt_quiet(+nan.0, +1.0)),
-            raised(Env/eql(Flt/signaling_nan(+1.0), +1.0)),
-            raised(Env/eql_signaling(+nan.0, +nan.0)),
-            raised(Env/lt(+1.0, +2.0))],
-        [Exceptions/none, invalid, Exceptions/none, invalid, invalid, Exceptions/none]);
+        List/map(
+            [
+                Rounding/ties_to_even(),
+                Rounding/ties_to_away(),
+                Rounding/toward_zero(),
+                Rounding/toward_positive(),
+                Rounding/toward_negative()],
+            (r) => rounded/to_int(r, -2.5, @True/qed())),
+        [-2, -3, -2, -2, -3]);
 
 -- A NaN other than the default spells as the bytes that build it, and TOML keeps a NaN's sign both ways.
 test a_nan_spells_its_pattern_and_toml_keeps_its_sign =>
     let negative = Result/unwrap_or(Toml/decode("v = -nan"), Map/empty());
     Test/all([
-        Test/equal(
-            Spell/spell(Flt/quiet_nan(+5.0)),
-            "Flt/of_le_bytes(0x[5, 0, 0, 0, 0, 0, 248, 127])"),
+        Test/equal(Spell/spell(quiet_5), "Flt/of_le_bytes(0x[5, 0, 0, 0, 0, 0, 248, 127])"),
         Test/equal(Spell/spell(+nan.0), "+nan.0"),
         Test/equal(Spell/spell(-nan.0), "-nan.0"),
         Test/equal(
@@ -535,7 +361,7 @@ test a_nan_spells_its_pattern_and_toml_keeps_its_sign =>
         Test/equal(Toml/encode(Map/insert(Map/empty(), "v", Toml/flt(-nan.0))), "v = -nan\n")]);
 
 -- Every class reads back from what `to_str` writes, bit for bit — the NaNs with their signs, kinds and payloads — and from what `to_hex_str` writes.
-let _a_nan_spells_its_kind_in_a_type: Eq()(Flt/to_str(Flt/signaling_nan(+18.0)), "+snan(0x12)") =
+let _a_nan_spells_its_kind_in_a_type: Eq()(Flt/to_str(signaling_18), "+snan(0x12)") =
     Eq/refl();
 
 let _hex_spells_three_in_a_type: Eq()(Flt/to_hex_str(+3.0), "+0x1.8p+1") =
@@ -560,11 +386,9 @@ test every_class_reads_back_from_its_text =>
     Test/equal(
         List/map(
             [
-                +nan.0, -nan.0,
-                Flt/signaling_nan(+1.0),
-                Flt/neg(Flt/signaling_nan(+18.0)),
-                Flt/quiet_nan(+5.0),
-                +inf.0, -inf.0, +0.0, -0.0, least,
+                +nan.0, -nan.0, signaling,
+                Flt/neg(signaling_18),
+                quiet_5, +inf.0, -inf.0, +0.0, -0.0, least,
                 Flt/neg(least),
                 largest, +0.1, -2.5,
                 +1000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000.0],
@@ -574,7 +398,7 @@ test every_class_reads_back_from_its_text =>
 test nan_and_hex_text_spell_as_ieee_writes_them =>
     Test/all([
         Test/equal(
-            List/map([+nan.0, -nan.0, Flt/signaling_nan(+1.0), Flt/quiet_nan(+5.0)], Flt/to_str),
+            List/map([+nan.0, -nan.0, signaling, quiet_5], Flt/to_str),
             ["+nan", "-nan", "+snan", "+nan(0x5)"]),
         Test/equal(
             List/map(
@@ -609,7 +433,7 @@ test text_reads_in_a_direction =>
         end;
     Test/all([
         Test/equal(read(Rounding/toward_positive(), "0.1"), Flt/to_str(+0.1)),
-        Test/equal(read(Rounding/toward_negative(), "0.1"), Flt/to_str(Flt/next_down(+0.1))),
+        Test/equal(read(Rounding/toward_negative(), "0.1"), Flt/to_str(+0.09999999999999999)),
         Test/equal(
             read(Rounding/toward_zero(), "1e400"),
             Flt/to_str(Flt/of_le_bytes(0x[0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xEF, 0x7F]))),
@@ -618,7 +442,7 @@ test text_reads_in_a_direction =>
             Flt/to_str(Flt/of_le_bytes(0x[0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00]))),
         Test/equal(
             read(Rounding/toward_negative(), "-0x1.00000000000008p0"),
-            Flt/to_str(Flt/neg(Flt/next_up(+1.0))))]);
+            Flt/to_str(-1.0000000000000002))]);
 
 -- A fixed number of significant digits, rounded in a direction, carrying into the next power of ten when it rounds up past it.
 test significant_digits_round_in_a_direction =>
@@ -633,130 +457,6 @@ test significant_digits_round_in_a_direction =>
             Flt/to_str_significant(-0.0, 3, @True/qed()),
             Flt/to_str_significant(+123456.0, 2, @True/qed())],
         ["+0.33333", "+0.33334", "+1000", "+2", "+3", "-0", "+120000"]);
-
--- §9.4's reductions compute exactly and round once: `0.1 + 0.2 + 0.3` folded is `0.6000000000000001` but their sum is `0.6`, a large sum that cancels never overflows on the way, a dot product whose products would overflow cancels exactly, and an exact zero sum takes §6.3's sign.
-let _a_sum_rounds_once: Eq()(Flt/sum([+0.1, +0.2, +0.3]), +0.6) =
-    Eq/refl();
-
-let _a_cancelling_sum_does_not_overflow: Eq()(
-    Flt/sum([
-        +100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000.0,
-        +100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000.0,
-        -100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000.0]),
-    +100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000.0) =
-    Eq/refl();
-
-let _a_cancelling_dot_is_exact: Eq()(
-    Flt/dot(
-        Sized/of_list([
-            +100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000.0,
-            +100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000.0]),
-        Sized/of_list([
-            +100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000.0,
-            -100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000.0])),
-    +0.0) =
-    Eq/refl();
-
-let _a_sum_of_negative_zeros_is_negative: Eq()(
-    Flt/to_le_bytes(Flt/sum([-0.0, -0.0])),
-    Flt/to_le_bytes(-0.0)) =
-    Eq/refl();
-
-let _a_cancelling_sum_toward_negative_is_negative_zero: Eq()(
-    Flt/to_le_bytes(rounded/sum(Rounding/toward_negative(), [+1.0, -1.0])),
-    Flt/to_le_bytes(-0.0)) =
-    Eq/refl();
-
-let _a_scaled_product_keeps_its_scale: Eq()(
-    Flt/scaled_prod([
-        +100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000.0,
-        +100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000.0,
-        +100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000.0]).1,
-    +1993) =
-    Eq/refl();
-
--- §9.5's augmented operations answer a value and its exact error: `1 + 2^-60` is `1` with `2^-60` left over, and the error a product answers is what a fused operation leaves of the exact product once its value is taken away.
-let _an_augmented_sum_keeps_what_rounding_dropped: Eq()(
-    Flt/augmented_add(+1.0, Flt/scale(+1.0, -60)),
-    (+1.0, Flt/scale(+1.0, -60))) =
-    Eq/refl();
-
-let _an_augmented_product_adds_back_exactly: Eq()(
-    Flt/augmented_mul(+0.1, +0.1).1,
-    Flt/fma(+0.1, +0.1, Flt/neg(Flt/augmented_mul(+0.1, +0.1).0))) =
-    Eq/refl();
-
-test reductions_round_once_and_signal_as_ieee_defines =>
-    let invalid = Exceptions { ..Exceptions/none, invalid = true };
-    let (pr, sf) =
-        Flt/scaled_prod([
-            +100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000.0,
-            +100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000.0,
-            +100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000.0]);
-    Test/all([
-        Test/equal(show(Flt/sum([+0.1, +0.2, +0.3])), show(+0.6)),
-        Test/equal(show(Flt/sum([])), show(+0.0)),
-        Test/equal(Flt/is_nan(Flt/sum([+inf.0, -inf.0])), true),
-        Test/equal(signals/sum(Rounding/ties_to_even(), [+inf.0, -inf.0]), invalid),
-        Test/equal(
-            signals/dot(Rounding/ties_to_even(), Sized/of_list([+inf.0]), Sized/of_list([+0.0])),
-            invalid),
-        Test/equal(
-            signals/sum(
-                Rounding/ties_to_even(),
-                [
-                    +100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000.0,
-                    +100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000.0]),
-            Exceptions { ..Exceptions/none, overflow = true, inexact = true }),
-        Test/equal(show(Flt/sum_abs([-1.5, +2.5])), show(+4.0)),
-        Test/equal(show(Flt/sum_square([+3.0, +4.0])), show(+25.0)),
-        Test/equal(sf, +1993),
-        Test/equal(Flt/ge(pr, +1.0) && Flt/lt(pr, +2.0), true),
-        Test/equal(
-            Spell/spell(
-                Flt/scaled_prod_sum(Sized/of_list([+1.0, +2.0]), Sized/of_list([+2.0, +2.0]))),
-            Spell/spell((+1.5, +3))),
-        Test/equal(
-            Flt/is_nan(Flt/scaled_prod_diff(Sized/of_list([+inf.0]), Sized/of_list([+inf.0])).0),
-            true)]);
-
-test augmented_operations_answer_the_error =>
-    let tiny = Flt/scale(+1.0, -60);
-    Test/all([
-        Test/equal(Spell/spell(Flt/augmented_add(+1.0, tiny)), Spell/spell((+1.0, tiny))),
-        Test/equal(Spell/spell(Flt/augmented_sub(+1.0, +1.0)), Spell/spell((+0.0, +0.0))),
-        Test/equal(Spell/spell(Flt/augmented_mul(+inf.0, +2.0)), Spell/spell((+inf.0, +inf.0))),
-        Test/equal(signals/augmented_add(+1.0, tiny), Exceptions/none),
-        Test/equal(
-            signals/augmented_mul(
-                +100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000.0,
-                +10.0),
-            Exceptions { ..Exceptions/none, overflow = true, inexact = true })]);
-
--- §8.3's alternate handling: an exception the block handles is not recorded, and its result is replaced.
-test handled_exceptions_are_not_recorded =>
-    let overflow = Exceptions { ..Exceptions/none, overflow = true };
-    let (caught, raised) =
-        Env/run(
-            Env/checked(
-                overflow,
-                Env/mul(
-                    +100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000.0,
-                    +10.0)));
-    let (fine, _) = Env/run(Env/checked(overflow, Env/add(+1.0, +2.0)));
-    let (replaced, _) =
-        Env/run(
-            Env/substitute(
-                overflow,
-                +0.0,
-                Env/mul(
-                    +100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000.0,
-                    +10.0)));
-    Test/all([
-        Test/equal(Option/is_some(caught), false),
-        Test/equal(raised, Exceptions { ..Exceptions/none, inexact = true }),
-        Test/equal(Option/map(fine, show), Option/some(show(+3.0))),
-        Test/equal(show(replaced), show(+0.0))]);
 
 -- `Flt/to_nat` and `Flt/to_int` carry the decided bounds `NonNeg` and `Finite`, and the `try_` forms are the procedures that decide them: `none` where the bound fails, the raw operation under its evidence where it holds.
 --
@@ -780,7 +480,7 @@ test identical_compares_bit_patterns_where_eql_is_ieee =>
         [
             Flt/identical(+0.0, -0.0),
             Flt/identical(+nan.0, +nan.0),
-            Flt/identical(+nan.0, Flt/signaling_nan(+1.0)),
+            Flt/identical(+nan.0, signaling),
             Flt/identical(+1.5, +1.5),
             Flt/eql(+0.0, -0.0),
             Flt/eql(+nan.0, +nan.0)],
@@ -793,8 +493,24 @@ test the_predicates_answer_at_the_zeros_the_nans_and_the_infinities =>
             Flt/is_zero(-0.0),
             Flt/is_zero(+0.0),
             Flt/is_nan(+nan.0),
-            Flt/is_nan(Flt/signaling_nan(+1.0)),
+            Flt/is_nan(signaling),
             Flt/is_nan(+inf.0),
             Flt/is_infinite(-inf.0),
             Flt/is_infinite(+nan.0)],
         [true, true, true, true, false, true, false]);
+
+-- An infinity and a NaN are no finite number, a subnormal is told from a normal float and from a zero, and the sign bit is read of a zero and of a NaN.
+test finite_subnormal_and_signed_floats_are_told_apart =>
+    let least = Flt/of_le_bytes(0x[0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00]);
+    Test/equal(
+        [
+            Flt/is_finite(+1.0),
+            Flt/is_finite(-inf.0),
+            Flt/is_finite(+nan.0),
+            Flt/is_subnormal(Flt/neg(least)),
+            Flt/is_subnormal(+1.0),
+            Flt/is_subnormal(-0.0),
+            Flt/is_sign_minus(-0.0),
+            Flt/is_sign_minus(least),
+            Flt/is_sign_minus(-nan.0)],
+        [true, false, false, true, false, false, true, false, true]);
