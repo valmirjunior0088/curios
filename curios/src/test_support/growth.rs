@@ -227,16 +227,11 @@ impl Growth {
 pub const GENERATED_PROGRAMS: &str =
     "compilation/305, A program another program wrote compiles in time that grows with its size";
 
-/// The entry that holds the cost of a nest of arms.
-pub const MATCHES_NEST: &str =
-    "compilation's findings, Matches nested n deep on a local are checked in about the square of n";
+/// The specification that holds the cost of a nest of arms, whether matches write it or a pattern of constructors does.
+pub const MATCHES_NEST: &str = "compilation/204, A binder opened again moves only what reads it";
 
 /// The decision that holds the price of a signature nested deep: each level of its classification is paid for from the budget, by both checkers.
 pub const LEVELS_ARE_PAID: &str = "soundness's decisions, A reduction step costs what it builds";
-
-/// The specification that holds the cost of a constructor pattern whose arm solves a variable at each level.
-pub const CONSTRUCTOR_PATTERNS_NEST: &str =
-    "compilation/204, A binder opened again moves only what reads it";
 
 /// The program `growth` writes at `size`.
 pub fn grown(growth: Growth, size: usize) -> String {

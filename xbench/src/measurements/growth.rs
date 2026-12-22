@@ -152,37 +152,13 @@ const STATED: Stated = Stated {
         (Growth::TupleMatchPatterns, "certify", GENERATED_PROGRAMS),
         (Growth::StructMatchPatterns, "elaborate", GENERATED_PROGRAMS),
         (Growth::StructMatchPatterns, "certify", GENERATED_PROGRAMS),
-        (
-            Growth::VariantPatterns,
-            "certify",
-            CONSTRUCTOR_PATTERNS_NEST,
-        ),
-        (Growth::VariantPatterns, "erase", CONSTRUCTOR_PATTERNS_NEST),
-        (
-            Growth::VariantMatchPatterns,
-            "certify",
-            CONSTRUCTOR_PATTERNS_NEST,
-        ),
-        (
-            Growth::VariantMatchPatterns,
-            "erase",
-            CONSTRUCTOR_PATTERNS_NEST,
-        ),
-        (
-            Growth::ListMatchPatterns,
-            "elaborate",
-            CONSTRUCTOR_PATTERNS_NEST,
-        ),
-        (
-            Growth::ListMatchPatterns,
-            "certify",
-            CONSTRUCTOR_PATTERNS_NEST,
-        ),
-        (
-            Growth::ListMatchPatterns,
-            "erase",
-            CONSTRUCTOR_PATTERNS_NEST,
-        ),
+        (Growth::VariantPatterns, "certify", MATCHES_NEST),
+        (Growth::VariantPatterns, "erase", MATCHES_NEST),
+        (Growth::VariantMatchPatterns, "certify", MATCHES_NEST),
+        (Growth::VariantMatchPatterns, "erase", MATCHES_NEST),
+        (Growth::ListMatchPatterns, "elaborate", MATCHES_NEST),
+        (Growth::ListMatchPatterns, "certify", MATCHES_NEST),
+        (Growth::ListMatchPatterns, "erase", MATCHES_NEST),
     ],
 };
 

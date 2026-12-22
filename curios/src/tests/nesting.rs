@@ -89,9 +89,9 @@ swept! {
     struct_patterns: StructPatterns at 1_000 while GENERATED_PROGRAMS;
     struct_match_patterns: StructMatchPatterns at 1_000 while GENERATED_PROGRAMS;
     tuple_match_patterns: TupleMatchPatterns at 1_000 while GENERATED_PROGRAMS;
-    variant_patterns: VariantPatterns at 500 while CONSTRUCTOR_PATTERNS_NEST;
-    variant_match_patterns: VariantMatchPatterns at 500 while CONSTRUCTOR_PATTERNS_NEST;
-    list_match_patterns: ListMatchPatterns at 250 while CONSTRUCTOR_PATTERNS_NEST;
+    variant_patterns: VariantPatterns at 500 while MATCHES_NEST;
+    variant_match_patterns: VariantMatchPatterns at 500 while MATCHES_NEST;
+    list_match_patterns: ListMatchPatterns at 250 while MATCHES_NEST;
     local_functions: LocalFunctions;
     lists: Lists at 2_000 while GENERATED_PROGRAMS;
 }
