@@ -1,4 +1,4 @@
-//! What the optimizer writes a list's update as: each `List/set` it leaves, which copies its list, against each `List/overwrite`, which writes into it, at `cps-optm`, over one program for each cause compilation/103 (`documentation/roadmap/compilation/103-a-list-nothing-else-holds-is-written-in-place.md`) names and its control.
+//! What the optimizer writes a list's update as: each `List/set` it leaves, which copies its list, against each `List/overwrite`, which writes into it, at `cps-optm`, over one program for each cause compilation/103 (`documentation/roadmap/compilation/103-a-lists-update-writes-in-place-and-an-older-version-remembers-the-difference.md`) names and its control.
 
 use {
     super::cps_optm_module,
