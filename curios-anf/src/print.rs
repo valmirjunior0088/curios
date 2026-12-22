@@ -908,7 +908,7 @@ impl Printer<'_, '_, '_, '_> {
 
     // === Spellings ===========================================================
 
-    /// A binding position. A value with a hint spells it; a hintless one nothing reads spells `_`, since that is what it is. What the binder states follows it, spelled by its carrier: `:flt`, `:word` for an immediate, `:bytes` or `:list`.
+    /// A binding position. A value with a hint spells it; a hintless one nothing reads spells `_`, since that is what it is. What the binder states follows it, spelled by its carrier: `:flt`, `:word` for an immediate, `:number`, `:bytes` or `:list`.
     fn binder(&self, id: ValueId) -> String {
         let Some(definition) = self.module.value(id) else {
             return format!("{id}");
@@ -921,6 +921,7 @@ impl Printer<'_, '_, '_, '_> {
         match definition.shape {
             Some(BinderShape::Flt) => format!("{spelled}:flt"),
             Some(BinderShape::Immediate) => format!("{spelled}:word"),
+            Some(BinderShape::Number) => format!("{spelled}:number"),
             Some(BinderShape::Bytes) => format!("{spelled}:bytes"),
             Some(BinderShape::List) => format!("{spelled}:list"),
             None => spelled,

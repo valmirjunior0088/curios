@@ -228,11 +228,13 @@ impl<'a> Explication<'a> {
             .value(arena)
             .expect("live value")
             .shape
-            .map(|shape| match shape {
-                curios_anf::BinderShape::Immediate => curios_cps::BinderShape::Word,
-                curios_anf::BinderShape::Flt => curios_cps::BinderShape::Float,
-                curios_anf::BinderShape::Bytes => curios_cps::BinderShape::Bytes,
-                curios_anf::BinderShape::List => curios_cps::BinderShape::List,
+            .and_then(|shape| match shape {
+                curios_anf::BinderShape::Immediate => Some(curios_cps::BinderShape::Word),
+                // An i31 or a boxed magnitude: it feeds no register and is no rope, so there is nothing to tell CPS.
+                curios_anf::BinderShape::Number => None,
+                curios_anf::BinderShape::Flt => Some(curios_cps::BinderShape::Float),
+                curios_anf::BinderShape::Bytes => Some(curios_cps::BinderShape::Bytes),
+                curios_anf::BinderShape::List => Some(curios_cps::BinderShape::List),
             });
         let value = self.module.add_value_def(curios_cps::ValueDef {
             debug_name: self.arena_value_name(arena),

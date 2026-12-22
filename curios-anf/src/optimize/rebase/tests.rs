@@ -5,9 +5,9 @@ use {
     std::sync::Arc,
 };
 
-/// A module whose entry calls `f` on a `Nat` a host call answers, so evaluation cannot close it, and whose `f(n)` dispatches on `n`: `0` answers what `base` builds, and any other `n` answers what `leaf` builds, handed the builder, `f`, `n` and `n - 1`. The module after optimization, printed.
+/// A module whose entry calls `f` on a `Nat` a host call answers, so evaluation cannot close it, and whose `f(n)` dispatches on `n`: `0` answers what `base` builds, and any other `n` answers what `leaf` builds, handed the builder, `f`, `n` and `n - 1`. The dispatch states what `base` says beside its answer, as erasure states what the answer's type says. The module after optimization, printed.
 fn optimized(
-    base: impl FnOnce(&mut Builder) -> Atom,
+    base: impl FnOnce(&mut Builder) -> (Atom, Option<BinderShape>),
     leaf: impl FnOnce(&mut Builder, FunctionId, ValueId, ValueId) -> Atom,
 ) -> String {
     optimized_where(false, base, leaf)
@@ -16,7 +16,7 @@ fn optimized(
 /// [`optimized`], with `f` marked as a definition the certifier found total where `total` says so.
 fn optimized_where(
     total: bool,
-    base: impl FnOnce(&mut Builder) -> Atom,
+    base: impl FnOnce(&mut Builder) -> (Atom, Option<BinderShape>),
     leaf: impl FnOnce(&mut Builder, FunctionId, ValueId, ValueId) -> Atom,
 ) -> String {
     let mut builder = Builder::new();
@@ -25,7 +25,7 @@ fn optimized_where(
     let one = builder.constant(Constant::Nat(Natural::from(1u32)));
 
     builder.open_block();
-    let base = base(&mut builder);
+    let (base, stated) = base(&mut builder);
     let zero_arm = builder.seal_block(Terminator::Return(base));
     builder.open_block();
     let pred = builder.let_value(
@@ -49,6 +49,9 @@ fn optimized_where(
             default,
         },
     );
+    if let Some(shape) = stated {
+        builder.state(switched, shape);
+    }
     let body = builder.seal_block(Terminator::Return(Atom::Value(switched)));
     builder.define_function(f, Some("f".into()), vec![n], body);
     builder.item_functions(vec![f]);
@@ -127,12 +130,23 @@ fn sequence(builder: &mut Builder, operation: SequenceOp, operands: Vec<Atom>) -
     ))
 }
 
-/// A base answering `value`.
-fn constant(value: Constant) -> impl FnOnce(&mut Builder) -> Atom {
-    move |builder| Atom::Constant(builder.constant(value))
+/// A base answering `value`, in a recursion whose answer is of its carrier.
+fn constant(value: Constant) -> impl FnOnce(&mut Builder) -> (Atom, Option<BinderShape>) {
+    let carrier = match &value {
+        Constant::Bool(_) => BinderShape::Immediate,
+        Constant::Nat(_) => BinderShape::Number,
+        Constant::Bytes(_) => BinderShape::Bytes,
+        other => panic!("no recursion here answers {other:?}"),
+    };
+    move |builder| (Atom::Constant(builder.constant(value)), Some(carrier))
 }
 
-/// A base answering the empty list.
+/// A base answering the empty list, in a recursion whose answer is a list.
+fn no_elements(builder: &mut Builder) -> (Atom, Option<BinderShape>) {
+    (empty_list(builder), Some(BinderShape::List))
+}
+
+/// The empty list.
 fn empty_list(builder: &mut Builder) -> Atom {
     sequence(builder, SequenceOp::ListBuild, vec![])
 }
@@ -178,6 +192,25 @@ fn a_monoid_deferred_recursion_gains_a_worker() {
         },
     );
     assert!(printed.contains("f@w"), "{printed}");
+}
+
+/// `f(n) = f(n - 1) + 1` beside a base that answers a text, as a recursion whose answer's type its parameter decides erases: the dispatch states no carrier, or another than the sum's, and a worker would add the text to its sum, so the recursion is left as written.
+#[test]
+fn a_recursion_whose_answer_is_of_no_one_carrier_is_left_as_written() {
+    for stated in [None, Some(BinderShape::Bytes)] {
+        let printed = optimized(
+            |builder| {
+                let text = builder.constant(Constant::Bytes(Binary::from_bytes(vec![0x61])));
+                (Atom::Constant(text), stated)
+            },
+            |builder, f, _, pred| {
+                let one = Atom::Constant(builder.constant(Constant::Nat(Natural::from(1u32))));
+                let recursion = recur(builder, f, pred);
+                operation(builder, Operation::NatAdd, recursion, one)
+            },
+        );
+        assert!(!printed.contains("f@w"), "stated: {stated:?}\n{printed}");
+    }
 }
 
 /// `f(n) = (f(n - 1) + n) + 1`: the chain's two addends fold into the one accumulator.
@@ -236,7 +269,7 @@ fn a_hole_read_twice_is_declined() {
 /// `f(n) = [n, ..f(n - 1)]`: what a cons puts before the recursion's answer is threaded on the left, `acc ++ [n]`, and the empty list a base arm answers drops out of it.
 #[test]
 fn a_list_built_under_a_cons_threads_its_left_side() {
-    let printed = optimized(empty_list, |builder, f, n, pred| {
+    let printed = optimized(no_elements, |builder, f, n, pred| {
         let head = sequence(builder, SequenceOp::ListBuild, vec![Atom::Value(n)]);
         let recursion = recur(builder, f, pred);
         sequence(builder, SequenceOp::ListConcat, vec![head, recursion])
@@ -255,7 +288,7 @@ fn a_list_built_under_a_cons_threads_its_left_side() {
 /// `f(n) = [..f(n - 1), n]`: what an append puts after the recursion's answer is threaded on the right, `[n] ++ acc_after`.
 #[test]
 fn a_list_appended_to_its_recursion_threads_its_right_side() {
-    let printed = optimized(empty_list, |builder, f, n, pred| {
+    let printed = optimized(no_elements, |builder, f, n, pred| {
         let recursion = recur(builder, f, pred);
         sequence(
             builder,
@@ -273,7 +306,7 @@ fn a_list_appended_to_its_recursion_threads_its_right_side() {
 /// `f(n) = [n, ..f(n - 1), n]`, erased as an append and then a concatenation: the two links are one word around the recursion, threaded on both sides.
 #[test]
 fn a_word_around_the_recursion_threads_both_sides() {
-    let printed = optimized(empty_list, |builder, f, n, pred| {
+    let printed = optimized(no_elements, |builder, f, n, pred| {
         let head = sequence(builder, SequenceOp::ListBuild, vec![Atom::Value(n)]);
         let recursion = recur(builder, f, pred);
         let appended = sequence(
@@ -308,7 +341,7 @@ fn a_run_of_bytes_built_under_its_recursion_gains_a_worker() {
 /// `f(n) = append([], f(n - 1))`: the recursion's answer kept as an element is a constructor's context, no word of the monoid, so the recursion is left as written.
 #[test]
 fn a_recursion_kept_as_an_element_is_declined() {
-    let printed = optimized(empty_list, |builder, f, _, pred| {
+    let printed = optimized(no_elements, |builder, f, _, pred| {
         let empty = empty_list(builder);
         let recursion = recur(builder, f, pred);
         sequence(builder, SequenceOp::ListAppend, vec![empty, recursion])

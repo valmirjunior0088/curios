@@ -1,4 +1,4 @@
-//! What a declaration and a binder's type say of a value's shape, shared by every erasure walk: the view of a nominal declaration's payload that says which of its fields are stored ([`constructor_entries`]), with the carrier shape of each ([`field_shape`]), and what a binder's type says of every value it holds ([`binder_shape`]): erasure is the last walk that still holds the Core types, so a shape is recorded here, a field's read by explication (`curios-explicate`) when it decides a family's encoding and a binder's by `curios-cps`'s storage analysis when it decides what a reference may feed.
+//! What a declaration and a binder's type say of a value's shape, shared by every erasure walk: the view of a nominal declaration's payload that says which of its fields are stored ([`constructor_entries`]), with the carrier shape of each ([`field_shape`]), and what a binder's type says of every value it holds ([`binder_shape`]): erasure is the last walk that still holds the Core types, so a shape is recorded here, a field's read by explication (`curios-explicate`) when it decides a family's encoding and a binder's by `curios-cps`'s storage analysis when it decides what a reference may feed, and by `curios-anf`'s monoid rebase when it asks what a recursion answers.
 //!
 //! **Only a declaration drops.** A structure's fields and a constructor's payload are classified once, against the declaration's own signature, and every construction and elimination reads that one row. A function type and an anonymous tuple type have no declaration: the type a value of one stands at differs from site to site by a substitution or a refinement, and a domain one site reads as a proof or a type another reads as a variable. So neither is classified for its shape at all — a function has a parameter for each binder and a tuple a field for each member — and what [`Eraser::is_erasable`] decides of a slot is only what fills it.
 
@@ -77,11 +77,11 @@ pub fn binder_shape(
             type_,
         )? {
             curios_anf::FieldShape::Immediate => Some(curios_anf::BinderShape::Immediate),
+            curios_anf::FieldShape::Number => Some(curios_anf::BinderShape::Number),
             curios_anf::FieldShape::Flt => Some(curios_anf::BinderShape::Flt),
             curios_anf::FieldShape::Bytes => Some(curios_anf::BinderShape::Bytes),
             curios_anf::FieldShape::List => Some(curios_anf::BinderShape::List),
-            curios_anf::FieldShape::Number
-            | curios_anf::FieldShape::Closure(_)
+            curios_anf::FieldShape::Closure(_)
             | curios_anf::FieldShape::Product(_)
             | curios_anf::FieldShape::Family(_)
             | curios_anf::FieldShape::Opaque => None,

@@ -123,12 +123,14 @@ pub enum FieldShape {
     Opaque,
 }
 
-/// What a binder's type says of every value it holds, recorded by erasure — the one walk that still holds the type — where the binder's producer names no carrier: a function parameter, a call's result, a field or payload read, a sequence element, an elimination's result. It is the half of [`FieldShape`] a value is stated by, read by the walk that reads a field's, and like it must be *true* rather than useful: every runtime value the binder holds is one of the population named, and a type that does not say so states nothing. A product or a family states nothing here even where a field of that type would name its row: a binder is held as a reference whatever row it holds. A type is a head where its binder is bound, so the statement holds in every run that reaches the binder's scope: the representation feeds a register from `Immediate` and `Flt`, and a window reads the length of `Bytes` and `List` ahead of a loop.
+/// What a binder's type says of every value it holds, recorded by erasure — the one walk that still holds the type — where the binder's producer names no carrier: a function parameter, a call's result, a field or payload read, a sequence element, an elimination's result. It is the half of [`FieldShape`] a value is stated by, read by the walk that reads a field's, and like it must be *true* rather than useful: every runtime value the binder holds is one of the population named, and a type that does not say so states nothing. A product or a family states nothing here even where a field of that type would name its row: a binder is held as a reference whatever row it holds. A type is a head where its binder is bound, so the statement holds in every run that reaches the binder's scope: the representation feeds a register from `Immediate` and `Flt`, a window reads the length of `Bytes` and `List` ahead of a loop, and the monoid rebase asks of a recursion's answer whether it is of the carrier it accumulates.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[curios_archive::archived]
 pub enum BinderShape {
     /// An unsigned word — a `Bool`, a `Byte`, a payload-less constructor riding the zero — which as a reference is always the i31 holding it.
     Immediate,
+    /// A `Nat` or an `Int`: the i31 holding it while it is small, a boxed magnitude past that.
+    Number,
     /// A binary64, which as a reference is always the `Flt` box holding it.
     Flt,
     /// A packed text: the i31 holding it while it is short, a rope past that.

@@ -1,4 +1,4 @@
-//! A binder whose producer names no carrier — a parameter, a call's result, a payload read, an elimination's result — states what its type says of every value it holds, a register or a rope, read at the type the binder is checked at, and a type saying nothing states nothing.
+//! A binder whose producer names no carrier — a parameter, a call's result, a payload read, an elimination's result — states what its type says of every value it holds, a register, a number or a rope, read at the type the binder is checked at, and a type saying nothing states nothing.
 
 use {
     crate::test_support::*,
@@ -61,7 +61,7 @@ fn a_binder_states_a_shape_only_where_its_type_names_one() {
         ("dependent_matched", None),
         ("poly_value", None),
         ("held_value", None),
-        ("counted_nat", None),
+        ("counted_nat", Some(BinderShape::Number)),
     ] {
         assert_eq!(stated(&module, name), [shape], "{name} states {shape:?}");
     }

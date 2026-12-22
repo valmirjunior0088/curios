@@ -42,7 +42,7 @@ entry =
     );
 }
 
-/// What a binder states prints at the binder, spelled by its carrier: here a function's parameters, a float, a word, a text and a list.
+/// What a binder states prints at the binder, spelled by its carrier: here a function's parameters, a float, a word, a text, a list and a number.
 #[test]
 fn a_stated_shape_prints_at_its_binder() {
     let mut builder = Builder::new();
@@ -51,16 +51,18 @@ fn a_stated_shape_prints_at_its_binder() {
     let flag = builder.value(Some("flag".into()));
     let text = builder.value(Some("text".into()));
     let items = builder.value(Some("items".into()));
+    let count = builder.value(Some("count".into()));
     builder.state(x, BinderShape::Flt);
     builder.state(flag, BinderShape::Immediate);
     builder.state(text, BinderShape::Bytes);
     builder.state(items, BinderShape::List);
+    builder.state(count, BinderShape::Number);
     builder.open_block();
     let body = builder.seal_block(Terminator::Return(Atom::Value(x)));
     builder.define_function(
         function,
         Some("first".into()),
-        vec![x, flag, text, items],
+        vec![x, flag, text, items, count],
         body,
     );
     builder.open_block();
@@ -70,7 +72,9 @@ fn a_stated_shape_prints_at_its_binder() {
     let printed = builder.finalize().expect("the module verifies").to_string();
 
     assert!(
-        printed.contains("(~v0$x:flt, ~v1$flag:word, ~v2$text:bytes, ~v3$items:list)"),
+        printed.contains(
+            "(~v0$x:flt, ~v1$flag:word, ~v2$text:bytes, ~v3$items:list, ~v4$count:number)"
+        ),
         "each parameter carries what it states: {printed}"
     );
 }

@@ -12,6 +12,8 @@
 //!
 //! **The envelope, structural in ANF.** A leaf tail block ends in a self-call followed by a chain of combines of one monoid — each reading the answer of the one before it, the call's first, exactly once and in a place the monoid's product takes, every other operand a value from before the call — and returns the chain's last answer; or it ends in a bare tail self-call; or it is a base. The chain is one word `l ⊕ □ ⊕ r` of the monoid, its later links wrapping the earlier: `l₂ ⊕ (l₁ ⊕ □ ⊕ r₁) ⊕ r₂`. Only the combines move across the call, so nothing observable is reordered: Koka's liberal context, whose operands after the hole are values. Every combine leaf shares one monoid, and every self-reference in the function's whole region stands on the spine.
 //!
+//! **The answer is of the monoid's carrier, and the type says so.** A combine reads as one only in the arm it stands in, and a base in another arm may answer something else: where a match computes the answer's type, `count(b, n) : Held(b)` adds to a number at `true` and answers a text at `false`, and the worker would combine that text with its sum. So the body's own dispatch, whose result is the function's answer, must state the row's carrier ([`BinderShape`]), as erasure does wherever that type is settled, and a recursion whose dispatch does not is left as written.
+//!
 //! **The placement rule.** A monoid that commutes folds both sides of every leaf into one accumulator, `a ⊕ l ⊕ r`. One that does not — a sequence's concatenation — threads the left side's accumulator where a leaf has a left side, the right side's where one has a right side, and both where both occur, as Koka's product context does: a builder written `[h, ..f(t)]` takes `a ++ [h]`, and one written `[..f(t), x]` takes `[x] ++ b`.
 //!
 //! **Which operation is a monoid is the oracle's** ([`Semantics::monoid_identity`], [`Semantics::free_monoid_part`]): every scalar monoid commutes, and a sequence's concatenation, with an append as its product by one generator, does not. The licence is associativity and an erasure-stable identity, because nothing here is partial. The rewrite reverses the order the operands are combined in — the written recursion folds them innermost-out, `((v ⊕ kₙ) ⊕ …) ⊕ k₁`, and the worker threads them `k₁` first — so the *partial* results differ even though the total does not. A bounded carrier would need a third condition, monotone definedness, since a reversed order could refuse where the written one computes — a multiplication would turn `((1 * 0) * 2¹⁶) * 2¹⁶` into a trap. `Nat` and `Int` are unbounded at run time ([Nat and Int are an i31 until they outgrow it](../../../documentation/design/arithmetic/nat-and-int-are-an-i31-until-they-outgrow-it.md)), and the `Bool` operations and the concatenations total, so every partial of every order is defined, and a reversed order costs at most the size of what its partials build.
@@ -21,9 +23,9 @@ mod tests;
 
 use {
     crate::{
-        Atom, Block, BlockId, Constant, FreeMonoidPart, Function, FunctionId, Module, Operation,
-        Rhs, Semantics, SequenceGrain, SequenceOp, Statement, StatementId, Terminator, ValueId,
-        droppable_functions, self_references,
+        Atom, BinderShape, Block, BlockId, Constant, FreeMonoidPart, Function, FunctionId, Module,
+        Operation, Rhs, Semantics, SequenceGrain, SequenceOp, Statement, StatementId, Terminator,
+        ValueId, droppable_functions, self_references,
     },
     curios_num::Binary,
     curios_tracing::profile,
@@ -141,6 +143,23 @@ impl Row {
                 };
                 Some((Row::Sequence(grain), context))
             }
+        }
+    }
+
+    /// What a binder states where every value of its type is of the monoid's carrier. A scalar's is its identity's, and no constant but a truth value and a number is the identity of one ([`Semantics::monoid_identity`]).
+    fn carrier(&self) -> Option<BinderShape> {
+        match self {
+            Row::Scalar { identity, .. } => match identity {
+                Constant::Bool(_) => Some(BinderShape::Immediate),
+                Constant::Nat(_) | Constant::Int(_) => Some(BinderShape::Number),
+                Constant::Unit
+                | Constant::Flt(_)
+                | Constant::Byte(_)
+                | Constant::Bytes(_)
+                | Constant::Handle(_) => None,
+            },
+            Row::Sequence(SequenceGrain::Bytes) => Some(BinderShape::Bytes),
+            Row::Sequence(SequenceGrain::List) => Some(BinderShape::List),
         }
     }
 
@@ -581,12 +600,13 @@ fn rebase_one(
     );
 }
 
-/// Recognize a function's tail spine: one uniform monoid, at least one combine leaf, and every self-call in the function's whole region accounted for on the spine.
+/// Recognize a function's tail spine: one uniform monoid whose carrier the function answers, at least one combine leaf, and every self-call in the function's whole region accounted for on the spine.
 fn recognize(module: &Module, function: FunctionId, body: BlockId) -> Option<(Row, Vec<Leaf>)> {
     let mut leaves = Vec::new();
     let mut row: Option<Row> = None;
     let mut combines = 0usize;
     let mut spine_calls = 0usize;
+    let mut answered = None;
 
     // Walk the tail chain: a block whose return is the result of a trailing dispatch recurses into its arms; anything else is a leaf.
     let mut work = vec![body];
@@ -622,6 +642,10 @@ fn recognize(module: &Module, function: FunctionId, body: BlockId) -> Option<(Ro
         )) = last
             && returned == Atom::Value(*result)
         {
+            // The body's own dispatch binds the function's answer, whichever arm gives it.
+            if block == body {
+                answered = module.value(*result).and_then(|answer| answer.shape);
+            }
             work.extend(rhs.sub_blocks());
             continue;
         }
@@ -658,6 +682,12 @@ fn recognize(module: &Module, function: FunctionId, body: BlockId) -> Option<(Ro
         return None;
     }
     let row = row?;
+
+    // An arm of another type would have its answer combined as one of the carrier's.
+    let carrier = row.carrier()?;
+    if answered != Some(carrier) {
+        return None;
+    }
 
     // Every self-reference in the function's whole region must be one of the spine calls: a self-call off the spine (or the function escaping as a value from its own body) declines the transform.
     if self_references(module, function) != spine_calls {

@@ -194,6 +194,35 @@ fn a_value_of_a_computed_type_carries_what_each_branch_holds() {
     assert_eq!(run_raw(COMPUTED_TYPE, &args), b"+9.5 | text 7".to_vec());
 }
 
+/// A recursion whose answer's type its parameter decides, a number it adds to at `true` and a text at `false`, answers each as it was built: a loop carrying the sum would hand the text to the addition.
+#[test]
+fn a_recursion_of_a_computed_type_answers_what_each_branch_builds() {
+    let source = r#"
+        use /std/{Str, Nat, Bool, List, Proc}
+        let Held(b: Bool) -> Type =>
+            match b | true => Nat | false => Str end;
+        let count(b: Bool, n: Nat) -> Held(b) =>
+            match b
+            | false => Str/concat("text ", Nat/to_str(n))
+            | true => match n | 0 => 10 | k + 1 => count(b, k) + 1 end
+            end;
+        let told(b: Bool, n: Nat) -> Str =>
+            let v = count(b, n);
+            let tell: (Held(b)) -> Str =
+                match b
+                | true => (x) => Nat/to_str(x)
+                | false => (x) => x
+                end;
+            tell(v);
+        let entry() -> /std/Io({}) =>
+            let taint = List/length(Proc/args()!);
+            /std/print(Str/join([told(taint % 2 == 0, taint + 2), told(taint % 2 == 1, taint + 3)], " | "));
+        entry()
+        "#;
+    let args = ["prog", "a", "b", "c"];
+    assert_eq!(run_raw(source, &args), b"16 | text 7".to_vec());
+}
+
 /// The raw, pre-Binaryen wasm validates and executes without Binaryen repairing control flow. `run_raw` Cranelift-compiles the raw bytes directly (validation, including control-flow well-formedness, happens there) and runs them; its output must match the ordinary Binaryen path for the same input.
 #[test]
 fn raw_wasm_validates_and_executes_without_binaryen() {
