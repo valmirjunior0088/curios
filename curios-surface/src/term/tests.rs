@@ -1,4 +1,4 @@
-//! Freeing a tree.
+//! Freeing a tree, and comparing two.
 
 use super::*;
 
@@ -57,4 +57,52 @@ fn a_pattern_nested_twenty_thousand_deep_is_parsed_and_freed() {
         let text = format!("match 0 | {} => 0 end", nested(open, close));
         assert!(text.parse::<Term>().is_ok(), "an arm over `{open}`");
     }
+}
+
+/// Two trees are compared a level at a time as one is freed, and nothing shorter than the text bounds them: a term and each pattern nested a hundred thousand deep is one with its like built apart, and none with one that differs at the bottom, on a test thread's stack.
+#[test]
+fn two_deep_trees_are_compared_without_overflowing() {
+    const DEPTH: usize = 100_000;
+    let term = |bottom: Subterm<Program>| {
+        (0..DEPTH).fold(Term::from(bottom), |head, _| {
+            Subterm::Apply(Apply {
+                head,
+                arguments: Vec::new(),
+            })
+            .into()
+        })
+    };
+    let binder = |bottom: Pattern| {
+        (0..DEPTH).fold(bottom, |value, _| {
+            Pattern::Tuple(TuplePattern {
+                fields: vec![PatternField {
+                    label: None,
+                    value: value.into(),
+                }],
+                span: None,
+            })
+        })
+    };
+    let arm = |bottom: MatchPattern| {
+        (0..DEPTH).fold(bottom, |value, _| {
+            MatchPattern::Tuple(vec![MatchPatternField {
+                label: None,
+                value: value.into(),
+            }])
+        })
+    };
+    let unit = || {
+        Pattern::Tuple(TuplePattern {
+            fields: Vec::new(),
+            span: None,
+        })
+    };
+    let wildcard = || Pattern::Wildcard(Blank::default());
+
+    assert!(term(Subterm::Type) == term(Subterm::Type));
+    assert!(term(Subterm::Type) != term(Subterm::Prop));
+    assert!(binder(unit()) == binder(unit()));
+    assert!(binder(unit()) != binder(wildcard()));
+    assert!(arm(MatchPattern::Bool(true)) == arm(MatchPattern::Bool(true)));
+    assert!(arm(MatchPattern::Bool(true)) != arm(MatchPattern::Bool(false)));
 }

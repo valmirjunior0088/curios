@@ -66,9 +66,13 @@ impl<T: Nests> Clone for Child<T> {
     }
 }
 
+/// Compared inside [`recurse`], as a tree is freed: the derived comparison descends one native frame per level. A form that holds none beneath it compares nothing deep, so it takes no bracket.
 impl<T: Nests + PartialEq> PartialEq for Child<T> {
     fn eq(&self, other: &Self) -> bool {
-        self.0 == other.0
+        match self.0.is_leaf() {
+            true => self.0 == other.0,
+            false => recurse(|| self.0 == other.0),
+        }
     }
 }
 
