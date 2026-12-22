@@ -847,3 +847,160 @@ fn a_reader_of_a_number_or_of_something_built_answers() {
         }
     }
 }
+
+/// A type a `Bool` decides, read by a function that stores what it is given in a field one type fits: called where the `Bool` is known, it keeps the row its other arm builds, over a constant of the wrong kind, and a row of constants is built at the start on every run. Each program answers, as its control does, whose row is computed.
+#[test]
+fn a_constant_row_an_arm_no_run_takes_would_build_is_not_built() {
+    for made in ["4", "n + 4"] {
+        let source = fill!(
+            r#"
+            use /std/{Bool, Flt, List, Nat, Proc}
+
+            struct Sample: Type { weight: Flt, count: Nat }
+
+            let Held(b: Bool) -> Type => match b | true => Flt | false => Nat end;
+
+            let read(b: Bool, x: Held(b)) -> List(Sample) =>
+                match b
+                | true => [Sample{ weight = x, count = 3 }]
+                | false => [Sample{ weight = 0.5, count = x }]
+                end;
+
+            let go(b: Bool, n: Nat) -> List(Sample) =>
+                match b | true => read(b, Flt/of_nat(n)) | false => read(b, ${made}) end;
+
+            let total(s: List(Sample)) -> Nat =>
+                List/fold(s, 0, (y, a) => a + y.count * 10 + (match y.weight < 1.0 | true => 1 | false => 2 end));
+
+            let entry() -> /std/Io({}) =>
+                let n = List/length(Proc/args()!);
+                /std/print(Nat/to_str(total(go(n == 0, n)) * 100 + total(go(n == 1, n))));
+            entry()
+            "#,
+            made
+        );
+        assert_eq!(run(&source), b"3141", "{made}");
+        let given: &[u8] = if made == "4" { b"4132" } else { b"5132" };
+        assert_eq!(run_raw(&source, &["prog"]), given, "{made}");
+    }
+
+    for made in ["1", "n"] {
+        let source = fill!(
+            r#"
+            use /std/{Bool, List, Nat, Proc}
+
+            struct P: Type { a: Nat, b: Nat, e: Nat }
+            struct Q: Type { c: Nat, d: Nat }
+            struct Wrap: Type { inner: P, count: Nat }
+
+            let Held(b: Bool) -> Type => match b | true => P | false => Q end;
+
+            let read(b: Bool, x: Held(b)) -> List(Wrap) =>
+                match b
+                | true => [Wrap{ inner = x, count = 3 }]
+                | false => [Wrap{ inner = P{ a = 0, b = 0, e = 0 }, count = x.d }]
+                end;
+
+            let go(b: Bool, n: Nat) -> List(Wrap) =>
+                match b | true => read(b, P{ a = n, b = 2, e = 3 }) | false => read(b, Q{ c = ${made}, d = 4 }) end;
+
+            let total(s: List(Wrap)) -> Nat =>
+                List/fold(s, 0, (y, a) => a + y.count * 10 + y.inner.a + y.inner.e);
+
+            let entry() -> /std/Io({}) =>
+                let n = List/length(Proc/args()!);
+                /std/print(Nat/to_str(total(go(n == 0, n)) * 100 + total(go(n == 1, n))));
+            entry()
+            "#,
+            made
+        );
+        assert_eq!(run(&source), b"3340", "{made}");
+        assert_eq!(run_raw(&source, &["prog"]), b"4034", "{made}");
+    }
+}
+
+/// A type a `Bool` decides between a `Bool` and a list, handed on by an arm no run takes to a loop whose parameter states a word, which no list is held in: the program is compiled and answers, as its control does, a number for the list.
+#[test]
+fn a_list_an_arm_no_run_takes_hands_to_a_flag_is_compiled() {
+    for (made_type, reads, made, given) in [
+        ("List(Nat)", "weigh(x)", "[n, 2]", b"1432074"),
+        ("Nat", "x + 9", "n + 2", b"1232074"),
+    ] {
+        let source = fill!(
+            r#"
+            use /std/{Bool, List, Nat, Proc}
+
+            let Held(b: Bool) -> Type => match b | true => Bool | false => ${made_type} end;
+
+            let spin(k: Nat, x: Bool, acc: Nat) -> Nat =>
+                match k
+                | 0 => acc
+                | j + 1 => spin(j, acc < 5, match x | true => acc + j + 1 | false => acc * 2 end)
+                end;
+
+            let weigh(x: List(Nat)) -> Nat => List/fold(x, 1, (y, a) => a * 3 + y);
+
+            let read(b: Bool, n: Nat, x: Held(b)) -> Nat =>
+                match b | true => spin(n + 3, x, 1) | false => ${reads} end;
+
+            let go(b: Bool, n: Nat) -> Nat =>
+                match b | true => read(b, n, n < 3) | false => read(b, n, ${made}) end;
+
+            let entry() -> /std/Io({}) =>
+                let n = List/length(Proc/args()!);
+                let both = go(n == 0, n) * 100 + go(n == 1, n);
+                /std/print(Nat/to_str(both * 1000 + spin(n + 2, n < 1, 2) * 10 + weigh([n])));
+            entry()
+            "#,
+            made_type,
+            reads,
+            made
+        );
+        assert_eq!(run(&source), b"711053", "{made_type}");
+        assert_eq!(run_raw(&source, &["prog"]), given, "{made_type}");
+    }
+}
+
+/// A number matched as a `Bool` in an arm no run takes, where the arm's own type keeps it a `Nat`: a switch on a number none of its edges answers, one of which hands a list to a flag. The program is compiled whether or not an edge answers the number.
+#[test]
+fn a_number_matched_as_a_flag_in_an_arm_no_run_takes_is_compiled() {
+    for (tag, given) in [("7", b"54"), ("1", b"36")] {
+        let source = fill!(
+            r#"
+            use /std/{Bool, List, Nat, Proc}
+
+            let Held(b: Bool) -> Type => match b | true => Bool | false => Nat end;
+            let Kept(b: Bool) -> Type => match b | true => Bool | false => List(Nat) end;
+
+            let spin(k: Nat, x: Bool, acc: Nat) -> Nat =>
+                match k
+                | 0 => acc
+                | j + 1 => spin(j, acc < 5, match x | true => acc + j + 1 | false => acc * 2 end)
+                end;
+
+            let weigh(x: List(Nat)) -> Nat => List/fold(x, 1, (y, a) => a * 3 + y);
+
+            let read(b: Bool, k: Nat, x: Held(b), y: Kept(b), acc: Nat) -> Nat =>
+                match k
+                | 0 => acc
+                | j + 1 =>
+                    match b
+                    | true => read(b, j, x, y, acc + spin(j, y, match x | true => 1 | false => 2 end))
+                    | false => read(b, j, x, y, acc + x + weigh(y))
+                    end
+                end;
+
+            let go(b: Bool, n: Nat) -> Nat =>
+                match b | true => n | false => read(b, n + 3, ${tag}, [n, 2], 0) end;
+
+            let entry() -> /std/Io({}) =>
+                let n = List/length(Proc/args()!);
+                /std/print(Nat/to_str(go(n == 1, n)));
+            entry()
+            "#,
+            tag
+        );
+        assert_eq!(run(&source), given, "{tag}");
+        assert_eq!(run_raw(&source, &["prog"]), b"1", "{tag}");
+    }
+}

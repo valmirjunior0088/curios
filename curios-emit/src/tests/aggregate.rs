@@ -125,11 +125,11 @@ fn a_box_is_made_read_and_set_in_its_struct_without_a_host_call() {
 
 /// A `Tuple` read where a float is, is refused at compile time.
 ///
-/// The positive control for `Context::refuse_raw_aggregate`, and the reason that guard is an assertion in the emitter rather than a remark in explication. The representation analysis keeps an aggregate out of every register it decides: the aggregate's own definition offers nothing, and a parameter it reaches is offered a word or a float only where every argument reaching it is one. What it does not decide is a read: an operand position loads its atom at the operation's carrier whatever the atom is held at, so an aggregate standing where a scalar's name should be is cast there, and traps in a function far from whatever put it there.
+/// The verifier the emitter runs first refuses it. The representation analysis keeps an aggregate out of every register it decides, and what it does not decide is a read: an operand position loads its atom at the operation's carrier whatever the atom is held at, so an aggregate standing where a scalar's name should be would be cast there, and trap in a function far from whatever put it there.
 ///
-/// This is that shape stated directly — a tuple handed to `FltAdd`. The tuple is closed, so `hoist` lifts it to a module const: this covers the const half of the population. [`a_region_aggregate_read_at_a_raw_carrier_is_refused`] covers the other.
+/// This is that shape stated directly — a tuple handed to `FltAdd`. The tuple is closed, one `hoist` would lift to a module const; [`a_region_aggregate_read_at_a_raw_carrier_is_refused`] states one that would stay in its region, and the same clause refuses both, before either is placed.
 #[test]
-#[should_panic = "loaded at the raw carrier"]
+#[should_panic = "was built as a structural tuple"]
 fn an_aggregate_read_at_a_raw_carrier_is_refused() {
     let mut module = curios_cps::Module::new();
     let main = module.reserve_function();
@@ -168,11 +168,11 @@ fn an_aggregate_read_at_a_raw_carrier_is_refused() {
     wat(&module);
 }
 
-/// The region half of [`an_aggregate_read_at_a_raw_carrier_is_refused`].
+/// [`an_aggregate_read_at_a_raw_carrier_is_refused`], of a tuple that is not closed.
 ///
-/// Same shape, but one element of the tuple is a cell handle — a call-shaped result, so the tuple is not closed and stays a binding in the region instead of being hoisted to a global. This is the half an aliased immediate arm reaches: a cons cell built inside a loop.
+/// Same shape, but one element of the tuple is a cell handle — a call-shaped result, so the tuple would stay a binding in the region instead of being hoisted to a global, as a cons cell built inside a loop does.
 #[test]
-#[should_panic = "loaded at the raw carrier"]
+#[should_panic = "was built as a structural tuple"]
 fn a_region_aggregate_read_at_a_raw_carrier_is_refused() {
     let mut module = curios_cps::Module::new();
     let main = module.reserve_function();

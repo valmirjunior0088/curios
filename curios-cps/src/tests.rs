@@ -147,7 +147,7 @@ fn verifier_rejects_a_returning_call_through_a_row_that_does_not_return() {
     );
 }
 
-/// The vocabulary clause, `verify_reads`: a value minted as a structural tuple and read as a row — the rebuild a per-function `split_returns` would emit for a class whose only own return edges are tail calls — is refused here, not at the `ref.cast` the emitter would otherwise produce for it. The mirror mismatch, a row read structurally, is refused by the same clause.
+/// The clause on what a place takes: a value minted as a structural tuple and read as a row — the rebuild a per-function `split_returns` would emit for a class whose only own return edges are tail calls — is refused here, not at the `ref.cast` the emitter would otherwise produce for it. The mirror mismatch, a row read structurally, is refused by the same clause.
 #[test]
 fn verifier_rejects_a_read_in_the_other_vocabulary() {
     for (minted_as_row, read_as_row) in [(false, true), (true, false)] {
@@ -184,10 +184,11 @@ fn verifier_rejects_a_read_in_the_other_vocabulary() {
         module[FunctionId(0)].body = construction;
 
         let error = module.verify().unwrap_err().0;
-        assert!(
-            error.contains("was built as") && error.contains("but is read as"),
-            "{error}"
-        );
+        let refused = match minted_as_row {
+            true => format!("was built as {row} at Tuple"),
+            false => format!("was built as a structural tuple at Row({row:?})"),
+        };
+        assert!(error.contains(&refused), "{error}");
     }
 }
 

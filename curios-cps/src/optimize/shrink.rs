@@ -13,9 +13,9 @@ mod tests;
 
 use {
     crate::{
-        Atom, Callee, ContinuationId, Droppable, Edge, FunctionId, Intrinsic, Literal, Module,
-        Node, NodeId, Repr, RowId, ValueExpr, ValueId, atoms, collect_control_targets,
-        droppable_result, eliminate_dead_bindings, evaluate, operands, visit_atoms_mut, wire_repr,
+        Atom, Callee, Continuation, ContinuationId, Droppable, Edge, FunctionId, Intrinsic, Kind,
+        Literal, Module, Node, NodeId, RowId, ValueExpr, ValueId, atoms, collect_control_targets,
+        droppable_result, eliminate_dead_bindings, evaluate, operands, visit_atoms_mut,
     },
     curios_num::{Integer, Natural},
     curios_tracing::profile,
@@ -255,6 +255,8 @@ enum Rewrite {
     Splice,
     /// Take a switch's edge.
     Take(Edge),
+    /// Point a switch's edges that no run takes, each for what it hands its target, at a block that ends there.
+    Sever,
     /// End the block where no run arrives, dropping what the node binds and everything after it.
     Impossible(Option<(ValueId, NodeId)>),
 }
@@ -727,7 +729,19 @@ impl<'m> Shrink<'m> {
                 .and_then(|tag| cases.get(&tag))
                 .or(default.as_ref())
                 .cloned()
-                .map(Rewrite::Take),
+                // No run arrives at a switch on a number none of its edges answers.
+                .map_or(Some(Rewrite::Impossible(None)), |edge| {
+                    Some(Rewrite::Take(edge))
+                }),
+            Node::Switch { cases, default, .. }
+                if !self.misread(node)
+                    && cases
+                        .values()
+                        .chain(default)
+                        .any(|edge| self.mishands(edge)) =>
+            {
+                Some(Rewrite::Sever)
+            }
             _ => self.misread(node).then_some(Rewrite::Impossible(None)),
         }
     }
@@ -759,6 +773,7 @@ impl<'m> Shrink<'m> {
                 self.set(id, Node::ApplyCont(edge));
                 self.changed = true;
             }
+            Rewrite::Sever => self.sever(id),
             Rewrite::Impossible(bound) => {
                 self.set(id, Node::Unreachable);
                 if let Some((result, next)) = bound {
@@ -821,64 +836,78 @@ impl<'m> Shrink<'m> {
         }
     }
 
-    /// Whether `node` reads a visible construction as what it was not built as: a projection in a vocabulary that is another's, or an operand, a branch's scrutinee, a host call's argument or a row's slot read as a value of another kind. Or whether it reads an [`Atom::Filler`], which is no value, at any of its [`operands`].
+    /// Whether `node` holds a value in view where it cannot stand ([`Module::misplaced`]), or reads an [`Atom::Filler`], which is no value, at any of its [`operands`].
     ///
-    /// No run arrives at one. The program is well typed, so a value is read as what it was built as; but a type may be decided by a value, and a body inlined under an arm that decides that value keeps its arm for the other, which then holds the read of a type its argument never has. A filler is read in the same way: the slot a narrower construction left unwritten is read under the arm of a wider one, and no other read of one is left, work nothing reads being taken out as the pass begins ([`eliminate_dead_bindings`]). The arm is dead, and the block ends at the read, which would trap where it ran, before anything folds the switch above it ([A read is no evidence of what its operand is](../../../documentation/design/compilation/a-read-is-no-evidence-of-what-its-operand-is.md)).
+    /// No run arrives at one. The program is well typed, so a value is read as what it was built as; but a type may be decided by a value, and a body inlined under an arm that decides that value keeps its arm for the other, which then reads, stores or hands on a value of a type it never has. A filler is read in the same way: the slot a narrower construction left unwritten is read under the arm of a wider one, and no other read of one is left, work nothing reads being taken out as the pass begins ([`eliminate_dead_bindings`]). The arm is dead, and the block ends at the node, before anything folds the switch above it ([A read is no evidence of what its operand is](../../../documentation/design/compilation/a-read-is-no-evidence-of-what-its-operand-is.md)).
     fn misread(&self, node: &Node) -> bool {
-        if operands(node)
+        operands(node)
             .iter()
             .any(|atom| matches!(atom, Atom::Filler))
-        {
-            return true;
-        }
-        let stored = |row: RowId, index: usize, atom: &Atom| {
-            self.mistaken(atom, self.module.slot_repr(row, index))
-        };
-        match node {
-            Node::LetIntrinsic { op, args, .. } => match (op, args.as_slice()) {
-                (Intrinsic::TupleGet(_), [read]) => {
-                    matches!(self.built(read), Some(built) if !matches!(built, Built::Tuple(_)))
-                }
-                (Intrinsic::RowGet(row, _), [read]) => match self.built(read) {
-                    Some(Built::Row(built, _) | Built::Rebuilt(built)) => built != *row,
-                    Some(Built::Tuple(_) | Built::List) => true,
-                    None => false,
-                },
-                _ => args
-                    .iter()
-                    .enumerate()
-                    .any(|(index, atom)| self.mistaken(atom, op.operand_repr(index))),
-            },
-            Node::Switch { scrutinee, .. } => self.mistaken(scrutinee, Repr::Nat),
-            Node::Foreign { function, args, .. } | Node::Halt { function, args } => args
-                .iter()
-                .zip(&function.signature().imported_params())
-                .any(|(atom, wire)| self.mistaken(atom, wire_repr(wire))),
-            Node::LetValue {
-                value: ValueExpr::Row(row, atoms),
-                ..
-            } => atoms
-                .iter()
-                .enumerate()
-                .any(|(index, atom)| stored(*row, index, atom)),
-            Node::LetValue {
-                value: ValueExpr::Rebuilt { row, slots, .. },
-                ..
-            } => slots.iter().any(|(index, atom)| stored(*row, *index, atom)),
-            _ => false,
+            || self
+                .module
+                .misplaced(node, &|value| self.kind(value))
+                .is_some()
+    }
+
+    /// Whether `edge` hands its target a value in view that the parameter cannot hold, which is asked of a switch's edges alone: the others run.
+    fn mishands(&self, edge: &Edge) -> bool {
+        self.module
+            .misplaced_on(edge, &|value| self.kind(value))
+            .is_some()
+    }
+
+    /// What `value` was built as, where that is in view.
+    fn kind(&self, value: ValueId) -> Option<Kind> {
+        match self.module.node(*self.census.defined.get(&value)?)? {
+            Node::LetValue { value, .. } => Some(Kind::of(value)),
+            _ => None,
         }
     }
 
-    /// Whether `atom` is a visible construction and `repr` the representation of no such value: a number and a packed binary are built by no construction, and a list by none but a list's.
-    fn mistaken(&self, atom: &Atom, repr: Repr) -> bool {
-        let Some(built) = self.built(atom) else {
-            return false;
+    /// Point each edge of the switch at `id` that [`Shrink::mishands`] at one block that ends as unreachable. The case stays, so a tag that took it would stop there and never take the default.
+    fn sever(&mut self, id: NodeId) {
+        let Some(Node::Switch {
+            scrutinee,
+            mut cases,
+            mut default,
+        }) = self.module.node(id).cloned()
+        else {
+            return;
         };
-        match repr {
-            Repr::Nat | Repr::Flt | Repr::Length | Repr::Number | Repr::Bytes => true,
-            Repr::List => !matches!(built, Built::List),
-            Repr::Ref => false,
+        let body = self.module.add_node(Node::Unreachable);
+        let ended = self.module.add_continuation(Continuation {
+            lineage: None,
+            debug_name: None,
+            params: Vec::new(),
+            body,
+            terminates: false,
+        });
+        self.census
+            .parent
+            .insert(body, Referrer::Continuation(ended));
+        for edge in cases.values_mut().chain(default.iter_mut()) {
+            if self.mishands(edge) {
+                *edge = Edge {
+                    target: ended,
+                    args: Vec::new(),
+                };
+            }
         }
+        let switch = self.module.add_node(Node::Switch {
+            scrutinee,
+            cases,
+            default,
+        });
+        let node = &self.module[switch];
+        self.census.note(switch, node, &mut self.pending);
+        self.set(
+            id,
+            Node::LetCont {
+                continuations: vec![ended],
+                body: switch,
+            },
+        );
+        self.changed = true;
     }
 
     fn reduce_continuation(&mut self, continuation: ContinuationId) {

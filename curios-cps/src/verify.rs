@@ -2,8 +2,8 @@
 
 use {
     super::{
-        Atom, Callee, ContinuationId, Edge, Function, FunctionId, Intrinsic, IntrinsicCall, Module,
-        Node, NodeId, Panic, ReturnArities, RowId, Scopes, ValueExpr, ValueId, atoms,
+        Atom, Callee, ContinuationId, Edge, Function, FunctionId, Intrinsic, IntrinsicCall, Kind,
+        Module, Node, NodeId, Panic, ReturnArities, Scopes, ValueExpr, ValueId, atoms,
         function_nodes, operands,
     },
     curios_common::Sorted,
@@ -206,7 +206,7 @@ impl Module {
         self.verify_reads()
     }
 
-    /// What a module holds before a round has run: every clause of [`Module::verify_unflowed`] but what a read's operand was built as, which holds of the settled module alone.
+    /// What a module holds before a round has run: every clause of [`Module::verify_unflowed`] but that no value in view is held where it cannot stand, which holds of the settled module alone.
     pub fn verify_unsettled(&self) -> Result<(), VerifyError> {
         self.verify_structure()?;
         self.verify_rows()?;
@@ -382,53 +382,38 @@ impl Module {
         Ok(())
     }
 
-    /// A read of a value this module visibly constructs is in the vocabulary that construction was minted in, where the rounds have settled. Before that a read in an arm no run takes may be in another: erasure writes one under an arm's equations, constant folding leaves one, and the shrinking pass ends each ([A read is no evidence of what its operand is](../../documentation/design/compilation/a-read-is-no-evidence-of-what-its-operand-is.md)).
+    /// No node holds a value in view where it cannot stand ([`Module::misplaced`]), where the rounds have settled. Before that an arm no run takes may: erasure writes one under an arm's equations, constant folding leaves one, and the shrinking pass ends each ([A read is no evidence of what its operand is](../../documentation/design/compilation/a-read-is-no-evidence-of-what-its-operand-is.md)).
     ///
-    /// The clause covers direct operands — a value constructed by a `LetValue` in this module and read by a `TupleGet` or `RowGet` in it — which is every case a pass's own rebuild can produce: `split_returns` rebuilding a resume's `Tuple` for a class returning an `Option` row, read by a `RowGet` that casts `$tuple/2` to the row's final type, would otherwise surface only as a trap far downstream. A value that arrives through a parameter is the emitter's cast to decide.
+    /// The clause covers what a `LetValue` of this module builds, held by a node of it, which is every case a pass's own rebuild can produce: `split_returns` rebuilding a resume's `Tuple` for a class returning an `Option` row, read by a `RowGet` that casts `$tuple/2` to the row's final type, would otherwise surface only as a trap far downstream. A value that arrives through a parameter is the emitter's cast to decide.
     ///
     /// A read of the suspension's row is the one the clause leaves alone. One stands only where a row test answered yes for its operand — erasure places each so (`curios-erase/src/eraser/suspension.rs`), and explication's own `carry` is called only from a bind's suspension arm — so a construction it visibly reads — a forced description's value, once inlining has made it visible — is one that test answered no for, and the read never runs.
     fn verify_reads(&self) -> Result<(), VerifyError> {
-        // What every visible construction built, so a read can be checked against the vocabulary its operand was actually minted in rather than only against the row's own width.
-        let mut built = BTreeMap::<ValueId, Option<RowId>>::new();
-        for (_, node) in self.live_nodes() {
-            if let Node::LetValue { result, value, .. } = node {
-                match value {
-                    ValueExpr::Row(row, _) | ValueExpr::Rebuilt { row, .. } => {
-                        built.insert(*result, Some(*row));
-                    }
-                    ValueExpr::Tuple(_) => {
-                        built.insert(*result, None);
-                    }
-                    ValueExpr::Literal(_) | ValueExpr::List(_) => {}
-                }
-            }
-        }
-        for (_, node) in self.live_nodes() {
-            if let Node::LetIntrinsic { op, args, .. } = node
-                && let [Atom::Value(operand)] = args.as_slice()
-                && let Some(&minted) = built.get(operand)
-            {
-                let read = match op {
-                    Intrinsic::RowGet(row, _) if Some(*row) == self.suspension() => None,
-                    Intrinsic::RowGet(row, _) => Some(Some(*row)),
-                    Intrinsic::TupleGet(_) => Some(None),
-                    _ => None,
-                };
-                if let Some(read) = read
-                    && read != minted
-                {
-                    return Err(VerifyError(format!(
-                        "{operand} was built as {} but is read as {}",
-                        match minted {
-                            Some(row) => format!("{row}"),
-                            None => "a structural tuple".into(),
-                        },
-                        match read {
-                            Some(row) => format!("{row}"),
-                            None => "a structural tuple".into(),
-                        },
-                    )));
-                }
+        let kinds = self
+            .live_nodes()
+            .filter_map(|(_, node)| match node {
+                Node::LetValue { result, value, .. } => Some((*result, Kind::of(value))),
+                _ => None,
+            })
+            .collect::<BTreeMap<_, _>>();
+        let built = |value: ValueId| kinds.get(&value).copied();
+        for (id, node) in self.live_nodes() {
+            let found = match node {
+                Node::LetIntrinsic {
+                    op: Intrinsic::RowGet(row, _),
+                    ..
+                } if Some(*row) == self.suspension() => None,
+                Node::Switch { cases, default, .. } => self.misplaced(node, &built).or_else(|| {
+                    cases
+                        .values()
+                        .chain(default)
+                        .find_map(|edge| self.misplaced_on(edge, &built))
+                }),
+                _ => self.misplaced(node, &built),
+            };
+            if let Some((kind, place)) = found {
+                return Err(VerifyError(format!(
+                    "{id} ({node:?}) holds what was built as {kind} at {place:?}, which takes none"
+                )));
             }
         }
         Ok(())

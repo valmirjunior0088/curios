@@ -132,7 +132,7 @@ pub fn optimize(module: &mut Module) {
 
 /// The fixpoint's rounds, run one at a time: the copy budgets every round spends from, and whether a value from outside may stand for a loop's parameter yet. [`optimize`] runs them until one settles.
 ///
-/// A round's close, behind its prune, leaves the module structurally canonical, where the states between its passes are transiently unscoped by design; the clauses on the row vocabulary and on fillers are asked of a module before its first round and once it has settled, and what a read's operand was built as of the settled module alone.
+/// A round's close, behind its prune, leaves the module structurally canonical, where the states between its passes are transiently unscoped by design; the clauses on the row vocabulary and on fillers are asked of a module before its first round and once it has settled, and that no value in view is held where it cannot stand of the settled module alone.
 pub struct Rounds {
     scc_clone_budget: CopyBudget,
     known_function_budget: CopyBudget,

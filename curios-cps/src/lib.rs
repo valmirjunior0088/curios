@@ -22,6 +22,9 @@ use demand::*;
 mod intrinsic;
 pub use intrinsic::{Intrinsic, IntrinsicEffect, Repr};
 
+mod kind;
+use kind::*;
+
 mod module;
 pub use module::{FieldGroup, Module, ReturnArities, Row, Slot};
 

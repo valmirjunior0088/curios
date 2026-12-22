@@ -173,6 +173,18 @@ fn a_value_a_constant_may_be_is_rebuilt_only_under_a_test_of_its_tag() {
     }
 }
 
+/// Reads the second slot of `held`, a `row`, and halts on it: a host takes a number and no row, so this is how a body ends on a row it still reads.
+fn halt_on_slot(module: &mut Module, row: RowId, held: ValueId) -> NodeId {
+    let slot = module.add_value(Some("slot".into()));
+    let exit = module.add_node(halt(vec![Atom::Value(slot)]));
+    module.add_node(Node::LetIntrinsic {
+        result: slot,
+        op: Intrinsic::RowGet(row, 1),
+        args: vec![Atom::Value(held)],
+        next: exit,
+    })
+}
+
 /// `pick(t)` hands `t` back, by a jump or by both edges of a switch on its tag, and `main` builds a `Pair` beside what a call of it answered: a constant `Pair` where `fresh` is false, and one built of a computed value, which nothing else holds, where it is true.
 fn handed_back_by(switch: bool, fresh: bool) -> Module {
     let mut module = Module::new();
@@ -218,7 +230,7 @@ fn handed_back_by(switch: bool, fresh: bool) -> Module {
         },
     );
 
-    let exit = module.add_node(halt(vec![Atom::Value(n)]));
+    let exit = halt_on_slot(&mut module, pair, n);
     let build = module.add_node(Node::LetValue {
         result: n,
         value: ValueExpr::Row(pair, vec![nat(1), Atom::Value(y)]),
@@ -2025,7 +2037,7 @@ fn passed_over(element: bool, between: bool, handed: Handed) -> Module {
         let taking = taken_part.unwrap_or(e);
 
         // The arm that takes the part: a `Pair` of its slot, built beside it dying.
-        let taken = module.add_node(halt(vec![Atom::Value(n)]));
+        let taken = halt_on_slot(module, pair, n);
         let build = module.add_node(Node::LetValue {
             result: n,
             value: ValueExpr::Row(pair, vec![nat(1), Atom::Value(f)]),
@@ -2049,16 +2061,36 @@ fn passed_over(element: bool, between: bool, handed: Handed) -> Module {
             },
         );
 
-        // The arm that passes it over: the whole handed on, and the part beside it where the edge hands it.
+        // The arm that passes it over: the whole handed on, and the part beside it where the edge hands it. A box takes either, since it holds whatever it is given.
+        let hand_on = |module: &mut Module, held: ValueId| {
+            let boxed = module.add_value(Some("boxed".into()));
+            let halted = module.add_node(halt_zero());
+            let after = module.add_continuation(Continuation {
+                lineage: None,
+                debug_name: None,
+                params: vec![boxed],
+                body: halted,
+                terminates: false,
+            });
+            let boxing = module.add_node(Node::Box {
+                op: BoxOp::New,
+                args: vec![Atom::Value(held)],
+                return_to: after,
+            });
+            module.add_node(Node::LetCont {
+                continuations: vec![after],
+                body: boxing,
+            })
+        };
         let handed_on = match passed_part {
-            None => module.add_node(halt(vec![Atom::Value(whole)])),
+            None => hand_on(module, whole),
             Some(passed) => {
                 let both = module.add_value(Some("both".into()));
-                let halted = module.add_node(halt(vec![Atom::Value(both)]));
+                let next = hand_on(module, both);
                 module.add_node(Node::LetValue {
                     result: both,
                     value: ValueExpr::Tuple(vec![Atom::Value(whole), Atom::Value(passed)]),
-                    next: halted,
+                    next,
                 })
             }
         };

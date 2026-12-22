@@ -852,7 +852,10 @@ fn an_arm_that_reads_a_construction_in_another_row_ends_at_the_read() {
 type Read = fn(&mut Module, ValueId, ContinuationId, Atom) -> Node;
 
 /// `main(a, t)`: `built = [a]`, then `switch t { 0 => return len(built), 1 => read }`, shrunk, with the node `read` stood at and whether anything changed. Verified on both sides of the pass, the first arm keeping its length.
-fn shrunk_beside(name: &str, read: Read) -> (Module, NodeId, bool) {
+fn shrunk_beside(
+    name: &str,
+    read: impl FnOnce(&mut Module, ValueId, ContinuationId, Atom) -> Node,
+) -> (Module, NodeId, bool) {
     let flt = || Atom::Literal(Literal::Flt(floating(2.5)));
     let mut module = Module::new();
     let main = module.reserve_function();
@@ -962,6 +965,224 @@ fn an_arm_that_reads_a_list_as_a_number_ends_at_the_read() {
             changed && matches!(module.node(ended), Some(Node::Unreachable)),
             "{name} ends the arm:\n{module}"
         );
+    }
+}
+
+/// A row of constants is built at the start whatever arm it stands in, so an arm that stores a value in a slot of another kind ends at the row, a literal as well as a construction, and one that stores it in a slot of its own kind or in the uniform one stays.
+#[test]
+fn an_arm_that_stores_a_value_in_a_slot_of_another_kind_ends_at_the_row() {
+    let inner = Slot::Row(RowId(0));
+    let half = Atom::Literal(Literal::Flt(floating(0.5)));
+    // The literal stored, or the list in view where there is none.
+    for (name, slot, literal, ends) in [
+        ("a number in a float's slot", Slot::Flt, Some(nat(4)), true),
+        ("a float in a float's slot", Slot::Flt, Some(half), false),
+        ("a number in a list's slot", Slot::List, Some(nat(4)), true),
+        ("the list in a list's slot", Slot::List, None, false),
+        ("a number in a row's slot", inner, Some(nat(0)), true),
+        ("the list in a row's slot", inner, None, true),
+        ("the list in a uniform slot", Slot::Opaque, None, false),
+    ] {
+        let (module, ended, changed) = shrunk_beside(name, |module, built, deliver, _| {
+            let mut row = |slots| {
+                module.add_row(Row {
+                    debug_name: None,
+                    slots,
+                })
+            };
+            assert_eq!(row(vec![]), RowId(0));
+            let row = row(vec![slot]);
+            let result = module.add_value(None);
+            let next = jump(module, deliver, vec![Atom::Value(result)]);
+            Node::LetValue {
+                result,
+                value: ValueExpr::Row(row, vec![literal.unwrap_or(Atom::Value(built))]),
+                next,
+            }
+        });
+        assert_eq!(changed, ends, "{name}:\n{module}");
+        assert_eq!(
+            matches!(module.node(ended), Some(Node::Unreachable)),
+            ends,
+            "{name}:\n{module}"
+        );
+    }
+}
+
+/// An arm that binds a construction whose binder's type states a number ends there: the statement holds of every value a run binds.
+#[test]
+fn an_arm_that_binds_a_list_stated_a_word_ends_at_it() {
+    for (shape, ends) in [(BinderShape::Word, true), (BinderShape::List, false)] {
+        let (module, ended, changed) = shrunk_beside("a binder", |module, _, deliver, _| {
+            let result = module.add_value_def(ValueDef {
+                debug_name: None,
+                shape: Some(shape),
+            });
+            let next = jump(module, deliver, vec![Atom::Value(result)]);
+            Node::LetValue {
+                result,
+                value: ValueExpr::List(vec![nat(1)]),
+                next,
+            }
+        });
+        assert!(
+            changed == ends && matches!(module.node(ended), Some(Node::Unreachable)) == ends,
+            "{shape:?}:\n{module}"
+        );
+    }
+}
+
+/// How the dead arm of [`handing`] hands its list on.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Through {
+    Jump,
+    Edge,
+    Call,
+}
+
+/// `main(a, t)`: `built = [a]`, then `switch t { 0 => take(a), 1 => take(built) }`, where `take(x)` returns `x`, whose type states `shape`: a function where `through` is a call, and otherwise a continuation, which the switch's second edge enters itself where it is an edge. With the module, `a` and `built`.
+fn handing(shape: Option<BinderShape>, through: Through) -> (Module, ValueId, ValueId) {
+    let mut module = Module::new();
+    let main = module.reserve_function();
+    let main_return = module.reserve_continuation();
+    let [a, t, built] = ["a", "t", "built"].map(|name| module.add_value(Some(name.into())));
+    let x = module.add_value_def(ValueDef {
+        debug_name: Some("x".into()),
+        shape,
+    });
+
+    let take = module.reserve_function();
+    let take_return = module.reserve_continuation();
+    let returned = match through {
+        Through::Call => take_return,
+        Through::Jump | Through::Edge => main_return,
+    };
+    let returning = jump(&mut module, returned, vec![Atom::Value(x)]);
+    let mut joins = Vec::new();
+    match through {
+        Through::Call => module.define_function(
+            take,
+            Function {
+                lineage: None,
+                debug_name: Some("take".into()),
+                params: vec![x],
+                return_cont: take_return,
+                body: returning,
+                droppable: Droppable::Never,
+                terminates: false,
+            },
+        ),
+        Through::Jump | Through::Edge => {
+            joins.push(continuation(&mut module, vec![x], returning));
+        }
+    }
+    let hand = |value: ValueId| {
+        let args = vec![Atom::Value(value)];
+        match joins.first() {
+            Some(&target) => Node::ApplyCont(Edge { target, args }),
+            None => Node::ApplyFun {
+                callee: Callee::Known(take),
+                args,
+                return_to: main_return,
+            },
+        }
+    };
+    let (live, dead) = (hand(a), hand(built));
+    let arm = |module: &mut Module, node: Node| {
+        let body = module.add_node(node);
+        Edge {
+            target: continuation(module, vec![], body),
+            args: vec![],
+        }
+    };
+    let live = arm(&mut module, live);
+    let mut held = vec![live.target];
+    let dead = match dead {
+        Node::ApplyCont(edge) if through == Through::Edge => edge,
+        dead => {
+            let edge = arm(&mut module, dead);
+            held.push(edge.target);
+            edge
+        }
+    };
+    held.extend(joins);
+
+    let switch = module.add_node(Node::Switch {
+        scrutinee: Atom::Value(t),
+        cases: BTreeMap::from([(0, live), (1, dead)]),
+        default: None,
+    });
+    let mut body = holding(&mut module, held, switch);
+    if through == Through::Call {
+        body = module.add_node(Node::LetFun {
+            functions: vec![take],
+            body,
+        });
+    }
+    let build = module.add_node(Node::LetValue {
+        result: built,
+        value: ValueExpr::List(vec![Atom::Value(a)]),
+        next: body,
+    });
+    entry(&mut module, main, vec![a, t], main_return, build);
+    (module, a, built)
+}
+
+/// A list handed to a parameter whose type states a word would be refused a register where the program is emitted, so the arm that hands it ends there, whether it jumps or calls, and where the switch's own edge hands it that edge ends alone. The list goes with it and the other arm stands. A parameter that states nothing, or a list, takes it.
+#[test]
+fn an_arm_that_hands_a_list_to_a_parameter_stated_a_word_ends() {
+    for through in [Through::Jump, Through::Edge, Through::Call] {
+        for (shape, ends) in [
+            (Some(BinderShape::Word), true),
+            (Some(BinderShape::List), false),
+            (None, false),
+        ] {
+            let (mut module, a, built) = handing(shape, through);
+            assert_eq!(module.verify().is_err(), ends, "{through:?}, {shape:?}");
+
+            assert_eq!(shrink(&mut module), ends, "{through:?}, {shape:?}");
+            module.verify().unwrap();
+            let unreachable = module
+                .live_nodes()
+                .filter(|(_, node)| matches!(node, Node::Unreachable))
+                .count();
+            assert_eq!(unreachable, usize::from(ends), "{through:?}:\n{module}");
+            assert_eq!(
+                module.value(built).is_none(),
+                ends,
+                "{through:?}:\n{module}"
+            );
+            assert!(
+                module.live_nodes().any(|(_, node)| matches!(
+                    node,
+                    Node::ApplyCont(_) | Node::ApplyFun { .. }
+                ) && atoms(node) == [&Atom::Value(a)]),
+                "{through:?} leaves the other arm:\n{module}"
+            );
+            assert_eq!(switches(&module), 1, "{through:?}:\n{module}");
+        }
+    }
+}
+
+/// A switch on a number no edge answers is one no run arrives at, as a number matched as a `Bool` in such an arm is, so it ends the block and what its edges hand on goes with them. One a case names takes that case, and ends there where the edge hands what the parameter cannot hold.
+#[test]
+fn a_switch_on_a_number_no_edge_answers_ends() {
+    for tag in [7, 1] {
+        let (mut module, _, built) = handing(Some(BinderShape::Word), Through::Edge);
+        let switch = module
+            .live_nodes()
+            .find(|(_, node)| matches!(node, Node::Switch { .. }))
+            .unwrap()
+            .0;
+        let Node::Switch { scrutinee, .. } = &mut module[switch] else {
+            unreachable!()
+        };
+        *scrutinee = nat(tag);
+
+        assert!(shrink(&mut module), "{tag}:\n{module}");
+        module.verify().unwrap();
+        assert_eq!(switches(&module), 0, "{tag}:\n{module}");
+        assert!(module.value(built).is_none(), "{tag}:\n{module}");
     }
 }
 
