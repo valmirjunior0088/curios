@@ -18,7 +18,7 @@ use {
     },
     std::{
         cell::{Cell, RefCell},
-        collections::{HashMap, HashSet},
+        collections::{HashMap, HashSet, hash_map::Entry},
         sync::Arc,
     },
 };
@@ -208,13 +208,13 @@ pub struct Lowerer<'a, 'b> {
     /// The enclosing local binders (function and `let` binders, match-arm patterns), innermost last. A bare reference whose spelling appears here resolves to the innermost such binder rather than a like-named module binding — see [`Self::resolve_name`]. Compiler-minted binders are never registered: nothing can write their name.
     scope: RefCell<LexicalScope>,
     /// Every written binder, with where it was written, `_` among them, which no reference reaches and a proof the elaborator writes may still read — the candidates for an unread site, read by [`Self::flush`] once the whole declaration is lowered, since a goal anywhere in it or a mention in its declared type is decided after the binder's scope closes.
-    candidates: RefCell<Vec<Candidate>>,
-    /// The place of each written binder among [`Self::candidates`], by its identity: what a scope closed over the binder keeps in its label ([`Self::placed`]).
-    places: RefCell<HashMap<curios_core::Free, WrittenPlace>>,
+    candidates: RefCell<Candidates>,
     /// What the module's scope binds under each name a written binder of the declaration hides, asked once a name ([`Self::note_hiding`]): none where it binds nothing there.
     hidden: RefCell<HashMap<String, Option<Qualifier>>>,
     /// Every `let` whose value runs no action, by the places of the binders its pattern writes: an unread `let` where nothing reads any of them ([`Self::flush`]).
     lets: RefCell<Vec<LetCandidate>>,
+    /// Where the pattern of each of [`Self::lets`] was written, by which one lowered again is known.
+    noted: RefCell<HashSet<Span>>,
     /// The binder identities some reference resolved to.
     used: RefCell<HashSet<curios_core::Free>>,
     /// Whether a written `?` was lowered: a declaration holding one is exempt, its binders being the goal's scope.
@@ -238,6 +238,50 @@ struct Candidate {
     untyped: bool,
 }
 
+/// The written binders of a declaration in the order they are first lowered, a binder's place among them its ordinal, each found by where it is written and by any identity minted for it: a declaration binds as many names as it has lines, so none is looked for among them all.
+#[derive(Default)]
+struct Candidates {
+    entries: Vec<Candidate>,
+    by_span: HashMap<Span, usize>,
+    by_binder: HashMap<curios_core::Free, usize>,
+}
+
+impl Candidates {
+    /// The place of the binder written where `candidate` is: its own, now last, or that of the one already there, whose text is being lowered again.
+    fn written(&mut self, candidate: Candidate) -> usize {
+        match self.by_span.entry(candidate.span.clone()) {
+            Entry::Occupied(held) => *held.get(),
+            Entry::Vacant(place) => {
+                let place = *place.insert(self.entries.len());
+                self.entries.push(candidate);
+                place
+            }
+        }
+    }
+
+    /// Give the binder at `place` the identity `id`, minted for one lowering of its text.
+    fn bind(&mut self, place: usize, id: curios_core::Free) {
+        self.entries[place].ids.push(id);
+        self.by_binder.insert(id, place);
+    }
+
+    /// The place of the binder `id` was minted for: none for one the lowering minted for no written binder.
+    fn place(&self, id: &curios_core::Free) -> Option<usize> {
+        self.by_binder.get(id).copied()
+    }
+
+    /// The binder `id` was minted for, to note something of.
+    fn binder_mut(&mut self, id: &curios_core::Free) -> Option<&mut Candidate> {
+        let place = self.place(id)?;
+        Some(&mut self.entries[place])
+    }
+}
+
+/// `place`, a written binder's among its declaration's, as a record keeps it.
+fn ordinal(place: usize) -> u32 {
+    u32::try_from(place).expect("a declaration's binders fit a u32")
+}
+
 /// One `let` whose value runs no action: what its pattern names where it is one binder with a name, where the pattern was written, and the places of the binders it writes among the declaration's candidates.
 struct LetCandidate {
     name: Option<String>,
@@ -259,10 +303,10 @@ impl<'a, 'b> Lowerer<'a, 'b> {
             context,
             declaration,
             scope: RefCell::default(),
-            candidates: RefCell::new(Vec::new()),
-            places: RefCell::new(HashMap::new()),
+            candidates: RefCell::default(),
             hidden: RefCell::new(HashMap::new()),
             lets: RefCell::new(Vec::new()),
+            noted: RefCell::new(HashSet::new()),
             used: RefCell::new(HashSet::new()),
             saw_goal: Cell::new(false),
             guarding: Cell::new(false),
@@ -335,10 +379,11 @@ impl<'a, 'b> Lowerer<'a, 'b> {
 
     /// Where each written binder of the declaration this lowered stands, and the written sites no written name reads, read now that every binder's scope has closed and every mention has been seen: each binder nothing referenced, each written `_`, and each `let` that runs no action and none of whose binders anything referenced. A declaration holding a written goal records none: its binders are what the goal's report lists for the author to use next.
     fn flush(&self) {
-        let candidates = self.candidates.borrow();
+        let held = self.candidates.borrow();
+        let candidates = &held.entries;
         let binder = |place: &usize| curios_core::WrittenBinder {
             declaration: self.declaration,
-            ordinal: u32::try_from(*place).expect("a declaration's binders fit a u32"),
+            ordinal: ordinal(*place),
         };
         // Where every written binder stands, read or not, whatever else the declaration holds: what a local answers it is bound at.
         self.context.written(
@@ -410,18 +455,14 @@ impl<'a, 'b> Lowerer<'a, 'b> {
             .members
             .first()
             .and_then(|member| pattern_span(&member.binder));
-        let mut lets = self.lets.borrow_mut();
-        if span.is_some() && lets.iter().any(|let_| let_.span == span) {
+        let mut noted = self.noted.borrow_mut();
+        if span.as_ref().is_some_and(|span| noted.contains(span)) {
             return;
         }
         let candidates = self.candidates.borrow();
         let Some(places) = binders
             .iter()
-            .map(|(_, id)| {
-                candidates
-                    .iter()
-                    .position(|candidate| candidate.ids.contains(id))
-            })
+            .map(|(_, id)| candidates.place(id))
             .collect::<Option<Vec<_>>>()
         else {
             return;
@@ -435,7 +476,10 @@ impl<'a, 'b> Lowerer<'a, 'b> {
             ] => Some(label.to_string()),
             _ => None,
         };
-        lets.push(LetCandidate { name, span, places });
+        noted.extend(span.clone());
+        self.lets
+            .borrow_mut()
+            .push(LetCandidate { name, span, places });
     }
 
     /// Mint one binder identity per name no source writes, in order — a `foreign` row's operands and what a diverging call yields. Nothing is brought into scope: the caller decides where each binder is visible, and the identity it holds is the one every such region re-enters.
@@ -466,9 +510,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
             return;
         }
         let mut candidates = self.candidates.borrow_mut();
-        if let Some(candidate) = candidates
-            .iter_mut()
-            .find(|candidate| candidate.ids.contains(&binder))
+        if let Some(candidate) = candidates.binder_mut(&binder)
             && candidate.binds == curios_core::Binds::Parameter
         {
             candidate.binds = curios_core::Binds::TypeParameter;
@@ -477,20 +519,15 @@ impl<'a, 'b> Lowerer<'a, 'b> {
 
     /// Note that `binder`, written as a name where its form takes a type, states none: a lambda's parameter or a `let`'s binder with no annotation. Nothing for a binder no candidate holds.
     fn unstated(&self, binder: curios_core::Free) {
-        if let Some(candidate) = self
-            .candidates
-            .borrow_mut()
-            .iter_mut()
-            .find(|candidate| candidate.ids.contains(&binder))
-        {
+        if let Some(candidate) = self.candidates.borrow_mut().binder_mut(&binder) {
             candidate.untyped = true;
         }
     }
 
     /// `binder` as a scope closes over it, with its place among the declaration's written binders: none for one the lowering minted for no written binder.
     pub fn placed(&self, binder: curios_core::Free) -> PlacedBinder {
-        let place = self.places.borrow().get(&binder).copied();
-        (binder, place.unwrap_or_default())
+        let place = self.candidates.borrow().place(&binder);
+        (binder, WrittenPlace(place.map(ordinal)))
     }
 
     /// [`Self::mint_written`] for a telescope's binders, which no lint reads ([`Candidate::linted`]), each binding what `binds` says: each is kept where it stands, so it is answered where it is bound and read, as a written binder is.
@@ -519,29 +556,16 @@ impl<'a, 'b> Lowerer<'a, 'b> {
                 };
                 // A candidate is minted with its place among the declaration's candidates, which every local opened from it inherits: how a read no written name makes is traced back to the lint it answers. A binder written where one already was is that one lowered again.
                 let mut candidates = self.candidates.borrow_mut();
-                let place = match candidates
-                    .iter()
-                    .rposition(|candidate| candidate.span == span)
-                {
-                    Some(place) => place,
-                    None => {
-                        candidates.push(Candidate {
-                            name: name.clone(),
-                            ids: Vec::new(),
-                            span,
-                            linted,
-                            binds,
-                            untyped: false,
-                        });
-                        candidates.len() - 1
-                    }
-                };
-                let written = u32::try_from(place).expect("a declaration's binders fit a u32");
+                let place = candidates.written(Candidate {
+                    name: name.clone(),
+                    ids: Vec::new(),
+                    span,
+                    linted,
+                    binds,
+                    untyped: false,
+                });
                 let id = self.context.fresh_binder(hint);
-                self.places
-                    .borrow_mut()
-                    .insert(id, WrittenPlace(Some(written)));
-                candidates[place].ids.push(id);
+                candidates.bind(place, id);
                 (name, id)
             })
             .collect()
@@ -787,12 +811,10 @@ impl<'a, 'b> Lowerer<'a, 'b> {
             return;
         };
         let candidates = self.candidates.borrow();
-        let Some(candidate) = candidates
-            .iter()
-            .find(|candidate| candidate.ids.contains(&id))
-        else {
+        let Some(place) = candidates.place(&id) else {
             return;
         };
+        let candidate = &candidates.entries[place];
         let at = name.span().and_then(|span| self.context.extent(span));
         if let (Some(at), Some(bound)) = (at, self.context.extent(&candidate.span)) {
             self.context.hiding(Hiding {
@@ -1405,26 +1427,16 @@ impl<'a, 'b> Lowerer<'a, 'b> {
     /// The place a `_` written as `blank` takes among the declaration's written binders, as a candidate no binder stands for: what a match pattern's `_` holds ([`curios_surface::WrittenPlace`]). `None` for one written nowhere.
     pub fn wildcard_place(&self, blank: &Blank) -> Option<u32> {
         let span = blank.span.clone()?;
-        let mut candidates = self.candidates.borrow_mut();
-        let place = match candidates
-            .iter()
-            .rposition(|candidate| candidate.span == span)
-        {
-            Some(place) => place,
-            None => {
-                candidates.push(Candidate {
-                    name: None,
-                    ids: Vec::new(),
-                    span,
-                    linted: true,
-                    binds: curios_core::Binds::Local,
-                    untyped: false,
-                });
-                candidates.len() - 1
-            }
-        };
+        let place = self.candidates.borrow_mut().written(Candidate {
+            name: None,
+            ids: Vec::new(),
+            span,
+            linted: true,
+            binds: curios_core::Binds::Local,
+            untyped: false,
+        });
 
-        Some(u32::try_from(place).expect("a declaration's binders fit a u32"))
+        Some(ordinal(place))
     }
 
     /// One pattern-leaf binder: its written spelling and the identity it lowers to.
