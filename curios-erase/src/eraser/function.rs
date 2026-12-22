@@ -156,6 +156,8 @@ impl Eraser<'_> {
     }
 
     /// Erase a literal lambda applied in full as the `let` it is: each parameter bound to its argument as [`erase_let`](Self::erase_let) binds a value — the argument erased once at the parameter's domain, a proof or a type there as the stand-in, and the parameter defined in the Core context so a dependent type reduces through it — then the body walked at the application's type. No type of the head is asked: a lambda's type is its body's under its binders, so asking it would type the body before walking it, and a chain of applied lambdas, each the body of the one around it, would be typed again at every level of the chain.
+    ///
+    /// The one argument not computed is the side a function carrying a value along an equation is applied to ([`Func::kept_side`](curios_core::Func::kept_side)): elaboration writes that function for a match whose goal names the side, and nothing the function answers reads it, whoever wrote it.
     fn erase_redex(
         &mut self,
         context: &mut Reader,
@@ -164,9 +166,12 @@ impl Eraser<'_> {
         expected: &curios_core::Term,
         hint: Option<&str>,
     ) -> Result<Outcome, Error> {
+        let equality = curios_core::Global::Authored(context.syntax().equality.family.qualifier());
+        let carries = func.kept_side(&equality, || context.fresh(None)).is_some();
+
         context.scoped(|context| {
             let mut cursor = func.telescope.cursor();
-            for argument in arguments {
+            for (position, argument) in arguments.iter().enumerate() {
                 let curios_core::Entry {
                     hint: label,
                     domain,
@@ -175,9 +180,12 @@ impl Eraser<'_> {
                     .entry()
                     .expect("a lambda applied in full has an entry for each argument");
                 let name = context.fresh(label);
-                let atom = emitted!(self.kept_operand(context, argument, &domain, label)?);
+                // Left unbound, never bound to a stand-in: a read this missed stops the compiler rather than answering a value the program did not compute.
+                if !(carries && position == 0) {
+                    let atom = emitted!(self.kept_operand(context, argument, &domain, label)?);
+                    self.environment.bind(name, atom);
+                }
                 context.bind(&name, &domain, argument);
-                self.environment.bind(name, atom);
                 cursor.advance(curios_core::Term::free_var(&name));
             }
             let body = cursor.body().expect("a cursor past every entry");

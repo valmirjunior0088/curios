@@ -1,6 +1,6 @@
 //! The payload each [`Subterm`] variant carries: one named type per shape, so a variant's fields are read by name at every construction and match rather than by position.
 //!
-//! Nothing here judges or reduces. The types are plain records with the binder discipline spelled in their field types — a [`Scope`] where one binder is bound, a [`Telescope`] where several are — and the handful of impls are the operations that discipline forces: [`RecGroup`]'s member arithmetic, [`InductArm`]'s and [`LetBinding`]'s accessors, the types a [`Carrier`]'s cons arm binds, and the two hand-written [`TupleType`] instances that make an anonymous product compare by its fields.
+//! Nothing here judges or reduces. The types are plain records with the binder discipline spelled in their field types — a [`Scope`] where one binder is bound, a [`Telescope`] where several are — and the handful of impls are the operations that discipline forces: [`RecGroup`]'s member arithmetic, [`InductArm`]'s and [`LetBinding`]'s accessors, what a [`Func`] carrying a value along an equation keeps, the types a [`Carrier`]'s cons arm binds, and the two hand-written [`TupleType`] instances that make an anonymous product compare by its fields.
 
 use {
     crate::{
@@ -61,6 +61,45 @@ impl<T: Shaped> Func<T> {
     /// The marks, one per binder, as the telescope states them.
     pub fn plicities(&self) -> Vec<Plicity> {
         self.telescope.marks()
+    }
+}
+
+impl Func {
+    /// `s`, where this is the function a match on an equation is the body of, `(x, e: equality(s, x), …) => match e | refl() => … end`, whose arm names neither `x` nor `e`: `None` for any other function, `equality` being the family of equations and `fresh` a binder nothing names. No value the function answers reads `x`, which stands in types alone: a match into data in the arm states the instance it eliminates, so one on a proof whose type names `x` names `x` itself.
+    pub fn kept_side(&self, equality: &Global, mut fresh: impl FnMut() -> Free) -> Option<Term> {
+        let mut telescope = self.telescope.cursor();
+        let side = fresh();
+        telescope.entry()?;
+        telescope.advance(Term::free_var(&side));
+        let instance = telescope.entry()?.domain;
+        let Subterm::InductType(InductType { name, indices, .. }) = &*instance else {
+            return None;
+        };
+        let [left, right] = indices.as_slice() else {
+            return None;
+        };
+        if name != equality || *right != Term::free_var(&side) || left.mentions_free(&side) {
+            return None;
+        }
+        let equation = fresh();
+        telescope.advance(Term::free_var(&equation));
+        while telescope.entry().is_some() {
+            telescope.advance(Term::free_var(&fresh()));
+        }
+
+        let body = telescope.body()?;
+        let Subterm::Match(Match { head, cases, .. }) = &*body else {
+            return None;
+        };
+        let arm = match cases {
+            Cases::Induct { family, .. } if family == equality => cases.sole_arm()?.1.body().body(),
+            _ => return None,
+        };
+        let written = *head == Term::free_var(&equation)
+            && !arm.mentions_free(&side)
+            && !arm.mentions_free(&equation);
+
+        written.then(|| left.clone())
     }
 }
 

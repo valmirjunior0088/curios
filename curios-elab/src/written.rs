@@ -9,9 +9,9 @@
 use {
     crate::{
         Binders, Context, Entailed, InductCase, Occurrence, Opened, Outcome, Resolution, Trivial,
-        convert_outcome, entail, enter_induct_case, is_prop, kept_side, method_type, reduce_with,
-        reference, refine_head, resolve_witness, sort_of, subsume_outcome, synth_neutral,
-        trivially_inhabited, zonk_solved_term_metas,
+        convert_outcome, entail, enter_induct_case, is_prop, method_type, reduce_with, reference,
+        refine_head, resolve_witness, sort_of, subsume_outcome, synth_neutral, trivially_inhabited,
+        zonk_solved_term_metas,
     },
     curios_common::{InfixOp, Plicity, recurse},
     curios_core::{
@@ -736,7 +736,7 @@ impl Writing {
         rebuilt(term, Subterm::Rec(Rec::new(group, tail)))
     }
 
-    /// A match on an equation that elaboration wrote as the body of `function`, applied to `arguments` where it stands, as the match its author wrote, which elaboration writes as that function again ([`kept_side`]). A proof the function binds again is in scope of the arm as a fact, at its type there, and what is written holds a place wherever the arm names it: no author does, so it stands where elaboration put it. `None` for any other function.
+    /// A match on an equation that elaboration wrote as the body of `function`, applied to `arguments` where it stands, as the match its author wrote, which elaboration writes as that function again ([`Func::kept_side`]). A proof the function binds again is in scope of the arm as a fact, at its type there, and what is written holds a place wherever the arm names it: no author does, so it stands where elaboration put it. `None` for any other function.
     fn on_an_equation(
         &mut self,
         context: &mut Context,
@@ -744,7 +744,8 @@ impl Writing {
         function: &Func,
         arguments: &[Argument],
     ) -> Option<Lowered> {
-        let left = kept_side(context, function)?;
+        let equality = Global::Authored(context.syntax().equality.family.qualifier());
+        let left = function.kept_side(&equality, || context.fresh(None))?;
         let [side, equation, ..] = arguments else {
             return None;
         };

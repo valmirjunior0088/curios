@@ -120,7 +120,7 @@ fn a_type_an_arm_answers_is_not_computed() {
     );
 }
 
-// A match on an equation that moves its goal is a function of the side moved, applied where it stands, and the value it hands on is all the program keeps of it: the side it leaves is not computed for it, nor the proof that they are one, and the side it reaches, which the function is applied to, is left out because it is shown to end. Asked for by the program itself, the right side stays in it.
+// A match on an equation that moves its goal is a function of the side moved, applied where it stands, and the value it hands on is all the program keeps of it: neither side is computed for it, nor the proof that they are one. Asked for by the program itself, the right side stays in it.
 #[test]
 fn a_value_carried_along_an_equation_leaves_no_side_behind() {
     let source = |shown: &str| {
@@ -158,9 +158,9 @@ fn a_value_carried_along_an_equation_leaves_no_side_behind() {
     assert_eq!(run(&carried), b"7\n");
 }
 
-// The index a match on an equation is at is computed only where its arm may read it: a side that need not end is not in the program for a value carried along it, as it is not for one read at a type that names it. Asked for by the program itself, it is.
+// A side of an equation is computed only where something may read it: one that need not end is not in the program for a value carried from it, nor for one carried to it, whose match is a function applied to that side, as it is not for one read at a type that names it. Asked for by the program itself, it is.
 #[test]
-fn a_value_carried_along_an_equation_does_not_compute_the_side_it_leaves() {
+fn a_value_carried_along_an_equation_computes_neither_side() {
     let optimized = |shown: &str| {
         cps_optm(&fill!(
             r#"
@@ -174,6 +174,8 @@ fn a_value_carried_along_an_equation_does_not_compute_the_side_it_leaves() {
         let seven: Vec(Nat)(1) = Vec/cons(0, 7, Vec/nil());
         let there(f: (Nat) -> Nat, l: List(Nat), v: Vec(Nat)(List/length(List/map(l, f)))) -> Vec(Nat)(List/length(l)) =>
             match List/map/length(l, f) | refl() => v end;
+        let back(f: (Nat) -> Nat, l: List(Nat), v: Vec(Nat)(List/length(l))) -> Vec(Nat)(List/length(List/map(l, f))) =>
+            match Eq/sym(List/map/length(l, f)) | refl() => v end;
         let direct(f: (Nat) -> Nat, l: List(Nat), v: Vec(Nat)(List/length(List/map(l, f)))) -> Nat =>
             match v | nil() => 0 | cons(_, x, _) => x end;
         Fmt/print("%\n")(${shown})
@@ -184,6 +186,7 @@ fn a_value_carried_along_an_equation_does_not_compute_the_side_it_leaves() {
 
     for shown in [
         "head(@1, there(spin, [5], seven))",
+        "head(@1, back(spin, [5], seven))",
         "direct(spin, [5], seven)",
     ] {
         let program = optimized(shown);
@@ -193,6 +196,25 @@ fn a_value_carried_along_an_equation_does_not_compute_the_side_it_leaves() {
         optimized("head(@1, there(spin, [5], seven)) + spin(0)").contains("/spin"),
         "a computation the program asks for is in it"
     );
+}
+
+// A function applied to a side of an equation, its body a match on the equation, is applied to what its arm reads: the side by its parameter, or by the payload its constructor stands at.
+#[test]
+fn an_arm_that_reads_a_side_of_its_equation_is_handed_it() {
+    let source = r#"
+        use /std/{Nat, Eq, Fmt, List, Proc}
+        let named(n: Nat, m: Nat, e: Eq()(n, m)) -> Nat =>
+            ((x: Nat, e: Eq()(n, x)) => match e | refl() => x end)(m, e);
+        let pinned(n: Nat, m: Nat, e: Eq()(n, m)) -> Nat =>
+            ((x: Nat, e: Eq()(n, x)) => match e | refl(@z) => z end)(m, e);
+        let through(n: Nat, m: Nat, e: Eq()(n, m), p: Eq()(m, n)) -> Nat =>
+            ((x: Nat, e: Eq()(n, x), p: Eq()(x, n)) =>
+                match e | refl() => match p | refl(@z) => z end end)(m, e, p);
+        let n = List/length(Proc/args()!) + 3;
+        Fmt/print("% % %\n")(named(n, n, Eq/refl()))(pinned(n, n, Eq/refl()))(through(n, n, Eq/refl(), Eq/refl()))
+        "#;
+
+    assert_eq!(run(source), b"3 3 3\n");
 }
 
 // The termination verdict reaches the backend through `Function::droppable`: a total call with no observable effects and an unread result may be omitted even when its result is a value rather than a proof.
