@@ -15,3 +15,4 @@ paths:
 - A name the compiler emits is filled into the `SyntaxRegistry` from `curios-module/src/registry.rs`; fill it there only when Rust emits it.
 - A `/sys` roster entry states its name, its parameters' names and its node; its types are read off `Intrinsic::signature`, so an operation is typed in `curios-core` and nowhere in the prelude's crates.
 - A change to `/std`'s sources also reaches `curios-pipeline`'s `standard::tests`, which `curios test` does not run: every declaration of the library held to its record and its answers, and every `let` read back as a report prints it, the ones the translation is known to decline listed there under their reason.
+- It also reaches the Curios programs the browser's tests hold, which two steps alone compile: `cargo xtask bundle test`, those of `curios-browser/src/harness.test.mjs` and `curios-js/src/curios.test.mjs`, and `cargo xtask distribution test`, the fixture packages of `curios-browser/src/page.test.mjs`.
