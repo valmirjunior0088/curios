@@ -265,7 +265,7 @@ fn elaborate_subterm(
         }
         Node::Transient(Transient::Method(method)) => {
             let Some((form, type_)) = method_form(context, method, term.extent())? else {
-                return Err(context.unbound_name(method.concept));
+                return Err(missing_method(context, method));
             };
             let rebuilt = match term.extent() {
                 Some(extent) => form.with_extent(extent),
@@ -432,17 +432,22 @@ pub fn method_type(context: &Context, method: &Method) -> Option<Term> {
     method_spelling(method.concept, record, &method.field).map(|(type_, _)| type_)
 }
 
+/// What refuses `method`, where its concept's entries were read and gave no such method: the method's name where they are in hand, and otherwise what a name out of reach is refused by, a declaration not yet in hand recording its need.
+fn missing_method(context: &Context, method: &Method) -> Error {
+    let in_hand = context.concept(&method.concept).is_some()
+        && context.struct_decl(&method.concept).is_some();
+
+    match in_hand {
+        true => Error::concept_without_method(method.concept, method.field.clone()),
+        false => context.unbound_name(method.concept),
+    }
+}
+
 /// The plicities of `field`'s concept's own parameters, which its methods take ahead of the witness. A call the compiler writes past them writes each, hidden members being written in order from the first of their run: one it leaves to the elaborator is a hole, a dictionary the concept is stated over among them, which resolution fills as it fills `use _`, and the witness is the slot past them, however many are witnesses. `Err` where the concept declares no such method, which is refused by the method's name, and where its entries are not in hand, answered as a written method's call answers it: a read of a declaration not yet in hand, one not yet finished or one kept and not yet published, records its need, which voids the attempt.
 pub fn concept_parameters(context: &Context, field: ConceptField) -> Result<Vec<Plicity>, Error> {
     let method = Method::from(field);
     let Some(type_) = method_type(context, &method) else {
-        let in_hand = context.concept(&method.concept).is_some()
-            && context.struct_decl(&method.concept).is_some();
-
-        return Err(match in_hand {
-            true => Error::concept_without_method(method.concept, method.field),
-            false => context.unbound_name(method.concept),
-        });
+        return Err(missing_method(context, &method));
     };
     let count = context
         .struct_decl(&method.concept)

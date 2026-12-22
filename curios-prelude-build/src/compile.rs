@@ -434,7 +434,7 @@ fn validate_syntax_targets(roots: &[(&str, &Definitions<Lowered>)]) {
         );
     }
 
-    // A concept can exist under the registered name and still not declare the method the elaborator projects, which the presence check above cannot see. `elaborate_infix` resolves that method *positionally* against the declaration, so a drifted label is not a compile error here but a panic on the first program that writes the operator.
+    // A concept can exist under the registered name and still not declare the method the elaborator projects, which the presence check above cannot see. Elaboration refuses a call of such a method by its name, so a drifted label is met here rather than at the first program that writes the form.
     for target in SYNTAX.concept_fields() {
         let symbol = target.concept.symbol();
         let field = target.field;

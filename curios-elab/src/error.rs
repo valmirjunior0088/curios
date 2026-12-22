@@ -1226,7 +1226,7 @@ pub enum Error {
         label: String,
         available: Vec<String>,
     },
-    /// A derivation calls `method` of `concept`, which declares none of that name: an edit of the library that declares the concept away from what the compiler writes.
+    /// The compiler calls `method` of `concept`, for an operator, a `!`, a numeral, a lift or a derivation, and the concept declares none of that name: an edit of the library that declares the concept away from what the compiler writes.
     ConceptWithoutMethod {
         concept: Global,
         method: String,

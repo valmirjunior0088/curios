@@ -1790,7 +1790,7 @@ impl Displayed<'_> {
                     "`{}` declares no method `{method}`",
                     spelling.symbol(concept)
                 ));
-                f.stating("a derivation calls it");
+                f.stating("the compiler calls it");
             }
             Error::UseEntryOutsideConcept { name } => {
                 f.text("not a concept");

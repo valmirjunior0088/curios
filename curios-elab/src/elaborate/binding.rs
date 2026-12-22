@@ -709,7 +709,7 @@ impl InfixMethod {
 
 /// Resolve the concept method an infix operator dispatches through, and mint its witness goal.
 ///
-/// `None` when the concept has no registry entry — an exotic embedding that elaborates without the embedded prelude, where the operator has nothing to dispatch through. The caller reports that once the operands are elaborated, so the diagnostic still names a reduced operand type.
+/// `None` when the concept has no registry entry — an exotic embedding that elaborates without the embedded prelude, where the operator has nothing to dispatch through. The caller reports that once the operands are elaborated, so the diagnostic still names a reduced operand type. A concept in hand that declares no such method is refused by the method's name.
 ///
 /// Minting the witness metavar here, before the operands are elaborated, is what lets the method's declared type decide whether an expected result type may pin `?T`; the witness *attempt* still waits until the operands have pinned it.
 fn infix_method(
@@ -729,10 +729,12 @@ fn infix_method(
     };
 
     // Projection is positional over the *instantiated* field telescope (`Structure::fields_at` peels the leading parameter binders, exactly as `elaborate_proj` resolves a label), so the method's position among the concept's fields is the index — no parameter offset.
-    let index = method_labels(&struct_decl)
+    let Some(index) = method_labels(&struct_decl)
         .iter()
         .position(|field| *field == field_name)
-        .expect("the operator concepts declare their table fields");
+    else {
+        return Err(Error::concept_without_method(*concept_name, field_name).at_opt(term.extent()));
+    };
 
     // Mint the witness goal exactly like an omitted `use` argument.
     let occurrence = Occurrence {

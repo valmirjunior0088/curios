@@ -3,11 +3,12 @@
 use {
     crate::context::test_support::*,
     crate::*,
-    curios_common::{ConceptField, Qualifier, SyntaxName},
+    curios_common::{ConceptField, InfixOp, Qualifier, SyntaxName},
     curios_core::{
         Build, ConceptDecl, Constructors, DefinitionKind, Global, HeadKey, InductDecl, StructDecl,
         Telescope, Term, UniverseContext, Universes, WitnessKey,
     },
+    curios_surface::{Lowered, embed},
     std::collections::BTreeSet,
 };
 
@@ -116,7 +117,7 @@ fn a_registry_entry_read_before_its_declaration_has_finished_is_a_need() {
     assert_eq!(context.take_needs(), BTreeSet::from([concept]));
 }
 
-/// A derivation's call of a method its concept does not declare is refused by the method's name once the concept is in hand, and is a need of the concept until then.
+/// A call the compiler writes of a method its concept does not declare is refused by the method's name once the concept is in hand, and is a need of the concept until then: a derivation's, which asks what the concept's parameters are, and one written as the method itself, a `!`'s, a numeral's or a lift's.
 #[test]
 fn a_method_a_concept_in_hand_does_not_declare_is_refused_by_its_name() {
     let mut context = context();
@@ -149,6 +150,52 @@ fn a_method_a_concept_in_hand_does_not_declare_is_refused_by_its_name() {
     assert!(matches!(
         refused,
         Err(Error::ConceptWithoutMethod { concept: refused, method }) if refused == concept && method == "ord"
+    ));
+
+    let written = elaborate(
+        &mut context,
+        &Lowered::registered_method(field),
+        Mode::Infer,
+    );
+
+    assert!(matches!(
+        written,
+        Err(Error::ConceptWithoutMethod { concept: refused, method }) if refused == concept && method == "ord"
+    ));
+}
+
+/// An operator whose concept is in hand and declares no method of the name it dispatches through is refused by that name.
+#[test]
+fn an_operator_over_a_concept_without_its_method_is_refused_by_the_methods_name() {
+    let mut context = context();
+    let add = Global::Authored(Qualifier::from(["std", "Add"]));
+    context
+        .register_struct(
+            &add,
+            StructDecl {
+                universe_context: UniverseContext::default(),
+                arity: Telescope::done(Telescope::done(())),
+                result_sort: Term::type_ground(),
+                rep_public: true,
+                polarities: Vec::new(),
+                variances: Vec::new(),
+            },
+        )
+        .expect("a name is registered once");
+    context
+        .register_concept(&add, ConceptDecl { supers: Vec::new() })
+        .expect("a name is registered once");
+    let operand = || embed(&Term::type_ground());
+
+    let refused = elaborate(
+        &mut context,
+        &Lowered::infix(InfixOp::Add, operand(), operand()),
+        Mode::Infer,
+    );
+
+    assert!(matches!(
+        refused,
+        Err(Error::ConceptWithoutMethod { concept, method }) if concept == add && method == "add"
     ));
 }
 
