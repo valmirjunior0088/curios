@@ -1,10 +1,10 @@
 //! What erasure keeps computes the value the checker proved: each value this program prints is one a proof in the same program states, with one row per place erasure deletes something beside the data it keeps.
 
-use crate::test_support::*;
+use {crate::test_support::*, curios_common::fill};
 
 /// Every row states its value twice — as a proof both checkers must accept, and as the printed result of the same expression — so a row fails exactly when the compiled program disagrees with a theorem the compiler certified.
 ///
-/// Erasure is the one stage below Core with no semantic check, so this is the ledger for it: a deletion site that drops the wrong thing leaves the proof standing and changes the print. The first six rows are pinned payloads of a `Prop` family, whose constructor is itself deleted, so the value survives only as the scrutinee's index; binding the first two to the unit constant would print `1` and `0` where the checkers prove `42` and `21`. The remaining rows are the other deletion sites `documentation/design/soundness/totality-of-the-erased-program.md` names: an erased parameter, an erased field beside a kept one, and a proof-valued callee applied and dropped.
+/// Erasure is the one stage below Core with no semantic check, so this is the ledger for it: a deletion site that drops the wrong thing leaves the proof standing and changes the print. The first six rows are pinned payloads of a `Prop` family, whose constructor is itself deleted, so the value survives only as the scrutinee's index; binding the first two to the unit constant would print `1` and `0` where the checkers prove `42` and `21`. The remaining rows are the other deletion sites `documentation/design/soundness/totality-of-the-erased-program.md` names: an erased parameter, an erased field beside a kept one, and a function answering a proof, whose body is dropped.
 #[test]
 fn every_printed_value_is_the_one_its_proof_states() {
     let source = r#"
@@ -92,4 +92,38 @@ fn an_index_reads_a_binder_no_arm_names() {
         "#;
 
     assert_eq!(run(source), b"3 4 5 7\n");
+}
+
+/// A function that answers a proof holds the proof's stand-in, so its body reads nothing: neither a payload whose index names a binder an arm around the function solved and names nowhere, nor one it is handed.
+#[test]
+fn the_body_of_a_function_answering_a_proof_is_not_read() {
+    let source = |kept: &str| {
+        fill!(
+            r#"
+        use /std/{Nat, Eq, Fmt, List, Proc}
+        induct In: (Nat, Nat) -> pub Prop
+        | here(@x: Nat, @l: Nat): (x, l + 1)
+        end
+        induct Kept: pub Prop
+        | kept(n: Nat)
+        end
+        let f(n: Nat, m: Nat, e: Eq()(n, m), p: In(m, 4)) -> Nat =>
+            match e
+            | refl() =>
+                let note(k: Nat) -> Kept =>
+                    match p
+                    | here(@x, @l) => match k | 0 => Kept/kept(${kept}) | j + 1 => note(j) end
+                    end;
+                n
+            end;
+        let n = List/length(Proc/args()!) + 3;
+        Fmt/print("%\n")(f(n, n, Eq/refl(), In/here(@n, @3)))
+        "#,
+            kept
+        )
+    };
+
+    for kept in ["x", "k"] {
+        assert_eq!(run(&source(kept)), b"3\n", "{kept}");
+    }
 }

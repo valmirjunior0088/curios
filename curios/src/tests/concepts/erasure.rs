@@ -20,7 +20,7 @@ fn prop_concept_resolves_and_erases() {
     assert_eq!(run(source), b"3");
 }
 
-// A proof-returning method called by its path, demanded by a top-level binding. The call returns an erased method, so the outer application's callee is proof content rather than a function — `erase_apply` collapses it to the unit constant (a direct function reference keeps its call, which never runs). Without that collapse it would survive erasure as an application of an erased callee and panic explication.
+// A proof-returning method called by its path, demanded by a top-level binding. Each binding, and `probe`'s body, is a slot at a proof, so it holds the stand-in and the method's application is not walked.
 #[test]
 fn prop_method_in_top_level_binding_collapses() {
     let source = r#"
@@ -40,7 +40,7 @@ fn prop_method_in_top_level_binding_collapses() {
     assert_eq!(run(source), b"ok");
 }
 
-// The `Type`-sorted twin: the concept record is kept, but the method's result is still a proposition, so the method's application collapses identically. Without it this would reach runtime as a call of an erased unit and trap.
+// The `Type`-sorted twin: the concept record is kept, but the method's result is still a proposition, so the binding holds the stand-in all the same.
 #[test]
 fn type_concept_prop_method_binding_collapses() {
     let source = r#"

@@ -176,7 +176,7 @@ fn a_record_marks_the_functions_its_total_definitions_erased_to() {
 
 #[test]
 fn a_bound_type_is_not_computed() {
-    // A binding is a kept slot and a type fills it with a stand-in, so the call that would have computed the type is never emitted — the direct call `erase_apply` keeps at an erasable type is not reached at all.
+    // A binding is a kept slot and a type fills it with a stand-in, so the call that would have computed the type is never emitted.
     for binder in [Binder::Let, Binder::Item] {
         let erased = a_bound_call(binder, true);
         assert_eq!(

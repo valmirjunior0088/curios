@@ -84,7 +84,8 @@ impl Eraser<'_> {
             };
 
             self.builder.open_block();
-            let terminator = match self.walk(context, &body, &output, None)? {
+            // A body answering a proof or a type is its stand-in, as every slot that holds one is: a call of the function is read by nothing that runs, and the body may read what erasure left unbound.
+            let terminator = match self.kept_operand(context, &body, &output, None)? {
                 Outcome::Emitted(atom) => curios_anf::Terminator::Return(atom),
                 Outcome::Diverged(terminator) => terminator,
             };

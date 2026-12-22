@@ -32,7 +32,7 @@ impl Eraser<'_> {
         body: &curios_core::Term,
     ) -> Result<(), Error> {
         let symbol = name.faithful().to_string();
-        // A function's body runs where it is called, so writing one computes nothing and it is walked whatever it returns. Any other item is a value computed at initialization, which makes it a kept slot as a local binding is: a proof or a type is bound to its stand-in, and a lemma applied at the top level does not run before the program does.
+        // A function's body runs where it is called, so writing one computes nothing and it is kept whatever it returns, its body the stand-in where that is a proof or a type. Any other item is a value computed at initialization, which makes it a kept slot as a local binding is: a proof or a type is bound to its stand-in, and a lemma applied at the top level does not run before the program does.
         // Every function the binding's erasure mints is one of the declaration's, a witness's of none, since no path names it.
         let declaring = curios_anf::Declaring::of(name.qualifier().copied());
         let (outcome, _) = self.minting(Some(declaring), |lowering| {
