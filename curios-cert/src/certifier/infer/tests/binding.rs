@@ -280,6 +280,20 @@ fn a_position_over_a_member_of_a_partial_group_says_so() {
     assert!(partial.into_iter().all(|partial| partial));
 }
 
+/// And so does one over a member that names, in its body alone, a `let` around the group that stands for a group that does not descend: `go` descends and names `stuck`, and the type stated over `go(0)` in the tail holds `stuck`'s group once it is read by value.
+#[test]
+fn a_position_over_a_member_naming_a_let_bound_partial_group_says_so() {
+    let mut certifier = certifier();
+    let block = term(&fill!(
+        "(let stuck: #BoolType = #{node = Rec} (let f: #BoolType = f; f); #{node = Rec, descends = true} (let go: (n: #NatType) -> #BoolType = (n: #NatType) => #{goal = #BoolType} match n | 0 => stuck | pred + 1 => go(pred) end; (let T: Type = ${family}; 0)))",
+        family = family("go(0)")
+    ));
+    let partial = over_a_group(&mut certifier, &block);
+
+    assert!(!partial.is_empty());
+    assert!(partial.into_iter().all(|partial| partial));
+}
+
 /// Reduction reads by value where it is entered: a `let`-bound name gives way to what it stands for.
 #[test]
 fn reduction_reads_a_let_bound_name_by_value() {

@@ -2,7 +2,7 @@
 //!
 //! The rule is `curios-cert`'s README, *A group states whether it descends, and is unfolded only where it does*. The certifier's half is `curios_cert`'s `recheck::recursion_tests`, under the same names.
 
-use {super::test_support::*, crate::test_support::*, curios_elab::Error};
+use {super::test_support::*, crate::test_support::*, curios_common::fill, curios_elab::Error};
 
 // `Flip` names nothing of the group it is written in, so it is the binding it would be alone, and `claimed`, joined to it by `and`, states `Flip(false)` in its own body, which is the `True` the control states as `stated`'s type, where its body is checked. Both run.
 #[test]
@@ -314,4 +314,34 @@ fn a_group_written_in_a_term_the_grader_reads_is_not_read() {
     ] {
         f_kept_folded_at_x(control.refused(&[(written, looping)]));
     }
+}
+
+// A group is typed as written, so a call in it through a `let` around it is typed at the type the `let` states, which may say more than its value's inferred type does: `mk`'s value answers a pair inferred at no field that names another, where `first` takes one whose second field is a proof about the first. The control makes the same call with no group around it, and where the group itself binds `mk`.
+#[test]
+fn a_group_reads_a_let_around_it_at_the_type_it_states() {
+    let mk = "let mk(x: Nat) -> {n: Nat, Eq()(n, n)} => (x, Eq/refl());";
+    let program = |body: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Eq}
+            let first(p: {n: Nat, Eq()(n, n)}) -> Nat => p.0;
+            let f(m: Nat) -> Nat => ${body};
+            /std/print(Nat/to_str(f(4)))
+            "#,
+            body
+        )
+    };
+    let alone = program(&fill!("${mk} first(mk(m))", mk));
+    let within = program(&fill!(
+        "let go(i: Nat) -> Nat => ${mk} match i | 0 => 0 | p + 1 => first(mk(p)) + go(p) end; go(m)",
+        mk
+    ));
+    let around = program(&fill!(
+        "${mk} let go(i: Nat) -> Nat => match i | 0 => 0 | p + 1 => first(mk(p)) + go(p) end; go(m)",
+        mk
+    ));
+
+    assert_eq!(run(&alone), b"4");
+    assert_eq!(run(&within), b"6");
+    assert_eq!(run(&around), b"6");
 }

@@ -216,6 +216,9 @@ pub fn check_group<R>(
 ) -> Result<R, Error> {
     // A group carries no universe context of its own, so there is nothing to decide here and nothing to assume: its members' level and quality parameters are the enclosing declaration's, whose context `certify_definitions` decided closed and satisfiable before this walk assumed it, and whose sorts `at_every_sort` judges this group at every assignment of.
     certifier.scoped(|certifier| {
+        // Typed as written, so a `let` around the group is a local at its stated type, as it is anywhere else, and what the group's own record, its descent, its members' values and its refusals read of it is read by value.
+        let read = group.map_members(|member| certifier.by_value(member));
+
         // Signatures first, then what the group states, then bodies, and no member is read by value before the statement is held to.
         //
         // A member's *type* may name the group: in `rec T(n : Nat) -> Type … and val : T(2)`, a sibling computes `val`'s type. [`RecGroup::member_type`] hands that type back opened over the group's own folded spelling, so inferring its sort unfolds `T`, walks back into the group, and re-enters this very check without bound — aborting the process rather than refusing a term. Opened over the assumptions minted here instead, `T` is opaque and `T(2)` is a stuck neutral whose type is `Type`, which is all a sort check needs. Each member is assumed at its type so opened, and its body is checked at it.
@@ -257,15 +260,15 @@ pub fn check_group<R>(
         // The statement is held to twice: here, before anything reads a member by value, by the walk both checkers find a group's calls by; and once the bodies are typed, by the calls typing found (`Certifier::close_group`).
         //
         // The bodies are where the group's calls are: each one the walk types is recorded, graded under the arms around it, against the parameters the body's leading lambdas bind (see `certifier::calls`).
-        certifier.open_group(group, &names);
+        certifier.open_group(&read, &names);
         let overstated = || Error::StatesDescent {
-            type_: Box::new(group.member_type(0)),
+            type_: Box::new(read.member_type(0)),
         };
         if group.descends() {
-            if !group_totality(certifier, group)?.is_total() {
+            if !group_totality(certifier, &read)?.is_total() {
                 return Err(overstated());
             }
-            certifier.read_members(group.members());
+            certifier.read_members(read.members());
         } else {
             // A group owes descent where a member's type yields a sort: a proof's is proof totality's, the obligation's alone. A type stuck on a member may be a sort once that member's value is, which nothing will read, so it owes descent as well.
             let names_a_member = |reduced: Option<&Term>| {
@@ -274,11 +277,15 @@ pub fn check_group<R>(
                         .is_some_and(|leaf| names.iter().any(|name| leaf.mentions_free(name)))
                 })
             };
+            let types = read
+                .iter()
+                .map(|member| member.type_.open(&refs))
+                .collect::<Vec<_>>();
             for (index, type_) in types.iter().enumerate() {
                 if yields_a_sort_where(certifier, type_, &names_a_member)? {
                     // Named as the rest of the certifier spells the member.
                     return Err(Error::NotDescending {
-                        type_: Box::new(group.member_type(index)),
+                        type_: Box::new(read.member_type(index)),
                     });
                 }
             }
@@ -287,7 +294,7 @@ pub fn check_group<R>(
                 if witness(certifier, type_)?.is_none() {
                     return Err(Error::NoValue {
                         member: outside.map(|outside| outside[index].0),
-                        type_: Box::new(group.member_type(index)),
+                        type_: Box::new(read.member_type(index)),
                     });
                 }
             }
@@ -299,13 +306,13 @@ pub fn check_group<R>(
             check(certifier, body, type_)?;
             enclosing[index] |= certifier.partial_groups() > before;
         }
-        if !certifier.close_group(group) {
+        if !certifier.close_group(&read) {
             return Err(overstated());
         }
         // A member stands in its group's own signatures and bodies as a local, which holds no group and names nothing, so a position there is read as it stands outside the group, as the elaborator's positions spell it: an item's member by its declaration, which a proof reaches only where its reduct still names it and whose call it reads by what the item files of it, and a member of a group in a term by its folded selection where the group descends, as the tail binds it, and otherwise as that group closed, which the position encloses.
         let folded = match outside {
             Some(outside) => Some(outside.iter().map(|(_, term)| term.clone()).collect()),
-            None => group.descends().then(|| group.members()),
+            None => read.descends().then(|| read.members()),
         };
         certifier.close_over_group(since, &names, folded.as_deref());
 

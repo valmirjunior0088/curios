@@ -104,16 +104,6 @@ fn inferred(certifier: &mut Certifier, term: &Term) -> Result<Term, Error> {
 fn infer_within(certifier: &mut Certifier, term: &Term, spine_head: bool) -> Result<Term, Error> {
     certifier.spend(Cost::STEP)?;
 
-    // A recursive group is read by value: its verdict and its members' are filed under the group, and the obligations look them up from recorded positions, which are by value.
-    let by_value;
-    let term = match &**term {
-        Subterm::Rec(_) => {
-            by_value = certifier.by_value(term);
-            &by_value
-        }
-        _ => term,
-    };
-
     match &**term {
         // `Type u : Type (u + 1)`, and `Prop u : Type (u + 1)`. The hierarchy is what makes `Type : Type` — and Girard's paradox with it — unstatable.
         Subterm::Sort(curios_core::Sort {
