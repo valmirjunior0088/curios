@@ -17,7 +17,7 @@ fn supplied_text_resolves_no_file_backed_modules() {
     let (_, loader, _) = supply_entrypoint("mod util\n()").expect("it parses");
 
     assert!(
-        loader.directories().is_empty(),
+        loader.headers().is_empty(),
         "supplied text reads from nowhere on disk"
     );
     assert!(matches!(

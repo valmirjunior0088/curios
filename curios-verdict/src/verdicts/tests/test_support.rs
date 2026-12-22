@@ -232,6 +232,16 @@ pub fn entered(root: &Path, entry: &str, executable: Option<&str>) -> &'static s
         verdicts: &verdicts,
         entry: RefCell::new(None),
     };
+    built_through(root, entry, &watching);
+
+    watching
+        .entry
+        .take()
+        .expect("the entry's unit is asked for")
+}
+
+/// Build the program `root` holds in `entry`, read for the package `app`, over its dependency, through `cache`.
+pub fn built_through(root: &Path, entry: &str, cache: &dyn Cache) {
     let governing = Governing::of(&root.join("shape"), None).expect("a governed package");
     let library = order(&governing)
         .expect("a resolvable library")
@@ -246,15 +256,10 @@ pub fn entered(root: &Path, entry: &str, executable: Option<&str>) -> &'static s
             ..Judging::default()
         },
         &library,
-        Some(&watching),
+        Some(cache),
     )
     .compile(&entrypoint, &loader, |_| {}, |_| {})
     .expect("a compiling program");
-
-    watching
-        .entry
-        .take()
-        .expect("the entry's unit is asked for")
 }
 
 /// The packs of the cabinet at `root`, each by where it is kept: every one under its objects, whichever compiler's and at whatever depth.

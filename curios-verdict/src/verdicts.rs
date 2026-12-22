@@ -49,7 +49,9 @@ use {
 ///
 /// **The unit in hand, where there is one, because a session's units are mostly never stored.** A unit's stored bytes are consed and serialized whole, which a guard over them would pay on every keystroke for a unit nothing files; the handle a fold was given is in hand, and one unit is one handle for as long as nothing compiled it again. Where the handles differ the bytes are compared, which is what tells an object decoded twice from a unit that moved.
 ///
-/// **One entry per unit, whatever scope it was compiled in.** Keyed by which unit it is — the prefixes it claims and the directories it reads — and not by its object, which also names what it declared: a manifest edit that adds or narrows a dependency gives the unit a new object, and a map keyed by object would strand the old entry beside the new one for as long as the session lives, each holding a whole unit. Keyed this way, an edit and a rescoping both *replace*, so the map is bounded by the units the editor has reached, as the parse memo is by the files. The object rides inside the entry instead, and a kept unit is offered only where it still matches. The directories are what keep two projects apart: a package of one name in each claims the same prefix and addresses the same object, which is sound to share — a baseline is only compiled over — but a poor baseline for either, and each would keep overwriting the other.
+/// **One entry per unit, whatever scope it was compiled in.** Keyed by which unit it is — the prefixes it claims and the file each is declared in — and not by its object, which also names what it declared: a manifest edit that adds or narrows a dependency gives the unit a new object, and a map keyed by object would strand the old entry beside the new one for as long as the session lives, each holding a whole unit. Keyed this way, an edit and a rescoping both *replace*, so the map is bounded by the files whose units the editor has reached, as the parse memo is by the files. The object rides inside the entry instead, and a kept unit is offered only where it still matches. The file is what keeps apart two programs of one directory, each claiming the empty prefix, and two projects: a package of one name in each claims the same prefix and addresses the same object, which is sound to share — a baseline is only compiled over — but a poor baseline for either, and each would keep overwriting the other.
+///
+/// **What it keeps, it keeps until the session ends.** A file closed, renamed or removed leaves what was compiled of it, so one opened again is compiled over it: nothing tells a session that a unit is done with, and the last of each unit is all it holds.
 ///
 /// **A unit the cabinet restored, or one this session filed, is kept beside the digest of the bytes the object holds for it.** Kept, a restored unit is the baseline of the first edit to its unit, which would otherwise miss and be handed the same object read back a second time. And a later hit on that object, its record verified against the texts and the units it names as any hit's is, is answered with the unit in hand where the record names the bytes it was decoded from or filed as: the artifact is neither read nor decoded. An object another process has rewritten carries a record naming other bytes, and is read and decoded afresh. The unit in hand is believed on the evidence the object is, since its bytes are the ones the record vouches for, so nothing rests on the session that a hit does not rest on already.
 ///
@@ -68,7 +70,7 @@ impl Session {
     }
 }
 
-/// Which unit a source is, whatever scope it is compiled in: the prefixes it claims, the directories it reads from, and what it is compiled for, a source built and tested being two units.
+/// Which unit a source is, whatever scope it is compiled in: the prefixes it claims, the file each one is declared in, and what it is compiled for, a source built and tested being two units.
 type Identity = (Vec<String>, Vec<PathBuf>, Compiled);
 
 /// The [`Identity`] of `source`.
@@ -80,7 +82,7 @@ fn identity(source: &UnitSource<'_>) -> Identity {
             .map(|mount| mount.prefix.join())
             .collect(),
         source
-            .directories()
+            .headers()
             .into_iter()
             .map(Path::to_path_buf)
             .collect(),
@@ -217,7 +219,7 @@ impl Verdicts {
 
     /// A handle with no cabinet behind it, keeping in `session` what its fold compiles: what a question about a file no package declares is compiled through. Such a file has no project and so nowhere to file a unit, and the session that asks about it again at the next keystroke still has the last unit it compiled of it to compile over.
     ///
-    /// Nothing is addressed, since nothing is filed: a kept unit is told from another by which unit it is, the prefixes it claims and where it reads from ([`Session`]).
+    /// Nothing is addressed, since nothing is filed: a kept unit is told from another by which unit it is, the prefixes it claims and the file each is declared in ([`Session`]).
     pub fn kept_by(session: Session) -> Self {
         Self {
             cabinet: None,
@@ -409,7 +411,7 @@ impl Verdicts {
     ///
     /// A source with nothing on disk has no reads to verify against, so a record of it would confirm nothing. That is the fixed prelude, which has an archive of its own. And an entry is filed as the executable this handle was told it is, so one it was told nothing of has no object. The address names no compiler, but a compiler that cannot identify itself reads and files nothing, so nothing is addressed for it.
     fn address(&self, source: &UnitSource<'_>) -> Option<String> {
-        if source.directories().is_empty() {
+        if source.headers().is_empty() {
             return None;
         }
         // A handle with no cabinet files nothing, so it addresses nothing: every unit its session keeps stands at the one address, and is told from another by which unit it is.

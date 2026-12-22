@@ -3,7 +3,8 @@
 use {
     super::test_support::*,
     crate::*,
-    curios_common::{RootKind, test_support::*},
+    curios_common::{Qualifier, RootKind, test_support::*},
+    curios_core::Global,
     curios_module::{Overlay, RootSource, UnitSource},
     curios_package::Cabinet,
     curios_pipeline::{Cache, Earlier, EntryTail, Fold, Judging, Progress},
@@ -845,22 +846,21 @@ let f(X: Type, c: Code(X), x: X) -> X =>
     )
 }
 
-/// Two programs no package declares are one unit to a session where they stand in one directory — the prefix every entry claims, read from one place — so the second is compiled over what the first kept, and judged as its own text says: `b.crs` declares the `f` of `a.crs` over another `Code`, which refuses `f`, and the check of `b.crs` reports the refusal.
+/// A program is compiled over what its session kept of its file whatever that shares with the text in hand, and is judged as its own text says: the file edited to declare the same `f` over another `Code`, which refuses `f`, is compiled over the unit of its earlier text and reports the refusal.
 #[test]
-fn a_program_compiled_over_another_files_unit_is_judged_as_its_own_text_says() {
-    let root = Temporary::new("wonder", "neighbours");
-    write(&root, "a.crs", &coded("/std/Nat"));
-    write(&root, "b.crs", &coded("/std/Bool"));
+fn a_program_compiled_over_a_unit_of_another_text_is_judged_as_its_own_text_says() {
+    let root = Temporary::new("wonder", "another-text");
+    let file = root.join("coded.crs");
+    write(&root, "coded.crs", &coded("/std/Nat"));
     let session = Session::default();
-    let overlay = Overlay::default();
-    let asked = |file: &str| {
+    let asked = |overlay: &Overlay| {
         let verdicts = Verdicts::kept_by(session.clone());
-        let reached = Overlaid::over(&verdicts, &overlay);
+        let reached = Overlaid::over(&verdicts, overlay);
         let noting = Noting {
             cache: &reached,
             entry: RefCell::new(Vec::new()),
         };
-        let (entrypoint, loader) = crate::open(Origin::File(root.join(file)), None, None, &overlay)
+        let (entrypoint, loader) = crate::open(Origin::File(file.clone()), None, None, overlay)
             .expect("the program parses");
         let verdict = Fold::new(&Judging::default(), &[], Some(&noting))
             .check(&entrypoint, &loader, EntryTail::Program, |_| {}, |_| {})
@@ -872,16 +872,85 @@ fn a_program_compiled_over_another_files_unit_is_judged_as_its_own_text_says() {
         (noting.entry.take(), verdict)
     };
 
-    assert_eq!(asked("a.crs"), (vec!["compiling"], Ok(())));
-    let (offered, verdict) = asked("b.crs");
+    assert_eq!(asked(&Overlay::default()), (vec!["compiling"], Ok(())));
+    let edited = Overlay::of(BTreeMap::from([(file.clone(), coded("/std/Bool"))]));
+    let (offered, verdict) = asked(&edited);
     assert_eq!(
         offered,
         ["recompiling"],
-        "the unit of `a.crs` was not offered"
+        "the unit of the earlier text was not offered"
     );
-    let refusal = verdict.expect_err("`f` in `b.crs` is refused");
+    let refusal = verdict.expect_err("`f` over the other `Code` is refused");
     assert!(
         refusal.contains("wanted: `/std/ops/Add(/std/Bool)`"),
         "{refusal}"
     );
+}
+
+/// Two programs no package declares are two units to a session though they stand in one directory, each by its own file: neither is compiled over the other, and what the session kept of the first is still the first's once the second is asked about.
+#[test]
+fn two_programs_of_one_directory_are_each_compiled_over_their_own() {
+    let root = Temporary::new("wonder", "neighbours");
+    for name in ["first", "second"] {
+        write(
+            &root,
+            &format!("{name}.crs"),
+            &format!(
+                "use /std/{{Nat, print}}\n\nlet {name}: Nat = 1;\n\nprint(Nat/to_str({name}))\n"
+            ),
+        );
+    }
+    let session = Session::default();
+    let overlay = Overlay::default();
+    // Whether what the session holds for `name`'s file declares `name`.
+    let kept = |name: &str| {
+        let (entrypoint, loader) = crate::open(
+            Origin::File(root.join(format!("{name}.crs"))),
+            None,
+            None,
+            &overlay,
+        )
+        .expect("the program parses");
+        let declared = Global::Authored(Qualifier::from([name]));
+
+        Verdicts::kept_by(session.clone())
+            .kept(&UnitSource::entry(&entrypoint, &loader))
+            .is_some_and(|earlier| earlier.unit.places().place(&declared).is_some())
+    };
+    let asked = |name: &str| {
+        let verdicts = Verdicts::kept_by(session.clone());
+        let reached = Overlaid::over(&verdicts, &overlay);
+        let noting = Noting {
+            cache: &reached,
+            entry: RefCell::new(Vec::new()),
+        };
+        let (entrypoint, loader) = crate::open(
+            Origin::File(root.join(format!("{name}.crs"))),
+            None,
+            None,
+            &overlay,
+        )
+        .expect("the program parses");
+        Fold::new(&Judging::default(), &[], Some(&noting))
+            .check(&entrypoint, &loader, EntryTail::Program, |_| {}, |_| {})
+            .expect("the program lowers")
+            .verdict
+            .expect("the program checks");
+
+        noting.entry.take()
+    };
+
+    assert_eq!(asked("first"), ["compiling"]);
+    assert!(kept("first"), "the session kept the first");
+    assert_eq!(
+        asked("second"),
+        ["compiling"],
+        "the second was compiled over the first"
+    );
+    assert!(kept("second"), "the session kept the second");
+    assert!(
+        kept("first"),
+        "the second replaced what was kept of the first"
+    );
+    assert_eq!(asked("first"), ["recompiling"]);
 }

@@ -63,14 +63,39 @@ enum Unreadable {
 
 /// Where one mount's modules are.
 enum Base {
-    /// Read from disk. `header` is the file the mount's own namespace is declared in — `None` for the entry program, whose header is its [`Entrypoint`](curios_surface::Entrypoint) and so is never read twice — and everything below the prefix reads from `directory`: `<prefix>/a/b` is `<directory>/a/b.crs`. `package` is the package the files are read for, which names each of them ([`RootSource::reading_for`]); none for a loose file.
+    /// Read from disk. `header` is the file the mount's own namespace is declared in, and everything below the prefix reads from `directory`: `<prefix>/a/b` is `<directory>/a/b.crs`. `package` is the package the files are read for, which names each of them ([`RootSource::reading_for`]); none for a loose file.
     Disk {
-        header: Option<PathBuf>,
+        header: Header,
         directory: PathBuf,
         package: Option<PackageRoot>,
     },
     /// Supplied already parsed, by canonical qualifier, the mount's own header filed under the prefix itself.
     Supplied(BTreeMap<Qualifier, Module>),
+}
+
+/// The file a mount's own namespace is declared in, by who reads it.
+enum Header {
+    /// The entry program's, which its caller parsed as the program it is ([`Entrypoint`](curios_surface::Entrypoint)) and this source never reads: named for which program the unit is.
+    InHand(PathBuf),
+    /// Read through this source, as every file below it is.
+    Read(PathBuf),
+}
+
+impl Header {
+    /// The file, whoever reads it.
+    fn file(&self) -> &Path {
+        match self {
+            Header::InHand(file) | Header::Read(file) => file,
+        }
+    }
+
+    /// The file, where this source is what reads it.
+    fn read(&self) -> Option<&Path> {
+        match self {
+            Header::InHand(_) => None,
+            Header::Read(file) => Some(file),
+        }
+    }
 }
 
 impl RootSource {
@@ -81,12 +106,12 @@ impl RootSource {
 
     /// The entry program written in `header`, its own modules beside it: `mod util` in `<dir>/main.crs` reads `<dir>/util.crs`.
     ///
-    /// `header` is never read — the entry's own body is its [`Entrypoint`](curios_surface::Entrypoint), which the caller already has — so the path is here for the directory it names, and an entrypoint parsed from a string can still be given one.
+    /// `header` is never read — the entry's own body is its [`Entrypoint`](curios_surface::Entrypoint), which the caller already has — so the path is here for the directory it names and to say which program this is ([`headers`](Self::headers)), and an entrypoint parsed from a string can still be given one.
     pub fn entry(header: &Path) -> Self {
         Self::over(vec![(
             entry_mount(),
             Base::Disk {
-                header: None,
+                header: Header::InHand(header.to_path_buf()),
                 directory: Self::namespace_of(header),
                 package: None,
             },
@@ -120,7 +145,7 @@ impl RootSource {
         Self::over(vec![(
             Mount::new(Qualifier::from([prefix]), kind),
             Base::Disk {
-                header: Some(header.into()),
+                header: Header::Read(header.into()),
                 directory: directory.into(),
                 package: None,
             },
@@ -297,14 +322,12 @@ impl RootSource {
             .collect()
     }
 
-    /// Where this source reads from: the directory each mount's modules are under, an entry's own file among them since a root sits in its namespace's directory. Every file the source logs as read lies under one of them.
-    ///
-    /// Empty for a source supplied already parsed: there is nothing on disk, which is why the fixed prelude has an archive of its own.
-    pub fn directories(&self) -> Vec<&Path> {
+    /// The file each mount's own namespace is declared in, an entry's among them though its caller reads it: with the prefixes claimed, which unit this source is. None for a mount supplied already parsed, so a source with none has nothing on disk.
+    pub fn headers(&self) -> Vec<&Path> {
         self.bases
             .iter()
             .filter_map(|(_, base)| match base {
-                Base::Disk { directory, .. } => Some(directory.as_path()),
+                Base::Disk { header, .. } => Some(header.file()),
                 Base::Supplied(_) => None,
             })
             .collect()
@@ -335,7 +358,7 @@ impl RootSource {
             return Ok(None);
         };
         let path = match qualifier == &mount.prefix {
-            true => header.clone().ok_or_else(missing)?,
+            true => header.read().ok_or_else(missing)?.to_path_buf(),
             false => file(directory, qualifier, mount.prefix.segments().len()),
         };
         let name = package.as_ref().and_then(|package| package.name_of(&path));
@@ -369,7 +392,7 @@ impl RootSource {
                 package,
             } => {
                 let path = match qualifier == &mount.prefix {
-                    true => header.clone().ok_or_else(missing)?,
+                    true => header.read().ok_or_else(missing)?.to_path_buf(),
                     false => file(directory, qualifier, mount.prefix.segments().len()),
                 };
                 let name = package.as_ref().and_then(|package| package.name_of(&path));
@@ -457,7 +480,7 @@ impl RootSource {
 
         for (mount, base) in &self.bases {
             let Base::Disk {
-                header: Some(header),
+                header: Header::Read(header),
                 ..
             } = base
             else {
@@ -491,7 +514,7 @@ impl RootSource {
 
         for (mount, base) in &self.bases {
             let Base::Disk {
-                header: Some(header),
+                header: Header::Read(header),
                 ..
             } = base
             else {

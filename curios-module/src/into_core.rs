@@ -2004,9 +2004,9 @@ impl<'a> UnitSource<'a> {
         }
     }
 
-    /// The directories this unit's modules are read from. See [`RootSource::directories`].
-    pub fn directories(&self) -> Vec<&std::path::Path> {
-        self.source.directories()
+    /// The file each of this unit's mounts is declared in. See [`RootSource::headers`].
+    pub fn headers(&self) -> Vec<&std::path::Path> {
+        self.source.headers()
     }
 
     /// Every file this unit has read. See [`RootSource::reads`].

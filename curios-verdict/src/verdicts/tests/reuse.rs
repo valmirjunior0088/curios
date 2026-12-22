@@ -378,3 +378,44 @@ fn a_unit_reaching_an_edited_one_through_a_unit_stored_as_it_was_is_not_reused()
         "a build over the cabinet answers what a build with nothing stored answers"
     );
 }
+
+/// The cabinet as a question reads it of a text the disk does not hold: what the fold compiles is kept in the session and filed nowhere.
+struct Unfiled<'a>(Watching<'a>);
+
+impl Cache for Unfiled<'_> {
+    fn get(&self, source: &UnitSource<'_>) -> Option<Unit> {
+        self.0.get(source)
+    }
+
+    fn baseline(&self, source: &UnitSource<'_>, offered: Option<&Unit>) -> Option<Earlier> {
+        self.0.baseline(source, offered)
+    }
+
+    fn put(&self, source: &UnitSource<'_>, unit: &Unit) {
+        self.0.verdicts.keep(source, unit);
+    }
+}
+
+/// Two executables whose entries stand in one directory are two units to a session, each by its own file: what it kept of one is what that one is compiled over, though the other was compiled since.
+#[test]
+fn two_executables_of_one_directory_are_each_compiled_over_their_own() {
+    let root = project("neighbouring-entries");
+    write(&root, "one.crs", DECLARING_ENTRY);
+    write(&root, "two.crs", DECLARING_ENTRY);
+    let session = Session::default();
+    let asked = |executable: &str| {
+        let mut verdicts = Verdicts::at(own(&root)).executing("app", executable);
+        verdicts.reuse(session.clone());
+        let cache = Unfiled(Watching {
+            verdicts: &verdicts,
+            entry: RefCell::new(None),
+        });
+        built_through(&root, &format!("{executable}.crs"), &cache);
+
+        cache.0.entry.take().expect("the entry's unit is asked for")
+    };
+
+    assert_eq!(asked("one"), "compiled");
+    assert_eq!(asked("two"), "compiled");
+    assert_eq!(asked("one"), "recompiled");
+}
