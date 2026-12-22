@@ -2,7 +2,7 @@
 
 **Adopted.** A group is written as its members, each a whole declaration as it would stand alone, with `and` where the declaration before it would close: after a definition's body in place of its `;`, and after a type's `end` or a type's or a witness's `}`. The last member closes as it would alone. What it buys: one spelling where [the reference](../../language.md#recursive-groups) has five; a later member that carries its own `pub`, its own keyword and its own documentation as every declaration does; a member that begins where an item begins, so parsing resumes at it; a group of two kinds that can be written; and, of those, a definition and the witness it reads admitted as one group (decided by the user on 2026-12-18). Two types of two kinds stay [Declarations of two kinds that read each other are one group](../theory/302-declarations-of-two-kinds-that-read-each-other-are-one-group.md)'s, which this gives a spelling.
 
-**Its next step is a decision**: the points under *Open*, which stage 1 rests on.
+**Its next step is a delivery**: stage 1.
 
 ## What is wrong today
 
@@ -45,7 +45,15 @@ The second serves where the first cannot be written. Over `induct Rose: Type | n
 - **OCaml, F# and Standard ML** write `and` at the head of a later member, which drops its keyword, as Curios does today; **Rocq** writes `with` the same way ([its reference](https://rocq-prover.org/doc/v9.1/refman/language/core/inductive.html)).
 - **Lean 4** keeps each member a whole declaration, with its own keyword and modifiers, between `mutual` and `end` ([its release notes](https://lean-lang.org/doc/reference/latest/releases/v4.15.0/) on the kinds one block takes).
 - **Haskell** marks nothing, and admits a definition and an instance that read each other ungrouped: a module's top-level bindings and its instances' methods are one scope, checked after every signature is known ([Haskell 2010](https://www.haskell.org/onlinereport/haskell2010/), §4.5 and §4.3.2).
+- **Agda** finds the group where each signature is written before the definitions, "the span of the mutual block will be automatically inferred" ([its reference](https://agda.readthedocs.io/en/latest/language/mutual-recursion.html)).
 - **To adopt:** Lean's whole declarations. **To avoid:** a bracket around them, which fences a group whose members are long; `and` between two whole declarations says the same with one word.
+
+## Settled
+
+By the user on 2026-12-22:
+
+- **A group is written, at the top level and in a block alike.** One rule holds throughout, so the compiler does not find a top-level group for itself, though it finds the cycle.
+- **`and` stands at the end of the member before**, as `;` stands at the end of a `let`.
 
 ## The design
 
@@ -69,14 +77,12 @@ end
 - **A member is a declaration.** `let`, `induct`, `struct`, `concept` and `satisfy` are members; `mod`, `use`, `foreign` and `test` are not.
 - **`and` stands where the member would close.** In place of a definition's `;`, and after an `end` or a `}`. The last member closes as it would alone, so a group of definitions ends in one `;` and a group of types in the last member's `end` or `}`.
 - **A local group is written the same way**, each later member opening with `let`.
+- **A later member stands as any declaration does**, its `---` block between the `and` and its head, and a blank line before it where the source has one.
+- **The text of Curios/Core keeps its own spelling** (`CoreNominals`, `rec`).
 - **The parser reads members of any kinds, and the tree holds them as written.** A group of a definition and a witness is one recursive group. Any other group of two kinds is refused by naming the kinds and the ways theory/302 lists, until that specification admits one.
 - **The spelling of today is refused**, with a report that says where `and` goes.
 
-## Open
-
-1. **A documented later member.** Its `---` block stands between the `and` and its head. The other way is `and` at the head, before `pub`, which keeps the join on the head's line and reads `and pub struct …`.
-2. **Whether a blank line may stand between two members**, as between two items, or the formatter holds them adjacent.
-3. **Whether the text of Curios/Core takes the spelling**, or keeps its own (`CoreNominals`, `rec`); as drafted it keeps its own.
+**Rejected.** A top-level group found by the compiler, as Haskell and Agda find one: `and` would then mean something in a block and be nothing at the top level, where one rule serves both; and a loop made by accident, a witness and the function it calls each showing a value through the other, would be accepted. `and` at the head of the later member, which parts the word from what it closes.
 
 ## Stages
 
