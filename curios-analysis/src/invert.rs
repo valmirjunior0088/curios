@@ -359,7 +359,7 @@ struct Equation {
 
 /// What an equation is read at: its identity among the problem's equations, the type its sides inhabit as the scrutinee's side states it, where one is read, and the equations before it that type names.
 ///
-/// **An equation is homogeneous once none it names stands** ([`Unifier::homogeneous`]), its two sides then at one type: the precondition Agda's solution rule states (`isHom`), and Cockx and Devriese's. An equation stands while it or a part it was taken apart into is set aside. A solution is taken only of a homogeneous equation, since a value at the type its own side states may be no value of its variable's: over `{A: Type, a: A}`, `({Nat, Nat}, (m, n)) ~ ({Bool, Bool}, (true, false))` leaves its first component standing, and `m` is no `true`. A clash and a cycle need no such condition: where the equations before one hold, its two sides are at one type, and where they cannot, neither can the case.
+/// **An equation is homogeneous once none it names stands** ([`Unifier::homogeneous`]), its two sides then at one type: the precondition Agda's solution rule states (`isHom`), and Cockx and Devriese's. An equation stands while it or a part it was taken apart into is set aside, a part that meets a pair unified before it standing where that pair's equation does. A solution is taken only of a homogeneous equation, since a value at the type its own side states may be no value of its variable's: over `{A: Type, a: A}`, `({Nat, Nat}, (m, n)) ~ ({Bool, Bool}, (true, false))` leaves its first component standing, and `m` is no `true`. A clash and a cycle need no such condition: where the equations before one hold, its two sides are at one type, and where they cannot, neither can the case.
 #[derive(Clone)]
 struct At {
     id: usize,
@@ -367,7 +367,7 @@ struct At {
     names: Vec<usize>,
 }
 
-/// One problem's state: the variables it may solve, what the arms in force refine, the solutions found so far, the field reads equated so far with the equation each solved, how many of either the problem has found, the equations set aside, the pairs of nodes it has unified, each of which answered `Ok` as the equation it names, and for each equation the one it is a part of, how many of it and its parts stand aside, and the equation of the same pair it is where the pair was unified before it.
+/// One problem's state: the variables it may solve, what the arms in force refine, the solutions found so far, the field reads equated so far with the equation each solved, how many of either the problem has found, the equations set aside, the pairs of nodes it has unified, each of which answered `Ok` as the equation it names, and for each equation its holders, the one it is a part of and every later one of its pair, and how many hold it standing: itself where it is set aside, and each equation it holds that stands.
 ///
 /// **Solutions are kept as found.** A solution is not substituted through the equations after it: the walk reads a solved variable as its value where it meets one, so a pair of nodes once unified stays unified as solutions grow, and an index that holds a node twice is walked once per node and not once per path. A pair is keyed by its nodes' identities and holds the two nodes, so no identity is reused while the problem runs: a peel and a forcing hand back nodes of their own. The solutions are made one idempotent substitution at the end.
 struct Unifier<'f> {
@@ -378,9 +378,8 @@ struct Unifier<'f> {
     found: usize,
     aside: Vec<Equation>,
     unified: HashMap<(usize, usize), (Term, Term, usize)>,
-    parents: Vec<Option<usize>>,
+    holders: Vec<Vec<usize>>,
     standing: Vec<usize>,
-    same: Vec<Option<usize>>,
 }
 
 impl<'f> Unifier<'f> {
@@ -393,9 +392,8 @@ impl<'f> Unifier<'f> {
             found: 0,
             aside: Vec::new(),
             unified: HashMap::new(),
-            parents: Vec::new(),
+            holders: Vec::new(),
             standing: Vec::new(),
-            same: Vec::new(),
         }
     }
 
@@ -440,22 +438,37 @@ impl<'f> Unifier<'f> {
 
     /// A new equation's identity, a part of `parent` where it is one's.
     fn equation(&mut self, parent: Option<usize>) -> usize {
-        self.parents.push(parent);
+        self.holders.push(parent.into_iter().collect());
         self.standing.push(0);
-        self.same.push(None);
 
-        self.parents.len() - 1
+        self.standing.len() - 1
     }
 
-    /// The equation `id` set aside where `aside`, and taken up again where not: it and each equation it is a part of stand while any of their parts does.
+    /// The equation `id` set aside where `aside`, and taken up again where not. An equation tells its holders where it starts to stand and where it stops, and at no other time, so one held along many paths is counted once by each of its holders.
     fn stand(&mut self, id: usize, aside: bool) {
-        let mut at = Some(id);
-        while let Some(id) = at {
-            match aside {
-                true => self.standing[id] += 1,
-                false => self.standing[id] -= 1,
+        let mut told = vec![id];
+        while let Some(id) = told.pop() {
+            let turned = match aside {
+                true => {
+                    self.standing[id] += 1;
+                    self.standing[id] == 1
+                }
+                false => {
+                    self.standing[id] -= 1;
+                    self.standing[id] == 0
+                }
+            };
+            if turned {
+                told.extend(&self.holders[id]);
             }
-            at = self.parents[id];
+        }
+    }
+
+    /// The equation `id` is of a pair the equation `unified` unified before it, and stands where that one does.
+    fn meet_again(&mut self, unified: usize, id: usize) {
+        self.holders[unified].push(id);
+        if self.stands(unified) {
+            self.stand(id, true);
         }
     }
 
@@ -464,9 +477,9 @@ impl<'f> Unifier<'f> {
         !at.names.iter().any(|named| self.stands(*named))
     }
 
-    /// Whether the equation `id`, or a part of it, stands aside: where its pair was unified before it, whether the equation that unified it does.
+    /// Whether the equation `id`, or one it holds, is set aside.
     fn stands(&self, id: usize) -> bool {
-        self.standing[id] > 0 || self.same[id].is_some_and(|same| self.standing[same] > 0)
+        self.standing[id] > 0
     }
 
     /// Depth is bought with stack, as every walk over data-shaped depth buys it: this walk, `unify_node` and `unify_all` descend a pair of index terms one level per constructor or tuple layer, forcing both sides at each, and nothing between the levels is a loop or a charge. Without the bracket the native stack goes first and the process dies, which is no refusal ([The soundness board](../../documentation/design/soundness/the-soundness-board.md)).
@@ -480,8 +493,8 @@ impl<'f> Unifier<'f> {
         equation: &Equation,
     ) -> Result<Step, J::Error> {
         let pair = (equation.actual.identity(), equation.target.identity());
-        if let Some((.., same)) = self.unified.get(&pair) {
-            self.same[equation.at.id] = Some(*same);
+        if let Some(&(.., unified)) = self.unified.get(&pair) {
+            self.meet_again(unified, equation.at.id);
             return Ok(Step::Ok);
         }
         let step = self.unify_node(judge, equation)?;

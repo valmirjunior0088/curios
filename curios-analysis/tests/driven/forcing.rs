@@ -977,3 +977,195 @@ fn a_slot_a_literal_is_taken_apart_at_keeps_only_a_value_its_variable_holds() {
         assert_eq!(variables, expected, "at {declared}");
     }
 }
+
+/// A pair met a second time stands where the equation that unified it does, and so does every equation it is a part of. Over the indices `(s: {Type}, t: {{Type}}, a: t.0.0, k: Nat)`, the actuals `(S, (S,), m, n)` and the targets `(T, (T,), 0, 1)`, where `S` is `(f(c),)` and `T` is `(Nat,)`, leave `f(c) ~ Nat` standing in the first index and in the second, so `m ~ 0`, whose type names the second, is between values of two types and `m` stays unsolved. It does whether `S` and `T` are one node at both places, where the second is answered as the pair it is, or are built anew.
+#[test]
+fn a_pair_met_again_stands_in_every_equation_that_holds_it() {
+    let nat_type = Term::intrinsic(Intrinsic::NatType);
+    let nat = |value: usize| Term::intrinsic(Intrinsic::Nat(Nat::new(value)));
+    let (f, c) = (Free::local(900, Some("f")), Free::local(901, Some("c")));
+    let (m, n) = (Free::local(902, Some("m")), Free::local(903, Some("n")));
+    let t = Free::local(904, Some("t"));
+    let held = Term::apply(Term::free_var(&f), [Term::free_var(&c)]);
+    let one = |id: u64, type_: Term| Term::tuple_type([(Free::local(id, None), type_)]);
+    let sort = Term::type_at(Level::constant(0));
+
+    for (label, is_shared) in [("one node", true), ("a node built anew", false)] {
+        let mut certifier = certifier();
+        certifier.assume(
+            &f,
+            &Term::func_type(
+                [(Free::local(905, Some("x")), nat_type.clone())],
+                sort.clone(),
+            ),
+        );
+        certifier.assume(&c, &nat_type);
+        certifier.assume(&m, &held);
+        certifier.assume(&n, &nat_type);
+        let indices = Telescope::build(
+            [
+                (Free::local(906, Some("s")), one(907, sort.clone())),
+                (t, one(908, one(909, sort.clone()))),
+                (
+                    Free::local(910, Some("a")),
+                    Term::proj(Term::proj(Term::free_var(&t), 0), 0),
+                ),
+                (Free::local(911, Some("k")), nat_type.clone()),
+            ],
+            (),
+        );
+        let (first, first_case) = (Term::tuple([held.clone()]), Term::tuple([nat_type.clone()]));
+        let (second, second_case) = match is_shared {
+            true => (first.clone(), first_case.clone()),
+            false => (Term::tuple([held.clone()]), Term::tuple([nat_type.clone()])),
+        };
+
+        let Invert::Solved { variables, .. } = solve_indices(
+            &mut certifier,
+            &indices,
+            &[
+                first,
+                Term::tuple([second]),
+                Term::free_var(&m),
+                Term::free_var(&n),
+            ],
+            &[first_case, Term::tuple([second_case]), nat(0), nat(1)],
+            &[],
+        )
+        .expect("the certifier answers") else {
+            panic!("{label}: a reachable case was reported unreachable");
+        };
+        assert_eq!(variables, vec![(n, nat(1))], "{label}");
+    }
+}
+
+/// An equation held along many paths is counted once by each of its holders: sixty-four pairs, each holding the one beneath it twice, over an equation that is set aside, taken up again once `n` is solved and set aside again, are inverted at the cost of the pairs and not of the paths to the top, which are two to the sixty-fourth.
+#[test]
+fn an_equation_held_along_many_paths_is_counted_once_a_holder() {
+    let nat_type = Term::intrinsic(Intrinsic::NatType);
+    let one = Term::intrinsic(Intrinsic::Nat(Nat::new(1usize)));
+    let (f, c) = (Free::local(900, Some("f")), Free::local(901, Some("c")));
+    let n = Free::local(902, Some("n"));
+    let sort = Term::type_at(Level::constant(0));
+    let mut certifier = certifier();
+    certifier.assume(
+        &f,
+        &Term::func_type(
+            [(Free::local(903, Some("x")), nat_type.clone())],
+            sort.clone(),
+        ),
+    );
+    certifier.assume(&c, &nat_type);
+    certifier.assume(&n, &nat_type);
+
+    let mut actual = Term::apply(Term::free_var(&f), [Term::free_var(&c)]);
+    let mut target = nat_type.clone();
+    let mut type_ = sort;
+    for _ in 0..64 {
+        actual = Term::tuple([actual.clone(), actual]);
+        target = Term::tuple([target.clone(), target]);
+        type_ = Term::tuple_type([
+            (Free::local(904, None), type_.clone()),
+            (Free::local(905, None), type_),
+        ]);
+    }
+
+    let Invert::Solved { variables, .. } = solve_indices(
+        &mut certifier,
+        &indexed([type_, nat_type]),
+        &[actual, Term::free_var(&n)],
+        &[target, one.clone()],
+        &[],
+    )
+    .expect("the certifier answers") else {
+        panic!("a reachable case was reported unreachable");
+    };
+    assert_eq!(variables, vec![(n, one)]);
+}
+
+/// An equation held back frees its variable for the ones after it. Over the indices `(s: {Type}, t: {{Type}}, a: t.0.0, b: Nat, k: Nat)`, the actuals `(S, (S,), m, m, m)` and the targets `(T, (T,), g(v), 0, 1)`, where `S` is `(Nat,)` and `T` is `(f(c),)`, leave `Nat ~ f(c)` standing in the first index and in the second, so `m ~ g(v)`, whose type names the second, solves nothing, `m ~ 0` does, and `0 ~ 1` makes the case one no value reaches. With `0` for the `1` the case stands and `m` is `0`. Both hold whether `S` and `T` are one node at both places or are built anew.
+#[test]
+fn a_variable_an_equation_held_back_leaves_is_solved_by_the_next() {
+    let nat_type = Term::intrinsic(Intrinsic::NatType);
+    let nat = |value: usize| Term::intrinsic(Intrinsic::Nat(Nat::new(value)));
+    let (f, c) = (Free::local(900, Some("f")), Free::local(901, Some("c")));
+    let (g, v) = (Free::local(902, Some("g")), Free::local(903, Some("v")));
+    let (m, t) = (Free::local(904, Some("m")), Free::local(905, Some("t")));
+    let applied = |head: &Free, argument: &Free| {
+        Term::apply(Term::free_var(head), [Term::free_var(argument)])
+    };
+    let one = |id: u64, type_: Term| Term::tuple_type([(Free::local(id, None), type_)]);
+    let sort = Term::type_at(Level::constant(0));
+    let function =
+        |answer: Term| Term::func_type([(Free::local(906, Some("x")), nat_type.clone())], answer);
+
+    let mut answers = Vec::new();
+    for is_shared in [true, false] {
+        for last in [1, 0] {
+            let mut certifier = certifier();
+            certifier.assume(&f, &function(sort.clone()));
+            certifier.assume(&c, &nat_type);
+            certifier.assume(&g, &function(applied(&f, &c)));
+            certifier.assume(&v, &nat_type);
+            certifier.assume(&m, &nat_type);
+            let indices = Telescope::build(
+                [
+                    (Free::local(907, Some("s")), one(908, sort.clone())),
+                    (t, one(909, one(910, sort.clone()))),
+                    (
+                        Free::local(911, Some("a")),
+                        Term::proj(Term::proj(Term::free_var(&t), 0), 0),
+                    ),
+                    (Free::local(912, Some("b")), nat_type.clone()),
+                    (Free::local(913, Some("k")), nat_type.clone()),
+                ],
+                (),
+            );
+            let first = Term::tuple([nat_type.clone()]);
+            let first_case = Term::tuple([applied(&f, &c)]);
+            let (second, second_case) = match is_shared {
+                true => (first.clone(), first_case.clone()),
+                false => (
+                    Term::tuple([nat_type.clone()]),
+                    Term::tuple([applied(&f, &c)]),
+                ),
+            };
+
+            let outcome = solve_indices(
+                &mut certifier,
+                &indices,
+                &[
+                    first,
+                    Term::tuple([second]),
+                    Term::free_var(&m),
+                    Term::free_var(&m),
+                    Term::free_var(&m),
+                ],
+                &[
+                    first_case,
+                    Term::tuple([second_case]),
+                    applied(&g, &v),
+                    nat(0),
+                    nat(last),
+                ],
+                &[],
+            )
+            .expect("the certifier answers");
+            let solved = match outcome {
+                Invert::Solved { variables, .. } => Some(variables),
+                Invert::Impossible => None,
+            };
+            answers.push((is_shared, last, solved));
+        }
+    }
+
+    assert_eq!(
+        answers,
+        vec![
+            (true, 1, None),
+            (true, 0, Some(vec![(m, nat(0))])),
+            (false, 1, None),
+            (false, 0, Some(vec![(m, nat(0))])),
+        ]
+    );
+}

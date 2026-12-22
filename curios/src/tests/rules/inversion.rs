@@ -1,6 +1,6 @@
 //! Index inversion as one problem: what an arm learns from its index equations, solved in order over one set of flexible variables, and what it may not learn.
 
-use {super::test_support::*, crate::test_support::*, curios_elab::Error};
+use {super::test_support::*, crate::test_support::*, curios_common::fill, curios_elab::Error};
 
 // A variable forced twice is one equation between its two forcings. `refl()` forces its binder at `some(x)` and at `some(y)`, and the second, read through the first, is `some(y) ~ some(x)`, which injectivity takes apart, refining `y` to `x`. The refusal claims `y + 1`, which that solution does not give.
 #[test]
@@ -962,4 +962,44 @@ fn a_literal_against_a_side_of_another_record_is_not_taken_apart() {
         "#),
         b"ok"
     );
+}
+
+// An equation whose type names one that stands is not solved where the standing part was met before it: `at` puts one `Box` in the first index and under `Wrap` in the second, so `{Nat, Nat} ~ {Bool, Bool}` stands in both, and `m`, at a type read off the second, is no `true`. The control writes the `Box` out at each place.
+#[test]
+fn a_solution_across_a_type_two_indices_name_is_not_taken() {
+    let program = |stands: &str, matched: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Bool}
+
+            induct Code: Type | code(A: Type) end
+            induct Box: Type | box(Code) end
+            induct Wrap: Type | wrap(Box) end
+
+            let El(w: Wrap) -> Type => match w | wrap(box(code(A))) => A end;
+            let at(b: Box, x: El(Wrap/wrap(b))) -> {c: Box, w: Wrap, x: El(w)} => (b, Wrap/wrap(b), x);
+
+            induct F: ({c: Box, w: Wrap, x: El(w)}) -> Type
+            | mk(): (${stands})
+            end
+
+            let bump(m: Nat, n: Nat, x: F(${matched})) -> Nat => match x | mk() => m + n end;
+
+            /std/print("ok")
+            "#,
+            stands,
+            matched
+        )
+    };
+    let apart = program(
+        "(Box/box(Code/code({Bool, Bool})), Wrap/wrap(Box/box(Code/code({Bool, Bool}))), (true, false))",
+        "(Box/box(Code/code({Nat, Nat})), Wrap/wrap(Box/box(Code/code({Nat, Nat}))), (m, n))",
+    );
+    let shared = program(
+        "at(Box/box(Code/code({Bool, Bool})), (true, false))",
+        "at(Box/box(Code/code({Nat, Nat})), (m, n))",
+    );
+
+    assert_eq!(run(&apart), b"ok");
+    assert_eq!(run(&shared), b"ok");
 }
