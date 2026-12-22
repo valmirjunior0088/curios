@@ -474,10 +474,10 @@ impl<'s> Eraser<'s> {
             }) => {
                 let row =
                     self.struct_row(context, self.named(*name, Sorts::of(&universes.qualities)))?;
-                // Projecting an *erased* field yields proof content only: the unit constant, never a runtime projection (the field has no slot).
-                if row.mask[index] {
-                    return Ok(Outcome::Emitted(self.unit()));
-                }
+                assert!(
+                    !row.mask[index],
+                    "erase: a field the declaration drops is a proof or a type, read by no value"
+                );
                 (row.schema, row.relevant_before(index))
             }
             _ => unreachable!("erase: projected a non-tuple/struct"),

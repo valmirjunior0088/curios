@@ -90,9 +90,7 @@ impl ErasedUnit {
             (Part::Binding | Part::Forms, Some(place), _) => {
                 erased_digest(self, place, (name, part))
             }
-            (Part::Signature | Part::Body | Part::Kind, _, Some(_)) => {
-                declared_digest(unit, (name, part))
-            }
+            (Part::Signature | Part::Body, _, Some(_)) => declared_digest(unit, (name, part)),
             _ => return self.recorded_read(&name, part),
         };
 

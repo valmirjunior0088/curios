@@ -698,7 +698,7 @@ impl Eraser<'_> {
         })
     }
 
-    /// A match on an erasable (proof/type) scrutinee: no runtime tag, so the subsingleton elimination reduces to its single live arm, erased inline in the current block. The head is never erased (it is a dropped value), and neither is the constructor it stood for, so a payload binder the index targets pin resolves to the index the match states at the position that pins it, computed only where the arm names the binder, which is every payload of a match into data. One no index pins is met only in a match into a proposition, whose value nothing reads, and is the unit constant.
+    /// A match on an erasable (proof/type) scrutinee: no runtime tag, so the subsingleton elimination reduces to its single live arm, erased inline in the current block. The head is never erased (it is a dropped value), and neither is the constructor it stood for, so a payload binder the index targets pin resolves to the index the match states at the position that pins it, computed only where the arm names the binder, which is every payload of a match into data. A match into a proposition is walked nowhere, its value being a proof.
     fn erase_erasable_scrutinee(
         &mut self,
         context: &mut Reader,
@@ -730,17 +730,12 @@ impl Eraser<'_> {
             if !scope.body().uses(position) {
                 continue;
             }
-            let atom = match pinned.position(label) {
-                Some(index) => {
-                    let index = &m.indices[index];
-                    let index_type = self.type_of(context, index)?;
-                    match self.is_erasable(context, &index_type)? {
-                        true => self.unit(),
-                        false => emitted!(self.walk(context, index, &index_type, hint)?),
-                    }
-                }
-                None => self.unit(),
-            };
+            let index = pinned
+                .position(label)
+                .expect("erase: an index pins each payload of a proposition matched into data");
+            let index = &m.indices[index];
+            let index_type = self.type_of(context, index)?;
+            let atom = emitted!(self.kept_operand(context, index, &index_type, hint)?);
             self.environment.bind(label, atom);
         }
 

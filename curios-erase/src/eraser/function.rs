@@ -4,11 +4,11 @@
 //!
 //! **A function's runtime arity is its telescope's length.** Whether a binder carries anything is read off its type, and a function value stands at several types: the one it is checked against where it is written, with a caller's arguments substituted in, and the one its callee declares, with a variable where that argument goes. One reads a parameter as a proof or a type where the other reads a variable, so an arity decided by either is an arity the other does not have. Nothing is decided: every binder is a parameter, and what a proof or a type passes for one is the content-free stand-in. A parameter nothing reads is the optimizer's to remove, where it sees every call (`curios-cps`).
 //!
-//! Application evaluates head first, then its arguments in order (under the operand law the erasure order *is* the runtime order). An application at an erasable (proof-/type-producing) function type whose callee is not a direct function reference is erased content applied to arguments — it collapses to the unit constant; a direct function reference keeps its call, which stands only in what itself answers a proof or a type, and so never runs. Every argument has its slot; one whose type here is a proof or a type fills it with its stand-in rather than a materialized witness (proof irrelevance — the slot stays, only its contents collapse).
+//! Application evaluates head first, then its arguments in order (under the operand law the erasure order *is* the runtime order). No application is walked at a proof or a type: every place that holds a value asks [`Eraser::kept_operand`] first, a function's body among them. Every argument has its slot; one whose type here is a proof or a type fills it with its stand-in rather than a materialized witness (proof irrelevance — the slot stays, only its contents collapse).
 
 use {
     super::{Eraser, Outcome},
-    crate::{Error, advance_assumed, emitted, reduced, registered_family},
+    crate::{Error, advance_assumed, emitted, reduced},
     curios_cert::Reader,
     curios_core::Build,
 };
@@ -129,18 +129,6 @@ impl Eraser<'_> {
         );
 
         let callee = emitted!(self.walk(context, head, &head_type, None)?);
-
-        // A proof-valued callee that is not a direct function reference is erased content standing where a function was expected — a projection of an erased field, a binder a proof is bound to, or a wrapper call returning an erased method: the application is proof content and collapses to the unit constant. The check is value-driven, not type-driven: a *direct* function reference keeps its call even at an erasable type. The call kept here never runs: every place kept code holds a value asks [`Self::kept_operand`] first, so an application at an erasable type is walked only in a function or a recursive value that itself answers one, which nothing kept reads.
-        if !matches!(callee, curios_anf::Atom::Function(_))
-            && self.is_erasable(context, &head_type)?
-        {
-            return Ok(Outcome::Emitted(self.unit()));
-        }
-
-        // A `Prop` family's constructor is the one direct call that *has* to be dropped here: its layout keeps no payload (see `build_induct_row`), and its arguments exist only to fill fields erasure has already removed — and they may mention binders erasure dropped, so walking them would compute over placeholder units.
-        if self.is_proof_constructor(context, head)? {
-            return Ok(Outcome::Emitted(self.unit()));
-        }
 
         // Every argument has its slot, which is what makes the call's arity the callee's whatever type either is read at; each is erased against its instantiated (dependent) domain, a proof or a type there as the stand-in.
         let arguments = match self.slots(context, ft, &params)? {
@@ -267,44 +255,4 @@ pub fn function_type(
             _ => None,
         },
     )
-}
-
-/// The definition a call's head names, and the instance it names it at, where the head is a reference to a declaration.
-fn named_head(head: &curios_core::Term) -> Option<(&curios_core::Global, &curios_core::Universes)> {
-    match &**head {
-        curios_core::Subterm::Instance(curios_core::Instance { name, universes }) => {
-            Some((name, universes))
-        }
-        _ => None,
-    }
-}
-
-impl Eraser<'_> {
-    /// Whether `head` names a constructor of a family that is a proposition at the call's sorts.
-    ///
-    /// The owning family is read off where the name is held: a constructor is a name its family's item declares, made of the family's entry, so the family it names ([`curios_core::Made::owner`]) is its family's by construction, where a kind an item states would be a claim. Splitting the name into a qualifier prefix and a last segment would instead ask whether some *other* declaration happens to be registered under this name's prefix — a question whose answer is only accidentally the same one, and which decides whether a call is dropped entirely.
-    fn is_proof_constructor(
-        &self,
-        context: &mut Reader,
-        head: &curios_core::Term,
-    ) -> Result<bool, Error> {
-        let Some((name, universes)) = named_head(head) else {
-            return Ok(false);
-        };
-        let Some(owner) = self.constructor(name).and_then(curios_core::Made::owner) else {
-            return Ok(false);
-        };
-        // The sort alone, rather than the declaration with every constructor: a call is erased in its own size. A constructor is its family's at the family's universes, so the call's instance is the family's.
-        let result_sort = registered_family(context, &curios_core::Global::Authored(owner))
-            .at(universes)
-            .result_sort()?;
-
-        Ok(matches!(
-            &*reduced(context, &result_sort)?,
-            curios_core::Subterm::Sort(curios_core::Sort {
-                quality: curios_core::Quality::Prop,
-                level: _
-            })
-        ))
-    }
 }

@@ -6,7 +6,7 @@
 //!
 //! **A unit holds its items' erased forms and no arena**, which is what lets a unit compiled over a baseline erase the items it redoes and take every other's as it stands, and what leaves nothing for two units to be ordered by.
 //!
-//! **A unit keeps what erasing each item read.** An item's erased form is a function of its certified declaration and of what its erasure reads of the declarations around it: their signatures and bodies through the certifier that certified the unit, their kinds off their items, and how each name it uses is bound in the erased form of the item that declares it. Each is noted as the item is erased, and the unit keeps each item's record as its baseline half ([`AskedItems`]): a unit erased over this one keeps an erased form where everything its erasure read digests as it did, and nothing compiled after the unit reads the records.
+//! **A unit keeps what erasing each item read.** An item's erased form is a function of its certified declaration and of what its erasure reads of the declarations around it: their signatures and bodies through the certifier that certified the unit, and how each name it uses is bound in the erased form of the item that declares it. Each is noted as the item is erased, and the unit keeps each item's record as its baseline half ([`AskedItems`]): a unit erased over this one keeps an erased form where everything its erasure read digests as it did, and nothing compiled after the unit reads the records.
 //!
 //! **A scope is the units' own, borrowed.** Erasing an item reads another's erased form for one thing, how its name is bound — to nothing at run time, to a constant, to a value or to a function of some arity and interface — and reads it where the name is first used.
 
@@ -631,7 +631,7 @@ impl Form {
 
 /// The units in scope, as what erasing another reads: the Core each was certified as, where it holds each name, the record its certification filed, and its items' erased forms.
 ///
-/// The four describe the same units, in dependency order, and holding them in one value is the point: as several parameters nothing would say they correspond. The types the unit's erasure reads are the certifying certifier's, which holds these units mounted; what this adds is what the certifier does not hold — what kind of definition a name is, read off its item, how each name is bound, read off its erased form, and the record a part read of a unit is digested under.
+/// The four describe the same units, in dependency order, and holding them in one value is the point: as several parameters nothing would say they correspond. The types the unit's erasure reads are the certifying certifier's, which holds these units mounted; what this adds is what the certifier does not hold — how each name is bound, read off its erased form, and the record a part read of a unit is digested under.
 #[derive(Clone, Copy, Default)]
 pub struct Erasures<'a> {
     cores: &'a [&'a curios_core::Definitions],
@@ -738,7 +738,7 @@ impl<'a> Erasures<'a> {
 
         match part {
             Part::Binding | Part::Forms => erased_digest(self.erased[unit], place, (name, part)),
-            Part::Signature | Part::Body | Part::Kind => declared_digest(
+            Part::Signature | Part::Body => declared_digest(
                 curios_cert::Filed {
                     definitions: self.cores[unit],
                     places: self.places[unit],
@@ -747,14 +747,6 @@ impl<'a> Erasures<'a> {
                 (name, part),
             ),
         }
-    }
-
-    /// The constructor `name` of a family a unit in scope declares, as its family's entry makes it.
-    pub(super) fn constructor(&self, name: &curios_core::Global) -> Option<&'a curios_core::Made> {
-        self.cores
-            .iter()
-            .zip(self.places)
-            .find_map(|(core, places)| constructor(core, places, name))
     }
 
     /// The units' erased forms, in dependency order.
@@ -775,20 +767,5 @@ impl<'a> Erasures<'a> {
         let (unit, place) = self.place(name)?;
 
         self.erased[unit].item(place).at(sorts)
-    }
-}
-
-/// The constructor `name` of a family `definitions` declares, where `places` holds it at a made name's place, as its family's entry makes it: what erasure reads for the family a call constructs a value of and for its body. A name an item defines is no constructor.
-pub fn constructor<'a>(
-    definitions: &curios_core::Definitions,
-    places: &'a curios_core::Places,
-    name: &curios_core::Global,
-) -> Option<&'a curios_core::Made> {
-    match places.place(name)? {
-        place @ curios_core::Place::Made { .. } => {
-            Some(places.made(name, &definitions.items[place.item()]))
-                .filter(|made| made.owner().is_some())
-        }
-        curios_core::Place::Let(_) | curios_core::Place::Member { .. } => None,
     }
 }

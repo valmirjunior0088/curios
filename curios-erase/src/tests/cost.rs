@@ -3,7 +3,7 @@
 use {
     crate::eraser::test_support::*,
     crate::test_support::*,
-    curios_cert::{Filed, Globals, certify_definitions},
+    curios_cert::{Globals, certify_definitions},
     curios_common::{Plicity, grown, test_support::*},
     curios_core::Build,
     curios_elab::DEFAULT_BUDGET,
@@ -40,13 +40,8 @@ fn chain_cost(
         let (rechecked, mut certifier) =
             certify_definitions(&unit, DEFAULT_BUDGET, None, &globals, None, SYNTAX);
         let (definitions, certification) = accepted(rechecked).into_parts();
-        let filed = Filed {
-            definitions: &definitions,
-            places: &curios_core::Places::of(&definitions),
-            certification: &certification,
-        };
         certifier.read(|reader| {
-            erase_through(reader, filed).expect("the unit erases");
+            erase_through(reader, &definitions, &certification).expect("the unit erases");
 
             reader.consumed().units()
         })

@@ -180,7 +180,7 @@ impl Eraser<'_> {
         }
 
         match intrinsic {
-            // Type formers carry nothing to lower.
+            // A type is held by a slot its stand-in fills ([`Eraser::kept_operand`]).
             curios_core::Intrinsic::BoolType
             | curios_core::Intrinsic::NatType
             | curios_core::Intrinsic::ByteType
@@ -191,7 +191,9 @@ impl Eraser<'_> {
             | curios_core::Intrinsic::HandleType
             | curios_core::Intrinsic::LatchType
             | curios_core::Intrinsic::BoxType(_)
-            | curios_core::Intrinsic::IoType(_) => Ok(Outcome::Emitted(self.unit())),
+            | curios_core::Intrinsic::IoType(_) => {
+                unreachable!("erase: a type walked where a value is held")
+            }
 
             &curios_core::Intrinsic::Bool(value) => {
                 Ok(self.constant_outcome(curios_anf::Constant::Bool(value)))
@@ -205,8 +207,9 @@ impl Eraser<'_> {
                 Ok(self.constant_outcome(curios_anf::Constant::Byte(value)))
             }
             curios_core::Intrinsic::ByteToNat(..) => op!(curios_anf::Operation::ByteToNat),
-            // A proof, which a slot never holds: it is walked only as the body of the declaration that names it, and stands there as any proof does.
-            curios_core::Intrinsic::ByteBelow(..) => Ok(Outcome::Emitted(self.unit())),
+            curios_core::Intrinsic::ByteBelow(..) => {
+                unreachable!("erase: a proof walked where a value is held")
+            }
             curios_core::Intrinsic::NatToByte { .. } => op!(curios_anf::Operation::NatToByte),
 
             curios_core::Intrinsic::Nat(curios_core::Nat::Zero) => {

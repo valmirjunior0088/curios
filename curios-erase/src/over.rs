@@ -8,7 +8,7 @@
 //!
 //! **An item to be erased is first looked for in a cabinet.** Where the baseline is handed what a cabinet holds of items erased before ([`ErasedBaseline::candidates`]), an item the walk does not keep is taken from a record filed of an erasure of the item it is, where every part the record read digests as it does now ([`ErasedUnit::complete`]); it is erased otherwise.
 //!
-//! **A part is the certified declaration's, a binding the erased item's.** A signature, a body or a kind read of a declaration of the unit stands where the declaration is the baseline's, and for one that is not where the part digests as it did: a signature and a body by the certifier's own digest, of the module against the record its walk filed and of the baseline against its own ([`curios_cert::part_digest`]), and a kind by erasure's. A binding read stands where the item declaring it kept its erased form, and for one erased again where an item naming it reads the two alike (`ErasedItem::read_alike`). An erased form read whole, which an item evaluated where it is erased reads of each item it ran (`evaluate`), stands where the item kept its erased form, and for one erased again where the two forms are stored as the same bytes. A name neither the unit nor its baseline declares is another unit's or no one's, and what was read of it stands where the unit that holds it is the one the baseline was erased after, or where it digests now to what the baseline recorded.
+//! **A part is the certified declaration's, a binding the erased item's.** A signature or a body read of a declaration of the unit stands where the declaration is the baseline's, and for one that is not where the part digests as it did: a signature and a body by the certifier's own digest, of the module against the record its walk filed and of the baseline against its own ([`curios_cert::part_digest`]). A binding read stands where the item declaring it kept its erased form, and for one erased again where an item naming it reads the two alike (`ErasedItem::read_alike`). An erased form read whole, which an item evaluated where it is erased reads of each item it ran (`evaluate`), stands where the item kept its erased form, and for one erased again where the two forms are stored as the same bytes. A name neither the unit nor its baseline declares is another unit's or no one's, and what was read of it stands where the unit that holds it is the one the baseline was erased after, or where it digests now to what the baseline recorded.
 
 use {
     crate::{
@@ -353,7 +353,7 @@ impl<'a> ErasedOver<'a> {
         match part {
             Part::Binding => self.read_alike(name, unit),
             Part::Forms => self.ran_alike(name, unit),
-            Part::Signature | Part::Body | Part::Kind => self.held(name, part),
+            Part::Signature | Part::Body => self.held(name, part),
         }
     }
 

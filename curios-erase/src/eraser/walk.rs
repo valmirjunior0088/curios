@@ -21,9 +21,6 @@ pub enum Outcome {
 /// How one item's erasure reads the erased form of another: by a name the other declares, at the sorts it is read at.
 pub type Externals<'s> = &'s dyn Fn(&curios_core::Global, Sorts) -> Option<&'s ErasedItem>;
 
-/// How one item's erasure reads a constructor off the family that declares it, its own unit's or a unit in scope's: the family a name constructs a value of, which the certifier's environment does not say.
-pub type Constructors<'s> = &'s dyn Fn(&curios_core::Global) -> Option<&'s curios_core::Made>;
-
 /// The names a fragment's identities were minted for, by identity: what a refusal of the erased verifier, which holds identities and debug names alone, names a member and a callee by. A function no statement names has none, and is shown by where it is written.
 #[derive(Debug, Default)]
 pub struct ErasedNames {
@@ -34,10 +31,9 @@ pub struct ErasedNames {
 }
 
 impl<'s> Eraser<'s> {
-    /// A fresh erasure of the form at `sorts` of the item declaring `own`, reading other items' erased forms through `externals` and constructors through `constructors`. `withdrew` is whether judging the item withdrew a refused arm.
+    /// A fresh erasure of the form at `sorts` of the item declaring `own`, reading other items' erased forms through `externals`. `withdrew` is whether judging the item withdrew a refused arm.
     pub fn over(
         externals: Externals<'s>,
-        constructors: Constructors<'s>,
         (own, sorts): (&[curios_core::Global], Sorts),
         withdrew: bool,
     ) -> Self {
@@ -45,7 +41,6 @@ impl<'s> Eraser<'s> {
             builder: curios_anf::Builder::new(),
             environment: Environment::default(),
             externals,
-            constructors,
             own: (own.to_vec(), sorts),
             withdrew,
             values: Vec::new(),
@@ -85,11 +80,6 @@ impl<'s> Eraser<'s> {
     /// The erased form at `name`'s sorts of the item declaring `name`, where another item does.
     pub fn declaring(&self, (name, sorts): AtSorts) -> Option<&'s ErasedItem> {
         (self.externals)(&name, sorts)
-    }
-
-    /// The constructor `name`, as its family's entry makes it, where it is one.
-    pub fn constructor(&self, name: &curios_core::Global) -> Option<&'s curios_core::Made> {
-        (self.constructors)(name)
     }
 
     /// `name` at `sorts` as this fragment names it: one the item declares, at the sorts this form is read at, is the item's own, at none.
@@ -315,12 +305,14 @@ impl<'s> Eraser<'s> {
 
                 self.host_call(context, function, atoms, hint)
             }
-            // Type formers carry nothing to lower; their value is the unit of a retained-but-erased slot.
+            // A type is held by a slot its stand-in fills ([`Eraser::kept_operand`]).
             curios_core::Subterm::Sort(_)
             | curios_core::Subterm::FuncType(_)
             | curios_core::Subterm::TupleType(_)
             | curios_core::Subterm::InductType(_)
-            | curios_core::Subterm::StructType(_) => Ok(Outcome::Emitted(self.unit())),
+            | curios_core::Subterm::StructType(_) => {
+                unreachable!("erase: a type walked where a value is held")
+            }
             // An instance is its head at the sorts it states: a level carries nothing at run time, and a declaration that leaves sorts open is bound at each of them apart.
             curios_core::Subterm::Instance(instance) => Ok(self.erase_name(
                 &curios_core::Mention::Declaration(instance.name),
