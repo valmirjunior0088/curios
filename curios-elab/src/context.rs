@@ -660,10 +660,9 @@ impl<'s> Context<'s> {
         for (name, type_) in &types {
             let filed = classified
                 .iter()
-                .find(|(held, _)| held == name)
-                .map(|(_, classified)| classified.clone())
-                .unwrap_or_default();
-            self.record_classified(name, type_, &filed);
+                .find_map(|(held, classified)| (held == name).then_some(classified))
+                .expect("a record concludes of each definition its item makes");
+            self.record_classified(name, type_, filed);
         }
         self.withhold_unfounded(item);
     }

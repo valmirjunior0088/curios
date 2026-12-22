@@ -32,6 +32,15 @@ pub fn qed() -> Term {
     Term::free_var(&Free::local(9_999, Some("qed")))
 }
 
+/// What elaboration concludes of a definition known to terminate, of which there is nothing else to say.
+#[cfg(test)]
+pub fn total() -> Classified {
+    Classified {
+        totality: Totality::Total,
+        ..Classified::default()
+    }
+}
+
 /// What a unit in scope files of its definitions, each at the totality `verdicts` gives it and nothing else concluded of it.
 #[cfg(test)]
 pub fn filed(verdicts: &[(Global, Totality)]) -> Classifications {

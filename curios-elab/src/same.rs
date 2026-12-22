@@ -221,8 +221,8 @@ pub fn part_digest<'c>(
     else {
         return Ok(None);
     };
-    let unclassified = Classified::default();
-    let classified = classified(name).unwrap_or(&unclassified);
+    let classified =
+        classified(name).expect("a unit's records conclude of each name its module declares");
 
     item_part_digest(
         &definitions.items[place.item()],

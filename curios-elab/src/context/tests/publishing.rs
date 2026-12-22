@@ -1,7 +1,11 @@
 //! What a declaration reads of another: the nodes of the compile's one table, whichever unit declares it.
 
 use {
-    crate::{context::test_support::*, test_support::filed, *},
+    crate::{
+        context::test_support::*,
+        test_support::{filed, total},
+        *,
+    },
     curios_common::Qualifier,
     curios_core::{
         Atom, Build, Constructors, Definition, DefinitionKind, Definitions, Free, Global,
@@ -75,7 +79,7 @@ fn children(term: &Term) -> Vec<usize> {
 #[test]
 fn a_groups_members_are_read_as_the_tables_nodes() {
     let mut context = context();
-    context.publish_adopted(&group(), &[]);
+    context.publish_adopted(&group(), &["A", "f", "g"].map(|path| (name(path), total())));
 
     let type_of = |path| {
         context
@@ -152,7 +156,7 @@ fn a_unit_in_scope_is_read_as_the_tables_nodes() {
         (constructor, "own_constructor", made.type_),
         (name("f"), "own_member", rec.member(1).0),
     ] {
-        context.publish_adopted(&definition(own, type_), &[]);
+        context.publish_adopted(&definition(own, type_), &[(name(own), total())]);
 
         let identity = |name| {
             context

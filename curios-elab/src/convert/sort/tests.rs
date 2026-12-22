@@ -301,7 +301,7 @@ fn a_published_sort_that_is_no_sort_stops_the_reading() {
             type_: Term::type_ground(),
             body: natural(),
         })),
-        &[],
+        &[(alias, crate::test_support::total())],
     );
 
     let _ = sort_of(&mut context, &Term::instance(alias, Universes::default()));

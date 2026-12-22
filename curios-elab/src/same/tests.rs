@@ -1,11 +1,11 @@
 //! Which parts of a definition elaborated again answer as its baseline's.
 
 use {
-    crate::*,
+    crate::{test_support::total, *},
     curios_common::Qualifier,
     curios_core::{
         Build, Definition, DefinitionKind, Free, Global, Intrinsic, Item, Level, Nat, RecItem,
-        Sharing, Term, Totality, UniverseConstraint, UniverseContext, UniverseParam,
+        Sharing, Term, UniverseConstraint, UniverseContext, UniverseParam,
     },
 };
 
@@ -24,14 +24,6 @@ fn stated(body: usize, proof: bool) -> Item {
         type_: Term::intrinsic(Intrinsic::NatType),
         body: Term::intrinsic(Intrinsic::Nat(Nat::new(body))),
     }))
-}
-
-/// What elaboration concludes of `stated`, which reaches nothing partial and has no universe parameter.
-fn total() -> Classified {
-    Classified {
-        totality: Totality::Total,
-        ..Classified::default()
-    }
 }
 
 /// Whether what `made` unfolds to is what `held` does, and whether its signature is, both concluded total.
