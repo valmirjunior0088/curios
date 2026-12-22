@@ -9,7 +9,7 @@ use {
         Applications, ConceptDecl, FuncType, Global, HeadKey, InductDecl, ParameterField,
         StructDecl, Subterm, Term, Totality, UniverseContext, Variance, WitnessKey,
     },
-    std::collections::BTreeMap,
+    std::collections::{BTreeMap, BTreeSet},
 };
 
 /// The declaration registries and the witness table. `Context` holds exactly one of these.
@@ -27,6 +27,8 @@ pub struct Program<'s> {
     witness_table: BTreeMap<(Global, WitnessKey), Witness>,
     /// Each definition's totality: recorded as it is defined, for the rest of its own declaration to read, and again over its final terms as its item is published, which is the verdict every other declaration reads and the unit files ([`Classified`]). Kept here so a type position can be refused *before* it is reduced, which is the only point at which a non-productive type-level loop can still be diagnosed rather than run.
     totality: BTreeMap<Global, Totality>,
+    /// The definitions of the unit published by their types alone, each holding a written goal: bound to nothing, so nothing unfolds one, which a refusal that rests on one says.
+    unfilled: BTreeSet<Global>,
     /// Why each definition of the unit is not total, where elaboration found why ([`Cause`]), filed beside its verdict as its item is published.
     causes: BTreeMap<Global, Cause>,
     /// How each definition of the unit applies its parameters, where it applies one every use of which is seen.
@@ -295,17 +297,25 @@ impl<'s> Program<'s> {
     ///
     /// A declaration elaborates after what it reads, so everything a definition mentions outside its own group is already classified and one pass per definition suffices.
     pub fn record_definition_totality(&mut self, name: &Global, totality: Totality) {
+        self.unfilled.remove(name);
         self.totality.insert(*name, totality);
     }
 
-    /// Take out the totality recorded of `name` as it was defined: what a declaration published by its types alone leaves of its body.
-    pub fn forget_definition_totality(&mut self, name: &Global) {
+    /// Record that `name` is published by its type alone, a goal standing in it, and take out the totality recorded as it was defined, which its unfinished body gave it.
+    pub fn record_unfilled(&mut self, name: &Global) {
         self.totality.remove(name);
+        self.unfilled.insert(*name);
+    }
+
+    /// Whether `name` is published by its type alone, a goal standing in it.
+    pub fn is_unfilled(&self, name: &Global) -> bool {
+        self.unfilled.contains(name)
     }
 
     /// Take out everything recorded of the definition `name`: what an attempt that is undone leaves, since the next records nothing where it concludes nothing.
     pub fn forget_definition(&mut self, name: &Global) {
         self.totality.remove(name);
+        self.unfilled.remove(name);
         self.causes.remove(name);
         self.applications.remove(name);
         self.variances.remove(name);

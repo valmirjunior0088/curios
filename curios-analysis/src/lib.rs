@@ -84,7 +84,7 @@ pub use totality::{
     PartShape, Segment, SizeContext, Standing, Stored, TOTALITY_PARTS, Undescended, base_part,
     binder_bounds, blocker, call_path, decide, definition_applications, grade, group_applications,
     group_parts, group_totality, handed, handed_member, handed_within, part_calls, refined_by_arm,
-    ruled_out, stored_calls, undescended, yields_a_sort_where,
+    ruled_out, stopped_at, stored_calls, undescended, yields_a_sort_where,
 };
 
 mod erased;

@@ -39,7 +39,7 @@ Lean and Rocq refuse before they close. Lean's `mkInductiveDeclCore` synthesizes
 
 ## What it does not take
 
-- **A reader that needs a held definition's value.** `let _p: Eq()(f(0), 0) = Eq/refl();` over an `f` holding a goal in another arm is refused, "`f(0)` and `0` differ", with no word of `f`'s goal. It is an entry of its own in [surface's findings](000-findings.md), whose fix is in what a refusal says of a definition read as a constant and not in where the look stands.
+- **A reader that needs a held definition's value.** `let _p: Eq()(f(0), 0) = Eq/refl();` over an `f` holding a goal in another arm is refused, "`f(0)` and `0` differ", and names `f` as the definition whose goal stands. A bound and an operation's operand are still told without it, an entry of its own in [surface's findings](000-findings.md), whose fix is in what a refusal says of a definition read as a constant and not in where the look stands.
 - **A witness that holds a goal published as a definition is.** Its key and scheme come from its signature alone, so it could stand registered; a call of its method at a known key is read by conversion wherever it reduces, which a constant refuses as the reader above is refused, so it stays taken out.
 
 ## Stages

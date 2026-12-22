@@ -1061,6 +1061,7 @@ impl Displayed<'_> {
                 expected,
                 declined,
                 parted,
+                unfilled,
                 terms,
                 type_given,
             } => {
@@ -1072,6 +1073,12 @@ impl Displayed<'_> {
                 sides(f, spelling, side, inferred, expected);
                 if let Some(parted) = parted {
                     parted_line(f, spelling, parted, [inferred, expected]);
+                }
+                if let Some(unfilled) = unfilled {
+                    f.stating(format_args!(
+                        "{} holds a goal, so nothing unfolds it until the goal is filled",
+                        reached(unfilled, spelling)
+                    ));
                 }
                 // The collision every beginner meets once: a type handed over where a value of it belonged — `Eq/cong(f, Eq()(a, b))` with the statement in the proof's seat. The mismatch line already says `Prop` against `Eq()(…)`, but only to a reader who knows a proposition is a type and a proof is its inhabitant, which is the very thing they have not learned yet. One sentence names the level confusion; the `Type` twin is the same mistake with a type where a value belonged.
                 match type_given {

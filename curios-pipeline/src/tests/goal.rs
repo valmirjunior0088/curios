@@ -552,3 +552,24 @@ fn a_goal_whose_type_is_a_sort_only_where_it_is_met_is_reported() {
         "unexpected error: {error}"
     );
 }
+
+/// A refusal of two terms that differ says so where one stops at a definition holding a goal, which may make them equal once it is filled; and says nothing of one neither side stops at, nor of the definition once its goal is filled.
+#[test]
+fn a_mismatch_that_stops_at_a_definition_holding_a_goal_names_it() {
+    let told = |hole: &str, pair: &str| {
+        String::from(stopped(&fill!(
+            "let f(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => ${hole} end;\nlet _p: /std/Eq()(${pair}) = /std/Eq/refl();",
+            hole,
+            pair
+        )))
+    };
+    let line = "`f` holds a goal, so nothing unfolds it until the goal is filled";
+
+    let held = told("?", "f(0), 0");
+    assert!(held.contains(line), "{held}");
+    for (hole, pair) in [("?", "2, 0"), ("k", "f(0), 1")] {
+        let told = told(hole, pair);
+        assert!(told.contains("type mismatch"), "{told}");
+        assert!(!told.contains("holds a goal"), "{told}");
+    }
+}

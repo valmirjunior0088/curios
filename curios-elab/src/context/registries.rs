@@ -111,8 +111,14 @@ impl<'s> Context<'s> {
             .record_definition_totality(name, totality);
     }
 
-    pub(crate) fn forget_definition_totality(&mut self, name: &Global) {
-        self.typing.program.forget_definition_totality(name);
+    /// [`Program::record_unfilled`](crate::Program::record_unfilled).
+    pub(crate) fn record_unfilled(&mut self, name: &Global) {
+        self.typing.program.record_unfilled(name);
+    }
+
+    /// [`Program::is_unfilled`](crate::Program::is_unfilled). A report's alone: it words a refusal, and decides nothing a declaration that stands would have read.
+    pub(crate) fn is_unfilled(&self, name: &Global) -> bool {
+        self.typing.program.is_unfilled(name)
     }
 
     /// [`Program::forget_definition`](crate::Program::forget_definition).

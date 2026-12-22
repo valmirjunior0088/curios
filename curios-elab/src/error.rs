@@ -900,6 +900,8 @@ pub enum Error {
         declined: Option<Declined>,
         /// Where the comparison parted beneath what was written, where asking it again for its report found a pair its reader writes.
         parted: Option<Box<Parted>>,
+        /// The definition a side of the pair stops at, where a goal is written in it: a name bound to nothing until the goal is filled, so the two may yet agree.
+        unfilled: Option<Global>,
         /// Whether the two are terms a type states at one position, where neither is a type and neither was inferred: the argument a call was written with against what its declared type holds in that argument's place. A report then says that two terms differ, and names the one the program wrote as that.
         terms: bool,
         /// What was given, where the term the mismatch is about is the very type expected of it, for all a comparison asked for the report can tell, and nothing of that type.
@@ -1758,6 +1760,7 @@ impl Error {
             expected: Box::new(Reported::from(expected)),
             declined: None,
             parted: None,
+            unfilled: None,
             terms: false,
             type_given: None,
         }
@@ -1770,6 +1773,7 @@ impl Error {
             expected: Box::new(Reported::from(expected)),
             declined: None,
             parted: None,
+            unfilled: None,
             terms: true,
             type_given: None,
         }
@@ -1799,6 +1803,7 @@ impl Error {
                 inferred,
                 expected,
                 parted,
+                unfilled,
                 terms,
                 type_given,
                 ..
@@ -1807,6 +1812,7 @@ impl Error {
                 expected,
                 declined,
                 parted,
+                unfilled,
                 terms,
                 type_given,
             },

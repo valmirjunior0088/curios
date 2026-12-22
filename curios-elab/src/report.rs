@@ -17,7 +17,7 @@ use {
         numeral_default, parted, quality_of, reduce_forced, refold_recs, settle_qualities,
         stuck_on_metavar, watched, writes_operation, written, zonk_solved_term_metas,
     },
-    curios_analysis::{By, blocker},
+    curios_analysis::{By, blocker, stopped_at},
     curios_core::{
         Apply, ArgumentSite, Atom, Bound, Build, Cases, Enter, Field, Foreign, Free, Global,
         Intrinsic, Match, Mention, Metavar, MetavarOrigin, Proj, Quality, RecGroup, Sort, Struct,
@@ -202,7 +202,7 @@ pub fn escaped(context: &mut Context, escaping: Escaping) -> Error {
     })
 }
 
-/// `report` with where the comparison of `sides` by `by` at `relation` parted ([`parting`]), where it is a mismatch of the two: a report of another kind tells of something else.
+/// `report` with where the comparison of `sides` by `by` at `relation` parted ([`parting`]), and the definition holding a goal that the pair stops at ([`unfilled`]), where it is a mismatch of the two: a report of another kind tells of something else.
 fn with_parting(
     reporting: &mut Reporting,
     report: Error,
@@ -222,15 +222,28 @@ fn with_parting(
         return report;
     };
     let parted = parting(reporting, by, relation, sides).map(Box::new);
+    let unfilled = match &parted {
+        Some(parted) => unfilled(reporting, parted.pair.each_ref().map(Reported::held)),
+        None => unfilled(reporting, sides),
+    };
 
     Error::TypeMismatch {
         inferred,
         expected,
         declined,
         parted,
+        unfilled,
         terms,
         type_given,
     }
+}
+
+/// The definition a side of `pair` stops at, where a goal is written in it ([`Context::is_unfilled`]): the first side's, where both do. Nothing unfolds such a name, so a side that applies, eliminates or projects it is stuck there with no reduction asked. One an operation holds among its operands is not looked for.
+fn unfilled(context: &Context, pair: [&Term; 2]) -> Option<Global> {
+    pair.into_iter().find_map(|side| match &**stopped_at(side) {
+        Subterm::Instance(instance) if context.is_unfilled(&instance.name) => Some(instance.name),
+        _ => None,
+    })
 }
 
 /// Where the comparison of `sides` by `by` at `relation` parted beneath what was written. It is asked again ([`parted`]) and its route followed down, outermost first, while no step brings a body its pair above did not hold ([`opens_a_body`]), which is a definition's and nobody's writing: a side a step reduced to another former ([`same_former`]) is taken as it was reduced, and the definition it was a call of counts as unfolded beside that pair; one a step opened counts beside the pair it opened it to pose, the next step's. Of the pairs on the way, the deepest whose sides name no binder the comparison opened, and which its reader writes as each is shown ([`resolved_for_display`]). `None` where the second asking is not refused, where the budget refuses it, and where no pair on the way is one its reader writes: the report states what it has.

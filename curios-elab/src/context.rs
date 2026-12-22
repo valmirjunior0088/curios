@@ -488,7 +488,7 @@ impl<'s> Context<'s> {
         let sharing = self.underway.published.clone();
         for (name, type_, universe_context) in types.into_iter().chain(made) {
             self.forget(&name);
-            self.forget_definition_totality(&name);
+            self.record_unfilled(&name);
             self.declare(&name, &sharing.share(&type_));
             self.set_universe_context(&name, universe_context);
         }
