@@ -614,7 +614,7 @@ fn a_path_naming_a_module_answers_the_module_beside_its_declaration() {
     );
 }
 
-/// A declaration's block states what its source does not show, in the words its documentation page says the same facts in — how its representation stands and whether it is proven total — and holds its source as one entry: its prose above its head, its members with it where its representation is public and its head alone where it is kept, as its page shows it, and its body left out. What the source line shows, its keyword and its own `pub`, is no fact, and neither is a type the head states.
+/// A declaration's block states what its source does not show, in the words its documentation page says the same facts in — how its representation stands and whether it is proven total — and holds its source as one entry: its prose above its head, its members with it, each beneath its own prose, where its representation is public and its head alone where it is kept, as its page shows it, and its body left out. What the source line shows, its keyword and its own `pub`, is no fact, and neither is a type the head states.
 #[test]
 fn a_block_states_what_a_source_does_not_show_and_holds_the_source() {
     let root = temporary("named-facts");
@@ -647,6 +647,7 @@ fn a_block_states_what_a_source_does_not_show_and_holds_the_source() {
             "│  sealed\n",
             "├─ --- A size.\n",
             "│  concept Sized(T: Type): Type {\n",
+            "│      --- How big.\n",
             "│      size(T) -> Nat,\n",
             "│  }\n",
             "└─ [declaration] facts.crs:9:9\n",
@@ -748,7 +749,9 @@ fn what_the_compiler_provides_is_answered_on_the_path_asked() {
     assert!(
         option.contains(concat!(
             "│  pub induct Option(A: Sort): pub Type\n",
+            "│  --- There is none.\n",
             "│  | none()\n",
+            "│  --- The value is there.\n",
             "│  | some(A)\n",
             "│  end\n",
             "├─ try; curios wonder --name /std/Option --witnesses\n",

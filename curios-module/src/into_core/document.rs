@@ -1070,24 +1070,31 @@ pub struct Heading {
     pub prose: Vec<String>,
     pub kind: Kind,
     pub opaque: bool,
-    /// Where each member written in `head` stands, by the byte range the render reported it at.
-    pub members: Vec<Range<usize>>,
+    /// Each member written in `head`, in order.
+    pub members: Vec<HeadingMember>,
     /// Whether it is a witness whose body the compiler writes.
     pub derived: bool,
     /// The member of the declaration `head` prints the definition is, by its place among `members`, where it is one.
     pub member: Option<usize>,
 }
 
+/// A member a [`Heading`] writes: where it stands in the head, by the byte range the render reported it at, and the prose above it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HeadingMember {
+    pub at: Range<usize>,
+    pub prose: Vec<String>,
+}
+
 impl Heading {
     /// The declaration as a consumer's listing writes it, with what a body elides left out: as a page prints it, or, where the definition is a member, its owner's head, that member and what closes the block.
     pub fn written(&self) -> String {
-        self.lines(&|_| Vec::new()).join("\n")
+        self.lines(&|_, _| Vec::new()).join("\n")
     }
 
-    /// The definition as a block that answers it shows it, one entry: its prose, each line behind the `---` that opens one, above the declaration as [`Heading::written`] writes it, or, for a member, above that member at its indentation.
+    /// The definition as a block that answers it shows it, one entry: the declaration as [`Heading::written`] writes it, its prose above it and each member's above that member, at the member's indentation, each line behind the `---` that opens one.
     pub fn entry(&self) -> String {
-        let prose = |indent: &str| {
-            self.prose
+        let above = |prose: &[String], indent: &str| {
+            prose
                 .iter()
                 .map(|line| match line.is_empty() {
                     true => format!("{indent}---"),
@@ -1095,29 +1102,35 @@ impl Heading {
                 })
                 .collect::<Vec<_>>()
         };
-        if self.member.is_none() {
-            let mut lines = prose("");
-            lines.push(self.head.clone());
+        let mut lines = match self.member {
+            Some(_) => Vec::new(),
+            None => above(&self.prose, ""),
+        };
+        lines.extend(self.lines(&above));
 
-            return lines.join("\n");
-        }
-
-        self.lines(&prose).join("\n")
+        lines.join("\n")
     }
 
-    /// The lines [`Heading::written`] writes, with what `above` makes of the member's indentation standing above the member, where the definition is one.
-    fn lines(&self, above: &dyn Fn(&str) -> Vec<String>) -> Vec<String> {
-        let Some(member) = self.member else {
-            return vec![self.head.clone()];
-        };
-        let cut = Cut::of(&self.head, &self.members);
-        let written = &self.head[cut.members[member].clone()];
-        let indent = &written[..written.len() - written.trim_start_matches(' ').len()];
+    /// The lines [`Heading::written`] writes, with what `above` makes of a member's prose and its indentation standing above the member: every member the head writes, or the one the definition is.
+    fn lines(&self, above: &dyn Fn(&[String], &str) -> Vec<String>) -> Vec<String> {
+        let places = self
+            .members
+            .iter()
+            .map(|member| member.at.clone())
+            .collect::<Vec<_>>();
+        let cut = Cut::of(&self.head, &places);
         let closer = &self.head[cut.closer];
 
         let mut lines = vec![self.head[cut.head].to_string()];
-        lines.extend(above(indent));
-        lines.push(written.to_string());
+        for (place, (member, written)) in self.members.iter().zip(cut.members).enumerate() {
+            if self.member.is_some_and(|only| only != place) {
+                continue;
+            }
+            let written = &self.head[written];
+            let indent = &written[..written.len() - written.trim_start_matches(' ').len()];
+            lines.extend(above(&member.prose, indent));
+            lines.push(written.to_string());
+        }
         if !closer.is_empty() {
             lines.push(closer.to_string());
         }
@@ -1128,12 +1141,17 @@ impl Heading {
 /// What `declaration`, the text of one source declaration, states of the definition whose name is written `label` bytes into it: the declaration as a page would print it, from the printers a page prints by, beside the prose above the definition. A member is printed within its owner's block, whether or not the owner shows its members.
 pub fn heading(declaration: &str, label: usize) -> Option<Heading> {
     let module = Module::parse(&Source::inline(declaration)).ok()?;
-    let rendered = |printer: Printer| {
+    // A head that shows no member reports no part, and one that shows them reports one for each, in order.
+    let rendered = |printer: Printer, stated: &[StatedMember<'_>]| {
         let (text, annotations) = render_annotated(printer, DEFAULT_INDENT_WIDTH, MAX_LINE_WIDTH);
         let members = annotations
             .into_iter()
             .filter(|annotation| annotation.annotated == Annotated::Part)
-            .map(|annotation| annotation.start..annotation.end)
+            .zip(stated)
+            .map(|(annotation, member)| HeadingMember {
+                at: annotation.start..annotation.end,
+                prose: member.prose.clone().unwrap_or_default(),
+            })
             .collect::<Vec<_>>();
 
         (text, members)
@@ -1141,7 +1159,7 @@ pub fn heading(declaration: &str, label: usize) -> Option<Heading> {
 
     module.items.iter().flat_map(stated).find_map(|stated| {
         if stated.label.is_some_and(|span| span.start == label) {
-            let (head, members) = rendered(stated.head);
+            let (head, members) = rendered(stated.head, &stated.members);
 
             return Some(Heading {
                 head,
@@ -1157,7 +1175,7 @@ pub fn heading(declaration: &str, label: usize) -> Option<Heading> {
             .members
             .iter()
             .position(|member| member.label.is_some_and(|span| span.start == label))?;
-        let (head, members) = rendered(stated.whole?);
+        let (head, members) = rendered(stated.whole?, &stated.members);
 
         Some(Heading {
             head,

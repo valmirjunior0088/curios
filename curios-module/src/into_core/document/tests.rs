@@ -41,7 +41,7 @@ fn a_private_definition_is_stated_by_its_head_and_the_prose_above_it() {
     );
 }
 
-/// A member is stated within its owner: the text is its owner's block, the member is its place among the block's members, and the prose is its own. So it is written between its owner's head and closing word, its siblings left out, and a block's entry holds its prose above its own line.
+/// A member is stated within its owner: the text is its owner's block, the member is its place among the block's members, and the prose is its own. So it is written between its owner's head and closing word, its siblings left out, and a block's entry holds its prose above its own line, as its owner's entry holds every member's.
 #[test]
 fn a_member_is_stated_within_its_owner() {
     let heading_of = |declaration: &str, name: &str| {
@@ -63,6 +63,8 @@ fn a_member_is_stated_within_its_owner() {
             None
         )
     );
+    assert_eq!(option.written(), option.head);
+    assert_eq!(option.entry(), OPTION);
     let some = heading_of(OPTION, "some");
     assert_eq!(
         (some.head.as_str(), some.prose.as_slice(), some.member),
@@ -85,6 +87,15 @@ fn a_member_is_stated_within_its_owner() {
     const SHOW: &str =
         "pub concept Show(A: Type): pub Type {\n    --- Its text.\n    show(A) -> Str,\n}";
     assert_eq!(heading_of(SHOW, "show").entry(), SHOW);
+    assert_eq!(heading_of(SHOW, "Show").entry(), SHOW);
+
+    // A superclass is a member with no prose of its own, and the method after it keeps the one written above it.
+    const ORDERED: &str = "pub concept Ordered(A: Type): pub Type {\n    use Show(A),\n    --- Which comes first.\n    compare(A, A) -> Nat,\n}";
+    assert_eq!(heading_of(ORDERED, "Ordered").entry(), ORDERED);
+
+    // Several members each hold their own, a structure's fields among them, beneath the prose of the whole.
+    const PAIR: &str = "--- Two of them.\npub struct Pair(A: Type): pub Type {\n    --- The one before.\n    first: A,\n    second: Nat,\n    --- The last.\n    ---\n    --- It may be nought.\n    third: Nat,\n}";
+    assert_eq!(heading_of(PAIR, "Pair").entry(), PAIR);
 
     // A constructor is written as its family's block lists it, with the indices it targets, and not as it would stand alone, with the family it builds.
     const VEC: &str = "pub induct Vec(T: Type): (Nat) -> pub Type\n| nil(): (0)\n| cons(@n: Nat, head: T, tail: Vec(T)(n)): (n + 1)\nend";
@@ -94,7 +105,7 @@ fn a_member_is_stated_within_its_owner() {
     );
 
     // A member of a type whose representation is kept is written in the block its source writes, which whoever reads that source sees.
-    const KEPT: &str = "pub induct Shade: Type\n| light()\n| dark(Nat)\nend";
+    const KEPT: &str = "pub induct Shade: Type\n--- Little of it.\n| light()\n| dark(Nat)\nend";
     assert_eq!(
         heading_of(KEPT, "dark").written(),
         "pub induct Shade: Type\n| dark(Nat)\nend"

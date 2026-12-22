@@ -34,7 +34,7 @@ pub use into_core::{
     ArchivedModuleInfo, ArchivedNominal, ArchivedPreparedText, ArchivedPublicInterface,
     ArchivedReached, ArchivedScan, Audiences, BaselineHalf, Bodies, BrokenItem, Brought, ChildInfo,
     Consulted, DOCUMENT, Declared, Entry, EntryNames, Exposure, Family, Found, HalfEntry, Head,
-    Headed, Heading, INTO_CORE_UNIT, Interface, Labelled, Lookup, LookupReaders,
+    Headed, Heading, HeadingMember, INTO_CORE_UNIT, Interface, Labelled, Lookup, LookupReaders,
     LoweredDeclaration, LoweredEntry, LoweredItem, Mention, ModuleInfo, Nominal, PreparedText,
     PublicInterface, Reachability, Reached, Revision, Scan, TEXTS, TEXTS_ANCHORS, TEXTS_BODIES,
     TEXTS_DECLARATIONS, TEXTS_LABELS, TEXTS_RESTORED, Text, UnitSource, document_unit, heading,

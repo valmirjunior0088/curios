@@ -27,7 +27,8 @@ use {
     curios_document::{Documentation, Kind, Member, ModuleDocumentation},
     curios_elab::{Resolved, Traces},
     curios_module::{
-        Brought, Exposure, Heading, Overlay, PreparedText, RootSource, SYNTAX, ScopedUnit, heading,
+        Brought, Exposure, Heading, HeadingMember, Overlay, PreparedText, RootSource, SYNTAX,
+        ScopedUnit, heading,
     },
     curios_pipeline::{
         Cache, CompileError, EntryTail, Fold, Judging, Progress, prelude_documentation,
@@ -860,7 +861,7 @@ pub struct Described {
 /// What a declaration's source says of it, as a block shows it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Stated {
-    /// The declaration as its source writes it, its prose above its head and its body left out, one entry of a block ([`Heading::entry`]): a member within its owner's head and closing word.
+    /// The declaration as its source writes it, its prose above its head, each member's above the member and its body left out, one entry of a block ([`Heading::entry`]): a member within its owner's head and closing word.
     pub entry: String,
     /// Whether its representation is kept from a consumer: stated of a family, a structure and a concept, and of nothing else.
     pub kept: Option<bool>,
@@ -2087,6 +2088,16 @@ fn adopted(asked: &str) -> Option<Stated> {
         })
     };
 
+    let members = |members: &[Member]| {
+        members
+            .iter()
+            .map(|member| HeadingMember {
+                at: member.at(),
+                prose: member.prose.clone().unwrap_or_default(),
+            })
+            .collect()
+    };
+
     let (declaration, heading) = match shown(asked) {
         Some(declaration) => (
             declaration,
@@ -2095,7 +2106,7 @@ fn adopted(asked: &str) -> Option<Stated> {
                 prose: declaration.prose.clone().unwrap_or_default(),
                 kind: declaration.kind,
                 opaque: declaration.opaque,
-                members: declaration.members.iter().map(Member::at).collect(),
+                members: members(&declaration.members),
                 derived: declaration.derived,
                 member: None,
             },
@@ -2115,7 +2126,7 @@ fn adopted(asked: &str) -> Option<Stated> {
                     prose: member.prose.clone().unwrap_or_default(),
                     kind: owner.kind,
                     opaque: owner.opaque,
-                    members: owner.members.iter().map(Member::at).collect(),
+                    members: members(&owner.members),
                     derived: false,
                     member: Some(place),
                 },
