@@ -297,7 +297,16 @@ impl EmissionBody {
     /// Collect the arity of every *indirect* call site in this region (and its nested blocks). A closure of that arity is invoked here even when the optimizer has specialized its definition away (a higher-order function's argument inlined, dropping the only closure of that arity while a `call_indirect` in its body survives), so a closure type for the arity is needed even though no closure of it is defined.
     ///
     /// A heap call of a closure of `n` arguments reads its closure at arity `n`, dispatches at `n + 1` through the heap table, and, where the closure has no twin, hands the answer on at one.
+    ///
+    /// A list map calls its mapper on one element from a helper, so a region that binds one counts arity one, whatever closures the module holds.
     fn collect_indirect_arities(&self, out: &mut BTreeSet<usize>) {
+        if self
+            .values
+            .iter()
+            .any(|(_, value)| matches!(value, EmissionValue::Eval(EmissionCode::ListMap(..))))
+        {
+            out.insert(1);
+        }
         match &self.tail {
             EmissionTail::Call(EmissionCallTarget::Indirect { params, .. }) => {
                 out.insert(params.len());

@@ -727,22 +727,29 @@ pub fn list_settle() -> curios_cps::Module {
 
 /// Map a closure over a list literal — the `list/map` intrinsic, which threads the mapping function through as a closure and services the fill via the shared helper.
 pub fn list_map() -> curios_cps::Module {
+    list_map_over(1)
+}
+
+/// [`list_map`] with a mapper of `arity` parameters that answers its first. At any count but one the module holds no closure of one parameter, and is emitted and never run: a program reaches that shape only in an arm no run takes.
+pub fn list_map_over(arity: usize) -> curios_cps::Module {
     let mut module = curios_cps::Module::new();
     let main = module.reserve_function();
     let mapper = module.reserve_function();
 
     let mapper_return = module.reserve_continuation();
-    let element = module.add_value(Some("element".into()));
+    let elements = (0..arity)
+        .map(|_| module.add_value(Some("element".into())))
+        .collect::<Vec<_>>();
     let mapper_body = module.add_node(curios_cps::Node::ApplyCont(curios_cps::Edge {
         target: mapper_return,
-        args: vec![curios_cps::Atom::Value(element)],
+        args: vec![curios_cps::Atom::Value(elements[0])],
     }));
     module.define_function(
         mapper,
         curios_cps::Function {
             lineage: None,
             debug_name: Some("mapper".into()),
-            params: vec![element],
+            params: elements,
             return_cont: mapper_return,
             body: mapper_body,
             droppable: curios_cps::Droppable::Never,

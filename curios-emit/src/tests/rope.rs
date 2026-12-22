@@ -313,6 +313,12 @@ fn list_map_calls_the_map_helper() {
     assert_contains(&wat(&list_map()), "call $list/map");
 }
 
+/// The mapper is read as a closure of one parameter, whose type stands where no closure of the module has one.
+#[test]
+fn a_list_map_over_a_mapper_of_two_parameters_is_emitted() {
+    assert_contains(&wat(&list_map_over(2)), "call $list/map");
+}
+
 #[test]
 fn deep_rope_chain_lowers_on_the_default_stack() {
     let wat = wat(&deep_bytes_chain(5000));
