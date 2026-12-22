@@ -919,6 +919,7 @@ dependencies = [
  "curios-common",
  "curios-module",
  "curios-surface",
+ "curios-unicode",
  "semver",
  "serde",
  "toml",

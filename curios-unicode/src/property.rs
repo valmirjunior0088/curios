@@ -3,7 +3,7 @@
 use {
     crate::{
         ALPHABETIC, CONTROL, DEFAULT_IGNORABLE, EAST_ASIAN_WIDTH, EAST_ASIAN_WIDTH_MISSING,
-        EMOJI_PRESENTATION, EXTENDED_PICTOGRAPHIC, GRAPHEME_BREAK, GRAPHEME_BREAK_MISSING,
+        EMOJI_PRESENTATION, EXTENDED_PICTOGRAPHIC, FOLD, GRAPHEME_BREAK, GRAPHEME_BREAK_MISSING,
         INDIC_CONJUNCT_BREAK, INDIC_CONJUNCT_BREAK_MISSING, NUMERIC, WHITE_SPACE,
     },
     std::cmp::Ordering,
@@ -174,6 +174,24 @@ pub fn is_numeric(scalar: char) -> bool {
 /// Whether `scalar` is a control character: of the general category `Cc`.
 pub fn is_control(scalar: char) -> bool {
     held(CONTROL, scalar)
+}
+
+/// The scalars `scalar` folds to, its full `Case_Folding`: `scalar` itself where it has none. Two texts apart in case alone fold to one.
+pub fn case_folding(scalar: char) -> impl Iterator<Item = char> {
+    let code = u32::from(scalar);
+    let record = FOLD
+        .binary_search_by(|&(first, last, _, _)| against(first, last, code))
+        .ok()
+        .map(|at| FOLD[at])
+        .filter(|&(first, _, step, _)| (code - first).is_multiple_of(u32::from(step)));
+    let folded = record.into_iter().flat_map(move |(first, _, _, targets)| {
+        targets.iter().enumerate().map(move |(place, &target)| {
+            let moved = if place == 0 { code - first } else { 0 };
+            char::from_u32(target + moved).expect("a scalar folds to scalars")
+        })
+    });
+
+    record.is_none().then_some(scalar).into_iter().chain(folded)
 }
 
 /// Whether `scalar` is `White_Space`.

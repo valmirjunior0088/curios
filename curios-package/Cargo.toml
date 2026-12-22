@@ -18,6 +18,8 @@ clap = { workspace = true }
 curios-common = { workspace = true }
 curios-module = { workspace = true }
 curios-surface = { workspace = true }
+# Two names a file system may take for one, told by the case folding the pinned database states.
+curios-unicode = { workspace = true }
 serde = { workspace = true }
 # `toml` reads a manifest; `toml_edit` writes one back, preserving every byte it did not set, and finds where in one a refusal stands. `/std`'s TOML codec runs in a compiled program and cannot serve the driver.
 toml = { workspace = true }

@@ -67,6 +67,16 @@ fn every_table_s_runs_ascend_apart() {
     assert!(ascend_apart(UPPERCASE.iter().copied()));
 }
 
+/// Every scalar folds to what the database's rows say, read through the records the build script gathers them into.
+#[test]
+fn every_scalar_folds_as_the_database_s_rows_say() {
+    for scalar in '\0'..=char::MAX {
+        let folded = case_folding(scalar).map(u32::from).collect::<Vec<_>>();
+
+        assert_eq!(folded, casefold(u32::from(scalar)), "{scalar:?}");
+    }
+}
+
 /// What the database says of a few scalars, one from each kind of answer.
 #[test]
 fn a_scalar_s_properties_are_the_database_s() {

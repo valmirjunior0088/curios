@@ -1,7 +1,14 @@
 use {
     super::*,
     curios_common::{fill, test_support::*},
-    std::{fs, os::unix, path::Path, process::Command, thread},
+    std::{
+        fs,
+        io::Write,
+        os::unix,
+        path::Path,
+        process::{Command, Stdio},
+        thread,
+    },
 };
 
 /// Run `git` in `directory` as a fixture does, answering its own words where it fails.
@@ -823,6 +830,84 @@ fn a_symbolic_link_or_a_submodule_in_the_tree_is_refused_by_its_path() {
             "{refusal}"
         );
         assert!(!cabinet.source(acquisition.hash()).exists(), "{name}");
+    }
+}
+
+/// The object `git` names where it is run with `arguments` in `directory` and handed `input`.
+fn object(directory: &Path, arguments: &[&str], input: &str) -> String {
+    let mut running = Command::new("git")
+        .current_dir(directory)
+        .args(arguments)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    running
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(input.as_bytes())
+        .unwrap();
+    let output = running.wait_with_output().unwrap();
+
+    assert!(output.status.success(), "git {arguments:?}");
+    String::from_utf8(output.stdout).unwrap().trim().to_string()
+}
+
+/// A tree that holds two paths a file system may take for one is refused on every machine, naming both files and what clashes: two files or two directories apart in case, in letters of any script, one path listed twice, and a file with a path beneath it. Each tree is listed by hand, since a file system or an index would not hold some of them. The control's names differ by more than case.
+#[test]
+fn two_paths_that_clash_are_refused_naming_both() {
+    let (origin, root, acquisition) = served(
+        "curate-clash",
+        &[("README.md", "x\n"), ("notes.md", "x\n"), ("docs/x", "x\n")],
+    );
+    let cabinet = Cabinet::of(&root, None);
+    fetch(&cabinet, &acquisition, || {})
+        .unwrap_or_else(|refusal| panic!("no two of these clash: {}", refusal.render()));
+
+    let blob = object(&origin, &["hash-object", "-w", "--stdin"], "x\n");
+    let file = |name: &str| format!("100644 blob {blob}\t{name}\n");
+    let beneath = object(&origin, &["mktree"], &file("x"));
+    let directory = |name: &str| format!("040000 tree {beneath}\t{name}\n");
+
+    for (listed, [first, second], clash) in [
+        (
+            [file("README.md"), file("readme.md")],
+            ["README.md", "readme.md"],
+            "`README.md` and `readme.md` are one name",
+        ),
+        (
+            [directory("Docs"), directory("docs")],
+            ["Docs/x", "docs/x"],
+            "`Docs` and `docs` are one name",
+        ),
+        (
+            [file("\u{c9}t\u{e9}"), file("\u{e9}t\u{e9}")],
+            ["\u{c9}t\u{e9}", "\u{e9}t\u{e9}"],
+            "`\u{c9}t\u{e9}` and `\u{e9}t\u{e9}` are one name",
+        ),
+        ([file("a"), file("a")], ["a", "a"], "`a` names two entries"),
+        (
+            [file("a"), directory("a")],
+            ["a", "a/x"],
+            "`a` names two entries",
+        ),
+    ] {
+        let tree = object(&origin, &["mktree"], &listed.concat());
+        let commit = object(&origin, &["commit-tree", "-m", "clash", &tree], "");
+        git(&origin, &["update-ref", "refs/heads/clash", &commit]).unwrap();
+        let clashing = pinned(&origin, "clash", acquisition.hash());
+
+        let refusal = fetch(&cabinet, &clashing, || {})
+            .expect_err("a tree may hold no such pair")
+            .render();
+
+        assert!(refusal.starts_with("path collision\n"), "{refusal}");
+        assert!(
+            refusal.contains(&format!("holds `{first}` and `{second}`")),
+            "{refusal}"
+        );
+        assert!(refusal.contains(clash), "{refusal}");
     }
 }
 

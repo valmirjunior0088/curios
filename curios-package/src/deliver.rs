@@ -13,7 +13,9 @@
 use {
     crate::{Cabinet, FileHash, Refused, Row, Target, TreeHash, TreeHashing, plain},
     curios_common::{Code, OsError, Report, Unfed},
+    curios_unicode::case_folding,
     std::{
+        collections::{BTreeMap, btree_map},
         fs::{self, File},
         io::{self, BufRead, BufReader, Read, Write},
         panic,
@@ -396,7 +398,7 @@ impl Git {
         }
     }
 
-    /// Every file of `commit`'s tree, each refused where it is no file a delivered tree may hold.
+    /// Every file of `commit`'s tree, each refused where it is no file a delivered tree may hold, and any two whose paths a file system may take for one ([`clashing`]).
     fn files(&self, commit: &str, url: &str, rev: &str) -> Result<Vec<Committed>, Refused> {
         let listed = self.run(&[
             "ls-tree",
@@ -409,7 +411,7 @@ impl Git {
         let holding =
             |path: &str| format!("the tree fetched from `{url}` at `{rev}` holds `{path}`");
 
-        listed
+        let files = listed
             .split(|&byte| byte == 0)
             .filter(|entry| !entry.is_empty())
             .map(|entry| {
@@ -454,7 +456,27 @@ impl Git {
                     _ => Err(unlisted(entry)),
                 }
             })
-            .collect()
+            .collect::<Result<Vec<_>, _>>()?;
+
+        if let Some(clash) = clashing(&files) {
+            let [first, second] = clash.files;
+            let [one, other] = clash.places;
+            let refused = Refused::of("path collision").stating(format_args!(
+                "the tree fetched from `{url}` at `{rev}` holds `{first}` and `{second}`"
+            ));
+            return Err(match one == other {
+                true => refused.stating(format_args!(
+                    "`{one}` names two entries, and a path names one file or one directory"
+                )),
+                false => refused
+                    .stating(format_args!(
+                        "`{one}` and `{other}` are one name once case is folded, and a file system that folds case may hold only one of them"
+                    ))
+                    .stating("a delivered tree may hold no such pair on any machine, so that one pinned here can be fetched there"),
+            });
+        }
+
+        Ok(files)
     }
 
     /// The hash of `files` as their blobs read, in the order they are listed: what the tree hashes to as it was committed, with no file held whole and none written.
@@ -473,7 +495,7 @@ impl Git {
 
     /// Write each of `files` into `tree` as the blob it was committed as: no filter, conversion or attribute stands between the two.
     ///
-    /// Each file is created where nothing stands yet, so a tree that names one path twice is refused rather than written over. Its mode is not written: the hash covers each file's path and contents and nothing else, so a mode the cabinet kept would be whichever delivery of one digest was filed first.
+    /// Each file is created where nothing stands yet, so two paths this file system takes for one, which no folding of case told ([`clashing`]), are refused rather than one written over the other. Its mode is not written: the hash covers each file's path and contents and nothing else, so a mode the cabinet kept would be whichever delivery of one digest was filed first.
     fn write(&self, files: &[Committed], tree: &Path) -> Result<(), Refused> {
         let unwritable = |path: &Path, error: io::Error| {
             Refused::of("unwritable cabinet")
@@ -588,6 +610,40 @@ impl Git {
             (Err(Stopped::Refused(refused)), _) => Err(refused),
         }
     }
+}
+
+/// Two files of a tree that a file system may not hold side by side, and the place each has in the tree where they clash: the file itself, or a directory over it.
+struct Clash<'f> {
+    files: [&'f str; 2],
+    places: [&'f str; 2],
+}
+
+/// The first two of `files` that clash: a place of one, itself or a directory over it, and a place of the other are one once case is folded, where they are spelled apart or are not both directories. Asked of the names alone, so the answer is one on every machine, whatever its file system would have made of them.
+fn clashing(files: &[Committed]) -> Option<Clash<'_>> {
+    let mut held = BTreeMap::<String, (&str, bool, &str)>::new();
+
+    for file in files {
+        let path = file.path.as_str();
+        let directories = path.match_indices('/').map(|(end, _)| (&path[..end], true));
+        for (place, directory) in directories.chain([(path, false)]) {
+            match held.entry(place.chars().flat_map(case_folding).collect()) {
+                btree_map::Entry::Vacant(vacant) => {
+                    vacant.insert((place, directory, path));
+                }
+                btree_map::Entry::Occupied(occupied) => {
+                    let &(standing, over, first) = occupied.get();
+                    if standing != place || !(over && directory) {
+                        return Some(Clash {
+                            files: [first, path],
+                            places: [standing, place],
+                        });
+                    }
+                }
+            }
+        }
+    }
+
+    None
 }
 
 /// Why the reading of `git cat-file --batch`'s answers stopped before the last file's.

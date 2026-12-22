@@ -6,9 +6,9 @@
 
 mod property;
 pub use property::{
-    EastAsianWidth, GraphemeBreak, IndicConjunctBreak, east_asian_width, grapheme_break,
-    indic_conjunct_break, is_alphabetic, is_control, is_default_ignorable, is_emoji_presentation,
-    is_extended_pictographic, is_numeric, is_white_space,
+    EastAsianWidth, GraphemeBreak, IndicConjunctBreak, case_folding, east_asian_width,
+    grapheme_break, indic_conjunct_break, is_alphabetic, is_control, is_default_ignorable,
+    is_emoji_presentation, is_extended_pictographic, is_numeric, is_white_space,
 };
 
 mod graphemes;
