@@ -185,9 +185,9 @@ fn a_decided_bounds_stand_in_reads_nothing_of_its_subject() {
     );
 }
 
-/// A proof's binder states its register without its type being evaluated: what is held is the unit constant that stands in for it, so `need`'s parameter at `H(c)` is a word, and erasing `need` charges under a tenth of what reducing `H(c)` does.
+/// A proof's binder states nothing, and its type is not evaluated to find that out: erasing `need`, whose parameter is at `H(c)`, charges under a tenth of what reducing `H(c)` does.
 #[test]
-fn a_decided_proofs_register_reads_nothing_of_its_subject() {
+fn a_decided_proofs_binder_reads_nothing_of_its_subject() {
     let (holds, bound, qed) = decided_bound();
     let (erasing, reducing) = charged(vec![holds.clone(), needing(&bound)], &bound);
     assert!(
@@ -196,10 +196,29 @@ fn a_decided_proofs_register_reads_nothing_of_its_subject() {
     );
 
     let (erased, _) = stand_in(vec![holds], bound, qed);
-    assert_eq!(needed(&erased), Some(curios_anf::BinderShape::Immediate));
+    assert_eq!(needed(&erased), None);
 }
 
-/// What the one parameter of [`stand_in`]'s `need` states, the only binder it names `f`.
+/// A proof of a variable proposition states nothing: a caller may set `P` to a proposition that is a function type, whose stand-in is a function, so no register is true of every value `f` holds.
+#[test]
+fn a_proof_of_a_variable_proposition_states_nothing() {
+    let (p, f) = (fresh(Some("P")), fresh(Some("f")));
+    let nat = curios_core::Term::intrinsic(curios_core::Intrinsic::NatType);
+    let binders = [
+        (p, curios_core::Term::prop()),
+        (f, curios_core::Term::free_var(&p)),
+    ];
+    let hold = definition(
+        "hold",
+        curios_core::Term::func_type(binders.clone(), nat.clone()),
+        curios_core::Term::func(binders, nat_lit(1)),
+    );
+
+    let erased = erase(&module(vec![hold], nat_lit(0)), nat);
+    assert_eq!(needed(&erased), None);
+}
+
+/// What the one parameter named `f` states.
 fn needed(module: &curios_anf::Module) -> Option<curios_anf::BinderShape> {
     module
         .functions()
@@ -208,7 +227,7 @@ fn needed(module: &curios_anf::Module) -> Option<curios_anf::BinderShape> {
         .flat_map(|function| &function.params)
         .filter_map(|&parameter| module.value(parameter))
         .find(|value| value.debug_name.as_deref() == Some("f"))
-        .expect("`need` has its parameter")
+        .expect("a function has the parameter `f`")
         .shape
 }
 

@@ -4,7 +4,7 @@
 
 use {
     crate::{
-        AtSorts, Eraser, Error, Sorts, advance_assumed, function_type, reduced, registered_family,
+        AtSorts, Eraser, Error, Sorts, advance_assumed, reduced, registered_family,
         registered_record,
     },
     curios_analysis::Erased,
@@ -53,7 +53,7 @@ fn field_shape(
 
 /// What `type_` says of every value of it a binder holds ([`curios_anf::BinderShape`]): read by the walk a field's shape is read by, so a value and a field of one type agree, with a product and a family answering nothing rather than naming their rows — a value is held as a reference whatever row it holds.
 ///
-/// A proof is held as what stands in for it, whatever data its proposition would lay out: the unit constant, or a function where its type is one. So its type is never read as a value's is, and a bound decided by a computation states its register with the computation unrun.
+/// A proof states nothing. It is held as what stands in for it, the unit constant or a function, and a proposition that is a variable here may be either at a caller, so no one shape is true of every value held. Its type is not read any further: a bound decided by a computation is left unrun.
 pub fn binder_shape(
     lowering: &mut Eraser<'_>,
     context: &mut Reader,
@@ -63,9 +63,7 @@ pub fn binder_shape(
         .erased(type_)
         .map_err(|refusal| Error::reading(type_, refusal))?;
     if let Some(Erased::Proof) = half {
-        return Ok(function_type(context, type_)?
-            .is_none()
-            .then_some(curios_anf::BinderShape::Immediate));
+        return Ok(None);
     }
 
     Ok(

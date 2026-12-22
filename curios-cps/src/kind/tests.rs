@@ -32,7 +32,7 @@ fn a_slot_takes_the_kind_it_is_declared_at_alone() {
     }
 }
 
-/// A binder that states a word refuses the three constructions, which no register holds, and takes a function: a proof's binder may state a word where a run hands it one.
+/// A binder that states a word refuses the three constructions, which no register holds, and takes a function, which is cast where it stands.
 #[test]
 fn a_binder_stated_a_word_refuses_constructions_alone() {
     let word = Place::Binder(BinderShape::Word);
