@@ -24,7 +24,6 @@ use {
         collections::{HashMap, HashSet},
         fmt,
         hash::Hash,
-        ptr,
         rc::Rc,
     },
 };
@@ -832,6 +831,15 @@ impl Frame {
         self.scrutinees_beneath + self.refinement_scrutinees.len()
     }
 
+    /// Whether every refinement the frame registers, of every kind, is one of `others` registers, in any of them.
+    fn within<'a>(&self, others: impl Iterator<Item = &'a Frame> + Clone) -> bool {
+        self.refinements
+            .within(others.clone().map(|other| &other.refinements))
+            && self
+                .refinement_scrutinees
+                .within(others.map(|other| &other.refinement_scrutinees))
+    }
+
     /// Whether the two frames register the same refinements, of every kind and in the same order.
     fn refined_as(&self, other: &Frame) -> bool {
         self.refinements.same_as(&other.refinements)
@@ -1033,6 +1041,7 @@ fn armed_through(frame: Option<&Rc<Frame>>) -> Through<'_> {
 }
 
 /// A walk down one of a frame's links.
+#[derive(Clone)]
 pub struct Through<'f> {
     next: Option<&'f Rc<Frame>>,
     link: fn(&Frame) -> Option<&Rc<Frame>>,
@@ -1048,19 +1057,30 @@ impl<'f> Iterator for Through<'f> {
     }
 }
 
-/// Whether every refinement `these` frames register, of every kind, is one `those` register: what containment between two contexts asks, since a solution resting on a guard is scoped to the arm the guard opens. Asked entry by entry, a frame the two share answering for itself. Each side is the frames that register a refinement.
-pub fn refinements_within(these: &[&Frame], those: &[&Frame]) -> bool {
-    these
-        .iter()
-        .filter(|frame| !those.iter().any(|other| ptr::eq(**frame, *other)))
-        .all(|frame| {
-            frame
-                .refinements
-                .within(those.iter().map(|other| &other.refinements))
-                && frame
-                    .refinement_scrutinees
-                    .within(those.iter().map(|other| &other.refinement_scrutinees))
-        })
+/// The frames through `one` and through `other` that register a refinement and that the two do not share, each innermost first. A frame the two share is one node, and so is everything beneath it, so the walk ends at the first: it costs what stands above it on either side, and not the depth of the scope.
+pub fn refined_apart<'f>(
+    one: Option<&'f Rc<Frame>>,
+    other: Option<&'f Rc<Frame>>,
+) -> [Vec<&'f Frame>; 2] {
+    let mut one = refined_through(one).peekable();
+    let mut other = refined_through(other).peekable();
+    let mut apart = [Vec::new(), Vec::new()];
+    loop {
+        let depths = match (one.peek(), other.peek()) {
+            (None, None) => return apart,
+            (Some(ours), Some(theirs)) if Rc::ptr_eq(ours, theirs) => return apart,
+            (ours, theirs) => (
+                ours.map(|frame| frame.depth),
+                theirs.map(|frame| frame.depth),
+            ),
+        };
+        if depths.0 >= depths.1 {
+            apart[0].extend(one.next().map(|frame| &**frame));
+        }
+        if depths.1 >= depths.0 {
+            apart[1].extend(other.next().map(|frame| &**frame));
+        }
+    }
 }
 
 /// Whether `live`, the innermost local frame that stands, stands over the frames `held` ends in: at `held`'s depth stands the same frame, by its number, with the refinements it had where it was held, and so beneath it. What is added past them, binders and definitions, is not asked about here.
@@ -1106,10 +1126,8 @@ impl HeldFrames {
     }
 
     /// The frames held that register a refinement, innermost first.
-    pub(super) fn refined_frames(&self) -> Vec<&Frame> {
-        refined_through(self.0.as_ref())
-            .map(|frame| &**frame)
-            .collect()
+    pub(super) fn refined_frames(&self) -> impl Iterator<Item = &Frame> + Clone {
+        refined_through(self.0.as_ref()).map(|frame| &**frame)
     }
 
     /// Whether a frame held binds `name` as a local: whether it is a binder of the telescope a metavariable born where the frames were held is born over.
@@ -1202,9 +1220,13 @@ impl HeldFrames {
             .collect()
     }
 
-    /// Whether every refinement these frames register is one `other`'s register: what containment between two birth contexts asks beside their names.
+    /// Whether every refinement these frames register is one `other`'s register: what containment between two birth contexts asks beside their names, since a solution resting on a guard is scoped to the arm the guard opens. Asked entry by entry of the frames the two do not share, one they share answering for itself.
     pub fn refinements_within(&self, other: &HeldFrames) -> bool {
-        refinements_within(&self.refined_frames(), &other.refined_frames())
+        let [apart, _] = refined_apart(self.innermost(), other.innermost());
+
+        apart
+            .into_iter()
+            .all(|frame| frame.within(other.refined_frames()))
     }
 
     /// The frames both hold, outermost first for as far as they are the same frames, each as `self` holds it: what a metavariable is restricted to when a solution born under `other` embeds it, `self` being the earlier of the two births, whose frames are the ones nothing was written to since.

@@ -275,3 +275,47 @@ fn the_gate_before_a_written_lookup_looks_at_no_key() {
 
     assert_eq!([1, 50].map(asked), [0, 0]);
 }
+
+/// Where a metavariable was born is told from where a judgment stands by the frames the two do not share: at each of fifty thousand arms, one inside the other, a birth in the arm is where the judgment stands, the frame written to since among them, and at the last, a birth outside the arm is not. Comparing every frame of one side with every frame of the other, at each arm, would not end.
+#[test]
+fn a_birth_is_told_from_where_a_judgment_stands_by_the_frames_the_two_do_not_share() {
+    let mut context = context();
+    let nought = Term::intrinsic(Intrinsic::Nat(Nat::new(0usize)));
+    let mut outside = HeldFrames::default();
+
+    for _ in 0..50_000 {
+        let n = context.fresh(Some("n"));
+        let since = context.fresh(Some("since"));
+        outside = context.typing.frames.hold();
+        context.typing.frames.enter();
+        context.typing.frames.refine(&n, &nought);
+        let born = context.typing.frames.hold();
+        context.assume(&since, &nat_type());
+        assert!(context.typing.frames.stands_on(&born));
+        assert!(born.refinements_within(&context.typing.frames.hold()));
+    }
+
+    assert!(!context.typing.frames.stands_on(&outside));
+    assert!(!context.typing.frames.hold().refinements_within(&outside));
+    assert!(outside.refinements_within(&context.typing.frames.hold()));
+    drop(outside);
+    drop(context);
+}
+
+/// A question put to the refinements in force reads the innermost frame that registers one: where a birth is told from where a judgment stands, a watched case is marked read.
+#[test]
+fn telling_a_birth_from_where_a_judgment_stands_reads_the_case_in_force() {
+    let mut context = context();
+    let nought = Term::intrinsic(Intrinsic::Nat(Nat::new(0usize)));
+    let n = context.fresh(Some("n"));
+    let outside = context.typing.frames.hold();
+
+    context.typing.frames.enter();
+    context.typing.frames.refine(&n, &nought);
+    let watched = context.typing.frames.watch_above(&outside);
+    let born = context.typing.frames.hold();
+    assert!(!context.typing.frames.read_any(&watched));
+
+    assert!(context.typing.frames.stands_on(&born));
+    assert!(context.typing.frames.read_any(&watched));
+}

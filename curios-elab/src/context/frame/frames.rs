@@ -14,7 +14,7 @@ use {
     super::{
         Binding, DefEntry, EntryAt, EntryName, Frame, HeldFrames, KeptView, KeptWindow, KeyHead,
         Prefix, Probes, Recorded, Refined, ScrutineeEntry, Settled, SpelledAgain, Spelling, at,
-        refined_through, refinements_within, stand,
+        refined_apart, refined_through, stand,
     },
     crate::DefinedGroup,
     crate::{
@@ -491,9 +491,16 @@ impl<'s> Frames<'s> {
     /// Whether the refinements a lookup reads now are the ones `held` registers, as sets: two frames may have recorded the same refinements in different orders. What the solver asks before it commits a spelling reduced where it stands: one that rests on a guard the metavariable's birth lacks is not the metavariable's.
     pub fn reads_the_refinements_of(&self, held: &HeldFrames) -> bool {
         self.read_scope();
-        let read = self.refined_in_view().collect::<Vec<_>>();
-        let held = held.refined_frames();
-        refinements_within(&read, &held) && refinements_within(&held, &read)
+        self.read_refinements();
+        // A frame the two share answers for itself, so what is compared is what either side registers apart from the other, the base frame, which is never held, among the live side's.
+        let [read, born] = refined_apart(self.local_in_view(), held.innermost());
+
+        read.into_iter()
+            .chain(self.refined_base_in_view())
+            .all(|frame| frame.within(held.refined_frames()))
+            && born
+                .into_iter()
+                .all(|frame| frame.within(self.registering_in_view()))
     }
 
     /// Whether a lookup reads every name `held` binds as `held` binds it: no local frame in view bound one again or replaced its type since it was held. Asked of frames that stand over `held`, as a judgment made for what holds them stands ([`Context::at_birth`](crate::Context::at_birth)), where the local frames through the innermost count every such rebinding.
@@ -1150,10 +1157,15 @@ impl<'s> Frames<'s> {
     }
 
     /// The frames the window leaves visible that register a refinement, innermost first, with no read counted: those of the local frames in view, then the base frame.
-    fn registering_in_view(&self) -> impl Iterator<Item = &Frame> {
+    fn registering_in_view(&self) -> impl Iterator<Item = &Frame> + Clone {
         refined_through(self.local_in_view())
             .map(|frame| &**frame)
-            .chain((self.base_in_view() && self.base.refined()).then_some(&self.base))
+            .chain(self.refined_base_in_view())
+    }
+
+    /// The base frame, where the window leaves it in view and it registers a refinement.
+    fn refined_base_in_view(&self) -> Option<&Frame> {
+        (self.base_in_view() && self.base.refined()).then_some(&self.base)
     }
 
     /// Count the read a question put to the refinements in view makes: of the innermost frame in view that registers one, the frames beneath it holding their refinements still while it stands.
