@@ -47,7 +47,7 @@ pub struct Row {
     pub fate: Fate,
     /// What its bodies weigh in the emitted module, where it has bodies of its own.
     pub bytes: Option<usize>,
-    /// The values its own bodies build in the memory of one they hold dead, where it has bodies of its own.
+    /// The values its own bodies rebuild in place, a list's update written into the list among them, where it has bodies of its own.
     pub rebuilds: Option<usize>,
 }
 

@@ -7,7 +7,7 @@
 //! **What a graph cannot tell apart:** straight-line code inlined into a caller leaves no continuation of its lineage behind, so a function inlined whole is held by nothing, as one pruned is; telling them apart needs the passes to say which.
 
 use {
-    crate::{FunctionId, Module, Node, ValueExpr, function_nodes},
+    crate::{FunctionId, Intrinsic, Module, Node, ValueExpr, function_nodes},
     curios_common::Lineage,
     std::collections::{BTreeMap, BTreeSet},
 };
@@ -104,17 +104,22 @@ pub fn held(module: &Module) -> BTreeMap<Lineage, Held> {
     held
 }
 
-/// How many values `function`'s own body builds in the memory of one it holds dead ([`ValueExpr::Rebuilt`]), a nested function's aside.
+/// How many values `function`'s own body rebuilds in place, a nested function's aside: each construction written into a value it holds dead ([`ValueExpr::Rebuilt`]), and each update written into its own list ([`Intrinsic::ListOverwrite`]).
 pub fn rebuilds(module: &Module, function: FunctionId) -> usize {
     function_nodes(module, function)
         .into_iter()
         .filter(|&node| {
             matches!(
                 module.node(node),
-                Some(Node::LetValue {
-                    value: ValueExpr::Rebuilt { .. },
-                    ..
-                })
+                Some(
+                    Node::LetValue {
+                        value: ValueExpr::Rebuilt { .. },
+                        ..
+                    } | Node::LetIntrinsic {
+                        op: Intrinsic::ListOverwrite,
+                        ..
+                    }
+                )
             )
         })
         .count()

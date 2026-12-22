@@ -145,3 +145,23 @@ fn a_rebuild_is_counted_in_the_body_that_builds_it() {
 
     assert_eq!(rebuilds(&module, function), 1);
 }
+
+/// An update written into its own list is counted as a construction rebuilt in place is, and one that copies its list is not.
+#[test]
+fn a_list_written_in_place_is_counted_and_a_copied_one_is_not() {
+    for (op, counted) in [(Intrinsic::ListOverwrite, 1), (Intrinsic::ListSet, 0)] {
+        let mut module = Module::new();
+        let function = define(&mut module, Some(of("step", 0)), None);
+        let result = module.add_value(None);
+        let next = module.function(function).unwrap().body;
+        let update = module.add_node(Node::LetIntrinsic {
+            result,
+            op,
+            args: vec![Atom::Filler; 3],
+            next,
+        });
+        module[function].body = update;
+
+        assert_eq!(rebuilds(&module, function), counted, "{op:?}");
+    }
+}
