@@ -257,6 +257,34 @@ pub let unrelated: Nat = 7;
     answers_as_the_whole_compile_does(&edited, &baseline);
 }
 
+/// An edit closes a cycle through either of two declarations its reader names: the members refused are the whole compile's, the first written among the two, whichever of them the reader's elaboration read first.
+#[test]
+fn an_edit_closing_two_cycles_refuses_the_one_the_whole_compile_does() {
+    for read in ["q(p(n))", "p(q(n))"] {
+        let base = fill!(
+            "use /std/{Nat}
+
+pub let p(n: Nat) -> Nat => e(n);
+
+pub let q(n: Nat) -> Nat => e(n);
+
+pub let a(n: Nat) -> Nat => ${read};
+
+pub let e(n: Nat) -> Nat => n;
+",
+            read
+        );
+        let edited = base.replace("e(n: Nat) -> Nat => n;", "e(n: Nat) -> Nat => a(n);");
+        let baseline = unit_of(&base);
+
+        assert!(
+            recompile_over(&edited, &baseline).is_err(),
+            "a cycle the edit closed was compiled"
+        );
+        answers_as_the_whole_compile_does(&edited, &baseline);
+    }
+}
+
 /// A new declaration reads a structure the baseline keeps through an alias alone, so nothing has published the structure when its fields are asked for. The attempt is made again once it is, and the unit is the whole compile's.
 #[test]
 fn a_kept_structure_read_through_an_alias_alone_answers_as_the_whole_compile_does() {

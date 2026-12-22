@@ -993,16 +993,6 @@ impl<'a> Demand<'a> {
         Ok(())
     }
 
-    /// Whether the baseline holds a trace of `declaration` under a lowering the new text kept: what [`Demand::recorded`] asks first, and all that is asked before anything the declaration reaches is asked for.
-    fn traced(&self, declaration: usize) -> bool {
-        self.over.is_some_and(|over| {
-            let names = self.names(declaration);
-
-            names.iter().all(|name| !over.relowered.contains(name))
-                && over.traces.held(&names[0]).is_some()
-        })
-    }
-
     /// What `declaration` asked where the baseline elaborated it, where the walk may keep it by that: the lowering kept every item of it, the baseline holds each under its name, nothing it reaches is refused, and a witness it declares is alone at its key.
     ///
     /// **A witness is kept where it would register.** A witness registers under its key as its signature elaborates, and the second to register at one key is refused; a kept one registers nothing, so it is asked here what registering would have: that it is the first the unit declares at its key, and that none stands there yet. One that is not is attempted, and refused where a whole compile refuses it.
@@ -1395,11 +1385,8 @@ impl<'a> Demand<'a> {
             self.keep(context, declaration);
             return Ok(());
         }
-        // A declaration asked again by its trace asks for each declaration its elaboration waited for as its questions come to it, so what its lowered forms reach is asked for ahead of it only where that could be told apart: ahead of the offer of the unit's lemmas, which side of the offer a declaration is first asked for on being what one of its questions is answered by.
-        let traced = unasked.is_none() && context.offers_lemmas() && self.traced(declaration);
-        if !traced {
-            self.reached(context, declaration)?;
-        }
+        // What its lowered forms reach is asked for first, in the order it is written, whether the declaration is then kept or made: the order a whole compile asks in, so a cycle closed through a name one of them writes has the members a whole compile names.
+        self.reached(context, declaration)?;
 
         if unasked.is_none()
             && let Some(trace) = self.recorded(context, declaration)
@@ -1408,9 +1395,6 @@ impl<'a> Demand<'a> {
             sample!("demand::kept", trace.len());
             self.keep(context, declaration);
             return Ok(());
-        }
-        if traced {
-            self.reached(context, declaration)?;
         }
         if self.adopted(context, declaration) {
             return Ok(());
