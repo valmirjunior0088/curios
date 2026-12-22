@@ -206,6 +206,13 @@ let has_scheme(r: Str) -> Bool =>
     | none() => false
     end;
 
+-- What follows the root's `/` in `path`, where it opens with one: its segments, between the `/`s left.
+let below_root(path: Str) -> Str =>
+    match Str/strip_prefix(path, "/")
+    | some(rest) => rest
+    | none() => path
+    end;
+
 -- `path` with its `.` and `..` segments removed, as RFC 3986 §5.2.4 removes them: a `.` is dropped and a `..` drops the segment before it, neither climbing past the root, and either one ending the path leaves it ending in `/`.
 let without_dots(path: Str) -> Str =>
     let walk(segments: List(Str), kept: List(Str)) -> List(Str) =>
@@ -224,13 +231,7 @@ let without_dots(path: Str) -> Str =>
             | _ => walk(more, [..kept, s])
             end
         end;
-    -- The segments are what follows the root's `/`, where the path opens with one.
-    let below_root =
-        match Str/strip_prefix(path, "/")
-        | some(rest) => rest
-        | none() => path
-        end;
-    Str/concat("/", Str/join(walk(Str/split(below_root, "/"), []), "/"));
+    Str/concat("/", Str/join(walk(Str/split(below_root(path), "/"), []), "/"));
 
 -- `reference` beside the last segment of `base`, as RFC 3986 §5.2.3 merges a relative path.
 let merged(base: Str, reference: Str) -> Str =>
@@ -332,9 +333,9 @@ pub let escaped(s: Str) -> Field/Value =>
 pub let to_value(u: Url) -> Field/Value =>
     escaped(to_str(u));
 
---- The path's segments, for a server to match on: `/a/b/` is `["a", "b"]`.
+--- The path's segments as they are written, for a server to match on: what stands between its `/`s, an empty one included, so `/a/b` is `["a", "b"]`, `/a/b/` is `["a", "b", ""]`, `/a//b` is `["a", "", "b"]` and `/` is `[""]`. `decode` reads one that holds an escape.
 pub let segments(u: Url) -> List(Str) =>
-    List/filter(Str/split(u.path, "/"), (segment) => Bool/not(Str/is_empty(segment)));
+    Str/split(below_root(u.path), "/");
 
 let unreserved(n: Nat) -> Bool =>
     Nat/in_range(n, 'a', 'z') || Nat/in_range(n, 'A', 'Z') || Nat/in_range(n, '0', '9') || n == '-'

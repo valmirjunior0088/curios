@@ -18,6 +18,21 @@ test a_url_reads_into_its_parts =>
             Test/equal(Url/query_pairs(u), Option/some([("x", "1"), ("y", "two words")]))])
     end;
 
+-- A path's segments are what stands between its `/`s, an empty one kept wherever it stands, and an escaped `/` parting none.
+test a_paths_segments_are_kept_as_they_are_written =>
+    let cases: List({Str, List(Str)}) =
+        [
+            ("http://h", [""]),
+            ("http://h/", [""]),
+            ("http://h/a/b", ["a", "b"]),
+            ("http://h/a/b/", ["a", "b", ""]),
+            ("http://h/a//b", ["a", "", "b"]),
+            ("http://h//a", ["", "a"]),
+            ("http://h/a%2Fb/c", ["a%2Fb", "c"])];
+    let read(s: Str) -> Option(List(Str)) =>
+        Option/map(Result/to_option(Url/try_of_str(s)), Url/segments);
+    Test/equal(List/map(cases, (c) => read(c.0)), List/map(cases, (c) => Option/some(c.1)));
+
 -- The default port is the scheme's, and is not written back.
 test a_url_takes_and_omits_its_default_port =>
     Test/all([
