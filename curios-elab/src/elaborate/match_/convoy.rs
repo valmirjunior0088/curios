@@ -380,9 +380,7 @@ fn solved(
         else {
             return Ok(None);
         };
-        for (name, solution) in &variables {
-            context.refine(name, solution);
-        }
+        context.refine_solved(&variables);
         for (read, value) in &fields {
             refine_head(context, read, value)?;
         }

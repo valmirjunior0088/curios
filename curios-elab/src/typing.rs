@@ -1533,6 +1533,42 @@ pub fn refine_head(context: &mut Context, head: &Term, value: &Term) -> Result<(
     Ok(())
 }
 
+/// Refine a match's scrutinee to its case ([`refine_head`]) and the variables the case's index equations solve, as one solution: a scrutinee that is a local, and what it stands for where it is a `let`, is solved with them, to the case read through what they solve, and an equation naming both is restated once ([`Context::refine_solved`]), as the certifier restates it. A scrutinee that is no local is assumed first, so the solution restates its equation with the others.
+pub fn refine_case(
+    context: &mut Context,
+    head: &Term,
+    value: &Term,
+    solutions: &[(Free, Term)],
+) -> Result<(), Error> {
+    let mut whole = solutions.to_vec();
+    let case = value.substitute(solutions);
+    let mut scrutinee = head.clone();
+    // A local and, where it is a `let`, what it stands for in turn: the certifier reads the scrutinee by value, so each is solved with the rest.
+    while let Some(name) = solved_local(context, &scrutinee) {
+        whole.push((name, case.clone()));
+        let Some(definition) = context.definition_body(&name).cloned() else {
+            context.refine_solved(&whole);
+
+            return Ok(());
+        };
+        scrutinee = definition;
+    }
+    refine_head(context, &scrutinee, value)?;
+    context.refine_solved(&whole);
+
+    Ok(())
+}
+
+/// The local `scrutinee` is, where its case is recorded ([`records_case_equation`]).
+fn solved_local(context: &Context, scrutinee: &Term) -> Option<Free> {
+    match &**scrutinee {
+        Subterm::Var(var) if records_case_equation(&context.certifier_spelling(scrutinee)) => {
+            var.as_free().copied()
+        }
+        _ => None,
+    }
+}
+
 /// The most-general solution of a case's index equations, `actuals ~ targets` over the case's `binders` and the outer variables, read at the family's index telescope `indices`, each side as the certifier is handed it ([`Context::certifier_spelling`]). A variable an arm in force refined is spelled as its value there, so the outer variables are the same locals to both checkers and none is one an arm already solved, and the occurs check reads what the elaborator's store would read back.
 ///
 /// **Asked before the scrutinee is recorded as its case** ([`refine_head`]), as the certifier solves a case before it assumes the case's value. The occurs check follows every equation in force, and the scrutinee's own leads from each local the scrutinee names to the case's binders: recorded first, `f(n)` standing for `refl(z)` leads from `n` to `z`, and `z` is not solved to the `g(n)` its index says it is.
@@ -1603,14 +1639,13 @@ pub fn enter_induct_case(
     // Before the scrutinee is recorded as its case ([`solve_case_indices`]).
     let indices = family.indices(context)?;
     let inversion = solve_case_indices(context, &indices, family.actual_indices, &targets, labels)?;
-    refine_head(context, head, &value)?;
-    if let Invert::Solved { variables, fields } = inversion {
-        for (name, solution) in variables {
-            context.refine(&name, &solution);
-        }
-        for (read, value) in fields {
-            refine_head(context, &read, &value)?;
-        }
+    let (variables, fields) = match inversion {
+        Invert::Solved { variables, fields } => (variables, fields),
+        Invert::Impossible => (Vec::new(), Vec::new()),
+    };
+    refine_case(context, head, &value, &variables)?;
+    for (read, value) in fields {
+        refine_head(context, &read, &value)?;
     }
 
     Ok((targets, value))

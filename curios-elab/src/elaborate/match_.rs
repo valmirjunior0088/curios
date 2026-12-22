@@ -11,7 +11,7 @@ use {
     crate::{
         BinderSite, Context, DeadArm, Error, SortReader, check_as, check_is_sort,
         contradicted_guard, decided_sort_of, expect, hold_prop, is_prop, mismatch, pending,
-        quality_of, reduce_with, refine_head, refuted_guard, resolved_for_display,
+        quality_of, reduce_with, refine_case, refine_head, refuted_guard, resolved_for_display,
         same_uncommitted, solve_case_indices, stuck_on_metavar, zonk_solved_term_metas,
     },
     curios_analysis::{Invert, catch_all_tests, retyped, scrutinee_solution, wholly_pinned},
@@ -1270,9 +1270,18 @@ impl NominalSplit {
             // Before the arm is opened, which records the scrutinee as its case ([`solve_case_indices`]).
             let indices = self.indices(context)?;
             let inversion = solve_case_indices(context, &indices, &actual_indices, &ix_c, labels)?;
+            // The index equations: the most-general solution of `actual indices ~ case targets` over the arm's binders and the outer variables, by the certifier's own function, and recorded as the same frame-scoped refinements. A definite clash means the arm is unreachable; it was written, so it is simply checked as is, with nothing solved, and an error it raises is reported as one in an arm that may be left out. Refinements never justify the typing (the goal at the case does); they are convertibility aids, so the body's occurrences of a solved variable reduce at the arm's indices.
+            let (solutions, fields, clash) = match inversion {
+                Invert::Solved { variables, fields } => (variables, fields, false),
+                Invert::Impossible => (Vec::new(), Vec::new(), true),
+            };
             // The function's parameter is named by nothing an arm is written with, so no case of it is recorded.
-            if self.convoy.is_none() {
-                open_arm(context, &head, &ctor_val)?;
+            match self.convoy {
+                None => {
+                    context.open_arm(&head, &ctor_val);
+                    refine_case(context, &head, &ctor_val, &solutions)?;
+                }
+                Some(_) => context.refine_solved(&solutions),
             }
             // The type the case's value has: the family at the case's targets.
             let case = Term::induct_type_at(
@@ -1281,24 +1290,14 @@ impl NominalSplit {
                 self.params.clone(),
                 ix_c.clone(),
             );
-
-            // The index equations: the most-general solution of `actual indices ~ case targets` over the arm's binders and the outer variables, by the certifier's own function, and recorded as the same frame-scoped refinements. A definite clash means the arm is unreachable; it was written, so it is simply checked as is, with nothing solved, and an error it raises is reported as one in an arm that may be left out. Refinements never justify the typing (the goal at the case does); they are convertibility aids, so the body's occurrences of a solved variable reduce at the arm's indices.
-            let (solutions, fields) = match inversion {
-                Invert::Solved { variables, fields } => (variables, fields),
-                Invert::Impossible => {
-                    let scrutinee = Term::induct_type_at(
-                        self.name,
-                        self.universes.clone(),
-                        self.params.clone(),
-                        actual_indices.clone(),
-                    );
-                    *ruled_out = Some(context.rule_out_arm(case.clone(), scrutinee));
-
-                    (Vec::new(), Vec::new())
-                }
-            };
-            for (name, solution) in &solutions {
-                context.refine(name, solution);
+            if clash {
+                let scrutinee = Term::induct_type_at(
+                    self.name,
+                    self.universes.clone(),
+                    self.params.clone(),
+                    actual_indices.clone(),
+                );
+                *ruled_out = Some(context.rule_out_arm(case.clone(), scrutinee));
             }
             // A field read the equations solve is assumed as an arm on that field read assumes its own case, under the spelling the certifier records it by; it binds nothing.
             for (read, value) in &fields {

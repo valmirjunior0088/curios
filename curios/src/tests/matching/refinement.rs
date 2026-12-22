@@ -542,6 +542,84 @@ fn typed_by_a_variable(body: &str) -> String {
     )
 }
 
+/// Two equations a case makes one are answered by the inner in both checkers, whichever variable each names: under `k` at one variable `true` and, inside it, at the other `false`, the arm where the two variables are one reads `k` there as `false`, so `g` takes two arguments. No run takes that arm, and the refusal is the elaborator's.
+#[test]
+fn the_inner_of_two_equations_a_case_makes_one_answers_in_both_checkers() {
+    for (outer, inner) in [("x", "y"), ("y", "x")] {
+        let under = |call: &str| {
+            fill!(
+                r#"
+                use /std/{Nat, Bool, Eq}
+                let Shape(b: Bool) -> Type => match b | true => (Nat) -> Nat | false => (Nat, Nat) -> Nat end;
+                let f(k: (Nat) -> Bool, x: Nat, y: Nat, p: Eq()(x, y)) -> Nat =>
+                    match k(${outer})
+                    | false => 0
+                    | true =>
+                        let g: Shape(k(${outer})) = (a) => a + 1;
+                        match k(${inner}) | true => g(1) | false => let refl() = p; ${call} end
+                    end;
+                /std/print(Nat/to_str(f((_) => true, 3, 3, Eq/refl())))
+                "#,
+                outer,
+                inner,
+                call
+            )
+        };
+
+        assert_eq!(run(&under("g(1, 2)")), b"2", "{outer} around {inner}");
+        let error = error(&under("g(1)"));
+        assert!(
+            error.contains("argument count mismatch"),
+            "{outer} around {inner}: {error}"
+        );
+    }
+}
+
+/// A match on a local solves it with the variables its indices name, so of two equations its case makes one the inner answers in both checkers here too: under `w` at `x`, `y` and `s` `true` and, inside it, at one of the variables twice and `u`, a case already, `false`, the arm on `s`, or on a `let` of it, reads both as `false`, whichever variable the inner names. No run takes that arm. `u` stands at a case by a match of its own, since a constructor written in the program is a call of its function, another spelling than the case's.
+#[test]
+fn a_local_a_match_takes_apart_is_solved_with_the_variables_of_its_indices() {
+    for (named, matched) in [
+        ("x", "match s"),
+        ("y", "match s"),
+        ("x", "let t = s; match t"),
+        ("y", "let t = s; match t"),
+    ] {
+        let under = |call: &str| {
+            fill!(
+                r#"
+                use /std/{Nat, Bool}
+                let Shape(b: Bool) -> Type => match b | true => (Nat) -> Nat | false => (Nat, Nat) -> Nat end;
+                induct D: (a: Nat, b: Nat) -> Type | poly(m: Nat): (m, m) end
+                let f(w: (a: Nat, b: Nat, _: D(a, b)) -> Bool, x: Nat, y: Nat, s: D(x, y), u: D(${named}, ${named})) -> Nat =>
+                    match w(x, y, s)
+                    | false => 0
+                    | true =>
+                        let g: Shape(w(x, y, s)) = (a) => a + 1;
+                        match u
+                        | poly(_) =>
+                            match w(${named}, ${named}, u)
+                            | true => g(1)
+                            | false => ${matched} | poly(m) => ${call} end
+                            end
+                        end
+                    end;
+                /std/print(Nat/to_str(f((_, _, _) => true, 3, 3, D/poly(3), D/poly(3))))
+                "#,
+                named,
+                matched,
+                call
+            )
+        };
+
+        assert_eq!(run(&under("g(1, 2)")), b"2", "{matched} at {named}");
+        let error = error(&under("g(1)"));
+        assert!(
+            error.contains("argument count mismatch"),
+            "{matched} at {named}: {error}"
+        );
+    }
+}
+
 /// A fact answers a form whose proof's place only an arm's variable shows to be one: under `n` at `0`, a local bound at `F(n)` takes a proof second, so another proof there leaves the form the fact's. So it does under an arm on an unrelated expression around the case, and where one arm on an expression of `Tag(n)` solves `n` itself. The certifier's `recheck::equation_tests` holds this proposition under this name.
 #[test]
 fn a_fact_answers_past_a_proof_typed_by_a_variable_an_arm_refines() {

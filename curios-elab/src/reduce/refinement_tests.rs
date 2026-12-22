@@ -371,6 +371,32 @@ fn a_case_equation_follows_a_solution_naming_a_variable_solved_in_turn() {
     });
 }
 
+/// Two equations a case makes one are answered by the inner, whichever variable it solves first: over `f(y)` at `1` and, inside it, `f(x)` at `0`, a case that solves `x` and `y` as `z` reads `f(z)` as `0`. The certifier restates a case's equations at once, in the order they were assumed in.
+#[test]
+fn the_inner_of_two_equations_a_case_makes_one_answers() {
+    for swapped in [false, true] {
+        let mut context = context();
+        let [x, y, z] = ["x", "y", "z"].map(|hint| natural(&mut context, hint));
+        let f = function(&mut context, "f");
+        let at = |name: &Free| applied(&f, Term::free_var(name));
+        let mut solutions = vec![(x, Term::free_var(&z)), (y, Term::free_var(&z))];
+        if swapped {
+            solutions.reverse();
+        }
+
+        context.with_frame(|context| {
+            refine_head(context, &at(&y), &nat(1)).expect("the outer equation registers");
+            context.with_frame(|context| {
+                refine_head(context, &at(&x), &nat(0)).expect("the inner equation registers");
+                context.with_frame(|context| {
+                    context.refine_solved(&solutions);
+                    assert_eq!(reduce(context, at(&z)), Ok(nat(0)), "swapped: {swapped}");
+                });
+            });
+        });
+    }
+}
+
 /// `head(argument)`, `head` a local assumed a function from `Nat`.
 fn applied(head: &Free, argument: Term) -> Term {
     Term::apply(Term::free_var(head), [argument])

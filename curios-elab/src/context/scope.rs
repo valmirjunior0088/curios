@@ -384,28 +384,40 @@ impl<'s> Context<'s> {
         self.typing.caches.invalidate_for_redefinition();
     }
 
-    /// [`Frames::refine`](super::Frames::refine), with the refinement cache protocol — the variable now reduces differently — with every equation that names the variable restated under its value ([`Context::restate_equations`]), and with every equation the refinement closes withheld ([`Context::withhold_closed_equations`]).
+    /// [`Context::refine_solved`] of the one variable `name`.
     pub(crate) fn refine(&mut self, name: &Free, term: &Term) {
+        self.refine_solved(&[(*name, term.clone())]);
+    }
+
+    /// [`Frames::refine`](super::Frames::refine) for every variable one case solves, with the refinement cache protocol — each variable now reduces differently — with every equation that names one of them restated under the solution ([`Context::restate_equations`]), and with every equation the refinement closes withheld ([`Context::withhold_closed_equations`]).
+    ///
+    /// **The solution is taken whole, as the certifier takes it.** The equations restated keep the order they were assumed in, so of two the solution makes one the inner answers. Restated a variable at a time, the one naming the variable solved last would.
+    pub(crate) fn refine_solved(&mut self, solutions: &[(Free, Term)]) {
+        if solutions.is_empty() {
+            return;
+        }
         self.typing.caches.invalidate_for_refinement();
-        self.typing.frames.refine(name, term);
-        self.restate_equations(name, term);
+        for (name, value) in solutions {
+            self.typing.frames.refine(name, value);
+        }
+        self.restate_equations(solutions);
         self.withhold_closed_equations();
     }
 
-    /// Restate, for as long as the current frame stands, every equation in force whose scrutinee names `name`, under the value an arm has just refined `name` to: the equation is withheld, and its instance at `value` recorded in its place.
+    /// Restate, for as long as the current frame stands, every equation in force whose scrutinee names a variable of `solutions`, under the values an arm has just refined them to: the equation is withheld, and its instance there recorded in its place.
     ///
     /// **The certifier's `Scope::restate`, in the elaborator's store.** The certifier reads the arm it checks with a case's solution substituted and assumes each equation in force again at that instance, the recorded one stepping aside. The elaborator keeps the variable spelled and refines it, so an equation recorded outside the arm still names it, and a fact written at the case value — `0 < List/length(xs)` under `match i < List/length(xs)` and then `match i | 0` — meets no key: the entry's reduced spelling is settled with the arm's frame withheld, and names the variable still. The instance is the same hypothesis read where the arm reads it, since what holds of the scrutinee at every value of the variable holds at the one the case fixes.
     ///
     /// **The recorded equation steps aside, as the certifier's does**, so an equation stands once however deep the arms go: kept beside its instance it would double at every nested match on a variable it names. A term in the arm that still names the variable meets the instance because a key and a probe are spelled as the arm spells them ([`Context::spelled_as_refined`]).
     ///
-    /// **An equation whose settlement would read the refinement is restated too**, though its scrutinee does not name the variable: one naming a local whose type, or whose definition, names it, or a member of a group being checked whose body names it once reduction reads through its slot, read through to the end (`curios_analysis::reads_one_of`, the rule the certifier restates by). The arm re-types such a local, and a settlement reads it at its type, so a spelling settled under the arm would rest on the arm while the equation outlives it. Its instance at `value` is its own spelling, one with its key now ([`at_one_instance`]), so it is registered under that key in the arm's frame, standing in for the recorded entry there ([`ScrutineeEntry::restates`]) rather than withholding it under a key it would share.
+    /// **An equation whose settlement would read the refinement is restated too**, though its scrutinee does not name the variable: one naming a local whose type, or whose definition, names it, or a member of a group being checked whose body names it once reduction reads through its slot, read through to the end (`curios_analysis::reads_one_of`, the rule the certifier restates by). The arm re-types such a local, and a settlement reads it at its type, so a spelling settled under the arm would rest on the arm while the equation outlives it. Its instance at the solution is its own spelling, one with its key now ([`at_one_instance`]), so it is registered under that key in the arm's frame, standing in for the recorded entry there ([`ScrutineeEntry::restates`]) rather than withholding it under a key it would share.
     ///
     /// An instance that names no local is recorded by neither checker: [`Context::withhold_closed_equations`], which a refinement runs next, withholds it as it withholds any equation the refinement closes. The value an equation assumes is left as it is, a variable in it being read through its refinement.
-    fn restate_equations(&mut self, name: &Free, value: &Term) {
+    fn restate_equations(&mut self, solutions: &[(Free, Term)]) {
         if !self.typing.frames.has_scrutinee_refinements() {
             return;
         }
-        let solution = [(*name, value.clone())];
+        let solved = solutions.iter().map(|(name, _)| *name).collect::<Vec<_>>();
         let mut named = self
             .typing
             .frames
@@ -413,7 +425,7 @@ impl<'s> Context<'s> {
             .into_iter()
             .filter_map(|(frame, entry)| {
                 let original = zonk_solved_term_metas(self, &entry.original);
-                reads_one_of(&original, &[*name], |local| self.readings(local))
+                reads_one_of(&original, &solved, |local| self.readings(local))
                     .then_some((frame, entry, original))
             })
             .collect::<Vec<_>>();
@@ -425,7 +437,7 @@ impl<'s> Context<'s> {
         for (frame, entry, original) in named {
             let next = self.typing.frames.next_equation();
             let equation = *equations.entry((frame, entry.equation)).or_insert(next);
-            let original = original.substitute(&solution);
+            let original = original.substitute(solutions);
             let restated_key = key_spelling(self, &original);
             let restates = at_one_instance(self, &restated_key, &entry.key).unwrap_or(false);
             let (value, alias) = (entry.value.clone(), entry.alias);
