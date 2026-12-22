@@ -29,7 +29,10 @@ use {
     curios_abi::Namespace,
     curios_common::{grown, recurse},
     curios_tracing::profile,
-    std::{collections::HashSet, hash::Hash},
+    std::{
+        collections::{BTreeMap, HashSet},
+        hash::Hash,
+    },
 };
 
 /// A recursion rule a program broke: what forcing computed members by need could not make right. Members and calls are named by their source names, resolved while the module is still in hand, because a refused module does not survive the refusal; each member also carries the identity it was minted as, which is what the producer that minted it can still look it up by.
@@ -218,9 +221,12 @@ impl Module {
         }
     }
 
-    /// What applying `function` does that a module importing it has to know — see [`Interface`](super::Interface). Read off the same summaries the recursion rules read, so a caller in another module is held to what a caller in this one is.
-    pub fn interface(&self, function: FunctionId) -> super::Interface {
-        interface(self, function)
+    /// What applying each of `functions` does that a module importing it has to know — see [`Interface`](super::Interface). Read off the same summaries the recursion rules read, so a caller in another module is held to what a caller in this one is.
+    pub fn interfaces(
+        &self,
+        functions: impl IntoIterator<Item = FunctionId>,
+    ) -> BTreeMap<FunctionId, super::Interface> {
+        interfaces(self, functions)
     }
 
     /// Every recursive group's computed members, against the two rules forcing by need rests on. It runs once the structure holds, so every live group it reads off the arena is one the module owns; it is not inside the walk because the walk is the half that panics.
@@ -236,8 +242,9 @@ impl Module {
             return Ok(());
         }
         let constructed = Constructed::of(self);
+        let mut summaries = Summaries::new(&constructed);
         for group in computing {
-            check_group(self, &constructed, &group.values)?;
+            check_group(self, &mut summaries, &group.values)?;
         }
 
         Ok(())

@@ -87,7 +87,7 @@ fn whole() -> Module {
 #[test]
 fn a_linked_program_is_the_program_built_as_one_module() {
     let (definition, function) = successor();
-    let caller = caller(definition.interface(function));
+    let caller = caller(definition.interfaces([function])[&function].clone());
 
     let mut program = Module::new();
     let linked = program.link(&definition, &Resolution::default());
@@ -121,7 +121,7 @@ fn a_fragment_with_imports_verifies_alone_and_is_no_program() {
 #[test]
 fn a_constant_two_fragments_spell_is_one_in_the_program() {
     let (definition, function) = successor();
-    let caller = caller(definition.interface(function));
+    let caller = caller(definition.interfaces([function])[&function].clone());
 
     let mut program = Module::new();
     let linked = program.link(&definition, &Resolution::default());
@@ -442,7 +442,7 @@ fn a_function_that_applies_its_parameter_says_so_in_its_interface() {
     let module = builder.into_fragment().expect("the fragment verifies");
 
     assert_eq!(
-        module.interface(function),
+        module.interfaces([function])[&function],
         Interface {
             performs: false,
             applies: vec![1],
@@ -477,8 +477,9 @@ fn a_function_that_returns_a_construction_says_which_in_its_interface() {
     builder.item_functions(vec![constructs, passes]);
     let module = builder.into_fragment().expect("the fragment verifies");
 
-    assert_eq!(module.interface(constructs).answers, Some(1));
-    assert_eq!(module.interface(passes).answers, None);
+    let interfaces = module.interfaces([constructs, passes]);
+    assert_eq!(interfaces[&constructs].answers, Some(1));
+    assert_eq!(interfaces[&passes].answers, None);
 }
 
 #[test]

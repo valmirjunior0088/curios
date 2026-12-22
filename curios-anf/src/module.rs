@@ -40,7 +40,7 @@ pub struct ValueDef {
     pub shape: Option<BinderShape>,
 }
 
-/// What applying a function does that a caller in another module has to know, beyond how many arguments it takes, which its parameter list says: whether its body performs an effect an initializer may not, which of its parameters it applies, and the constructor every call of it answers. Computed where the function is defined ([`Module::interface`]) and carried where it is imported, so a module is held to the recursion rules through a callee it does not hold.
+/// What applying a function does that a caller in another module has to know, beyond how many arguments it takes, which its parameter list says: whether its body performs an effect an initializer may not, which of its parameters it applies, and the constructor every call of it answers. Computed where the function is defined ([`Module::interfaces`]) and carried where it is imported, so a module is held to the recursion rules through a callee it does not hold.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 #[curios_archive::archived]
 pub struct Interface {

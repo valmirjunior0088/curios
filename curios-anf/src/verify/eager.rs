@@ -9,10 +9,11 @@ mod tests;
 
 use {
     super::{
-        Atom, BlockId, CycleCall, CycleStep, FunctionId, Intrinsic, Module, Rhs, Statement,
-        ValueId, VerifyError,
+        Atom, BlockId, CycleCall, CycleStep, Function, FunctionId, Intrinsic, Module, Rhs,
+        Statement, ValueId, VerifyError,
     },
-    crate::{Interface, LocalBehavior, RecValue, Role, Semantics, Terminator},
+    crate::{Interface, LocalBehavior, RecValue, Role, Semantics, Terminator, control_blocks},
+    curios_common::strongly_connected,
     std::collections::{BTreeMap, BTreeSet},
 };
 
@@ -36,15 +37,14 @@ fn performs(behavior: &LocalBehavior) -> bool {
 /// A member whose initializer reads it is refused whether or not anything else reads it: the language refuses a value that mentions itself outside a lambda, read or not, and what else reads a member is the whole program's to know, which a fragment is not.
 pub fn check_group(
     module: &Module,
-    constructed: &Constructed,
+    summaries: &mut Summaries<'_>,
     values: &[RecValue],
 ) -> Result<(), VerifyError> {
     let computed: Vec<ValueId> = values.iter().map(|member| member.value).collect();
-    let mut summaries = Summaries::new(constructed);
     // Each member's evaluation edges to the members it reads, with the callee a read came through.
     let mut evaluates: Vec<BTreeMap<usize, Option<FunctionId>>> = Vec::with_capacity(values.len());
     for member in values {
-        let evaluation = summaries.settled_region(module, member.init);
+        let evaluation = summaries.initializer(module, member.init);
         if let Some(through) = evaluation.effect {
             return Err(VerifyError::InitializerPerformsEffect {
                 member: value_name(module, member.value),
@@ -95,28 +95,38 @@ pub fn check_group(
     Ok(())
 }
 
-/// What applying `function` does, as a module that imports it is told: whether it performs, and which of its parameters it applies.
+/// What applying each of `functions` does, as a module that imports it is told: whether it performs, and which of its parameters it applies. All are read off one table, a function several of them reach being summarized once.
 ///
-/// What it reads is left out. A value it reads is one its own module binds, and no initializer of another module is among those, a declaration being erased after everything it names.
-pub fn interface(module: &Module, function: FunctionId) -> Interface {
-    // Every arm is read: a function's interface is asked one function at a time, and what it performs or applies is the same over each arm a caller may take.
+/// What each reads is left out. A value it reads is one its own module binds, and no initializer of another module is among those, a declaration being erased after everything it names.
+pub fn interfaces(
+    module: &Module,
+    functions: impl IntoIterator<Item = FunctionId>,
+) -> BTreeMap<FunctionId, Interface> {
+    // Every arm is read, where a group's check reads the one a known constructor takes: what is told of a function holds whichever arm its caller's call takes.
     let constructed = Constructed::default();
     let mut summaries = Summaries::new(&constructed);
-    summaries.function(module, function);
-    summaries.settle(module);
-    let summary = &summaries.functions[&function];
-    let params = params(module, function);
+    let functions = functions.into_iter().collect::<Vec<_>>();
+    summaries.settle(module, functions.iter().copied());
 
-    Interface {
-        answers: answered(module, function, &mut Answers::new()),
-        performs: summary.effect.is_some(),
-        applies: params
-            .iter()
-            .enumerate()
-            .filter(|(_, param)| summary.applies.contains(param))
-            .map(|(position, _)| position as u32)
-            .collect(),
-    }
+    let mut answers = Answers::new();
+    functions
+        .into_iter()
+        .map(|function| {
+            let summary = &summaries.functions[&function];
+            let interface = Interface {
+                answers: answered(module, function, &mut answers),
+                performs: summary.effect.is_some(),
+                applies: params(module, function)
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, param)| summary.applies.contains(param))
+                    .map(|(position, _)| position as u32)
+                    .collect(),
+            };
+
+            (function, interface)
+        })
+        .collect()
 }
 
 /// The summary an imported function stands under: what its interface says of it, over the stub's own parameters. Its stub body says nothing, and is never read.
@@ -144,12 +154,34 @@ fn is_description(module: &Module, function: FunctionId) -> bool {
     }
 }
 
-/// The parameters of `function`, which the module holds: the structure is checked before a recursion is read.
-fn params(module: &Module, function: FunctionId) -> &[ValueId] {
-    &module
+/// `function` as the module holds it: the structure is checked before a recursion is read.
+fn definition(module: &Module, function: FunctionId) -> &Function {
+    module
         .function(function)
         .unwrap_or_else(|| panic!("{function} is live in the module whose recursion is read"))
-        .params
+}
+
+/// The parameters of `function`.
+fn params(module: &Module, function: FunctionId) -> &[ValueId] {
+    &definition(module, function).params
+}
+
+/// The functions the region at `block` names, in any arm and in any nested member's initializer: every one evaluating it may ask a summary of, since what it applies is an atom it writes, an argument or an alias of one.
+fn named(module: &Module, block: BlockId) -> BTreeSet<FunctionId> {
+    control_blocks(module, block)
+        .into_iter()
+        .filter_map(|block| module.block(block))
+        .flat_map(|block| &block.statements)
+        .filter_map(|&statement| match module.statement(statement) {
+            Some(Statement::Let { rhs, .. }) => Some(rhs.operands()),
+            _ => None,
+        })
+        .flatten()
+        .filter_map(|atom| match atom {
+            Atom::Function(function) => Some(function),
+            Atom::Value(_) | Atom::Constant(_) => None,
+        })
+        .collect()
 }
 
 /// A member by the name its source gave it, which is how a refusal a program earns calls it. One the source never named falls back to its id, so the refusal still says which.
@@ -211,13 +243,13 @@ fn cycle_from(
     None
 }
 
-/// Per-function summaries over the functions some initializer reaches, settled together: a function enters at the bottom the first time a region applies it, and every entered function is re-summarized from the others until none changes. The lattice is finite — reads and applied values over the module's values — and re-summarizing only grows a summary, so the settling terminates. Settling the set as a whole, rather than each function on entry, is what makes mutual recursion sound: a callee summarized against its caller's seed alone would never see the caller's settled reads.
-struct Summaries<'c> {
+/// What each function a region may apply does when it is applied, over one module and one reading of its arms.
+///
+/// A function is summarized once every function it names is, so its body is read once; only functions that reach each other are summarized together, each from the bottom, and one of them is read again where a function it names has grown. The lattice is finite — reads and applied values over the module's values — and a body read against larger summaries answers a larger one, so what they settle at does not depend on the order they are read in. The callee a read is tagged with is the first its last reading meets, and no other summary reads it.
+pub struct Summaries<'c> {
     /// What the module's bindings construct, which decides the arm a match takes.
     constructed: &'c Constructed,
     functions: BTreeMap<FunctionId, Evaluation>,
-    /// Bumped whenever a summary enters or grows, so a driver can tell a settled map from one it has to re-read a region against.
-    version: usize,
 }
 
 /// The blocks of `rhs` its evaluation may run: every one, save a match on a value of a known constructor ([`Constructed`]), which takes that constructor's arm, or its default where no arm names it, and runs no other.
@@ -404,67 +436,84 @@ impl Scope<'_> {
 }
 
 impl<'c> Summaries<'c> {
-    fn new(constructed: &'c Constructed) -> Self {
+    pub fn new(constructed: &'c Constructed) -> Self {
         Self {
             constructed,
             functions: BTreeMap::new(),
-            version: 0,
         }
     }
 
-    /// Evaluate an initializer's region against settled summaries: the region enters the functions it applies, settling summarizes them, and the region is read again until neither changes anything.
-    fn settled_region(&mut self, module: &Module, block: BlockId) -> Evaluation {
-        loop {
-            let version = self.version;
-            let evaluation = self.region(module, block, &[]);
-            self.settle(module);
-            if self.version == version {
-                return evaluation;
-            }
-        }
+    /// What evaluating an initializer's region does, every function it names summarized first.
+    fn initializer(&mut self, module: &Module, block: BlockId) -> Evaluation {
+        self.settle(module, named(module, block));
+        self.region(module, block, &[])
     }
 
-    /// Re-summarize every entered function from the others until none changes.
-    fn settle(&mut self, module: &Module) {
-        loop {
-            let version = self.version;
-            for function in self.functions.keys().copied().collect::<Vec<_>>() {
-                // An imported function's summary is its interface, settled where it was defined.
-                if module.imported(function).is_some() {
-                    continue;
-                }
-                let Some(definition) = module.function(function) else {
-                    continue;
+    /// Summarize each of `functions`, and each function they reach, that no summary is held of yet.
+    fn settle(&mut self, module: &Module, functions: impl IntoIterator<Item = FunctionId>) {
+        let unsettled = |function: &FunctionId| !self.functions.contains_key(function);
+        let mut names = BTreeMap::new();
+        let components = strongly_connected(
+            functions.into_iter().filter(|function| unsettled(function)),
+            |function| {
+                // An imported function's body is a stub, which says nothing.
+                let named = match module.imported(function) {
+                    Some(_) => BTreeSet::new(),
+                    None => named(module, definition(module, function).body),
                 };
-                let params = definition.params.clone();
-                let evaluation = self.region(module, definition.body, &params);
-                if self.functions[&function] != evaluation {
-                    self.functions.insert(function, evaluation);
-                    self.version += 1;
-                }
-            }
-            if self.version == version {
-                return;
-            }
+                let next = named
+                    .iter()
+                    .copied()
+                    .filter(|function| unsettled(function))
+                    .collect::<Vec<_>>();
+                names.insert(function, named);
+                next
+            },
+        );
+        for component in components {
+            self.settle_component(module, &component, &names);
         }
     }
 
-    /// The summary of `function` as settled so far — the bottom, on its first mention, or what its interface says where another module defines it.
-    fn function(&mut self, module: &Module, function: FunctionId) -> Evaluation {
-        if let Some(summary) = self.functions.get(&function) {
-            return summary.clone();
+    /// Summarize `component`, functions that reach each other or one alone, every other function they name being summarized: `names` says which each names.
+    fn settle_component(
+        &mut self,
+        module: &Module,
+        component: &[FunctionId],
+        names: &BTreeMap<FunctionId, BTreeSet<FunctionId>>,
+    ) {
+        let mut pending = BTreeSet::new();
+        for &function in component {
+            // An imported function's summary is its interface, settled where it was defined.
+            let summary = match module.imported(function) {
+                Some(interface) => imported(module, function, interface),
+                None => {
+                    pending.insert(function);
+                    Evaluation::default()
+                }
+            };
+            self.functions.insert(function, summary);
         }
-        let summary = match module.imported(function) {
-            Some(interface) => imported(module, function, interface),
-            None => Evaluation::default(),
-        };
-        self.functions.insert(function, summary.clone());
-        self.version += 1;
-        summary
+        let mut callers = BTreeMap::<FunctionId, Vec<FunctionId>>::new();
+        for &caller in component {
+            for &callee in &names[&caller] {
+                if component.binary_search(&callee).is_ok() {
+                    callers.entry(callee).or_default().push(caller);
+                }
+            }
+        }
+        while let Some(function) = pending.pop_first() {
+            let Function { params, body, .. } = definition(module, function);
+            let evaluation = self.region(module, *body, params);
+            if self.functions[&function] != evaluation {
+                self.functions.insert(function, evaluation);
+                pending.extend(callers.get(&function).into_iter().flatten());
+            }
+        }
     }
 
     /// Evaluate one eager region — a function body against its `params`, or an initializer against none — descending through control sub-blocks and nested groups' initializers, never into the body of a function the region merely constructs.
-    fn region(&mut self, module: &Module, block: BlockId, params: &[ValueId]) -> Evaluation {
+    fn region(&self, module: &Module, block: BlockId, params: &[ValueId]) -> Evaluation {
         let mut evaluation = Evaluation::default();
         let mut scope = Scope {
             blocks: vec![block],
@@ -533,7 +582,7 @@ impl<'c> Summaries<'c> {
 
     /// What a right-hand side applies: a direct call's callee with its arguments, or the mapper `ListMap` applies to every element.
     fn application(
-        &mut self,
+        &self,
         module: &Module,
         rhs: &Rhs,
         scope: &mut Scope<'_>,
@@ -563,7 +612,7 @@ impl<'c> Summaries<'c> {
 
     /// Apply `callee` to `arguments` inside the region being evaluated.
     fn apply(
-        &mut self,
+        &self,
         module: &Module,
         callee: Atom,
         arguments: &[Atom],
@@ -588,7 +637,7 @@ impl<'c> Summaries<'c> {
 
     /// `function` runs inside the region, applied to `arguments` — or to arguments the callee chooses, unseen, when `arguments` is empty because the atom was handed rather than called. Its reads arrive here; each value it applies is the argument at that parameter's position, or a capture resolved in this scope.
     fn evaluated(
-        &mut self,
+        &self,
         module: &Module,
         function: FunctionId,
         arguments: &[Atom],
@@ -600,7 +649,7 @@ impl<'c> Summaries<'c> {
         if !first && arguments.is_empty() {
             return;
         }
-        let summary = self.function(module, function);
+        let summary = &self.functions[&function];
         if first {
             for &value in summary.direct.iter().chain(summary.composed.keys()) {
                 evaluation.composed.entry(value).or_insert(function);
@@ -611,7 +660,7 @@ impl<'c> Summaries<'c> {
             }
         }
         let params = params(module, function);
-        for applied in summary.applies {
+        for &applied in &summary.applies {
             match params.iter().position(|&param| param == applied) {
                 Some(position) => {
                     if let Some(&argument) = arguments.get(position) {
@@ -626,7 +675,7 @@ impl<'c> Summaries<'c> {
 
     /// A function the region evaluates applies `value`, which it captured: it is whatever this scope calls that name, and a description is run by nothing that takes it ([`is_description`]).
     fn applied_capture(
-        &mut self,
+        &self,
         module: &Module,
         value: ValueId,
         scope: &mut Scope<'_>,
@@ -644,7 +693,7 @@ impl<'c> Summaries<'c> {
 
     /// `atom` reaches a position that applies it: a function atom is evaluated here, with arguments the callee chooses, save a description, which nothing it is handed to runs ([`is_description`]); a parameter or capture is thereby applied; anything else is a constant or a closure whose function cannot be seen.
     fn handed(
-        &mut self,
+        &self,
         module: &Module,
         atom: Atom,
         scope: &mut Scope<'_>,

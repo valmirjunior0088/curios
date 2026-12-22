@@ -80,7 +80,7 @@ impl Builder {
         self.module.import_value(debug_name)
     }
 
-    /// Mint a function another module defines, of `arity` parameters and the interface that module computed for it ([`Module::interface`]).
+    /// Mint a function another module defines, of `arity` parameters and the interface that module computed for it ([`Module::interfaces`]).
     pub fn import_function(
         &mut self,
         debug_name: Option<String>,

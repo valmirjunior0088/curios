@@ -43,7 +43,7 @@ pub struct ErasedItem {
     values: Vec<AtSorts>,
     /// The name and sorts each function the fragment imports stands for, in the fragment's order.
     functions: Vec<AtSorts>,
-    /// What applying each function a declared name is bound to does ([`curios_anf::Module::interface`]), read once here, where the fragment is final, since every item that imports the name asks.
+    /// What applying each function a declared name is bound to does ([`curios_anf::Module::interfaces`]), read once here, where the fragment is final, since every item that imports the name asks.
     interfaces: BTreeMap<curios_anf::FunctionId, curios_anf::Interface>,
 }
 
@@ -68,15 +68,11 @@ impl ErasedItem {
         values: Vec<AtSorts>,
         functions: Vec<AtSorts>,
     ) -> Self {
-        let interfaces = environment
-            .bindings()
-            .filter_map(|(_, atom)| match atom {
-                curios_anf::Atom::Function(function) => {
-                    Some((function, module.interface(function)))
-                }
+        let interfaces =
+            module.interfaces(environment.bindings().filter_map(|(_, atom)| match atom {
+                curios_anf::Atom::Function(function) => Some(function),
                 _ => None,
-            })
-            .collect();
+            }));
         Self {
             module,
             environment,

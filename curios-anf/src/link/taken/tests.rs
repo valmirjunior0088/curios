@@ -61,7 +61,7 @@ fn applying(interface: Interface) -> (Module, ValueId) {
 /// `adder` and a fragment applying it linked into one program, with where the program stood between the two and where the second landed.
 fn linked() -> (Module, Mark, Linked, FunctionId, Interface) {
     let (definition, function) = adder();
-    let interface = definition.interface(function);
+    let interface = definition.interfaces([function])[&function].clone();
     let (applying, _) = applying(interface.clone());
 
     let mut program = Module::new();
@@ -198,7 +198,7 @@ fn an_item_evaluated_where_it_stands_is_taken_as_what_it_computed() {
 #[test]
 fn nothing_before_the_mark_is_a_candidate() {
     let (definition, function) = adder();
-    let (applying, _) = applying(definition.interface(function));
+    let (applying, _) = applying(definition.interfaces([function])[&function].clone());
 
     let mut program = Module::new();
     let defined = program.link(&definition, &Resolution::default());

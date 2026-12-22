@@ -54,3 +54,68 @@ fn functions_whose_calls_come_back_answer_no_constructor() {
 
     assert!(Constructed::of(&module).values.is_empty());
 }
+
+/// `count` functions that each apply the one after, the last applying an imported one that performs where `performs` says so, and then the first where `closes` does.
+fn applying(count: usize, performs: bool, closes: bool) -> (Module, Vec<FunctionId>) {
+    let mut builder = Builder::new();
+    let imported = builder.import_function(
+        Some("imported".into()),
+        0,
+        Interface {
+            performs,
+            ..Interface::default()
+        },
+    );
+    let functions = (0..count)
+        .map(|_| builder.reserve_function())
+        .collect::<Vec<_>>();
+    for (place, &function) in functions.iter().enumerate() {
+        let applied = match functions.get(place + 1) {
+            Some(&next) => vec![next],
+            None if closes => vec![imported, functions[0]],
+            None => vec![imported],
+        };
+        builder.open_block();
+        let results = applied
+            .into_iter()
+            .map(|callee| {
+                builder.let_value(
+                    None,
+                    Rhs::Apply {
+                        callee: Atom::Function(callee),
+                        arguments: Vec::new(),
+                    },
+                )
+            })
+            .collect::<Vec<_>>();
+        let result = *results.last().expect("each applies one");
+        let body = builder.seal_block(Terminator::Return(Atom::Value(result)));
+        builder.define_function(function, Some(format!("f{place}")), Vec::new(), body);
+    }
+    let group = builder.rec_group(functions.clone(), Vec::new());
+    builder.item_rec(group);
+
+    (
+        builder.into_fragment().expect("the fragment verifies"),
+        functions,
+    )
+}
+
+/// Functions that each apply the one after perform what the last performs, in a chain and in a ring, and nothing where it performs nothing. Each is read after the function it applies, or again once that one has grown, so a hundred thousand are asked at once; a round over all of them for each call would not end.
+#[test]
+fn functions_that_each_apply_the_one_after_perform_what_the_last_performs() {
+    for closes in [false, true] {
+        for performs in [false, true] {
+            let (module, functions) = applying(100_000, performs, closes);
+
+            let interfaces = module.interfaces(functions.iter().copied());
+
+            assert_eq!(interfaces.len(), functions.len());
+            assert!(
+                interfaces
+                    .values()
+                    .all(|interface| interface.performs == performs)
+            );
+        }
+    }
+}

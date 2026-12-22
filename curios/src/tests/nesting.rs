@@ -92,7 +92,7 @@ swept! {
     variant_patterns: VariantPatterns at 500 while CONSTRUCTOR_PATTERNS_NEST;
     variant_match_patterns: VariantMatchPatterns at 500 while CONSTRUCTOR_PATTERNS_NEST;
     list_match_patterns: ListMatchPatterns at 250 while CONSTRUCTOR_PATTERNS_NEST;
-    local_functions: LocalFunctions at 500 while LOCAL_FUNCTIONS_CHAIN;
+    local_functions: LocalFunctions;
     lists: Lists at 2_000 while LISTS_GENERATED;
 }
 
