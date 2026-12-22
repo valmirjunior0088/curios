@@ -2,7 +2,7 @@
 //!
 //! A metavariable holds the frames it was born under, and a solution's check stands on them where it is made elsewhere: each guard in the frame it was registered in, so a guard read under another is read under it there as it is where the metavariable was born, and nothing of the arm the judgment is made in is read.
 
-use crate::test_support::*;
+use {crate::test_support::*, curios_common::fill};
 
 /// An implicit born under two guards is solved from an arm inside them. `same`'s `w` is born where the inner guard, read under the outer, is `y <= z`, and is solved inside the arm of `b`: its candidate holds the proof of `y <= z`, which checks where `w` was born, the inner guard under the outer. With the birth's guards registered again in one frame the inner one said nothing there, and the call was refused where `same(r)` compiled; it was refused the same from the arm of another guard, and compiled under one guard.
 #[test]
@@ -133,5 +133,33 @@ fn an_implicit_function_is_typed_where_it_is_met() {
             "#
         ),
         Ok(())
+    );
+}
+
+// A tuple literal waiting on a hole is taken apart at the sort the hole has where it is met: at `P(true)`, which is `Prop`, into propositions, so a pair of proofs is one and a pair holding a number is refused at the number.
+#[test]
+fn a_literal_waiting_on_a_hole_is_taken_apart_at_the_sort_it_is_met_at() {
+    let program = |literal: &str| {
+        fill!(
+            r#"
+            use /std/{Bool, Io, Nat}
+            use /std/Bool/{True}
+            let P(b: Bool) -> Type => match b | true => Prop | false => Nat end;
+            let omitted(b: Bool, @x: P(b)) -> P(b) => x;
+            let at(n: Nat) -> Nat =>
+                let t() -> Prop => let b = true; omitted(b);
+                let q: t() = ${literal};
+                n;
+            Io/pure(())
+            "#,
+            literal
+        )
+    };
+
+    assert_eq!(typecheck(&program("(True/qed(), True/qed())")), Ok(()));
+    let refused = error(&program("(True/qed(), 0)"));
+    assert!(
+        refused.contains("an inferred hole cannot be `Nat`"),
+        "got: {refused}"
     );
 }

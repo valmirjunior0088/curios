@@ -775,8 +775,7 @@ impl Context<'_> {
         let question = self.retried(&parked.work);
         self.retrying(question, parked.flow, |context| {
             let sort = context
-                .metavar_entry(metavar.id)
-                .map(|entry| entry.result().clone())
+                .metavar_type_at(metavar)
                 .expect("a metavariable waited on has a birth record");
 
             let (product, parts, checked, declared) =
@@ -840,13 +839,12 @@ impl Context<'_> {
     /// Hold each product a literal shaped, at a metavariable declared a `Type`, to that sort, now that the item has settled what the product's fields are. A product is sized where it is held to its metavariable, and a field still open there — a lambda, typed after it — is read as a type's whatever it comes to hold, so a record of propositions where a `Type` is declared would be the certifier's to refuse. It is refused here, as it is where every field is read before the product is held.
     fn hold_shapes(&mut self) -> Result<(), Error> {
         for ShapedLiteral { choice, metavar } in self.take_shaped() {
-            let Some(declared) = self
-                .metavar_entry(metavar.id)
-                .filter(|entry| entry.solution().is_some())
-                .map(|entry| entry.result().clone())
-            else {
+            if self.metavar_solution(metavar.id).is_none() {
                 continue;
-            };
+            }
+            let declared = self
+                .metavar_type_at(&metavar)
+                .expect("a solved metavariable has a birth record");
             let refused = self.standing_on(&choice.frames, |context| {
                 // The metavariable's solution where the literal stands. The check's type as written may be another term that reduces to the metavariable, an alias applied to it, which reads as that term and never as the product.
                 let product =
