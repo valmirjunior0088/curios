@@ -4,6 +4,9 @@
 //!
 //! What the summary cannot see, it treats as dormant — the same line [`check_atom_at`](super::Verifier::check_atom_at) draws for a function the initializer merely constructs. A callee bound in its own region by anything but an alias is a closure whose function is unknown: a projected field, a returned closure, a cell's contents. Before optimization every `!` is one — `Monad/bind(witness)` projects the method and the initializer applies it — so refusing the opaque case would refuse every monadic initializer in `/std`, and admitting it is what keeps a parser knot legal. The gap that leaves is a cycle or an effect reached only through such a closure — `Parse/run(p, input)` with `p` built over the member being initialized — which forcing then meets at runtime, as the trap on a member read while its own initializer runs; closing it needs flow through products and returns, which is a closure analysis this is not. Reads and effects carry the callee they were composed through, so a refusal names the call.
 
+#[cfg(test)]
+mod tests;
+
 use {
     super::{
         Atom, BlockId, CycleCall, CycleStep, FunctionId, Intrinsic, Module, Rhs, Statement,
@@ -105,7 +108,7 @@ pub fn interface(module: &Module, function: FunctionId) -> Interface {
     let params = params(module, function);
 
     Interface {
-        answers: answered(module, function, &mut BTreeSet::new()),
+        answers: answered(module, function, &mut Answers::new()),
         performs: summary.effect.is_some(),
         applies: params
             .iter()
@@ -229,6 +232,9 @@ fn taken(module: &Module, rhs: &Rhs, scope: &Scope<'_>, constructed: &Constructe
     rhs.sub_blocks()
 }
 
+/// What each function asked so far answers ([`answered`]), over one module: a function returns one binding whoever asks, so it is followed once.
+type Answers = BTreeMap<FunctionId, Option<u32>>;
+
 /// The position, within its family, of the constructor each value of a module is bound to, where its binding settles one: a construction, an alias of such a value, or a call of a function at every parameter that answers one ([`answered`]). Read once a module, before any group is checked.
 #[derive(Default)]
 pub struct Constructed {
@@ -239,6 +245,7 @@ impl Constructed {
     /// The constructors `module`'s bindings settle, each found once every binding it is read through is.
     pub fn of(module: &Module) -> Self {
         let mut values = BTreeMap::new();
+        let mut answers = Answers::new();
         loop {
             let known = values.len();
             for statement in module.statements().iter().flatten() {
@@ -250,7 +257,7 @@ impl Constructed {
                 }
                 let position = match rhs {
                     Rhs::Alias(Atom::Value(value)) => values.get(value).copied(),
-                    rhs => constructs(module, rhs, &mut BTreeSet::new()),
+                    rhs => constructs(module, rhs, &mut answers),
                 };
                 if let Some(position) = position {
                     values.insert(*result, position);
@@ -264,11 +271,27 @@ impl Constructed {
 }
 
 /// The position of the constructor `rhs` answers, where it is a construction or a call at every parameter of a function that answers one.
-fn constructs(module: &Module, rhs: &Rhs, seen: &mut BTreeSet<FunctionId>) -> Option<u32> {
+fn constructs(module: &Module, rhs: &Rhs, answers: &mut Answers) -> Option<u32> {
+    match called(module, rhs) {
+        Some(function) => answered(module, function, answers),
+        None => constructed(module, rhs),
+    }
+}
+
+/// The position of the constructor `rhs` builds, where it is a construction.
+fn constructed(module: &Module, rhs: &Rhs) -> Option<u32> {
+    let Rhs::Construct { constructor, .. } = rhs else {
+        return None;
+    };
+
+    module
+        .constructor_position(*constructor)
+        .and_then(|position| u32::try_from(position).ok())
+}
+
+/// The function `rhs` calls, where it is a call at every parameter.
+fn called(module: &Module, rhs: &Rhs) -> Option<FunctionId> {
     match rhs {
-        Rhs::Construct { constructor, .. } => module
-            .constructor_position(*constructor)
-            .and_then(|position| u32::try_from(position).ok()),
         Rhs::Apply {
             callee: Atom::Function(function),
             arguments,
@@ -276,25 +299,43 @@ fn constructs(module: &Module, rhs: &Rhs, seen: &mut BTreeSet<FunctionId>) -> Op
             .function(*function)
             .is_some_and(|definition| definition.params.len() == arguments.len()) =>
         {
-            answered(module, *function, seen)
+            Some(*function)
         }
         _ => None,
     }
 }
 
 /// The position of the constructor every call of `function` answers ([`Interface::answers`]): an import's, as its interface states it, and one the module defines, where its body returns a value the body binds to one, directly or through aliases.
-fn answered(module: &Module, function: FunctionId, seen: &mut BTreeSet<FunctionId>) -> Option<u32> {
-    if let Some(import) = module
-        .imports()
-        .functions()
-        .iter()
-        .find(|import| import.function == function)
-    {
-        return import.interface.answers;
-    }
-    if !seen.insert(function) {
-        return None;
-    }
+///
+/// A function that returns a call of another answers what that one does, so the calls are followed in a loop, however many there are, and what the last answers is filed for every function on the way.
+fn answered(module: &Module, function: FunctionId, answers: &mut Answers) -> Option<u32> {
+    let mut path = Vec::new();
+    let mut next = function;
+    let answer = loop {
+        if let Some(known) = answers.get(&next) {
+            break *known;
+        }
+        path.push(next);
+        if let Some(interface) = module.imported(next) {
+            break interface.answers;
+        }
+        // Filed ahead of its answer, so calls that come back to a function on the way answer none.
+        answers.insert(next, None);
+        let Some(rhs) = returned(module, next) else {
+            break None;
+        };
+        match called(module, rhs) {
+            Some(callee) => next = callee,
+            None => break constructed(module, rhs),
+        }
+    };
+    answers.extend(path.into_iter().map(|function| (function, answer)));
+
+    answer
+}
+
+/// What the value `function` returns is bound to in its body, read through aliases, where its body binds it.
+fn returned(module: &Module, function: FunctionId) -> Option<&Rhs> {
     let body = module.block(module.function(function)?.body)?;
     let Terminator::Return(Atom::Value(mut returned)) = body.terminator else {
         return None;
@@ -308,9 +349,10 @@ fn answered(module: &Module, function: FunctionId, seen: &mut BTreeSet<FunctionI
         }
         match rhs {
             Rhs::Alias(Atom::Value(aliased)) => returned = *aliased,
-            rhs => return constructs(module, rhs, seen),
+            rhs => return Some(rhs),
         }
     }
+
     None
 }
 
