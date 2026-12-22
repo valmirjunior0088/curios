@@ -2,7 +2,7 @@
 
 **A bug.** `and` says which bindings can name which and nothing more, as the user decided on 2026-12-13: whether a recursion ends, which members share universe levels and which members are recursive bindings at all follow from who names whom, which the compiler finds. Three places still judge a group by what `and` wrote. The top level refuses a group whose members fall into parts, where a block takes the same group apart. A local group holds every member to a recursive binding's rules before its recursions are found, and words each refusal as a mention that is not there. And the lint of an unused `let` counts a binding's mention of itself as a use. Beneath them, the elaborator finds a group's parts by a search of its own beside the one every other stage calls.
 
-**Its next step is a decision**: the first point under *Open*, which stage 1 rests on; the second settles stage 2.
+**Its next step is a delivery**: stage 1. The point under *Open* settles stage 2.
 
 ## What is wrong today
 
@@ -25,29 +25,28 @@ In each, a group written wider than its recursions means what its recursions mea
 ## Settled
 
 - `and` says which bindings can name which and nothing more, and the decision's rejection of splitting a top-level group that is no cycle is revoked (2026-12-13).
-- A member of a local group no member names is the `let` it would be written alone: it may leave its type out, be a pattern, or perform `!` (2026-12-15).
+- **A local group means its `let`s written one after another, except that its members can name each other** (2026-12-22, in place of the rule of 2026-12-15, which gave this to a member no other names). So a member in no recursion may leave its type out, be a pattern, or perform `!`, whoever names it; and no action changes place: actions run in the order written, each reading the results of those above it. A program that would need an action to run ahead of its place is refused.
 
 ## The design
 
 - **One search.** Every group's parts are found by `strongly_connected`, a part after every part it reaches, which is the order they elaborate in. `cycles` goes. Where the lint names the parts, it names them in the order their first members are written.
-- **A local group.** The members of a recursion alone are held to a recursive binding's rules, each refusal naming the mention it is about; the rest lower as `let`s, in the order their naming allows. The attempt of 2026-12-15 on the branch `housekeeping/local-groups` (`f4fcdc7ff`) does this, `language.md`'s sentence restated with it, and leaves the first point under *Open*.
+- **A local group.** The members of a recursion alone are held to a recursive binding's rules, each refusal naming the mention it is about; the rest lower as `let`s. An action counts as naming the action above it, so the one search orders a group and finds what it refuses: a recursion holding an action is one that needs its own result, or the result of an action below it, and the refusal says which, naming the two actions and the members between them. A member that performs none is computed where what it names is ready, which nobody can tell from its own place. The attempt of 2026-12-15 on the branch `housekeeping/local-groups` (`f4fcdc7ff`) finds the recursions and runs an action ahead of its place; it stands far behind the tree, and is written again rather than rebased.
 - **A top-level group.** A group found to fall into parts is elaborated again, each part as an item of its own, after the parts it reads, for definitions and for types alike. Closing each part's levels where it stands is not enough: the members of a group are elaborated at one instance, so `keep((A: Type, x: A) -> A, keep)(Nat, n)` beside a needless `and let keep(A: Type, x: A) -> A => x` would still ask a level to be below itself, where the two written alone compile. The demand that elaborates a unit's items already undoes an attempt and makes it again (`curios-elab/src/elaborate/module/demand.rs`), so the second elaboration is a needless group's alone. A declaration then holds an item for each part, which compilation's entry on `Declarations::item` and `declaration` waits on.
 - **The lint.** The lowering counts a use of a recursion's member only where a name outside the recursion reads it, so a recursion nothing outside it reads is an unused `let`, a lone binding that reads only itself among them.
 
 ## Open
 
-1. **The order of a local group's actions** (stage 1). A member that performs `!` and is named by one written before it is computed ahead of every member between, so two actions neither of which names the other may run against the order written: `let a: Nat = c + 1 and _b: {} = print("b")! and c: Nat = Io/bind(print("c"), (_) => Io/pure(1))!;` prints `c` before `b`. Recommended: such a group refused, naming the member computed ahead of its place, so that every accepted group runs its actions where their members stand, a refusal being relaxed later more easily than an order once stated is changed. The other ways: the order the naming allows stated in `documentation/language.md`; or the members ordered by another rule.
-2. **Where a part's item lives** (stage 2): whether the parts are items of the written declaration, the place `Declarations::items` already answers a list for, or declarations of their own, which a recompile over a baseline then compares one by one.
+1. **Where a part's item lives** (stage 2): whether the parts are items of the written declaration, the place `Declarations::items` already answers a list for, or declarations of their own, which a recompile over a baseline then compares one by one.
 
 ## Stage 1: a local group holds only its recursions to a recursive binding's rules
 
-The lowering finds the recursions first and holds their members alone to the three rules, as **The design** states, with the first point under *Open* as decided. `documentation/language.md`'s Recursive groups states the rules of a recursion's members.
+The lowering finds the recursions first and holds their members alone to the three rules, and orders the rest, as **The design** states. `cycles` gives way to `strongly_connected` here, both its callers asking for the parts alone, and `Declarations::item` and `declaration`, one body today, become one method. `documentation/language.md`'s Recursive groups states what a local group means and the rules of a recursion's members.
 
-**Check.** The three programs of the first case accepted, and each refused where its members name one another. The program under *Open* refused or run as decided.
+**Check.** The three programs of the first case accepted, and each refused where its members name one another. Run: `let a: Nat = c + 1`, an action that prints `b`, and `c`, an action that prints `c`, in one group, print `b` and then `c`; two actions that name nothing of each other run as written, whatever stands between them; an action and a member below it that reads its result; a local function that reads the result of an action below it, called after the action. Refused, naming both actions: `let a: Nat = ask(b)!` with `let b: Nat = ask(1)!` below it, and the same through a member between them. Refused as today: an action that reads its own result.
 
 ## Stage 2: a top-level group is taken apart
 
-A group found to fall into parts is elaborated again part by part, definitions and types, by `strongly_connected`; `cycles` and `Error::GroupApart` go, and a lint names the parts. The decision's rule and its paragraph "A top-level group is a cycle and nothing else", and `documentation/language.md`'s Recursive groups, are restated.
+A group found to fall into parts is elaborated again part by part, definitions and types; `Error::GroupApart` goes, and a lint names the parts. The decision's rule and its paragraph "A top-level group is a cycle and nothing else", and `documentation/language.md`'s Recursive groups, are restated.
 
 **Check.** A group and its parts written alone elaborate to the same items, one whose later part uses an earlier one at two levels among them, and a group of types alike. The lint is reported. `/std` is unchanged. `curios-pipeline`'s `tests::order` and `tests::incremental_*` pass, an edit to one part recompiling the parts that read it.
 
@@ -57,12 +56,6 @@ The lint reads the recursions stage 1 finds, as **The design** states.
 
 **Check.** The three programs of the third case each told `unused let`; a local recursion called from outside stays quiet.
 
-## Stage 4: a declaration's place is asked by one method
-
-Where stage 2 leaves `item` and `declaration` answering alike, one method answers a declaration's place and its callers ask it; where stage 2 makes them answer apart, both stay. `items` stays.
-
-**Check.** `curios-core`'s suite and the incremental suites of `curios-elab` and `curios-pipeline` pass.
-
 ## Verification and retirement
 
-The suites of `curios-core`, `curios-module`, `curios-elab`, `curios-pipeline` and `curios` pass, and `/std` elaborates as it does. When stage 4 lands, this file is deleted in its commit.
+The suites of `curios-core`, `curios-module`, `curios-elab`, `curios-pipeline` and `curios` pass, and `/std` elaborates as it does. When the last stage lands, this file is deleted in its commit.
