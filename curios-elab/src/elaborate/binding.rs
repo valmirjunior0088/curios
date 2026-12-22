@@ -1,6 +1,6 @@
 use {
     super::{
-        Fill, Misaligned, align, check_witness_domain, insert_implicit_argument,
+        Fill, Misaligned, align, called_at, check_witness_domain, insert_implicit_argument,
         insert_witness_argument, stands_at,
     },
     crate::{
@@ -621,7 +621,7 @@ struct InfixMethod {
     provenance: WitnessOrigin,
     /// The method's slot among the concept's fields: what the witness is projected by.
     field: Field,
-    /// The method's type at `?T`, as a telescope: the two operand domains, any binder the declaration carries past them, each under its mark — so an inserted argument is filled by the convention its slot declares — and the codomain that is the operator's result type.
+    /// The method's type at `?T`, as a telescope: two plain slots, the operands', and any hidden one the declaration carries beside them, each under its mark — so an inserted argument is filled by the convention its slot declares — and the codomain that is the operator's result type.
     signature: Telescope<Term>,
 }
 
@@ -633,9 +633,9 @@ impl InfixMethod {
         self.signature.terminal() == operand_type
     }
 
-    /// The operator's arguments and result type: the two written operands, then one inserted argument for every binder the method declares past them.
+    /// The operator's arguments and result type: the two written operands in its plain slots, and one inserted argument in every hidden slot the method declares.
     ///
-    /// A concept method is not required to be exactly binary. `Div` states the domain its carrier's division is defined on and takes a proof of it, so `a / b` has a third slot to fill — filled here the way an omitted argument is filled at any other application, which is what routes it through the same discharge. Opening the telescope at two values regardless would panic on the arity the moment a declaration carried a third binder.
+    /// A concept method is not required to be exactly binary. `Div` states the domain its carrier's division is defined on and takes a proof of it, so `a / b` has a third slot to fill — filled here the way an omitted argument is filled at any other application, which is what routes it through the same discharge.
     ///
     /// Each argument comes back beside the mark its *slot* declares, not beside the mark its origin suggests. The rebuilt application is read by its marks again: the certifier holds each argument to the mark its slot declares, and the elaborator, where a term it built is embedded and elaborated again, counts written arguments against explicit slots, so an inserted proof passed off as explicit is refused by both. This is [`elaborate_func_check`]'s idempotence requirement on the application side.
     fn arguments(
@@ -649,16 +649,7 @@ impl InfixMethod {
         let mut cursor = self.signature.cursor();
         let mut positions = SlotPositions::default();
         let mut arguments = Vec::new();
-
-        for operand in [left, right] {
-            let plicity = cursor
-                .entry()
-                .expect("an operator concept declares its method over both operands")
-                .mark;
-            positions.next(plicity);
-            arguments.push((plicity, operand.clone()));
-            cursor.advance(operand.clone());
-        }
+        let mut operands = [left, right].into_iter();
 
         while let Some(Entry {
             mark: plicity,
@@ -685,18 +676,10 @@ impl InfixMethod {
                     true,
                     None,
                 )?,
-                // An operator writes its two operands and nothing more, so a plain parameter past them has no argument: the method is called with too few, as a call written out would be.
-                Plicity::Explicit => {
-                    let plain = self
-                        .signature
-                        .marks()
-                        .into_iter()
-                        .filter(|mark| *mark == Plicity::Explicit)
-                        .count();
-                    return Err(Error::wrong_number_of_arguments(plain, 2)
-                        .of_callee(callee(context, &CalleeId::Operator(op)))
-                        .at_opt(origin.extent()));
-                }
+                Plicity::Explicit => operands
+                    .next()
+                    .expect("an operator's method takes two plain arguments")
+                    .clone(),
             };
             cursor.advance(filled.clone());
             arguments.push((plicity, filled));
@@ -709,7 +692,7 @@ impl InfixMethod {
 
 /// Resolve the concept method an infix operator dispatches through, and mint its witness goal.
 ///
-/// `None` when the concept has no registry entry — an exotic embedding that elaborates without the embedded prelude, where the operator has nothing to dispatch through. The caller reports that once the operands are elaborated, so the diagnostic still names a reduced operand type. A concept in hand that declares no such method is refused by the method's name.
+/// `None` when the concept has no registry entry — an exotic embedding that elaborates without the embedded prelude, where the operator has nothing to dispatch through. The caller reports that once the operands are elaborated, so the diagnostic still names a reduced operand type. A concept in hand is refused by the method's name where it declares no such method, and as a call of the method is where the method is no function or takes other than two plain arguments: an operator writes its two operands and nothing more.
 ///
 /// Minting the witness metavar here, before the operands are elaborated, is what lets the method's declared type decide whether an expected result type may pin `?T`; the witness *attempt* still waits until the operands have pinned it.
 fn infix_method(
@@ -760,16 +743,25 @@ fn infix_method(
         .open(&[operand_type])
         .field_type_from(&witness, &field)
         .expect("a concept's own field index is in range");
-    let Subterm::FuncType(method_func_type) = &*method_type else {
-        panic!("an operator concept declares its method as an arrow");
-    };
+    let method_func_type = called_at(context, &method_type)?;
+    let plain = method_func_type
+        .telescope
+        .marks()
+        .into_iter()
+        .filter(|mark| *mark == Plicity::Explicit)
+        .count();
+    if plain != 2 {
+        return Err(Error::wrong_number_of_arguments(plain, 2)
+            .of_callee(callee(context, &CalleeId::Operator(op)))
+            .at_opt(term.extent()));
+    }
     Ok(Some(InfixMethod {
         slot,
         goal,
         witness,
         provenance,
         field,
-        signature: method_func_type.telescope.clone(),
+        signature: method_func_type.telescope,
     }))
 }
 

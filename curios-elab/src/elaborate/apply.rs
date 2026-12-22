@@ -399,6 +399,27 @@ fn bound_site(context: &Context, provenance: &ArgumentSite) -> ErasedSite {
     }
 }
 
+/// The function type a term at the type `written` is called at, `written` read as far as its head. A type that is none is refused as a call's head is: by the type as written, and by its reduct where reducing it took a step.
+pub fn called_at(context: &mut Context, written: &Term) -> Result<FuncType, Error> {
+    let head_type = reduce_with(context, written)?;
+    if let Subterm::FuncType(ft) = &*head_type {
+        return Ok(ft.clone());
+    }
+
+    // Whether reducing the type took a step is read here, on the terms as they stand: shown, a reduct stuck on its argument folds back to the call it unfolded, which is the type as written.
+    let moved = zonk_solved_term_metas(context, written) != head_type;
+    Err(pending(
+        context,
+        [written, &head_type],
+        move |reporting, [written, reduced]| {
+            Error::not_a_function(
+                resolved_for_display(reporting, &written),
+                moved.then(|| resolved_for_display(reporting, &reduced)),
+            )
+        },
+    ))
+}
+
 pub fn elaborate_apply(
     context: &mut Context,
     apply: &Apply<Lowered>,
@@ -425,26 +446,8 @@ pub fn elaborate_apply(
     let (head, written_type) = elaborate(context, head, Mode::Infer)?;
     // The holes the head's spine leaves open are this call's to await, as the implicits it inserts are: `Eq()(5, b)` reads its arguments against the type the head's own call left open.
     context.adopt(&written_type);
-    let head_type = reduce_with(context, &written_type)?;
-
     // One call fills exactly one parameter list: the head's own. A function returning a function is called once per list — `f(a)(b)` — and a list of hidden parameters alone is no exception, so `Eq()(x, y)` is how an all-implicit list is passed on to the one after it. See documentation/design/theory/a-call-fills-one-parameter-group.md.
-    let ft = match &*head_type {
-        Subterm::FuncType(ft) => ft.clone(),
-        _ => {
-            // Whether reducing the type took a step is read here, on the terms as they stand: shown, a reduct stuck on its argument folds back to the call it unfolded, which is the type as written.
-            let moved = zonk_solved_term_metas(context, &written_type) != head_type;
-            return Err(pending(
-                context,
-                [&written_type, &head_type],
-                move |reporting, [written, reduced]| {
-                    Error::not_a_function(
-                        resolved_for_display(reporting, &written),
-                        moved.then(|| resolved_for_display(reporting, &reduced)),
-                    )
-                },
-            ));
-        }
-    };
+    let ft = called_at(context, &written_type)?;
     let mut positions = SlotPositions::default();
 
     // One walk matches the written arguments to the head's slots ([`align`]): the plain ones are the explicit slots, in order, and between two of them the hidden ones written are the first of their run, in order.

@@ -5,8 +5,8 @@ use {
     crate::*,
     curios_common::{ConceptField, InfixOp, Qualifier, SyntaxName},
     curios_core::{
-        Build, ConceptDecl, Constructors, DefinitionKind, Global, HeadKey, InductDecl, StructDecl,
-        Telescope, Term, UniverseContext, Universes, WitnessKey,
+        Build, ConceptDecl, Constructors, DefinitionKind, Free, Global, HeadKey, InductDecl,
+        Intrinsic, StructDecl, Telescope, Term, UniverseContext, Universes, WitnessKey,
     },
     curios_surface::{Lowered, embed},
     std::collections::BTreeSet,
@@ -197,6 +197,83 @@ fn an_operator_over_a_concept_without_its_method_is_refused_by_the_methods_name(
         refused,
         Err(Error::ConceptWithoutMethod { concept, method }) if concept == add && method == "add"
     ));
+}
+
+/// An operator's method is called as a call written out is: read as far as its head, refused by its type where that is no function type, and by its count where it takes other than the operator's two operands. One over both operands, its type written as itself or as a call that computes it, is refused neither way.
+#[test]
+fn an_operators_method_is_refused_as_a_call_of_it_is() {
+    let add = Global::Authored(Qualifier::from(["std", "Add"]));
+    let a = Free::local(900, Some("A"));
+    let binary = |over: &Term| {
+        Term::func_type(
+            [
+                (Free::local(901, Some("a")), over.clone()),
+                (Free::local(902, Some("b")), over.clone()),
+            ],
+            over.clone(),
+        )
+    };
+    let refused = |method: Term| {
+        let mut context = context();
+        context
+            .register_struct(
+                &add,
+                StructDecl {
+                    universe_context: UniverseContext::default(),
+                    arity: Telescope::build(
+                        [(a, Term::type_ground())],
+                        Telescope::build([(Free::local(903, Some("add")), method)], ()),
+                    ),
+                    result_sort: Term::type_ground(),
+                    rep_public: true,
+                    polarities: Vec::new(),
+                    variances: Vec::new(),
+                },
+            )
+            .expect("a name is registered once");
+        context
+            .register_concept(&add, ConceptDecl { supers: Vec::new() })
+            .expect("a name is registered once");
+        let operand = || embed(&Term::type_ground());
+
+        elaborate(
+            &mut context,
+            &Lowered::infix(InfixOp::Add, operand(), operand()),
+            Mode::Infer,
+        )
+        .map_err(|error| error.shown(&mut context))
+        .err()
+    };
+    let over_a = Term::free_var(&a);
+    let x = Free::local(904, Some("X"));
+
+    assert!(matches!(
+        refused(Term::intrinsic(Intrinsic::NatType)),
+        Some(Error::NotAFunction { .. })
+    ));
+    assert!(matches!(
+        refused(Term::func_type(
+            [(Free::local(901, Some("a")), over_a.clone())],
+            over_a.clone(),
+        )),
+        Some(Error::WrongNumberOfArguments {
+            expected: 1,
+            got: 2,
+            ..
+        })
+    ));
+    for method in [
+        binary(&over_a),
+        Term::apply(
+            Term::func([(x, Term::type_ground())], binary(&Term::free_var(&x))),
+            [over_a.clone()],
+        ),
+    ] {
+        assert!(!matches!(
+            refused(method),
+            Some(Error::NotAFunction { .. } | Error::WrongNumberOfArguments { .. })
+        ));
+    }
 }
 
 /// A declaration reads its own entries without a need, and so does any declaration once the one that declares them has finished.
