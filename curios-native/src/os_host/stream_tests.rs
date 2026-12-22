@@ -263,6 +263,34 @@ fn a_look_answers_the_position_of_each_ready_handle_in_order() {
     host.handle_close(later);
 }
 
+/// A deadline is one instant, the sum of its seconds and its nanoseconds: ready at once before the clock's origin and at it, and not past what the clock reads, whichever of the two carries it there.
+#[test]
+fn a_deadline_is_the_sum_of_its_seconds_and_its_nanoseconds() {
+    const HOUR: u64 = 3_600_000_000_000;
+
+    let host = OsHost::with_args(vec![]);
+
+    for (secs, nanos, ready) in [
+        (0, 0, true),
+        (-1, 0, true),
+        (-1, 999_999_999, true),
+        (-1, 1_000_000_000, true),
+        (i64::MIN, u64::MAX, true),
+        (0, HOUR, false),
+        (-1, HOUR, false),
+        (i64::MAX, u64::MAX, false),
+    ] {
+        let deadline = host.clock_deadline(secs, nanos);
+
+        assert_eq!(
+            !host.handle_ready(vec![deadline.clone()]).is_empty(),
+            ready,
+            "{secs} seconds and {nanos} nanoseconds"
+        );
+        host.handle_close(deadline);
+    }
+}
+
 /// A FIFO at a fresh path under `dir`, made by the system's own tool, which every platform the host runs on has.
 fn fifo(dir: &std::path::Path) -> Vec<u8> {
     let path = dir.join("fifo");

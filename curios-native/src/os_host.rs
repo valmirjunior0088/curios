@@ -1713,11 +1713,17 @@ impl HostOps for OsHost {
     }
 
     fn clock_deadline(&self, secs: i64, nanos: u64) -> Handle {
-        // A deadline before the clock's origin has passed already; one past what an `Instant` holds never comes.
-        let at = match u64::try_from(secs) {
-            Ok(secs) => std::time::Duration::from_secs(secs)
-                .checked_add(std::time::Duration::from_nanos(nanos))
-                .and_then(|after| self.start.checked_add(after)),
+        const SECOND: u64 = 1_000_000_000;
+
+        // Nanoseconds past a second carry into the seconds before the two are held to the clock's origin. A deadline before it has passed already, as the origin has; one past what an `Instant` holds never comes.
+        let carried = i128::from(secs) + i128::from(nanos / SECOND);
+        let at = match u64::try_from(carried) {
+            Ok(secs) => {
+                let after = std::time::Duration::from_secs(secs)
+                    + std::time::Duration::from_nanos(nanos % SECOND);
+
+                self.start.checked_add(after)
+            }
             Err(_) => Some(self.start),
         };
 
