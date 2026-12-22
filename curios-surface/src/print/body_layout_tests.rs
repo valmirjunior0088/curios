@@ -1,6 +1,13 @@
 //! How the rest prints as written: a numeral pattern's radix and width, a sort's word, a body riding its arrow or equals, an operator chain's continuations, a parenthesized `let`'s block, and a local group's `and`.
 
-use super::test_support::*;
+use {
+    super::{program, test_support::*},
+    crate::{
+        Blank, FlatMatch, MatchPattern, MatchPatternField, Nested, Pattern, PatternField,
+        TuplePattern, VariantPattern,
+    },
+    curios_common::Plicity,
+};
 
 #[test]
 fn a_numeral_pattern_prints_in_the_radix_and_width_it_was_written_in() {
@@ -107,4 +114,42 @@ fn a_block_applied_as_an_operand_opens_after_its_arrow() {
         render("12345 + (() => let n = 2; n * n)()", 100),
         "12345\n    + (() =>\n        let n = 2;\n        n * n)()"
     );
+}
+
+/// The document alone is built, and never rendered: its text grows with the square of the depth.
+#[test]
+fn a_pattern_nested_twenty_thousand_deep_is_laid_out() {
+    let mut arm: MatchPattern = MatchPattern::Wildcard(Blank::default());
+    let mut bound: Pattern = Pattern::Wildcard(Blank::default());
+    for level in 0..20_000 {
+        (arm, bound) = match level % 2 {
+            0 => (
+                MatchPattern::Variant {
+                    tag: "some".into(),
+                    args: vec![(Plicity::Explicit, Nested::of(arm.into()))],
+                },
+                Pattern::Variant(VariantPattern {
+                    tag: "some".into(),
+                    args: vec![(Plicity::Explicit, bound.into())],
+                }),
+            ),
+            _ => (
+                MatchPattern::Tuple(vec![MatchPatternField {
+                    label: None,
+                    value: arm.into(),
+                }]),
+                Pattern::Tuple(TuplePattern {
+                    fields: vec![PatternField {
+                        label: None,
+                        value: bound.into(),
+                    }],
+                    span: None,
+                }),
+            ),
+        };
+    }
+    let printer = program(FlatMatch::DEFAULT, "sys");
+
+    drop(printer.match_pattern(arm));
+    drop(printer.pattern(bound));
 }

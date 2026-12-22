@@ -13,8 +13,8 @@ use {
         FuncTypeParam, Hiding, Intrinsic, Label, Let, LetBinding, LetGroup, LetSignature,
         ListEntry, Literal, Lowered, LoweredPattern, Matrix, Name, Node, NumLit, Numeral, Pattern,
         PatternField, ProofLiteral, Row, StructEntry, StructLit, StructLitEntry, StructPattern,
-        Subterm, Term, TupleField, TuplePattern, VariantPattern, WrittenAt, WrittenPlace, embed,
-        func_sugar_params, func_sugar_type_params, str_literal,
+        Subpattern, Subterm, Term, TupleField, TuplePattern, VariantPattern, WrittenAt,
+        WrittenPlace, embed, func_sugar_params, func_sugar_type_params, str_literal,
     },
     std::{
         cell::{Cell, RefCell},
@@ -1592,7 +1592,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
                         .map(|field| {
                             (
                                 field.label.as_ref().map(|label| self.field_label(label)),
-                                LoweredPattern::WILDCARD,
+                                Subpattern::from(LoweredPattern::WILDCARD),
                             )
                         })
                         .collect(),
@@ -1629,7 +1629,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
                         .map(|field| {
                             Ok((
                                 field.label.as_ref().map(|label| self.field_label(label)),
-                                self.held_pattern(&field.value, leaves, bound)?,
+                                Subpattern::from(self.held_pattern(&field.value, leaves, bound)?),
                             ))
                         })
                         .collect::<Result<_, Error>>()?,
@@ -1646,7 +1646,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
                             Ok((
                                 *plicity,
                                 field.label.as_ref().map(|label| self.field_label(label)),
-                                self.held_pattern(&field.value, leaves, bound)?,
+                                Subpattern::from(self.held_pattern(&field.value, leaves, bound)?),
                             ))
                         })
                         .collect::<Result<_, Error>>()?,
@@ -1657,7 +1657,10 @@ impl<'a, 'b> Lowerer<'a, 'b> {
                     args: args
                         .iter()
                         .map(|(plicity, arg)| {
-                            Ok((*plicity, self.held_pattern(arg, leaves, bound)?))
+                            Ok((
+                                *plicity,
+                                Subpattern::from(self.held_pattern(arg, leaves, bound)?),
+                            ))
                         })
                         .collect::<Result<_, Error>>()?,
                 },

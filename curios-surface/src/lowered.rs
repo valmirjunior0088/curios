@@ -18,8 +18,9 @@ pub use transient::{
 mod matrix;
 pub use matrix::{
     ArchivedArm, ArchivedLoweredElements, ArchivedLoweredGuard, ArchivedLoweredPattern,
-    ArchivedLoweredSlot, ArchivedMatrix, ArchivedRow, ArchivedWrittenPlace, Arm, Ending,
-    LoweredElements, LoweredGuard, LoweredPattern, LoweredSlot, Matrix, Row, WrittenPlace,
+    ArchivedLoweredSlot, ArchivedMatrix, ArchivedRow, ArchivedSubpattern, ArchivedWrittenPlace,
+    Arm, Ending, LoweredElements, LoweredGuard, LoweredPattern, LoweredSlot, Matrix, Row,
+    Subpattern, WrittenPlace,
 };
 
 mod builders;

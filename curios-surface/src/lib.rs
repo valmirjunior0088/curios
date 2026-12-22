@@ -39,13 +39,13 @@ pub use lowered::{
     ArchivedLowered, ArchivedLoweredElements, ArchivedLoweredGuard, ArchivedLoweredInfix,
     ArchivedLoweredNumLit, ArchivedLoweredPattern, ArchivedLoweredSlot, ArchivedLoweredSort,
     ArchivedMatrix, ArchivedMethod, ArchivedNode, ArchivedNumeral, ArchivedRow, ArchivedSortKey,
-    ArchivedSortPlace, ArchivedStructEntry, ArchivedTransient, ArchivedWrittenAt,
-    ArchivedWrittenField, ArchivedWrittenPlace, ArchivedWrittenProj, ArchivedWrittenStruct,
-    ArchivedWrittenTuple, Arm, Ascribed, Bang, Ending, FieldLabel, HoleKey, KeyedAs, Keying,
-    Lowered, LoweredElements, LoweredGuard, LoweredInfix, LoweredNumLit, LoweredPattern,
-    LoweredSlot, LoweredSort, Matrix, Method, Node, Numeral, Rewrite, Row, SortKey, SortPlace,
-    StructEntry, Transient, WrittenAt, WrittenField, WrittenPlace, WrittenProj, WrittenStruct,
-    WrittenTuple, embed, str_literal, syn_call,
+    ArchivedSortPlace, ArchivedStructEntry, ArchivedSubpattern, ArchivedTransient,
+    ArchivedWrittenAt, ArchivedWrittenField, ArchivedWrittenPlace, ArchivedWrittenProj,
+    ArchivedWrittenStruct, ArchivedWrittenTuple, Arm, Ascribed, Bang, Ending, FieldLabel, HoleKey,
+    KeyedAs, Keying, Lowered, LoweredElements, LoweredGuard, LoweredInfix, LoweredNumLit,
+    LoweredPattern, LoweredSlot, LoweredSort, Matrix, Method, Node, Numeral, Rewrite, Row, SortKey,
+    SortPlace, StructEntry, Subpattern, Transient, WrittenAt, WrittenField, WrittenPlace,
+    WrittenProj, WrittenStruct, WrittenTuple, embed, str_literal, syn_call,
 };
 
 mod anchors;

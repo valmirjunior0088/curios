@@ -14,6 +14,9 @@
 //!
 //! **An arm of several alternatives is a row for each**, typed apart as arms of their own are, so two of them that reach one leaf are refused, whichever is a case of the other: an arm's alternatives match no value in common, and no order among them says which typing a value takes.
 
+#[cfg(test)]
+mod tests;
+
 use {
     super::{
         BoolSplit, Expectation, Mode, NatSplit, NominalSplit, Scrutinee, SecondName, Sequence,
@@ -34,11 +37,12 @@ use {
     curios_num::{Integer, Natural},
     curios_surface::{
         Arm, Ending, FieldLabel, Lowered, LoweredElements, LoweredGuard, LoweredNumLit,
-        LoweredPattern, LoweredSlot, Matrix, Numeral, Row, WrittenAt, WrittenPlace,
+        LoweredPattern, LoweredSlot, Matrix, Numeral, Row, Subpattern, WrittenAt, WrittenPlace,
         written_pattern,
     },
     std::{
         collections::{BTreeMap, BTreeSet},
+        mem,
         rc::Rc,
         sync::OnceLock,
     },
@@ -51,34 +55,7 @@ pub fn elaborate_matrix(
     term: &Lowered,
     mode: Mode,
 ) -> Result<(Term, Term), Error> {
-    let written = matrix.rows().collect::<Vec<_>>();
-    let rows = written.len();
-    let compiler = Compiler {
-        matrix,
-        term,
-        labels: written.iter().copied().map(labels).collect(),
-        arm_of: matrix
-            .arms
-            .iter()
-            .enumerate()
-            .flat_map(|(arm, written)| std::iter::repeat_n(arm, written.alternatives.len()))
-            .collect(),
-        rows: written,
-        mode: mode.clone(),
-        held: context.hold_frames(),
-        fallthrough: None,
-        strays: vec![false; rows],
-        goal_moved: false,
-        walks: vec![None; rows],
-        taken: vec![false; rows],
-        covers: vec![None; rows],
-        seen: vec![Seen::Any],
-        texts: BTreeSet::new(),
-        syntax: context.syntax(),
-        waiting: 0,
-    };
-
-    compiler.whole(context, mode)
+    Compiler::over(context, matrix, term, mode.clone()).whole(context, mode)
 }
 
 /// What a row writes at one column beside the place of the first binder it writes there among its row's, or nothing where the compiler put the column under a pattern another row wrote, which the row reads as a binder that binds nothing.
@@ -105,11 +82,11 @@ enum Apart<'m> {
 /// A tuple pattern, or a struct pattern: the head it is written with, the structure the head resolved to, and its fields.
 #[derive(Clone, Copy)]
 enum Fields<'m> {
-    Tuple(&'m [(Option<FieldLabel>, LoweredPattern)]),
+    Tuple(&'m [(Option<FieldLabel>, Subpattern)]),
     Struct {
         head: &'m str,
         structure: &'m Mention,
-        fields: &'m [(Plicity, Option<FieldLabel>, LoweredPattern)],
+        fields: &'m [(Plicity, Option<FieldLabel>, Subpattern)],
     },
 }
 
@@ -127,7 +104,7 @@ enum Case<'m> {
 struct Variant<'m> {
     tag: &'m Atom,
     at: &'m WrittenAt,
-    args: &'m [(Plicity, LoweredPattern)],
+    args: &'m [(Plicity, Subpattern)],
 }
 
 /// A number a row writes, a literal or a successor, less as many successors of its value as the splits around it peeled ([`Number::peel`]).
@@ -169,7 +146,7 @@ enum Scalar<'m> {
 #[derive(Clone, Copy)]
 enum Run<'m> {
     Written(Sequence, &'m LoweredElements),
-    Remains(Sequence, &'m [LoweredPattern], Ending),
+    Remains(Sequence, &'m [Subpattern], Ending),
     Str(&'m str),
     Text(&'m [u8]),
 }
@@ -262,8 +239,8 @@ impl<'m> Fields<'m> {
     /// The pattern of each field, in the order written.
     fn patterns(self) -> Vec<&'m LoweredPattern> {
         match self {
-            Fields::Tuple(fields) => fields.iter().map(|(_, field)| field).collect(),
-            Fields::Struct { fields, .. } => fields.iter().map(|(_, _, field)| field).collect(),
+            Fields::Tuple(fields) => fields.iter().map(|(_, field)| &**field).collect(),
+            Fields::Struct { fields, .. } => fields.iter().map(|(_, _, field)| &**field).collect(),
         }
     }
 
@@ -382,14 +359,14 @@ impl<'m> Run<'m> {
                 .map(|(first, then, ending)| (first, Run::after(sequence, then, ending))),
             Run::Remains(sequence, elements, ending) => elements
                 .split_first()
-                .map(|(first, then)| (first, Run::after(sequence, then, ending))),
+                .map(|(first, then)| (&**first, Run::after(sequence, then, ending))),
             Run::Str(value) => text(value.as_bytes()),
             Run::Text(bytes) => text(bytes),
         }
     }
 
     /// What a run leaves past an element: its elements after it and its end, or its rest itself where no element is left of an open one.
-    fn after(sequence: Sequence, then: &'m [LoweredPattern], ending: Ending) -> Shape<'m> {
+    fn after(sequence: Sequence, then: &'m [Subpattern], ending: Ending) -> Shape<'m> {
         match (then, ending) {
             ([], Ending::Open(rest)) => Shape::of(slot_pattern(rest)),
             _ => Shape::Apart(Apart::Case(Case::Run(Run::Remains(sequence, then, ending)))),
@@ -717,7 +694,7 @@ enum Unfailing<'m> {
 impl<'m> Unfailing<'m> {
     /// `pattern` as a pattern that takes nothing apart, or nothing where it takes something apart.
     fn of(pattern: &'m LoweredPattern) -> Option<Self> {
-        match Shape::of(pattern) {
+        recurse(|| match Shape::of(pattern) {
             Shape::Binder => Some(Unfailing::Binder),
             Shape::Wildcard(_) => Some(Unfailing::Wildcard),
             Shape::Apart(Apart::Fields(fields)) => {
@@ -730,6 +707,18 @@ impl<'m> Unfailing<'m> {
                 Some(Unfailing::Fields(fields, parts))
             }
             Shape::Apart(Apart::Case(_)) => None,
+        })
+    }
+}
+
+/// Its parts are freed inside [`recurse`]: it nests as deep as the pattern it was read from.
+impl Drop for Unfailing<'_> {
+    fn drop(&mut self) {
+        if let Unfailing::Fields(_, parts) = self
+            && !parts.is_empty()
+        {
+            let parts = mem::take(parts);
+            recurse(|| drop(parts));
         }
     }
 }
@@ -783,6 +772,36 @@ struct Fallthrough<'m> {
 }
 
 impl<'m> Compiler<'m> {
+    /// The compiler of `matrix`, which `term` holds, standing where the match is entered, no row of it read.
+    fn over(context: &mut Context, matrix: &'m Matrix, term: &'m Lowered, mode: Mode) -> Self {
+        let written = matrix.rows().collect::<Vec<_>>();
+        let rows = written.len();
+        Self {
+            matrix,
+            term,
+            labels: written.iter().copied().map(labels).collect(),
+            arm_of: matrix
+                .arms
+                .iter()
+                .enumerate()
+                .flat_map(|(arm, written)| std::iter::repeat_n(arm, written.alternatives.len()))
+                .collect(),
+            rows: written,
+            mode,
+            held: context.hold_frames(),
+            fallthrough: None,
+            strays: vec![false; rows],
+            goal_moved: false,
+            walks: vec![None; rows],
+            taken: vec![false; rows],
+            covers: vec![None; rows],
+            seen: vec![Seen::Any],
+            texts: BTreeSet::new(),
+            syntax: context.syntax(),
+            waiting: 0,
+        }
+    }
+
     /// The whole matrix: its rows over its scrutinee, every one of them reached.
     fn whole(mut self, context: &mut Context, mode: Mode) -> Result<(Term, Term), Error> {
         let matrix = self.matrix;
@@ -1594,30 +1613,34 @@ impl<'m> Compiler<'m> {
         Ok(self.body_of(context, line))
     }
 
-    /// Bind each name `pattern`, which takes nothing apart, writes to the part of `value` it stands at.
+    /// Bind each name `pattern`, which takes nothing apart, writes to the part of `value` it stands at, the first at `place`; answers the place after its last.
     fn unfailing_parts(
         &self,
         context: &mut Context,
         line: &mut Line<'m>,
         pattern: &Unfailing<'m>,
-        mut place: usize,
+        place: usize,
         value: Lowered,
-    ) -> Result<(), Error> {
-        match pattern {
-            Unfailing::Binder => self.bind(context, line, place, value),
-            Unfailing::Wildcard => {}
+    ) -> Result<usize, Error> {
+        recurse(|| match pattern {
+            Unfailing::Binder => {
+                self.bind(context, line, place, value);
+
+                Ok(place + 1)
+            }
+            Unfailing::Wildcard => Ok(place),
             Unfailing::Fields(fields, inner) => {
-                for (index, ((read, _, field), inner)) in
+                let mut place = place;
+                for (index, ((read, ..), inner)) in
                     parts(context, *fields)?.into_iter().zip(inner).enumerate()
                 {
                     let projected = read.of(&value, index).term();
-                    self.unfailing_parts(context, line, inner, place, projected)?;
-                    place += field.binders();
+                    place = self.unfailing_parts(context, line, inner, place, projected)?;
                 }
-            }
-        }
 
-        Ok(())
+                Ok(place)
+            }
+        })
     }
 
     /// The refusal of the arms' default where its name is a constructor of the family the outermost dispatch takes apart, the scrutinee itself ([`Error::MatrixDefaultNamesAConstructor`]): `| none =>` after `| some(x) =>` binds what the arms leave as `none`, where the case was meant. A literal's dispatch names no constructor, so over one any name stands; and a default over a tuple or a struct binds the whole, so a constructor of a field's family is no case it could mean.
@@ -3243,7 +3266,7 @@ fn held_to_structure(
 fn held_to_tuple(
     context: &mut Context,
     column: &Column,
-    fields: &[(Option<FieldLabel>, LoweredPattern)],
+    fields: &[(Option<FieldLabel>, Subpattern)],
 ) -> Result<Held, Error> {
     let written = fields.len();
     let (term, inferred) = elaborated_column(context, column)?;
@@ -3332,7 +3355,11 @@ fn parts<'m>(
             .iter()
             .map(|(label, field)| {
                 let label = label.as_deref();
-                (Read::Tuple(label), spelled(Plicity::Explicit, label), field)
+                (
+                    Read::Tuple(label),
+                    spelled(Plicity::Explicit, label),
+                    &**field,
+                )
             })
             .collect()),
         Fields::Struct {
@@ -3371,7 +3398,9 @@ fn parts<'m>(
             Ok(reads
                 .into_iter()
                 .zip(fields)
-                .map(|(read, (mark, label, field))| (read, spelled(*mark, label.as_deref()), field))
+                .map(|(read, (mark, label, field))| {
+                    (read, spelled(*mark, label.as_deref()), &**field)
+                })
                 .collect())
         }
     }
@@ -3432,7 +3461,7 @@ fn empty(context: &mut Context) -> Result<(Term, Term), Error> {
 
 /// How many dispatches a pattern is refuted at: one for each constructor and each carrier leaf it writes, at any depth. A pattern refuted at none takes nothing apart that could fail.
 fn refutations(pattern: &LoweredPattern) -> usize {
-    match pattern {
+    recurse(|| match pattern {
         LoweredPattern::Binder | LoweredPattern::Wildcard(_) => 0,
         LoweredPattern::Variant { args, .. } => {
             1 + args.iter().map(|(_, arg)| refutations(arg)).sum::<usize>()
@@ -3456,12 +3485,12 @@ fn refutations(pattern: &LoweredPattern) -> usize {
                 .map(|element| 1 + refutations(element))
                 .sum::<usize>()
         }
-    }
+    })
 }
 
 /// Each payload a constructor pattern writes, beside where it stands: a plain one by how many plain ones are written ahead of it, and a hidden one by that and by how many hidden ones are written ahead of it since the last plain one. A payload two rows write is at one place in both, whichever hidden payloads either leaves out.
 fn payload_places(
-    args: &[(Plicity, LoweredPattern)],
+    args: &[(Plicity, Subpattern)],
 ) -> impl Iterator<Item = ((usize, Option<usize>), &LoweredPattern)> {
     let mut plain = 0;
     let mut hidden = 0;
@@ -3481,13 +3510,13 @@ fn payload_places(
             }
         };
 
-        (place, pattern)
+        (place, &**pattern)
     })
 }
 
 /// Whether every value `this` matches is one `that` matches: `this` is a case of `that`. Two rows that reach one leaf agree wherever both write a case, so what is asked is whether `that` writes a case anywhere `this` writes a binder.
 fn instance(context: &Context, this: &LoweredPattern, that: &LoweredPattern) -> bool {
-    match (this, that) {
+    recurse(|| match (this, that) {
         (_, LoweredPattern::Binder | LoweredPattern::Wildcard(_)) => true,
         (LoweredPattern::Binder | LoweredPattern::Wildcard(_), that) => refutations(that) == 0,
         (
@@ -3567,7 +3596,7 @@ fn instance(context: &Context, this: &LoweredPattern, that: &LoweredPattern) -> 
             }
         }
         _ => true,
-    }
+    })
 }
 
 /// How a run under `sequence` opens.

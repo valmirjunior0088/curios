@@ -1,13 +1,16 @@
+#[cfg(test)]
+mod tests;
+
 use {
     super::{Binder, Lowerer, RegionFrame},
     crate::Error,
-    curios_common::{Said, Span},
+    curios_common::{Said, Span, recurse},
     curios_core::Build,
     curios_surface::{
         Alternative, Arm, Elements, FieldLabel, Guard, HeadlessArm, HeadlessMatch, Lint, LintKind,
         Lowered, LoweredElements, LoweredGuard, LoweredNumLit, LoweredPattern, LoweredSlot, Match,
-        MatchPattern, MatchPatternField, Matrix, MatrixArm, Row, Slot, StructMatchPattern, Subterm,
-        Term, WrittenAt, WrittenPlace,
+        MatchPattern, MatchPatternField, Matrix, MatrixArm, Row, Slot, StructMatchPattern,
+        Subpattern, Subterm, Term, WrittenAt, WrittenPlace,
     },
     std::collections::BTreeSet,
 };
@@ -251,56 +254,67 @@ impl<'l, 'a, 'b> MatchCompiler<'l, 'a, 'b> {
         pattern: &MatchPattern,
         binders: &mut Vec<Binder>,
     ) -> Result<LoweredPattern, Error> {
-        Ok(match pattern {
-            // A `_` inside a pattern takes its place among the declaration's written binders: a payload or a component it leaves is one a lint may ask the class of.
-            MatchPattern::Wildcard(blank) => {
-                LoweredPattern::Wildcard(WrittenPlace(self.wildcard_place(blank)))
-            }
-            MatchPattern::Binder(name) => {
-                binders.push(self.pattern_binder(name));
+        recurse(|| {
+            Ok(match pattern {
+                // A `_` inside a pattern takes its place among the declaration's written binders: a payload or a component it leaves is one a lint may ask the class of.
+                MatchPattern::Wildcard(blank) => {
+                    LoweredPattern::Wildcard(WrittenPlace(self.wildcard_place(blank)))
+                }
+                MatchPattern::Binder(name) => {
+                    binders.push(self.pattern_binder(name));
 
-                LoweredPattern::Binder
-            }
-            MatchPattern::Variant { tag, args } => LoweredPattern::Variant {
-                tag: curios_core::Atom::from(tag.as_str()),
-                at: self.written_at(tag),
-                args: args
-                    .iter()
-                    .map(|(plicity, arg)| Ok((*plicity, self.pattern(&arg.pattern(), binders)?)))
-                    .collect::<Result<_, Error>>()?,
-            },
-            MatchPattern::Tuple(fields) => LoweredPattern::Tuple(self.fields(fields, binders)?),
-            MatchPattern::Struct(StructMatchPattern { head, fields }) => LoweredPattern::Struct {
-                head: head.join(),
-                structure: match self.resolve_nominal(head)? {
-                    Ok(structure) => curios_core::Mention::Declaration(structure),
-                    Err(unbound) => curios_core::Mention::Local(unbound),
+                    LoweredPattern::Binder
+                }
+                MatchPattern::Variant { tag, args } => LoweredPattern::Variant {
+                    tag: curios_core::Atom::from(tag.as_str()),
+                    at: self.written_at(tag),
+                    args: args
+                        .iter()
+                        .map(|(plicity, arg)| {
+                            Ok((
+                                *plicity,
+                                Subpattern::from(self.pattern(&arg.pattern(), binders)?),
+                            ))
+                        })
+                        .collect::<Result<_, Error>>()?,
                 },
-                fields: fields
-                    .iter()
-                    .map(|(plicity, field)| {
-                        let (label, pattern) = self.field(field, binders)?;
-                        Ok((*plicity, label, pattern))
-                    })
-                    .collect::<Result<_, Error>>()?,
-            },
-            MatchPattern::Bool(value) => LoweredPattern::Bool(*value),
-            MatchPattern::Char(character) => {
-                LoweredPattern::Literal(LoweredNumLit::Character(character.value))
-            }
-            MatchPattern::Str(literal) => LoweredPattern::Str(literal.value.clone()),
-            MatchPattern::Numeral(numeral) => {
-                LoweredPattern::Literal(LoweredNumLit::Number(numeral.value.clone()))
-            }
-            MatchPattern::Form(form) => match *form {},
-            MatchPattern::Successor { predecessor, step } => LoweredPattern::Succ {
-                predecessor: self.slot(predecessor, binders),
-                step: step.0.clone(),
-            },
-            MatchPattern::List(elements) => LoweredPattern::List(self.elements(elements, binders)?),
-            MatchPattern::Bytes(elements) => {
-                LoweredPattern::Bytes(self.elements(elements, binders)?)
-            }
+                MatchPattern::Tuple(fields) => LoweredPattern::Tuple(self.fields(fields, binders)?),
+                MatchPattern::Struct(StructMatchPattern { head, fields }) => {
+                    LoweredPattern::Struct {
+                        head: head.join(),
+                        structure: match self.resolve_nominal(head)? {
+                            Ok(structure) => curios_core::Mention::Declaration(structure),
+                            Err(unbound) => curios_core::Mention::Local(unbound),
+                        },
+                        fields: fields
+                            .iter()
+                            .map(|(plicity, field)| {
+                                let (label, pattern) = self.field(field, binders)?;
+                                Ok((*plicity, label, pattern))
+                            })
+                            .collect::<Result<_, Error>>()?,
+                    }
+                }
+                MatchPattern::Bool(value) => LoweredPattern::Bool(*value),
+                MatchPattern::Char(character) => {
+                    LoweredPattern::Literal(LoweredNumLit::Character(character.value))
+                }
+                MatchPattern::Str(literal) => LoweredPattern::Str(literal.value.clone()),
+                MatchPattern::Numeral(numeral) => {
+                    LoweredPattern::Literal(LoweredNumLit::Number(numeral.value.clone()))
+                }
+                MatchPattern::Form(form) => match *form {},
+                MatchPattern::Successor { predecessor, step } => LoweredPattern::Succ {
+                    predecessor: self.slot(predecessor, binders),
+                    step: step.0.clone(),
+                },
+                MatchPattern::List(elements) => {
+                    LoweredPattern::List(self.elements(elements, binders)?)
+                }
+                MatchPattern::Bytes(elements) => {
+                    LoweredPattern::Bytes(self.elements(elements, binders)?)
+                }
+            })
         })
     }
 
@@ -314,14 +328,20 @@ impl<'l, 'a, 'b> MatchCompiler<'l, 'a, 'b> {
             Elements::Closed(elements) => LoweredElements::Closed(
                 elements
                     .iter()
-                    .map(|element| self.pattern(&element.pattern(), binders))
+                    .map(|element| {
+                        self.pattern(&element.pattern(), binders)
+                            .map(Subpattern::from)
+                    })
                     .collect::<Result<_, Error>>()?,
             ),
             Elements::Open { first, then, rest } => {
-                let first = Box::new(self.pattern(&first.pattern(), binders)?);
+                let first = Box::new(Subpattern::from(self.pattern(&first.pattern(), binders)?));
                 let then = then
                     .iter()
-                    .map(|element| self.pattern(&element.pattern(), binders))
+                    .map(|element| {
+                        self.pattern(&element.pattern(), binders)
+                            .map(Subpattern::from)
+                    })
                     .collect::<Result<_, Error>>()?;
                 let rest = self.slot(rest, binders);
 
@@ -347,7 +367,7 @@ impl<'l, 'a, 'b> MatchCompiler<'l, 'a, 'b> {
         &self,
         fields: &[MatchPatternField],
         binders: &mut Vec<Binder>,
-    ) -> Result<Vec<(Option<FieldLabel>, LoweredPattern)>, Error> {
+    ) -> Result<Vec<(Option<FieldLabel>, Subpattern)>, Error> {
         fields
             .iter()
             .map(|field| self.field(field, binders))
@@ -359,10 +379,10 @@ impl<'l, 'a, 'b> MatchCompiler<'l, 'a, 'b> {
         &self,
         field: &MatchPatternField,
         binders: &mut Vec<Binder>,
-    ) -> Result<(Option<FieldLabel>, LoweredPattern), Error> {
+    ) -> Result<(Option<FieldLabel>, Subpattern), Error> {
         Ok((
             field.label.as_ref().map(|label| self.field_label(label)),
-            self.pattern(&field.value, binders)?,
+            Subpattern::from(self.pattern(&field.value, binders)?),
         ))
     }
 }
@@ -417,7 +437,7 @@ fn placed(error: Error, span: Option<&Span>) -> Error {
 
 /// Whether `pattern` takes some part of a value apart, and so can fail: a binder or `_` takes nothing apart, and a tuple or a structure takes apart what one of its fields does.
 fn takes_apart(pattern: &MatchPattern) -> bool {
-    match pattern {
+    recurse(|| match pattern {
         MatchPattern::Binder(_) | MatchPattern::Wildcard(_) => false,
         MatchPattern::Tuple(fields) => fields.iter().any(|field| takes_apart(&field.value)),
         MatchPattern::Struct(StructMatchPattern { fields, .. }) => {
@@ -432,7 +452,7 @@ fn takes_apart(pattern: &MatchPattern) -> bool {
         | MatchPattern::List(_)
         | MatchPattern::Bytes(_) => true,
         MatchPattern::Form(form) => match *form {},
-    }
+    })
 }
 
 impl<'l, 'a, 'b> std::ops::Deref for MatchCompiler<'l, 'a, 'b> {

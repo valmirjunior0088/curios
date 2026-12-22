@@ -647,7 +647,7 @@ pub fn written_pattern<D: Dialect>(
     pattern: &LoweredPattern,
     names: &mut dyn Iterator<Item = Slot<D>>,
 ) -> MatchPattern<D> {
-    match pattern {
+    recurse(|| match pattern {
         LoweredPattern::Binder => next_name(names).into(),
         LoweredPattern::Wildcard(_) => MatchPattern::Wildcard(Blank::default()),
         LoweredPattern::Variant { tag, args, .. } => MatchPattern::Variant {
@@ -700,7 +700,7 @@ pub fn written_pattern<D: Dialect>(
         LoweredPattern::Bytes(elements) => {
             MatchPattern::Bytes(written_elements(leave, elements, names))
         }
-    }
+    })
 }
 
 /// A pattern where it nests in another, as [`written_pattern`] writes it.

@@ -4,10 +4,10 @@
 
 use {
     crate::{FieldLabel, Lowered, LoweredNumLit, WrittenAt},
-    curios_common::Plicity,
+    curios_common::{Plicity, recurse},
     curios_core::{Atom, Bound, Global, Many, Mention, Scope, Shaped, Traverse, Visitor},
     curios_num::Natural,
-    std::{collections::BTreeSet, hash, iter},
+    std::{collections::BTreeSet, hash, iter, mem, ops::Deref},
 };
 
 /// A match before its patterns are compiled: the scrutinee and the arms in the order they are written. A match with no head is a match over `()` whose rows write `_`. Consumed by `elaborate_matrix`, which compiles the patterns into the single-level [`Match`](curios_core::Match) forms every later stage reads; the node never survives elaboration.
@@ -226,16 +226,16 @@ pub enum LoweredPattern {
         tag: Atom,
         at: WrittenAt,
         #[archived_recursive]
-        args: Vec<(Plicity, LoweredPattern)>,
+        args: Vec<(Plicity, Subpattern)>,
     },
     /// A tuple pattern, each field under the label it is written with.
-    Tuple(#[archived_recursive] Vec<(Option<FieldLabel>, LoweredPattern)>),
+    Tuple(#[archived_recursive] Vec<(Option<FieldLabel>, Subpattern)>),
     /// A struct pattern: the head it is written with, which a report prints, the structure that head resolved to, or the binder it lowered to where it names none, and each field under the mark and the label it is written with.
     Struct {
         head: String,
         structure: Mention,
         #[archived_recursive]
-        fields: Vec<(Plicity, Option<FieldLabel>, LoweredPattern)>,
+        fields: Vec<(Plicity, Option<FieldLabel>, Subpattern)>,
     },
     Bool(bool),
     /// `predecessor + step`, `step` successors over the predecessor: one at least, since `p + 0` is the binder `p`, which the parser and Curios/Core's reader refuse to spell this way.
@@ -253,18 +253,76 @@ pub enum LoweredPattern {
     Bytes(#[archived_recursive] LoweredElements),
 }
 
+/// A pattern where it stands in another. A pattern is a tree as deep as its text nests, so its copy, its comparison, its hash and its release each pass here at each level and take their room inside [`recurse`]. Its archive's walks are the archive library's and take none.
+#[derive(Debug, Eq)]
+#[curios_archive::archived]
+pub struct Subpattern(LoweredPattern);
+
+impl From<LoweredPattern> for Subpattern {
+    fn from(pattern: LoweredPattern) -> Self {
+        Self(pattern)
+    }
+}
+
+impl Deref for Subpattern {
+    type Target = LoweredPattern;
+
+    fn deref(&self) -> &LoweredPattern {
+        &self.0
+    }
+}
+
+impl Clone for Subpattern {
+    fn clone(&self) -> Self {
+        recurse(|| Self(self.0.clone()))
+    }
+}
+
+impl PartialEq for Subpattern {
+    fn eq(&self, other: &Self) -> bool {
+        recurse(|| self.0 == other.0)
+    }
+}
+
+impl hash::Hash for Subpattern {
+    fn hash<H: hash::Hasher>(&self, state: &mut H) {
+        recurse(|| hash::Hash::hash(&self.0, state));
+    }
+}
+
+/// The pattern is taken out and freed inside the bracket, a `_` left in its place.
+impl Drop for Subpattern {
+    fn drop(&mut self) {
+        // A pattern holding none frees nothing deep, so it takes no bracket, which on a thread short of the reserve maps a segment; the `_` left behind is one.
+        if matches!(
+            self.0,
+            LoweredPattern::Binder
+                | LoweredPattern::Wildcard(_)
+                | LoweredPattern::Bool(_)
+                | LoweredPattern::Succ { .. }
+                | LoweredPattern::Literal(_)
+                | LoweredPattern::Str(_)
+        ) {
+            return;
+        }
+
+        let pattern = mem::replace(&mut self.0, LoweredPattern::WILDCARD);
+        recurse(|| drop(pattern));
+    }
+}
+
 /// A sequence pattern's elements as the literal that builds the value writes them, each a pattern at the element's type, taken from the front. An open run writes one element at least: one of none would be the binder its rest is, so it has no node.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[curios_archive::archived]
 pub enum LoweredElements {
     /// `[]` or `[a, b]`: a sequence of exactly these elements.
-    Closed(#[archived_recursive] Vec<LoweredPattern>),
+    Closed(#[archived_recursive] Vec<Subpattern>),
     /// `[a, b, ..rest]`: a sequence these elements begin, and what follows them, which its rest binds.
     Open {
         #[archived_recursive]
-        first: Box<LoweredPattern>,
+        first: Box<Subpattern>,
         #[archived_recursive]
-        then: Vec<LoweredPattern>,
+        then: Vec<Subpattern>,
         rest: LoweredSlot,
     },
 }
@@ -278,11 +336,11 @@ pub enum Ending {
 
 impl LoweredElements {
     /// The first element and what follows it, the elements after it and how the run ends; nothing for `[]`.
-    pub fn split(&self) -> Option<(&LoweredPattern, &[LoweredPattern], Ending)> {
+    pub fn split(&self) -> Option<(&LoweredPattern, &[Subpattern], Ending)> {
         match self {
             LoweredElements::Closed(elements) => elements
                 .split_first()
-                .map(|(first, then)| (first, then, Ending::Closed)),
+                .map(|(first, then)| (&**first, then, Ending::Closed)),
             LoweredElements::Open { first, then, rest } => Some((first, then, Ending::Open(*rest))),
         }
     }
@@ -294,7 +352,7 @@ impl LoweredElements {
             LoweredElements::Open { first, then, .. } => (Some(&**first), then.as_slice()),
         };
 
-        first.into_iter().chain(then)
+        first.into_iter().chain(then).map(|element| &**element)
     }
 
     /// The rest, where the run is open.
@@ -360,7 +418,7 @@ impl LoweredPattern {
 
     /// The structures the pattern's struct patterns name, added to `structures`.
     pub fn structures(&self, structures: &mut BTreeSet<Global>) {
-        match self {
+        recurse(|| match self {
             LoweredPattern::Binder
             | LoweredPattern::Wildcard(_)
             | LoweredPattern::Bool(_)
@@ -400,12 +458,12 @@ impl LoweredPattern {
                     }
                 }
             },
-        }
+        })
     }
 
     /// How many binders the pattern writes.
     pub fn binders(&self) -> usize {
-        match self {
+        recurse(|| match self {
             LoweredPattern::Binder => 1,
             LoweredPattern::Wildcard(_) => 0,
             LoweredPattern::Variant { args, .. } => args.iter().map(|(_, arg)| arg.binders()).sum(),
@@ -416,6 +474,6 @@ impl LoweredPattern {
             LoweredPattern::Bool(_) | LoweredPattern::Literal(_) | LoweredPattern::Str(_) => 0,
             LoweredPattern::Succ { predecessor, .. } => predecessor.binders(),
             LoweredPattern::List(elements) | LoweredPattern::Bytes(elements) => elements.binders(),
-        }
+        })
     }
 }

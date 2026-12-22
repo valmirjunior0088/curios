@@ -374,7 +374,7 @@ impl<D: Layout> TreePrinter<D> {
 
     /// A binder pattern: a plain name, a tuple pattern, a struct pattern, or a constructor — the literal mirror of the `Tuple`/`StructLit` term-printing arms below, with `Term` replaced by `Pattern`, and of a match's constructor pattern.
     fn pattern(self, pattern: Pattern<D>) -> Printer {
-        match pattern {
+        recurse(|| match pattern {
             Pattern::Binder(binder) => self.binder(binder),
             Pattern::Wildcard(blank) => self.blank(blank),
             Pattern::Tuple(tuple) => {
@@ -429,7 +429,7 @@ impl<D: Layout> TreePrinter<D> {
                     ),
                 ])
             }
-        }
+        })
     }
 
     fn match_pattern_field(self, field: MatchPatternField<D>) -> Printer {
@@ -505,7 +505,7 @@ impl<D: Layout> TreePrinter<D> {
 
     /// A match-arm pattern: a plain binder, an inductive constructor tag applied to sub-patterns, a tuple pattern, or a struct pattern — the refutable counterpart of [`TreePrinter::pattern`] (see `MatchPattern`'s doc comment). `Variant` stays positional (constructors have no field labels); `Tuple`/`Struct` mirror [`TreePrinter::pattern`]'s own field-printing exactly.
     fn match_pattern(self, pattern: MatchPattern<D>) -> Printer {
-        match pattern {
+        recurse(|| match pattern {
             MatchPattern::Binder(binder) => self.binder(binder),
             MatchPattern::Wildcard(blank) => self.blank(blank),
             MatchPattern::Variant { tag, args } => flat([
@@ -573,7 +573,7 @@ impl<D: Layout> TreePrinter<D> {
             ]),
             MatchPattern::List(elements) => self.run("[", elements),
             MatchPattern::Bytes(elements) => self.run("0x[", elements),
-        }
+        })
     }
 
     /// A run under its bracket `open`, laid out as the literal that builds the value is: its elements, then its rest where it is open.

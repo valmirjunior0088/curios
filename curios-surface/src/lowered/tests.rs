@@ -2,7 +2,9 @@
 
 use {
     super::*,
-    curios_core::{Apply, Argument, Build, Metavar, MetavarId, MetavarOrigin},
+    crate::{Blank, MatchPattern, Slot, written_pattern},
+    curios_common::{Plicity, Qualifier},
+    curios_core::{Apply, Argument, Atom, Build, Metavar, MetavarId, MetavarOrigin},
 };
 
 #[test]
@@ -128,4 +130,58 @@ fn a_variable_instantiated_at_a_transient_stands_as_its_node() {
     assert!(matches!(&**head, Node::Transient(Transient::Hole(_))));
     assert!(Rc::ptr_eq(&head.inner, &arguments[0].term.inner));
     assert!(Rc::ptr_eq(&head.inner, &hole.inner));
+}
+
+/// Each walk over a pattern takes its room as it goes: on a test thread none that keeps a hundred bytes a level gets through this one without.
+#[test]
+fn a_pattern_nested_twenty_thousand_deep_is_walked_copied_compared_and_freed() {
+    const DEPTH: usize = 20_000;
+    let declared = Global::Authored(Qualifier::from(["Deep"]));
+    let leaf = |field| LoweredPattern::Struct {
+        head: "Deep".to_string(),
+        structure: Mention::Declaration(declared),
+        fields: vec![(Plicity::Explicit, None, Subpattern::from(field))],
+    };
+    let nested = |leaf| {
+        (0..DEPTH).fold(leaf, |below, level| {
+            let below = Subpattern::from(below);
+            match level % 4 {
+                0 => LoweredPattern::Variant {
+                    tag: Atom::from("some"),
+                    at: WrittenAt::default(),
+                    args: vec![(Plicity::Explicit, below)],
+                },
+                1 => LoweredPattern::Tuple(vec![(None, below)]),
+                2 => LoweredPattern::List(LoweredElements::Closed(vec![below])),
+                _ => LoweredPattern::Struct {
+                    head: "Local".to_string(),
+                    structure: Mention::Local(Free::local(0, None)),
+                    fields: vec![(Plicity::Explicit, None, below)],
+                },
+            }
+        })
+    };
+    let pattern = nested(leaf(LoweredPattern::Binder));
+    let hashed = |pattern: &LoweredPattern| {
+        let mut hasher = DefaultHasher::new();
+        pattern.hash(&mut hasher);
+        hasher.finish()
+    };
+
+    assert_eq!(pattern.binders(), 1);
+    let mut structures = BTreeSet::new();
+    pattern.structures(&mut structures);
+    assert_eq!(structures, BTreeSet::from([declared]));
+
+    let copy = pattern.clone();
+    assert!(copy == pattern);
+    assert!(nested(leaf(LoweredPattern::WILDCARD)) != pattern);
+    assert_eq!(hashed(&copy), hashed(&pattern));
+
+    let written: MatchPattern = written_pattern(
+        (),
+        &pattern,
+        &mut iter::once(Slot::Wildcard(Blank::default())),
+    );
+    assert!(matches!(written, MatchPattern::Struct(_)));
 }
