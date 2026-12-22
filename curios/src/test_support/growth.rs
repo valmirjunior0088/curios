@@ -223,7 +223,7 @@ impl Growth {
 
 // The documents that hold a cost of growths, each by its title, named by the sweep where a growth is compiled below its depth and by the bench where a stage of one grows past its slope.
 
-/// The specification that holds what grows faster than its size only at sizes no hand writes.
+/// The specification that holds what grows faster than its size in programs another program writes.
 pub const GENERATED_PROGRAMS: &str =
     "compilation/305, A program another program wrote compiles in time that grows with its size";
 

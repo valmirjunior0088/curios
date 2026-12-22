@@ -1,6 +1,6 @@
 # A program another program wrote compiles in time that grows with its size
 
-A Curios program written by another program, from a schema, a table or a proof search, may nest thousands deep or run thousands of lines. Compiling it should take time that grows with its size. At several shapes it grows as the square of the size or faster, each shape far past what anyone writes by hand.
+A Curios program written by another program, from a schema, a table or a proof search, may nest thousands deep or run thousands of lines. Compiling it should take time that grows with its size. At several shapes it grows as the square of the size or faster, most of them far past what anyone writes by hand, and none known to be met by a program someone wrote.
 
 **Not refined yet.** It waits on a consumer: a generator somebody uses whose program meets one of the shapes below. That program says which costs matter, and each is shown again on it before its fix is designed. A cost that a program written by hand is found to pay leaves this specification for [compilation's findings](000-findings.md), or for a specification numbered from `100`.
 
@@ -13,13 +13,13 @@ Each growth was read when its cost was filed, at the sizes given, and is not ret
 ### Reading the program
 
 - **Modules nested n deep**: near the square of n, from 1,250 to 5,000 levels, in time and in memory. By samples, a module's name is as long as its depth, and is hashed and compared whole at every lookup (`Spelling`, `Qualifier::cmp`, `curios-common/src/qualifier.rs`). Fix, not drawn: a name compared by its interned parent and its last segment.
-- **A tuple pattern a `let` takes apart, nested n deep**: the square of n, at 600 and 1,200 levels, where the same pattern in a `match` arm is linear. By reading, each level closes a `let` block of its own over everything beneath it (`wrap`, `curios-module/src/into_core/lowerer.rs`). Fix: one capture for all the levels.
+- **A tuple pattern a `let` takes apart, nested n deep**: the square of n in what is counted and six times the time a doubling, at 600 and 1,200 levels, where the same pattern in a `match` arm is linear. By reading, each level closes a `let` block of its own over everything beneath it (`wrap`, `curios-module/src/into_core/lowerer.rs`). And each level gathers the labels of everything beneath it to find its own extent (`pattern_span`). Fix: one capture for all the levels, and an extent read off the pattern itself.
 
 ### Elaborating it
 
 - **A term whose type nests as deep as the term does**, `Option/some(Option/some(…))`: five to seven times a doubling, at 120 to 480 levels, and about the square in erasure. Each level's implicit argument is checked whole again, since the table that would answer is dropped with the search it was filled in (`solved`, `curios-elab/src/convert.rs`). Fix: its entries that name no local and no open part are kept until the declaration ends.
 - **A nested list literal whose type an implicit argument is solved to**: near the square, at 400 to 1,600 levels. By reading, checking an argument builds equal terms anew, and a later table compares them whole. Fix: a check that changes nothing hands back the node it was given.
-- **A numeral at the centre of nested generic calls**: three to four times as long for each level added, at 11 to 13 levels. By reading, the cache refuses a term that holds an open universe level, and the numeral waits for the end of its term.
+- **A numeral at the centre of nested generic calls**: three to four times as long for each level added, at 11 to 13 levels. By reading, the cache refuses a term that holds an open universe level, and the numeral waits for the end of its term. `curios-elab/README.md` says that nothing it caches by costs work per occurrence of a shared node, which is false of this one.
 - **Two variables of a nested record compared**: the square of the depth at 500 and 1,000, and the cube for a call on a curried chain or a path of fields. A path that can unfold nothing is walked to its root at each step (`unfold_rec_proj`, `unfold_rec_apply`, `curios-analysis/src/reduction.rs`), which both checkers trust. Fix, not tried: a path that holds no recursive group and names no declaration is answered at once.
 - **A tuple pattern nested under a `let` or a parameter**: past linear in elaboration, and every nested pattern past it in the certifier. Neither cause is known.
 - **A list literal of k locals taken apart**: the square of k, 2.5 s at 512 and 8.0 s at 1,024 over ten declarations. Each rest asks again what every local reduces to. Fix: the scope is asked once a literal.

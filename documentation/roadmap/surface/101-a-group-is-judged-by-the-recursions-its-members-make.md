@@ -31,7 +31,7 @@ In each, a group written wider than its recursions means what its recursions mea
 
 - **One search.** Every group's parts are found by `strongly_connected`, a part after every part it reaches, which is the order they elaborate in. `cycles` goes. Where the lint names the parts, it names them in the order their first members are written.
 - **A local group.** The members of a recursion alone are held to a recursive binding's rules, each refusal naming the mention it is about; the rest lower as `let`s. An action counts as naming the action above it, so the one search orders a group and finds what it refuses: a recursion holding an action is one that needs its own result, or the result of an action below it, and the refusal says which, naming the two actions and the members between them. A member that performs none is computed where what it names is ready, which nobody can tell from its own place. The attempt of 2026-12-15 on the branch `housekeeping/local-groups` (`f4fcdc7ff`) finds the recursions and runs an action ahead of its place; it stands far behind the tree, and is written again rather than rebased.
-- **A top-level group.** A group found to fall into parts is elaborated again, each part as an item of its own, after the parts it reads, for definitions and for types alike. Closing each part's levels where it stands is not enough: the members of a group are elaborated at one instance, so `keep((A: Type, x: A) -> A, keep)(Nat, n)` beside a needless `and let keep(A: Type, x: A) -> A => x` would still ask a level to be below itself, where the two written alone compile. The demand that elaborates a unit's items already undoes an attempt and makes it again (`curios-elab/src/elaborate/module/demand.rs`), so the second elaboration is a needless group's alone. A declaration then holds an item for each part, which compilation's entry on `Declarations::item` and `declaration` waits on.
+- **A top-level group.** A group found to fall into parts is elaborated again, each part as an item of its own, after the parts it reads, for definitions and for types alike. Closing each part's levels where it stands is not enough: the members of a group are elaborated at one instance, so `keep((A: Type, x: A) -> A, keep)(Nat, n)` beside a needless `and let keep(A: Type, x: A) -> A => x` would still ask a level to be below itself, where the two written alone compile. The demand that elaborates a unit's items already undoes an attempt and makes it again (`curios-elab/src/elaborate/module/demand.rs`), so the second elaboration is a needless group's alone. A declaration then holds an item for each part, and where its place and its item's become two answers, the second name comes back.
 - **The lint.** The lowering counts a use of a recursion's member only where a name outside the recursion reads it, so a recursion nothing outside it reads is an unused `let`, a lone binding that reads only itself among them.
 
 ## Open
@@ -54,7 +54,7 @@ A group found to fall into parts is elaborated again part by part, definitions a
 
 The lint reads the recursions stage 1 finds, as **The design** states.
 
-**Check.** The three programs of the third case each told `unused let`; a local recursion called from outside stays quiet.
+**Check.** `go`, the `even` and `odd` that call only each other, and a lone binding that reads only itself each told `unused let`; a local recursion called from outside stays quiet.
 
 ## Verification and retirement
 
