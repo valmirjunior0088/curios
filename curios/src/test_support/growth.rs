@@ -221,11 +221,11 @@ impl Growth {
     ];
 }
 
-// The entries of compilation's findings that hold a cost of growths, each by its title, named by the sweep where a growth is compiled below its depth and by the bench where a stage of one grows past its slope.
+// The documents that hold a cost of growths, each by its title, named by the sweep where a growth is compiled below its depth and by the bench where a stage of one grows past its slope.
 
-/// The entry that holds [`Growth::Modules`]' cost.
-pub const MODULES_NEST: &str =
-    "compilation's findings, Modules nested n deep are read in about the square of n";
+/// The specification that holds what grows faster than its size only at sizes no hand writes.
+pub const GENERATED_PROGRAMS: &str =
+    "compilation/305, A program another program wrote compiles in time that grows with its size";
 
 /// The entry that holds the cost of a nest of arms.
 pub const MATCHES_NEST: &str =
@@ -234,27 +234,9 @@ pub const MATCHES_NEST: &str =
 /// The decision that holds the price of a signature nested deep: each level of its classification is paid for from the budget, by both checkers.
 pub const LEVELS_ARE_PAID: &str = "soundness's decisions, A reduction step costs what it builds";
 
-/// The entry that holds the cost of a term whose type nests with it.
-pub const TYPES_NEST: &str = "compilation's findings, A term whose type nests as deep as the term does is checked in about the cube of its depth, and erased in about its square";
-
-/// The entry that holds the cost of a pattern tree the lowering reads again at each level.
-pub const PATTERNS_NEST: &str = "compilation's findings, A tuple pattern a `let` takes apart, nested n deep, is lowered in about the cube of n and reads Core nodes in its square";
-
-/// The entry that holds the cost of a tuple pattern a `let` or a parameter takes apart level by level, and the certifier's over every nested pattern.
-pub const PATTERNS_TAKEN_APART: &str = "compilation's findings, Uncertain: a tuple pattern nested n deep under a `let` or a parameter is elaborated past the slope, and the certifier is read past it over every nested pattern";
-
 /// The specification that holds the cost of a constructor pattern whose arm solves a variable at each level.
 pub const CONSTRUCTOR_PATTERNS_NEST: &str =
     "compilation/204, A binder opened again moves only what reads it";
-
-/// The entry that holds the cost of a nest of list literals in the code generators.
-pub const LISTS_GENERATED: &str = "compilation's findings, A list literal nested n deep takes Binaryen and Cranelift about the square of n";
-
-/// The entry that holds the cost of a nest of list literals in elaboration.
-pub const LISTS_ELABORATED: &str = "compilation's findings, Uncertain: a list literal nested n deep is elaborated in about the square of n, by a walk other than re-validation";
-
-/// The entry that holds the cost of a sum over a value read at run time, Binaryen's.
-pub const PRODUCTS_ADD: &str = "compilation's findings, One expression adding a few hundred products takes Binaryen a time that grows faster than its length, nearly all in one pass";
 
 /// The program `growth` writes at `size`.
 pub fn grown(growth: Growth, size: usize) -> String {

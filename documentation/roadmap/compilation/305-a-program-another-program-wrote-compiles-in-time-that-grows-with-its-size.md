@@ -1,0 +1,51 @@
+# A program another program wrote compiles in time that grows with its size
+
+A Curios program written by another program, from a schema, a table or a proof search, may nest thousands deep or run thousands of lines. Compiling it should take time that grows with its size. At several shapes it grows as the square of the size or faster, each shape far past what anyone writes by hand.
+
+**Not refined yet.** It waits on a consumer: a generator somebody uses whose program meets one of the shapes below. That program says which costs matter, and each is shown again on it before its fix is designed. A cost that a program written by hand is found to pay leaves this specification for [compilation's findings](000-findings.md), or for a specification numbered from `100`.
+
+The rule is already decided for our own stages: [every stage but reduction costs the graph it is handed](../../design/compilation/every-stage-but-reduction-costs-the-graph-it-is-handed.md). The code generators are held to nothing, and only what we emit for them is ours to change.
+
+## What is known
+
+Each growth was read when its cost was filed, at the sizes given, and is not retaken here. "By reading" marks a cause no probe has shown.
+
+### Reading the program
+
+- **Modules nested n deep**: near the square of n, from 1,250 to 5,000 levels, in time and in memory. By samples, a module's name is as long as its depth, and is hashed and compared whole at every lookup (`Spelling`, `Qualifier::cmp`, `curios-common/src/qualifier.rs`). Fix, not drawn: a name compared by its interned parent and its last segment.
+- **A tuple pattern a `let` takes apart, nested n deep**: the square of n, at 600 and 1,200 levels, where the same pattern in a `match` arm is linear. By reading, each level closes a `let` block of its own over everything beneath it (`wrap`, `curios-module/src/into_core/lowerer.rs`). Fix: one capture for all the levels.
+
+### Elaborating it
+
+- **A term whose type nests as deep as the term does**, `Option/some(Option/some(…))`: five to seven times a doubling, at 120 to 480 levels, and about the square in erasure. Each level's implicit argument is checked whole again, since the table that would answer is dropped with the search it was filled in (`solved`, `curios-elab/src/convert.rs`). Fix: its entries that name no local and no open part are kept until the declaration ends.
+- **A nested list literal whose type an implicit argument is solved to**: near the square, at 400 to 1,600 levels. By reading, checking an argument builds equal terms anew, and a later table compares them whole. Fix: a check that changes nothing hands back the node it was given.
+- **A numeral at the centre of nested generic calls**: three to four times as long for each level added, at 11 to 13 levels. By reading, the cache refuses a term that holds an open universe level, and the numeral waits for the end of its term.
+- **Two variables of a nested record compared**: the square of the depth at 500 and 1,000, and the cube for a call on a curried chain or a path of fields. A path that can unfold nothing is walked to its root at each step (`unfold_rec_proj`, `unfold_rec_apply`, `curios-analysis/src/reduction.rs`), which both checkers trust. Fix, not tried: a path that holds no recursive group and names no declaration is answered at once.
+- **A tuple pattern nested under a `let` or a parameter**: past linear in elaboration, and every nested pattern past it in the certifier. Neither cause is known.
+- **A list literal of k locals taken apart**: the square of k, 2.5 s at 512 and 8.0 s at 1,024 over ten declarations. Each rest asks again what every local reduces to. Fix: the scope is asked once a literal.
+- **A sum denoted from its syntax**, as a proof by reflection does: the square of its leaves, at 100 to 400. The cause is not known.
+- **Many guards in view at once**: the elaborator's time grows four to five times a doubling, at 40 to 160 guards, and no look counts it. By reading, a stuck form is put to every equation in force, and each height checks again what the last one read (`kept_spelling`, `curios-elab/src/reduce.rs`).
+- **Many facts in scope**: the prover reads every fact for each bound, so a declaration pays its bounds times its facts; at 64 of each that is two thirds of elaboration's looks. Fix: the scope's statements are read once.
+- **Type functions that each name the one before twice under a `match`**: twice the universe levels at each link, 26, 82 and 282 at 4, 6 and 8. Whether two mentions may share their levels is open.
+
+### Certifying it
+
+- **A body of n `let`s**: the square of n, at 2,000 to 8,000, 2.6 s at the last, and no look counts it. Each binder is asked whether it holds a proof with every earlier binder assumed again (`Asking::proves`, `curios-cert/src/certifier/stating.rs`). Fix, in the trusted base: only the binders its type names are assumed.
+
+### Generating its code
+
+- **A nested list literal**: Binaryen and Cranelift take near the square of the depth, at 2,000 to 8,000 levels. Which pass is not known.
+- **A sum of several hundred products**: Binaryen's time grows 2.65 and then 2.85 times a doubling, at 100 to 400 terms, nearly all in its inlining pass.
+- **Many string constants**: Cranelift takes three and a half times as long at 10,000 as at 5,000, where the same count of numbers takes twice as long. Neither the list that holds them nor their data segments are the cause.
+- **A literal whose elements are the answers of calls**: by reading alone, each answer is held in a local until the whole literal is built, so past 50,000 elements an engine refuses the function. Fix: the array is begun before the first call.
+- **Many functions over many types**: numbering a module looks for each function's type among all of them (`Indices::new`, `curios-wasm/src/writer/indices.rs`), so it costs functions times types, 172,755 steps at most in the corpus. By reading alone. Fix: the walk that numbers the types keeps each by its name.
+
+## Open
+
+- What a generator would meet first, which sets the order.
+- Whether the shared causes reach further than shown: a check that hands back its node may also settle part of the nested-type cost and the nested patterns.
+- What counts the work of the stages past erasure, which is [tooling/300](../tooling/300-parsing-and-the-stages-past-erasure-count-their-work.md)'s to settle.
+
+## Verification and retirement
+
+The consumer's program is compiled at three sizes, each double the last, and every stage of ours takes about twice as long at each doubling. `growth_slopes` states no growth past its slope for a cost held here, and the nesting suite (`curios/src/tests/nesting.rs`) compiles at its full depth each shape it now takes at less because of one. Both name this specification until then.

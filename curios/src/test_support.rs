@@ -2,9 +2,8 @@
 
 mod growth;
 pub use growth::{
-    CONSTRUCTOR_PATTERNS_NEST, Growth, LEVELS_ARE_PAID, LISTS_ELABORATED, LISTS_GENERATED,
-    MATCHES_NEST, MODULES_NEST, PATTERNS_NEST, PATTERNS_TAKEN_APART, PRODUCTS_ADD, TYPES_NEST,
-    grown, joined, program, repeated,
+    CONSTRUCTOR_PATTERNS_NEST, GENERATED_PROGRAMS, Growth, LEVELS_ARE_PAID, MATCHES_NEST, grown,
+    joined, program, repeated,
 };
 
 mod scans;

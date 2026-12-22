@@ -14,7 +14,7 @@
 ## Known
 
 - **A conjunction and a disjunction compile to what they compile to today.** Read off `wonder --stage cps-optm`, each spelling compiled alone: a recursion that ends in `x < 10 && all(rest)` is one loop, and so is one that ends in `both(x < 10, all(rest))`; a match on either keeps its second operand in the arm that needs it. They part where both operands are values already, which the operation joins in one instruction and the match takes a branch for.
-- **A negation compiles to a branch more.** A guard on `a != b` is today one comparison, `xor` with `true` folded into the comparison that negates it (`fold_negated_comparisons`, `curios-cps/src/optimize/negated.rs`). Written as a match it is the comparison, a jump handing `0` or `1` to a join, and the join's own switch on it, and so are `xor` and `Bool`'s `==`: the shape [a finding](../compilation/000-findings.md) holds of every two-valued answer a program matches on. No time was found in it: 900 million turns of a loop on `a != b` take 2.37 to 2.43 s as it stands and 2.33 to 2.49 s as a match, and one on two conjuncts 1.75 to 1.89 s and 1.70 to 1.75 s, three runs of each interleaved at `b4551503e` on a machine that was not quiet.
+- **A negation compiles to a branch more.** A guard on `a != b` is today one comparison, `xor` with `true` folded into the comparison that negates it (`fold_negated_comparisons`, `curios-cps/src/optimize/negated.rs`). Written as a match it is the comparison, a jump handing `0` or `1` to a join, and the join's own switch on it, and so are `xor` and `Bool`'s `==`: the shape of every answer of constants a program matches on. No time was found in it: 900 million turns of a loop on `a != b` take 2.37 to 2.43 s as it stands and 2.33 to 2.49 s as a match, and one on two conjuncts 1.75 to 1.89 s and 1.70 to 1.75 s, three runs of each interleaved at `b4551503e` on a machine that was not quiet.
 - **The elaborator writes one of the four.** `a != b` is elaborated to the exclusive disjunction of `a == b` and `true` (`curios-elab/src/elaborate/binding.rs`), and `Bool/not` is declared as it, so a program that names no operator of `Bool`'s holds one. [The syntax reference](../../language.md) defines `a != b` as `Bool/not(a == b)`.
 - **A call that steps to nothing stays the call it was written as.** A refusal prints `both(x, y)` where `x` is a variable, so a reduct over a definition holds a name and no match in its place. A guard written as a call of such a definition, or as a match in place, knows itself in its arms as a guard on an operator does, and one with its operands exchanged does not, in either form.
 - **What stays.** `Bool`, its two literals and its match are Core's, and [the findings beside this file](000-findings.md) hold whether they need to be. A proposition apart by a law of `Bool`'s stays [its author's to carry](307-a-proposition-apart-by-bools-laws-is-proved-by-the-elaborator.md).
@@ -40,7 +40,6 @@
 
 ## Open
 
-- **Whether the jump that carries a literal is resolved first.** [The finding](../compilation/000-findings.md) that holds it, settled before stage 2, leaves a guard on `a != b` the one branch it is today. The stages stand without it, at the branch no measurement saw.
 - **What reading a statement by its reduct costs `/std`**, read off a prototype of stage 2.
 
 ## Verification and retirement

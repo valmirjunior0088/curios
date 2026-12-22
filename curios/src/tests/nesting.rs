@@ -73,27 +73,27 @@ swept! {
     guards: Guards;
     let_values: LetValues;
     tests: Tests;
-    right_plus: RightPlus at 2_500 while PRODUCTS_ADD;
-    left_plus: LeftPlus at 2_500 while PRODUCTS_ADD;
-    lambdas: Lambdas at 10_000 while TYPES_NEST;
-    bangs: Bangs at 1_000 while TYPES_NEST;
-    declarations: Declarations at 2_000 while TYPES_NEST;
-    struct_literals: StructLiterals at 250 while TYPES_NEST;
-    modules: Modules at 2_500 while MODULES_NEST;
+    right_plus: RightPlus at 2_500 while GENERATED_PROGRAMS;
+    left_plus: LeftPlus at 2_500 while GENERATED_PROGRAMS;
+    lambdas: Lambdas at 10_000 while GENERATED_PROGRAMS;
+    bangs: Bangs at 1_000 while GENERATED_PROGRAMS;
+    declarations: Declarations at 2_000 while GENERATED_PROGRAMS;
+    struct_literals: StructLiterals at 250 while GENERATED_PROGRAMS;
+    modules: Modules at 2_500 while GENERATED_PROGRAMS;
     matches: Matches at 2_500 while MATCHES_NEST;
     headless_matches: HeadlessMatches at 1_250 while MATCHES_NEST;
     bind_guards: BindGuards at 1_250 while MATCHES_NEST;
     tuples: Tuples;
     projections: Projections;
-    tuple_patterns: TuplePatterns at 1_000 while PATTERNS_NEST;
-    struct_patterns: StructPatterns at 1_000 while PATTERNS_TAKEN_APART;
-    struct_match_patterns: StructMatchPatterns at 1_000 while PATTERNS_TAKEN_APART;
-    tuple_match_patterns: TupleMatchPatterns at 1_000 while PATTERNS_TAKEN_APART;
+    tuple_patterns: TuplePatterns at 1_000 while GENERATED_PROGRAMS;
+    struct_patterns: StructPatterns at 1_000 while GENERATED_PROGRAMS;
+    struct_match_patterns: StructMatchPatterns at 1_000 while GENERATED_PROGRAMS;
+    tuple_match_patterns: TupleMatchPatterns at 1_000 while GENERATED_PROGRAMS;
     variant_patterns: VariantPatterns at 500 while CONSTRUCTOR_PATTERNS_NEST;
     variant_match_patterns: VariantMatchPatterns at 500 while CONSTRUCTOR_PATTERNS_NEST;
     list_match_patterns: ListMatchPatterns at 250 while CONSTRUCTOR_PATTERNS_NEST;
     local_functions: LocalFunctions;
-    lists: Lists at 2_000 while LISTS_GENERATED;
+    lists: Lists at 2_000 while GENERATED_PROGRAMS;
 }
 
 /// The nestings the text writes and its tree does not keep, so that no place names them: a parenthesis is gone once its term is parsed.
