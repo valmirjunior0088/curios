@@ -141,6 +141,18 @@ fn a_body_generic_in_a_sort_is_linked_at_the_sort_each_use_states() {
     assert_eq!(run(source), b"2");
 }
 
+// A tuple over the sort is a pair of values at `Type` and one proposition, which holds nothing, at `Prop`: `total` erases to a form that projects both fields and to one that reads none of its tuple. A use at `Prop` linked to the form that projects would read the fields of a value that has none.
+#[test]
+fn a_body_that_reads_a_tuple_over_a_sort_is_linked_at_the_sort_each_use_states() {
+    let source = r#"
+        use /std/{Nat, print}
+        use /std/Bool/{True}
+        let total(@A: Sort, x: {A, A}, f: (A) -> Nat) -> Nat => f(x.0) + f(x.1);
+        print(Nat/to_str(total((1, 2), (n) => n) + total((True/qed(), True/qed()), (_) => 10)))
+        "#;
+    assert_eq!(run(source), b"23");
+}
+
 // An arm answers a function into the types, and what the match answers is applied outside it: at `K(true)`, which is `Type`, the arm holds a function of the one parameter its reader applies, whatever `g(0)` is.
 #[test]
 fn a_function_into_the_types_an_arm_answers_is_applied_outside_its_match() {
