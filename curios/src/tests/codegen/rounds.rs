@@ -175,3 +175,29 @@ fn a_function_handing_itself_to_a_helper_called_once_is_not_moved_into_itself() 
         "#,
     );
 }
+
+/// Two chains of appends to a run of bytes, each begun before either goes on, so what the first fused removes is what the second's first append went on to.
+#[test]
+fn chains_of_appends_begun_one_inside_another_are_each_fused() {
+    rounds_close_well_formed(
+        r#"
+        use /std/{Option, Str, Nat, Byte, Bytes, List, Try, Io, Proc, Fmt}
+        let probe(r: Bytes, x: Byte, y: Byte) -> Nat =>
+            let p = 0x[..r, x];
+            let q = 0x[..r, y];
+            let q2 = 0x[..q, x];
+            let p2 = 0x[..p, y];
+            Bytes/length(p2) * 10 + (match Bytes/eql(p2, q2) | true => 1 | false => 0 end);
+        let execute() -> Try(Io, Str, {}) =>
+            let arguments = Proc/args()!;
+            let input = match List/try_get(arguments, 0) | some(b) => b | none() => 0x[] end;
+            let answer = match input
+                | 0x[] => 0
+                | 0x[x, ..more] => match more | 0x[] => 0 | 0x[y, ..rest] => probe(rest, x, y) end
+                end;
+            let () = Fmt/print("%\n")(answer)!;
+            Try/pure(());
+        execute()
+        "#,
+    );
+}

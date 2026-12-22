@@ -333,7 +333,7 @@ pub fn retarget(
 pub fn fuse_append_chains(module: &mut Module) -> bool {
     let counts = module.value_use_counts();
 
-    // Every packed append by its result — node, base, element, successor — and every packed literal binding, so a chain rooted at an interned empty is recognized.
+    // Every packed append by its result — node, base, element — and every packed literal binding, so a chain rooted at an interned empty is recognized. What an append goes on to is asked of the module where it is used: a chain fused before may have removed the node this read would have found.
     let mut appends = BTreeMap::new();
     let mut literals = BTreeMap::new();
     for (id, node) in module.live_nodes() {
@@ -342,9 +342,9 @@ pub fn fuse_append_chains(module: &mut Module) -> bool {
                 result,
                 op: Intrinsic::BytesAppend,
                 args,
-                next,
+                ..
             } => {
-                appends.insert(*result, (id, args[0].clone(), args[1].clone(), *next));
+                appends.insert(*result, (id, args[0].clone(), args[1].clone()));
             }
             Node::LetValue {
                 result,
@@ -367,8 +367,14 @@ pub fn fuse_append_chains(module: &mut Module) -> bool {
         _ => false,
     };
 
+    let after = |module: &Module, append: NodeId| {
+        module[append]
+            .successor()
+            .expect("an append binds its result over what follows")
+    };
+
     let mut changed = false;
-    for (&tip, &(tip_node, ref tip_base, ref tip_elem, tip_next)) in &appends {
+    for (&tip, &(tip_node, ref tip_base, ref tip_elem)) in &appends {
         let consumed_as_base = appends
             .values()
             .any(|(_, base, ..)| *base == Atom::Value(tip));
@@ -382,7 +388,7 @@ pub fn fuse_append_chains(module: &mut Module) -> bool {
         while let Atom::Value(value) = &root
             && interior(value)
         {
-            let (node, base, elem, _) = &appends[value];
+            let (node, base, elem) = &appends[value];
             chain.push((*node, *value));
             elems.push(elem.clone());
             root = base.clone();
@@ -394,6 +400,7 @@ pub fn fuse_append_chains(module: &mut Module) -> bool {
             continue;
         }
 
+        let tip_next = after(module, tip_node);
         let chunk = Intrinsic::BytesChunk(elems.len());
         if rooted_empty {
             module.set_node(
@@ -427,10 +434,7 @@ pub fn fuse_append_chains(module: &mut Module) -> bool {
         // The interior appends are dead once the tip stops reading them, and the chain splices its own nodes out here, in the pass that rewired them, rather than leave a dead binding for dead-binding elimination.
         let redirect = chain
             .iter()
-            .map(|&(node, value)| {
-                let (_, _, _, next) = appends[&value];
-                (node, next)
-            })
+            .map(|&(node, _)| (node, after(module, node)))
             .collect();
         splice_dead_nodes(module, &redirect);
         for (node, value) in chain {
