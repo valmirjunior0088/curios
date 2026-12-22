@@ -70,7 +70,7 @@ fn a_warming_batch_waits_the_cap_until_a_document_joins_it() {
     assert_eq!(waits, [SETTLE, Duration::ZERO]);
 }
 
-/// A check is told the editor as it goes where the client takes progress: a progress begun under a token the client is asked to create, a report for each unit the fold compiles and none for one it reuses or for the program, and an end; a client that advertises none is told none.
+/// A check is told the editor as it goes where the client takes progress: a progress begun under a token the client is asked to create, a report for each unit the fold compiles, one at the compilation root named as the subject is, and none for one it reuses or for the program, and an end; a client that advertises none is told none.
 #[test]
 fn a_check_is_told_as_a_progress_reporting_each_unit_compiled() {
     let keeping = keeping();
@@ -80,7 +80,7 @@ fn a_check_is_told_as_a_progress_reporting_each_unit_compiled() {
     let mut reporting = Reporting {
         sender: &*keeping.sender,
         told: &mut told,
-        open: false,
+        open: None,
     };
     reporting.asked(&curios_package::Named::Stdin, None);
     reporting.step(curios_pipeline::Progress::Reused(&reused), None);
@@ -88,6 +88,13 @@ fn a_check_is_told_as_a_progress_reporting_each_unit_compiled() {
         curios_pipeline::Progress::Compiling {
             unit: &compiled,
             compiled: curios_module::Compiled::Built,
+        },
+        None,
+    );
+    reporting.step(
+        curios_pipeline::Progress::Compiling {
+            unit: &curios_common::Qualifier::empty(),
+            compiled: curios_module::Compiled::Tested,
         },
         None,
     );
@@ -101,6 +108,7 @@ fn a_check_is_told_as_a_progress_reporting_each_unit_compiled() {
             "window/workDoneProgress/create".to_string(),
             "begin <stdin>".to_string(),
             format!("report compiling {}", compiled.join()),
+            "report compiling <stdin>".to_string(),
             "end".to_string(),
         ]
     );

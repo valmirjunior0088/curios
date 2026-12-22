@@ -137,7 +137,7 @@ pub struct EnteredText {
     pub linked: Option<curios_anf::Module>,
 }
 
-/// The Curios/Core `source` holds, entered on top of `predecessors` as a program is: read over them, compiled as a unit, and the term it closes with, where it closes with one, judged at the program contract over that unit and erased, `observe` handed the program as the certifier accepted it, its `core-elab` rung. A text that closes with no term is a module, a unit claiming `module`; one that closes with a term is a program's declarations, which claim the empty prefix as a loose program's do. `progress` is told it is taken on.
+/// The Curios/Core `source` holds, entered on top of `predecessors` as a program is: read over them, compiled as a unit, and the term it closes with, where it closes with one, judged at the program contract over that unit and erased, `observe` handed the program as the certifier accepted it, its `core-elab` rung. Either way it claims the empty prefix, as a text of Curios checked on its own does: one that closes with a term is a program's declarations, and one that closes with none is a module. `progress` is told it is taken on.
 ///
 /// **Its term is judged as it is written.** Curios/Core states every node, so the tails of what it closes with are not handed to `/std/Program`'s `execute`, which is the elaborator's rewriting of a program's tails: what it closes with is put at `Io({})` as it stands.
 pub fn enter_core_text(
@@ -145,7 +145,6 @@ pub fn enter_core_text(
     predecessors: Predecessors<'_>,
     syntax: &SyntaxRegistry,
     source: &Arc<Source>,
-    module: Qualifier,
     observe: &mut dyn FnMut(Stage<'_>),
     progress: &mut dyn FnMut(Progress<'_>),
 ) -> Result<EnteredText, CompileError> {
@@ -153,25 +152,19 @@ pub fn enter_core_text(
     let contract = Term::intrinsic(Intrinsic::io_type(Term::tuple_type_unit()));
     let read = read_core_text(source, &scope, &contract)
         .map_err(|unread| CompileError::Failure(vec![unread.report()]))?;
-    let mount = match read.entry {
-        Some(_) => {
-            progress(Progress::Entry { held: false });
-            Qualifier::empty()
-        }
-        None => {
-            // Curios/Core is read once, as it is written: it is the subject of no test compilation, whatever tests it writes.
-            progress(Progress::Compiling {
-                unit: &module,
-                compiled: Compiled::Built,
-            });
-            module
-        }
-    };
+    match read.entry {
+        Some(_) => progress(Progress::Entry { held: false }),
+        // Curios/Core is read once, as it is written: it is the subject of no test compilation, whatever tests it writes.
+        None => progress(Progress::Compiling {
+            unit: &Qualifier::empty(),
+            compiled: Compiled::Built,
+        }),
+    }
     let unit = compile_read(
         judging,
         predecessors,
         syntax,
-        vec![Mount::new(mount, RootKind::Ordinary)],
+        vec![Mount::new(Qualifier::empty(), RootKind::Ordinary)],
         &read,
     )
     .map_err(|unmade| unmade.reported(&read, predecessors, syntax))?;

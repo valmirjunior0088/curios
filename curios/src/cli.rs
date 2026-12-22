@@ -526,7 +526,7 @@ pub enum View {
     Witnesses,
 }
 
-/// What `--name` names: a witness by its name as Curios/Core writes it and `--witnesses` lists it, `/std/Nat/witness~/std/ops/Add(Nat)`, read by the reader Curios/Core is read with, and a declaration by its path, absolute, each segment written.
+/// A declaration as a flag names one: a witness by its name as Curios/Core writes it and `--witnesses` lists it, `/std/Nat/witness~/std/ops/Add(Nat)`, read by the reader Curios/Core is read with, and a declaration by its path, absolute, each segment written.
 fn declaration_named(written: &str) -> Result<Global, String> {
     if let Some(witness) = witness_named(written) {
         return Ok(Global::Witness(witness));
@@ -540,6 +540,14 @@ fn declaration_named(written: &str) -> Result<Global, String> {
         .ok_or_else(|| {
             "a declaration is named by its absolute path, as in `/std/Bool/not`, and a witness by its name as `--witnesses` lists it".to_string()
         })
+}
+
+/// What `--name` names: the subject's root module, written `/`, or what [`declaration_named`] reads.
+fn asked_named(written: &str) -> Result<Global, String> {
+    match written {
+        "/" => Ok(Global::Authored(Qualifier::empty())),
+        written => declaration_named(written),
+    }
 }
 
 impl Args for Query {
@@ -594,9 +602,9 @@ impl Args for Query {
                 Arg::new("name")
                     .long("name")
                     .value_name("PATH")
-                    .value_parser(declaration_named)
+                    .value_parser(asked_named)
                     .help(NAME.query_help(
-                        "What an absolute path names in the subject's scope: a declaration, by what it is declared as, its type, its members and how many witnesses it takes part in, where, and its text; a module, by what it exposes; both where a path names both. A witness is named as `--witnesses` lists it, `/std/Nat/witness~/std/ops/Add(Nat)`",
+                        "What an absolute path names in the subject's scope: a declaration, by what it is declared as, its type, its members and how many witnesses it takes part in, where, and its text; a module, by what it exposes; both where a path names both. `/` is the subject's root module. A witness is named as `--witnesses` lists it, `/std/Nat/witness~/std/ops/Add(Nat)`",
                     )),
             )
             .arg(flag(

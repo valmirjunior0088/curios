@@ -1,4 +1,4 @@
-//! `curios wonder` over a file and where it is checked: placed in the unit whose `mod` lines reach it, or alone — a file no `mod` declares, a module on standard input, an entry of declarations alone, a loose module's rungs and a stem that is no name.
+//! `curios wonder` over a file and where it is checked: placed in the unit whose `mod` lines reach it, or alone — a file no `mod` declares, a module on standard input, an entry of declarations alone, a loose module's rungs, whatever its stem, and the modules beside it.
 
 use {super::test_support::*, std::fs};
 
@@ -57,7 +57,7 @@ fn a_file_no_mod_declares_is_checked_on_its_own() {
     );
 }
 
-/// Text on standard input written as a module is checked as one, as a loose file is — a unit of its own, mounted at `/stdin` since it has no stem — so its items are answered one by one; a rung past a unit's needs a program, and refuses it as written as a module.
+/// Text on standard input written as a module is checked as one, as a loose file is — a unit of its own — so its items are answered one by one; a rung past a unit's needs a program, and refuses it as written as a module.
 #[test]
 fn a_module_on_standard_input_is_checked_as_a_unit_of_its_own() {
     let root = temporary("stdin-module");
@@ -81,7 +81,7 @@ fn a_module_on_standard_input_is_checked_as_a_unit_of_its_own() {
     );
 }
 
-/// A loose module is reprinted at the rungs a unit has, as a library's file is — `text` its own text parsed, `core` its lowering and `core-elab` its elaborated declarations, under its stem from a file and under `/stdin` from standard input — and a rung past them, rooted at a program's entry, refuses it as written as a module.
+/// A loose module is reprinted at the rungs a unit has, as a library's file is — `text` its own text parsed, `core` its lowering and `core-elab` its elaborated declarations, each named from the root — and a rung past them, rooted at a program's entry, refuses it as written as a module.
 #[test]
 fn a_loose_module_is_reprinted_at_a_units_rungs_and_no_other() {
     let root = temporary("loose-rungs");
@@ -89,10 +89,7 @@ fn a_loose_module_is_reprinted_at_a_units_rungs_and_no_other() {
     let module = "pub let double(n: /std/Nat) -> /std/Nat =>\n    n + n;\n";
     write(&root, "double.crs", module);
 
-    for (subject, stdin, mounted) in [
-        ("double.crs", "", "/double/double"),
-        ("-", module, "/stdin/double"),
-    ] {
+    for (subject, stdin) in [("double.crs", ""), ("-", module)] {
         let rung = |name: &str| curios(&root, &["wonder", "--stage", name, subject], stdin);
 
         let text = rung("text");
@@ -103,7 +100,7 @@ fn a_loose_module_is_reprinted_at_a_units_rungs_and_no_other() {
             let printed = stdout(&reprinted);
             assert!(reprinted.status.success(), "{subject} at {name}: {printed}");
             assert!(
-                printed.starts_with(&format!("let {mounted}: ")),
+                printed.starts_with("let /double: "),
                 "{subject} at {name}: {printed}"
             );
         }
@@ -138,32 +135,52 @@ fn an_entry_of_declarations_alone_is_refused_for_its_term_by_every_reader() {
     assert!(stopped.contains(refusal), "{stopped}");
 }
 
-/// A file written as a module whose stem is no name a module can take can be mounted nowhere, so it is refused where it is admitted, for its stem, by every command alike: the check, a test run and a question in its scope, none of which answers it as anything else. The same text under a stem that is a name is checked as a module and reports nothing.
+/// A file's stem is no part of a name, so a module whose stem no identifier spells is checked, tested and asked about as any other.
 #[test]
-fn a_module_file_whose_stem_is_no_name_is_refused_for_it() {
+fn a_module_file_is_answered_whatever_its_stem() {
     let root = temporary("stemless");
-    fs::create_dir_all(&root).unwrap();
-    let module = "use /std/{Nat}\n\npub let double(n: Nat) -> Nat =>\n    n * 2;\n";
-    write(&root, "my-file.crs", module);
-    write(&root, "myfile.crs", module);
+    write(
+        &root,
+        "my-file.crs",
+        "use /std/{Nat, Test}\n\npub let double(n: Nat) -> Nat =>\n    n * 2;\n\ntest holds =>\n    Test/assert(\"it holds\", true);\n",
+    );
 
-    for command in [
-        &["check", "my-file.crs"][..],
-        &["test", "my-file.crs"],
-        &["wonder", "--name", "/std/Nat/succ", "my-file.crs"],
-    ] {
-        let refused = curios(&root, command, "");
-        let said = String::from_utf8_lossy(&refused.stderr);
-        assert_eq!(refused.status.code(), Some(1), "{command:?}: {said}");
-        assert!(refused.stdout.is_empty(), "{command:?}: {said}");
-        assert!(
-            said.starts_with("unnameable module\n│  my-file.crs is written as a module, with no final term\n│  its stem `my-file` is no name a module can take"),
-            "{command:?}: {said}"
-        );
-    }
+    let checked = curios(&root, &["check", "my-file.crs"], "");
+    assert!(checked.status.success(), "{}", stdout(&checked));
 
-    let named = stdout(&curios(&root, &["check", "myfile.crs"], ""));
-    assert_eq!(named, "");
+    let tested = curios(&root, &["test", "my-file.crs"], "");
+    let narrated = String::from_utf8_lossy(&tested.stderr);
+    assert!(tested.status.success(), "{narrated}");
+    assert!(
+        narrated.contains("Tested `/holds`: passed in "),
+        "{narrated}"
+    );
+
+    let named = stdout(&curios(
+        &root,
+        &["wonder", "--name", "/double", "my-file.crs"],
+        "",
+    ));
+    assert!(named.starts_with("/double\n"), "{named}");
+}
+
+/// The modules beside a file checked on its own are named from the root, as those beside a program are: the file's stem is no part of a name.
+#[test]
+fn a_loose_modules_file_modules_are_named_from_the_root() {
+    let root = temporary("loose-beside");
+    write(&root, "main.crs", "pub mod util\n");
+    write(
+        &root,
+        "util.crs",
+        "pub let word: /std/Str =\n    \"beside\";\n",
+    );
+    let asked = |path: &str| curios(&root, &["wonder", "--name", path, "main.crs"], "");
+
+    let named = stdout(&asked("/util/word"));
+    assert!(named.starts_with("/util/word\n"), "{named}");
+
+    let stemmed = asked("/main/util/word");
+    assert_eq!(stemmed.status.code(), Some(1), "{}", stdout(&stemmed));
 }
 
 /// A question about a place narrates how the check of its file ended, as a question about a name does. The lowering answers a place whatever elaboration said after it, so a file one declaration of which is refused answers the place and closes as refused, beside the line a clean file gets; a file's classes are asked the same way.
@@ -188,18 +205,19 @@ fn a_question_about_a_place_narrates_how_its_files_check_ended() {
             "{question:?} is answered: {narrated}"
         );
         assert!(
-            narrated
-                .starts_with("Checking `/broke` · tests\nChecked `/broke` · tests: refused in "),
+            narrated.starts_with(
+                "Checking `broke.crs` · tests\nChecked `broke.crs` · tests: refused in "
+            ),
             "{question:?}: {narrated}"
         );
     }
     let answered = stdout(&curios(&root, &["wonder", "--at", "broke.crs:1:9"], ""));
-    assert!(answered.starts_with("/broke/fine\n"), "{answered}");
+    assert!(answered.starts_with("/fine\n"), "{answered}");
 
     let clean = curios(&root, &["wonder", "--at", "clean.crs:1:9"], "");
     let narrated = String::from_utf8_lossy(&clean.stderr);
     assert!(
-        narrated.starts_with("Checking `/clean` · tests\nChecked `/clean` · tests in "),
+        narrated.starts_with("Checking `clean.crs` · tests\nChecked `clean.crs` · tests in "),
         "{narrated}"
     );
 }

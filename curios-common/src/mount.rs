@@ -1,6 +1,6 @@
 //! Where a compilation's names come from: the prefixes units mount, and what each prefix may reach.
 //!
-//! A compilation is a set of units, and each unit claims one or more *prefixes*. The fixed prelude is two units claiming one each — `/sys` and `/std` — a package claims one, and the entry program claims the empty prefix, which is what makes it the entry. [`Mount`] pairs a prefix with whether it is a root only the compiler supplies.
+//! A compilation is a set of units, and each unit claims one or more *prefixes*. The fixed prelude is two units claiming one each — `/sys` and `/std` — a package claims one, and the subject a command is given, a program or a module checked on its own, claims the empty prefix. [`Mount`] pairs a prefix with whether it is a root only the compiler supplies.
 //!
 //! The name *is* the identity: which mount owns a declaration is [`Mount::owning`] over the name against the table of what is mounted, and the only thing carried is the mount list itself, one per module rather than one per declaration. Why a prefix and not an identity beside it is `README.md`'s decision.
 
@@ -13,7 +13,7 @@ use crate::Qualifier;
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[curios_archive::archived]
 pub struct Mount {
-    /// The prefix every name this mount owns lies within. The empty qualifier is the entry program's, and at most one mount may claim it.
+    /// The prefix every name this mount owns lies within. The empty qualifier is the subject's own, and at most one mount may claim it.
     pub prefix: Qualifier,
     pub kind: RootKind,
 }
@@ -25,7 +25,7 @@ impl Mount {
 
     /// The mount owning `name`: the most specific prefix `name` lies within, or `None` when nothing mounted claims it.
     ///
-    /// *Most specific* is load-bearing rather than a tie-break. The entry program mounts the empty prefix and every qualifier lies within that, so a `/std/Option` answered by the first match would come back ordinary. Mounts are pairwise disjoint, so no two of equal depth can both contain one name and there is no tie left to break.
+    /// *Most specific* is load-bearing rather than a tie-break. A program, or a module checked on its own, mounts the empty prefix and every qualifier lies within that, so a `/std/Option` answered by the first match would come back ordinary. Mounts are pairwise disjoint, so no two of equal depth can both contain one name and there is no tie left to break.
     ///
     /// `None` is a real answer, not a missing one: while the fixed prelude is prepared, only `/sys` and `/std` are mounted and the empty qualifier is the synthetic compilation root, owned by no unit.
     pub fn owning<'a>(mounts: &'a [Mount], name: &Qualifier) -> Option<&'a Mount> {

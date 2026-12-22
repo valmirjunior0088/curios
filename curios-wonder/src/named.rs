@@ -1102,9 +1102,9 @@ pub fn described_core_text(
     (cache, through): (Option<&Verdicts>, Option<&dyn Cache>),
     progress: &mut dyn FnMut(Progress<'_>),
 ) -> Result<Option<Described>, Vec<Diagnosis>> {
-    let (source, module) = origin.read(overlay).map_err(|refusal| vec![*refusal])?;
+    let source = origin.read(overlay).map_err(|refusal| vec![*refusal])?;
     let own = Fold::new(judging, &[], through)
-        .core_text_unit(&source, module, &mut *progress, |prelude, unit| {
+        .core_text_unit(&source, &mut *progress, |prelude, unit| {
             described_in_text(prelude, unit, asked)
         })
         .map_err(of_error)?;
@@ -1343,7 +1343,7 @@ pub fn referent(
             let (entrypoint, loader) = open(origin, declares, package.as_ref(), overlay)?;
             let (units, loader) = (overlaid(units, overlay), loader.tested());
             let declaration =
-                match path.and_then(|path| Some((path, mounting(&units, None, path)?))) {
+                match path.and_then(|path| Some((path, mounting(&units, None, &rooted(path)?)?))) {
                     // A path under a unit's mount names a declaration where that unit's lowering says so, so one that names a module alone is asked of no unit after it and of no check.
                     Some((path, (before, holding)))
                         if !declared_among(
@@ -1455,32 +1455,40 @@ enum Holder<'u> {
     Prelude(Documentation),
 }
 
-/// The unit that declares the modules under `asked`'s root: a unit of `scope`, or `unit` after it, whose mount is the root ([`mounting`]), and the prelude's where none is. A unit in scope comes first, so a package named `std` answers its own modules where the archived library stands behind it. `None` where neither holds the root: a module there is the program's own.
+/// The unit that declares the modules under `asked`'s root: a unit of `scope`, or `unit` after it, whose mount is the root ([`mounting`]), then the prelude's, and then the unit that claims the compilation root itself, a module checked on its own, which `/` names and every path no mount holds lies in. A unit in scope comes first, so a package named `std` answers its own modules where the archived library stands behind it. `None` where none holds the path: a module there is the program's own.
 fn holder<'u>(
     scope: &'u [RootSource],
     unit: Option<&'u RootSource>,
     asked: &Qualifier,
 ) -> Option<Holder<'u>> {
-    mounting(scope, unit, asked)
-        .map(|(scope, unit)| Holder::Unit { scope, unit })
-        .or_else(|| {
-            let root = Qualifier::from([asked.head()]);
+    let held = |prefix: &Qualifier| {
+        mounting(scope, unit, prefix).map(|(scope, unit)| Holder::Unit { scope, unit })
+    };
 
-            prelude_documentation()
-                .into_iter()
-                .find(|record| record.prefix == root)
-                .map(Holder::Prelude)
+    rooted(asked)
+        .and_then(|root| {
+            held(&root).or_else(|| {
+                prelude_documentation()
+                    .into_iter()
+                    .find(|record| record.prefix == root)
+                    .map(Holder::Prelude)
+            })
         })
+        .or_else(|| held(&Qualifier::empty()))
 }
 
-/// The unit of `scope`, or `unit` after it, whose mount is `asked`'s root, beside the units of `scope` before it.
+/// The prefix a mount holding `asked` claims, its first segment: none for the compilation root, which lies under no mount.
+fn rooted(asked: &Qualifier) -> Option<Qualifier> {
+    asked.iter().next().map(|root| Qualifier::from([root]))
+}
+
+/// The unit of `scope`, or `unit` after it, that claims `prefix`, beside the units of `scope` before it.
 fn mounting<'u>(
     scope: &'u [RootSource],
     unit: Option<&'u RootSource>,
-    asked: &Qualifier,
+    prefix: &Qualifier,
 ) -> Option<(&'u [RootSource], &'u RootSource)> {
-    let root = Qualifier::from([asked.head()]);
-    let mounts = |unit: &RootSource| unit.mounts().iter().any(|mount| mount.prefix == root);
+    let mounts = |unit: &RootSource| unit.mounts().iter().any(|mount| mount.prefix == *prefix);
 
     match scope.iter().position(&mounts) {
         Some(index) => Some((&scope[..index], &scope[index])),

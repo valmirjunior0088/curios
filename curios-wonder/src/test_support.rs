@@ -11,7 +11,7 @@ use {
     std::path::Path,
 };
 
-/// The subject `text`, on standard input and written in `written`, is asked about as, as `curios wonder -` admits it: a program where a term closes its declarations, and a module of its own at `/stdin` where none does.
+/// The subject `text`, on standard input and written in `written`, is asked about as, as `curios wonder -` admits it: a program where a term closes its declarations, and a module of its own where none does.
 pub fn stdin_subject(text: &str, written: WrittenIn) -> Subject {
     let selection = Selection::stdin(
         Supplied {

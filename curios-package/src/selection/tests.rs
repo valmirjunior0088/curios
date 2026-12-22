@@ -791,7 +791,7 @@ fn a_named_manifest_places_no_file_outside_its_package() {
     assert!(refusal.contains("is outside the package"), "{refusal}");
 }
 
-/// **The form.** A text no package declares is selected as what it is written as, read once, here: a module where no term closes its declarations — a file mounted at its stem and standard input at `/stdin`, Curios/Core as much as a program's text — and a program where one does, a file's text read through the overlay an editor holds before the disk. A module whose stem is no name can be mounted nowhere, and is refused here for it.
+/// **The form.** A text no package declares is selected as what it is written as, read once, here: a module where no term closes its declarations — a unit at the compilation root, a file's and standard input's alike, Curios/Core as much as a program's text — and a program where one does, a file's text read through the overlay an editor holds before the disk. A file's stem is no part of a name, so a module is selected whatever its stem.
 #[test]
 fn a_loose_text_is_selected_as_what_it_is_written_as() {
     const MODULE: &str = "pub let one : /std/Nat = 1;\n";
@@ -818,14 +818,14 @@ fn a_loose_text_is_selected_as_what_it_is_written_as() {
         Selection::of(Sought::File(root.join(name)), None, &root, overlay, None)
     };
     let mounted = |selection: Result<Selection, Box<Report>>| match selection {
-        Ok(Selection::Module(module)) => prefixes(vec![module.unit().expect("its unit")]),
+        Ok(Selection::Module(module)) => prefixes(vec![module.unit()]),
         Ok(_) => vec!["no module".to_string()],
         Err(report) => vec![report.render()],
     };
     let none = Overlay::default();
 
-    assert_eq!(mounted(file("double.crs", &none)), ["/double"]);
-    assert_eq!(mounted(stdin(MODULE)), ["/stdin"]);
+    assert_eq!(mounted(file("double.crs", &none)), [""]);
+    assert_eq!(mounted(stdin(MODULE)), [""]);
     assert_eq!(mounted(file("program.crs", &none)), ["no module"]);
     assert_eq!(mounted(stdin(STDIN)), ["no module"]);
     assert!(matches!(
@@ -834,11 +834,6 @@ fn a_loose_text_is_selected_as_what_it_is_written_as() {
     ));
 
     let editing = Overlay::of([(root.join("held.crs"), MODULE.to_string())]);
-    assert_eq!(mounted(file("held.crs", &editing)), ["/held"]);
-
-    let refused = mounted(file("my-file.crs", &none)).join("");
-    assert!(
-        refused.contains("unnameable module") && refused.contains("its stem `my-file`"),
-        "{refused}"
-    );
+    assert_eq!(mounted(file("held.crs", &editing)), [""]);
+    assert_eq!(mounted(file("my-file.crs", &none)), [""]);
 }

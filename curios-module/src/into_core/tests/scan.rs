@@ -186,3 +186,32 @@ fn a_standing_file_is_parsed_where_a_declaration_of_it_is_lowered_again() {
         "every declaration but the one whose name moved is the baseline's"
     );
 }
+
+/// The header of a module checked on its own is one of its files: a later lowering that reads the same text does not parse it, and one whose text moved does.
+#[test]
+fn a_root_modules_header_read_as_a_baseline_read_it_is_not_parsed() {
+    let root = written("root-header", &[("alone.crs", "pub let x: Type = Type;\n")]);
+    let file = root.join("alone.crs");
+    let baseline = into_core_unit(
+        &UnitSource::mounted(&RootSource::root(&file)),
+        &[],
+        syntax(),
+        None,
+    )
+    .unwrap();
+    let parsed_again = || {
+        let source = RootSource::root(&file);
+        let loaded = Loaded::of(
+            &UnitSource::mounted(&source),
+            Some(baseline.scans()),
+            &Qualifier::empty(),
+        )
+        .unwrap();
+
+        loaded.tree.get().is_some()
+    };
+
+    assert!(!parsed_again(), "a header whose text stands was parsed");
+    fs::write(&file, "pub let y: Type = Type;\n").unwrap();
+    assert!(parsed_again(), "a header whose text moved was not");
+}

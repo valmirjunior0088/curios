@@ -4,8 +4,8 @@
 mod tests;
 
 use {
-    crate::{LoadError, PackageRoot, RootSource, parsed},
-    curios_common::{Source, SourceName},
+    crate::{Error, LoadError, PackageRoot, RootSource, parsed},
+    curios_common::{Qualifier, Source, SourceName},
     curios_surface::{Entrypoint, Module, Unread},
     std::{fs, path::Path, sync::Arc},
 };
@@ -69,6 +69,14 @@ pub fn supply_entrypoint(text: &str) -> Result<(Entrypoint, RootSource, Arc<Sour
     let entrypoint = Entrypoint::parse(&source)?;
 
     Ok((entrypoint, RootSource::none(), source))
+}
+
+/// The module `loader` holds at the compilation root, as the entry of the program that runs its tests: its items, closed by [`Entrypoint::trivial`]'s term, which the tests' own tail takes the place of. `loader` is the module's own source, so its header is logged as read and its `mod` lines resolve where the module's do.
+pub fn module_entrypoint(loader: &RootSource) -> Result<Entrypoint, Error> {
+    Ok(Entrypoint {
+        module: loader.load(&Qualifier::empty())?,
+        ..Entrypoint::trivial()
+    })
 }
 
 /// [`open_entrypoint`] with `text` standing in for what `path` holds — an editor's unsaved buffer — paired with the same [`RootSource`] the file would get, so its file-backed `mod` declarations resolve where the saved file's would. The source names `path`, so a diagnostic about it reads as one about the file.

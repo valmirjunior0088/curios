@@ -57,7 +57,7 @@ pub fn falsified(
                 .map_err(|error| Unput::Diagnostics(of_error(error)))
         }
         Subject::CoreText { origin } => {
-            let (source, _) = origin
+            let source = origin
                 .read(overlay)
                 .map_err(|refusal| Unput::Diagnostics(vec![*refusal]))?;
 

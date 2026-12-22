@@ -494,13 +494,13 @@ fn a_target_runs_only_the_tests_of_what_it_selects() {
         &stderr(&loose),
         &[
             "Checking `scratch/loose.crs` · tests\n",
-            "Tested `/loose/in_loose`: passed in ",
+            "Tested `/in_loose`: passed in ",
             "Tested `scratch/loose.crs` · tests: 1 passed, 0 failed in ",
         ],
     );
 }
 
-/// Text on standard input written as a module runs its own tests as a file written as one does — a unit of its own, mounted at `/stdin` since it has no stem — and is no program for `run` to run.
+/// Text on standard input written as a module runs its own tests as a file written as one does, each named from the root, and is no program for `run` to run.
 #[test]
 fn a_module_on_standard_input_runs_its_own_tests_and_is_no_program_to_run() {
     let root = temporary("stdin-module");
@@ -512,7 +512,7 @@ fn a_module_on_standard_input_runs_its_own_tests_and_is_no_program_to_run() {
         &stderr(&tested),
         &[
             "Checking `<stdin>` · tests\n",
-            "Tested `/stdin/in_piped`: passed in ",
+            "Tested `/in_piped`: passed in ",
             "Tested `<stdin>` · tests: 1 passed, 0 failed in ",
         ],
     );

@@ -471,34 +471,91 @@ fn a_cabinet_that_cannot_be_written_is_said_once_and_changes_nothing() {
     );
 }
 
-/// A loose module is mounted below the root, where only a program's declarations stand at it. A path written from the root that names nothing, where the same path under the unit's own mount names a declaration, is told where that declaration stands, as a name that is not in scope is; one that names nothing under the mount either is refused with no such line; and the same text as a program, whose declarations stand at the root, is checked.
+/// A package's library is mounted below the root, where the declarations of a program and of a loose module stand. A path written from the root that names nothing, where the same path under the unit's own mount names a declaration, is told where that declaration stands, as a name that is not in scope is; one that names nothing under the mount either is refused with no such line; and the same text as a module or a program of its own, whose declarations stand at the root, is checked.
 #[test]
 fn a_path_from_the_root_that_misses_its_units_mount_is_told_where_the_name_stands() {
     const MODULE: &str = "pub mod Owner {\n    pub let secret: /std/Nat = 3;\n\n    pub mod Worker {\n        use /{${named}}\n\n        pub let read: /std/Nat = Owner/secret;\n    }\n}\n";
     let root = temporary("mount");
-    fs::create_dir_all(&root).unwrap();
+    write(
+        &root,
+        "curios.toml",
+        concat!(
+            "compiler = \"",
+            env!("CARGO_PKG_VERSION"),
+            "\"\nname = \"app\"\n"
+        ),
+    );
 
     let named = "Owner";
-    let missed = curios(&root, &["check", "-"], &fill!(MODULE, named));
+    let module = fill!(MODULE, named);
+    write(&root, "lib.crs", &module);
+    let missed = curios(&root, &["check"], "");
     assert_eq!(missed.status.code(), Some(1));
     let text = stdout(&missed);
     assert!(
         text.starts_with(
-            "unknown name\n│  `/Owner` names nothing\n│  `Owner` is `/stdin/Owner`\n│  write it absolute, or `use /stdin/{Owner}`\n│\n"
+            "unknown name\n│  `/Owner` names nothing\n│  `Owner` is `/app/Owner`\n│  write it absolute, or `use /app/{Owner}`\n│\n"
         ),
         "{text}"
     );
 
-    let program = fill!("${module}/std/print(\"\")\n", module = fill!(MODULE, named));
-    let checked = curios(&root, &["check", "-"], &program);
-    assert!(checked.status.success(), "{}", stdout(&checked));
+    let program = fill!("${module}/std/print(\"\")\n", module);
+    for text in [module.as_str(), program.as_str()] {
+        let checked = curios(&root, &["check", "-"], text);
+        assert!(checked.status.success(), "{}", stdout(&checked));
+    }
 
     let named = "Other";
-    let absent = stdout(&curios(&root, &["check", "-"], &fill!(MODULE, named)));
+    write(&root, "lib.crs", &fill!(MODULE, named));
+    let absent = stdout(&curios(&root, &["check"], ""));
     assert!(
         absent.starts_with("unknown name\n│  `/Other` names nothing\n│\n"),
         "{absent}"
     );
+}
+
+/// A module checked on its own stands at the compilation root, so a `mod` of its own claims its name there against every other unit, as a program's does.
+#[test]
+fn a_loose_modules_mod_collides_with_a_mounted_prefix() {
+    let root = temporary("loose-collision");
+    fs::create_dir_all(&root).unwrap();
+
+    let refused = curios(
+        &root,
+        &["check", "-"],
+        "pub mod std {\n    pub let x: Type = Type;\n}\n",
+    );
+    let text = stdout(&refused);
+    assert_eq!(refused.status.code(), Some(1), "{text}");
+    assert!(text.starts_with("prefix collision\n"), "{text}");
+
+    let other = curios(
+        &root,
+        &["check", "-"],
+        "pub mod other {\n    pub let x: Type = Type;\n}\n",
+    );
+    assert!(other.status.success(), "{}", stdout(&other));
+}
+
+/// The root of a module checked on its own is handed to nobody, as a program's is, so a public signature there may name a private declaration; one module below it, it may not.
+#[test]
+fn a_loose_modules_root_may_name_a_private_declaration_in_a_public_signature() {
+    const EXPOSING: &str =
+        "struct Hidden: Type {\n    n: /std/Nat,\n}\n\npub let f(h: Hidden) -> Hidden =>\n    h;\n";
+    let root = temporary("loose-exposure");
+    fs::create_dir_all(&root).unwrap();
+
+    let accepted = curios(&root, &["check", "-"], EXPOSING);
+    assert!(accepted.status.success(), "{}", stdout(&accepted));
+
+    let below = curios(
+        &root,
+        &["check", "-"],
+        &format!("pub mod M {{\n{EXPOSING}}}\n"),
+    );
+    let text = stdout(&below);
+    assert_eq!(below.status.code(), Some(1), "{text}");
+    assert!(text.contains("private item exposed"), "{text}");
 }
 
 /// A loose module is read past its broken items, as a package's library is: text on standard input whose declarations end it, the last of them read whole, is checked as the module it is, and each broken item is reported under that check.
@@ -520,7 +577,7 @@ fn a_loose_module_reports_each_broken_item() {
     );
     let narrated = String::from_utf8_lossy(&checked.stderr);
     assert!(
-        narrated.starts_with("Checking `/stdin` · tests\nChecked `/stdin` · tests: refused in "),
+        narrated.starts_with("Checking `<stdin>` · tests\nChecked `<stdin>` · tests: refused in "),
         "{narrated}"
     );
     assert!(narrated.ends_with("0 lints, 2 errors\n"), "{narrated}");

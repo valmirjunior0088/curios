@@ -180,12 +180,12 @@ fn core_text_footprint(
     else {
         return Ok(None);
     };
-    let (source, module) = origin
+    let source = origin
         .read(overlay)
         .map_err(|refusal| Unfooted::Diagnostics(vec![*refusal]))?;
     let mut seen = Seen::of(&described.path);
     let compiled = Fold::new(judging, &[], through)
-        .compile_core_text(&source, module, |stage| seen.observe(stage), &mut *progress)
+        .compile_core_text(&source, |stage| seen.observe(stage), &mut *progress)
         .map_err(|error| Unfooted::Diagnostics(of_error(error)))?;
     if compiled.is_none() {
         return Err(Unfooted::Unit);

@@ -2548,12 +2548,12 @@ pub struct Listeners<'a> {
 pub enum Progress<'a> {
     /// The fold is about to take this many mounted units, each compiled or taken from the cabinet, in the order it takes them.
     Planned { units: usize },
-    /// A mounted unit is about to be compiled, named by the prefix it claims, with what it is compiled for: built, or tested, its tests with it.
+    /// A unit is about to be compiled, named by the prefix it claims, the empty one for a module checked on its own, with what it is compiled for: built, or tested, its tests with it.
     Compiling {
         unit: &'a Qualifier,
         compiled: Compiled,
     },
-    /// A mounted unit is about to be compiled over a baseline — an earlier compilation of its sources, every item the edit did not reach reused from it — named and stated as a [`Progress::Compiling`] is, and followed by [`Progress::Compiled`] as one is.
+    /// A unit is about to be compiled over a baseline — an earlier compilation of its sources, every item the edit did not reach reused from it — named and stated as a [`Progress::Compiling`] is, and followed by [`Progress::Compiled`] as one is.
     Recompiling {
         unit: &'a Qualifier,
         compiled: Compiled,
@@ -2562,14 +2562,14 @@ pub enum Progress<'a> {
     Entry { held: bool },
     /// A mounted unit came from the cabinet instead; nothing is compiled for it, and no [`Progress::Compiled`] follows.
     Reused(&'a Qualifier),
-    /// `unit`'s check has come this far: `done` of the `of` declarations its walk holds are finished, and it is asking for `on`, where it is asking for one ([`Walked`]). Told as each declaration is asked for and as each finishes; a mounted unit by its prefix, the entry program by the empty prefix it owns.
+    /// `unit`'s check has come this far: `done` of the `of` declarations its walk holds are finished, and it is asking for `on`, where it is asking for one ([`Walked`]). Told as each declaration is asked for and as each finishes; a unit by the prefix it claims, the empty one for a program and for a module checked on its own.
     Walked {
         unit: &'a Qualifier,
         done: usize,
         of: usize,
         on: Option<&'a Global>,
     },
-    /// `unit` finished compiling: a mounted unit by its prefix, the entry program by the empty prefix it owns.
+    /// `unit` finished compiling: a unit by the prefix it claims, the empty one for a program and for a module checked on its own.
     Compiled { unit: &'a Qualifier },
     /// `unit`, just compiled, is about to be handed to the cache, which records what it compiled to and what each of its items read. Sent only where the fold has a cache, and followed by [`Progress::Filed`].
     Filing { unit: &'a Qualifier },

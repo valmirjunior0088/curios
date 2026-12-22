@@ -288,11 +288,10 @@ impl<'a> Fold<'a> {
         })
     }
 
-    /// The Curios/Core `source` holds checked on top of the fold, as [`Fold::check`] checks a program: read over the units in scope, compiled as a unit — claiming `module` where the text closes with no term — and the term it closes with judged at the program contract and erased (`enter_core_text`). Nothing is taken from the cache or handed to it: a text of Curios/Core is loose, compiled against the prelude alone and filed nowhere.
+    /// The Curios/Core `source` holds checked on top of the fold, as [`Fold::check`] checks a program: read over the units in scope, compiled as a unit, and the term it closes with judged at the program contract and erased (`enter_core_text`). Nothing is taken from the cache or handed to it: a text of Curios/Core is loose, compiled against the prelude alone and filed nowhere.
     pub fn check_core_text<O, P>(
         self,
         source: &Arc<Source>,
-        module: Qualifier,
         observe: O,
         progress: P,
     ) -> Result<bool, CompileError>
@@ -308,7 +307,6 @@ impl<'a> Fold<'a> {
                 predecessors,
                 &SYNTAX,
                 source,
-                module,
                 &mut observe,
                 progress,
             )
@@ -320,7 +318,6 @@ impl<'a> Fold<'a> {
     pub fn compile_core_text<O, P>(
         self,
         source: &Arc<Source>,
-        module: Qualifier,
         observe: O,
         progress: P,
     ) -> Result<Option<(curios_wasm::Module, ForeignStore)>, CompileError>
@@ -336,7 +333,6 @@ impl<'a> Fold<'a> {
                 predecessors,
                 &SYNTAX,
                 source,
-                module,
                 &mut observe,
                 progress,
             )?;
@@ -351,7 +347,6 @@ impl<'a> Fold<'a> {
     pub fn core_text_rung<P, T>(
         self,
         source: &Arc<Source>,
-        module: Qualifier,
         rung: Rung,
         read: impl FnOnce(Stage<'_>) -> T,
         progress: P,
@@ -371,10 +366,10 @@ impl<'a> Fold<'a> {
         // A unit rung is reached by the check, as [`Fold::rung`] reaches one.
         let compiled = match rung {
             Rung::Unit(_) => self
-                .check_core_text(source, module, observe, progress)
+                .check_core_text(source, observe, progress)
                 .map(|program| program.then_some(())),
             Rung::Part(_) => self
-                .compile_core_text(source, module, observe, progress)
+                .compile_core_text(source, observe, progress)
                 .map(|compiled| compiled.map(|_| ())),
         };
 
@@ -388,7 +383,6 @@ impl<'a> Fold<'a> {
     pub fn core_text_part<P, T>(
         self,
         source: &Arc<Source>,
-        module: Qualifier,
         rung: PartRung,
         read: impl FnOnce(PartView<'_>) -> T,
         progress: P,
@@ -400,7 +394,6 @@ impl<'a> Fold<'a> {
         let mut made = None;
         let compiled = self.compile_core_text(
             source,
-            module,
             |stage| {
                 if stage.rung() == Rung::Part(rung)
                     && let Some(view) = stage.part()
@@ -422,7 +415,6 @@ impl<'a> Fold<'a> {
     pub fn core_text_unit<P, T>(
         self,
         source: &Arc<Source>,
-        module: Qualifier,
         progress: P,
         then: impl FnOnce(&[&Unit], &Unit) -> T,
     ) -> Result<T, CompileError>
@@ -435,7 +427,6 @@ impl<'a> Fold<'a> {
                 predecessors,
                 &SYNTAX,
                 source,
-                module,
                 &mut |_| {},
                 progress,
             )?;

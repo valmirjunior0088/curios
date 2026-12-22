@@ -718,7 +718,7 @@ pub fn unresolved(
         )
         .filter(|_| bindings);
 
-    // A unit's declarations stand below its mount, and only a program's at the root: a step from the root that finds nothing, where the same step from the consumer's own mount finds what was sought, is told where that is, as a name that is not in scope is.
+    // A mounted unit's declarations stand below its mount, and those of a program or of a module checked on its own at the root: a step from the root that finds nothing, where the same step from the consumer's own mount finds what was sought, is told where that is, as a name that is not in scope is.
     let mounted = Mount::owning(mounts, consumer)
         .map(|mount| mount.prefix)
         .filter(|_| parent.is_root() && !private)
@@ -819,7 +819,7 @@ pub fn out_of_reach(
 
 /// Seed this unit's interfaces over its scope's — constructor modules included, which are also added to `table`, the direct-interface view, so lowering (`process_items`) can classify private-vs-missing accesses through them — then resolve every `pub use` to a fixed point. Runs after discovery has built `table` and before any item is lowered.
 ///
-/// **One resolution for every unit.** What differs is which items are seeded at which prefix: the entry's at the empty qualifier, a mounted unit's under each prefix it claims — with the synthetic compilation root seeded empty in that case, since absolute references resolve through it even though it has no source items of its own. Each prefix takes an explicit `seed` call, since `seed`'s own recursion follows only the `TopItem::Mod` items it is handed.
+/// **One resolution for every unit.** What differs is which items are seeded at which prefix: those of a program or of a module checked on its own at the empty qualifier, a mounted unit's under each prefix it claims — with the synthetic compilation root seeded empty in that case, since absolute references resolve through it even though it has no source items of its own. Each prefix takes an explicit `seed` call, since `seed`'s own recursion follows only the `TopItem::Mod` items it is handed.
 pub fn resolve_unit<'a>(
     sources: Sources<'_, '_>,
     own: &[Mount],
@@ -835,7 +835,7 @@ pub fn resolve_unit<'a>(
     let mut public = scope;
     let mut pub_uses = Vec::new();
 
-    // The compilation root: the entry's own items, or — for a unit that carries no entrypoint — a root belonging to no unit, seeded empty because absolute references resolve through it regardless, its public children being the mounted prefixes.
+    // The compilation root: the items of the unit that claims it, a program or a module checked on its own, or — for a unit mounted below it — a root belonging to no unit, seeded empty because absolute references resolve through it regardless, its public children being the mounted prefixes.
     seed(
         root,
         &Qualifier::empty(),

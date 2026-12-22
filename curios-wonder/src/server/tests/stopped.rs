@@ -34,7 +34,7 @@ fn a_progress_is_ended_where_its_check_stops_on_a_panic() {
         let mut reporting = Reporting {
             sender: &*keeping.sender,
             told: &mut told,
-            open: false,
+            open: None,
         };
         reporting.asked(&curios_package::Named::Stdin, None);
         panic!("a defect of the compiler's");

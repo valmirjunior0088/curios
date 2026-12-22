@@ -108,12 +108,12 @@ pub fn stage(
             {
                 return Err(Refusal::Unanswered(Unanswered::Lowered));
             }
-            let (source, module) = origin
+            let source = origin
                 .read(overlay)
                 .map_err(|refusal| Refusal::Unanswered(Unanswered::Diagnostics(vec![*refusal])))?;
 
             Fold::new(judging, &[], cache)
-                .core_text_rung(&source, module, rung, show, &mut *progress)
+                .core_text_rung(&source, rung, show, &mut *progress)
                 .ok_or(Refusal::Unit)?
         }
     };
@@ -206,12 +206,12 @@ pub fn core_text_unit_stage(
         return Err(Unanswered::Lowered);
     }
 
-    let (source, module) = origin
+    let source = origin
         .read(overlay)
         .map_err(|refusal| Unanswered::Diagnostics(vec![*refusal]))?;
 
     Fold::new(judging, &[], None)
-        .core_text_unit(&source, module, &mut *progress, |prelude, unit| {
+        .core_text_unit(&source, &mut *progress, |prelude, unit| {
             unit.core()
                 .spelled(&dumped_over(prelude.iter().map(|unit| unit.core())))
                 .to_string()
@@ -339,11 +339,11 @@ pub fn named_unit_stage(
             if !unit.of_core_text() {
                 return Err(UnitPartRefusal::Unanswered(Unanswered::Lowered));
             }
-            let (source, module) = origin
+            let source = origin
                 .read(overlay)
                 .map_err(|refusal| stopped_part(vec![*refusal]))?;
             let own = Fold::new(judging, &[], through)
-                .core_text_unit(&source, module, &mut *progress, |prelude, unit| {
+                .core_text_unit(&source, &mut *progress, |prelude, unit| {
                     let described = described_in_text(prelude, unit, asked)?;
                     let name = *asked;
                     let part = unit
@@ -510,7 +510,7 @@ fn core_text_part(
     else {
         return Ok(None);
     };
-    let (source, module) = origin
+    let source = origin
         .read(overlay)
         .map_err(|refusal| PartRefusal::Diagnostics(vec![*refusal]))?;
     let declaration = Qualifier::from(
@@ -524,7 +524,6 @@ fn core_text_part(
     let reached = Fold::new(judging, &[], through)
         .core_text_part(
             &source,
-            module,
             rung,
             |view| part_of_view(view, &declaration),
             &mut *progress,

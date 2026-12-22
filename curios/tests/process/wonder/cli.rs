@@ -1105,3 +1105,84 @@ fn a_bare_name_is_answered_with_the_line_that_brought_it() {
         assert!(!answered.contains("├─ use "), "{place}: {answered}");
     }
 }
+
+/// A module on standard input: a type, and a module of one name.
+const LOOSE: &str = "pub struct Box: pub Type {\n    held: /std/Nat,\n}\n\npub mod Owner {\n    pub let one: /std/Nat =\n        1;\n}\n";
+
+/// A declaration and a module of a text checked on its own are named by the path they are written at, from the root.
+#[test]
+fn a_loose_modules_names_are_asked_from_the_root() {
+    let root = temporary("loose-names");
+    fs::create_dir_all(&root).unwrap();
+    let named = |path: &str| {
+        let answered = curios(&root, &["wonder", "--name", path, "-"], LOOSE);
+        assert!(
+            answered.status.success(),
+            "{path}: {}",
+            String::from_utf8_lossy(&answered.stderr)
+        );
+
+        stdout(&answered)
+    };
+
+    let declared = named("/Box");
+    assert!(
+        declared.starts_with("/Box\n") && declared.contains("pub struct Box: pub Type"),
+        "{declared}"
+    );
+    let module = named("/Owner");
+    assert!(
+        module.starts_with("/Owner\n│  public module, exposing 1 name\n"),
+        "{module}"
+    );
+    // The library's names answer beside the module's own.
+    assert!(named("/std/Nat").starts_with("/std/Nat\n"));
+}
+
+/// `/` names the subject's root module: a module's and a program's list what stands there. A library's stands at its mount and the root is nobody's, so it names nothing, and a view, which is of a declaration, is refused in words.
+#[test]
+fn the_root_is_asked_for_by_a_slash() {
+    let root = project("root-named");
+    let program = format!("{LOOSE}\n/std/print(\"\")\n");
+
+    for text in [LOOSE, program.as_str()] {
+        let listed = curios(&root, &["wonder", "--name", "/", "-"], text);
+        let answer = stdout(&listed);
+        assert!(
+            listed.status.success(),
+            "{}",
+            String::from_utf8_lossy(&listed.stderr)
+        );
+        assert!(
+            answer.starts_with("/\n│  module, exposing 1 name and 1 module\n"),
+            "{answer}"
+        );
+        assert!(
+            answer.contains("pub struct Box: pub Type")
+                && answer.contains("pub mod Owner, exposing 1 name"),
+            "{answer}"
+        );
+    }
+
+    let refused = |arguments: &[&str], text: &str, headline: &str| {
+        let output = curios(&root, arguments, text);
+        let said = String::from_utf8_lossy(&output.stderr).into_owned();
+        assert_eq!(output.status.code(), Some(1), "{arguments:?}: {said}");
+        assert!(said.contains(headline), "{arguments:?}: {said}");
+        assert!(output.stdout.is_empty(), "{arguments:?}");
+    };
+    refused(
+        &["wonder", "--name", "/", "lib.crs"],
+        "",
+        "unknown declaration",
+    );
+    for view in [
+        &["--witnesses"][..],
+        &["--stage", "core"],
+        &["--stage", "cps"],
+        &["--footprint"],
+    ] {
+        let arguments = [&["wonder", "--name", "/"][..], view, &["-"]].concat();
+        refused(&arguments, &program, "not a declaration");
+    }
+}

@@ -65,15 +65,12 @@ pub fn declared_tests(
         }
         // Read off the unit the text reads to, which holds its tests as the text writes them.
         Subject::CoreText { origin } => {
-            let (source, module) = origin
+            let source = origin
                 .read(overlay)
                 .map_err(|refusal| CompileError::Failure(vec![refusal.report]))?;
-            Fold::new(judging, &[], cache).core_text_unit(
-                &source,
-                module,
-                &mut *progress,
-                |_, unit| declared_test_paths(unit.core()),
-            )?
+            Fold::new(judging, &[], cache).core_text_unit(&source, &mut *progress, |_, unit| {
+                declared_test_paths(unit.core())
+            })?
         }
     };
 

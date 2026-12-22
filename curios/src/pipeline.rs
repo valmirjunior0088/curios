@@ -232,8 +232,8 @@ pub struct Steps {
     subject: Subject,
     manifest: Option<PathBuf>,
     closing: Closing,
-    /// The unit the fold last compiled and its tree, kept past its last node since a library's is the subject's.
-    unit: Option<(Subject, Tree)>,
+    /// The unit the fold last compiled, by the prefix it claims, and its tree, kept past its last node since a library's is the subject's.
+    unit: Option<(Qualifier, Tree)>,
     program: Option<Tree>,
     /// Whether the program's open node is `emit`, the one a failure ends rather than a refusal.
     emitting: bool,
@@ -273,15 +273,23 @@ impl Steps {
     }
 
     /// Whether `unit`'s tree goes on past the fold: the library's own does, for what its command writes of it.
-    fn goes_on(&self, unit: &Subject) -> bool {
-        self.closing == Closing::Library && *unit == self.subject
+    fn goes_on(&self, unit: &Qualifier) -> bool {
+        self.closing == Closing::Library && self.subject_of(unit) == self.subject
+    }
+
+    /// What the tree of `unit` is headed by: the subject itself at the compilation root, which nothing but the subject claims, and the unit by its prefix below it.
+    fn subject_of(&self, unit: &Qualifier) -> Subject {
+        match unit.is_root() {
+            true => self.subject.clone(),
+            false => Subject::Mounted(*unit),
+        }
     }
 
     /// The tree of `unit`, where it is the unit the fold took on: an event names the unit it is of, so it is drawn on that unit's tree and on no other.
     fn tree_of(&mut self, unit: &Qualifier) -> Option<&mut Tree> {
         self.unit
             .as_mut()
-            .filter(|(subject, _)| *subject == Subject::Mounted(*unit))
+            .filter(|(held, _)| held == unit)
             .map(|(_, tree)| tree)
     }
 
@@ -298,7 +306,7 @@ impl Steps {
                 unit: prefix,
                 compiled,
             } => {
-                let subject = Subject::Mounted(*prefix);
+                let subject = self.subject_of(prefix);
                 // A question compiles its subject with its tests and then again as what stands on it is built: the first tree says so beside its subject, which tells the two trees of one unit apart.
                 let mut tree = match compiled {
                     Compiled::Tested => Tree::tested(&subject, None),
@@ -306,8 +314,8 @@ impl Steps {
                 };
                 let check = Step::Check;
 
-                tree.open(check, verdicts.is_none() && !self.goes_on(&subject));
-                self.unit = Some((subject, tree));
+                tree.open(check, verdicts.is_none() && !self.goes_on(prefix));
+                self.unit = Some((*prefix, tree));
             }
             // The entry program is the subject, and its compile a tree of its own after every unit's. A build checks it whether or not the cabinet held its declarations, since it is erased and linked either way; a question that only checks it has nothing to narrate of one the cabinet held.
             Progress::Entry { held } => {
@@ -323,11 +331,12 @@ impl Steps {
             }
             // What the cabinet held is not narrated, and is settled.
             Progress::Reused(_) => settled(),
-            // How far a check has come is the open check's own: a mounted unit's, or the program's, whose declarations the entry's empty prefix tells of.
+            // How far a check has come is the open check's own: that of the unit in hand, or the program's, whose declarations the empty prefix tells of.
             Progress::Walked { unit, done, of, on } => {
-                let tree = match unit.is_root() {
-                    true => self.program.as_mut(),
-                    false => self.tree_of(unit),
+                let tree = match &mut self.unit {
+                    Some((held, tree)) if *held == *unit => Some(tree),
+                    _ if unit.is_root() => self.program.as_mut(),
+                    _ => None,
                 };
                 if let Some(tree) = tree
                     && tree.is_open()
@@ -345,7 +354,7 @@ impl Steps {
                 }
             }
             Progress::Filing { unit } => {
-                let last = !self.goes_on(&Subject::Mounted(*unit));
+                let last = !self.goes_on(unit);
 
                 if let Some(tree) = self.tree_of(unit) {
                     tree.open(Step::Store, last);
@@ -428,7 +437,7 @@ impl Steps {
             Closing::Units => None,
             Closing::Library => self
                 .unit
-                .filter(|(subject, _)| *subject == self.subject)
+                .filter(|(unit, _)| Subject::Mounted(*unit) == self.subject)
                 .map(|(_, tree)| tree),
         };
 

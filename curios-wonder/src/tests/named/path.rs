@@ -46,9 +46,12 @@ fn keyed(described: &Described) -> Vec<&str> {
 
 const POINT: &str = "use /std/{Nat, Show, print}\nstruct Point: Type {\n    x: Nat,\n}\nsatisfy Show(Point) {\n    show(_) => \"point\",\n}\nprint(\"\")";
 
-/// The path `path` spells.
+/// The path `path` spells, `/` the compilation root's.
 fn qualified(path: &str) -> Qualifier {
-    Qualifier::from(path.trim_start_matches('/').split('/'))
+    match path {
+        "/" => Qualifier::empty(),
+        path => Qualifier::from(path.trim_start_matches('/').split('/')),
+    }
 }
 
 /// What `--name` answers of the module `path` names in the prelude's scope alone, as a question with no subject is outside every package.
@@ -358,7 +361,7 @@ fn a_member_a_module_exposes_beside_its_owner_is_the_line_that_does_it() {
     assert_eq!((show.names, show.modules), (1, 0));
 }
 
-/// In the prelude's scope alone a path answers the standard library's declaration, and one no prelude unit holds answers nothing — `/stdin` among them, the scope holding no text of standard input to mount there.
+/// In the prelude's scope alone a path answers the standard library's declaration, and one no prelude unit holds answers nothing — `/` among them, the scope holding no subject to stand at the compilation root.
 #[test]
 fn the_prelude_alone_answers_the_standard_librarys_declarations_and_nothing_else() {
     let described = |path| {
@@ -379,7 +382,7 @@ fn the_prelude_alone_answers_the_standard_librarys_declarations_and_nothing_else
         ("/sys/List/map", Declared::Function)
     );
     assert!(described("/app/main").is_none());
-    assert!(exposed("/stdin").is_none());
+    assert!(exposed("/").is_none());
 }
 
 /// Every module of the standard library a consumer reaches is reached from its root by its entries alone, each child's `mod` line answered in turn, and the modules so reached are the ones its documentation pages are: the listing and the pages are one reading of the record.
@@ -547,15 +550,12 @@ fn a_path_answers_the_declaration_and_the_module_it_names() {
     assert_eq!(named("/nowhere"), None);
 }
 
-/// A loose text written as a module is a unit of its own, mounted under the name it is asked by, and its own path answers the module: read off the lowering, since a loose module documents nothing.
+/// A loose text written as a module is a unit of its own at the compilation root, and `/` answers the module: read off the lowering, since a loose module documents nothing.
 #[test]
 fn a_loose_modules_own_path_answers_the_module() {
-    let module = named_in(
-        "pub let twice(n: /std/Nat) -> /std/Nat => n + n;\n",
-        "/stdin",
-    )
-    .and_then(|named| named.module)
-    .expect("the text is a module");
+    let module = named_in("pub let twice(n: /std/Nat) -> /std/Nat => n + n;\n", "/")
+        .and_then(|named| named.module)
+        .expect("the text is a module");
 
     assert_eq!(
         (module.public, module.entries),

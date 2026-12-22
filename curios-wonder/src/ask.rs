@@ -153,7 +153,7 @@ impl Asked {
         Ok(match selection {
             Selection::Program(program) => vec![Self::about_program(program)?],
             Selection::Library(library) => vec![Self::about_library(library)],
-            Selection::Module(module) => vec![Self::about_module(module)?],
+            Selection::Module(module) => vec![Self::about_module(module)],
             Selection::Entire(entire) => {
                 let mut asked = Vec::new();
                 if let Some(library) = entire.library()? {
@@ -195,25 +195,25 @@ impl Asked {
         })
     }
 
-    /// A loose module, asked about as the unit it is, mounted at its stem or at `/stdin` — of Curios/Core, read by Curios/Core's own door. No manifest declares it, and no cabinet files it.
-    fn about_module(module: LooseModule) -> Result<Self, Box<Report>> {
+    /// A loose module, asked about as the unit it is, its declarations at the compilation root — of Curios/Core, read by Curios/Core's own door. No manifest declares it, and no cabinet files it.
+    fn about_module(module: LooseModule) -> Self {
         let origin = origin_of(module.entry());
         let subject = match origin.written() {
             WrittenIn::Program => Subject::Unit {
                 scoped: ScopedUnit {
                     scope: Vec::new(),
-                    unit: module.unit()?,
+                    unit: module.unit(),
                 },
             },
             WrittenIn::CoreText => Subject::CoreText { origin },
         };
 
-        Ok(Self {
+        Self {
             subject,
             named: Some(module.named()),
             manifest: None,
             verdicts: None,
-        })
+        }
     }
 
     /// A library, asked about as the unit entire.
@@ -585,7 +585,7 @@ impl Scope {
         Ok(match self {
             Self::Program(program) => Asked::about_program(program)?,
             Self::Library(library) => Asked::about_library(library),
-            Self::Module(module) => Asked::about_module(module)?,
+            Self::Module(module) => Asked::about_module(module),
             Self::Prelude => Asked::about_the_prelude(),
         })
     }
@@ -661,6 +661,7 @@ pub fn wonder_named_stage(
     rung: UnitRung,
     telling: &mut dyn Telling,
 ) -> Result<(), CompileError> {
+    viewed(path)?;
     let reader = telling.reader();
     let staged =
         scope
@@ -710,6 +711,7 @@ pub fn wonder_named_part(
     rung: PartRung,
     telling: &mut dyn Telling,
 ) -> Result<(), CompileError> {
+    viewed(path)?;
     let reader = telling.reader();
     let refusal = not_a_program(program.entry());
     let staged = Scope::Program(program).asked()?.named_part(
@@ -785,7 +787,7 @@ fn module_stage(
             judging,
             ScopedUnit {
                 scope: Vec::new(),
-                unit: module.unit()?,
+                unit: module.unit(),
             },
             &through,
             overlay,
@@ -1054,6 +1056,7 @@ pub fn wonder_witnesses(
     path: &Global,
     telling: &mut dyn Telling,
 ) -> Result<(), CompileError> {
+    viewed(path)?;
     let reader = telling.reader();
     let described = declaration(judging, scope, path, telling)?;
 
@@ -1080,9 +1083,10 @@ pub fn wonder_witnesses(
 
 /// What a module is answered with, a block: its path, whether its `mod` line is written `pub` — a root, which no line declares, is a module and no more — and how many names and modules it exposes ([`exposing`]), `more` saying a declaration answered before it stands at its path, closed on where its `mod` line names it, or on its path where the line is no place to open.
 fn module_block(path: &Qualifier, exported: &Exported, more: bool) -> Report {
+    let heading = written(&Global::Authored(*path));
     let about = match &exported.place {
         Some(place) => About::Place(place.clone()),
-        None => About::Named(path.join()),
+        None => About::Named(heading.clone()),
     };
     let module = match exported.public {
         Some(true) => "public module",
@@ -1090,7 +1094,7 @@ fn module_block(path: &Qualifier, exported: &Exported, more: bool) -> Report {
         None => "module",
     };
 
-    Report::about(about, Said::line(path.join())).stating(
+    Report::about(about, Said::line(heading)).stating(
         match exposing(exported.names, exported.modules, more) {
             Some(exposed) => format!("{module}, {exposed}"),
             None => module.to_string(),
@@ -1157,7 +1161,26 @@ fn unknown_declaration(path: &Global, unnamed: Option<Unresolved>) -> CompileErr
             .stating("nothing in scope is declared or exported at this path"),
     };
 
-    refused.about_named(path.faithful().to_string()).into()
+    refused.about_named(written(path)).into()
+}
+
+/// How a report writes the path `path`: the compilation root, which joins to no text, is `/`.
+fn written(path: &Global) -> String {
+    match path.qualifier().is_some_and(Qualifier::is_root) {
+        true => "/".to_string(),
+        false => path.faithful().to_string(),
+    }
+}
+
+/// Refuses a view asked of the subject's root module: a view is of a declaration, and none stands there.
+fn viewed(path: &Global) -> Result<(), CompileError> {
+    match path.qualifier().is_some_and(Qualifier::is_root) {
+        true => Err(Refused::of("not a declaration")
+            .stating("`/` is the compilation root, and a view is of a declaration")
+            .about_named("/")
+            .into()),
+        false => Ok(()),
+    }
 }
 
 /// The refusal of a view that finds a declaration's part of the program by its path, asked of the witness `path` names, which has none: `what` the view is, and a witness's rungs end at `core-elab`.
@@ -1278,7 +1301,7 @@ fn asked_about(staged: Staged) -> Result<(Asked, PathBuf), CompileError> {
         Staged::Module(module) => {
             let file = entry_file(module.entry());
 
-            Ok((Asked::about_module(module)?, file))
+            Ok((Asked::about_module(module), file))
         }
     }
 }
@@ -1298,6 +1321,7 @@ pub fn wonder_footprint(
     path: &Global,
     telling: &mut dyn Telling,
 ) -> Result<(), CompileError> {
+    viewed(path)?;
     let reader = telling.reader();
     let refusal = not_a_program(program.entry());
     let asked = Asked::about_program(program)?;

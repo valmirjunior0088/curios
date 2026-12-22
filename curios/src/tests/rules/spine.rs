@@ -185,7 +185,7 @@ fn a_proof_is_not_reduced_to_compare_it_with_another() {
     assert_eq!(run(A_PROOF_IS_NOT_REDUCED_TO_COMPARE_IT_WITH_ANOTHER), b"1");
 }
 
-// **A later argument is checked at the type the earlier ones state as they elaborated.** `At`'s second index and `Tag`'s second parameter are typed by the first, so `(W, w)` checks `w` at the type `W` names. Opened at `W` as written, a name not yet resolved, the entry was no type `w` has, and every family, constructor and structure whose telescope a name typed was refused, `` inferred: `/stdin/W` `` against `` expected: `/stdin/W` ``. The refusal puts a value of another type at the dependent index.
+// **A later argument is checked at the type the earlier ones state as they elaborated.** `At`'s second index and `Tag`'s second parameter are typed by the first, so `(W, w)` checks `w` at the type `W` names. Opened at `W` as written, a name not yet resolved, the entry was no type `w` has, and every family, constructor and structure whose telescope a name typed was refused, `` inferred: `/W` `` against `` expected: `/W` ``. The refusal puts a value of another type at the dependent index.
 #[test]
 fn a_later_argument_is_checked_at_the_type_an_earlier_one_elaborated_to() {
     control(

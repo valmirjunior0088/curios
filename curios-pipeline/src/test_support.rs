@@ -19,7 +19,7 @@ use {
         globals_after, lower_entry,
     },
     curios_cert::{Refusal, certify_definitions, certify_program},
-    curios_common::{Mount, Qualifier, Source, SyntaxRegistry},
+    curios_common::{Mount, Source, SyntaxRegistry},
     curios_core::{Places, Program},
     curios_elab::{Context, Established},
     curios_module::RootSource,
@@ -148,7 +148,6 @@ pub fn enter_core_text_with_prelude(
             Predecessors::over(prelude),
             &SYNTAX,
             &Source::inline(text),
-            Qualifier::from(["module"]),
             &mut |_| {},
             &mut |_| {},
         )

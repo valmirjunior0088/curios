@@ -11,7 +11,7 @@ use {
     crate::{bindings_of, engine, engine_refused, linked_of, optimize, to_cwasm},
     curios_abi::{ForeignStore, HostOps, RunAs},
     curios_browser::page,
-    curios_common::{Location, Qualifier, Report, Source, SourceName},
+    curios_common::{Location, Qualifier, Report, SourceName},
     curios_module::{PackageRoot, RootSource, ScopedUnit},
     curios_native::{Compiled, Stop, TestEnd},
     curios_package::{
@@ -26,7 +26,6 @@ use {
     std::{
         collections::BTreeMap,
         path::{Path, PathBuf},
-        sync::Arc,
     },
 };
 
@@ -51,18 +50,19 @@ struct Filing {
     package: String,
     /// The entry, by the name its package gives it: what the payload is verified against.
     entry: SourceName,
+    /// The text the entry was parsed from, which the payload is keyed on: [`LIBRARY_KEY`] for a library, which has none.
+    text: String,
     executable: Option<String>,
     reserved: String,
     manifest: PathBuf,
 }
 
-/// One subject's test program as it is compiled: the units it stands on, its entry with the loader that entry's `mod` lines resolve through, the text the entry was parsed from and the file it is, and where it is filed, for a subject a package declares.
+/// One subject's test program as it is compiled: the units it stands on, its entry with the loader that entry's `mod` lines resolve through, the file that entry is, and where it is filed, for a subject a package declares.
 pub struct TestSubject {
     named: Named,
     units: Vec<RootSource>,
     entrypoint: Entrypoint,
     loader: RootSource,
-    text: String,
     entry: PathBuf,
     filing: Option<Filing>,
 }
@@ -75,7 +75,7 @@ fn invoked(entry: &Entry) -> PathBuf {
     }
 }
 
-/// Every subject `selection` declares tests in, in the order a run takes them: for the governing package entire its library, where it has one, then each executable in declaration order. A loose module is a unit of its own, and a loose program its entry.
+/// Every subject `selection` declares tests in, in the order a run takes them: for the governing package entire its library, where it has one, then each executable in declaration order. A loose text is its own subject, a program or a module.
 pub fn test_subjects(selection: Selection) -> Result<Vec<TestSubject>, CompileError> {
     match selection {
         Selection::Entire(entire) => {
@@ -103,14 +103,18 @@ pub fn test_subjects(selection: Selection) -> Result<Vec<TestSubject>, CompileEr
         )]),
         Selection::Program(program) => match program.home() {
             Some(_) => Ok(vec![TestSubject::declared(program)?]),
-            None => Ok(vec![TestSubject::loose_program(
-                program.opened().map_err(CompileError::Failure)?,
-                &invoked(program.entry()),
-                program.named(),
-            )]),
+            None => {
+                let (entrypoint, loader, _) = program.opened().map_err(CompileError::Failure)?;
+
+                Ok(vec![TestSubject::loose(
+                    (entrypoint, loader),
+                    &invoked(program.entry()),
+                    program.named(),
+                )])
+            }
         },
-        Selection::Module(module) => Ok(vec![TestSubject::loose_module(
-            module.unit()?,
+        Selection::Module(module) => Ok(vec![TestSubject::loose(
+            module.opened()?,
             &invoked(module.entry()),
             module.named(),
         )]),
@@ -137,13 +141,13 @@ impl TestSubject {
             units: scope,
             entrypoint: Entrypoint::trivial(),
             loader: RootSource::none(),
-            text: LIBRARY_KEY.to_string(),
             entry: manifest.with_file_name(LIBRARY),
             filing: Some(Filing {
                 cabinet: cabinet.clone(),
                 package: package.to_string(),
                 entry: SourceName::of(package, Path::new(LIBRARY))
                     .expect("a package's name and its header's are plain names"),
+                text: LIBRARY_KEY.to_string(),
                 executable: None,
                 reserved: tests_filed_as(None),
                 manifest: manifest.to_path_buf(),
@@ -164,6 +168,7 @@ impl TestSubject {
                 .name()
                 .cloned()
                 .expect("a declared program's entry is named by its package"),
+            text: source.text().to_owned(),
             executable: Some(home.executable.clone()),
             reserved: tests_filed_as(Some(&home.executable)),
             manifest: home.manifest.clone(),
@@ -173,37 +178,18 @@ impl TestSubject {
             units: program.into_units(),
             entrypoint,
             loader: loader.tested(),
-            text: source.text().to_owned(),
             entry,
             filing: Some(filing),
         })
     }
 
-    /// A loose module's tests: a file, or standard input, mounted as a unit of its own and compiled as a library is, against the prelude alone. `invoked` is the entry as `run` would pass it.
-    fn loose_module(unit: RootSource, invoked: &Path, named: Named) -> Self {
-        Self {
-            named,
-            units: vec![unit.tested()],
-            entrypoint: Entrypoint::trivial(),
-            loader: RootSource::none(),
-            text: LIBRARY_KEY.to_string(),
-            entry: invoked.to_path_buf(),
-            filing: None,
-        }
-    }
-
-    /// A loose program's tests: its entry, opened from a file or supplied from standard input, compiled against the prelude alone. `invoked` is the entry as `run` passes it.
-    fn loose_program(
-        (entrypoint, loader, source): (Entrypoint, RootSource, Arc<Source>),
-        invoked: &Path,
-        named: Named,
-    ) -> Self {
+    /// The tests of a text no package declares: a program's by its entry, and a module's by its items as an entry's ([`curios_package::LooseModule::opened`]), compiled against the prelude alone. `invoked` is the entry as `run` passes it.
+    fn loose((entrypoint, loader): (Entrypoint, RootSource), invoked: &Path, named: Named) -> Self {
         Self {
             named,
             units: Vec::new(),
             entrypoint,
             loader: loader.tested(),
-            text: source.text().to_owned(),
             entry: invoked.to_path_buf(),
             filing: None,
         }
@@ -253,7 +239,7 @@ impl TestSubject {
             package: &filing.package,
             executable: &filing.reserved,
             entry: &filing.entry,
-            text: &self.text,
+            text: &filing.text,
             loader: &self.loader,
             tests: Some(under),
         });

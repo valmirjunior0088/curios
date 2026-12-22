@@ -1,5 +1,5 @@
 use {
-    curios_common::{About, Code, OsError, Report, Said, Span},
+    curios_common::{About, Code, OsError, Qualifier, Report, Said, Span},
     curios_parse::ParserError,
     curios_surface::Unread,
     std::{fmt, io, path::PathBuf},
@@ -20,7 +20,7 @@ pub enum Error {
     OpaqueConstructorsCannotBeReExported {
         induct_decl: String,
     },
-    /// Two claimed prefixes are not disjoint: the same prefix twice, one lying inside the other's subtree, or a prefix the entry program already declares as a module. All are the same collision seen from a different side, and all name both parties — a reader has to know which two things to change, and only the mount table knows both.
+    /// Two claimed prefixes are not disjoint: the same prefix twice, one lying inside the other's subtree, or a module declared at the compilation root under a prefix another unit claims. All are the same collision seen from a different side, and all name both parties — a reader has to know which two things to change, and only the mount table knows both.
     ///
     /// A prefix *is* a package's canonical name, so naming the prefixes is naming the packages.
     MountCollision {
@@ -88,7 +88,7 @@ pub enum Error {
     /// A `!` in a match's guard. A guard decides which arm is taken, so it holds no action: one is bound inside the arm that tests it.
     GuardHoldsAction,
     ModuleLoadFailed {
-        label: String,
+        module: Qualifier,
         cause: Box<LoadError>,
     },
     Located {
@@ -176,16 +176,16 @@ impl Error {
         }
     }
 
-    /// The nested parser's report, in the module's own file, with the fact of which module the file was read as, when this is a module that failed to parse.
+    /// The nested parser's report, in the module's own file, with the fact of which module the file was read as where it is not the root's own, when this is a module that failed to parse.
     fn parse_failure(&self) -> Option<Report> {
-        let Self::ModuleLoadFailed { label, cause } = self else {
+        let Self::ModuleLoadFailed { module, cause } = self else {
             return None;
         };
         let LoadError::Parse(error) = &**cause else {
             return None;
         };
         let mut report = error.report();
-        report.facts.push(read_as(label));
+        report.facts.extend(read_as(module));
 
         Some(report)
     }
@@ -350,22 +350,24 @@ impl Error {
                 ));
                 f.stating("the action runs before the binding exists, so it cannot name the result it produces");
             }
-            Error::ModuleLoadFailed { label, cause } => {
+            Error::ModuleLoadFailed { module, cause } => {
                 let Report {
                     headline, facts, ..
                 } = cause.report();
                 f.text(headline);
                 facts.into_iter().for_each(|fact| f.stating(fact));
-                f.stating(read_as(label));
+                if let Some(fact) = read_as(module) {
+                    f.stating(fact);
+                }
             }
             Error::Located { error, .. } => error.say(f),
         }
     }
 }
 
-/// The fact that says which module a file was read as, beneath the report of a file that could not be read or parsed.
-fn read_as(label: &str) -> String {
-    format!("read as the module `{label}`")
+/// The fact that says which module a file was read as, beneath the report of a file that could not be read or parsed. None at the compilation root, where the file is the subject itself and is read as no module of another.
+fn read_as(module: &Qualifier) -> Option<String> {
+    (!module.is_root()).then(|| format!("read as the module `{}`", module.join()))
 }
 
 /// Why a `.crs` file could not become a parsed module or program: unreadable, or read but failed to parse. Returned directly by [`open_entrypoint`](crate::open_entrypoint) and [`read_module`](crate::read_module); for a `mod`-declared file it is wrapped in [`Error::ModuleLoadFailed`], which adds which module was being loaded.

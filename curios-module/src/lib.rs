@@ -2,7 +2,7 @@
 //!
 //! Lowering resolves one unit's names *against* what earlier units established: `Scoped` layers what the unit declares over a slice of [`PreparedText`]s, one base per unit in scope, where reads span every half and writes only ever touch the unit's own. The output `curios_core::Definitions` carries the unit's own items alone. The public-exposure audit is the one pass that crosses the boundary, since an alias may land on a type from scope, and it asks a scope rather than a merged map. Why a unit is lowered over its scope and never over a copy of it is `documentation/design/compilation/a-unit-holds-its-own-definitions-and-the-prelude-is-an-environment.md`'s.
 //!
-//! A [`Mount`](curios_common::Mount) binds a logical prefix to a unit, looked up longest-match since the entry mounts the empty prefix, and a [`RootSource`] binds each of those prefixes to a base — qualifier `a/b/c` under the empty prefix reads `base/a/b/c.crs` — which is a directory or a tree already in memory, as `curios-js` supplies every body inline. The resolver contract is a qualifier in and a module out; why the two halves stay apart is `README.md`'s decision.
+//! A [`Mount`](curios_common::Mount) binds a logical prefix to a unit, looked up longest-match since the subject a command is given mounts the empty prefix, and a [`RootSource`] binds each of those prefixes to a base — qualifier `a/b/c` under the empty prefix reads `base/a/b/c.crs` — which is a directory or a tree already in memory, as `curios-js` supplies every body inline. The resolver contract is a qualifier in and a module out; why the two halves stay apart is `README.md`'s decision.
 //!
 //! `curios-surface`'s terms keep sugar as written, which its `README.md` decides, and lowering undoes it. Every lowering is one walk over a [`UnitSource`], which pairs a resolver with the entrypoint the one unit that has one carries, under four names that differ in what they take and hand back: [`into_core_unit`] a unit, [`into_core_entry`] an entry's unit beside the term it closes with, [`into_core_with_prelude`] an entry's as one program, and [`prepare_prelude`] a mounted source's unit over no baseline. Each takes an explicit [`SyntaxRegistry`](curios_common::SyntaxRegistry), whose slots this stage reads but never fills.
 //!
@@ -45,4 +45,6 @@ mod registry;
 pub use registry::SYNTAX;
 
 mod load;
-pub use load::{open_entrypoint, overlay_entrypoint, read_module, supply_entrypoint};
+pub use load::{
+    module_entrypoint, open_entrypoint, overlay_entrypoint, read_module, supply_entrypoint,
+};

@@ -7,7 +7,6 @@ use {
         Overlay, PackageRoot, PreparedText, RootSource, ScopedUnit, UnitSource, open_entrypoint,
         overlay_entrypoint, supply_entrypoint,
     },
-    curios_package::STDIN_MOUNT,
     curios_pipeline::{
         Cache, Checked, CompileError, Earlier, EntryTail, Findings, Fold, Judging, Progress,
     },
@@ -85,11 +84,8 @@ impl Origin {
         }
     }
 
-    /// The text, as the source a report closes on, read through `overlay` for a file, with the prefix a unit of it claims where it is written as a module: a file's stem, and [`STDIN_MOUNT`] for standard input's text. A file that cannot be read is the one diagnosis.
-    pub(crate) fn read(
-        &self,
-        overlay: &Overlay,
-    ) -> Result<(Arc<Source>, Qualifier), Box<Diagnosis>> {
+    /// The text, as the source a report closes on, read through `overlay` for a file. A file that cannot be read is the one diagnosis.
+    pub(crate) fn read(&self, overlay: &Overlay) -> Result<Arc<Source>, Box<Diagnosis>> {
         match self {
             Origin::File(path) => {
                 let text = match overlay.get(path) {
@@ -104,17 +100,10 @@ impl Origin {
                         })
                     })?,
                 };
-                let stem = path
-                    .file_stem()
-                    .and_then(|stem| stem.to_str())
-                    .unwrap_or_default();
 
-                Ok((Source::held(path, text), Qualifier::from([stem])))
+                Ok(Source::held(path, text))
             }
-            Origin::Text { text, .. } => Ok((
-                Source::named(SourceName::stdin(), text.as_str()),
-                Qualifier::from([STDIN_MOUNT]),
-            )),
+            Origin::Text { text, .. } => Ok(Source::named(SourceName::stdin(), text.as_str())),
         }
     }
 }
@@ -235,10 +224,9 @@ fn diagnosed_reading(
         },
         // Curios/Core is lowered by nothing: the check reads it through the pipeline's door.
         Subject::CoreText { origin } => match origin.read(overlay) {
-            Ok((source, module)) => {
+            Ok(source) => {
                 match Fold::new(judging, &[], through).check_core_text(
                     &source,
-                    module,
                     |_| {},
                     &mut *progress,
                 ) {

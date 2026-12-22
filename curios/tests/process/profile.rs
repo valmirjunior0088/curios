@@ -299,7 +299,7 @@ fn judged(root: &Path, stream: &Path, asked: &str, program: &str) -> Output {
 fn the_judgments_both_checkers_make_in_the_declaration_asked_read_back_as_trees() {
     let root = Temporary::new("profile", "judgments");
     let stream = root.join("stream.pftrace");
-    let output = judged(&root, &stream, "/stdin/three", JUDGED);
+    let output = judged(&root, &stream, "/three", JUDGED);
     assert!(output.status.success(), "{output:?}");
 
     let timeline = read(&stream);
@@ -309,7 +309,7 @@ fn the_judgments_both_checkers_make_in_the_declaration_asked_read_back_as_trees(
         "{:#?}",
         timeline.slices
     );
-    let question = "#NatType ≤ /stdin/Count";
+    let question = "#NatType ≤ /Count";
     let asked_by = |checker: &str| {
         judgments(&timeline)
             .filter(|&at| timeline.slices[at].target.starts_with(checker))
@@ -333,11 +333,7 @@ fn the_judgments_both_checkers_make_in_the_declaration_asked_read_back_as_trees(
             .into_iter()
             .map(|asked| ruled(&timeline, asked))
             .collect::<Vec<_>>(),
-        [(
-            Hearing::CONVERSION,
-            "#NatType ≡ /stdin/Count : Type",
-            Some(HOLDS)
-        )]
+        [(Hearing::CONVERSION, "#NatType ≡ /Count : Type", Some(HOLDS))]
     );
 }
 
@@ -346,12 +342,12 @@ fn the_judgments_both_checkers_make_in_the_declaration_asked_read_back_as_trees(
 fn a_run_that_judged_nothing_declaring_the_path_asked_says_so() {
     let root = Temporary::new("profile", "unheard");
     let stream = root.join("stream.pftrace");
-    let output = judged(&root, &stream, "/stdin/nothing", JUDGED);
+    let output = judged(&root, &stream, "/nothing", JUDGED);
     assert!(output.status.success(), "{output:?}");
 
     let said = String::from_utf8(output.stderr).unwrap();
     assert!(
-        said.contains("no judgments written: nothing this run judged declares /stdin/nothing"),
+        said.contains("no judgments written: nothing this run judged declares /nothing"),
         "{said}"
     );
 }
@@ -365,7 +361,7 @@ fn the_certifier_names_an_arm_s_binder_by_the_arm_and_else_by_its_constructor() 
     for (declaration, binder) in [("turned", "z"), ("held", "v")] {
         let root = Temporary::new("profile", declaration);
         let stream = root.join("stream.pftrace");
-        let asked = format!("/stdin/{declaration}");
+        let asked = format!("/{declaration}");
         let output = judged(&root, &stream, &asked, ARMS);
         assert!(output.status.success(), "{output:?}");
 
@@ -500,7 +496,7 @@ fn spine(timeline: &Timeline, at: usize) -> Vec<usize> {
 fn a_refused_comparison_reads_down_to_the_pair_the_readers_decided_nothing_of() {
     let root = Temporary::new("profile", "classed");
     let stream = root.join("stream.pftrace");
-    let output = judged(&root, &stream, "/stdin/classed", CLASSED);
+    let output = judged(&root, &stream, "/classed", CLASSED);
     assert!(output.status.success(), "{output:?}");
 
     let timeline = read(&stream);
@@ -542,7 +538,7 @@ const POSED: &str = "use /std/{Nat, Bool}\n\npub let wrong(g: (x: Nat) -> {Nat, 
 fn a_problem_the_queue_took_up_reads_under_the_problem_that_posed_it() {
     let root = Temporary::new("profile", "posed");
     let stream = root.join("stream.pftrace");
-    let output = judged(&root, &stream, "/stdin/wrong", POSED);
+    let output = judged(&root, &stream, "/wrong", POSED);
     assert!(!output.status.success(), "{output:?}");
 
     let timeline = read(&stream);
@@ -606,7 +602,7 @@ const INDEXED: &str = "use /std/{Nat}\n\npub induct T: (n: Nat) -> pub Type\n| c
 fn a_refusal_s_report_writes_no_judgment_of_its_own() {
     let root = Temporary::new("profile", "reported");
     let stream = root.join("stream.pftrace");
-    let output = judged(&root, &stream, "/stdin/T", INDEXED);
+    let output = judged(&root, &stream, "/T", INDEXED);
     assert!(!output.status.success(), "{output:?}");
 
     let timeline = read(&stream);
@@ -626,7 +622,7 @@ fn a_refusal_s_report_writes_no_judgment_of_its_own() {
 fn each_term_the_elaborator_types_is_a_judgment() {
     let root = Temporary::new("profile", "elaborated");
     let stream = root.join("stream.pftrace");
-    let output = judged(&root, &stream, "/stdin/wrong", POSED);
+    let output = judged(&root, &stream, "/wrong", POSED);
     assert!(!output.status.success(), "{output:?}");
 
     let timeline = read(&stream);
@@ -675,7 +671,7 @@ const WAITED: &str = "use /std/{Nat}\n\npub let same(@T: Type, x: T) -> T => x;\
 fn a_check_retried_after_it_waited_reads_beneath_the_attempt_that_waited() {
     let root = Temporary::new("profile", "waited");
     let stream = root.join("stream.pftrace");
-    let output = judged(&root, &stream, "/stdin/later", WAITED);
+    let output = judged(&root, &stream, "/later", WAITED);
     assert!(output.status.success(), "{output:?}");
 
     let timeline = read(&stream);
@@ -720,7 +716,7 @@ fn a_declaration_judged_twice_is_written_alike() {
     let written = |name: &str| {
         let root = Temporary::new("profile", name);
         let stream = root.join("stream.pftrace");
-        let output = judged(&root, &stream, "/stdin/both", ENTAILED);
+        let output = judged(&root, &stream, "/both", ENTAILED);
         assert!(!output.status.success(), "{output:?}");
 
         let timeline = read(&stream);
@@ -751,7 +747,7 @@ fn a_declaration_judged_twice_is_written_alike() {
 fn a_solution_and_a_typing_are_each_a_judgment() {
     let root = Temporary::new("profile", "typed");
     let stream = root.join("stream.pftrace");
-    let output = judged(&root, &stream, "/stdin/classed", CLASSED);
+    let output = judged(&root, &stream, "/classed", CLASSED);
     assert!(output.status.success(), "{output:?}");
 
     let timeline = read(&stream);
@@ -799,7 +795,7 @@ const ENTAILED: &str = "use /std/{Nat}\nuse /std/Bool/{Holds}\n\npub let small(x
 fn the_check_of_a_proof_written_for_a_bound_reads_beneath_the_bound_s_entailment() {
     let root = Temporary::new("profile", "entailed");
     let stream = root.join("stream.pftrace");
-    let output = judged(&root, &stream, "/stdin/both", ENTAILED);
+    let output = judged(&root, &stream, "/both", ENTAILED);
     assert!(!output.status.success(), "{output:?}");
 
     let timeline = read(&stream);
@@ -836,7 +832,7 @@ fn the_check_of_a_proof_written_for_a_bound_reads_beneath_the_bound_s_entailment
 fn a_declaration_closed_on_an_undischarged_bound_reads_down_to_the_bound_s_entailment() {
     let root = Temporary::new("profile", "closed");
     let stream = root.join("stream.pftrace");
-    let output = judged(&root, &stream, "/stdin/both", ENTAILED);
+    let output = judged(&root, &stream, "/both", ENTAILED);
     assert!(!output.status.success(), "{output:?}");
 
     let timeline = read(&stream);
@@ -878,7 +874,7 @@ const SELF_APPLIED: &str = "pub let self_applied: (@A: Type, x: A) -> A =\n    l
 fn a_declaration_whose_levels_conflict_reads_down_to_a_constraint_of_the_conflict() {
     let root = Temporary::new("profile", "levels");
     let stream = root.join("stream.pftrace");
-    let output = judged(&root, &stream, "/stdin/self_applied", SELF_APPLIED);
+    let output = judged(&root, &stream, "/self_applied", SELF_APPLIED);
     assert!(!output.status.success(), "{output:?}");
 
     let timeline = read(&stream);
@@ -907,7 +903,7 @@ const RESTATED: &str = "use /std/{Nat, Bool}\nuse /std/Bool/{Holds}\n\npub let t
 fn a_bound_a_scheme_restates_at_decided_levels_is_a_level_judgment() {
     let root = Temporary::new("profile", "restated");
     let stream = root.join("stream.pftrace");
-    let output = judged(&root, &stream, "/stdin/twice", RESTATED);
+    let output = judged(&root, &stream, "/twice", RESTATED);
     assert!(output.status.success(), "{output:?}");
 
     let timeline = read(&stream);
@@ -928,7 +924,7 @@ const ESCAPING: &str = "pub let escaping: Type =\n    let apply(@A: Type, _: (X:
 fn a_candidate_a_scope_check_refuses_names_what_is_out_of_the_hole_s_scope() {
     let root = Temporary::new("profile", "escaping");
     let stream = root.join("stream.pftrace");
-    let output = judged(&root, &stream, "/stdin/escaping", ESCAPING);
+    let output = judged(&root, &stream, "/escaping", ESCAPING);
     assert!(!output.status.success(), "{output:?}");
 
     let timeline = read(&stream);
@@ -953,7 +949,7 @@ const RESTRICTED: &str = "use /std/{Eq, Nat}\n\nlet pick(@A: Type, @v: A, _: Nat
 fn a_hole_restricted_where_its_block_ends_is_a_solution_that_holds() {
     let root = Temporary::new("profile", "restricted");
     let stream = root.join("stream.pftrace");
-    let output = judged(&root, &stream, "/stdin/restricted", RESTRICTED);
+    let output = judged(&root, &stream, "/restricted", RESTRICTED);
     assert!(output.status.success(), "{output:?}");
 
     let timeline = read(&stream);

@@ -4,7 +4,7 @@
 //!
 //! That is also why `-` is spelled at all, rather than a bare invocation reading standard input when one is piped in. No argument already means the governing package, and deciding between the two would mean asking whether a terminal is attached — which makes one command line mean different things in a shell and in a pipeline.
 //!
-//! **What is selected is one of four things.** The package entire — its library and every program it declares, which a command that needs one program narrows to the sole or `default` one; a library; a program; or a loose module. A program is *declared*, with a home in its package's `.curios/` and the units it is compiled against, or *loose*, with neither: a loose program is compiled against the prelude and nothing else, and the type has no field that could carry more. A loose text is a program where a term closes its declarations and a module where none does — a unit of its own, as a library is, mounted at its stem — and which it is is read here, once, so every command is handed what the text is and none reads it again.
+//! **What is selected is one of four things.** The package entire — its library and every program it declares, which a command that needs one program narrows to the sole or `default` one; a library; a program; or a loose module. A program is *declared*, with a home in its package's `.curios/` and the units it is compiled against, or *loose*, with neither: a loose program is compiled against the prelude and nothing else, and the type has no field that could carry more. A loose text is a program where a term closes its declarations and a module where none does — a unit of its own, as a library is, its declarations at the compilation root as a program's are — and which it is is read here, once, so every command is handed what the text is and none reads it again.
 //!
 //! **A file is placed by what declares it, never by where it sits** (law 1). It is an executable's when it is that executable's entry or a module a `mod` chain from the entry reaches, the library's when a chain from `lib.crs` reaches it, and loose otherwise, as a file of Curios/Core always is, no `mod` line reaching one — carrying, when a package's directory holds it, why it is in none of that package's units and what would put it in one, so a question can say so before it answers. Every command places a file this one way; what a command then does with a program or a library is its contract's to decide.
 
@@ -16,10 +16,10 @@ use {
         Cabinet, EXECUTABLE, Executable, Governing, LIBRARY, Package, Products, Refused, Target,
         anything_at, module_below, module_of, order, reachable,
     },
-    curios_common::{Qualifier, Report, RootKind, Source, SourceName, identity, is_identifier},
+    curios_common::{Qualifier, Report, RootKind, Source, SourceName, identity},
     curios_module::{
-        Overlay, PackageRoot, RootSource, ScopedUnit, open_entrypoint, overlay_entrypoint,
-        supply_entrypoint,
+        Overlay, PackageRoot, RootSource, ScopedUnit, module_entrypoint, open_entrypoint,
+        overlay_entrypoint, supply_entrypoint,
     },
     curios_surface::{Entrypoint, Form, WrittenIn},
     std::{
@@ -28,9 +28,6 @@ use {
         sync::Arc,
     },
 };
-
-/// The prefix a module on standard input is mounted at. A loose file written as a module is mounted at its stem, and standard input has none, so it is mounted under the name of where it came from: the `one` a heredoc declares is `/stdin/one`.
-pub const STDIN_MOUNT: &str = "stdin";
 
 /// How an argument is spelled, decided before anything looks at a manifest or the disk.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -549,7 +546,7 @@ fn library_through(
     }))
 }
 
-/// The text `entry` holds, which no package declares, as what it is written as: a program compiled against the prelude alone where a term closes its declarations, and a module otherwise. A file's text is read through `overlay` before the disk, and one that cannot be read is a program, whose compilation reports the read; a module whose stem is no name a mount can take is refused, there being nowhere to mount it.
+/// The text `entry` holds, which no package declares, as what it is written as: a program compiled against the prelude alone where a term closes its declarations, and a module otherwise. A file's text is read through `overlay` before the disk, and one that cannot be read is a program, whose compilation reports the read.
 fn loose(entry: Entry, overlay: &Overlay) -> Result<Selection, Box<Report>> {
     let (source, written) = match &entry {
         Entry::File(path) => {
@@ -572,31 +569,10 @@ fn loose(entry: Entry, overlay: &Overlay) -> Result<Selection, Box<Report>> {
         return Ok(Selection::Program(Program::loose(entry)));
     }
 
-    if let Entry::File(path) = &entry {
-        let stem = path
-            .file_stem()
-            .and_then(|stem| stem.to_str())
-            .unwrap_or_default();
-        if !is_identifier(stem) {
-            return Err(Refused::of("unnameable module")
-                .stating(format_args!(
-                    "{} is written as a module, with no final term",
-                    path.display()
-                ))
-                .stating(format_args!(
-                    "its stem `{stem}` is no name a module can take"
-                ))
-                .stating(
-                    "rename the file to an identifier, or end it in a term to make it a program",
-                )
-                .about_path(path));
-        }
-    }
-
     Ok(Selection::Module(LooseModule { entry }))
 }
 
-/// A text no package declares, written as declarations alone: a unit of its own, compiled against the prelude alone and filed nowhere, mounted at its stem, or at [`STDIN_MOUNT`] on standard input, as a library is mounted at its package's name.
+/// A text no package declares, written as declarations alone: a unit of its own, compiled against the prelude alone and filed nowhere, its declarations standing at the compilation root as a program's do.
 pub struct LooseModule {
     entry: Entry,
 }
@@ -615,28 +591,22 @@ impl LooseModule {
         }
     }
 
-    /// The unit it is mounted as, written as a program's text is: a file at its stem, read as every unit's files are, and standard input's text at [`STDIN_MOUNT`], supplied, refused where its head cannot be read. Curios/Core is mounted by its own reader.
-    pub fn unit(&self) -> Result<RootSource, Box<Report>> {
+    /// The unit it is, at the compilation root: a file read as every unit's files are, and standard input's text supplied. Curios/Core is read by its own reader.
+    pub fn unit(&self) -> RootSource {
         match &self.entry {
-            Entry::File(path) => {
-                let stem = path
-                    .file_stem()
-                    .and_then(|stem| stem.to_str())
-                    .expect("a loose module's stem is a name, as its selection checked");
-
-                Ok(RootSource::mounted(
-                    stem,
-                    RootKind::Ordinary,
-                    path,
-                    RootSource::namespace_of(path),
-                ))
+            Entry::File(path) => RootSource::root(path),
+            Entry::Stdin(stdin) => {
+                RootSource::supplied_root(Source::named(SourceName::stdin(), stdin.text.as_str()))
             }
-            Entry::Stdin(stdin) => RootSource::supplied_module(
-                STDIN_MOUNT,
-                &Source::named(SourceName::stdin(), stdin.text.as_str()),
-            )
-            .map_err(|error| Box::new(error.report())),
         }
+    }
+
+    /// The module as the program that runs its tests is compiled from: its items as the program's own ([`module_entrypoint`]), beside the source its `mod` lines resolve through.
+    pub fn opened(&self) -> Result<(Entrypoint, RootSource), Box<Report>> {
+        let loader = self.unit();
+        let entrypoint = module_entrypoint(&loader).map_err(|error| Box::new(error.report()))?;
+
+        Ok((entrypoint, loader))
     }
 }
 

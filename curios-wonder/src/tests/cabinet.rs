@@ -3,7 +3,7 @@
 use {
     super::test_support::*,
     crate::*,
-    curios_common::{Qualifier, RootKind, test_support::*},
+    curios_common::{Qualifier, test_support::*},
     curios_core::Global,
     curios_module::{Overlay, RootSource, UnitSource},
     curios_package::Cabinet,
@@ -756,14 +756,7 @@ fn a_file_no_package_declares_is_compiled_over_what_its_session_kept() {
     let session = Session::default();
     let folded = |overlay: &Overlay| {
         let verdicts = Verdicts::kept_by(session.clone());
-        // Mounted at its stem, as a loose module is.
-        let unit = RootSource::mounted(
-            "Loose",
-            RootKind::Ordinary,
-            &file,
-            RootSource::namespace_of(&file),
-        );
-        let units = crate::overlaid(vec![unit], overlay);
+        let units = crate::overlaid(vec![RootSource::root(&file)], overlay);
 
         let mut events = Vec::new();
         Fold::new(
@@ -789,9 +782,9 @@ fn a_file_no_package_declares_is_compiled_over_what_its_session_kept() {
         events
     };
 
-    assert_eq!(folded(&Overlay::default()), ["compiling /Loose"]);
+    assert_eq!(folded(&Overlay::default()), ["compiling "]);
     let held = Overlay::of(BTreeMap::from([(file.clone(), text.replace("= 2", "= 3"))]));
-    assert_eq!(folded(&held), ["recompiling /Loose"]);
+    assert_eq!(folded(&held), ["recompiling "]);
     assert!(
         !root.join(".curios").exists(),
         "a file with no project was filed"
@@ -953,4 +946,142 @@ fn two_programs_of_one_directory_are_each_compiled_over_their_own() {
         "the second replaced what was kept of the first"
     );
     assert_eq!(asked("first"), ["recompiling"]);
+}
+
+/// What a check of `file` reports over `overlay` through what `session` kept, as the server asks it of a file no package declares, and what it did to the module where the file is written as one.
+fn judged(
+    root: &Path,
+    file: &Path,
+    overlay: &Overlay,
+    session: &Session,
+) -> (Vec<String>, Vec<&'static str>) {
+    let mut events = Vec::new();
+    let found = diagnostics(
+        &Judging::default(),
+        crate::test_support::file_subject(file, root, overlay),
+        overlay,
+        Some(&Verdicts::kept_by(session.clone())),
+        &mut |progress| match progress {
+            Progress::Compiling { .. } => events.push("compiling"),
+            Progress::Recompiling { .. } => events.push("recompiling"),
+            _ => {}
+        },
+    )
+    .diagnostics
+    .iter()
+    .map(|record| record.report.render())
+    .collect();
+
+    (found, events)
+}
+
+/// Two modules no package declares are two units to a session though they stand in one directory, each by the file it is written in: neither is compiled over the other, and each is judged as its own text says.
+#[test]
+fn two_modules_of_one_directory_are_each_compiled_over_their_own() {
+    let root = Temporary::new("wonder", "loose-neighbours");
+    let one = "use /std/{Nat}\n\npub let held: Nat =\n    1;\n";
+    write(&root, "a.crs", one);
+    write(&root, "b.crs", &one.replace("    1;", "    true;"));
+    let session = Session::default();
+    let overlay = Overlay::default();
+    let asked = |file: &str| judged(&root, &root.join(file), &overlay, &session);
+
+    let (clean, first) = asked("a.crs");
+    assert_eq!((clean, first), (Vec::new(), vec!["compiling"]));
+    let (refused, second) = asked("b.crs");
+    assert_eq!(second, ["compiling"], "`b.crs` was compiled over `a.crs`");
+    assert!(
+        refused
+            .iter()
+            .any(|report| report.contains("type mismatch")),
+        "{refused:?}"
+    );
+    let (clean, again) = asked("a.crs");
+    assert_eq!((clean, again), (Vec::new(), vec!["recompiling"]));
+}
+
+/// A file edited from a program into a module and back is one unit to its session, since both stand at the compilation root, and each check answers what a session that never saw the other form answers: `two` is read by the program's final term alone, so the module reports it unused and the program does not.
+#[test]
+fn a_file_edited_from_a_program_into_a_module_and_back_is_judged_as_its_text_says() {
+    let root = Temporary::new("wonder", "loose-both");
+    let file = root.join("both.crs");
+    let module = "use /std/{Nat}\n\npub let one: Nat =\n    1;\n\nlet two: Nat =\n    2;\n";
+    let program = format!("{module}\n/std/print(/std/Nat/to_str(two))\n");
+    let refused = module.replace("    2;", "    true;");
+    write(&root, "both.crs", &program);
+    let session = Session::default();
+
+    let mut answers = Vec::new();
+    for text in [
+        program.as_str(),
+        module,
+        program.as_str(),
+        refused.as_str(),
+        module,
+        program.as_str(),
+    ] {
+        let overlay = Overlay::of(BTreeMap::from([(file.clone(), text.to_string())]));
+        let (kept, events) = judged(&root, &file, &overlay, &session);
+        let (fresh, _) = judged(&root, &file, &overlay, &Session::default());
+        assert_eq!(kept, fresh, "{text}");
+        if text == module {
+            assert_eq!(events, ["recompiling"], "nothing was offered to the module");
+        }
+        answers.push(kept);
+    }
+
+    let said = |index: usize, words: &str| {
+        answers[index]
+            .iter()
+            .any(|report: &String| report.contains(words))
+    };
+    assert!(answers[0].is_empty(), "{:?}", answers[0]);
+    assert!(
+        said(1, "two"),
+        "the module's unused declaration: {:?}",
+        answers[1]
+    );
+    assert!(answers[2].is_empty(), "{:?}", answers[2]);
+    assert!(said(3, "type mismatch"), "{:?}", answers[3]);
+    assert_eq!(answers[4], answers[1]);
+    assert!(answers[5].is_empty(), "{:?}", answers[5]);
+}
+
+/// The other way about, a program is compiled over the module its file held: what the session kept of the module is offered to the program's declarations.
+#[test]
+fn a_program_is_compiled_over_the_module_its_file_held() {
+    let root = Temporary::new("wonder", "loose-turned");
+    let file = root.join("turned.crs");
+    let module = "use /std/{Nat}\n\npub let one: Nat =\n    1;\n";
+    write(&root, "turned.crs", module);
+    let session = Session::default();
+    let held = Overlay::default();
+    let verdicts = Verdicts::kept_by(session.clone());
+    Fold::new(
+        &Judging::default(),
+        &[RootSource::root(&file)],
+        Some(&Overlaid::over(&verdicts, &held)),
+    )
+    .units(|_| {}, |_, _| Ok(()))
+    .expect("the module checks");
+
+    let overlay = Overlay::of(BTreeMap::from([(
+        file.clone(),
+        format!("{module}\n/std/print(/std/Nat/to_str(one))\n"),
+    )]));
+    let verdicts = Verdicts::kept_by(session);
+    let reached = Overlaid::over(&verdicts, &overlay);
+    let noting = Noting {
+        cache: &reached,
+        entry: RefCell::new(Vec::new()),
+    };
+    let (entrypoint, loader) =
+        crate::open(Origin::File(file), None, None, &overlay).expect("the program parses");
+    Fold::new(&Judging::default(), &[], Some(&noting))
+        .check(&entrypoint, &loader, EntryTail::Program, |_| {}, |_| {})
+        .expect("the program lowers")
+        .verdict
+        .expect("the program checks");
+
+    assert_eq!(noting.entry.take(), ["recompiling"]);
 }

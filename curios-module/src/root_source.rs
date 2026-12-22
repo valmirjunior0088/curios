@@ -11,7 +11,6 @@ use {
     curios_common::{
         Mount, Qualifier, RootKind, Source, SourceName, identity, is_identifier, recurse,
     },
-    curios_parse::ParserError,
     curios_surface::{Module, TopItem},
     std::{
         cell::RefCell,
@@ -71,6 +70,8 @@ enum Base {
     },
     /// Supplied already parsed, by canonical qualifier, the mount's own header filed under the prefix itself.
     Supplied(BTreeMap<Qualifier, Module>),
+    /// A text no file holds, the root's own: standard input written as a module. It sits in no directory, so a file-backed `mod` in it is unfound.
+    Text(Arc<Source>),
 }
 
 /// The file a mount's own namespace is declared in, by who reads it.
@@ -101,7 +102,7 @@ impl Header {
 impl RootSource {
     /// The entry program with no filesystem: every `mod` it declares must carry an inline body. Used by tests exercising resolution in isolation, and by embedders (`curios-js`) with no filesystem at all.
     pub fn none() -> Self {
-        Self::over(vec![(entry_mount(), Base::Supplied(BTreeMap::new()))])
+        Self::over(vec![(root_mount(), Base::Supplied(BTreeMap::new()))])
     }
 
     /// The entry program written in `header`, its own modules beside it: `mod util` in `<dir>/main.crs` reads `<dir>/util.crs`.
@@ -109,7 +110,7 @@ impl RootSource {
     /// `header` is never read — the entry's own body is its [`Entrypoint`](curios_surface::Entrypoint), which the caller already has — so the path is here for the directory it names and to say which program this is ([`headers`](Self::headers)), and an entrypoint parsed from a string can still be given one.
     pub fn entry(header: &Path) -> Self {
         Self::over(vec![(
-            entry_mount(),
+            root_mount(),
             Base::Disk {
                 header: Header::InHand(header.to_path_buf()),
                 directory: Self::namespace_of(header),
@@ -152,6 +153,26 @@ impl RootSource {
         )])
     }
 
+    /// The module `header` holds, checked on its own: a unit at the compilation root, as a program's declarations are, its own modules beside it.
+    pub fn root(header: impl Into<PathBuf>) -> Self {
+        let header = header.into();
+        let directory = Self::namespace_of(&header);
+
+        Self::over(vec![(
+            root_mount(),
+            Base::Disk {
+                header: Header::Read(header),
+                directory,
+                package: None,
+            },
+        )])
+    }
+
+    /// [`root`](Self::root) for a module that arrived as text rather than as a file, on standard input. Text sits in no directory, so a file-backed `mod` in it is unfound, as it is in a program supplied the same way.
+    pub fn supplied_root(source: Arc<Source>) -> Self {
+        Self::over(vec![(root_mount(), Base::Text(source))])
+    }
+
     /// This source with its files read for `package`, which names each file it reads ([`PackageRoot::name_of`]): what a package's library and executables are read as, and a loose file is not.
     pub fn reading_for(mut self, package: PackageRoot) -> Self {
         for (_, base) in &mut self.bases {
@@ -169,18 +190,9 @@ impl RootSource {
             .iter()
             .filter_map(|(_, base)| match base {
                 Base::Disk { package, .. } => package.clone(),
-                Base::Supplied(_) => None,
+                Base::Supplied(_) | Base::Text(_) => None,
             })
             .collect()
-    }
-
-    /// The module `source` holds supplied as a unit of its own at `prefix`: how a module that arrived as text rather than as a file — on standard input, named [`SourceName::stdin`] — is checked item by item, as a loose file written as a module is mounted at its stem. Text sits in no directory, so its modules are supplied rather than read and a file-backed `mod` in it is unfound, as it is in a program supplied the same way. Text of it that is no item is a broken item of the module ([`Module::parse`]), and what is refused is a text whose head cannot be read.
-    pub fn supplied_module(prefix: &str, source: &Arc<Source>) -> Result<Self, ParserError> {
-        let module = Module::parse(source)?;
-        let mut unit = Self::supplied();
-        unit.insert_root(prefix, RootKind::Ordinary, module);
-
-        Ok(unit)
     }
 
     /// A unit's modules supplied already parsed, claiming nothing until [`insert_root`](Self::insert_root) says so. Nothing is read, which is what lets a build script or an embedder hand a whole unit over.
@@ -286,7 +298,7 @@ impl RootSource {
 
     /// Claim `prefix` as a supplied root, `module` being the header it is declared in.
     ///
-    /// One segment, because a root's name is one word: a mount prefix is an atom, and a name with segments in it would imply namespaces nobody declared. Only the entry's mount is shorter — it claims the empty prefix, which is what makes it the entry.
+    /// One segment, because a root's name is one word: a mount prefix is an atom, and a name with segments in it would imply namespaces nobody declared. Only the mount at the compilation root is shorter, which the subject a command is given claims.
     pub fn insert_root(&mut self, prefix: &str, kind: RootKind, module: Module) {
         // A caller's broken contract, not a program's: `Qualifier::from(["a/b"])` would build one segment spelling two, and every path derived from it would then be wrong in a way no later check looks for.
         assert!(
@@ -328,7 +340,7 @@ impl RootSource {
             .iter()
             .filter_map(|(_, base)| match base {
                 Base::Disk { header, .. } => Some(header.file()),
-                Base::Supplied(_) => None,
+                Base::Supplied(_) | Base::Text(_) => None,
             })
             .collect()
     }
@@ -349,13 +361,19 @@ impl RootSource {
         let Some((mount, base)) = self.owning(qualifier) else {
             return Err(missing());
         };
-        let Base::Disk {
-            header,
-            directory,
-            package,
-        } = base
-        else {
-            return Ok(None);
+        let (header, directory, package) = match base {
+            Base::Supplied(_) => return Ok(None),
+            Base::Text(source) => {
+                return match qualifier == &mount.prefix {
+                    true => Ok(Some(Arc::clone(source))),
+                    false => Err(missing()),
+                };
+            }
+            Base::Disk {
+                header,
+                directory,
+                package,
+            } => (header, directory, package),
         };
         let path = match qualifier == &mount.prefix {
             true => header.read().ok_or_else(missing)?.to_path_buf(),
@@ -365,7 +383,7 @@ impl RootSource {
 
         let source = sourced(&path, self.overlay.get(&path), name).map_err(|cause| {
             Error::ModuleLoadFailed {
-                label: qualifier.join(),
+                module: *qualifier,
                 cause: Box::new(cause),
             }
         })?;
@@ -386,6 +404,13 @@ impl RootSource {
 
         match base {
             Base::Supplied(modules) => modules.get(qualifier).cloned().ok_or_else(missing),
+            Base::Text(source) if qualifier == &mount.prefix => {
+                tree_of(source).map_err(|cause| Error::ModuleLoadFailed {
+                    module: *qualifier,
+                    cause: Box::new(cause),
+                })
+            }
+            Base::Text(_) => Err(missing()),
             Base::Disk {
                 header,
                 directory,
@@ -400,7 +425,7 @@ impl RootSource {
                 let (module, source) =
                     parsed(&path, self.overlay.get(&path), name).map_err(|cause| {
                         Error::ModuleLoadFailed {
-                            label: qualifier.join(),
+                            module: *qualifier,
                             cause: Box::new(cause),
                         }
                     })?;
@@ -769,8 +794,8 @@ mod tests;
 #[cfg(any(test, feature = "test-support"))]
 mod test_support;
 
-/// The entry program's mount: the empty prefix, which is what makes it the entry.
-fn entry_mount() -> Mount {
+/// The mount at the compilation root: the empty prefix, which the subject a command is given claims, a program or a module checked on its own.
+fn root_mount() -> Mount {
     Mount::new(Qualifier::empty(), RootKind::Ordinary)
 }
 

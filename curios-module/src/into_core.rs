@@ -411,7 +411,7 @@ fn is_internal_root(mounts: &[Mount], label: &str) -> bool {
 
 /// The compilation root's children: the prefix each mount in `mounts` claims.
 ///
-/// **The root is the only namespace a mount implies, and that is a consequence of a name being one word.** A prefix is a single segment — the entry's is empty, which is what makes it the entry — so nothing lies between the root and a mount for a mount to bring into existence. Every other namespace in a compilation is one somebody declared. A set rather than a sequence, because a scope's mounts and the unit's own may name the same prefix and neither declared it.
+/// **The root is the only namespace a mount implies, and that is a consequence of a name being one word.** A prefix is a single segment — the subject's own is empty, the root itself — so nothing lies between the root and a mount for a mount to bring into existence. Every other namespace in a compilation is one somebody declared. A set rather than a sequence, because a scope's mounts and the unit's own may name the same prefix and neither declared it.
 fn mounted_children<'m>(mounts: impl Iterator<Item = &'m Mount>) -> BTreeSet<String> {
     mounts
         .flat_map(|mount| mount.prefix.iter())
@@ -421,17 +421,17 @@ fn mounted_children<'m>(mounts: impl Iterator<Item = &'m Mount>) -> BTreeSet<Str
 
 /// Everything the unit being compiled claims a prefix for, each paired with how a refusal should name it.
 ///
-/// Its mounts, and — when it is the entry — the top-level modules it declares, because `mod myorg` claims `/myorg` against every other unit exactly as a mount would. The entry's own mount is the empty prefix, which claims nothing: every name lies within the compilation root.
-fn claims(source: &UnitSource<'_>, own: &[Mount]) -> Vec<(String, Qualifier)> {
+/// Its mounts, and the top-level modules `root` declares, the items of the compilation root where the unit claims it, because `mod myorg` claims `/myorg` against every other unit exactly as a mount would. The mount at the root is the empty prefix, which claims nothing: every name lies within the compilation root.
+fn claims(root: &[Headed], own: &[Mount]) -> Vec<(String, Qualifier)> {
     let mounts = own
         .iter()
         .filter(|mount| !mount.prefix.is_root())
         .map(|mount| (format!("`{}`", mount.prefix.join()), mount.prefix));
 
-    let modules = source.root_items().iter().filter_map(|item| match item {
-        TopItem::Mod(declaration) => Some((
-            format!("`mod {}` in the entry program", declaration.label),
-            Qualifier::from([declaration.label.clone()]),
+    let modules = root.iter().filter_map(|headed| match &headed.head {
+        Head::Mod { label, .. } => Some((
+            format!("`mod {label}` at the root"),
+            Qualifier::from([label.clone()]),
         )),
         _ => None,
     });
@@ -498,7 +498,7 @@ impl Loaded {
         }
 
         let tree = tree_of(&text).map_err(|cause| Error::ModuleLoadFailed {
-            label: module.join(),
+            module: *module,
             cause: Box::new(cause),
         })?;
 
@@ -521,7 +521,7 @@ impl Loaded {
             .as_ref()
             .expect("a module with no tree in hand was read from a file");
         let tree = tree_of(source).map_err(|cause| Error::ModuleLoadFailed {
-            label: self.module.join(),
+            module: self.module,
             cause: Box::new(cause),
         })?;
 
@@ -1321,7 +1321,7 @@ impl<'a> Resolved<'a> {
     ///
     /// **One walk for the entry and a mounted unit.** They differ in where a root's items come from and in which prefixes the compilation root lists as children, both of which are answered below rather than duplicated: two copies of a tree walk agree only by being read, which is the shape every configuration-dependent defect in this stage has had.
     ///
-    /// No synthesized `mod sys`-style declarations here: the compilation root's own `ModuleInfo` is built from the entry's raw items, then every mounted prefix is registered as its child *explicitly* — a deliberate fact, not something recovered later by pattern-matching a qualifier's leading string segment. `insert_child` (which rejects any collision, not just pub/pub) is what catches a user's own `mod std` colliding with that registration, in either direction.
+    /// No synthesized `mod sys`-style declarations here: the compilation root's own `ModuleInfo` is built from the items of the unit that claims the root, then every mounted prefix is registered as its child *explicitly* — a deliberate fact, not something recovered later by pattern-matching a qualifier's leading string segment. `insert_child` (which rejects any collision, not just pub/pub) is what catches a user's own `mod std` colliding with that registration, in either direction.
     ///
     /// **Over a baseline's table, a module whose text stands keeps the baseline's entry** (`carried`): its direct interface is a function of its text alone.
     fn of(
@@ -1343,7 +1343,7 @@ impl<'a> Resolved<'a> {
             order: HashMap::new(),
         };
 
-        // The compilation root: the entry's own module when the entry is what is being lowered, and otherwise a synthetic one belonging to no unit — which is why its children are *every* mounted prefix rather than only this unit's.
+        // The compilation root: the unit's own module where it claims the root, a program or a module checked on its own, and otherwise a synthetic one belonging to no unit — which is why its children are *every* mounted prefix rather than only this unit's.
         //
         // Writing it lands in this unit's own layer, which shadows whatever the predecessors' layer said, so listing only `own` here would silently hide the predecessors' mounts — `/std` among them — from a unit being compiled against them, which the test that says a unit reaches a mounted name holds.
         let mut root_info = scan_module_info(root)?;
@@ -1355,7 +1355,7 @@ impl<'a> Resolved<'a> {
         resolved.touched.insert(Qualifier::empty());
         resolved.order.insert(Qualifier::empty(), 0);
 
-        // The entry's children hang off the root, whose `ModuleInfo` was just built by hand; a mounted unit has no root items, so this recurses over nothing for it.
+        // The children of a unit that claims the root hang off it, its `ModuleInfo` just built by hand; a mounted unit has no root items, so this recurses over nothing for it.
         resolved.discover_children(root, &Qualifier::empty(), false, source, scans)?;
 
         for mount in own.iter().filter(|mount| !mount.prefix.is_root()) {
@@ -1900,7 +1900,7 @@ fn module_members<'e>(
 
 /// What a unit is lowered from: the modules under the prefixes it claims, and — for the one unit that has one — its entrypoint.
 ///
-/// **One resolver.** A tree parsed from a file graph, as the entry program is, and one handed over already parsed, as the fixed prelude is, differ in nothing but where a module body comes from, which is exactly the question a [`RootSource`] answers. The one genuine difference is this: an executable carries a tail expression and owns the empty prefix, and a library does neither.
+/// **One resolver.** A tree parsed from a file graph, as the entry program is, and one handed over already parsed, as the fixed prelude is, differ in nothing but where a module body comes from, which is exactly the question a [`RootSource`] answers. The one genuine difference is this: a program carries a tail expression, and a library and a module checked on its own do not.
 pub struct UnitSource<'a> {
     entrypoint: Option<&'a Entrypoint>,
     source: &'a RootSource,
@@ -1996,7 +1996,7 @@ impl<'a> UnitSource<'a> {
 
     /// The prefixes this source claims.
     ///
-    /// The entry claims the empty one and nothing else, and that is stated here rather than read off the resolver: owning the empty prefix is what *makes* a unit the entry, so it cannot be something the way its files were found decided.
+    /// A program claims the empty one and nothing else, stated here rather than read off the resolver, since its loader may be one that reads no file. A module checked on its own claims it too, by its source.
     fn mounts(&self) -> Vec<Mount> {
         match self.entrypoint {
             Some(_) => vec![Mount::new(Qualifier::empty(), RootKind::Ordinary)],
@@ -2043,7 +2043,7 @@ impl<'a> UnitSource<'a> {
 
     /// The prefix this unit claims, as a name to report it by — `/json` for a mounted package.
     ///
-    /// The root for the entry, which owns the empty prefix: a caller that wants to *name* the entry knows what was asked for and this does not, so it supplies its own.
+    /// The root for a program and for a module checked on its own, which claim the empty prefix: a caller that wants to *name* one knows what was asked for and this does not, so it supplies its own.
     ///
     /// A [`Qualifier`] rather than the text of one, so a reporting caller renders the leading `/` where every other name renders it instead of receiving it already spelled.
     pub fn prefix(&self) -> Qualifier {
@@ -2066,15 +2066,9 @@ impl<'a> UnitSource<'a> {
         self.entrypoint
     }
 
-    /// Whether this is the entry program: the unit that carries a final term and owns the empty prefix.
+    /// Whether this is the entry program: the unit that carries a final term.
     pub fn is_entry(&self) -> bool {
         self.entrypoint.is_some()
-    }
-
-    /// The items of the compilation root: the entry's own, and none for a unit with no entrypoint — whose headers sit under its own prefixes, the root belonging to no unit at all.
-    fn root_items(&self) -> &'a [TopItem] {
-        self.entrypoint
-            .map_or(&[], |entrypoint| &entrypoint.module.items)
     }
 }
 
@@ -2208,15 +2202,34 @@ fn into_core_unit_within(
         .flat_map(|unit| unit.mounts.iter().cloned())
         .collect::<Vec<_>>();
 
-    // The prefixes this unit claims. The entry claims the empty one and nothing else; a mounted unit claims what its source does.
+    // The prefixes this unit claims. A program and a module checked on its own claim the empty one and nothing else; a mounted unit claims what its source does.
     let own = source.mounts();
+
+    // What the baseline kept of each file. A baseline restored from a cabinet holds its half as bytes until this, the lowering's first read of it.
+    let baseline_scans = profile!("into_core_unit::baseline" => baseline.map(PreparedText::scans));
+    // The header of a unit that claims the compilation root and is no program: a module checked on its own. A program's is its entrypoint, already parsed.
+    let root_header =
+        match source.entrypoint().is_none() && own.iter().any(|mount| mount.prefix.is_root()) {
+            true => Some(Rc::new(Loaded::of(
+                source,
+                baseline_scans,
+                &Qualifier::empty(),
+            )?)),
+            false => None,
+        };
+    // What the compilation root's own items declare: a program's, a module's checked on its own, and none for a unit mounted below the root.
+    let root = match (source.entrypoint(), &root_header) {
+        (Some(entrypoint), _) => Rc::new(Headed::of(&entrypoint.module)),
+        (None, Some(header)) => Rc::clone(&header.heads),
+        (None, None) => Rc::default(),
+    };
 
     // Claimed prefixes must be distinct, and this is decided before discovery — otherwise the collision surfaces from `insert_child` as an ordinary duplicate declaration, which names the label but not what else claimed it.
     //
-    // Distinctness *is* disjointness here, because a prefix is one segment: no mount can lie beneath another, and the entry's own `mod json` claims `/json` against a mounted package of that name exactly as a second mount would. The empty prefix takes no part — every name lies within the compilation root by construction, which is what makes it the root.
+    // Distinctness *is* disjointness here, because a prefix is one segment: no mount can lie beneath another, and a `mod json` at the root claims `/json` against a mounted package of that name exactly as a second mount would. The empty prefix takes no part — every name lies within the compilation root by construction, which is what makes it the root.
     //
     // Mount-set disjointness is what `Scoped`'s shadowing rule, the registries' duplicate-key rejection and the `ffi` import namespace all rest on, so it is checked once here rather than assumed three times.
-    for (claim, prefix) in claims(source, &own) {
+    for (claim, prefix) in claims(&root, &own) {
         if let Some(earlier) = predecessor_mounts
             .iter()
             .find(|earlier| !earlier.prefix.is_root() && earlier.prefix == prefix)
@@ -2229,19 +2242,12 @@ fn into_core_unit_within(
         }
     }
 
-    // What the entry's own items declare: the compilation root's, and none for a unit with no entrypoint.
-    let root = source
-        .entrypoint()
-        .map(|entrypoint| Headed::of(&entrypoint.module))
-        .unwrap_or_default();
-    // What the parser could not read of the entry's own text, known before any file is loaded: a refusal from here on is told beside it.
+    // What the parser could not read of the root's own text, known before any file below it is loaded: a refusal from here on is told beside it.
     broken_in(&root, &Qualifier::empty(), None, broken);
-    // What the baseline kept of each file. A baseline restored from a cabinet holds its half as bytes until this, the lowering's first read of it.
-    let baseline_scans = profile!("into_core_unit::baseline" => baseline.map(PreparedText::scans));
 
     let Resolved {
         mut table,
-        modules,
+        mut modules,
         mod_spans,
         touched,
         removed,
@@ -2255,6 +2261,10 @@ fn into_core_unit_within(
         &own,
         baseline.map(|baseline| &baseline.table),
     )?;
+    // The header is one of the unit's files: kept with the rest, so a later lowering that reads the same text does not parse it.
+    if let Some(header) = &root_header {
+        modules.insert(Qualifier::empty(), Rc::clone(header));
+    }
     // And of every file the unit declares, now that discovery has loaded them, in the order the walk meets them.
     broken.clear();
     broken_in(&root, &Qualifier::empty(), Some(&modules), broken);
@@ -2322,7 +2332,7 @@ fn into_core_unit_within(
     // Over a baseline, what the lowering mints, imports and anchors starts as the baseline's.
     let shared = baseline.map_or_else(Shared::new, Shared::over);
     let mut context = Context::new(&table, &public, reach, &shared, syntax);
-    // Every named prefix in the compilation binds its own one-segment name. No two can repeat it: the disjointness check above refuses a unit claiming what a predecessor already holds, and the predecessors' own mounts were pairwise disjoint when each was compiled. The entry's prefix is the empty one, which has no name to bind.
+    // Every named prefix in the compilation binds its own one-segment name. No two can repeat it: the disjointness check above refuses a unit claiming what a predecessor already holds, and the predecessors' own mounts were pairwise disjoint when each was compiled. The empty prefix has no name to bind.
     for mount in &mounts {
         if !mount.prefix.is_root() {
             context.insert_scope(mount.prefix.head().to_string(), None, mount.prefix)?;
@@ -2379,11 +2389,16 @@ fn into_core_unit_within(
         ..Lowering::default()
     };
 
-    // The compilation root's own items — the entry's, and none for a unit with no entrypoint — then one pass per prefix this unit claims. Exactly one of the two does any work, because owning the empty prefix is what makes a unit the entry.
-    if let Some(entrypoint) = source.entrypoint() {
+    // The compilation root's own items, a program's or a module's checked on its own, then one pass per prefix this unit claims below it.
+    let body = match (source.entrypoint(), &root_header) {
+        (Some(entrypoint), _) => Some(Body::Items(&entrypoint.module.items)),
+        (None, Some(header)) => Some(Body::File(header)),
+        (None, None) => None,
+    };
+    if let Some(body) = body {
         profile!("process_items" => process_items(
             &root,
-            Body::Items(&entrypoint.module.items),
+            body,
             &mut context,
             &mut lowered,
             &modules,

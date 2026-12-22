@@ -276,13 +276,13 @@ fn reports_progress(params: &InitializeParams) -> bool {
         .unwrap_or(false)
 }
 
-/// A document's check told the editor as it goes, as `wonder` narrates a question's: a progress begun as each subject is taken on, under a token the client is asked to create, a report for each unit the fold compiles, named by the prefix it claims, and an end once its compile is over. What the client answers to the creation is a response the loop drops, and a progress is told under the token at once, as servers commonly do.
+/// A document's check told the editor as it goes, as `wonder` narrates a question's: a progress begun as each subject is taken on, under a token the client is asked to create, a report for each unit the fold compiles, named by the prefix it claims, or by the subject's own name where it stands at the compilation root, and an end once its compile is over. What the client answers to the creation is a response the loop drops, and a progress is told under the token at once, as servers commonly do.
 struct Reporting<'a> {
     sender: &'a (dyn Fn(Message) -> Result<(), String> + Send),
     /// How many progresses the session has told, the last one's token among them.
     told: &'a mut u64,
-    /// Whether the last progress this told is begun and not yet ended.
-    open: bool,
+    /// The subject of the last progress this told, by its own name, while that progress is begun and not yet ended.
+    open: Option<String>,
 }
 
 impl Reporting<'_> {
@@ -291,7 +291,7 @@ impl Reporting<'_> {
     }
 
     fn end(&mut self) {
-        self.open = false;
+        self.open = None;
         self.tell(WorkDoneProgress::End(WorkDoneProgressEnd { message: None }));
     }
 
@@ -310,7 +310,6 @@ impl Reporting<'_> {
 impl Telling for Reporting<'_> {
     fn asked(&mut self, named: &Named, _: Option<&Path>) {
         *self.told += 1;
-        self.open = true;
         let _ = (self.sender)(Message::Request(lsp_server::Request::new(
             RequestId::from(format!("curios/check/{}", self.told)),
             WorkDoneProgressCreate::METHOD.to_string(),
@@ -323,6 +322,7 @@ impl Telling for Reporting<'_> {
             Named::File(path) => path.display().to_string(),
             Named::Stdin => "<stdin>".to_string(),
         };
+        self.open = Some(subject.clone());
         self.tell(WorkDoneProgress::Begin(WorkDoneProgressBegin {
             title: "Checking".to_string(),
             message: Some(subject),
@@ -337,8 +337,16 @@ impl Telling for Reporting<'_> {
         else {
             return;
         };
+        // The compilation root is claimed by the subject alone, so a step there is told of it by its own name.
+        let unit = match prefix.is_root() {
+            true => self
+                .open
+                .clone()
+                .expect("a step is told between the subject taken on and its end"),
+            false => prefix.join(),
+        };
         self.tell(WorkDoneProgress::Report(WorkDoneProgressReport {
-            message: Some(format!("compiling {}", prefix.join())),
+            message: Some(format!("compiling {unit}")),
             cancellable: Some(false),
             percentage: None,
         }));
@@ -358,7 +366,7 @@ impl Telling for Reporting<'_> {
 // A check the compiler panics in unwinds past `ended`, so the progress it began is ended as its narration is dropped: no editor is left showing a check that nothing runs.
 impl Drop for Reporting<'_> {
     fn drop(&mut self) {
-        if self.open {
+        if self.open.is_some() {
             self.end();
         }
     }
@@ -1521,7 +1529,7 @@ impl Analyst {
                                 &mut Reporting {
                                     sender: &*self.sender,
                                     told,
-                                    open: false,
+                                    open: None,
                                 },
                             ),
                             None => asked.checked(judging, overlay, document, &mut Silent),

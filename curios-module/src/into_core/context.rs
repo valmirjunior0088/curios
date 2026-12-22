@@ -447,8 +447,8 @@ pub fn concept_method<'t>(
     target: &Qualifier,
     module: impl Fn(&Qualifier) -> Option<&'t ModuleInfo>,
 ) -> Option<(curios_core::Global, String)> {
-    // A name of the root's own is no method: a method stands in its concept's namespace, below the module declaring it.
-    if target.is_single() {
+    // The root is no name, and a name of the root's own is no method: a method stands in its concept's namespace, below the module declaring it.
+    if target.is_root() || target.is_single() {
         return None;
     }
     let namespace = target.without_last();
@@ -940,7 +940,7 @@ impl<'a> Context<'a> {
         }
     }
 
-    /// A reference was *written* as `name`: the mount its written path lies in is reached — the one its head names for an absolute path, and for a relative one the one its head lies in where this body binds it, since every mount is one segment and owns what lies under it. The entry's empty prefix owns every name nothing else claims, and is recorded like any other; the consumer knows which prefixes it asked about.
+    /// A reference was *written* as `name`: the mount its written path lies in is reached — the one its head names for an absolute path, and for a relative one the one its head lies in where this body binds it, since every mount is one segment and owns what lies under it. The empty prefix owns every name nothing else claims, and is recorded like any other; the consumer knows which prefixes it asked about.
     ///
     /// **The path the reader wrote, never the one it resolved to.** A re-export means the two differ: `/b/m` may be `pub use /c/{mod m}`, so resolving `use /b/m/{x}` lands in `/c`, and a record of the *target* would say the program never reached `/b`, the one dependency it names. What a declared dependency is answerable to is what the reader spelled, which is also the only thing they can change.
     fn note_written(&self, name: &Name) {
