@@ -4,7 +4,7 @@ use {
     super::test_support::*,
     crate::{test_support::*, *},
     curios_common::{Qualifier, Source, Span},
-    curios_core::{Declared, Global, Totality},
+    curios_core::{Declared, Global, Missing, Sought, Totality, Unresolved},
     curios_module::{Overlay, RootSource, ScopedUnit},
     curios_pipeline::Judging,
     curios_surface::WrittenIn,
@@ -564,4 +564,84 @@ fn a_loose_modules_own_path_answers_the_module() {
             vec!["pub let twice(n: /std/Nat) -> /std/Nat".to_string()]
         )
     );
+}
+
+/// Why a path under a dependency's mount names nothing is read off that dependency's lowering, so it is answered where the dependency is refused and where one compiled after it is, asked of a program and of a library alike. A declaration of a refused dependency answers the refusal, and so does a path no unit mounts, which is the subject's own to answer and stands on every unit of its scope.
+#[test]
+fn a_miss_under_a_dependencys_mount_is_told_whichever_unit_is_refused() {
+    const ANSWERS: &str = "pub let answer: /std/Nat = 42;\n";
+    const REFUSED: &str = "pub let answer: /std/Nat = \"x\";\n";
+    let library = |mount: &str, text: &str| {
+        RootSource::supplied_module(mount, &Source::held(format!("{mount}.crs"), text))
+            .expect("the text is written as a module")
+    };
+    let missing = |subject: Subject, path: &str| {
+        crate::referent(
+            &Judging::default(),
+            subject,
+            &Global::Authored(qualified(path)),
+            &Overlay::default(),
+            None,
+            &mut |_| {},
+        )
+        .map(|named| named.expect_err("the path names nothing"))
+        .ok()
+    };
+    let asked = |alpha: &str, beta: &str, path: &str| {
+        missing(
+            Subject::Entry {
+                units: vec![library("alpha", alpha), library("beta", beta)],
+                origin: Origin::Text {
+                    text: LIBRARY_USE.to_string(),
+                    written: WrittenIn::Program,
+                },
+                declares: None,
+                package: None,
+            },
+            path,
+        )
+    };
+    let asked_of_beta = |alpha: &str, beta: &str, path: &str| {
+        missing(
+            Subject::Unit {
+                scoped: ScopedUnit {
+                    scope: vec![library("alpha", alpha)],
+                    unit: library("beta", beta),
+                },
+            },
+            path,
+        )
+    };
+    let told = |segment: &str, within: Qualifier, nearest: Option<&str>, sought| {
+        Some(Some(Unresolved {
+            segment: segment.to_string(),
+            sought,
+            within: Some(within),
+            missing: Missing::Absent,
+            nearest: nearest.map(str::to_string),
+            elsewhere: Vec::new(),
+        }))
+    };
+    let missed = told(
+        "answr",
+        Qualifier::from(["alpha"]),
+        Some("answer"),
+        Sought::Either,
+    );
+
+    assert_eq!(asked(ANSWERS, ANSWERS, "/alpha/answr"), missed);
+    assert_eq!(asked(ANSWERS, REFUSED, "/alpha/answr"), missed);
+    assert_eq!(asked(REFUSED, ANSWERS, "/alpha/answr"), missed);
+    assert_eq!(asked_of_beta(ANSWERS, ANSWERS, "/alpha/answr"), missed);
+    assert_eq!(asked_of_beta(ANSWERS, REFUSED, "/alpha/answr"), missed);
+    assert_eq!(asked_of_beta(REFUSED, ANSWERS, "/alpha/answr"), missed);
+
+    assert_eq!(
+        asked(ANSWERS, ANSWERS, "/gamma/x"),
+        told("gamma", Qualifier::empty(), None, Sought::Module)
+    );
+    assert_eq!(asked(ANSWERS, REFUSED, "/gamma/x"), None);
+    assert_eq!(asked_of_beta(REFUSED, ANSWERS, "/gamma/x"), None);
+    assert_eq!(asked(REFUSED, ANSWERS, "/alpha/answer"), None);
+    assert_eq!(asked_of_beta(REFUSED, ANSWERS, "/alpha/answer"), None);
 }

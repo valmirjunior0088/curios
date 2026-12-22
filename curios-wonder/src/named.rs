@@ -1284,7 +1284,7 @@ fn said_by(
     })
 }
 
-/// What `asked` names in the subject's scope ([`Referent`]): the declaration, as [`described`] answers one, and the module, as [`exported_among`] lists one — both where a facade exports a declaration at its module's path. The subject is read once for the two. A path under a unit's mount that the unit's lowering declares nothing at is asked of no check ([`declared_among`]), so one naming a module alone answers where its library does not check. Where the path names nothing in scope, why: the resolver's refusal of the step a program's path would stop at, where the subject's lowering says it ([`PreparedText::unnamed_by`]), read again for it alone. `overlay` and `cache` behave as they do for `diagnostics`.
+/// What `asked` names in the subject's scope ([`Referent`]): the declaration, as [`described`] answers one, and the module, as [`exported_among`] lists one — both where a facade exports a declaration at its module's path. The subject is read once for the two. A path under a unit's mount that the unit's lowering declares nothing at is asked of no check ([`undeclared_among`]), so one naming a module no page shows answers where its library does not check. Where the path names nothing in scope, why: the resolver's refusal of the step a program's path would stop at ([`PreparedText::unnamed_by`]), read again for it alone, and off the lowering of the unit whose mount the path lies under, as whether it names a declaration is, so neither that unit nor one after it hides it by not checking. `overlay` and `cache` behave as they do for `diagnostics`.
 pub fn referent(
     judging: &Judging,
     subject: Subject,
@@ -1306,7 +1306,11 @@ pub fn referent(
     let (declaration, module, unnamed) = match subject {
         Subject::Unit { scoped } => {
             let scoped = scoped.with_overlay(overlay).tested();
-            let declaration = described_unit(judging, &scoped, asked, through, &mut *progress)?;
+            let declaration =
+                match undeclared_among(judging, &scoped.scope, path, through, &mut *progress)? {
+                    true => None,
+                    false => described_unit(judging, &scoped, asked, through, &mut *progress)?,
+                };
             let module = match path {
                 Some(path) => exported_among(
                     judging,
@@ -1319,20 +1323,19 @@ pub fn referent(
                 ),
                 None => Ok(None),
             };
-            let unnamed = path
-                .filter(|_| declaration.is_none() && matches!(module, Ok(None)))
-                .map(|path| {
-                    Fold::new(judging, &scoped.scope, through)
-                        .lowered_unit(
-                            &scoped.unit,
-                            |_| {},
-                            |scope, own| own.unnamed_by(&texts(scope), path),
-                        )
-                        .ok()
-                        .flatten()
-                });
+            let unnamed = match path.filter(|_| declaration.is_none() && matches!(module, Ok(None)))
+            {
+                Some(path) => {
+                    let (before, holding) = rooted(path)
+                        .and_then(|root| mounting(&scoped.scope, None, &root))
+                        .unwrap_or((&scoped.scope[..], &scoped.unit));
 
-            (declaration, module, unnamed.flatten())
+                    unnamed_among(judging, before, holding, path, through, &mut *progress)?
+                }
+                None => None,
+            };
+
+            (declaration, module, unnamed)
         }
         Subject::Entry {
             units,
@@ -1343,21 +1346,9 @@ pub fn referent(
             let (entrypoint, loader) = open(origin, declares, package.as_ref(), overlay)?;
             let (units, loader) = (overlaid(units, overlay), loader.tested());
             let declaration =
-                match path.and_then(|path| Some((path, mounting(&units, None, &rooted(path)?)?))) {
-                    // A path under a unit's mount names a declaration where that unit's lowering says so, so one that names a module alone is asked of no unit after it and of no check.
-                    Some((path, (before, holding)))
-                        if !declared_among(
-                            judging,
-                            before,
-                            holding,
-                            path,
-                            through,
-                            &mut *progress,
-                        )? =>
-                    {
-                        None
-                    }
-                    _ => described_entry(
+                match undeclared_among(judging, &units, path, through, &mut *progress)? {
+                    true => None,
+                    false => described_entry(
                         judging,
                         &units,
                         &entrypoint,
@@ -1379,21 +1370,22 @@ pub fn referent(
                 ),
                 None => Ok(None),
             };
-            let unnamed = path
-                .filter(|_| declaration.is_none() && matches!(module, Ok(None)))
-                .map(|path| {
-                    Fold::new(judging, &units, through)
-                        .lowered(
-                            &entrypoint,
-                            &loader,
-                            |_| {},
-                            |scope, own, _| own.unnamed_by(&texts(scope), path),
-                        )
-                        .ok()
-                        .flatten()
-                });
+            let unnamed = match path.filter(|_| declaration.is_none() && matches!(module, Ok(None)))
+            {
+                Some(path) => match rooted(path).and_then(|root| mounting(&units, None, &root)) {
+                    Some((before, holding)) => {
+                        unnamed_among(judging, before, holding, path, through, &mut *progress)?
+                    }
+                    None => Fold::new(judging, &units, through)
+                        .lowered(&entrypoint, &loader, &mut *progress, |scope, own, _| {
+                            own.unnamed_by(&texts(scope), path)
+                        })
+                        .map_err(of_error)?,
+                },
+                None => None,
+            };
 
-            (declaration, module, unnamed.flatten())
+            (declaration, module, unnamed)
         }
         Subject::CoreText { origin } => {
             let declaration = described_core_text(
@@ -1496,18 +1488,39 @@ fn mounting<'u>(
     }
 }
 
-/// Whether `asked` names a declaration by the lowering of `unit`, a library compiled after `scope`: asked of the lowering and of no check, so a path naming a module alone is answered where its library does not check.
-fn declared_among(
+/// Whether `asked` lies under the mount of a unit of `units` that declares nothing at it, by that unit's lowering over the units before it: asked of no check and of no unit after it, so whether a path names a declaration is answered where either is refused. `false` where no unit of `units` mounts it.
+fn undeclared_among(
+    judging: &Judging,
+    units: &[RootSource],
+    asked: Option<&Qualifier>,
+    through: Option<&dyn Cache>,
+    progress: &mut dyn FnMut(Progress<'_>),
+) -> Result<bool, Vec<Diagnosis>> {
+    let Some((asked, (scope, unit))) =
+        asked.and_then(|asked| Some((asked, mounting(units, None, &rooted(asked)?)?)))
+    else {
+        return Ok(false);
+    };
+
+    Fold::new(judging, scope, through)
+        .lowered_unit(unit, progress, |scope, own| {
+            found(scope, own, &resolved(scope, own, &Global::Authored(*asked))).is_none()
+        })
+        .map_err(of_error)
+}
+
+/// Why `asked` names nothing by the lowering of `unit`, a library compiled after `scope`, as [`undeclared_among`] asks whether it names a declaration: the step that failed is one of that unit's, or of one it reads. `None` where it names something.
+fn unnamed_among(
     judging: &Judging,
     scope: &[RootSource],
     unit: &RootSource,
     asked: &Qualifier,
     through: Option<&dyn Cache>,
     progress: &mut dyn FnMut(Progress<'_>),
-) -> Result<bool, Vec<Diagnosis>> {
+) -> Result<Option<Unresolved>, Vec<Diagnosis>> {
     Fold::new(judging, scope, through)
         .lowered_unit(unit, progress, |scope, own| {
-            found(scope, own, &resolved(scope, own, &Global::Authored(*asked))).is_some()
+            own.unnamed_by(&texts(scope), asked)
         })
         .map_err(of_error)
 }
