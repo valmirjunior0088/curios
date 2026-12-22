@@ -2,7 +2,7 @@
 
 use {
     curios_common::fill,
-    curios_cps::{Module, Node, ValueExpr},
+    curios_cps::{Intrinsic, Module, Node, ValueExpr},
     curios_module::RootSource,
     curios_native::{Compiled, ForeignBindings, test_support::*},
     curios_pipeline::{Judging, Stage, compile_with_prelude},
@@ -73,6 +73,22 @@ pub fn rebuilds_of(module: &Module, row: &str) -> usize {
     rebuilt(module)
         .iter()
         .filter(|(name, _)| name.ends_with(row))
+        .count()
+}
+
+/// The updates of a list `module` writes into the list it is handed.
+pub fn overwrites(module: &Module) -> usize {
+    module
+        .live_nodes()
+        .filter(|(_, node)| {
+            matches!(
+                node,
+                Node::LetIntrinsic {
+                    op: Intrinsic::ListOverwrite,
+                    ..
+                }
+            )
+        })
         .count()
 }
 

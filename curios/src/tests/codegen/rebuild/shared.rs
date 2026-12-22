@@ -1,10 +1,7 @@
 //! What looks fresh and is shared rebuilding nothing — a constant, a tree shared in one place, a branch a loop reads or hands on — the links a loop takes apart rebuilt, and every program answering alike rebuilding or not.
 
 use {
-    super::test_support::*,
-    curios_common::fill,
-    curios_cps::{Intrinsic, Module, Node},
-    curios_native::test_support::*,
+    super::test_support::*, curios_common::fill, curios_cps::Module, curios_native::test_support::*,
 };
 
 /// A rope whose `tip` rides as its bare number, reversed onto an accumulator by a loop that recolors each link it takes apart.
@@ -111,22 +108,6 @@ let walk(n: Nat, t: N) -> N =>
 
 /// What the trie of [`LIST_TRIE`] holds after a walk of `n` puts, summed.
 const LIST_TRIE_SUM: &str = "sum(walk(n, fresh(0, n, 6)))";
-
-/// The updates of a list `module` writes into the list it is handed.
-fn overwrites(module: &Module) -> usize {
-    module
-        .live_nodes()
-        .filter(|(_, node)| {
-            matches!(
-                node,
-                Node::LetIntrinsic {
-                    op: Intrinsic::ListOverwrite,
-                    ..
-                }
-            )
-        })
-        .count()
-}
 
 /// A search tree whose leaves are one constant: an insert rebuilds the fork it took apart, and never the leaf, which is the global every leaf of every tree shares.
 #[test]
