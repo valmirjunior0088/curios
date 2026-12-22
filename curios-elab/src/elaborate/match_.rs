@@ -9,10 +9,10 @@ use convoy::*;
 use {
     super::{Expectation, Fill, Misaligned, Mode, align, elaborate, stands_at},
     crate::{
-        BinderSite, Context, Error, SortReader, check_as, check_is_sort, dead_guard,
-        decided_sort_of, expect, hold_prop, is_prop, mismatch, pending, quality_of, reduce_with,
-        refine_head, resolved_for_display, same_uncommitted, solve_case_indices, stuck_on_metavar,
-        zonk_solved_term_metas,
+        BinderSite, Context, DeadArm, Error, SortReader, check_as, check_is_sort,
+        contradicted_guard, decided_sort_of, expect, hold_prop, is_prop, mismatch, pending,
+        quality_of, reduce_with, refine_head, refuted_guard, resolved_for_display,
+        same_uncommitted, solve_case_indices, stuck_on_metavar, zonk_solved_term_metas,
     },
     curios_analysis::{Invert, catch_all_tests, retyped, scrutinee_solution, wholly_pinned},
     curios_common::Plicity,
@@ -23,7 +23,10 @@ use {
     },
     curios_num::{Binary, Natural},
     curios_surface::{Lowered, Node, WrittenPlace, embed},
-    std::collections::{HashMap, HashSet},
+    std::{
+        collections::{HashMap, HashSet},
+        rc::Rc,
+    },
 };
 
 /// A match's scrutinee, elaborated once before any arm is: rebuilt, beside its type as it was inferred, which a refusal states, and that type reduced — what every eliminator reads its carrier off.
@@ -204,20 +207,23 @@ fn resolve_goal(context: &mut Context, written: &Lowered, mode: &Mode) -> Result
     }
 }
 
-/// One arm of a free-monoid case split, at its case value: `body` is handed the type the arm is typed at and answers the arm, with the scrutinee refined to the case, the locals its solution re-types re-assumed, and the result taken there.
+/// One arm of a split whose cases are values of an intrinsic type, at its case value, in a frame of its own ([`in_arm`]): `body` is handed the type the arm is typed at and answers the arm, with each of `binders` assumed at its type, the scrutinee refined to the case, the locals its solution re-types re-assumed, and the result taken there.
 fn split_arm(
     context: &mut Context,
     head: &Term,
     goal: &Term,
     value: &Term,
+    binders: &[(&Free, &Term)],
     body: impl FnOnce(&mut Context, Term) -> Result<Term, Error>,
 ) -> Result<Term, Error> {
-    open_arm(context, head, value)
-        .and_then(|()| {
-            retype_locals(context, head, value, Vec::new());
-            body(context, goal_at(goal, head, &[], &[], value))
-        })
-        .map_err(|error| from_arm(context, head, value, error))
+    in_arm(context, head, value, |context, _| {
+        for (binder, type_) in binders {
+            context.assume(binder, type_);
+        }
+        open_arm(context, head, value)?;
+        retype_locals(context, head, value, Vec::new());
+        body(context, goal_at(goal, head, &[], &[], value))
+    })
 }
 
 /// Open the arm at `value` of a match on `head` in the frame being elaborated: the frame is told what arm it is ([`Context::open_arm`]), and the scrutinee is refined to the case ([`refine_head`]).
@@ -227,12 +233,36 @@ fn open_arm(context: &mut Context, head: &Term, value: &Term) -> Result<(), Erro
     refine_head(context, head, value)
 }
 
-/// `error`, raised in the arm at `value`, reported as one in a dead arm where a guard says the arm is never taken ([`dead_guard`]).
-fn from_arm(context: &mut Context, head: &Term, value: &Term, error: Error) -> Error {
-    match dead_guard(context, head, value) {
-        Some(dead) => error.in_dead_arm(&dead),
-        None => error,
-    }
+/// The arm at `value` of a match on `head`, in a frame of its own: `body` opens it and answers it, and says in the reason it is handed where the scrutinee's indices rule the arm out. An error is reported as one in a dead arm where something says the arm is never taken. The arm's own guard is asked once the frame has closed, since the arm's equation answers for the guard inside it ([`refuted_guard`]); a guard around the arm is asked before, since what contradicts that one is what the arm solved ([`contradicted_guard`]).
+fn in_arm<R>(
+    context: &mut Context,
+    head: &Term,
+    value: &Term,
+    body: impl FnOnce(&mut Context, &mut Option<Rc<DeadArm>>) -> Result<R, Error>,
+) -> Result<R, Error> {
+    let mut ruled_out = None;
+    let mut contradicted = None;
+    let answered = context.with_frame(|context| {
+        let answered = body(context, &mut ruled_out);
+        if answered.is_err() && ruled_out.is_none() {
+            let arm = context.hold_frames();
+            contradicted = contradicted_guard(context, &arm);
+        }
+
+        answered
+    });
+
+    answered.map_err(|error| {
+        let dead = ruled_out.or_else(|| {
+            refuted_guard(context, head, value)
+                .or(contradicted)
+                .map(Rc::new)
+        });
+        match dead {
+            Some(dead) => error.in_dead_arm(&dead),
+            None => error,
+        }
+    })
 }
 
 /// A `Nat` case split with its scrutinee and its result resolved: `0` and `predecessor + 1`.
@@ -263,7 +293,7 @@ impl NatSplit {
     ) -> Result<Term, Error> {
         let value: Term = Subterm::Intrinsic(Intrinsic::Nat(Nat::new(0usize))).into();
 
-        context.with_frame(|context| split_arm(context, &self.head, &self.goal, &value, body))
+        split_arm(context, &self.head, &self.goal, &value, &[], body)
     }
 
     /// The case `predecessor + 1`, under the binder it opens.
@@ -273,17 +303,21 @@ impl NatSplit {
         predecessor: &Free,
         body: impl FnOnce(&mut Context, Term) -> Result<Term, Error>,
     ) -> Result<Term, Error> {
-        context.with_frame(|context| {
-            context.assume(predecessor, &Subterm::Intrinsic(Intrinsic::NatType).into());
+        let natural = Term::intrinsic(Intrinsic::NatType);
+        let value: Term = Subterm::Intrinsic(Intrinsic::nat_add(
+            Term::free_var(predecessor),
+            Subterm::Intrinsic(Intrinsic::Nat(Nat::new(1usize))),
+        ))
+        .into();
 
-            let value: Term = Subterm::Intrinsic(Intrinsic::nat_add(
-                Term::free_var(predecessor),
-                Subterm::Intrinsic(Intrinsic::Nat(Nat::new(1usize))),
-            ))
-            .into();
-
-            split_arm(context, &self.head, &self.goal, &value, body)
-        })
+        split_arm(
+            context,
+            &self.head,
+            &self.goal,
+            &value,
+            &[(predecessor, &natural)],
+            body,
+        )
     }
 
     /// The match's own type: the result at the scrutinee as it stands.
@@ -428,7 +462,7 @@ impl SequenceSplit {
         })
         .into();
 
-        context.with_frame(|context| split_arm(context, &self.head, &self.goal, &value, body))
+        split_arm(context, &self.head, &self.goal, &value, &[], body)
     }
 
     /// The case of an atom ahead of a tail, under the two binders it opens.
@@ -438,45 +472,47 @@ impl SequenceSplit {
         [atom, tail]: &[Free; 2],
         body: impl FnOnce(&mut Context, Term) -> Result<Term, Error>,
     ) -> Result<Term, Error> {
-        context.with_frame(|context| {
-            let (atom_type, value): (Term, Term) = match &self.atoms {
-                Atoms::List { element } => {
-                    // The cons value `head :: tail`, encoded as the monoid operation on a singleton and the tail (no separate prepend intrinsic).
-                    let value = Subterm::Intrinsic(Intrinsic::ListConcat {
-                        element: element.clone(),
-                        operands: vec![
-                            Subterm::Intrinsic(Intrinsic::List {
-                                element: element.clone(),
-                                items: vec![Term::free_var(atom)].into(),
-                            })
-                            .into(),
-                            Term::free_var(tail),
-                        ],
-                    });
+        let (atom_type, value): (Term, Term) = match &self.atoms {
+            Atoms::List { element } => {
+                // The cons value `head :: tail`, encoded as the monoid operation on a singleton and the tail (no separate prepend intrinsic).
+                let value = Subterm::Intrinsic(Intrinsic::ListConcat {
+                    element: element.clone(),
+                    operands: vec![
+                        Subterm::Intrinsic(Intrinsic::List {
+                            element: element.clone(),
+                            items: vec![Term::free_var(atom)].into(),
+                        })
+                        .into(),
+                        Term::free_var(tail),
+                    ],
+                });
 
-                    (element.clone(), value.into())
-                }
-                Atoms::Bytes => {
-                    let atom_type = Subterm::Intrinsic(Intrinsic::ByteType);
-                    // The cons value `head :: tail`, encoded as the monoid operation on the singleton `[head]` and the tail. A `Bytes` literal holds only concrete bytes, so the singleton of the symbolic byte `head` is `append(0x[], head)` (an atom appended to the empty packed sequence), not a literal run.
-                    let singleton: Term = Subterm::Intrinsic(Intrinsic::BytesAppend {
-                        bytes: Subterm::Intrinsic(Intrinsic::Bytes(Binary::empty())).into(),
-                        element: Term::free_var(atom),
-                    })
-                    .into();
-                    let value = Subterm::Intrinsic(Intrinsic::BytesConcat {
-                        operands: vec![singleton, Term::free_var(tail)],
-                    });
+                (element.clone(), value.into())
+            }
+            Atoms::Bytes => {
+                let atom_type = Subterm::Intrinsic(Intrinsic::ByteType);
+                // The cons value `head :: tail`, encoded as the monoid operation on the singleton `[head]` and the tail. A `Bytes` literal holds only concrete bytes, so the singleton of the symbolic byte `head` is `append(0x[], head)` (an atom appended to the empty packed sequence), not a literal run.
+                let singleton: Term = Subterm::Intrinsic(Intrinsic::BytesAppend {
+                    bytes: Subterm::Intrinsic(Intrinsic::Bytes(Binary::empty())).into(),
+                    element: Term::free_var(atom),
+                })
+                .into();
+                let value = Subterm::Intrinsic(Intrinsic::BytesConcat {
+                    operands: vec![singleton, Term::free_var(tail)],
+                });
 
-                    (atom_type.into(), value.into())
-                }
-            };
+                (atom_type.into(), value.into())
+            }
+        };
 
-            context.assume(atom, &atom_type);
-            context.assume(tail, &self.head_type);
-
-            split_arm(context, &self.head, &self.goal, &value, body)
-        })
+        split_arm(
+            context,
+            &self.head,
+            &self.goal,
+            &value,
+            &[(atom, &atom_type), (tail, &self.head_type)],
+            body,
+        )
     }
 
     /// The match's own type: the result at the scrutinee as it stands.
@@ -613,13 +649,7 @@ impl SwitchSplit {
         literal: Term,
         body: impl FnOnce(&mut Context, Term) -> Result<Term, Error>,
     ) -> Result<Term, Error> {
-        context
-            .with_frame(|context| {
-                open_arm(context, &self.head, &literal)?;
-                retype_locals(context, &self.head, &literal, Vec::new());
-                body(context, goal_at(&self.goal, &self.head, &[], &[], &literal))
-            })
-            .map_err(|error| from_arm(context, &self.head, &literal, error))
+        split_arm(context, &self.head, &self.goal, &literal, &[], body)
     }
 
     /// What any other value takes, past every one of `keys`. It refines nothing, so it is typed at the result at the scrutinee itself, in a frame where each key's test failed, as the certifier types it (`curios_analysis::catch_all_tests`).
@@ -818,13 +848,7 @@ impl BoolSplit {
     ) -> Result<Term, Error> {
         let literal: Term = Subterm::Intrinsic(Intrinsic::Bool(value)).into();
 
-        context
-            .with_frame(|context| {
-                open_arm(context, &self.head, &literal)?;
-                retype_locals(context, &self.head, &literal, Vec::new());
-                body(context, goal_at(&self.goal, &self.head, &[], &[], &literal))
-            })
-            .map_err(|error| from_arm(context, &self.head, &literal, error))
+        split_arm(context, &self.head, &self.goal, &literal, &[], body)
     }
 
     /// The match's own type: the result at the scrutinee as it stands.
@@ -1237,79 +1261,71 @@ impl NominalSplit {
             Some(convoy) => (convoy.head(), convoy.sides_in_the_arm()),
         };
 
-        // Why the arm is never taken, where its case's indices clash with the scrutinee's.
-        let mut ruled_out = None;
-        let (body, held) = context
-            .with_frame(|context| {
-                let goal = match &self.convoy {
-                    None => self.goal.clone(),
-                    Some(convoy) => convoy.enter(context),
-                };
-                let ix_c = assume_payload(context, payload, labels);
-                // Before the arm is opened, which records the scrutinee as its case ([`solve_case_indices`]).
-                let indices = self.indices(context)?;
-                let inversion =
-                    solve_case_indices(context, &indices, &actual_indices, &ix_c, labels)?;
-                // The function's parameter is named by nothing an arm is written with, so no case of it is recorded.
-                if self.convoy.is_none() {
-                    open_arm(context, &head, &ctor_val)?;
-                }
-                // The type the case's value has: the family at the case's targets.
-                let case = Term::induct_type_at(
-                    self.name,
-                    self.universes.clone(),
-                    self.params.clone(),
-                    ix_c.clone(),
-                );
+        let (body, held) = in_arm(context, &head, &ctor_val, |context, ruled_out| {
+            let goal = match &self.convoy {
+                None => self.goal.clone(),
+                Some(convoy) => convoy.enter(context),
+            };
+            let ix_c = assume_payload(context, payload, labels);
+            // Before the arm is opened, which records the scrutinee as its case ([`solve_case_indices`]).
+            let indices = self.indices(context)?;
+            let inversion = solve_case_indices(context, &indices, &actual_indices, &ix_c, labels)?;
+            // The function's parameter is named by nothing an arm is written with, so no case of it is recorded.
+            if self.convoy.is_none() {
+                open_arm(context, &head, &ctor_val)?;
+            }
+            // The type the case's value has: the family at the case's targets.
+            let case = Term::induct_type_at(
+                self.name,
+                self.universes.clone(),
+                self.params.clone(),
+                ix_c.clone(),
+            );
 
-                // The index equations: the most-general solution of `actual indices ~ case targets` over the arm's binders and the outer variables, by the certifier's own function, and recorded as the same frame-scoped refinements. A definite clash means the arm is unreachable; it was written, so it is simply checked as is, with nothing solved, and an error it raises is reported as one in an arm that may be left out. Refinements never justify the typing (the goal at the case does); they are convertibility aids, so the body's occurrences of a solved variable reduce at the arm's indices.
-                let (solutions, fields) = match inversion {
-                    Invert::Solved { variables, fields } => (variables, fields),
-                    Invert::Impossible => {
-                        let scrutinee = Term::induct_type_at(
-                            self.name,
-                            self.universes.clone(),
-                            self.params.clone(),
-                            actual_indices.clone(),
-                        );
-                        ruled_out = Some(context.rule_out_arm(case.clone(), scrutinee));
+            // The index equations: the most-general solution of `actual indices ~ case targets` over the arm's binders and the outer variables, by the certifier's own function, and recorded as the same frame-scoped refinements. A definite clash means the arm is unreachable; it was written, so it is simply checked as is, with nothing solved, and an error it raises is reported as one in an arm that may be left out. Refinements never justify the typing (the goal at the case does); they are convertibility aids, so the body's occurrences of a solved variable reduce at the arm's indices.
+            let (solutions, fields) = match inversion {
+                Invert::Solved { variables, fields } => (variables, fields),
+                Invert::Impossible => {
+                    let scrutinee = Term::induct_type_at(
+                        self.name,
+                        self.universes.clone(),
+                        self.params.clone(),
+                        actual_indices.clone(),
+                    );
+                    *ruled_out = Some(context.rule_out_arm(case.clone(), scrutinee));
 
-                        (Vec::new(), Vec::new())
-                    }
-                };
-                for (name, solution) in &solutions {
-                    context.refine(name, solution);
+                    (Vec::new(), Vec::new())
                 }
-                // A field read the equations solve is assumed as an arm on that field read assumes its own case, under the spelling the certifier records it by; it binds nothing.
-                for (read, value) in &fields {
-                    refine_head(context, read, value)?;
-                }
+            };
+            for (name, solution) in &solutions {
+                context.refine(name, solution);
+            }
+            // A field read the equations solve is assumed as an arm on that field read assumes its own case, under the spelling the certifier records it by; it binds nothing.
+            for (read, value) in &fields {
+                refine_head(context, read, value)?;
+            }
 
-                // The goal at this case: the case's targets and value substituted for its variable indices and scrutinee.
-                let expected = goal_at(&goal, &head, &actual_indices, &ix_c, &ctor_val);
-                // What the equations hold each payload binder to, kept for the arm that is rebuilt below.
-                let held = solutions
-                    .iter()
-                    .filter(|(name, _)| labels.contains(name))
-                    .cloned()
-                    .collect::<Vec<_>>();
-                // The scrutinee, where it is a local, is typed in its own arm as its case is, at the case's targets under the solution, which is the type the certifier binds it at. An index equation the unifier leaves standing keeps that type apart from the one the scrutinee was declared at, so an occurrence typed at the declared one is a term the certifier refuses; what the declared type states is read through a second name ([`NominalSplit::second_name`]). A family with no index has one type for both, and nothing is assumed.
-                let cased = match actual_indices.is_empty() {
-                    true => None,
-                    false => scrutinee_solution(&*context, &head, &ctor_val)
-                        .map(|(name, _)| (name, case.substitute(&solutions))),
-                };
-                retype_locals(context, &head, &ctor_val, solutions);
-                if let Some((name, type_)) = cased {
-                    context.assume(&name, &type_);
-                }
+            // The goal at this case: the case's targets and value substituted for its variable indices and scrutinee.
+            let expected = goal_at(&goal, &head, &actual_indices, &ix_c, &ctor_val);
+            // What the equations hold each payload binder to, kept for the arm that is rebuilt below.
+            let held = solutions
+                .iter()
+                .filter(|(name, _)| labels.contains(name))
+                .cloned()
+                .collect::<Vec<_>>();
+            // The scrutinee, where it is a local, is typed in its own arm as its case is, at the case's targets under the solution, which is the type the certifier binds it at. An index equation the unifier leaves standing keeps that type apart from the one the scrutinee was declared at, so an occurrence typed at the declared one is a term the certifier refuses; what the declared type states is read through a second name ([`NominalSplit::second_name`]). A family with no index has one type for both, and nothing is assumed.
+            let cased = match actual_indices.is_empty() {
+                true => None,
+                false => scrutinee_solution(&*context, &head, &ctor_val)
+                    .map(|(name, _)| (name, case.substitute(&solutions))),
+            };
+            retype_locals(context, &head, &ctor_val, solutions);
+            if let Some((name, type_)) = cased {
+                context.assume(&name, &type_);
+            }
 
-                body(context, expected).map(|body| (body, held))
-            })
-            .map_err(|error| match &ruled_out {
-                Some(dead) => error.in_dead_arm(dead),
-                None => from_arm(context, &head, &ctor_val, error),
-            })?;
+            body(context, expected).map(|body| (body, held))
+        })?;
 
         // A match on a proposition whose one constructor is wholly pinned writes a payload binder as what the arm's equations hold it to, which is the index that pins it wherever the scrutinee's indices unify with the constructor's. An arm written so names no payload, and on a closed term the match is its body with the proof unreduced. A binder the equations leave open stays named: the arm is typed at it, and reduction binds it to the index when the match fires.
         let body = match self.pinned {

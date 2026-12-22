@@ -636,16 +636,6 @@ impl<'s> Context<'s> {
         None
     }
 
-    /// Every equation in force, aliases among them, innermost frame first.
-    pub(crate) fn scrutinee_equations(&self) -> Vec<ScrutineeEntry> {
-        self.typing
-            .frames
-            .scrutinee_equations()
-            .into_iter()
-            .map(|(_, entry)| entry)
-            .collect()
-    }
-
     /// What the arms in force refine, each as a term naming the refined term's locals beside its value: each variable an arm refines, and each scrutinee equation in force under its key and its spelling as written ([`curios_analysis::Driver::refined`]).
     pub(crate) fn in_force_refinements(&self) -> Vec<(Term, Term)> {
         let frames = &self.typing.frames;
@@ -664,11 +654,6 @@ impl<'s> Context<'s> {
             });
 
         variables.chain(scrutinees).collect()
-    }
-
-    /// Every equation an arm in force withholds, innermost frame first.
-    pub(crate) fn withheld_equations(&self) -> Vec<ScrutineeEntry> {
-        self.typing.frames.withheld_equations()
     }
 
     pub(crate) fn visible_scrutinee_entries(

@@ -1044,20 +1044,6 @@ impl<'s> Frames<'s> {
             .collect()
     }
 
-    /// Every equation an arm in the window withholds, as the entry withholding it, innermost frame first.
-    pub fn withheld_equations(&self) -> Vec<ScrutineeEntry> {
-        self.refined_in_view()
-            .flat_map(|frame| {
-                frame
-                    .refinement_scrutinees
-                    .iter()
-                    .map(|(_, entry)| entry)
-                    .filter(|entry| entry.withheld)
-                    .cloned()
-            })
-            .collect()
-    }
-
     /// Withhold, for as long as the current frame stands, the equation `entry` holds in a frame outside, under its own key. The façade clears the caches first.
     pub fn withhold_scrutinee(&mut self, entry: ScrutineeEntry) {
         let frame = self.innermost();

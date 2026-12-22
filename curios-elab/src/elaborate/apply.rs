@@ -3,9 +3,9 @@ use {
     crate::{
         BoundAt, Context, Entailed, ErasedSite, Error, Expectation, FunctionTyped, HeldFrames,
         Mode, ParkedWork, attempt_witness_goal, blocked_on_metavar, bound_over_a_loop, callee,
-        check_as, check_is_sort, dead_guard, elaborate, entail, exhausted_bound, expect_elaborated,
-        is_prop, pending, reduce_with, resolve_witness_goal, resolved_for_display,
-        stuck_on_metavar, transitively_ground, zonk_solved_term_metas,
+        check_as, check_is_sort, contradicted_guard, elaborate, entail, exhausted_bound,
+        expect_elaborated, is_prop, pending, reduce_with, refuted_guard, resolve_witness_goal,
+        resolved_for_display, stuck_on_metavar, transitively_ground, zonk_solved_term_metas,
     },
     curios_common::{Plicity, Symbol},
     curios_core::{
@@ -316,7 +316,7 @@ pub fn attempt_discharge(
     Ok(scope_waits)
 }
 
-/// Record on `slot`, a bound given up, why the arm it was born in is never taken, where a guard says so: each arm around the call is asked what an error leaving it is asked ([`dead_guard`]), innermost first, its guard read under the frames that stood as far as its own. The bound is reported once its arm has closed, by a walk that cannot reduce a guard, so the reason is found here and kept ([`MetaEntry::dead_arm`](crate::MetaEntry)). An arm its scrutinee's indices rule out says so already, by the frames the slot was born under.
+/// Record on `slot`, a bound given up, why the arm it was born in is never taken, where a guard says so: each arm around the call is asked what an error leaving it is asked, innermost first: whether its own guard is always another case, with what the arm refines withheld ([`refuted_guard`]), and whether it contradicts a guard around it ([`contradicted_guard`]), both under the frames as far as the arm's own: under the frames around it alone the guard would be one set aside, which stands as it is spelled and computes to nothing. The bound is reported once its arm has closed, by a walk that cannot reduce a guard, so the reason is found here and kept ([`MetaEntry::dead_arm`](crate::MetaEntry)). An arm its scrutinee's indices rule out says so already, by the frames the slot was born under.
 fn note_dead_guard(context: &mut Context, slot: MetavarId) {
     let Some(entry) = context.metavar_entry(slot) else {
         return;
@@ -326,7 +326,13 @@ fn note_dead_guard(context: &mut Context, slot: MetavarId) {
     }
 
     for (frames, guard, case) in entry.frames().arms() {
-        let dead = context.at_birth(&frames, |context| dead_guard(context, &guard, &case));
+        let dead = context.at_birth(&frames, |context| {
+            context
+                .with_refinements_withheld_from(frames.depth(), |context| {
+                    refuted_guard(context, &guard, &case)
+                })
+                .or_else(|| contradicted_guard(context, &frames))
+        });
         if let Some(dead) = dead {
             context.note_dead_arm(slot, dead);
             return;

@@ -17,8 +17,8 @@ use {
         sort_of_in, tuple_literal,
     },
     curios_analysis::{
-        Invert, RESOLVED_SPELLING_LAYERS, another_case, records_case_equation, scrutinee_solution,
-        solve_indices, unfold_kept_call,
+        Invert, RESOLVED_SPELLING_LAYERS, another_case, records_case_equation, solve_indices,
+        unfold_kept_call,
     },
     curios_core::{
         Advance, ArgumentSite, Atom, Bound, Build, CalleeId, Enter, Entry, Extent, Free, Func,
@@ -31,7 +31,6 @@ use {
         cell::RefCell,
         collections::{BTreeMap, BTreeSet, HashSet},
         rc::Rc,
-        slice,
     },
 };
 
@@ -1617,44 +1616,22 @@ pub fn enter_induct_case(
     Ok((targets, value))
 }
 
-/// Why the arm at `value` of a match on `head` is never taken, where a guard says so: its own, which is always another case ([`refuted_guard`]), or that of an arm around it, which the arm's case contradicts ([`contradicted_guard`]). Asked where an error leaves the arm, and of each arm around a bound given up under one.
-pub fn dead_guard(context: &mut Context, head: &Term, value: &Term) -> Option<DeadArm> {
-    if let Some(case) = refuted_guard(context, head, value) {
-        return Some(DeadArm::Guard {
-            guard: head.clone().into(),
-            case: case.into(),
-        });
-    }
-
-    contradicted_guard(context, head, value).map(|(guard, case)| DeadArm::EnclosingGuard {
-        guard: guard.into(),
-        case: case.into(),
-    })
-}
-
-/// The case a guard always is, where that is a case other than `value`, the arm's: the arm is then never taken, and an error its body raises is reported as one in a dead arm — which is where a proof resting on the guard fails, since no equation is recorded under a spelling that mentions no local ([`records_case_equation`]). `None` where the guard is the arm's own case, or no literal or constructor at all — a guard its locals decide stays stuck.
-fn refuted_guard(context: &mut Context, head: &Term, value: &Term) -> Option<Term> {
+/// Why the arm at `value` of a match on `head` is never taken, where its own guard says so: the guard is always a case other than `value`, and an error its body raises is reported as one in a dead arm — which is where a proof resting on the guard fails, since no equation is recorded under a spelling that mentions no local ([`records_case_equation`]). `None` where the guard is the arm's own case, or no literal or constructor at all — a guard its locals decide stays stuck. Asked where the arm's own equation answers nothing, once its frame has closed or with its refinements withheld: under it the guard is the arm's case, whatever it computes to.
+pub fn refuted_guard(context: &mut Context, head: &Term, value: &Term) -> Option<DeadArm> {
     let spelled = context.by_value(head);
     let case = reduce_with(context, &spelled).ok()?;
     another_case(context, &case, value, &[])
         .ok()?
-        .then_some(case)
+        .then(|| DeadArm::Guard {
+            guard: head.clone().into(),
+            case: case.into(),
+        })
 }
 
-/// The guard of an arm around this one that the arm at `value` contradicts, with the case that guard always is there: where `head` is a variable, an equation in force — or one the arm already withholds — whose scrutinee names no local once the variable is spelled as `value`, and which computes to another case than the one its arm assumed. The arm is then never taken, and a proof resting on that guard fails in it, since the equation answers nothing there ([`Context::certifier_spelling`], and the withholding `Context::refine` does).
-fn contradicted_guard(context: &mut Context, head: &Term, value: &Term) -> Option<(Term, Term)> {
-    let solution = scrutinee_solution(&*context, head, value)?;
-    let equations = context
-        .scrutinee_equations()
-        .into_iter()
-        .chain(context.withheld_equations())
-        .filter(|entry| !entry.alias)
-        .collect::<Vec<_>>();
-
-    for entry in equations {
-        let spelled = context
-            .certifier_spelling(&entry.original)
-            .substitute(slice::from_ref(&solution));
+/// Why the arm whose frame is the innermost of `arm` is never taken, where a guard around it says so, with the case that guard always is there: an equation the arm withholds, since what the arm solved leaves its scrutinee naming no local, and which computes to another case than the one its own arm assumed. A proof resting on that guard fails in the arm, since the equation answers nothing there ([`Context::certifier_spelling`], and the withholding `Context::refine` does). Asked with the frames of `arm` in force.
+pub fn contradicted_guard(context: &mut Context, arm: &HeldFrames) -> Option<DeadArm> {
+    for entry in arm.withheld() {
+        let spelled = context.certifier_spelling(&entry.original);
         if records_case_equation(&spelled) {
             continue;
         }
@@ -1662,7 +1639,10 @@ fn contradicted_guard(context: &mut Context, head: &Term, value: &Term) -> Optio
             continue;
         };
         if another_case(context, &case, &entry.value, &[]).is_ok_and(|another| another) {
-            return Some((entry.original, case));
+            return Some(DeadArm::EnclosingGuard {
+                guard: entry.original.into(),
+                case: case.into(),
+            });
         }
     }
 

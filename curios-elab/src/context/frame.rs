@@ -1176,7 +1176,22 @@ impl HeldFrames {
         self.0.as_ref()?.dead_arm.as_ref()
     }
 
-    /// The arms among the frames that refine a scrutinee to a case, innermost first: each with its guard and its case, and the frames as far as its own, which are the ones its guard is read under.
+    /// The depth of the innermost frame held, or the base frame's, nought, where none is.
+    pub fn depth(&self) -> usize {
+        self.0.as_ref().map_or(0, |frame| frame.depth)
+    }
+
+    /// The equations the innermost frame held withholds, aliases left out: for an arm's, those of the guards around it that what it solved restates or leaves naming no local.
+    pub(crate) fn withheld(&self) -> Vec<ScrutineeEntry> {
+        self.0
+            .iter()
+            .flat_map(|frame| frame.refinement_scrutinees.iter().map(|(_, entry)| entry))
+            .filter(|entry| entry.withheld && !entry.alias)
+            .cloned()
+            .collect()
+    }
+
+    /// The arms among the frames that refine a scrutinee to a case, innermost first: each with its guard and its case, and the frames as far as its own, under which a guard around it is read, and its own with the arm's refinements withheld ([`HeldFrames::depth`]).
     pub fn arms(&self) -> Vec<(HeldFrames, Term, Term)> {
         armed_through(self.0.as_ref())
             .filter_map(|frame| {

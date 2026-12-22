@@ -1,6 +1,6 @@
 //! Which guards an arm records an equation under: only a spelling that mentions a local, the same rule in both checkers, so a dead arm under a closed guard is refused where it is written rather than accepted and then refused by the certifier.
 
-use crate::test_support::*;
+use {crate::test_support::*, curios_common::fill};
 
 /// The refusal a proof resting on a guard that records nothing gets: the proof's own mismatch, and the note that the arm is never taken.
 fn assert_refused_in_a_dead_arm(source: &str) {
@@ -33,6 +33,109 @@ fn a_bound_given_up_in_a_dead_arm_says_the_arm_is_never_taken() {
         error.contains("undischarged bound\n│  the bound of `needs` was not discharged")
             && error.contains("this arm is never taken\n│  its guard `flag` is always `false`"),
         "expected the bound's report to say the arm is dead, got: {error}"
+    );
+}
+
+/// The report of `dead`, whose parameters are `binders` and whose body is `body`, over functions that ignore what they are handed, a family indexed by a natural, and a bound that is never proved.
+fn told(binders: &str, body: &str) -> String {
+    error(&fill!(
+        r#"
+        use /std/{Nat, Bool, List, Option, print}
+        use /std/Bool/{True, Holds}
+
+        let three(_k: Nat) -> Nat => 3;
+        let nought(_k: Nat) -> Nat => 0;
+        let one_of(_k: Nat) -> List(Nat) => [1];
+        let none_of(_k: Nat) -> List(Nat) => [];
+        let off(_k: Nat) -> Bool => false;
+        let pick(_k: Nat) -> Option(Nat) => Option/some(1);
+
+        induct Tag: (Nat) -> Type
+        | zero(): (0)
+        | other(n: Nat): (n + 1)
+        end
+
+        let flag: Bool = false;
+        let unproved(n: Nat, @_: Holds(flag)) -> Nat => n;
+        let nine(n: Nat, @_: Holds(n == 9)) -> Nat => n;
+
+        let dead(${binders}) -> Nat => ${body};
+
+        print("unreachable")
+        "#,
+        binders,
+        body
+    ))
+}
+
+/// A body wrong in itself, so that what its report says of the arm rests on no guard.
+const WRONG: &str = "let _p: Holds(1 < 0) = True/qed(); 0";
+
+/// An error in an arm whose own guard is always another case says so, whatever the match is on: the guard is asked outside the arm, whose own equation would answer it with the arm's case. A bound given up in the arm is told the same.
+#[test]
+fn an_error_in_an_arm_its_own_guard_rules_out_says_so() {
+    for (guard, arms) in [
+        ("three(n)", "| 0 => ${body} | _ + 1 => 1"),
+        ("nought(n)", "| 0 => 1 | _ + 1 => ${body}"),
+        ("one_of(n)", "| [] => ${body} | [_, .._] => 1"),
+        ("none_of(n)", "| [] => 1 | [_, .._] => ${body}"),
+        ("off(n)", "| true => ${body} | false => 1"),
+        ("pick(n)", "| none() => ${body} | some(_) => 1"),
+    ] {
+        for (body, refusal) in [
+            (WRONG, "type mismatch"),
+            ("unproved(n)", "undischarged bound"),
+        ] {
+            let arms = fill!(arms, body);
+            let report = told("n: Nat", &format!("match {guard} {arms} end"));
+
+            assert!(
+                report.contains(refusal)
+                    && report.contains(&format!(
+                        "this arm is never taken\n│  its guard `{guard}` is always"
+                    )),
+                "expected the report to say the arm of `{guard}` is dead, got: {report}"
+            );
+        }
+    }
+}
+
+/// An error in an arm that contradicts the guard around it says so, whatever the arm is of: the guard is asked in the arm, where what the arm solved is in force, a constructor's index as much as a scrutinee's case. A bound given up in the arm is told the same.
+#[test]
+fn an_error_in_an_arm_that_contradicts_the_guard_around_it_says_so() {
+    for matched in [
+        "match n | 0 => ${body} | _ + 1 => 1 end",
+        "match t | zero() => ${body} | other(_) => 1 end",
+        "match mk(n) | zero() => ${body} | other(_) => 1 end",
+    ] {
+        for (body, refusal) in [(WRONG, "type mismatch"), ("nine(1)", "undischarged bound")] {
+            let matched = fill!(matched, body);
+            let report = told(
+                "n: Nat, t: Tag(n), mk: (k: Nat) -> Tag(k)",
+                &format!("match 0 < n | true => {matched} | false => 2 end"),
+            );
+
+            assert!(
+                report.contains(refusal)
+                    && report.contains("this arm is never taken\n│  in it the guard `0 < n`"),
+                "expected the report to say the arm is dead, got: {report}"
+            );
+        }
+    }
+}
+
+/// An arm inside a dead one is not told a second time what only the arm around it contradicts.
+#[test]
+fn an_arm_inside_a_dead_one_says_it_once() {
+    let body = format!(
+        "match n < 3 | true => match n | 5 => match b | true => {WRONG} | false => 1 end | _ => 1 end | false => 2 end"
+    );
+    let report = told("n: Nat, b: Bool", &body);
+
+    assert_eq!(
+        report.matches("this arm is never taken").count(),
+        1,
+        "{report}"
     );
 }
 
