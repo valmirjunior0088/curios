@@ -135,6 +135,26 @@ fn a_symlink_is_refused_wherever_it_stands() {
     }
 }
 
+/// Its path must fit a socket's address, about a hundred bytes.
+#[test]
+fn a_socket_is_refused_wherever_it_stands() {
+    let root = package("special", &[("assets/app.js", "")]);
+    let _bound = unix::net::UnixListener::bind(root.join("assets/s")).unwrap();
+
+    for (entry, path) in [("itself", "assets/s"), ("inside", "assets")] {
+        let refusal = served(&gateway(&[(entry, path)]), &root).unwrap_err();
+
+        assert!(
+            refusal.starts_with("not a file\n")
+                && refusal.contains(&format!(
+                    "the static entry `{entry}` of the foreign row `page` reads {}",
+                    root.join("assets/s").display()
+                )),
+            "{refusal}"
+        );
+    }
+}
+
 #[test]
 fn an_entry_whose_path_names_nothing_is_refused_by_the_entry() {
     let root = package("missing", &[]);

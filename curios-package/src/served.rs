@@ -2,7 +2,7 @@
 //!
 //! **An entry is a file or a directory of the package's own.** A file is served at its key, and a directory as every file under it, at its key joined with the file's path inside, so a page lays out a directory as the package holds it. Inside a directory a file or directory whose name starts with `.` is skipped — a `.git`, a `.DS_Store`, an editor's swap file — which a person serving a directory does not mean to publish.
 //!
-//! **Refused rather than followed: a symlink, wherever it stands.** A page serves the package's own files, and a link may name anything on the machine; the tree hash refuses a symlink in a delivered tree for the same reason. An entry whose path names nothing is refused by the entry, and so is a name inside a directory that no page path can spell.
+//! **Refused rather than followed: a symlink, wherever it stands.** A page serves the package's own files, and a link may name anything on the machine; the tree hash refuses a symlink in a delivered tree for the same reason. A pipe, a socket or a device is refused wherever it stands as well, since what a read of it answers is no file of the package's. An entry whose path names nothing is refused by the entry, and so is a name inside a directory that no page path can spell.
 
 #[cfg(test)]
 mod tests;
@@ -57,13 +57,7 @@ impl Gateway {
                     page: entry.clone(),
                     file: read,
                 }),
-                Ok(_) => {
-                    return Err(stand(
-                        Refused::of("not a file")
-                            .stating(format_args!("{subject} reads {}", read.display()))
-                            .stating("it is neither a file nor a directory"),
-                    ));
-                }
+                Ok(_) => return Err(stand(special(&subject, &read))),
                 Err(error) => {
                     return Err(stand(
                         Refused::of("unreadable file")
@@ -98,6 +92,13 @@ fn linked(subject: &str, path: &Path) -> Refused {
     Refused::of("symbolic link")
         .stating(format_args!("{subject} reaches {}", path.display()))
         .stating("a page serves the package's own files, and a link may name anything")
+}
+
+/// The refusal of what stands at `path`, which `subject` reads, where it is a pipe, a socket or a device.
+fn special(subject: &str, path: &Path) -> Refused {
+    Refused::of("not a file")
+        .stating(format_args!("{subject} reads {}", path.display()))
+        .stating("it is neither a file nor a directory")
 }
 
 /// Every file under `directory`, served at `page` joined with its path inside, onto `served` for the entry `entry`, which `subject` names.
@@ -148,6 +149,8 @@ fn walked(
                 page,
                 file: child,
             });
+        } else {
+            return Err(special(subject, &child));
         }
     }
 
