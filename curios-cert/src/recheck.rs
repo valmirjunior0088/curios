@@ -103,10 +103,10 @@ use {
     },
     curios_common::{Candidates, Facet, SyntaxRegistry, grown},
     curios_core::{
-        Abroad, Applications, Bound, Build, Cases, Certification, Certified, Changes, Concluded,
-        Definition, Definitions, Enter, Entrypoint, Field, Global, Hearing, HeldReads, InductDecl,
-        Item, ItemRun, Level, Made, Match, MetavarId, Notation, Places, Polarity, Probe, Program,
-        Proj, ReadRecord, ReadTable, Reads, Sharing, StructDecl, Subterm, Term, Totality, Variance,
+        Abroad, Applications, Bound, Build, Cases, Certification, Certified, Changes, Definition,
+        Definitions, Enter, Entrypoint, Field, Global, Hearing, HeldReads, InductDecl, Item,
+        ItemRun, Level, Made, Match, MetavarId, Notation, Places, Polarity, Probe, Program, Proj,
+        ReadRecord, ReadTable, Reads, Sharing, StructDecl, Subterm, Term, Totality, Variance,
         Visited, free_locals_of, open_positions_of, open_quality, rewrite_universe_levels,
         universe_metas,
     },
@@ -1911,7 +1911,7 @@ struct Settled<'w> {
 
 /// The records a cabinet holds of a judgment of `item`, at `place`, by the item's identity, one for each name it declares, where every part each read digests now as it did ([`ReadRecord`]): `None` where some name has none that stands.
 ///
-/// **Read by the certifier's own digest, of what is settled.** A part of a declaration of the walk's unit is digested as the walk settled it, or as the baseline holds it where the walk passed it unvisited; one not settled by now is one the order does not account for, and no record that read it stands. A part of another unit is digested where it stands, and a fixed unit's is recorded nowhere. A part of the item's own is read under the verdict the record holds of it, which is what taking it makes the walk's.
+/// **Read by the certifier's own digest, of what is settled.** A part of a declaration of the walk's unit is digested as the walk settled it, or as the baseline holds it where the walk passed it unvisited; one not settled by now is one the order does not account for, and no record that read it stands. A part of another unit is digested where it stands, and a fixed unit's is recorded nowhere. No record holds a part of the item's own, which its judgment notes as no read (`certifier::reads`): one that did would find it not settled, and not stand.
 fn stored(
     candidates: &dyn Candidates,
     globals: &Globals,
@@ -1947,22 +1947,13 @@ fn stored(
             ))
         })
         .collect::<Vec<_>>();
-    // What a record says of a name of the item's own is read under the verdict the first record of that name holds: where records disagree, a part read digests otherwise, and none stands.
-    let mut own = HashMap::<Global, &Concluded>::new();
-    for (name, record) in &found {
-        if let Some(made) = record.made() {
-            own.entry(*name).or_insert(made);
-        }
-    }
 
     names
         .iter()
         .map(|name| {
             found
                 .iter()
-                .find(|(found, record)| {
-                    found == name && stands(globals, certifier, now, &names, &own, record)
-                })
+                .find(|(found, record)| found == name && stands(globals, certifier, now, record))
                 .map(|(name, record)| (*name, Rc::clone(record)))
         })
         .collect()
@@ -1973,8 +1964,6 @@ fn stands(
     globals: &Globals,
     certifier: &Certifier,
     now: &Settled<'_>,
-    names: &[Global],
-    own: &HashMap<Global, &Concluded>,
     record: &ReadRecord,
 ) -> bool {
     let Some(made) = record.made() else {
@@ -1982,24 +1971,6 @@ fn stands(
     };
     let digest = |read: &Global, body: bool| -> Option<Option<Option<[u8; 32]>>> {
         let unit = now.places.place(read).is_some();
-        if unit && names.contains(read) {
-            let concluded = own.get(read)?;
-            let verdict = (
-                concluded.totality,
-                concluded
-                    .vectors
-                    .as_ref()
-                    .map(|(polarities, _)| polarities.as_slice()),
-                concluded
-                    .vectors
-                    .as_ref()
-                    .map(|(_, variances)| variances.as_slice()),
-                Some(&concluded.applications).filter(|applied| !applied.states_nothing()),
-            );
-            return held_digest(now.stated, now.places, read, verdict, body)
-                .ok()
-                .map(|digest| Some(digest.as_deref().and_then(bytes_of)));
-        }
         if unit {
             let verdict = match (now.settled.contains(read), certifier.passed(read)) {
                 (true, _) => (

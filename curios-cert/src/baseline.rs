@@ -441,7 +441,6 @@ impl<'a> Adopting<'a> {
         item: &Item,
         abroad: impl Fn(&Global, bool) -> bool,
     ) -> Option<Vec<Totality>> {
-        let names = item.declared_names();
         let stands = |read: &Global, body: bool| match self.stood.get(read) {
             Some(stood) if body => stood.body,
             Some(stood) => stood.signature,
@@ -453,14 +452,8 @@ impl<'a> Adopting<'a> {
         recorded
             .iter()
             .all(|(_, reads)| {
-                reads
-                    .signatures
-                    .iter()
-                    .all(|read| names.contains(read) || stands(read, false))
-                    && reads
-                        .bodies
-                        .iter()
-                        .all(|read| names.contains(read) || stands(read, true))
+                reads.signatures.iter().all(|read| stands(read, false))
+                    && reads.bodies.iter().all(|read| stands(read, true))
             })
             .then(|| recorded.into_iter().map(|(totality, _)| totality).collect())
     }
