@@ -244,7 +244,7 @@ pub const CONSTRUCTOR_PATTERNS_NEST: &str =
     "compilation/204, A binder opened again moves only what reads it";
 
 /// The entry that holds [`Growth::LocalFunctions`]' cost.
-pub const LOCAL_FUNCTIONS_CHAIN: &str = "compilation's findings, An item whose local functions each call the one before is erased in about the cube of their count";
+pub const LOCAL_FUNCTIONS_CHAIN: &str = "compilation's findings, What a function's calls do is found one call a round, so a chain of local functions and a ring of declarations are erased in more than linear time";
 
 /// The entry that holds the cost of a nest of list literals in the code generators.
 pub const LISTS_GENERATED: &str = "compilation's findings, A list literal nested n deep takes Binaryen and Cranelift about the square of n";

@@ -278,6 +278,100 @@ fn a_cycle_through_a_local_value_is_refused_where_a_local_function_reads_it() {
     );
 }
 
+/// A local value whose initializer calls the function around it is computed: each call binds its own `k`, so the inner call reads another than the one being computed, whether it is called outright or through a function of the same group.
+#[test]
+fn a_local_value_that_calls_the_function_around_it_is_computed() {
+    for (call, rest) in [
+        ("f(p)", ""),
+        ("step(p)", " and step(n: Nat) -> Nat => f(n)"),
+    ] {
+        let source = fill!(
+            r#"
+            use /std/{Nat}
+            induct Knot: Type | stop() | knot(Nat, () -> Knot) end
+            let head(k: Knot) -> Nat => match k | stop() => 0 | knot(n, _) => n end;
+            let f(n: Nat) -> Nat =>
+                match n
+                | 0 => 0
+                | p + 1 =>
+                    let k: Knot = Knot/knot(${call} + 1, () => k);
+                    head(k)
+                end${rest};
+            /std/print(Nat/to_str(f(3)))
+            "#,
+            call,
+            rest
+        );
+
+        assert_eq!(run(&source), b"3", "`{call}` answers for a `k` of its own");
+    }
+}
+
+/// The same value read by a function bound beside it is the one being computed, and is refused: a lambda handed down to the inner call, which applies it, and a local function that calls the function around it on its way.
+#[test]
+fn a_local_value_read_through_the_function_around_it_is_refused() {
+    for (call, rest, callee) in [
+        ("f(p, () => head(k))", "", "a function written in place"),
+        (
+            "g(p)",
+            " and g(q: Nat) -> Nat => f(q, () => 0) + head(k)",
+            "`g`",
+        ),
+    ] {
+        let source = fill!(
+            r#"
+            use /std/{Nat}
+            induct Knot: Type | stop() | knot(Nat, () -> Knot) end
+            let head(k: Knot) -> Nat => match k | stop() => 0 | knot(n, _) => n end;
+            let f(n: Nat, h: () -> Nat) -> Nat =>
+                match n
+                | 0 => h()
+                | p + 1 =>
+                    let k: Knot = Knot/knot(${call} + 1, () => k)${rest};
+                    head(k)
+                end;
+            /std/print(Nat/to_str(f(1, () => 0)))
+            "#,
+            call,
+            rest
+        );
+
+        let report = error(&source);
+        assert!(
+            report.contains(&format!(
+                "`k` evaluates itself through a call to {callee} as it is initialized"
+            )),
+            "expected the refusal of `{call}`:\n{report}"
+        );
+    }
+}
+
+/// The inner call applies what it is handed inside the initializer of its own `k`, which only a local function reads: the lambda handed there reads the outer `k`, whose initializer the call is in.
+#[test]
+fn a_local_value_read_through_what_its_own_initializer_applies_is_refused() {
+    for tail in ["read(0)", "head(k) + 0"] {
+        let source = fill!(
+            r#"
+            use /std/{Nat}
+            induct Knot: Type | stop() | knot(Nat, () -> Knot) end
+            let head(k: Knot) -> Nat => match k | stop() => 0 | knot(n, _) => n end;
+            let f(n: Nat, h: () -> Nat) -> Nat =>
+                let k: Knot = Knot/knot(match n | 0 => h() | p + 1 => f(p, () => head(k)) end, () => k);
+                let read(q: Nat) -> Nat => head(k) + q;
+                ${tail};
+            /std/print(Nat/to_str(f(1, () => 0)))
+            "#,
+            tail
+        );
+
+        let report = error(&source);
+        assert!(
+            report.contains("`k` evaluates itself through a call"),
+            "`{tail}`:\n{report}"
+        );
+    }
+}
+
 // The shadowing idiom: the new `n` is in scope of its own value, so the value mentions it, and an untyped recursive binding is refused before elaboration — with the rename it needs.
 #[test]
 fn a_shadowing_rebinding_is_refused_as_a_self_reference() {

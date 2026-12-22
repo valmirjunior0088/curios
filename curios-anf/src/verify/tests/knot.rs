@@ -594,3 +594,103 @@ fn the_second_call_of_one_function_is_evaluated_at_its_own_argument() {
         "{error}"
     );
 }
+
+/// `f(h) = { h(); rec { k = init }; k }`, with `init` answering as `computes` has it over `f`, `h` and `k`.
+fn computing_in_a_recursion(
+    computes: impl FnOnce(&mut Builder, FunctionId, ValueId, ValueId) -> Atom,
+) -> Result<Module, VerifyError> {
+    let mut builder = Builder::new();
+    let f = builder.reserve_function();
+    let h = builder.value(Some("h".into()));
+    let k = builder.value(Some("k".into()));
+
+    builder.open_block();
+    builder.let_value(
+        None,
+        Rhs::Apply {
+            callee: Atom::Value(h),
+            arguments: Vec::new(),
+        },
+    );
+    builder.open_block();
+    let computed = computes(&mut builder, f, h, k);
+    let init = builder.seal_block(Terminator::Return(computed));
+    let group = builder.rec_group(vec![], vec![(k, init)]);
+    builder.let_rec(group);
+    let body = builder.seal_block(Terminator::Return(Atom::Value(k)));
+    builder.define_function(f, Some("f".into()), vec![h], body);
+    builder.item_functions(vec![f]);
+
+    builder.open_block();
+    let zero = nat_atom(&mut builder, 0);
+    let entry = builder.seal_block(Terminator::Return(zero));
+    builder.set_entry(entry);
+
+    builder.finalize()
+}
+
+/// Each call of a function binds its own values, so an initializer that calls the function around it reads the inner call's `k` and never its own.
+#[test]
+fn an_initializer_calls_the_function_that_binds_its_member() {
+    computing_in_a_recursion(|builder, f, h, _| {
+        Atom::Value(builder.let_value(
+            None,
+            Rhs::Apply {
+                callee: Atom::Function(f),
+                arguments: vec![Atom::Value(h)],
+            },
+        ))
+    })
+    .expect("the inner call computes a `k` of its own");
+}
+
+/// A function bound beside a member names that call's own, whichever call runs it: handed down to the inner call, which applies it, or calling the function around it on its way, it reads the `k` being computed.
+#[test]
+fn an_initializer_reads_its_own_member_through_a_call_of_the_function_that_binds_it() {
+    let handed = computing_in_a_recursion(|builder, f, _, k| {
+        let reader = builder.reserve_function();
+        builder.open_block();
+        let body = builder.seal_block(Terminator::Return(Atom::Value(k)));
+        builder.define_function(reader, Some("reader".into()), Vec::new(), body);
+        builder.let_functions(vec![reader]);
+        Atom::Value(builder.let_value(
+            None,
+            Rhs::Apply {
+                callee: Atom::Function(f),
+                arguments: vec![Atom::Function(reader)],
+            },
+        ))
+    });
+    let called = computing_in_a_recursion(|builder, f, h, k| {
+        let reader = builder.reserve_function();
+        builder.open_block();
+        builder.let_value(
+            None,
+            Rhs::Apply {
+                callee: Atom::Function(f),
+                arguments: vec![Atom::Value(h)],
+            },
+        );
+        let body = builder.seal_block(Terminator::Return(Atom::Value(k)));
+        builder.define_function(reader, Some("reader".into()), Vec::new(), body);
+        builder.let_functions(vec![reader]);
+        Atom::Value(builder.let_value(
+            None,
+            Rhs::Apply {
+                callee: Atom::Function(reader),
+                arguments: Vec::new(),
+            },
+        ))
+    });
+
+    for refused in [handed, called] {
+        let error = refused.expect_err("`reader` reads the `k` being computed");
+        assert!(
+            matches!(&error, VerifyError::EvaluationCycle { steps }
+                if steps.len() == 1
+                    && steps[0].member == "k"
+                    && steps[0].through.as_ref().is_some_and(|call| call.name == "reader")),
+            "{error}"
+        );
+    }
+}
