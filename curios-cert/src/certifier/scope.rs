@@ -1,8 +1,8 @@
-//! What the walk in progress has opened: the local telescope, and the case equations assumed inside arms.
+//! What the walk in progress has opened: the local telescope, the case equations assumed inside arms, and which of those an arm's restatement has set aside.
 //!
-//! The two belong to one component because they retract as one. A [`Mark`] is a checkpoint into both stacks and [`Scope::retract`] truncates both, so an arm that opened binders and assumed its scrutinee's case value gives up exactly both on the way out. Splitting them would be two checkpoints that must agree, which is a thing to get wrong rather than a thing to state.
+//! The three belong to one component because they retract as one. A [`Mark`] is a checkpoint into all three stacks and [`Scope::retract`] truncates all three, so an arm that opened binders, assumed its scrutinee's case value and restated the equations around it gives up exactly those on the way out. Splitting them would be checkpoints that must agree, which is a thing to get wrong rather than a thing to state.
 //!
-//! `mark` and `retract` are `pub(super)` and the certifier's bracket is their only caller anywhere, opened by `Certifier::scoped` and by a reading's `ByValue::scoped` — that is what makes the bracket the one way to open a binder scope, and the reason this component exposes no other way to shrink either stack.
+//! `mark` and `retract` are `pub(super)` and the certifier's bracket is their only caller anywhere, opened by `Certifier::scoped` and by a reading's `ByValue::scoped` — that is what makes the bracket the one way to open a binder scope, and the reason this component exposes no other way to shrink a stack.
 
 use {
     curios_analysis::{Threshold, Thresholds, reads_one_of, records_case_equation},
@@ -13,11 +13,12 @@ use {
     },
 };
 
-/// A checkpoint into both stacks, restored together so neither can outlive the arm that opened it.
+/// A checkpoint into the three stacks, restored together so none can outlive the arm that opened it.
 #[derive(Clone, Copy)]
 pub struct Mark {
     locals: usize,
     refinements: usize,
+    aside: usize,
 }
 
 /// The binders in scope at one moment, as a later moment can ask whether they all still stand: how many there were, and which opening the innermost of them was.
@@ -49,8 +50,8 @@ struct Refinement {
     ///
     /// **Held while the equations it was settled under stand**: a retraction drops each settled with a dropped equation in view ([`Scope::retract`]).
     again: BTreeMap<usize, [Option<Again>; 2]>,
-    /// The depth the locals stood at when an arm restated this equation under its solution, or `None` while it answers as recorded. See [`Scope::restate`].
-    restated_at: Option<usize>,
+    /// Whether an arm restated this equation under its solution, which answers in its place until the arm closes. See [`Scope::restate`].
+    aside: bool,
 }
 
 /// The equations a settlement, or a question asked in a settlement's view, withholds.
@@ -204,8 +205,8 @@ pub struct Scope {
     hidden: Option<Withheld>,
     /// What each settlement of a spelling again in progress has put to the equations, innermost last: settlements nest, a probe inside one settling another, and each records its own ([`Scope::record_written`], [`Scope::record_stuck`]).
     probing: Vec<Probes>,
-    /// How many recorded equations an arm's restatement has set aside ([`Scope::restate`]). While one is, the equations in force at a height are not the ones it held when a spelling there was settled, and no spelling is kept past a height.
-    aside: usize,
+    /// The positions of the recorded equations an arm's restatement has set aside, in the order it did: a stack, which a [`Mark`] checkpoints and [`Scope::retract`] truncates as it does the other two ([`Scope::restate`]). While one is, the equations in force at a height are not the ones it held when a spelling there was settled, and no spelling is kept past a height.
+    aside: Vec<usize>,
     /// How many binders this walk has opened, closed ones included.
     openings: u64,
 }
@@ -461,7 +462,7 @@ impl Scope {
                 value,
                 reducts: [Reduct::Unasked, Reduct::Unasked],
                 again: BTreeMap::new(),
-                restated_at: None,
+                aside: false,
             });
         }
 
@@ -506,7 +507,7 @@ impl Scope {
             .iter()
             .enumerate()
             .filter(|(_, entry)| {
-                entry.restated_at.is_none()
+                !entry.aside
                     && (solved(&entry.key)
                         || solved(&entry.value)
                         || entry.resolved.as_ref().is_some_and(solved))
@@ -514,13 +515,12 @@ impl Scope {
             .map(|(index, _)| index)
             .collect::<Vec<_>>();
 
-        // Filed against the locals, which the arm binds its solution among next, so every bracket the arm opens from then on marks deeper and only the arm's own closing, or an outer one's, revives the equation. The equation stack would not do: a restatement naming no local is not recorded, so a bracket the arm opens marks the depth it was restated at.
-        let depth = self.locals.len();
+        // Set aside on a stack of its own, so a bracket opened from here on marks past it, whatever it opens, and only the arm's own closing, or an outer one's, revives the equation. Another stack's depth would not do: a bracket opened before the arm binds its solution, as typing one that is a function opens, marks the locals where they stood, and one opened after a restatement naming no local, which is not recorded, marks the equations where they stood.
         let mut restated = Vec::new();
         for index in restating {
             let entry = &mut self.refinements[index];
-            entry.restated_at = Some(depth);
-            self.aside += 1;
+            entry.aside = true;
+            self.aside.push(index);
             restated.push((
                 entry.key.substitute(solutions),
                 entry
@@ -614,7 +614,7 @@ impl Scope {
 
     /// Whether an arm's restatement has set a recorded equation aside, so that the equations in force at a height are not the ones they were ([`Scope::restate`]).
     pub fn sets_aside(&self) -> bool {
-        self.aside > 0
+        !self.aside.is_empty()
     }
 
     /// The equations in force a stuck form may be put to, innermost first, as their positions and their keys: each no arm has restated. What [`could_answer`](curios_analysis::could_answer) is asked of, once a probe, to admit the positions its scan reads and settles.
@@ -760,11 +760,12 @@ impl Scope {
         }
     }
 
-    /// The current depth of both stacks, to be handed back to [`Scope::retract`].
+    /// The current depth of the three stacks, to be handed back to [`Scope::retract`].
     pub fn mark(&self) -> Mark {
         Mark {
             locals: self.locals.len(),
             refinements: self.refinements.len(),
+            aside: self.aside.len(),
         }
     }
 
@@ -793,19 +794,19 @@ impl Scope {
             };
         }
         let dropped = self.refinements.len() > mark.refinements;
-        for entry in self.refinements.drain(mark.refinements..) {
-            self.aside -= usize::from(entry.restated_at.is_some());
-        }
+        self.refinements.truncate(mark.refinements);
 
-        // An equation restated at or past the mark was restated by an arm this bracket held, which is gone with its restatement; and a spelling settled again past the mark was settled with an equation this bracket dropped in view, which another arm's at the same position would be read under.
+        // An equation set aside past the mark was restated by an arm this bracket held, which is gone with its restatement; and a spelling settled again past the mark was settled with an equation this bracket dropped in view, which another arm's at the same position would be read under.
         let mut revived = false;
-        for entry in &mut self.refinements {
-            if entry.restated_at.is_some_and(|depth| depth >= mark.locals) {
-                entry.restated_at = None;
-                self.aside -= 1;
+        for index in self.aside.drain(mark.aside..) {
+            // One dropped above went with the bracket that assumed it.
+            if let Some(entry) = self.refinements.get_mut(index) {
+                entry.aside = false;
                 revived = true;
             }
-            if dropped {
+        }
+        if dropped {
+            for entry in &mut self.refinements {
                 entry.again.retain(|height, _| *height <= mark.refinements);
             }
         }
@@ -843,6 +844,6 @@ impl Scope {
             .iter()
             .enumerate()
             .rev()
-            .filter(move |(index, entry)| entry.restated_at.is_none() && Some(*index) != masked)
+            .filter(move |(index, entry)| !entry.aside && Some(*index) != masked)
     }
 }

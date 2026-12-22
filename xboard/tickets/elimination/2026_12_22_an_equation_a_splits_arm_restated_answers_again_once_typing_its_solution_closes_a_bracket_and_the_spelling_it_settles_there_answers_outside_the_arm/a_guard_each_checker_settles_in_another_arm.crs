@@ -1,3 +1,4 @@
+-- `f`'s guard multiplies a difference of two locals typed by `b` with one of two typed by `g`, so an arm that makes either pair units makes the guard `k(0)` there. In the `flat` arm of `match s` the certifier restated the guard's equation, then typed the function `g` stands for, whose bracket closed and let the recorded equation answer again, settled as `k(0)`. In the `true` arm of `match b` the second guard is spelled as the first, and the elaborator, which had set the first aside, let it answer beside that instance and settled it the same. The spelling outlived the arm in each, so both took `after`, each for an arm the other read rightly. At the closing instance `k(0)` is `0 < 0`. A restated equation now answers nothing in the certifier until its arm closes, so it refuses `after`, which the elaborator still takes.
 use /std/{Bool, Nat, Eq}
 use /std/Bool/{True, False, Holds}
 

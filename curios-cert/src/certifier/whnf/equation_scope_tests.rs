@@ -1068,6 +1068,34 @@ fn a_projections_equation_follows_the_solution_an_arm_is_checked_under() {
     });
 }
 
+/// An equation an arm restated answers nothing for as long as the arm stands, whatever bracket the arm opens and closes and however early: under `f(n)` assumed `3`, an arm that solves `n` to `0` holds `f(0)` alone, past a bracket closed before the arm has bound its solution, as typing a solution that is a function opens one. The recorded equation answers again once the arm closes.
+#[test]
+fn an_equation_an_arm_restated_answers_nothing_past_a_bracket_closed_before_the_solution_is_bound()
+{
+    let mut certifier = certifier();
+    let (locals, [written, at_zero]) = hypotheses(
+        &mut certifier,
+        "n: #NatType, f: (x: #NatType) -> #NatType",
+        "f(n), f(0)",
+    );
+
+    certifier.scoped(|certifier| {
+        certifier
+            .refine(written.clone(), term("3"))
+            .expect("the equation records");
+        certifier.scoped(|certifier| {
+            certifier.restate_refinements(&[(locals[0], term("0"))]);
+            certifier.scoped(|_| ());
+
+            assert_eq!(certifier.refinement_of(&at_zero), Some(term("3")));
+            assert_eq!(certifier.refinement_of(&written), None);
+        });
+
+        assert_eq!(certifier.refinement_of(&written), Some(term("3")));
+        assert_eq!(certifier.refinement_of(&at_zero), None);
+    });
+}
+
 /// An equation on a projection answers a projection of another spelling of its base, which conversion holds one with it. The elaborator's `reduce::refinement_tests` holds this proposition under this name.
 #[test]
 fn a_projections_equation_answers_another_spelling_of_its_base() {
