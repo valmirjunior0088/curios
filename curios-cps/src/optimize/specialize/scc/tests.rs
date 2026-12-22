@@ -619,3 +619,103 @@ fn a_literal_a_call_hands_is_no_context_for_a_copy() {
     assert_eq!(known_callee(&module, call2), walk);
     assert_eq!(module.to_string(), original);
 }
+
+/// `main() = walk(3)`, where `walk(n) = beside(add, n)` hands `beside` a function `walk` defines and `beside(f, p) = walk(f(p))` may not name: a copy bound beside `add` would stand inside `walk`, where `main`'s call cannot name it.
+#[test]
+fn a_function_a_member_defines_moves_no_copy_into_that_member() {
+    let mut module = Module::new();
+    let define = |module: &mut Module, function, name: &str, params, return_cont, body| {
+        module.define_function(
+            function,
+            Function {
+                lineage: None,
+                debug_name: Some(name.into()),
+                params,
+                return_cont,
+                body,
+                droppable: Droppable::Never,
+                terminates: false,
+            },
+        );
+    };
+    let [entry, walk, beside, add] = std::array::from_fn(|_| module.reserve_function());
+    let [
+        entry_return,
+        walk_return,
+        beside_return,
+        add_return,
+        applied,
+    ] = std::array::from_fn(|_| module.reserve_continuation());
+    let [n, f, p, x, answer] =
+        ["n", "f", "p", "x", "answer"].map(|name| module.add_value(Some(name.into())));
+
+    let body = module.add_node(Node::ApplyCont(Edge {
+        target: add_return,
+        args: vec![Atom::Value(x)],
+    }));
+    define(&mut module, add, "add", vec![x], add_return, body);
+
+    let call = module.add_node(Node::ApplyFun {
+        callee: Callee::Known(beside),
+        args: vec![Atom::Fun(add), Atom::Value(n)],
+        return_to: walk_return,
+    });
+    let body = module.add_node(Node::LetFun {
+        functions: vec![add],
+        body: call,
+    });
+    define(&mut module, walk, "walk", vec![n], walk_return, body);
+
+    let again = module.add_node(Node::ApplyFun {
+        callee: Callee::Known(walk),
+        args: vec![Atom::Value(answer)],
+        return_to: beside_return,
+    });
+    module.define_continuation(
+        applied,
+        Continuation {
+            lineage: None,
+            debug_name: Some("applied".into()),
+            params: vec![answer],
+            body: again,
+            terminates: false,
+        },
+    );
+    let apply = module.add_node(Node::ApplyFun {
+        callee: Callee::Closure(f),
+        args: vec![Atom::Value(p)],
+        return_to: applied,
+    });
+    let body = module.add_node(Node::LetCont {
+        continuations: vec![applied],
+        body: apply,
+    });
+    define(
+        &mut module,
+        beside,
+        "beside",
+        vec![f, p],
+        beside_return,
+        body,
+    );
+
+    let outer = module.add_node(Node::ApplyFun {
+        callee: Callee::Known(walk),
+        args: vec![Atom::Literal(Literal::Nat(Natural::from(3u32)))],
+        return_to: entry_return,
+    });
+    let body = module.add_node(Node::LetFun {
+        functions: vec![walk, beside],
+        body: outer,
+    });
+    define(&mut module, entry, "main", vec![], entry_return, body);
+    module.set_entry(entry);
+    module.verify().unwrap();
+
+    let original = module.to_string();
+    let mut budget = CopyBudget::new(SCC_COPY_WEIGHT_LIMIT);
+    assert!(!specialize_scc_calls(&mut module, &mut budget), "{module}");
+    module.verify().unwrap();
+    assert_eq!(module.to_string(), original);
+    assert_eq!(budget, CopyBudget::new(SCC_COPY_WEIGHT_LIMIT));
+}

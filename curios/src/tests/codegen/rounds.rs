@@ -201,3 +201,24 @@ fn chains_of_appends_begun_one_inside_another_are_each_fused() {
         "#,
     );
 }
+
+/// `beside` is handed `add` at its one call, which `walk` binds in its own body, so a copy of the two made to name `add` would stand where the call from outside cannot name it.
+#[test]
+fn functions_calling_each_other_over_one_of_theirs_are_not_copied_into_themselves() {
+    rounds_close_well_formed(
+        r#"
+        use /std/{Str, Nat, List, Try, Io, Proc, Fmt}
+        let walk(n: Nat, seen: Nat) -> Nat =>
+            let add(x: Nat) -> Nat => x * 2 + seen;
+            match n | 0 => seen | p + 1 => beside(add, p, seen) end
+        and beside(f: (Nat) -> Nat, p: Nat, seen: Nat) -> Nat =>
+            walk(p, f(seen)) * 3 + f(p);
+        let execute() -> Try(Io, Str, {}) =>
+            let arguments = Proc/args()!;
+            let n = List/length(arguments);
+            let () = Fmt/print("%\n")(walk(n, n))!;
+            Try/pure(());
+        execute()
+        "#,
+    );
+}

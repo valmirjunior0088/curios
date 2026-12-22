@@ -95,7 +95,7 @@ impl Component {
             .collect()
     }
 
-    /// Where a copy for `constraints` stands so that it may name every function they hand it: `None` where the component's own group may already name them, and otherwise the group binding one of the functions its body may not in whose scope every other such function and every member of the component can be named — the innermost of their groups, inside a body the component encloses or precedes. A context whose functions no one group sees together takes no copy of this kind.
+    /// Where a copy for `constraints` stands so that it may name every function they hand it: `None` where the component's own group may already name them, and otherwise the group binding one of the functions its body may not in whose scope every other such function and every member of the component can be named — the innermost of their groups, inside a body the component precedes. A function bound inside a member's own body asks for none: a copy carries its own, and no call from outside may name what is bound there. A context whose functions no one group sees together takes no copy of this kind.
     fn relocation(
         &self,
         constraints: &[(FunctionId, Vec<Atom>)],
@@ -117,6 +117,11 @@ impl Component {
                     Some(function)
                 }
                 _ => None,
+            })
+            .filter(|function| {
+                intros
+                    .get(function)
+                    .is_none_or(|group| !self.extent.contains(group))
             })
             .collect::<BTreeSet<_>>();
         outside.iter().find_map(|function| {
