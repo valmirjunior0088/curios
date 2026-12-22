@@ -108,18 +108,6 @@ fn fresh<D: Driver, A: Arity>(driver: &mut D, scope: &Scope<A>, index: usize) ->
     Term::free_var(&driver.fresh(scope.hint(index)))
 }
 
-/// The least fixpoint of `step` from `seed`: `step` applied to its own result until it hands back what it was given. A walk reading a recursive group by its unfolding climbs a finite lattice from its bottom, joining each step's reading with the estimate it read under, so the loop ends.
-pub fn least_fixpoint<S: PartialEq>(seed: S, mut step: impl FnMut(&S) -> S) -> S {
-    let mut current = seed;
-    loop {
-        let next = step(&current);
-        if next == current {
-            return current;
-        }
-        current = next;
-    }
-}
-
 /// A reader whose reading of one key may lead into another's and back, and what holds the climbs it makes.
 pub trait Climbing {
     /// What a reading is kept under.

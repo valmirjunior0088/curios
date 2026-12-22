@@ -308,3 +308,23 @@ fn a_record_and_a_family_declared_apart_that_hold_each_other_negatively_are_each
         "{verdicts:?}"
     );
 }
+
+// Two records that hold each other, declared apart: whichever is stored first names one no entry stands for, and the other is refused with it, so neither is taken as judged while the way back through it is unread.
+#[test]
+fn two_records_holding_each_other_declared_apart_are_refused_in_either_order() {
+    for (first, second) in [("A", "B"), ("B", "A")] {
+        let verdicts = refusals_of(&fill!(
+            "struct /${first}: pub Type { held: #{node = StructType} /${second}() }\nstruct /${second}: pub Type { held: #{node = StructType} /${first}() }\n/std/Bool/True/qed()\n",
+            first,
+            second,
+        ));
+
+        assert!(undeclared(&verdicts, first, second), "{verdicts:?}");
+        assert!(
+            verdicts
+                .iter()
+                .any(|verdict| verdict.name == Some(global(second))),
+            "{verdicts:?}"
+        );
+    }
+}

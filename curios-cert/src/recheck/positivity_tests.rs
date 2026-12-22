@@ -1,6 +1,6 @@
 //! Strict positivity as the certifier judges it, and the premise it rests on, of families the elaborator refuses before a module exists: a family nested in itself through an intrinsic carrier, a family indexed by a declaration that holds it, a recursion rotating its parameters, a definition before its family naming it in its own recursive call's argument, and a summary read under a declaration pair's vectors as they climb, written in Curios/Core and put to the certifier with nothing in scope, declaring the propositions it uses.
 
-use {super::test_support::*, crate::*, curios_common::fill};
+use {super::test_support::*, crate::*, curios_common::fill, curios_core::Global};
 
 /// `induct Bad : (n: Nat) -> Type | c(fs: List((p: {m: Nat, x: Bad(m), h: Holds(0 < m)}) -> False)) : Bad(len(fs)) end`, closed with `w(1, c([w]), qed)`, where `w` reads the head of the list its argument was built from, the head there because the index says so: Curry's paradox through a list.
 const CURRY_THROUGH_A_LIST: &str = r#"
@@ -1358,6 +1358,178 @@ fn a_record_held_through_a_members_own_call_is_refused() {
                 "`{passed}`: {verdicts:?}"
             ),
             false => assert!(verdicts.is_empty(), "`{passed}`: {verdicts:?}"),
+        }
+    }
+}
+
+/// The family that ends a path through fields, and the declarations of `records` before a closing term.
+fn records_beside_an_option(records: &str) -> String {
+    fill!(
+        r#"
+induct /Opt(A: Type): pub Type
+| none()
+| some(a: A)
+end
+${records}
+/std/Bool/True/qed()
+"#,
+        records
+    )
+}
+
+/// The records of `records` the certifier refuses as holding themselves, each other refusal of a declaration being a failure.
+fn holding_themselves(records: &str) -> Vec<Global> {
+    let module = records_beside_an_option(records);
+    let verdicts = core_text_refusals(&fill!("${PROPOSITIONS}\n${module}", PROPOSITIONS, module));
+
+    // The closing term is put to `False` and refused as any proof of it is; what the declarations are refused with is the question.
+    verdicts
+        .iter()
+        .filter_map(|verdict| match (&verdict.name, &verdict.error) {
+            (Some(name), Error::HoldsItself { .. }) => Some(*name),
+            (Some(_), _) => panic!("{verdicts:?}"),
+            (None, _) => None,
+        })
+        .collect()
+}
+
+/// `/S`'s field is a call of `R`, which answers `${answered}`, naming `/S`'s parameter `X` or not, at nought, and `/T` hands `/S` itself there.
+const HELD_AROUND_A_LOCAL_RECURSION: &str = r#"
+struct /S(X: Type, n: #NatType): pub Type {
+    f:
+        #{node = Rec, descends = true}
+        (let R: (k: #NatType) -> Type =
+            (k2: #NatType) => #{goal = Type} match k2 | 0 => ${answered} | j + 1 => {#NatType, R(j)} end;
+        R(n)),
+}
+struct /T: pub Type { s: #{node = StructType} /S(#{node = StructType} /T(), 3) }
+"#;
+
+// What a member's body holds is said of the binders around its group beside its own parameters: `R` takes no parameter for `X`, and answers it, so `/S` holds its own first parameter and `/T` holds itself. Under a family, or nowhere, `X` is not held. `curios`'s `tests::rules::eta` puts the same records to the elaborator under this name. Rename both or neither.
+#[test]
+fn a_record_holding_itself_through_a_parameter_around_a_local_recursion_is_refused() {
+    for (answered, refused) in [
+        ("X", vec![global("T")]),
+        ("#{node = InductType} /Opt(X)", vec![]),
+        ("#NatType", vec![]),
+    ] {
+        assert_eq!(
+            holding_themselves(&fill!(HELD_AROUND_A_LOCAL_RECURSION, answered)),
+            refused,
+            "{answered}"
+        );
+    }
+}
+
+/// `/${other}` and `/B`, one group, each holding a recursion that answers `/B` at nought, `/B`'s own answering `${answered}` there.
+const HELD_THROUGH_ONE_RECURSION: &str = r#"
+struct /${other}: pub Type {
+    n: #NatType,
+    f:
+        #{node = Rec, descends = true}
+        (let R: (k: #NatType) -> Type =
+            (k2: #NatType) => #{goal = Type} match k2 | 0 => #{node = StructType} /B() | j + 1 => R(j) end;
+        R(n)),
+}
+and struct /B: pub Type {
+    n: #NatType,
+    back: #{node = InductType} /Opt(#{node = StructType} /${other}()),
+    g:
+        #{node = Rec, descends = true}
+        (let R: (k: #NatType) -> Type =
+            (k2: #NatType) => #{goal = Type} match k2 | 0 => ${answered} | j + 1 => R(j) end;
+        R(n)),
+}
+"#;
+
+// Two recursions written alike are one, and what one reaches is found of it alone, so `/B` is refused under its own name whichever record of the group is walked first. `curios`'s `tests::rules::eta` puts the same records to the elaborator under this name. Rename both or neither.
+#[test]
+fn a_record_holding_itself_through_a_recursion_another_record_wrote_is_refused() {
+    for other in ["A", "Z"] {
+        for (answered, refused) in [
+            ("#{node = StructType} /B()", vec![global("B")]),
+            (
+                "#{node = InductType} /Opt(#{node = StructType} /B())",
+                vec![],
+            ),
+        ] {
+            assert_eq!(
+                holding_themselves(&fill!(HELD_THROUGH_ONE_RECURSION, other, answered)),
+                refused,
+                "{other}: {answered}"
+            );
+        }
+    }
+}
+
+/// `/B` holds a call of `${held}`, of a recursion whose `R1` answers `/B` and `R2` answers `R1` under a family alone.
+const HOLDING_ONE_MEMBER: &str = r#"
+struct /B: pub Type {
+    n: #NatType,
+    g:
+        #{node = Rec, descends = true}
+        (let R1: (k: #NatType) -> Type =
+            (k2: #NatType) => #{goal = Type} match k2 | 0 => {} | j + 1 => {#{node = StructType} /B(), R2(j)} end
+        and R2: (k3: #NatType) -> Type =
+            (k4: #NatType) =>
+                #{goal = Type} match k4 | 0 => {} | j2 + 1 => #{node = InductType} /Opt(R1(j2)) end;
+        ${held}(n)),
+}
+"#;
+
+// A record is held to what the member it calls reaches, and to nothing another member of the group does. `curios`'s `tests::rules::eta` puts the same records to the elaborator under this name. Rename both or neither.
+#[test]
+fn a_record_holding_one_member_of_a_recursion_is_read_by_that_member() {
+    for (held, refused) in [("R1", vec![global("B")]), ("R2", vec![])] {
+        assert_eq!(
+            holding_themselves(&fill!(HOLDING_ONE_MEMBER, held)),
+            refused,
+            "{held}"
+        );
+    }
+}
+
+/// `count` records of one group over a type parameter, each holding a call of a recursion whose `R1` answers `${answered}`, `${others}` in it every other record at the parameter, and `R2` answers `R1` under a family alone.
+fn holding_calls_that_name_each_other(count: usize, held: &str, answered: &str) -> String {
+    (0..count)
+        .map(|own| {
+            let others = (0..count)
+                .filter(|other| *other != own)
+                .map(|other| fill!("#{node = StructType} /S${other}(X), ", other))
+                .collect::<String>();
+            let answered = fill!(answered, others);
+            fill!(
+                r#"struct /S${own}(X: Type): pub Type {
+    n: #NatType,
+    g:
+        #{node = Rec, descends = true}
+        (let R1: (k: #NatType) -> Type =
+            (k2: #NatType) => #{goal = Type} match k2 | 0 => {} | j + 1 => ${answered} end
+        and R2: (k3: #NatType) -> Type =
+            (k4: #NatType) =>
+                #{goal = Type} match k4 | 0 => {} | j2 + 1 => #{node = InductType} /Opt(R1(j2)) end;
+        ${held}(n)),
+}"#,
+                own,
+                answered,
+                held,
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("\nand ")
+}
+
+// Records that each lead to every other are read together, each climbed again only where what is known of another rose, and not once inside each climb of each other: twenty are judged, held to nothing where what they call names no record, and refused where it names them all. So are they where a group written inside `R1` names them and leads back to it: a group written under a binder is one group at every climb of the group around it. `curios`'s `tests::rules::eta` puts the same records to the elaborator under this name. Rename both or neither.
+#[test]
+fn records_that_each_name_every_other_are_judged_together() {
+    let nested = "#{node = Rec, descends = true} (let H: (m: #NatType) -> Type = (m2: #NatType) => #{goal = Type} match m2 | 0 => {} | l + 1 => {${others}R1(j), H(l)} end; H(j))";
+    for answered in ["{${others}R2(j)}", nested] {
+        for (held, refused) in [("R2", vec![]), ("R1", vec![global("S0")])] {
+            assert_eq!(
+                holding_themselves(&holding_calls_that_name_each_other(20, held, answered)),
+                refused,
+                "{held}: {answered}"
+            );
         }
     }
 }

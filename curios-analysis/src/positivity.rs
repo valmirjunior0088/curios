@@ -32,7 +32,7 @@ mod tests;
 use {
     crate::{
         Climbing, Climbs, Data, Driver, Peeled, Segment, call_path, climb, codomain, forceable,
-        least_fixpoint, opened, opened_block, peel,
+        opened, opened_block, peel,
     },
     curios_common::recurse,
     curios_core::{
@@ -44,6 +44,7 @@ use {
     std::{
         collections::{BTreeMap, BTreeSet, HashMap, HashSet},
         hash::{Hash, Hasher},
+        rc::Rc,
     },
 };
 
@@ -195,21 +196,22 @@ pub fn positivity_vectors<D: Driver>(
     let mut holding = Holding {
         driver,
         declarations,
-        held: BTreeMap::new(),
-        underway: Vec::new(),
+        climbs: Climbs::default(),
+        structures: BTreeMap::new(),
         members: HashMap::new(),
-        estimating: None,
+        forms: HashMap::new(),
+        refused: None,
     };
     for name in names
         .iter()
         .filter(|name| declarations.struct_(name).is_some())
     {
-        match holding.held(name) {
-            Ok(_) => {}
-            Err(Stop::Holds(holds)) => return Err(PositivityRefusal::HoldsItself(holds)),
-            Err(Stop::Refused { name, error }) => {
-                return Err(PositivityRefusal::Unfinished { name, error });
-            }
+        let holds = holding.holds_itself(name);
+        if let Some(error) = holding.refused.take() {
+            return Err(PositivityRefusal::Unfinished { name: *name, error });
+        }
+        if let Some(holds) = holds {
+            return Err(PositivityRefusal::HoldsItself(holds));
         }
     }
 
@@ -218,43 +220,165 @@ pub fn positivity_vectors<D: Driver>(
 
 /// What each structure holds through record fields and function results alone, read off its declaration where the walk first meets it: the second formation rule, that no structure reaches itself so.
 ///
-/// A position is field-only where every step to it is a field of a structure, a component of a tuple, or, in the walk of a structure declared at `Type`, the result of a function. A parameter at one is held; a structure at one is entered, and an argument it is given at a parameter it holds continues the position; a recursive call reduction left folded is read by what its member's body holds of its parameters, an argument at one of those continuing the position; anything else — a family, a function's domain, an intrinsic, another stuck form — ends it. A family between ends a path because a case of a variable is stuck where a projection of one reduces, and an applied field is read no further (the `Subterm::Proj` arm of totality's `Grader::shape_read`), so it is fields alone that the size order reads below a binder without end. A function's result continues one because eta by the goal's type projects a structure's fields and applies a function, so two neutrals at a structure that reaches itself through those positions pose their goal again without end; a family ends that too, conversion comparing two neutrals at one by their heads. The step is taken at `Type` alone, where eta is asked: at a proposition two terms convert unread, and a path out of a structure declared at `Type` never comes back through one, every field of a `Prop` structure being a proposition.
+/// A position is field-only where every step to it is a field of a structure, a component of a tuple, or, in the walk of a structure declared at `Type`, the result of a function. A parameter at one is held; a structure at one is met, and an argument it is given at a parameter it holds continues the position; a recursive call reduction left folded is read by what its member's body holds, an argument at a parameter held there continuing the position, and a binder around the group the body holds, or a structure it meets, being held or met here; anything else — a family, a function's domain, an intrinsic, another stuck form — ends it. A family between ends a path because a case of a variable is stuck where a projection of one reduces, and an applied field is read no further (the `Subterm::Proj` arm of totality's `Grader::shape_read`), so it is fields alone that the size order reads below a binder without end. A function's result continues one because eta by the goal's type projects a structure's fields and applies a function, so two neutrals at a structure that reaches itself through those positions pose their goal again without end; a family ends that too, conversion comparing two neutrals at one by their heads. The step is taken at `Type` alone, where eta is asked: at a proposition two terms convert unread, and a path out of a structure declared at `Type` never comes back through one, every field of a `Prop` structure being a proposition.
 ///
-/// Meeting a structure whose own walk is underway is a path back to it, so the walk is exact and it ends: a structure is entered once, its summary kept for the rest of the pass, and one that grows its own arguments, `struct Q(A) { q: Q({A, A}) }`, meets itself on its first step. A structure outside the set is read off its declaration as the driver holds it, which a structure judged earlier cannot name one of the set through but at the arguments it is handed.
+/// A structure is climbed as a recursive group is ([`climb`]), each of its fields and each of the group's members finding what it holds under what the others are known to hold so far, which is nothing at first: so a structure holds itself where the structures its finding names lead back to it, each by its own finding, whichever of the set is read first and whatever a member no field calls would hold. What a finding names is finite, a structure of the program or a binder that stands for the whole climb, a parameter of the structure or of a member around the one read; an arm's binder is new at each step, and is none. A structure outside the set is read off its declaration as the driver holds it. One judged earlier names none of the set but in the arguments it is handed, so it is read for the parameters it holds alone, and not at all where it is handed none; one not judged yet ([`Driver::judged`]) may name one of the set, so what it leads to is followed as it is of one of the set.
 ///
-/// A node one structure's walk has entered is not entered again, told apart by its address and held so the address stays the node's, as the strict-positivity walk's [`Entered`] is: the walk of one structure reads its parameters alone, so a node a second path reaches holds what it held on the first, and a field typed by a tower of tuples, each level naming the one below twice, is walked in its size and not in its paths.
+/// A node one field's walk has entered is not entered again, told apart by its address and held so the address stays the node's, as the strict-positivity walk's [`Entered`] is: a node a second path reaches holds what it held on the first, and a field typed by a tower of tuples, each level naming the one below twice, is walked in its size and not in its paths.
 struct Holding<'d, 'e, D: Driver> {
     driver: &'e mut D,
     declarations: Declarations<'d>,
-    /// The parameters each structure walked so far holds at a field-only position.
-    held: BTreeMap<Global, BTreeSet<usize>>,
-    /// The structures whose walks are underway, outermost first, each with the field it is in and that field's type.
-    underway: Vec<(Global, DeclaredPart, Term)>,
-    /// Which of its leading lambdas' parameters each member of a recursive group holds at a field-only position of its body, by whether a function's result is one ([`Holding::member_holds`]): `None` for a group not read by its unfolding.
-    members: HashMap<(RecGroup, bool), Option<Vec<Vec<bool>>>>,
-    /// The group whose members are being summarized, with whether a function's result is a position and the estimate so far: what a member's call reads inside its own group's bodies.
-    estimating: Option<(RecGroup, bool, Vec<Vec<bool>>)>,
+    /// What each structure's fields hold, and each group's members, in declaration order.
+    climbs: Climbs<Holder, Vec<Held>>,
+    /// Each structure climbed, opened once, as is each group's members and each form a position reads as: a group written under a binder names it, so opened anew at each climb it would be another group each time, and nothing found of it would be known at the next.
+    structures: BTreeMap<Global, Rc<OpenedStructure>>,
+    members: HashMap<RecGroup, Rc<Vec<Peeled>>>,
+    forms: HashMap<Term, Rc<Form>>,
+    /// The first reduction the driver refused, kept for [`positivity_vectors`] to report.
+    refused: Option<D::Error>,
 }
 
-/// Why a [`Holding`] walk stopped short of a summary.
-enum Stop<D> {
-    Holds(HoldsItself),
-    Refused { name: Global, error: D },
+/// What is climbed for what it holds: a structure, by its fields, or a recursive group, by its members, a function's result being a position where it is `relevant`.
+#[derive(Debug, PartialEq, Eq, Hash)]
+enum Holder {
+    Structure(Global),
+    Group { group: RecGroup, relevant: bool },
+}
+
+/// What a structure's field or a recursive member's body holds at a field-only position.
+#[derive(Debug, Clone, PartialEq)]
+struct Held {
+    /// Which of the structure's parameters, or of the member's leading lambdas'.
+    params: Vec<bool>,
+    /// The parameters around the member's group: of the structure whose field holds the group, and of each member it is nested in.
+    around: BTreeSet<Free>,
+    /// The structures met that may lead back to the set, of it or not judged yet: what each leads to is its own fields' to say.
+    structures: BTreeSet<Global>,
+}
+
+impl Held {
+    /// Nothing, of `params` parameters.
+    fn nothing(params: usize) -> Self {
+        Self {
+            params: vec![false; params],
+            around: BTreeSet::new(),
+            structures: BTreeSet::new(),
+        }
+    }
+
+    /// Join in what `reach` found, its binders told apart by which are `params`. Each step joins what it reads with the estimate it read under, so the estimates only climb.
+    fn join(&mut self, mut reach: Reach, params: &[Free]) {
+        for (held, param) in self.params.iter_mut().zip(params) {
+            *held |= reach.held.remove(param);
+        }
+        self.around.extend(reach.held);
+        self.structures.extend(reach.structures);
+    }
+}
+
+/// One walk of a field's type or a member's body ([`Holding::position`]).
+struct Reach {
+    /// The parameters it records where they stand.
+    binders: Vec<Free>,
+    /// Whether a function's result is a position: what is walked is held by a structure declared at `Type`.
+    relevant: bool,
+    /// Which of `binders` it met.
+    held: BTreeSet<Free>,
+    structures: BTreeSet<Global>,
+    /// The nodes it entered, by address.
+    entered: HashMap<usize, Term>,
+}
+
+impl Reach {
+    fn over(binders: Vec<Free>, relevant: bool) -> Self {
+        Self {
+            binders,
+            relevant,
+            held: BTreeSet::new(),
+            structures: BTreeSet::new(),
+            entered: HashMap::new(),
+        }
+    }
+}
+
+/// What a position reads as.
+struct Form {
+    /// The position, forced.
+    type_: Term,
+    /// The positions the path continues through where the form alone says so, opened: a tuple's components, a function's result, a stuck `match`'s arms, a block's tail.
+    parts: Vec<Term>,
+}
+
+/// A structure opened at its parameters.
+struct OpenedStructure {
+    params: Vec<Free>,
+    /// Whether it is declared at `Type`.
+    relevant: bool,
+    fields: Vec<(MemberLabel, Term)>,
+}
+
+impl<D: Driver> Climbing for Holding<'_, '_, D> {
+    type Key = Holder;
+    type Found = Vec<Held>;
+
+    fn climbs(&mut self) -> &mut Climbs<Holder, Vec<Held>> {
+        &mut self.climbs
+    }
 }
 
 impl<D: Driver> Holding<'_, '_, D> {
-    /// The parameters the structure `name` holds at a field-only position, walked where it is first met. A name the driver holds no structure for holds nothing.
-    fn held(&mut self, name: &Global) -> Result<BTreeSet<usize>, Stop<D::Error>> {
-        if let Some(held) = self.held.get(name) {
-            return Ok(held.clone());
+    /// The first field the structure `name` holds itself through, if one does.
+    fn holds_itself(&mut self, name: &Global) -> Option<HoldsItself> {
+        let mut seen = BTreeSet::new();
+        for (place, field) in self.fields_hold(name).into_iter().enumerate() {
+            if self.leads_to(field.structures, name, &mut seen) {
+                let structure = self
+                    .opened(name)
+                    .expect("a structure whose fields were read is declared");
+                let (member, type_) = structure.fields[place].clone();
+                return Some(HoldsItself {
+                    name: *name,
+                    part: DeclaredPart::Field(member),
+                    type_,
+                });
+            }
         }
-        let declaration = match self.declarations.struct_(name) {
-            Some(declaration) => declaration.clone(),
-            None => match self.driver.struct_decl(name) {
-                Some(declaration) => declaration.clone(),
-                None => return Ok(BTreeSet::new()),
-            },
-        };
+
+        None
+    }
+
+    /// Whether one of `structures` is `name` or holds it, past those `seen` holds, none of which does.
+    fn leads_to(
+        &mut self,
+        structures: BTreeSet<Global>,
+        name: &Global,
+        seen: &mut BTreeSet<Global>,
+    ) -> bool {
+        let mut pending = structures.into_iter().collect::<Vec<_>>();
+        while let Some(next) = pending.pop() {
+            if next == *name {
+                return true;
+            }
+            if seen.insert(next) {
+                for field in self.fields_hold(&next) {
+                    pending.extend(field.structures);
+                }
+            }
+        }
+
+        false
+    }
+
+    /// The structure `name` opened, where the set or the driver holds one.
+    fn opened(&mut self, name: &Global) -> Option<Rc<OpenedStructure>> {
+        if let Some(opened) = self.structures.get(name) {
+            return Some(opened.clone());
+        }
+        let declaration = self
+            .declarations
+            .struct_(name)
+            .or_else(|| self.driver.struct_decl(name))?
+            .clone();
         let params = binders(self.driver, &declaration.arity);
         let arguments = params.iter().map(Term::free_var).collect::<Vec<_>>();
         // Read on the nose, as a structure's sort after its `:` is written: `Type` or `Prop`, never one left to a caller.
@@ -265,185 +389,228 @@ impl<D: Driver> Holding<'_, '_, D> {
                 level: _
             })
         );
-        let mut held = BTreeSet::new();
-        let mut entered = HashMap::new();
-        for (member, type_) in labelled(self.driver, &declaration.fields_at(&arguments)) {
-            self.underway
-                .push((*name, DeclaredPart::Field(member), type_.clone()));
-            self.position(&type_, &params, relevant, &mut held, &mut entered)?;
-            self.underway.pop();
-        }
-        self.held.insert(*name, held.clone());
+        let fields = labelled(self.driver, &declaration.fields_at(&arguments));
 
-        Ok(held)
+        let opened = Rc::new(OpenedStructure {
+            params,
+            relevant,
+            fields,
+        });
+        self.structures.insert(*name, opened.clone());
+
+        Some(opened)
     }
 
-    /// Which of its leading lambdas' parameters `group`'s member at `index` holds at a field-only position of its body, a function's result being one where it is `relevant`: the estimate where the group is being summarized, and otherwise the least fixpoint over the group's members, each body walked as a structure's field is under the others' estimates, from none held, computed once ([`least_fixpoint`]). `None` for a group not read by its unfolding ([`RecGroup::descends`]), which states nothing of what it makes of an argument: each is then read as held, as positivity's walk reads each at `Mixed`.
-    fn member_holds(
-        &mut self,
-        group: &RecGroup,
-        index: usize,
-        relevant: bool,
-    ) -> Result<Option<Vec<bool>>, Stop<D::Error>> {
-        if let Some((estimating, at, estimates)) = &self.estimating
-            && estimating == group
-            && *at == relevant
-        {
-            return Ok(Some(estimates[index].clone()));
+    /// What each field of the structure `name` holds. A name the driver holds no structure for has no field.
+    fn fields_hold(&mut self, name: &Global) -> Vec<Held> {
+        let key = Holder::Structure(*name);
+        if let Some(fields) = self.climbs.known(&key) {
+            return fields;
         }
-        let key = (group.clone(), relevant);
-        if let Some(holds) = self.members.get(&key) {
-            return Ok(holds.as_ref().map(|holds| holds[index].clone()));
-        }
-        if !group.descends() {
-            self.members.insert(key, None);
-            return Ok(None);
-        }
-        let members = (0..group.length())
-            .map(|member| {
-                let Peeled { params, body, .. } = peel(self.driver, group.member_body(member));
-                (params, body)
-            })
-            .collect::<Vec<_>>();
-        let seed = members
-            .iter()
-            .map(|(params, _)| vec![false; params.len()])
-            .collect::<Vec<_>>();
-        let outer = self.estimating.take();
-        let mut stopped = None;
-        let holds = least_fixpoint(seed, |estimates| {
-            self.estimating = Some((group.clone(), relevant, estimates.clone()));
+        let Some(structure) = self.opened(name) else {
+            return Vec::new();
+        };
+        let OpenedStructure {
+            params,
+            relevant,
+            fields,
+        } = &*structure;
+        let seed = vec![Held::nothing(params.len()); fields.len()];
+
+        climb(self, key, seed, |holding, estimates| {
             let mut climbed = estimates.clone();
-            for ((params, body), estimate) in members.iter().zip(&mut climbed) {
-                // Each step joins what it reads with the estimate it read under, so the estimates only climb.
-                let mut held = (0..params.len())
-                    .filter(|position| estimate[*position])
-                    .collect::<BTreeSet<_>>();
-                // A walk that stops hands back the estimate it was given, which ends the loop.
-                if let Err(stop) =
-                    self.position(body, params, relevant, &mut held, &mut HashMap::new())
-                {
-                    stopped = Some(stop);
-                    return estimates.clone();
-                }
-                *estimate = (0..params.len())
-                    .map(|position| held.contains(&position))
-                    .collect();
+            for ((_, type_), field) in fields.iter().zip(&mut climbed) {
+                let mut reach = Reach::over(params.clone(), *relevant);
+                holding.position(type_, &mut reach);
+                field.join(reach, params);
             }
             climbed
-        });
-        self.estimating = outer;
-        if let Some(stop) = stopped {
-            return Err(stop);
-        }
-        let held = holds[index].clone();
-        self.members.insert(key, Some(holds));
-
-        Ok(Some(held))
+        })
     }
 
-    /// Walk the field-only position `type_` of the structure whose parameters are `params`, declared at `Type` where it is `relevant`, into `held`, past every node `entered` holds, by its address.
-    fn position(
-        &mut self,
-        type_: &Term,
-        params: &[Free],
-        relevant: bool,
-        held: &mut BTreeSet<usize>,
-        entered: &mut HashMap<usize, Term>,
-    ) -> Result<(), Stop<D::Error>> {
-        recurse(|| self.position_within(type_, params, relevant, held, entered))
+    /// What each member of `group` holds, met on the walk `reach`: each body walked as a structure's field is, under what the others are known to hold, recording the member's own leading lambdas' parameters beside the binders `reach` records. `None` for a group not read by its unfolding ([`RecGroup::descends`]), which states nothing of what it makes of an argument: each is then read as held, as positivity's walk reads each at `Mixed`.
+    fn members_hold(&mut self, group: &RecGroup, reach: &Reach) -> Option<Vec<Held>> {
+        if !group.descends() {
+            return None;
+        }
+        let relevant = reach.relevant;
+        let key = Holder::Group {
+            group: group.clone(),
+            relevant,
+        };
+        if let Some(members) = self.climbs.known(&key) {
+            return Some(members);
+        }
+        let members = match self.members.get(group) {
+            Some(members) => members.clone(),
+            None => {
+                let members = (0..group.length())
+                    .map(|member| peel(self.driver, group.member_body(member)))
+                    .collect::<Vec<_>>();
+                self.members
+                    .entry(group.clone())
+                    .or_insert(Rc::new(members))
+                    .clone()
+            }
+        };
+        let seed = members
+            .iter()
+            .map(|Peeled { params, .. }| Held::nothing(params.len()))
+            .collect();
+
+        Some(climb(self, key, seed, |holding, estimates: &Vec<Held>| {
+            let mut climbed = estimates.clone();
+            for (Peeled { params, body, .. }, member) in members.iter().zip(&mut climbed) {
+                let binders = reach.binders.iter().chain(params).copied().collect();
+                let mut reach = Reach::over(binders, relevant);
+                holding.position(body, &mut reach);
+                member.join(reach, params);
+            }
+            climbed
+        }))
     }
 
-    fn position_within(
-        &mut self,
-        type_: &Term,
-        params: &[Free],
-        relevant: bool,
-        held: &mut BTreeSet<usize>,
-        entered: &mut HashMap<usize, Term>,
-    ) -> Result<(), Stop<D::Error>> {
-        if entered.insert(type_.identity(), type_.clone()).is_some() {
-            return Ok(());
+    /// What the position `type_` reads as, a reduction the driver refuses kept and answered by nothing.
+    fn form(&mut self, type_: &Term) -> Option<Rc<Form>> {
+        if let Some(form) = self.forms.get(type_) {
+            return Some(form.clone());
         }
-        let type_ = match forceable(type_) {
-            true => self.driver.force(type_).map_err(|error| Stop::Refused {
-                name: self.underway.last().expect("a walk is underway").0,
-                error,
-            })?,
+        let forced = match forceable(type_) {
+            true => match self.driver.force(type_) {
+                Ok(reduced) => reduced,
+                Err(error) => {
+                    self.refused.get_or_insert(error);
+                    return None;
+                }
+            },
             false => type_.clone(),
         };
-        // A recursive call reduction left folded, stuck on what it is handed, answers what its body answers at some instance: an argument at a parameter the member's body holds at a field-only position continues the path, as an argument at a parameter a structure holds does. An argument past the member's leading lambdas, or a field's own past a field ([`placed`]), is read as held, nothing stating what is made of it, as positivity's walk reads it at `Mixed`.
-        if let Some((group, index)) = rec_member(&type_) {
-            let reached = self.member_holds(&group, index, relevant)?;
-            let (_, steps) = call_path(&type_);
-            for (place, argument) in placed(&steps) {
-                let continues = reached.as_ref().is_none_or(|reached| {
-                    place
-                        .and_then(|place| reached.get(place).copied())
-                        .unwrap_or(true)
-                });
-                if continues {
-                    self.position(argument, params, relevant, held, entered)?;
-                }
-            }
-            return Ok(());
-        }
-        match &*type_ {
-            Subterm::Var(var) => {
-                if let Some(free) = var.as_free()
-                    && let Some(index) = params.iter().position(|param| param == free)
-                {
-                    held.insert(index);
-                }
-            }
+        let parts = match &*forced {
             Subterm::TupleType(TupleType { telescope }) => {
+                let mut components = Vec::new();
                 let mut cursor = telescope.cursor();
                 while let Some(Entry {
                     domain: component, ..
                 }) = cursor.entry()
                 {
-                    self.position(&component, params, relevant, held, entered)?;
+                    components.push(component);
                     cursor.advance_fresh(|hint| self.driver.fresh(hint));
                 }
+                components
             }
-            // The result eta applies both sides to fresh binders at, its domain no part of either.
-            Subterm::FuncType(FuncType { telescope }) if relevant => {
+            Subterm::FuncType(FuncType { telescope }) => {
                 let mut cursor = telescope.cursor();
                 while !cursor.is_done() {
                     cursor.advance_fresh(|hint| self.driver.fresh(hint));
                 }
-                let result = cursor.body().expect("a cursor past every entry");
-                self.position(&result, params, relevant, held, entered)?;
+                vec![cursor.body().expect("a cursor past every entry")]
+            }
+            Subterm::Match(matched) if forced.reach() == 0 => opened(self.driver, matched).arms,
+            Subterm::Rec(rec) if forced.reach() == 0 && forced.as_rec_proj().is_none() => {
+                vec![opened_block(rec)]
+            }
+            _ => Vec::new(),
+        };
+        let form = Rc::new(Form {
+            type_: forced,
+            parts,
+        });
+        self.forms.insert(type_.clone(), form.clone());
+
+        Some(form)
+    }
+
+    /// Walk the field-only position `type_` into `reach`, past every node it entered.
+    fn position(&mut self, type_: &Term, reach: &mut Reach) {
+        recurse(|| self.position_within(type_, reach))
+    }
+
+    fn positions(&mut self, types: &[Term], reach: &mut Reach) {
+        for type_ in types {
+            self.position(type_, reach);
+        }
+    }
+
+    fn position_within(&mut self, type_: &Term, reach: &mut Reach) {
+        if reach
+            .entered
+            .insert(type_.identity(), type_.clone())
+            .is_some()
+        {
+            return;
+        }
+        let Some(form) = self.form(type_) else {
+            return;
+        };
+        let Form { type_, parts } = &*form;
+        // A recursive call reduction left folded, stuck on what it is handed, answers what its body answers at some instance: what the body holds of the binders around it and meets is held and met here, and an argument at a parameter the body holds continues the path, as an argument at a parameter a structure holds does. An argument past the member's leading lambdas, or a field's own past a field ([`placed`]), is read as held, nothing stating what is made of it, as positivity's walk reads it at `Mixed`.
+        if let Some((group, index)) = rec_member(type_) {
+            let members = self.members_hold(&group, reach);
+            let member = members.as_ref().map(|members| &members[index]);
+            if let Some(member) = member {
+                reach.held.extend(&member.around);
+                reach.structures.extend(&member.structures);
+            }
+            let (_, steps) = call_path(type_);
+            for (place, argument) in placed(&steps) {
+                let continues = member.is_none_or(|member| {
+                    place
+                        .and_then(|place| member.params.get(place).copied())
+                        .unwrap_or(true)
+                });
+                if continues {
+                    self.position(argument, reach);
+                }
+            }
+            return;
+        }
+        match &**type_ {
+            Subterm::Var(var) => {
+                if let Some(free) = var.as_free()
+                    && reach.binders.contains(free)
+                {
+                    reach.held.insert(*free);
+                }
+            }
+            // Of a function, the result eta applies both sides to fresh binders at, its domain no part of either. A stuck `match` is the arms it reduces to, as the walk for positivity reads one: every instance of the record's parameters takes one of them. A block forcing kept whole is its tail opened over its members, as that walk reads one too: a member's call there is a stuck call of the member, which the path continues through.
+            Subterm::TupleType(_) => self.positions(parts, reach),
+            Subterm::FuncType(_) if reach.relevant => self.positions(parts, reach),
+            Subterm::Match(_) if type_.reach() == 0 => self.positions(parts, reach),
+            Subterm::Rec(_) if type_.reach() == 0 && type_.as_rec_proj().is_none() => {
+                self.positions(parts, reach);
             }
             Subterm::StructType(StructType {
                 name,
                 params: arguments,
                 ..
             }) => {
-                if let Some((name, part, type_)) = self
-                    .underway
-                    .iter()
-                    .find(|(underway, ..)| underway == name)
-                    .cloned()
-                {
-                    return Err(Stop::Holds(HoldsItself { name, part, type_ }));
+                match self.declarations.struct_(name) {
+                    Some(_) => {
+                        reach.structures.insert(*name);
+                    }
+                    None => match self.driver.judged(name) {
+                        Ok(true) => {}
+                        Ok(false) => {
+                            reach.structures.insert(*name);
+                        }
+                        Err(error) => {
+                            self.refused.get_or_insert(error);
+                            return;
+                        }
+                    },
                 }
-                for index in self.held(name)? {
-                    if let Some(argument) = arguments.get(index) {
-                        self.position(argument, params, relevant, held, entered)?;
+                if arguments.is_empty() {
+                    return;
+                }
+                let fields = self.fields_hold(name);
+                for (place, argument) in arguments.iter().enumerate() {
+                    if fields
+                        .iter()
+                        .any(|field| field.params.get(place) == Some(&true))
+                    {
+                        self.position(argument, reach);
                     }
                 }
-            }
-            // A stuck `match` is the arms it reduces to, each a position the path continues through, as the walk for positivity reads one: every instance of the record's parameters takes one of them.
-            Subterm::Match(matched) if type_.reach() == 0 => {
-                let opened = opened(self.driver, matched);
-                for arm in &opened.arms {
-                    self.position(arm, params, relevant, held, entered)?;
-                }
-            }
-            // A block forcing kept whole is its tail opened over its members, as the walk for positivity reads one: a member's call there is a stuck call of the member, which the path continues through.
-            Subterm::Rec(rec) if type_.reach() == 0 && type_.as_rec_proj().is_none() => {
-                self.position(&opened_block(rec), params, relevant, held, entered)?;
             }
             // Sorts name nothing, and an instance names a declaration, which no parameter is.
             Subterm::Sort(_) | Subterm::Instance(_) => {}
@@ -463,7 +630,6 @@ impl<D: Driver> Holding<'_, '_, D> {
             | Subterm::Rec(_)
             | Subterm::Metavar(_) => {}
         }
-        Ok(())
     }
 }
 

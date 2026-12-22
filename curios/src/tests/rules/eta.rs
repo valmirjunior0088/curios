@@ -1,6 +1,6 @@
-//! Eta at a function, a record and a struct: an expansion that drops a binder or swaps components is none, a literal's eta where no type directs it, a struct's function fields, a struct eta would not end at, refused where it is declared, two neutrals at a judged struct, projected as two at a record are, and the chains an arm holds where no position gives its body a type.
+//! Eta at a function, a record and a struct: an expansion that drops a binder or swaps components is none, a literal's eta where no type directs it, a struct's function fields, a struct eta would not end at, refused where it is declared, through a local recursion too, two neutrals at a judged struct, projected as two at a record are, and the chains an arm holds where no position gives its body a type.
 
-use {super::test_support::*, crate::test_support::*, curios_elab::Error};
+use {super::test_support::*, crate::test_support::*, curios_common::fill, curios_elab::Error};
 
 // Eta and untyped child positions. Conversion is type-directed, so eta is what converts `f` with `(x) => f(x)` and `p` with `(p.0, p.1)` without either side having to be written in that shape. Both rules are *accepting*, so each widens what counts as equal, and the two refusals beside them are what keep the acceptance from reading as "any two functions convert" and "any two records convert": drop the binder from the expansion and the equation dies, swap the components and it dies. Without them a `compare` that answered `true` at every Π and every Σ would satisfy the accepting rung and nothing here would notice.
 #[test]
@@ -362,6 +362,162 @@ fn a_record_holding_itself_through_a_local_recursion_of_types_is_refused() {
         ),
     ])
     .by_elaborator_in("/S", |error| matches!(error, Error::HoldsItself { .. }));
+}
+
+// **A record that holds itself through a parameter around a local recursion is refused where it is declared.** `S`'s field is a call of `R`, which answers `S`'s parameter and takes none for it, so what `R`'s body holds is a binder around its group: `T`, handing `S` itself there, has a field of an `S(T, 3)` be a `T`, as it has where `R` stands at the top level and is handed `X`. It is refused at every argument, `S(T, 0)` too, whose values would end where `R` answers `{}` at nought, and through a recursion that leads back to the one around it, `Out`'s parameter being held by `In`. Each control holds the parameter through `Option`, and stands. `curios-cert`'s `recheck::positivity_tests` puts the first records to the certifier under this name.
+#[test]
+fn a_record_holding_itself_through_a_parameter_around_a_local_recursion_is_refused() {
+    let nearest = control(
+        r#"
+        use /std/{Nat, Option}
+
+        struct S(X: Type, n: Nat): Type {
+            f: (() => let R(k: Nat) -> Type => match k | 0 => Option(X) | j + 1 => {Nat, R(j)} end; R(n))(),
+        }
+
+        struct T: Type { s: S(T, 3) }
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    );
+    let nested = control(
+        r#"
+        use /std/{Nat, Option}
+
+        struct S(X: Type, n: Nat): Type {
+            f: (() =>
+                let Out(Y: Type, k: Nat) -> Type =>
+                    match k
+                    | 0 => Nat
+                    | j + 1 => (() => let In(i: Nat) -> Type => match i | 0 => Option(Y) | h + 1 => {Out(Y, j), In(h)} end; In(j))()
+                    end;
+                Out(X, n))(),
+        }
+
+        struct T: Type { s: S(T, 3) }
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    );
+
+    for refused in [
+        nearest.refused(&[("| 0 => Option(X)", "| 0 => X")]),
+        nearest.refused(&[
+            (
+                "| 0 => Option(X) | j + 1 => {Nat, R(j)}",
+                "| 0 => {} | j + 1 => {X, R(j)}",
+            ),
+            ("S(T, 3)", "S(T, 0)"),
+        ]),
+        nested.refused(&[("| 0 => Option(Y)", "| 0 => Y")]),
+    ] {
+        refused.by_elaborator_in("/T", |error| matches!(error, Error::HoldsItself { .. }));
+    }
+}
+
+// **Whether a record holds itself does not follow the order its group is read in.** `B` and the record beside it each write the recursion that answers `B`, and two recursions written alike are one: what it reaches is said of it and not of the record it was first met in, so `B` is refused under its own field whether the other is named before it or after. The control's own recursion answers `Option(B)`, and stands. `curios-cert`'s `recheck::positivity_tests` puts the same records to the certifier under this name.
+#[test]
+fn a_record_holding_itself_through_a_recursion_another_record_wrote_is_refused() {
+    for other in ["A", "Z"] {
+        control(
+            &fill!(
+                r#"
+                use /std/{Nat, Option}
+
+                struct ${other}: Type {
+                    n: Nat,
+                    f: (() => let R(k: Nat) -> Type => match k | 0 => B | j + 1 => R(j) end; R(n))(),
+                }
+                and B: Type {
+                    n: Nat,
+                    back: Option(${other}),
+                    g: (() => let R(k: Nat) -> Type => match k | 0 => Option(B) | j + 1 => R(j) end; R(n))(),
+                }
+
+                /std/print("ok")
+                "#,
+                other
+            ),
+            b"ok",
+        )
+        .refused(&[("| 0 => Option(B)", "| 0 => B")])
+        // Raised in the declaration of the two, which goes by its first, and of `B`.
+        .by_elaborator_in(
+            &format!("/{other}"),
+            |error| matches!(error, Error::HoldsItself { name, .. } if *name == global("/B")),
+        );
+    }
+}
+
+// **A record that holds one member of a recursion is read by that member.** `R2` answers `R1` under `Option` alone, which ends the path, so `B` holding a call of `R2` holds nothing of what `R1` answers, `B` itself among it, and stands, as it does where the two stand at the top level. Holding a call of `R1`, it is refused. `curios-cert`'s `recheck::positivity_tests` puts the same records to the certifier under this name.
+#[test]
+fn a_record_holding_one_member_of_a_recursion_is_read_by_that_member() {
+    control(
+        r#"
+        use /std/{Nat, Option}
+
+        struct B: Type {
+            n: Nat,
+            g: (() =>
+                let R1(k: Nat) -> Type => match k | 0 => {} | j + 1 => {B, R2(j)} end
+                and R2(k: Nat) -> Type => match k | 0 => {} | j + 1 => Option(R1(j)) end;
+                R2(n))(),
+        }
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    )
+    .refused(&[("R2(n)", "R1(n)")])
+    .by_elaborator_in("/B", |error| matches!(error, Error::HoldsItself { .. }));
+}
+
+// **Records that each name every other are judged together.** Each of twenty holds a call of `R2`, which answers `R1` under `Option` alone, and `R1`, which no record calls, answers the nineteen others at the record's own parameter: each record's climb leads into every other's, and one is climbed again only where what is known of another rose, not once inside each climb of each other, so they stand and are judged at once. Holding calls of `R1`, they are refused, and so where a recursion written inside `R1` answers the others and leads back to it. `curios-cert`'s `recheck::positivity_tests` puts the same records to the certifier under this name, the last held through `R2` among them.
+#[test]
+fn records_that_each_name_every_other_are_judged_together() {
+    let record = |own: usize, held: &str, answered: &str| {
+        let others = (0..20)
+            .filter(|other| *other != own)
+            .map(|other| fill!("S${other}(X), ", other))
+            .collect::<String>();
+        let answered = fill!(answered, others);
+        fill!(
+            "S${own}(X: Type): Type { n: Nat, g: (() => let R1(k: Nat) -> Type => match k | 0 => {} | j + 1 => ${answered} end and R2(k: Nat) -> Type => match k | 0 => {} | j + 1 => Option(R1(j)) end; ${held}(n))() }",
+            own,
+            answered,
+            held,
+        )
+    };
+    let direct = "{${others}R2(j)}";
+    let nested = "(() => let H(m: Nat) -> Type => match m | 0 => {} | l + 1 => {${others}R1(j), H(l)} end; H(j))()";
+
+    let accepted = (0..20)
+        .map(|own| record(own, "R2", direct))
+        .collect::<Vec<_>>();
+    let records = accepted.join("\nand ");
+    let control = control(
+        &fill!(
+            "use /std/{Nat, Option}\n\nstruct ${records}\n\n/std/print(\"ok\")\n",
+            records
+        ),
+        b"ok",
+    );
+    for answered in [direct, nested] {
+        let refused = (0..20)
+            .map(|own| record(own, "R1", answered))
+            .collect::<Vec<_>>();
+        let edits = accepted
+            .iter()
+            .zip(&refused)
+            .map(|(accepted, refused)| (accepted.as_str(), refused.as_str()))
+            .collect::<Vec<_>>();
+        control.refused(&edits).by_elaborator_in(
+            "/S0",
+            |error| matches!(error, Error::HoldsItself { name, .. } if *name == global("/S0")),
+        );
+    }
 }
 
 // **A local recursion's call stuck on a variable is its expansion in an arm.** The arm hands on the group whole, its tail stuck, which is a neutral of its tail's type. The refusal beside it swaps the expansion's components.
