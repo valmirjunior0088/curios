@@ -60,6 +60,30 @@ fn a_record_describing_another_binary_is_recomputed() {
     );
 }
 
+/// A compiler whose file is replaced while it runs has no identity from then on, and the cabinet's memo still names the one that ran: what it goes on to conclude is filed for no compiler, and never for the one now at its path.
+#[test]
+fn a_compiler_replaced_while_it_runs_has_no_identity() {
+    let (root, cabinet) = cabinet("compiler-replaced");
+    let path = root.join("curios");
+    fs::write(&path, b"a compiler").unwrap();
+    let running = Running {
+        stamp: stamp(&path).unwrap(),
+        path: path.clone(),
+    };
+    let own = identity(&running, &cabinet).expect("the file it started from stands");
+
+    let next = root.join("next");
+    fs::write(&next, b"a compiler of a later build").unwrap();
+    fs::rename(&next, &path).unwrap();
+
+    assert_eq!(identity(&running, &cabinet), None);
+    assert!(
+        fs::read_to_string(cabinet.compiler())
+            .unwrap()
+            .ends_with(&own)
+    );
+}
+
 /// The digest is of the contents, so two different files never share one — which is what lets a reproducible rebuild keep its cache while a behaviourally different compiler loses it.
 #[test]
 fn two_binaries_digest_differently() {

@@ -35,7 +35,7 @@ use {
     curios_native::{Bundle, Compiled, GuestMap, OsHost, Stop, start_engine},
     curios_package::{
         Delivering, Entry, Fetch, Pinning, Probe, Products, Refused, Repoint, Spelling, Target,
-        curate, pin, scaffold,
+        curate, note_running, pin, scaffold,
     },
     curios_pipeline::{CompileError, Judgments, Rung},
     curios_profile::{CountingAllocator, Destination, Perfetto, Recorded, install},
@@ -1013,6 +1013,8 @@ fn dispatch() -> Result<(), Failure> {
 
 /// The one place the process exits: the report of a command that could not get to its end, every [`Failure`]'s code, and the transcript's end, whatever the command came to.
 fn main() -> ExitCode {
+    // Before anything else: a server left open across a build of the compiler answers as the file it started from.
+    note_running();
     report_faults();
     let code = exited(dispatch());
     finish();
