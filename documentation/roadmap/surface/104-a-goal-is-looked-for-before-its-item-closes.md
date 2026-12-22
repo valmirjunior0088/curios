@@ -2,7 +2,7 @@
 
 **A bug.** A `?` written in a family, a record, a concept, a witness or a recursive definition is looked for after the passes that close its item have run, and each of those passes was written for an item with no goal in it: one stops the compiler, two refuse the item for something the goal did not do, and one rewrites the goal's surroundings so that its report names what no program wrote. The rule that is missing is one sentence, that a goal is looked for where its item's elaboration ends and before anything closes the item, and every pass after the look is then never handed a goal.
 
-**Its next step is a delivery**: stage 1.
+**Its next step is a delivery**: stage 4, which has a cause of its own and stands alone, then stage 1, whose prototype first shows that a candidate is checked against a member's local once the item's frame is closed.
 
 ## What is wrong today
 
