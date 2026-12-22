@@ -6,10 +6,11 @@ use {
     curios_cert::Rechecked,
     curios_common::{Blob, Digest, Report, RootKind, test_support::*},
     curios_core::{Definitions, Enter, Item, Nominal, Term, Variance},
-    curios_elab::DEFAULT_BUDGET,
+    curios_elab::{DEFAULT_BUDGET, DEMAND_VOID},
     curios_erase::{Erasures, erase_program},
     curios_module::{RootSource, SYNTAX, UnitSource},
     curios_prelude::with_prelude,
+    curios_profile::{Recorded, test_support::Capture, trace},
     curios_surface::{Entrypoint, LintKind},
     curios_unit::{Indexed, Pack, Predecessors, Unit, packed},
     std::{
@@ -875,3 +876,11 @@ pub let interrupted(r: Nat) -> Eq()(step(Scan/cont(r)), Scan/bad()) => Eq/refl()
 pub let stuck(r: Nat, n: Nat, d: from(step(Scan/cont(r)), n)) -> False =>
     from_bad(@n, Eq/subst((sc: Scan) => from(sc, n), interrupted(r), d));
 ";
+
+/// What `compile` answers, beside the attempts a need made void while it ran: the elaborator's samples of them ([`DEMAND_VOID`]), counted.
+pub fn with_voids<T>(compile: impl FnOnce() -> T) -> (T, usize) {
+    let capture = Capture::default();
+    let answer = trace(capture.clone(), Recorded::Costs(&[]), compile);
+
+    (answer, capture.timeline().observed(DEMAND_VOID).count())
+}

@@ -36,7 +36,7 @@ use {
     },
 };
 
-/// The sample the walk takes of each attempt a need made void, its magnitude the needs the attempt met.
+/// The sample taken of each attempt a need made void, a declaration's or the entry's, its magnitude the needs the attempt met.
 pub const DEMAND_VOID: &str = "demand::void";
 
 /// Where one declaration stands in the walk.
@@ -174,7 +174,7 @@ impl Publisher<'_> {
         }
     }
 
-    /// Publish each kept declaration among those declaring `names`, where the context has not published it yet (`Publisher::publish_kept`): what the entry's attempt needed, before it is made again. Whether it published any.
+    /// Publish each kept declaration among those declaring `names`, where the context has not published it yet (`Publisher::publish_kept`): what the entry names, before its first attempt, and what an attempt needed, before it is made again. Whether it published any.
     pub fn publish_needed(
         &self,
         context: &mut Context,

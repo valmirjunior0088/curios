@@ -509,7 +509,35 @@ fn taken_under(source: &str, cache: Option<&dyn Cache>, budget: u64) -> Result<(
     .map_err(String::from)
 }
 
-/// A closing term attempted again for each kept declaration it reads spends a budget of its own each time, as a declaration does: costly work written ahead of those names is taken over a cache under twice what the whole compile takes it under, as the same work written after them is.
+/// What a closing term names is published ahead of its first attempt, so a term over a cache is attempted once however many kept declarations it names. What it reads through a body is met as it is read, and voids an attempt.
+#[test]
+fn an_edited_closing_term_is_attempted_once_for_the_kept_declarations_it_names() {
+    let base = "use /std/{Io, Nat}
+
+let first(n: Nat) -> Nat => n;
+let second(n: Nat) -> Nat => first(n);
+let third(n: Nat) -> Nat => second(n);
+let at_zero(n: Nat, _p: /std/Eq()(n, 0)) -> Nat => n;
+let take(_n: Nat) -> Io({}) => Io/pure(());
+
+Io/pure(())
+";
+    let voids_of = |tail: &str| {
+        let cache = Keeping::default();
+        let budget = Judging::default().budget;
+        taken_under(base, Some(&cache), budget).expect("the base checks");
+        let edited = base.replace("\nIo/pure(())\n", &fill!("\n${tail}\n", tail));
+        let (taken, voids) = with_voids(|| taken_under(&edited, Some(&cache), budget));
+        assert_eq!(taken, Ok(()), "{tail}");
+
+        voids
+    };
+
+    assert_eq!(voids_of("take(first(second(third(0))))"), 0);
+    assert_ne!(voids_of("take(at_zero(third(0), /std/Eq/refl()))"), 0);
+}
+
+/// A closing term attempted again for each kept declaration it reads through a body spends a budget of its own each time, as a declaration does: costly work written ahead of those reads is taken over a cache under twice what the whole compile takes it under, as the same work written after them is.
 #[test]
 fn an_edited_closing_term_is_taken_over_a_cache_under_the_budget_the_whole_compile_takes() {
     let mut base = String::from("use /std/{Io, Nat}\n\nlet W1(A: Type) -> Type => A;\n");
@@ -521,13 +549,15 @@ fn an_edited_closing_term_is_taken_over_a_cache_under_the_budget_the_whole_compi
             below
         ));
     }
-    let mut nested = String::from("0");
+    let mut nested = String::from("n");
     for index in 1..=24 {
         base.push_str(&fill!("let a${index}(n: Nat) -> Nat => n;\n", index));
         nested = fill!("a${index}(${nested})", index, nested);
     }
+    base.push_str(&fill!("let through(n: Nat) -> Nat => ${nested};\n", nested));
     base.push_str(
-        "let id(@A: Type, a: A) -> A => a;
+        "let at_zero(n: Nat, _p: /std/Eq()(n, 0)) -> Nat => n;
+let id(@A: Type, a: A) -> A => a;
 let plus(a: Nat, _b: Nat) -> Nat => a;
 let take(_n: Nat) -> Io({}) => Io/pure(());
 
@@ -535,10 +565,11 @@ Io/pure(())
 ",
     );
     let heavy = "id(@W12(Nat), 3)";
+    let read = "at_zero(through(0), /std/Eq/refl())";
 
     for tail in [
-        fill!("take(plus(${heavy}, ${nested}))", heavy, nested),
-        fill!("take(plus(${nested}, ${heavy}))", nested, heavy),
+        fill!("take(plus(${heavy}, ${read}))", heavy, read),
+        fill!("take(plus(${read}, ${heavy}))", read, heavy),
     ] {
         let edited = base.replace("\nIo/pure(())\n", &fill!("\n${tail}\n", tail));
         let mut whole = 1_024;

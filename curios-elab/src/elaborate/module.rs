@@ -38,7 +38,7 @@ use {
         stamp_declaration_instance,
     },
     curios_surface::{Lowered, Minted, Node, Transient},
-    curios_tracing::profile,
+    curios_tracing::{profile, sample},
     std::{
         collections::{BTreeMap, BTreeSet},
         rc::Rc,
@@ -1936,6 +1936,10 @@ fn elaborate_definitions_suffix<'s>(
         };
         settle_entry(context, entry)
     };
+    // What the entry names is published ahead of its first attempt where it was kept, as what a declaration's lowered form names is, since each read unpublished would void an attempt. What it reads through a body, a signature or a witness is met as it is read.
+    if let Some(entry) = entry.filter(|_| !withheld) {
+        publisher.publish_needed(context, entry.reaches());
+    }
     let (entry, entry_obligations) = loop {
         let mark = ItemMark::begin(context);
         context.attempt(&[]);
@@ -1957,6 +1961,7 @@ fn elaborate_definitions_suffix<'s>(
         // Every item has finished, so what the entry read and found missing was a declaration kept and not yet published: published, and the entry attempted again, as a declaration's attempt is.
         let needs = context.take_needs();
         if !needs.is_empty() {
+            sample!(DEMAND_VOID, needs.len());
             mark.void(context, definitions, &[]);
             assert!(
                 publisher.publish_needed(context, needs),
