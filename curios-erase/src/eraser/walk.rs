@@ -8,10 +8,7 @@ use {
     curios_cert::Reader,
     curios_common::recurse,
     curios_core::{Bound, Build},
-    std::{
-        collections::{BTreeMap, BTreeSet},
-        sync::Arc,
-    },
+    std::collections::{BTreeMap, BTreeSet},
 };
 
 /// What one expression erased to. See the module documentation.
@@ -291,14 +288,7 @@ impl<'s> Eraser<'s> {
                 arguments,
                 ..
             }) => {
-                let signature = function.signature();
-                let results = signature.returns.types();
-                // An option crosses as its element's list would, so one the row takes or answers is converted beside the call, at the instance the row states for it.
-                let crossed = results
-                    .iter()
-                    .map(|wire| self.crossed(context, wire))
-                    .collect::<Result<Vec<_>, _>>()?;
-                let mut wires = signature.params.iter();
+                let mut wires = function.signature().params.iter();
                 let mut atoms = Vec::with_capacity(arguments.len());
                 let syntax = context.syntax();
                 for (argument, demand) in arguments
@@ -312,10 +302,7 @@ impl<'s> Eraser<'s> {
                                 .next()
                                 .expect("an operand the row demands is one of its parameters");
 
-                            atoms.push(match self.crossed(context, wire)? {
-                                Some(polled) => self.option_crossing(atom, polled),
-                                None => atom,
-                            });
+                            atoms.push(self.crossing(context, wire, atom)?);
                         }
                         curios_core::Operand::IsType => {}
                         curios_core::Operand::Function { .. } => {
@@ -323,26 +310,8 @@ impl<'s> Eraser<'s> {
                         }
                     }
                 }
-                let foreign = self.builder.foreign(Arc::clone(function));
-                let described = format!("io/{}", function.name());
 
-                // A diverging call never yields a value, so the thunk's block is sealed by the terminator rather than by a return. Code after the *force* is dead; code after the construction is not.
-                if function.diverges() {
-                    return self.thunk(hint.or(Some(described.as_str())), move |_| {
-                        Ok(Outcome::Diverged(curios_anf::Terminator::Halt {
-                            foreign,
-                            operands: atoms,
-                        }))
-                    });
-                }
-                Ok(Outcome::Emitted(self.lane_call(
-                    foreign,
-                    atoms,
-                    &signature.params,
-                    &results,
-                    &crossed,
-                    hint.unwrap_or(described.as_str()),
-                )))
+                self.host_call(context, function, atoms, hint)
             }
             // Type formers carry nothing to lower; their value is the unit of a retained-but-erased slot.
             curios_core::Subterm::Sort(_)

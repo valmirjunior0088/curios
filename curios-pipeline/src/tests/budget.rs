@@ -146,6 +146,7 @@ fn erases(source: &str, budget: u64) -> bool {
                 &predecessors.erased(),
             ),
             &program,
+            None,
         )
         .is_ok()
     })

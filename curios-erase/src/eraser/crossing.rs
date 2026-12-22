@@ -5,20 +5,132 @@
 //! The lane is `curios_abi::LANE_IN` and `curios_abi::LANE_OUT`: a call is made with no token, and where it answers a token instead of a reply, its description suspends on the token's handle, asks again with the token once it is ready, and is cancelled by dropping the token through the same row. A call that asks again or drops sends fillers for the row's operands, which its answerer does not read once a token is given. The suspension itself is one shape every row shares ([`curios_anf::SuspensionOperation::Later`]), so all a row defines is its call.
 
 use {
-    super::{Eraser, Polled},
-    crate::Error,
-    curios_abi::WireType,
+    super::{Eraser, Outcome, Polled},
+    crate::{Error, function_type, open_opaque, reduced},
+    curios_abi::{ForeignFunction, WireType},
     curios_cert::Reader,
     curios_num::{Binary, Floating, Integer, Natural},
+    std::sync::Arc,
 };
 
 impl Eraser<'_> {
-    /// How a value of `wire` crosses: as the option the row states, where the wire admits none, read at the instance `curios_core::wire_term` gives it; as itself otherwise.
-    pub fn crossed(
+    /// The description a call of the row `function` over `operands` is, each operand as it crosses ([`Eraser::crossing`]): the performance of a row that returns, or, for a row that does not, a description whose performance ends the program.
+    pub fn host_call(
+        &mut self,
+        context: &mut Reader,
+        function: &Arc<ForeignFunction>,
+        operands: Vec<curios_anf::Atom>,
+        hint: Option<&str>,
+    ) -> Result<Outcome, Error> {
+        let signature = function.signature();
+        let results = signature.returns.types();
+        // An option crosses as its element's list would, so one the row answers is converted beside the call, at the instance the row states for it.
+        let crossed = results
+            .iter()
+            .map(|wire| self.crossed(context, wire))
+            .collect::<Result<Vec<_>, _>>()?;
+        let foreign = self.builder.foreign(Arc::clone(function));
+        let described = format!("io/{}", function.name());
+
+        // A diverging call never yields a value, so the thunk's block is sealed by the terminator rather than by a return. Code after the *force* is dead; code after the construction is not.
+        if function.diverges() {
+            return self.thunk(hint.or(Some(described.as_str())), move |_| {
+                Ok(Outcome::Diverged(curios_anf::Terminator::Halt {
+                    foreign,
+                    operands,
+                }))
+            });
+        }
+        Ok(Outcome::Emitted(self.lane_call(
+            foreign,
+            operands,
+            &signature.params,
+            &results,
+            &crossed,
+            hint.unwrap_or(described.as_str()),
+        )))
+    }
+
+    /// The function whose call is a call of the row `function`: what a program is handed where its entry takes a call no declaration states ([`crate::erase_program`]). It takes what the row demands, a parameter an operand, so it has the arity of the type `curios_core::foreign_signature` reads off the row.
+    fn host_function(
+        &mut self,
+        context: &mut Reader,
+        function: &Arc<ForeignFunction>,
+    ) -> Result<curios_anf::Atom, Error> {
+        let handed = self.builder.reserve_function();
+        let syntax = context.syntax();
+        let mut wires = function.signature().params.iter();
+        let (mut params, mut operands) = (Vec::new(), Vec::new());
+
+        self.builder.open_block();
+        for demand in curios_core::foreign_operands(function, &syntax) {
+            let param = self.builder.value(None);
+            params.push(param);
+            match demand {
+                curios_core::Operand::At(type_) => {
+                    self.state(context, param, &type_)?;
+                    let wire = wires
+                        .next()
+                        .expect("an operand the row demands is one of its parameters");
+
+                    operands.push(self.crossing(context, wire, curios_anf::Atom::Value(param))?);
+                }
+                curios_core::Operand::IsType => {}
+                curios_core::Operand::Function { .. } => {
+                    unreachable!("a host call demands no function operand")
+                }
+            }
+        }
+        let called = self.host_call(context, function, operands, None)?;
+        let body = self.seal(called);
+
+        self.builder
+            .define_function(handed, Some(function.name().to_string()), params, body);
+        self.builder.let_functions(vec![handed]);
+
+        Ok(curios_anf::Atom::Function(handed))
+    }
+
+    /// `entry`, a function of a call of the row `function`, as its type `expected` states it, applied to that call: what it answers, beside the type it answers it at.
+    pub fn handed(
+        &mut self,
+        context: &mut Reader,
+        entry: curios_anf::Atom,
+        expected: &curios_core::Term,
+        function: &Arc<ForeignFunction>,
+    ) -> Result<(curios_anf::Atom, curios_core::Term), Error> {
+        let type_ = function_type(context, expected)?
+            .filter(|type_| type_.telescope.len() == 1)
+            .expect("an entry handed a host call is a function of it");
+        let binders = open_opaque(context, type_.telescope.clone());
+        let answered = type_.telescope.open(&binders.iter().collect::<Vec<_>>());
+        assert!(
+            matches!(
+                &*reduced(context, &answered)?,
+                curios_core::Subterm::Intrinsic(curios_core::Intrinsic::IoType(_))
+            ),
+            "what an entry answers of the call it is handed is a description"
+        );
+        let call = self.host_function(context, function)?;
+
+        Ok((self.applied(entry, vec![call]), answered))
+    }
+
+    /// `atom`, an operand of a host call, as `wire` crosses it.
+    pub fn crossing(
         &mut self,
         context: &mut Reader,
         wire: &WireType,
-    ) -> Result<Option<Polled>, Error> {
+        atom: curios_anf::Atom,
+    ) -> Result<curios_anf::Atom, Error> {
+        Ok(match self.crossed(context, wire)? {
+            Some(polled) => self.option_crossing(atom, polled),
+            None => atom,
+        })
+    }
+
+    /// How a value of `wire` crosses: as the option the row states, where the wire admits none, read at the instance `curios_core::wire_term` gives it; as itself otherwise.
+    fn crossed(&mut self, context: &mut Reader, wire: &WireType) -> Result<Option<Polled>, Error> {
         if !wire.admits_null() {
             return Ok(None);
         }
@@ -29,11 +141,7 @@ impl Eraser<'_> {
     }
 
     /// The list `option` crosses as: none of a value for `none`, and the one `some` holds.
-    pub fn option_crossing(
-        &mut self,
-        option: curios_anf::Atom,
-        polled: Polled,
-    ) -> curios_anf::Atom {
+    fn option_crossing(&mut self, option: curios_anf::Atom, polled: Polled) -> curios_anf::Atom {
         let value = self.builder.value(None);
         let held = self.block(|lowering| {
             lowering.let_atom(curios_anf::Rhs::Sequence {
@@ -113,7 +221,7 @@ impl Eraser<'_> {
     /// The performance of a call of the row `foreign`, which returns: the description that calls it over `operands` with no token, answering what it answers, or where it answers a token, waiting for it.
     ///
     /// Two functions are defined beside the call. `step(operands, token, dropped)` is the description that calls the row with the lane `(token, dropped)`, and answers the row's answer, its options read back, where the call answers no token; where it answers one, the suspension [`curios_anf::SuspensionOperation::Later`] builds on it, which every row shares. `again(token, dropped)` is `step` over fillers, since a call that names its token is not read for its operands.
-    pub fn lane_call(
+    fn lane_call(
         &mut self,
         foreign: curios_anf::ForeignId,
         operands: Vec<curios_anf::Atom>,

@@ -1,4 +1,4 @@
-//! What a test found, as its program reports it through `/test/report`: the checks that failed, each the steps that reached it, what it states and the values it compared, read back from the text `/std/Test` writes of each, one record a check. The one reading of a test's records, which a native run's and a page's post are each read through, so the two runners present a test alike.
+//! What a test found, as its program reports it through the row its runner answers ([`TEST_REPORT`](curios_abi::TEST_REPORT)): the checks that failed, each the steps that reached it, what it states and the values it compared, read back from the text `/std/Test` writes of each, one record a check. The one reading of a test's records, which a native run's and a page's post are each read through, so the two runners present a test alike.
 
 #[cfg(test)]
 mod tests;

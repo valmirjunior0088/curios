@@ -20,6 +20,7 @@ fn a_name_holds_its_package_and_its_path_apart() {
 
     assert_eq!(name.in_package(), Some(("app", "src/main.crs")));
     assert_eq!(SourceName::stdin().in_package(), None);
+    assert_eq!(SourceName::test_runner().in_package(), None);
 }
 
 #[test]

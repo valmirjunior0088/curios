@@ -212,12 +212,11 @@ impl SyntaxRegistry {
     }
 }
 
-/// The roots the registry's names lie under, each by the one word it is mounted at: `/sys`, the compiler's own; `/std`, the standard library; and `/test`, the runner's half of a test program, which a test compilation alone links. Every name of the fill opens with one of them, which the prelude's build holds, and a reader asking where a root is mounted reads it here rather than spelling it.
+/// The roots the registry's names lie under, each by the one word it is mounted at: `/sys`, the compiler's own, and `/std`, the standard library. Every name of the fill opens with one of them, which the prelude's build holds, and a reader asking where a root is mounted reads it here rather than spelling it.
 #[derive(Debug, Clone, Copy)]
 pub struct RootSyntax {
     pub sys: &'static str,
     pub std: &'static str,
-    pub test: &'static str,
 }
 
 /// The ordinary optional family and its constructors, in declaration order.
@@ -678,18 +677,17 @@ impl ReportSyntax {
     }
 }
 
-/// The names the `test` declaration form emits: `/std/Test`, the declared output type of every lowered test, and `/test/main`, the scheduler the synthesized tail applies to the collected tests, which a test compilation alone links. Two slots, because the tail decides nothing — a test takes no parameters, so there is no discharge to choose and no description to compare a body against.
+/// The name the `test` declaration form emits: `/std/Test`, the declared output type of every lowered test. One slot, because a test takes no parameters, so there is no discharge to choose and no description to compare a body against, and what runs the collected tests is a term of the compiler's own, which no name reaches.
 #[derive(Debug, Clone, Copy)]
 pub struct TestSyntax {
     pub test_type: SyntaxName,
-    pub main: SyntaxName,
 }
 
 impl TestSyntax {
     fn targets(self) -> impl Iterator<Item = SyntaxName> {
-        let Self { test_type, main } = self;
+        let Self { test_type } = self;
 
-        [test_type, main].into_iter()
+        [test_type].into_iter()
     }
 }
 

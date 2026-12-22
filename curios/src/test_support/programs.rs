@@ -140,7 +140,7 @@ pub fn tests_error(source: &str) -> String {
         .to_string()
 }
 
-/// Compile `source` as its own test program over every test it declares — the synthesized `/test/main` tail over them in place of the authored one.
+/// Compile `source` as its own test program over every test it declares — the runner's tail over them in place of the authored one.
 pub fn test_program(source: &str) -> TestProgram {
     let entrypoint = source.parse::<Entrypoint>().expect("fixture parses");
     Fold::new(&Judging::default(), &[], None)

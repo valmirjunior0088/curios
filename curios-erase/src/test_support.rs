@@ -169,8 +169,13 @@ pub fn try_erase(
     let (rechecked, mut certifier) =
         certify_program(&program, DEFAULT_BUDGET, None, &globals, SYNTAX);
 
-    erase_program(&mut certifier, Erasures::nothing(), &accepted(rechecked))
-        .map(ErasedProgram::into_module)
+    erase_program(
+        &mut certifier,
+        Erasures::nothing(),
+        &accepted(rechecked),
+        None,
+    )
+    .map(ErasedProgram::into_module)
 }
 
 #[cfg(test)]

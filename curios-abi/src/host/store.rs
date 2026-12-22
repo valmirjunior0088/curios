@@ -491,7 +491,7 @@ impl WireSignature {
     }
 }
 
-/// The wasm import namespaces — the closed pair both ends agree on. `Ffi` holds every foreign function, under the name its declaration has, the standard library's among them; `Sys` holds [`PANIC`] alone, the one import no declaration states.
+/// The wasm import namespaces — the closed pair both ends agree on. `Ffi` holds every foreign function, under the name its declaration has, the standard library's among them, and [`TEST_REPORT`], which no declaration states; `Sys` holds [`PANIC`] alone.
 ///
 /// Two variants rather than a `&'static str`, so the namespaces that exist are exactly the namespaces that can be written — `README.md`'s decision.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -509,8 +509,19 @@ pub const PANIC: &str = "panic";
 /// The entry takes nothing and hands back what the program's description yields, as one reference: the unit, which every program yields and no host reads. A program that can suspend answers its first turn here instead, as [`ADVANCE`] states.
 pub const ENTRY: &str = "func/main";
 
-/// The row a test program's runner answers, and nothing else: `/test`'s `report`, handed each check the test found failed, one record a call, as the text `/std/Test`'s `Spell` writes of a failure, which the runner reads back as Curios. The one spelling of its name, so the unit that declares it and each runner that answers it cannot disagree.
-pub const TEST_REPORT: &str = "/test/report";
+/// The name of [`test_report`], the row a test program's runner answers. No declaration has it, each being imported under its path, which leads with a `/`, so nothing a program declares is answered by its runner.
+pub const TEST_REPORT: &str = "report";
+
+/// The row a test program's runner answers, and nothing else: handed each check the test found failed, one record a call, as the text `/std/Test`'s `Spell` writes of a failure, which the runner reads back as Curios. No declaration states it: the compiler hands a test program's tail the call, so this is its one statement, which the tail is typed by and the call is made from.
+pub fn test_report() -> ForeignFunction {
+    ForeignFunction {
+        name: TEST_REPORT.to_string(),
+        signature: WireSignature {
+            params: vec![WireType::Bytes],
+            returns: WireReturn::Answers(WireResults::none()),
+        },
+    }
+}
 
 /// What a program is run as, which decides the rows its run answers itself beside the host's: a program's run answers none, and a test program's answers [`TEST_REPORT`] — natively the engine's test run, in a browser the test page's loader. What a link holds a program's rows to beside [`host_answers`](crate::host_answers).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -554,7 +565,7 @@ impl Display for Namespace {
     }
 }
 
-/// One foreign function, as its `foreign` declaration states it: the fully qualified name it is declared under, which is the name it imports under in the `ffi` namespace (leading `/`), and the signature it declared. It has that one name: what a report or a dump spells it by is read off its declaration. The pair `(ffi, name)` is the wire ABI the wasm emitter and the runtime linker share. Nothing here says who answers the call — a module, an embedder or the host — which is decided where the program is linked.
+/// One foreign function, as its `foreign` declaration states it: the fully qualified name it is declared under, which is the name it imports under in the `ffi` namespace (leading `/`), and the signature it declared. [`test_report`] alone has no declaration. It has that one name: what a report or a dump spells it by is read off its declaration. The pair `(ffi, name)` is the wire ABI the wasm emitter and the runtime linker share. Nothing here says who answers the call — a module, an embedder or the host — which is decided where the program is linked.
 #[derive(Debug, Clone)]
 #[curios_archive::archived]
 pub struct ForeignFunction {
@@ -578,7 +589,7 @@ impl Hash for ForeignFunction {
 }
 
 impl ForeignFunction {
-    /// The wasm import name: the declaration's fully qualified name.
+    /// The wasm import name: the declaration's fully qualified name, or [`TEST_REPORT`].
     pub fn name(&self) -> &str {
         &self.name
     }

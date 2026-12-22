@@ -651,7 +651,7 @@ fn run_stated(run: RunAs) -> Answers<()> {
     stated
 }
 
-/// Answer [`TEST_REPORT`], the row a test run answers itself beside the host's, into `records`: each record the test reports, in the order it reports them. The closure's own types state the row, which the link holds to the declaration `/test` makes of it.
+/// Answer [`TEST_REPORT`], the row a test run answers itself beside the host's, into `records`: each record the test reports, in the order it reports them. The closure's own types state the row, which the link holds to the row the program is compiled with ([`test_report`](curios_abi::test_report)).
 fn reporting(answers: &mut Answers, records: Arc<Mutex<Vec<Vec<u8>>>>) {
     answers.answer(TEST_REPORT.to_string(), move |record: Box<[u8]>| {
         records

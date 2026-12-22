@@ -28,7 +28,7 @@ pub use span::{
 };
 
 mod source_name;
-pub use source_name::{ArchivedSourceName, STDIN_NAME, SourceName};
+pub use source_name::{ArchivedSourceName, STDIN_NAME, SourceName, TEST_RUNNER_NAME};
 
 mod style;
 pub use style::{Kind, Role, Style, runs};

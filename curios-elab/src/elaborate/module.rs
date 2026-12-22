@@ -30,9 +30,9 @@ use {
     curios_core::{
         Advance, Apply, Argument, Bound, Build, Constructors, Declarations, Definition,
         DefinitionKind, Definitions, Entry, Entrypoint, Free, Func, FuncType, Global, InductDecl,
-        InductParam, Intrinsic, Item, Items, Level, Made, MetavarId, MetavarOrigin, Names, Nominal,
-        Nominals, Order, Places, Probe, Quality, RecItem, Revised, Sort, StructDecl, Subterm,
-        Telescope, Term, Totality, UniverseConstraintOrigin, UniverseContext, Universes, Visit,
+        InductParam, Item, Items, Level, Made, MetavarId, MetavarOrigin, Names, Nominal, Nominals,
+        Order, Places, Probe, Quality, RecItem, Revised, Sort, StructDecl, Subterm, Telescope,
+        Term, Totality, UniverseConstraintOrigin, UniverseContext, Universes, Visit,
         stamp_declaration_instance,
     },
     curios_surface::{Lowered, Minted, Node, Transient},
@@ -1875,19 +1875,13 @@ fn elaborate_definitions_suffix<'s>(
     let entry = match tail {
         None => None,
         Some(Tail::Entry(entry)) => Some(entry),
-        Some(Tail::Tests(scheduled)) => {
+        Some(Tail::Tests { runner, scheduled }) => {
             let scheduled = scheduled
                 .iter()
                 .filter(|test| !poison.holds(test))
                 .cloned()
                 .collect::<Vec<_>>();
-            // A test program's tail is judged at what every program's is, `Io({})`: what its test found reaches its runner through `/test/report`, and nothing reads what the entry yields.
-            synthesized = Entrypoint {
-                body: test_program_tail(context, &scheduled),
-                type_: Some(Lowered::intrinsic(Intrinsic::IoType(
-                    Lowered::tuple_type_unit(),
-                ))),
-            };
+            synthesized = test_program_tail(context, runner, &scheduled);
             Some(&synthesized)
         }
     };
@@ -2307,8 +2301,11 @@ fn refused(refusals: Vec<Error>, finalized: Result<Finalized, Error>) -> Error {
 pub enum Tail<'a> {
     /// The program's own [`Entrypoint`], exactly as lowered.
     Entry(&'a Entrypoint<Lowered>),
-    /// `/test/main([...])` over these tests, replacing the program's written entry; a unit with no tests gets `/test/main([])`.
-    Tests(&'a [Global]),
+    /// A test program's: `runner`'s body applied to the list of the `scheduled` tests, judged at the type `runner` states, replacing the program's written entry; a unit with no tests gets it over the empty list.
+    Tests {
+        runner: &'a Entrypoint<Lowered>,
+        scheduled: &'a [Global],
+    },
 }
 
 /// Elaborate one unit's [`Definitions`] against the units already established, then zonk and check it.

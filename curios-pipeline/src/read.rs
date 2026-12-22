@@ -4,7 +4,7 @@
 
 use {
     crate::{
-        CompileError, DumpScope, Judging, Placing, Progress, Stage, certifier_refusal,
+        CompileError, DumpScope, Erases, Judging, Placing, Progress, Stage, certifier_refusal,
         erasure_reported, globals, judged,
     },
     curios_abi::ForeignStore,
@@ -190,7 +190,7 @@ pub fn enter_core_text(
         (Predecessors::over(&units), predecessors),
         syntax,
         entry,
-        (Placing::Read(unit.anchors()), true),
+        (Placing::Read(unit.anchors()), Erases::Program),
     )?;
     observe(Stage::CoreElab(
         &Program {

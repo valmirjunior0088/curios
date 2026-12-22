@@ -73,7 +73,7 @@ pub(super) fn lower_declaration(
                 false => FlatItem::Let(items.pop().expect("a `let` item has a member")),
             });
         }
-        // A test takes no parameters, so it is not function sugar — but it lowers to a `() -> Test({})` thunk, because `/test/main` holds the whole schedule and must force only the one it selected. The output is emitted as core directly off the registry slot, since a synthesized `Var` carries the resolved identity and nothing here depends on the declaration being importable.
+        // A test takes no parameters, so it is not function sugar — but it lowers to a `() -> Test({})` thunk, because the runner a test program's tail is holds the whole schedule and must force only the one it selected. The output is emitted as core directly off the registry slot, since a synthesized `Var` carries the resolved identity and nothing here depends on the declaration being importable.
         TopItem::Test(test) => {
             let name = curios_core::Global::Authored(context.prefixed(&test.label));
             context.record_import_scope(Some(&name));

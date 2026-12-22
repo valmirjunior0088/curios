@@ -2,7 +2,7 @@
 //!
 //! **The half that knows no particular predecessors is [`compile_entrypoint`], and it stays that way.** It takes a [`Predecessors`] and cannot tell which unit is `/std`; nothing here changes that, and nothing there calls anything here. What this module adds is the *standard* predecessors — the ones every product puts in scope — so that the answer to "what does a Curios program get for free" is written once rather than by the native product, the browser product and this crate's own tests each. A product may still hand the fold any predecessors it likes.
 //!
-//! The runner's half of a test program, `/test`, is the standard fold's too: its source is the compiler's ([`TEST_SOURCE`]), and a test compilation compiles it over the prelude's roots and closes its tail over it ([`Fold::tests`]).
+//! The runner's half of a test program is the standard fold's too: its source is the compiler's ([`TEST_SOURCE`]), and a test compilation lowers it over the prelude's roots and makes the program's tail of it ([`Fold::tests`]).
 
 #[cfg(test)]
 mod tests;
@@ -10,38 +10,32 @@ mod tests;
 use {
     crate::{
         Cache, Checked, CompileError, EntryTail, Judging, Listeners, PartRung, PartView, Progress,
-        Reached, ReadElaborated, ReadLowering, ReadRefusal, Rung, Stage, Telling, TestProgram,
-        Told, check_entrypoint, compile_entrypoint, compile_subject, compile_unit, compile_units,
-        declared_test_paths, enter_core_text, lower_from_anf, lower_subject,
+        Reached, ReadElaborated, ReadLowering, ReadRefusal, Rung, Runner, Stage, TestProgram, Told,
+        check_entrypoint, compile_entrypoint, compile_subject, compile_units, declared_test_paths,
+        enter_core_text, lower_from_anf, lower_subject,
     },
     curios_abi::ForeignStore,
     curios_common::{Qualifier, Source, SourceName},
     curios_document::Documentation,
     curios_module::{PreparedText, RootSource, SYNTAX, UnitSource, document_unit},
     curios_prelude::{root_prefixes, with_prelude},
+    curios_surface::Entrypoint,
     curios_unit::{Predecessors, Unit},
-    std::{path::Path, sync::Arc},
+    std::sync::Arc,
 };
 
-/// `/test`'s source: the runner's half of a test program — what selects the test the runner named and hands it each check that failed — which a test compilation alone links, for its tail alone.
+/// The runner's half of a test program — what selects the test the runner named and hands it each check that failed — which a test program's tail is made of.
 const TEST_SOURCE: &str = include_str!("standard/test.crs");
 
-/// `/test`, compiled over `roots`, the prelude's: the unit a test program's tail is closed over, and nothing else is compiled over ([`EntryTail::Test`]). Filed nowhere: its source is the compiler's, which a filed payload's header names, and what it is compiled over is among the units the payload's record names, so a payload is believed without it.
-fn runner(judging: &Judging, roots: Predecessors<'_>) -> Result<Unit, CompileError> {
-    let name = SourceName::of(SYNTAX.roots.test, Path::new("test.crs"))
-        .expect("`/test` and `test.crs` are plain names");
-    let source = Source::named(name, TEST_SOURCE);
-    let root = RootSource::supplied_module(SYNTAX.roots.test, &source)
-        .map_err(|error| CompileError::Failure(vec![error.report()]))?;
+/// The runner lowered over `roots`, the prelude's: what a test program's tail is made of ([`EntryTail::Test`]). It is written over the prelude's roots alone, so no unit of the program it runs is in its scope. Filed nowhere: its source is the compiler's, which a filed payload's header names, and what it is lowered over is among the units the payload's record names, so a payload is believed without it.
+fn runner(roots: Predecessors<'_>) -> Result<Runner, CompileError> {
+    let source = Source::named(SourceName::test_runner(), TEST_SOURCE);
+    let entrypoint = Entrypoint::parse(&source).expect("the runner's text is a program's");
 
-    compile_unit(
-        judging,
+    Runner::of(
         roots,
         &SYNTAX,
-        &UnitSource::mounted(&root),
-        None,
-        &|_| {},
-        Telling::default(),
+        &UnitSource::entry(&entrypoint, &RootSource::none()),
     )
 }
 
@@ -224,7 +218,7 @@ impl<'a> Fold<'a> {
         Reached::of(made, compiled.map(|_| ()))
     }
 
-    /// [`Fold::compile`] with the entry compiled as a test program: the authored tail, or a library's absence of one, replaced by the synthesized `/test/main([...])` over the tests in scope at or under any of `under` ([`EntryTail::Test`]) — which are tests of the one unit marked tested, the entry's own where `loader` is ([`RootSource::tested`]) — and closed over `/test`, compiled here over the prelude's roots. Everything else is the ordinary pipeline, certifier judgment included, and a selection meeting no test builds no program ([`TestProgram`]).
+    /// [`Fold::compile`] with the entry compiled as a test program: the authored tail, or a library's absence of one, replaced by the runner over the tests in scope at or under any of `under` ([`EntryTail::Test`]) — which are tests of the one unit marked tested, the entry's own where `loader` is ([`RootSource::tested`]). Everything else is the ordinary pipeline, certifier judgment included, and a selection meeting no test builds no program ([`TestProgram`]).
     pub fn tests<O, P>(
         self,
         entrypoint: &curios_surface::Entrypoint,
@@ -242,7 +236,7 @@ impl<'a> Fold<'a> {
         self.under_entry(progress, |predecessors, stand_in, progress| {
             // The prelude's roots lead the fold, a `std` package standing in the second's place where it takes it, since only the last root is ever withheld ([`stood_in_for`]).
             let roots = &predecessors.units()[..root_prefixes().len()];
-            let runner = runner(self.judging, Predecessors::over(roots))?;
+            let runner = Box::new(runner(Predecessors::over(roots))?);
 
             compile_entrypoint(
                 self.judging,

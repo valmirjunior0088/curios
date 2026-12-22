@@ -27,7 +27,7 @@ use {
 
 /// The prelude's roots in the fold's order, each by the word the registry mounts it at: `/sys`, which nothing precedes, then `/std`, compiled against it. What [`compile`] lowers, images and documents in that order, and what the prelude's restorer names each image by.
 pub fn prelude_roots() -> [&'static str; 2] {
-    let RootSyntax { sys, std, test: _ } = SYNTAX.roots;
+    let RootSyntax { sys, std } = SYNTAX.roots;
 
     [sys, std]
 }
@@ -397,9 +397,9 @@ fn write_documentation(directory: &Path, root: &str, record: &Documentation) {
         .unwrap_or_else(|error| panic!("failed to write {}: {error}", path.display()));
 }
 
-/// Check every registered syntax target against the lowered prelude, over the **union** of its roots, each `(prefix, definitions)`: a target under none of them, nor under `/test`, is refused, and every one under them is declared there.
+/// Check every registered syntax target against the lowered prelude, over the **union** of its roots, each `(prefix, definitions)`: a target under none of them is refused, and every one under them is declared there.
 ///
-/// The union rather than each root in turn, because the registry spans them: `/sys` holds the intrinsic preconditions and `/std` everything the compiler emits by name, so either half alone would report the other's slots as absent. A target under `/test`, which a test compilation alone links, is no root's: `curios-pipeline` holds it where `/test` is compiled. One under none of the three is a name the fill misplaced, which no compilation would declare, so it is refused here rather than at the first program that reaches it.
+/// The union rather than each root in turn, because the registry spans them: `/sys` holds the intrinsic preconditions and `/std` everything the compiler emits by name, so either half alone would report the other's slots as absent. One under neither is a name the fill misplaced, which no compilation would declare, so it is refused here rather than at the first program that reaches it.
 fn validate_syntax_targets(roots: &[(&str, &Definitions<Lowered>)]) {
     let names = roots
         .iter()
@@ -410,23 +410,18 @@ fn validate_syntax_targets(roots: &[(&str, &Definitions<Lowered>)]) {
         .iter()
         .map(|(prefix, _)| Qualifier::from([*prefix]))
         .collect::<Vec<_>>();
-    let test = Qualifier::from([SYNTAX.roots.test]);
-    for target in SYNTAX
-        .targets()
-        .filter(|target| !target.qualifier().is_within(&test))
-    {
+    for target in SYNTAX.targets() {
         let symbol = target.symbol();
         assert!(
             prefixes
                 .iter()
                 .any(|prefix| target.qualifier().is_within(prefix)),
-            "registered syntax target '{symbol}' lies under none of the prelude's roots, {}, nor under {}",
+            "registered syntax target '{symbol}' lies under none of the prelude's roots, {}",
             prefixes
                 .iter()
                 .map(Qualifier::join)
                 .collect::<Vec<_>>()
-                .join(" and "),
-            test.join()
+                .join(" and ")
         );
         assert!(
             names.contains(&Global::Authored(target.qualifier())),

@@ -3,11 +3,12 @@
 use {
     crate::test_support::*,
     crate::*,
+    curios_abi::test_report,
     curios_cert::{Globals, certify_definitions, certify_program},
     curios_common::test_support::*,
     curios_core::Build,
     curios_elab::DEFAULT_BUDGET,
-    std::collections::BTreeSet,
+    std::{collections::BTreeSet, sync::Arc},
 };
 
 /// What certifying `unit` with nothing in scope records: what a part of the unit is digested under, by an erasure over it and by one of it.
@@ -98,8 +99,13 @@ fn identity_arena() -> ErasedProgram {
     let globals = Globals::default();
     let (rechecked, mut certifier) =
         certify_program(&program, DEFAULT_BUDGET, None, &globals, SYNTAX);
-    erase_program(&mut certifier, Erasures::nothing(), &accepted(rechecked))
-        .expect("the program erases")
+    erase_program(
+        &mut certifier,
+        Erasures::nothing(),
+        &accepted(rechecked),
+        None,
+    )
+    .expect("the program erases")
 }
 
 /// Every erased function's termination flag.
@@ -568,8 +574,51 @@ fn a_programs_entry_is_sealed_under_the_empty_context() {
     let globals = Globals::default();
     let (rechecked, mut certifier) =
         certify_program(&program, DEFAULT_BUDGET, None, &globals, SYNTAX);
-    erase_program(&mut certifier, Erasures::nothing(), &accepted(rechecked))
-        .expect("the program erases");
+    erase_program(
+        &mut certifier,
+        Erasures::nothing(),
+        &accepted(rechecked),
+        None,
+    )
+    .expect("the program erases");
 
     assert_eq!(certifier.assumed_universes(), []);
+}
+
+/// Erase the program that closes with `entry` at `type_`, handed a host call.
+fn erase_handed(entry: curios_core::Term, type_: curios_core::Term) {
+    let program = stating(&module(Vec::new(), entry), type_);
+    let globals = Globals::default();
+    let (rechecked, mut certifier) =
+        certify_program(&program, DEFAULT_BUDGET, None, &globals, SYNTAX);
+
+    let _ = erase_program(
+        &mut certifier,
+        Erasures::nothing(),
+        &accepted(rechecked),
+        Some(&Arc::new(test_report())),
+    );
+}
+
+/// An entry handed a host call is a function of it: one that is none is stopped where it is erased, never performed as though it had been handed nothing.
+#[test]
+#[should_panic(expected = "an entry handed a host call is a function of it")]
+fn an_entry_that_takes_no_call_is_handed_none() {
+    erase_handed(
+        nat_lit(4),
+        curios_core::Term::intrinsic(curios_core::Intrinsic::NatType),
+    );
+}
+
+/// What the entry answers of the call is what the program performs: an entry that answers no description is stopped where it is erased, never built into a program that does nothing.
+#[test]
+#[should_panic(expected = "what an entry answers of the call it is handed is a description")]
+fn an_entry_that_answers_no_description_is_handed_none() {
+    let nat = || curios_core::Term::intrinsic(curios_core::Intrinsic::NatType);
+    let call = curios_core::Free::local(0, Some("call"));
+
+    erase_handed(
+        curios_core::Term::func([(call, nat())], nat_lit(4)),
+        curios_core::Term::func_type([(call, nat())], nat()),
+    );
 }

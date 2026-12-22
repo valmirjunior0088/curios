@@ -1,12 +1,12 @@
-//! Which unit takes an archived root's place, what it is granted, and what it is offered; the library compiled from its own terms as a report prints them; and `/test`, the unit a test program's tail is closed over.
+//! Which unit takes an archived root's place, what it is granted, and what it is offered; the library compiled from its own terms as a report prints them; and what a test program's tail is judged at and calls.
 
 use {
     super::*,
     crate::{test_support::*, tests::test_support::*, *},
-    curios_abi::{TEST_REPORT, WireReturn, WireType},
+    curios_abi::{TEST_REPORT, WireResults, WireReturn, WireType},
     curios_cert::certify_definitions,
     curios_common::{Qualifier, RootKind, test_support::*},
-    curios_core::{Definition, Global, Item, Places, Term},
+    curios_core::{Build, Definition, Free, Global, Intrinsic, Item, Places, Term},
     curios_elab::{Error, Established, Reading, test_support::*},
     curios_module::{
         Overlay, PreparedText, RootSource, SYNTAX, UnitSource, into_core_unit,
@@ -884,28 +884,42 @@ fn every_let_of_the_library_reads_back_as_a_report_prints_it(part: usize) {
     });
 }
 
-/// `/test`, compiled over the prelude as a test compilation compiles it, declares the scheduler the synthesized tail calls, [`SYNTAX`]'s `test.main`, and the row its runner answers, [`TEST_REPORT`], at the types each runner answers it at: one byte string a record, and nothing back.
+/// A test program's tail is judged as a function of the call its runner answers, at the type both checkers read off the row, so neither is shown the call; the program built of it is one that calls the row, at the signature each runner answers.
 #[test]
-fn the_runner_declares_the_scheduler_a_test_tail_calls_and_the_row_its_runner_answers() {
-    with_prelude(|prelude| {
-        let unit =
-            runner(&Judging::default(), Predecessors::over(prelude)).expect("`/test` compiles");
-        let declared = unit
-            .core()
-            .items
-            .iter()
-            .flat_map(Item::declared_names)
-            .collect::<BTreeSet<_>>();
-        assert!(declared.contains(&Global::Authored(SYNTAX.test.main.qualifier())));
+fn a_test_tail_is_a_function_of_the_row_its_runner_answers() {
+    let entrypoint = "use /std/{Test}\ntest holds => Test/pure(());\n()"
+        .parse::<curios_surface::Entrypoint>()
+        .expect("the program parses");
+    let mut judged = None;
+    let program = Fold::new(&Judging::default(), &[], None)
+        .tests(
+            &entrypoint,
+            &RootSource::none().tested(),
+            vec![Qualifier::empty()],
+            |stage| {
+                if let Stage::CoreElab(program, _) = stage {
+                    judged = program.entrypoint.type_.clone();
+                }
+            },
+            |_| {},
+        )
+        .expect("the test program compiles");
 
-        let row = unit
-            .foreigns()
-            .get(TEST_REPORT)
-            .expect("`/test` declares the row its runner answers");
-        let signature = row.signature();
-        assert_eq!(signature.params, [WireType::Bytes]);
-        assert!(
-            matches!(&signature.returns, WireReturn::Answers(results) if results.types().is_empty())
-        );
-    });
+    let performed = Term::intrinsic(Intrinsic::io_type(Term::tuple_type_unit()));
+    let bytes = Term::intrinsic(Intrinsic::BytesType);
+    let call = Term::func_type([(Free::local(0, None), bytes)], performed.clone());
+    assert_eq!(
+        judged,
+        Some(Term::func_type([(Free::local(0, None), call)], performed))
+    );
+
+    let (_, foreigns) = program.compiled.expect("a scheduled test is built");
+    let row = foreigns
+        .get(TEST_REPORT)
+        .expect("the program calls the row its runner answers");
+    assert_eq!(row.signature().params, [WireType::Bytes]);
+    assert_eq!(
+        row.signature().returns,
+        WireReturn::Answers(WireResults::none())
+    );
 }

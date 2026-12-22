@@ -24,7 +24,6 @@ pub const SYNTAX: SyntaxRegistry = SyntaxRegistry {
     roots: RootSyntax {
         sys: "sys",
         std: "std",
-        test: "test",
     },
     option: OptionSyntax {
         family: name(&["sys", "Option"]),
@@ -82,7 +81,6 @@ pub const SYNTAX: SyntaxRegistry = SyntaxRegistry {
     },
     test: TestSyntax {
         test_type: name(&["std", "Test", "Test"]),
-        main: name(&["test", "main"]),
     },
     program: ProgramSyntax {
         execute: field(&["std", "Program"], "execute"),

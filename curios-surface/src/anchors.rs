@@ -208,7 +208,7 @@ impl Anchors {
         self.texts.remove(&(anchor, stamp));
     }
 
-    /// The span `extent` lies on, by the first of `anchors` that holds its anchor: a unit's own table, then those of the units in its scope, whose anchors are disjoint as their names are.
+    /// The span `extent` lies on, by the first of `anchors` that holds its anchor: a unit's own table, then those of the units in its scope, whose anchors are disjoint as their names are. The entry's anchor alone may stand in two, a test program's and its runner's, and the first is the asker's.
     pub fn resolved(anchors: &[&Anchors], extent: &Extent) -> Option<Span> {
         anchors.iter().find_map(|anchors| anchors.resolve(extent))
     }

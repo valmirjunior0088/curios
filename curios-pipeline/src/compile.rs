@@ -5,14 +5,14 @@ pub mod test_support;
 
 use {
     super::{DumpScope, Judging, Over, Stage},
-    curios_abi::ForeignStore,
+    curios_abi::{ForeignFunction, ForeignStore, test_report},
     curios_cert::{Accepted, Globals, Rechecked, Refusal, certify_definitions, certify_program},
     curios_common::{
         About, Candidates, Kind, Location, Qualifier, Report, Said, Style, SyntaxRegistry, recurse,
     },
     curios_core::{
         Build, Entry, Free, Func, FuncType, Global, Intrinsic, Let, Notation, Places, Program, Rec,
-        Shaped, Subterm, Term,
+        Shaped, Subterm, Term, foreign_produced, wire_term,
     },
     curios_elab::{
         Context, ElaboratedUnit, Established, FinalizedProgram, Observed, ReaderWrites, Readers,
@@ -29,7 +29,7 @@ use {
     },
     curios_surface::{
         Anchors, Arm, Entrypoint, Islands, Lint, Lowered, Matrix, Node, ReaderPosition, Spelling,
-        Spellings, Transient, spell,
+        Spellings, Transient, embed, spell,
     },
     curios_tracing::profile,
     curios_unit::{Predecessors, Unit},
@@ -38,6 +38,7 @@ use {
         collections::BTreeSet,
         fmt,
         rc::Rc,
+        sync::Arc,
     },
 };
 
@@ -796,17 +797,71 @@ pub enum EntryTail {
     Program,
     /// The authored entrypoint as an alleged proof of the empty proposition, judged at `/sys/Bool/False`: how `wonder --false` and the soundness board put a subject through [`examine_entrypoint`].
     False,
-    /// The synthesized `/test/main([...])` over the tests in scope at or under any of `under`, a whole segment at a time, replacing an executable's authored tail, or a library's absence of one, where the entry is an empty program, closed over `runner`, the compiled `/test`, after every unit and the entry's own declarations. Only the unit compiled tested holds tests ([`curios_module::RootSource::tested`]), so they are that unit's, wherever it stands in the fold. A tail selecting none is `/test/main([])`, which runs nothing and reports nothing.
+    /// `runner` over the tests in scope at or under any of `under`, a whole segment at a time, replacing an executable's authored tail, or a library's absence of one, where the entry is an empty program. Only the unit compiled tested holds tests ([`curios_module::RootSource::tested`]), so they are that unit's, wherever it stands in the fold. A tail selecting none is the runner over no test, and is built no further than its verdict.
     ///
     /// **Which tests is the program's, never the unit's.** The unit holds every test it declares whatever is selected, so one tested unit serves every selection, `wonder` and `check`; what the tail does not reach is linked into nothing, so a selection narrows the program's back end, where most of a test program's cost is.
     ///
-    /// **`/test` is in scope for the tail alone.** No unit is compiled over `runner`, the entry's declarations included, so no name written in a test compilation reaches it and every name that resolves there resolves in a build.
-    Test { under: Vec<Qualifier>, runner: Unit },
+    /// **The runner declares nothing.** It is a term, in no unit's scope and under no prefix, so no name written in a test compilation reaches it and every name that resolves there resolves in a build.
+    Test {
+        under: Vec<Qualifier>,
+        runner: Box<Runner>,
+    },
+}
+
+/// The runner's half of a test program, lowered by itself over the prelude's roots: a term that takes the tests and answers a function of the call the test run answers, which is handed it where the program is erased ([`erase_program`]).
+#[derive(Clone)]
+pub struct Runner {
+    /// The text the term was lowered from, which a report of the tail is spelled and placed by, whatever program it closes.
+    text: PreparedText,
+    /// The term, and beside it the type it answers over the tests, read off `row`.
+    run: curios_core::Entrypoint<Lowered>,
+    row: Arc<ForeignFunction>,
+}
+
+impl Runner {
+    /// The runner `source` closes with, lowered over `roots`, the prelude's, and held to [`test_report`], the row it reports through.
+    pub fn of(
+        roots: Predecessors<'_>,
+        syntax: &SyntaxRegistry,
+        source: &UnitSource<'_>,
+    ) -> Result<Self, CompileError> {
+        let (text, mut run) = lower_program(roots, syntax, source, None)?;
+        assert!(
+            text.core().items.is_empty(),
+            "the runner is one term: a declaration of its text is linked by nothing"
+        );
+        let row = Arc::new(test_report());
+        run.type_ = Some(performed_over(&row, syntax));
+
+        Ok(Self { text, run, row })
+    }
+}
+
+/// The type of a program that takes a call of `row`: a function of what a call of the row is, at the types both checkers read off a row, to the program contract.
+fn performed_over(row: &ForeignFunction, syntax: &SyntaxRegistry) -> Lowered {
+    let mut minted = 0;
+    let mut binder = |hint: Option<&str>| {
+        minted += 1;
+        Free::local(minted, hint)
+    };
+    let operands = row
+        .signature()
+        .params
+        .iter()
+        .map(|wire| (binder(None), wire_term(wire, syntax)))
+        .collect::<Vec<_>>();
+    let produced = foreign_produced(row, &[], syntax, |label| binder(Some(label)));
+    let call = Term::func_type(operands, produced);
+
+    embed(&Term::func_type(
+        [(binder(None), call)],
+        Term::intrinsic(Intrinsic::io_type(Term::tuple_type_unit())),
+    ))
 }
 
 impl EntryTail {
-    /// The compiled `/test` a test tail is closed over beside the entry's declarations, where the tail is one.
-    fn runner(&self) -> Option<&Unit> {
+    /// The runner a test program's tail is, where the tail is one.
+    fn runner(&self) -> Option<&Runner> {
         match self {
             EntryTail::Program | EntryTail::False => None,
             EntryTail::Test { runner, .. } => Some(runner),
@@ -870,13 +925,16 @@ impl EntryTail {
 
     /// What the elaborator closes the program with: the authored `entry`, or the test tail over `scheduled`, which the elaborator synthesizes and states the type of.
     fn closing<'t>(
-        &self,
+        &'t self,
         entry: &'t curios_core::Entrypoint<Lowered>,
         scheduled: &'t [Global],
     ) -> Tail<'t> {
         match self {
             EntryTail::Program | EntryTail::False => Tail::Entry(entry),
-            EntryTail::Test { .. } => Tail::Tests(scheduled),
+            EntryTail::Test { runner, .. } => Tail::Tests {
+                runner: &runner.run,
+                scheduled,
+            },
         }
     }
 }
@@ -1265,7 +1323,6 @@ where
         elaborated: told_elaborated,
         progress,
     } = told;
-    let tested = matches!(tail, EntryTail::Test { .. });
     let entrypoint = source
         .entrypoint()
         .expect("a program is entered from the source that carries its entrypoint");
@@ -1313,7 +1370,7 @@ where
         dumped,
     ));
     let closing = tail.closing(&written, &scheduled);
-    // A test tail is closed over `/test` beside the declarations' unit, which no unit is compiled over, so it is closed apart from their walk, over the unit the walk made, as it is over a unit the cache handed back: the tail raises nothing of its own, so the batch of what the walk refused loses nothing by it.
+    // A test tail is a text of its own, spelled and placed by its own lowering, so it is closed apart from the declarations' walk, over the unit the walk made, as it is over a unit the cache handed back: the tail raises nothing of its own, so the batch of what the walk refused loses nothing by it.
     let runner = tail.runner();
 
     let mut findings = None;
@@ -1330,10 +1387,9 @@ where
             }
             let (lints, closed) = close_over(
                 judging,
-                predecessors,
+                (predecessors, &unit),
                 syntax,
-                (&unit, runner),
-                &lowered,
+                (&lowered, runner),
                 closing,
             );
             // The unit's were decided where it was made, and the closing term's are decided here, where it is elaborated.
@@ -1427,11 +1483,14 @@ where
                     Some(_) => {
                         close_over(
                             judging,
-                            predecessors,
+                            (predecessors, &unit),
                             syntax,
-                            (&unit, runner),
-                            unit.text()
-                                .expect("a program's declarations are a unit written as a program"),
+                            (
+                                unit.text().expect(
+                                    "a program's declarations are a unit written as a program",
+                                ),
+                                runner,
+                            ),
                             closing,
                         )
                         .1?
@@ -1458,24 +1517,29 @@ where
                     dumped,
                 ));
             }
-            // A test program that schedules no test is compiled to nothing, so it is not erased.
-            let erases = !(tested && scheduled.is_empty());
+            let erases = match runner {
+                None => Erases::Program,
+                // A test program that schedules no test is compiled to nothing, so it is not erased.
+                Some(_) if scheduled.is_empty() => Erases::Nothing,
+                Some(runner) => Erases::Handed(&runner.row),
+            };
             let judged = {
                 let units = predecessors
                     .units()
                     .iter()
                     .copied()
                     .chain([&unit])
-                    .chain(runner)
                     .collect::<Vec<_>>();
+                let scope = Predecessors::over(&units);
                 let text = lowered
                     .as_ref()
                     .or(unit.text())
                     .expect("a program's declarations are a unit written as a program");
+                let (text, before) = closing_text((text, runner), scope, predecessors);
 
                 judged(
                     judging,
-                    (Predecessors::over(&units), predecessors),
+                    (scope, before),
                     syntax,
                     entry,
                     (Placing::Lowered(text), erases),
@@ -1502,13 +1566,24 @@ pub struct Closed {
     pub lints: Vec<Lint>,
 }
 
-/// The term a program closes with, elaborated alone over `unit`, the unit of the program's declarations as the walk made it or a cache handed it back, and `runner`, the compiled `/test` a test tail is closed over after it: nothing of either is elaborated, and the term reads them as it reads any unit in scope. `lowered` is the program's lowering, which a report is placed and spelled by.
+/// The lowering the term a program closes with came from, which a report of it is spelled and placed by, and the units before that lowering, of `scope`, the units before the program and the unit of its declarations last: `lowered`, the program's own, over `predecessors`, for the term it wrote, and for a test tail the runner's, over all of `scope`, whose tests it lists.
+fn closing_text<'a>(
+    (lowered, runner): (&'a PreparedText, Option<&'a Runner>),
+    scope: Predecessors<'a>,
+    predecessors: Predecessors<'a>,
+) -> (&'a PreparedText, Predecessors<'a>) {
+    match runner {
+        Some(runner) => (&runner.text, scope),
+        None => (lowered, predecessors),
+    }
+}
+
+/// The term a program closes with, elaborated alone over `predecessors` and `unit`, the unit of the program's declarations as the walk made it or a cache handed it back: nothing of it is elaborated, and the term reads it as it reads any unit in scope. A report is placed and spelled by the text the term came from ([`closing_text`]).
 fn close_over(
     judging: &Judging,
-    predecessors: Predecessors<'_>,
+    (predecessors, unit): (Predecessors<'_>, &Unit),
     syntax: &SyntaxRegistry,
-    (unit, runner): (&Unit, Option<&Unit>),
-    lowered: &PreparedText,
+    (lowered, runner): (&PreparedText, Option<&Runner>),
     closing: Tail<'_>,
 ) -> (Vec<Lint>, Result<curios_core::Entrypoint, CompileError>) {
     profile!("close_over");
@@ -1517,12 +1592,12 @@ fn close_over(
         .iter()
         .copied()
         .chain([unit])
-        .chain(runner)
         .collect::<Vec<_>>();
     let scope = Predecessors::over(&units);
+    let (text, before) = closing_text((lowered, runner), scope, predecessors);
     let fixed = scope.fixed();
     let established = Established::placed(&scope.placed()).fixed(&fixed);
-    let mut context = context_for(judging, syntax, lowered, predecessors);
+    let mut context = context_for(judging, syntax, text, before);
 
     let own = nothing();
     let elaborated = elaborate_and_zonk_program(
@@ -1530,10 +1605,10 @@ fn close_over(
         &established,
         &own,
         &[],
-        lowered.minted(),
+        text.minted(),
         closing,
     );
-    // Under a test tail the written term's sites are never opened, so nothing is decided of it.
+    // Under a test tail the written term's sites are never opened, so nothing is decided of it, and what is decided of the runner is the compiler's to read.
     let lints = match runner {
         None => context.observed().closing,
         Some(_) => Vec::new(),
@@ -1546,16 +1621,7 @@ fn close_over(
 
             entry
         })
-        .map_err(|error| {
-            elaborator_refusal(
-                &error,
-                &own,
-                &scope.lexicons(),
-                lowered,
-                predecessors,
-                syntax,
-            )
-        });
+        .map_err(|error| elaborator_refusal(&error, &own, &scope.lexicons(), text, before, syntax));
 
     (lints, closed)
 }
@@ -1579,7 +1645,18 @@ impl<'a> Placing<'a> {
     }
 }
 
-/// The term `entry` closes the program with, over `scope`, the units before it and the unit of the program's declarations last, zonked and judged by the certifier; and, where it `erases`, erased and linked through the certifier that judged it, every refusal placed by `placing` over `predecessors`, the units before the program's own.
+/// What is erased of the term a program closes with, once it is judged.
+#[derive(Clone, Copy)]
+pub enum Erases<'a> {
+    /// Nothing: a test program that schedules no test.
+    Nothing,
+    /// The term, a description the program performs.
+    Program,
+    /// The term over a call of a row no declaration states: a test program's, handed the call its runner answers.
+    Handed(&'a Arc<ForeignFunction>),
+}
+
+/// The term `entry` closes the program with, over `scope`, the units before it and the unit of the program's declarations last, zonked and judged by the certifier; and, as `erases` states, erased and linked through the certifier that judged it, every refusal placed by `placing` over `predecessors`, the units before the text it came from.
 ///
 /// **One walk.** The certifier that judged the term is the one erasure reads it through, as a unit's is (`compile_lowered`): its environment borrows the scope built here, so it cannot leave this call, and what it erased can. The linked program's termination flags are marked here, from the record of every unit it was erased from, and nowhere else: erasure marks nothing, and nothing reads a flag before the back half lowers what this returns. See `curios_anf::Function::total`.
 pub fn judged(
@@ -1587,7 +1664,7 @@ pub fn judged(
     (scope, predecessors): (Predecessors<'_>, Predecessors<'_>),
     syntax: &SyntaxRegistry,
     entry: curios_core::Entrypoint,
-    (placing, erases): (Placing<'_>, bool),
+    (placing, erases): (Placing<'_>, Erases<'_>),
 ) -> Result<(Accepted<Program>, Option<Erasure>), CompileError> {
     let program = Program {
         definitions: nothing(),
@@ -1621,7 +1698,7 @@ pub fn judged(
     };
 
     // The program's final term erased and linked with what it reaches of the units in scope, the unit of its own declarations the last of them: the module handed back holds that and no declaration the program does not reach.
-    let erased = erases.then(|| {
+    let mut erase = |handed: Option<&Arc<ForeignFunction>>| {
         let (cores, places, certifications, forms) = (
             scope.cores(),
             scope.places(),
@@ -1632,6 +1709,7 @@ pub fn judged(
             &mut certifier,
             Erasures::of(&cores, &places, &certifications, &forms),
             &program,
+            handed,
         )
         .map_err(|error| {
             let definitions = &program.as_program().definitions;
@@ -1658,7 +1736,12 @@ pub fn judged(
         }
 
         Ok(linked.into_module())
-    });
+    };
+    let erased = match erases {
+        Erases::Nothing => None,
+        Erases::Program => Some(erase(None)),
+        Erases::Handed(function) => Some(erase(Some(function))),
+    };
 
     Ok((program, erased))
 }

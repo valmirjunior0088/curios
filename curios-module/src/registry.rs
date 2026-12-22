@@ -1,4 +1,4 @@
-//! Canonical compiler-known names, owned by the `/sys` and `/std` declarations this crate supplies, and by `/test`, the runner's half of a test program.
+//! Canonical compiler-known names, owned by the `/sys` and `/std` declarations this crate supplies.
 
 use curios_common::{
     BoundLaws, CharacterSyntax, CmpDerivation, ConceptField, ConjunctionSyntax, DerivationSyntax,
@@ -21,17 +21,12 @@ const fn field(segments: &'static [&'static str], label: &'static str) -> Concep
     }
 }
 
-/// The word each root is mounted at, and the one spelling of each: every name below opens with one, and [`SYNTAX`]'s `roots` carries them to every reader asking where a root is — the prelude's build that mounts `/sys` and `/std`, the fold that compiles `/test` and the manifest's refusal of a package claiming it among them.
+/// The word each root is mounted at, and the one spelling of each: every name below opens with one, and [`SYNTAX`]'s `roots` carries them to every reader asking where a root is — the prelude's build that mounts them among them.
 const SYS: &str = "sys";
 const STD: &str = "std";
-const TEST: &str = "test";
 
 pub const SYNTAX: SyntaxRegistry = SyntaxRegistry {
-    roots: RootSyntax {
-        sys: SYS,
-        std: STD,
-        test: TEST,
-    },
+    roots: RootSyntax { sys: SYS, std: STD },
     option: OptionSyntax {
         family: name(&[SYS, "Option"]),
         some: name(&[SYS, "Option", "some"]),
@@ -88,7 +83,6 @@ pub const SYNTAX: SyntaxRegistry = SyntaxRegistry {
     },
     test: TestSyntax {
         test_type: name(&[STD, "Test", "Test"]),
-        main: name(&[TEST, "main"]),
     },
     program: ProgramSyntax {
         execute: field(&[STD, "Program", "Program"], "execute"),

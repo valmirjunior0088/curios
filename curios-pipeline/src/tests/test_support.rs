@@ -181,6 +181,7 @@ pub fn erase_to_anf(source: &str) -> curios_anf::Module {
                 &predecessors.erased(),
             ),
             &program,
+            None,
         )
     })
     .expect("the elaborated program erases into a verified erased module")

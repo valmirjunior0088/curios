@@ -7,6 +7,7 @@ use {
         ErasedOver, ErasedUnit, Erasures, Error, Part, Sorts, constructor, emitted, evaluate, link,
         mark_evaluations_total, reduced,
     },
+    curios_abi::ForeignFunction,
     curios_cert::Reader,
     curios_common::grown,
     curios_tracing::{profile, sample},
@@ -15,15 +16,18 @@ use {
         cell::RefCell,
         collections::{BTreeMap, BTreeSet},
         rc::Rc,
+        sync::Arc,
     },
 };
 
 /// Erase the entrypoint body into the entry block of a fragment of its own — [`erase_program`]'s tail. The program's own body owns what it mints, the same way an item owns what its body mints: the entry is emitted as `func/main`, so that is the name its lifted lambdas descend from. The verifier is the rejection point for the recursion classes the language does not admit — an evaluation cycle, an initializer that performs an effect — and hands those back as the refusal; a malformed fragment is an erasure fault, which the verifier panics on rather than returning here.
+///
+/// An entry that is `handed` a host call is a function of it ([`erase_program`]), and what it answers of that call is what the program performs.
 fn seal_entry(
     mut lowering: Eraser<'_>,
     context: &mut Reader,
-    body: &curios_core::Term,
-    expected: &curios_core::Term,
+    (body, expected): (&curios_core::Term, &curios_core::Term),
+    handed: Option<&Arc<ForeignFunction>>,
 ) -> Result<ErasedItem, Error> {
     profile!("seal_entry");
     lowering.readings = Readings::default();
@@ -31,7 +35,19 @@ fn seal_entry(
     let outcome = lowering.with_owner("main".to_string(), |lowering| {
         lowering.walk(context, body, expected, None)
     })?;
-    let outcome = force_entry(&mut lowering, context, expected, outcome)?;
+    let outcome = match (outcome, handed) {
+        (Outcome::Emitted(entry), Some(function)) => {
+            let (description, performed) = lowering.handed(context, entry, expected, function)?;
+
+            force_entry(
+                &mut lowering,
+                context,
+                &performed,
+                Outcome::Emitted(description),
+            )?
+        }
+        (outcome, _) => force_entry(&mut lowering, context, expected, outcome)?,
+    };
     let entry = lowering.seal(outcome);
     lowering.builder.set_entry(entry);
 
@@ -40,7 +56,7 @@ fn seal_entry(
 
 /// The entrypoint boundary: an `Io(T)` tail is a *description*, and the emitted `func/main` is the one place anything outside a description's own performance forces one, handing back what it yields — or the suspension it answers, surfaced for the host to wait on and advance ([`Eraser::yield_to_host`]).
 ///
-/// Nothing else in the language may: there is no eliminator from `Io(T)` to `T`, which is what makes every term of non-`Io` type pure by typing. The force is type-directed rather than unconditional so a non-`Io` tail erases unforced — the erasure unit tests state such tails directly. What makes it mandatory in production is `curios-pipeline`, which checks an authored tail against `Io({})` and a test program's against `Io(Bool)`. A program's meaning is the effects its description performs, so the unit it yields is read by no host; a test program's yield is its verdict, which the runner reads ([`ENTRY`](curios_abi::ENTRY)).
+/// Nothing else in the language may: there is no eliminator from `Io(T)` to `T`, which is what makes every term of non-`Io` type pure by typing. The force is type-directed rather than unconditional so a non-`Io` tail erases unforced — the erasure unit tests state such tails directly. What makes it mandatory in production is `curios-pipeline`, which checks an authored tail against `Io({})` and a test program's against a function answering one. A program's meaning is the effects its description performs, so the unit it yields is read by no host ([`ENTRY`](curios_abi::ENTRY)).
 fn force_entry(
     lowering: &mut Eraser<'_>,
     context: &mut Reader,
@@ -138,10 +154,13 @@ pub fn erase_unit(
 }
 
 /// [`erase_unit`] for a program: its module erased over its scope through `certifier`, the certifier that certified the program, its entry erased at the type it states, and the two linked with what they reach of the scope — the module whose `ErasedProgram::into_module` the back half lowers.
+///
+/// **A host call no declaration states is `handed` to the entry, and made here.** Such an entry is a function of the call, typed as the row states it, so both checkers judge it as a function like any other and no term of Core holds the call: there is none a program could write, and none either checker compares. Erasure makes the function the call is, applies the entry to it and performs what that answers.
 pub fn erase_program(
     certifier: &mut curios_cert::Certifier<'_>,
     scope: Erasures<'_>,
     program: &curios_cert::Accepted<curios_core::Program>,
+    handed: Option<&Arc<ForeignFunction>>,
 ) -> Result<ErasedProgram, Error> {
     profile!(ERASE_UNIT);
     grown(|| {
@@ -163,8 +182,8 @@ pub fn erase_program(
                 seal_entry(
                     Eraser::over(&externals, &constructors, (&[], Sorts::NONE)),
                     reader,
-                    body,
-                    type_,
+                    (body, type_),
+                    handed,
                 )?
             };
 

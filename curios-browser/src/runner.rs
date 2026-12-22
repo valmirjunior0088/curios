@@ -47,7 +47,7 @@ impl Wrote {
     }
 }
 
-/// What a page posted to the runner when its program ended, as the runner sends it over the run's socket, the outcome of the step in hand: the harness's `exitCode` and `trap` as the page posted them, and where the program returned, the records its test reported through `/test/report`, each in base64 — none where it held.
+/// What a page posted to the runner when its program ended, as the runner sends it over the run's socket, the outcome of the step in hand: the harness's `exitCode` and `trap` as the page posted them, and where the program returned, the records its test reported ([`TEST_REPORT`](curios_abi::TEST_REPORT)), each in base64 — none where it held.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Posted {

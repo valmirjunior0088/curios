@@ -1,33 +1,34 @@
 use /std/{Nat, Str, Bytes, List, Option, Io, Proc, Spell, Test}
 
--- What the test program's runner is handed of what a test found, one check that failed a call: the text `/std/Test`'s `Spell` writes of a failure, which the runner reads back as Curios. The runner answers it, and nothing else does.
-foreign report(Bytes) -> {};
-
--- The index `raw` spells, where it spells one.
-let parse_index(raw: Bytes) -> Option(Nat) =>
-    match Str/try_of_bytes(raw)
-    | success(s) => Nat/try_of_str(s)
-    | failure(_) => Option/none()
-    end;
-
--- The test the runner selected by `raw`, its index in `tests`, or one failing for naming none: an index the program does not hold is the runner's fault, said as a failure so a run that reports nothing is one that held.
-let selected(tests: List(() -> Test({})), raw: Option(Bytes)) -> Test({}) =>
-    match raw
-    | some(raw) =>
-        match parse_index(raw)
-        | some(index) =>
-            match List/try_get(tests, index)
-            | some(body) => body()
-            | none() =>
-                Test/fail(Str/concat("the runner named no test at index ", Nat/to_str(index)))
+-- A test program's tail before its tests are listed: applied to them, a function of `report`, the call its runner answers, which is handed what the test found, one check that failed a call, as the text `/std/Test`'s `Spell` writes of a failure and the runner reads back as Curios. `report` is a parameter because no program can name that call: it is made where the program is erased.
+--
+-- It runs the test the runner selected, its index in `tests` the program's first argument, and reports each check it found failed, in order: a test that held reports nothing.
+--
+-- One term, and no `let` stands above it: a declaration of this text would be linked by nothing.
+(tests: List(() -> Test({}))) =>
+    -- The index `raw` spells, where it spells one.
+    let parse_index(raw: Bytes) -> Option(Nat) =>
+        match Str/try_of_bytes(raw)
+        | success(s) => Nat/try_of_str(s)
+        | failure(_) => Option/none()
+        end;
+    -- The test the runner selected by `raw`, or one failing for naming none: an index the program does not hold is the runner's fault, said as a failure so a run that reports nothing is one that held.
+    let selected(raw: Option(Bytes)) -> Test({}) =>
+        match raw
+        | some(raw) =>
+            match parse_index(raw)
+            | some(index) =>
+                match List/try_get(tests, index)
+                | some(body) => body()
+                | none() =>
+                    Test/fail(Str/concat("the runner named no test at index ", Nat/to_str(index)))
+                end
+            | none() => Test/fail("the runner named a test by no index")
             end
-        | none() => Test/fail("the runner named a test by no index")
-        end
-    | none() => Test/fail("the runner named no test")
-    end;
-
---- Run the test the runner selected, its index in `tests` the program's first argument, and hand the runner each check it found failed, in order: a test that held reports nothing.
-pub let main(tests: List(() -> Test({}))) -> Io({}) =>
-    let arguments = Proc/args()!;
-    let failures = Test/run(selected(tests, List/first(arguments)))!;
-    List/each(failures, (failure) => report(Str/to_bytes(Spell/spell(failure))));
+        | none() => Test/fail("the runner named no test")
+        end;
+    let run(report: (Bytes) -> Io({})) -> Io({}) =>
+        let arguments = Proc/args()!;
+        let failures = Test/run(selected(List/first(arguments)))!;
+        List/each(failures, (failure) => report(Str/to_bytes(Spell/spell(failure))));
+    run

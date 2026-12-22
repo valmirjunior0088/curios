@@ -1,4 +1,4 @@
-//! The test harness across the stages: the `Test` description, its combinators, `/test/main`'s dispatch, the `Spell` witnesses the reports rely on, the `test` declaration, and the synthesized tail a unit's test program runs.
+//! The test harness across the stages: the `Test` description, its combinators, the dispatch of the tail that runs them, the `Spell` witnesses the reports rely on, the `test` declaration, and the synthesized tail a unit's test program runs.
 
 mod resource;
 mod sequence;
@@ -398,7 +398,7 @@ fn survives(module: &curios_anf::Module, needle: &str) -> bool {
 
 #[test]
 fn declared_tests_schedule_through_the_synthesized_tail() {
-    // The unit compiled as its own test program runs every declared test module by module in declaration order — a private `mod`'s included — under the synthesized `/test/main` tail, and the authored entry does not run.
+    // The unit compiled as its own test program runs every declared test module by module in declaration order — a private `mod`'s included — under the runner's tail, and the authored entry does not run.
     assert_eq!(
         run_tests_program(
             r#"
@@ -417,7 +417,7 @@ fn declared_tests_schedule_through_the_synthesized_tail() {
 
 #[test]
 fn a_unit_with_no_tests_builds_no_program() {
-    // `/test/main([])` replaces the authored tail and is judged, and a program that would run nothing is built no further.
+    // The runner over no test replaces the authored tail and is judged, and a program that would run nothing is built no further.
     let program = test_program(r#"/std/print("ran\n")"#);
     assert!(program.modules.is_empty());
     assert!(program.compiled.is_none());
@@ -585,17 +585,25 @@ fn a_test_that_waits_on_nothing_exits_one_beside_the_deadlock_line() {
     assert_eq!(io.errors(), DEADLOCK.as_bytes());
 }
 
-/// `/test` is in scope for a test program's tail alone, so a test compilation's own code names `/test/main` no more than a build's does: a name that resolves in a test compilation resolves in a build.
+/// Nothing a test program is made of is a name: neither what runs its tests nor the call it reports them through is in any scope, so a program's own module `test` and its own `run`, at the type of what runs its tests, are the program's alone, and a test that fails is reported as any is.
 #[test]
-fn a_test_compilation_names_the_runner_no_more_than_a_build_does() {
-    let source = r#"
-        use /std/{Io, Test}
-        let schedule() -> Io({}) => /test/main([]);
-        test holds => Test/pure(());
-        ()
-        "#;
-
-    for refusal in [tests_error(source), error(source)] {
-        assert!(refusal.contains("/test/main"), "{refusal}");
-    }
+fn a_program_declares_a_module_of_its_own_named_test() {
+    assert_eq!(
+        run_tests_program(
+            r#"
+        use /std/{Bytes, Io, List, Test}
+        pub let run(tests: List(() -> Test({}))) -> ((Bytes) -> Io({})) -> Io({}) =>
+            (_) => Io/pure(());
+        mod test {
+            use /std/{Io, Nat, Test}
+            pub let main() -> Io({}) => Io/pure(());
+            pub let report(n: Nat) -> Nat => n + 1;
+            test holds => Test/equal(report(1), 2);
+            test fails => Test/equal(report(1), 3);
+        }
+        test/main()
+        "#
+        ),
+        b"/test/holds: passed\n/test/fails: failed\n  not equal\n    obtained: `2`\n    expected: `3`\n"
+    );
 }
