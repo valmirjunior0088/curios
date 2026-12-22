@@ -29,7 +29,7 @@ use {
         asked_of_atoms, classing_among, distributed, open_layer, ordered, reduce_with,
         synth_neutral, unfolded_with, zonk_solved_term_metas,
     },
-    curios_algebra::{Carrier, Integral, Monomial, Operation},
+    curios_algebra::{Integral, Monomial, Operation},
     curios_analysis::{
         ClassFound, Classes, RESOLVED_SPELLING_LAYERS, atoms_in, classed_in, is_node,
     },
@@ -142,7 +142,7 @@ pub struct Fact {
     pub origin: Origin,
     /// The comparison as it was stated, a strict one still strict, for the report.
     pub stated: Term,
-    pub carrier: Carrier,
+    pub carrier: Integral,
     pub left: Term,
     pub right: Term,
     /// `left` and `right` as the search read them ([`reading`]), a strict fact's left as its successor's: what a certificate writes as the fact's two polynomials.
@@ -154,27 +154,15 @@ pub struct Fact {
 }
 
 impl Fact {
-    /// Its sides at `carrier`: widened where the fact is at `Nat` and `carrier` is `Int`, the proposition that steps to it.
-    pub fn sides_at(&self, carrier: Carrier) -> (Term, Term) {
-        (
-            self.widened_to(carrier, &self.left),
-            self.widened_to(carrier, &self.right),
-        )
-    }
-
-    fn widened_to(&self, carrier: Carrier, side: &Term) -> Term {
-        match (self.carrier, carrier) {
-            (Carrier::Integral(Integral::Natural), Carrier::Integral(Integral::Integer)) => {
-                Term::intrinsic(Intrinsic::NatToInt(side.clone()))
-            }
-            _ => side.clone(),
-        }
+    /// Its sides and the proof of its bound between them, at its own carrier.
+    fn at_own_carrier(&self) -> ([Term; 2], Lowered) {
+        ([self.left.clone(), self.right.clone()], self.proof.clone())
     }
 }
 
 /// The goal a decision states: `left ⋈ right` at `carrier`, `⋈` any of `<`, `<=`, `==` and `!=`, as its reduct spells it.
 pub struct Target {
-    pub carrier: Carrier,
+    pub carrier: Integral,
     pub relation: Operation,
     pub left: Term,
     pub right: Term,
@@ -223,7 +211,7 @@ struct Defined {
 /// **Kept, and not read where it is met.** A reading hands out atoms, classes and spellings that every search over the scope then shares, so a comparison read where the guards are would have a proof that takes no part of it written another way. What is kept touches none of them.
 #[derive(Clone)]
 struct Kept {
-    carrier: Carrier,
+    carrier: Integral,
     left: Term,
     right: Term,
     /// Whether the two are stated apart, or equal.
@@ -692,7 +680,7 @@ impl<'a> Reader<'a> {
     fn equation(
         &mut self,
         context: &mut Context,
-        carrier: Carrier,
+        carrier: Integral,
         left: &Term,
         right: &Term,
         proof: Lowered,
@@ -959,7 +947,7 @@ impl<'a> Reader<'a> {
         }
 
         let read = !pending.is_empty();
-        let zero = literal(Carrier::Integral(Integral::Integer), 0u32);
+        let zero = literal(Integral::Integer, 0u32);
         for node in pending {
             self.read.defined.signed.push(node.clone());
             let Subterm::Intrinsic(Intrinsic::IntAbs(a)) = &*node else {
@@ -1028,7 +1016,7 @@ impl<'a> Reader<'a> {
         proof: Lowered,
     ) -> Result<(), Error> {
         let integer = context.syntax().entailment.integer;
-        let zero = literal(Carrier::Integral(Integral::Integer), 0u32);
+        let zero = literal(Integral::Integer, 0u32);
         let widened = Term::intrinsic(Intrinsic::NatToInt(Term::intrinsic(Intrinsic::IntAbs(
             a.clone(),
         ))));
@@ -1038,37 +1026,19 @@ impl<'a> Reader<'a> {
                 let guard = Intrinsic::IntLe(zero, a.clone());
                 self.admit(context, guard, proof.clone(), Origin::Definition)?;
                 let equation = Lowered::apply(global(integer.abs_of_non_neg), [embed(a), proof]);
-                self.equation(
-                    context,
-                    Carrier::Integral(Integral::Integer),
-                    &widened,
-                    a,
-                    equation,
-                    origin,
-                )
+                self.equation(context, Integral::Integer, &widened, a, equation, origin)
             }
             false => {
-                let Some(below) = of_failed(
-                    context,
-                    Carrier::Integral(Integral::Integer),
-                    &zero,
-                    a,
-                    proof,
-                ) else {
+                let Some(below) = of_failed(context, Integral::Integer, &zero, a, proof) else {
                     return Ok(());
                 };
-                let guard = comparison_of(
-                    Carrier::Integral(Integral::Integer),
-                    Operation::Less,
-                    a,
-                    &zero,
-                );
+                let guard = comparison_of(Integral::Integer, Operation::Less, a, &zero);
                 self.admit(context, guard, below.clone(), Origin::Definition)?;
                 let equation = Lowered::apply(global(integer.abs_of_neg), [embed(a), below]);
                 let negated = Term::intrinsic(Intrinsic::IntSub(zero, a.clone()));
                 self.equation(
                     context,
-                    Carrier::Integral(Integral::Integer),
+                    Integral::Integer,
                     &widened,
                     &negated,
                     equation,
@@ -1169,14 +1139,7 @@ impl<'a> Reader<'a> {
         let subtracted = Term::intrinsic(Intrinsic::NatSub(a.clone(), b.clone()));
         let summed = Term::intrinsic(Intrinsic::NatAdd(b.clone(), subtracted));
         let origin = Origin::Definition;
-        self.equation(
-            context,
-            Carrier::Integral(Integral::Natural),
-            &summed,
-            a,
-            cancelled,
-            origin,
-        )
+        self.equation(context, Integral::Natural, &summed, a, cancelled, origin)
     }
 
     /// The case that truncates, `failed` a proof that `b <= a` fails: `a < b`, which that gives ([`of_failed`]), and `a - b <= 0`, by `sub_le` from `a <= b`, the same bound loosened by `le_of_lt`.
@@ -1188,14 +1151,13 @@ impl<'a> Reader<'a> {
         failed: Lowered,
     ) -> Result<(), Error> {
         let natural = context.syntax().entailment.natural;
-        let Some(below) = of_failed(context, Carrier::Integral(Integral::Natural), b, a, failed)
-        else {
+        let Some(below) = of_failed(context, Integral::Natural, b, a, failed) else {
             return Ok(());
         };
-        let guard = comparison_of(Carrier::Integral(Integral::Natural), Operation::Less, a, b);
+        let guard = comparison_of(Integral::Natural, Operation::Less, a, b);
         self.admit(context, guard, below.clone(), Origin::Definition)?;
         let loosened = cited_at(natural.le_of_lt, [embed(a), embed(b), below]);
-        let zero = literal(Carrier::Integral(Integral::Natural), 0u32);
+        let zero = literal(Integral::Natural, 0u32);
         // `a <= b` is `a <= b + 0` by `+`'s own equation.
         let operands = [embed(a), embed(b), embed(&zero), loosened];
         let truncated = cited_at(natural.sub_le, operands);
@@ -1327,8 +1289,7 @@ impl<'a> Reader<'a> {
                 .map(|atom| self.views.term(atom).clone())
                 .reduce(|left, right| Term::intrinsic(Intrinsic::NatMul(left, right)))
                 .expect("a monomial stands on an atom");
-            let statement =
-                Intrinsic::NatLe(literal(Carrier::Integral(Integral::Natural), 0u32), term);
+            let statement = Intrinsic::NatLe(literal(Integral::Natural, 0u32), term);
             self.admit(context, statement, qed(context), Origin::Natural)?;
         }
         Ok(())
@@ -1342,8 +1303,8 @@ impl<'a> Reader<'a> {
         origin: Origin,
     ) -> Result<(), Error> {
         let statement = Intrinsic::NatLe(
-            literal(Carrier::Integral(Integral::Natural), 1u32),
-            literal(Carrier::Integral(Integral::Natural), 0u32),
+            literal(Integral::Natural, 1u32),
+            literal(Integral::Natural, 0u32),
         );
         let holds = context.syntax().proof.holds;
         let stated = Lowered::apply(global(holds), [embed(&Term::intrinsic(statement.clone()))]);
@@ -1386,7 +1347,7 @@ impl<'a> Reader<'a> {
     fn failed(
         &mut self,
         context: &mut Context,
-        carrier: Carrier,
+        carrier: Integral,
         low: &Term,
         high: &Term,
         proof: Lowered,
@@ -1399,8 +1360,8 @@ impl<'a> Reader<'a> {
         let bound = comparison_of(carrier, Operation::Less, high, low);
         self.admit(context, bound, proof, origin)?;
         let stated = match carrier {
-            Carrier::Integral(Integral::Natural) => Intrinsic::nat_lt(high.clone(), low.clone()),
-            _ => Intrinsic::int_lt(high.clone(), low.clone()),
+            Integral::Natural => Intrinsic::nat_lt(high.clone(), low.clone()),
+            Integral::Integer => Intrinsic::int_lt(high.clone(), low.clone()),
         };
         for fact in &mut self.read.facts[told..] {
             fact.stated = Term::intrinsic(stated.clone());
@@ -1412,7 +1373,7 @@ impl<'a> Reader<'a> {
     fn form(
         &mut self,
         context: &mut Context,
-        carrier: Carrier,
+        carrier: Integral,
         left: &Term,
         right: &Term,
     ) -> Result<Option<(LinearForm, [Term; 2])>, Error> {
@@ -1440,7 +1401,7 @@ impl<'a> Reader<'a> {
 /// `read`, the reading of `term` at `carrier`, with its products distributed, as conversion's own linear solving reads a side ([`distributed`]).
 fn distributed_reading(
     context: &mut Context,
-    carrier: Carrier,
+    carrier: Integral,
     read: &Term,
     term: &Term,
 ) -> Result<Term, Error> {
@@ -1843,8 +1804,8 @@ pub fn rounding(
     rounded: &LinearForm,
 ) -> Result<bool, Error> {
     let carrier = match rounded.is_natural() {
-        true => Carrier::Integral(Integral::Natural),
-        false => Carrier::Integral(Integral::Integer),
+        true => Integral::Natural,
+        false => Integral::Integer,
     };
     let [low, high] = rounded.sides().map(|side| {
         views
@@ -1997,7 +1958,7 @@ impl Facts {
     }
 }
 
-/// The product of `first` and `second` through `le_mul`, admitted by `reader`; nothing for two naturals' signs, or where the law's concept is not in scope.
+/// The product of `first` and `second` through `le_mul`, admitted by `reader`; nothing for two naturals' signs, or where the law is not in scope.
 fn product(
     context: &mut Context,
     reader: &mut Reader<'_>,
@@ -2008,22 +1969,23 @@ fn product(
         return Ok(());
     }
     let carrier = match (first.carrier, second.carrier) {
-        (Carrier::Integral(Integral::Natural), Carrier::Integral(Integral::Natural)) => {
-            Carrier::Integral(Integral::Natural)
-        }
-        _ => Carrier::Integral(Integral::Integer),
+        (Integral::Natural, Integral::Natural) => Integral::Natural,
+        (Integral::Integer, _) | (_, Integral::Integer) => Integral::Integer,
     };
     let Some(le_mul) = bound_law(context, carrier, |laws| laws.le_mul) else {
         return Ok(());
     };
-    let ((a, b), (c, d)) = (first.sides_at(carrier), second.sides_at(carrier));
+    let [([a, b], below), ([c, d], above)] = match carrier {
+        Integral::Natural => [first, second].map(Fact::at_own_carrier),
+        Integral::Integer => [first, second].map(|fact| at_integers(context, fact)),
+    };
     let arguments = [
         (Plicity::Implicit, embed(&a)),
         (Plicity::Implicit, embed(&b)),
         (Plicity::Implicit, embed(&c)),
         (Plicity::Implicit, embed(&d)),
-        (Plicity::Explicit, proof_at(context, first, carrier)),
-        (Plicity::Explicit, proof_at(context, second, carrier)),
+        (Plicity::Explicit, below),
+        (Plicity::Explicit, above),
     ];
     let proof = cited(le_mul, arguments);
     let times = |left: &Term, right: &Term| multiply(carrier, left.clone(), right.clone());
@@ -2040,10 +2002,10 @@ fn product(
     reader.admit(context, statement, proof, origin)
 }
 
-/// `fact`'s proof, of its bound between its sides at `carrier` ([`Fact::sides_at`]): where that widens them, the function that takes two naturals in order to their widenings in order, `<=`'s own step, applied at the fact's. Written over the sides themselves the step may not be met: in an arm that settles an operand's sign its magnitude widened is the operand, and no natural.
-fn proof_at(context: &mut Context, fact: &Fact, carrier: Carrier) -> Lowered {
-    if fact.carrier == carrier {
-        return fact.proof.clone();
+/// `fact` at `Int`: its sides, and a proof of its bound between them. One at `Int` is handed back as it stands. One at `Nat` has its sides widened, and is proved by the function that takes two naturals in order to their widenings in order, `<=`'s own step, applied at the fact's. Written over the sides themselves the step may not be met: in an arm that settles an operand's sign its magnitude widened is the operand, and no natural.
+fn at_integers(context: &mut Context, fact: &Fact) -> ([Term; 2], Lowered) {
+    if fact.carrier == Integral::Integer {
+        return fact.at_own_carrier();
     }
     let holds = global(context.syntax().proof.holds);
     let [left, right, ordered] = [(); 3].map(|()| context.fresh(None));
@@ -2057,13 +2019,16 @@ fn proof_at(context: &mut Context, fact: &Fact, carrier: Carrier) -> Lowered {
     let widened = Lowered::apply(holds, [Lowered::intrinsic(Intrinsic::IntLe(low, high))]);
     let body = bound(context, widened, Lowered::free_var(&ordered));
     let natural = Lowered::intrinsic(Intrinsic::NatType);
-    Lowered::apply(
+    let proof = Lowered::apply(
         Lowered::func(
             [(left, natural.clone()), (right, natural), (ordered, stated)],
             body,
         ),
         [embed(&fact.left), embed(&fact.right), fact.proof.clone()],
-    )
+    );
+    let sides =
+        [&fact.left, &fact.right].map(|side| Term::intrinsic(Intrinsic::NatToInt(side.clone())));
+    (sides, proof)
 }
 
 /// What a statement names once its heads are opened.
@@ -2334,7 +2299,7 @@ fn bound(context: &mut Context, statement: Lowered, body: Lowered) -> Lowered {
 /// A comparison's carrier, relation and operands, for the four the fragment reads, a strict order among them as the `a + 1 <= b` it is spelled as, and for `Bool/not` of one as it unfolds, `Bool/xor(c, true)`, read as the comparison true exactly when `c` is false: `Bool/not(a < b)` is `b <= a`, and `Bool/not(a == b)` is `a != b`, which is how `!=` is spelled. A negation is read wherever its comparison is — a fact, a guard, the goal and a side of a disjunction — and a negated bound is another proposition than the strict one it is read as, so what proves the one is carried to the other by the order's `le_of_not` ([`of_failed`]). One negation is read here and no more: `Bool/not(Bool/not(c))` is `c` by a law of `Bool`'s, which neither checker takes, so a decision negated twice and a negation's false arm are read as `c` by a split the proof writes ([`undone`]).
 ///
 /// Read off the term as it stands and reduced no further: under a guard's own arm the comparison inside reduces to the case the arm decides.
-fn sides(comparison: &Intrinsic) -> Option<(Carrier, Operation, Term, Term)> {
+fn sides(comparison: &Intrinsic) -> Option<(Integral, Operation, Term, Term)> {
     let (comparison, negated) = match negation_of(comparison) {
         Some(negated) => match &**negated {
             Subterm::Intrinsic(negated) => (negated, true),
@@ -2393,7 +2358,7 @@ fn negation_of(decision: &Intrinsic) -> Option<&Term> {
 /// The proof of `high < low`, as the `high + 1 <= low` the order's `le_of_not` states, from `failed`, a proof of `Bool/not(low <= high)`: what a bound gives by failing, which neither checker reads off the bound. `None` where the law is not in scope.
 fn of_failed(
     context: &Context,
-    carrier: Carrier,
+    carrier: Integral,
     low: &Term,
     high: &Term,
     failed: Lowered,
@@ -2405,82 +2370,78 @@ fn of_failed(
 
 /// `left ⋈ right` at `carrier`, `⋈` being `<`, `==` or `!=`, and `<=` otherwise. A strict order is the bound of its left side's successor with no constant the two sides share taken off, which is how a law over the two states it: at `Int` taking one off is a law, and no step.
 pub fn comparison_of(
-    carrier: Carrier,
+    carrier: Integral,
     relation: Operation,
     left: &Term,
     right: &Term,
 ) -> Intrinsic {
     let (left, right) = (left.clone(), right.clone());
     match (carrier, relation) {
-        (Carrier::Integral(Integral::Natural), Operation::Less) => {
-            Intrinsic::NatLe(successor(carrier, left), right)
-        }
-        (Carrier::Integral(Integral::Natural), Operation::Equal) => Intrinsic::NatEql(left, right),
-        (Carrier::Integral(Integral::Natural), Operation::Unequal) => {
-            Intrinsic::NatEql(left, right).negated()
-        }
-        (Carrier::Integral(Integral::Natural), _) => Intrinsic::NatLe(left, right),
-        (_, Operation::Less) => Intrinsic::IntLe(successor(carrier, left), right),
-        (_, Operation::Equal) => Intrinsic::IntEql(left, right),
-        (_, Operation::Unequal) => Intrinsic::IntEql(left, right).negated(),
-        _ => Intrinsic::IntLe(left, right),
+        (Integral::Natural, Operation::Less) => Intrinsic::NatLe(successor(carrier, left), right),
+        (Integral::Natural, Operation::Equal) => Intrinsic::NatEql(left, right),
+        (Integral::Natural, Operation::Unequal) => Intrinsic::NatEql(left, right).negated(),
+        (Integral::Natural, _) => Intrinsic::NatLe(left, right),
+        (Integral::Integer, Operation::Less) => Intrinsic::IntLe(successor(carrier, left), right),
+        (Integral::Integer, Operation::Equal) => Intrinsic::IntEql(left, right),
+        (Integral::Integer, Operation::Unequal) => Intrinsic::IntEql(left, right).negated(),
+        (Integral::Integer, _) => Intrinsic::IntLe(left, right),
     }
 }
 
 /// `term + 1` at `carrier`.
-fn successor(carrier: Carrier, term: Term) -> Term {
+fn successor(carrier: Integral, term: Term) -> Term {
     add(carrier, term, literal(carrier, 1u32))
 }
 
 /// `left + right` at `carrier`.
-pub fn add(carrier: Carrier, left: Term, right: Term) -> Term {
+pub fn add(carrier: Integral, left: Term, right: Term) -> Term {
     Term::intrinsic(match carrier {
-        Carrier::Integral(Integral::Natural) => Intrinsic::NatAdd(left, right),
-        _ => Intrinsic::IntAdd(left, right),
+        Integral::Natural => Intrinsic::NatAdd(left, right),
+        Integral::Integer => Intrinsic::IntAdd(left, right),
     })
 }
 
 /// `left * right` at `carrier`.
-pub fn multiply(carrier: Carrier, left: Term, right: Term) -> Term {
+pub fn multiply(carrier: Integral, left: Term, right: Term) -> Term {
     Term::intrinsic(match carrier {
-        Carrier::Integral(Integral::Natural) => Intrinsic::NatMul(left, right),
-        _ => Intrinsic::IntMul(left, right),
+        Integral::Natural => Intrinsic::NatMul(left, right),
+        Integral::Integer => Intrinsic::IntMul(left, right),
     })
 }
 
 /// The literal `value` at `carrier`.
-pub fn literal(carrier: Carrier, value: impl Into<Natural>) -> Term {
+pub fn literal(carrier: Integral, value: impl Into<Natural>) -> Term {
     let value = value.into();
     Term::intrinsic(match carrier {
-        Carrier::Integral(Integral::Natural) => Intrinsic::Nat(Nat::new(value)),
-        _ => Intrinsic::Int(Integer::from(value)),
+        Integral::Natural => Intrinsic::Nat(Nat::new(value)),
+        Integral::Integer => Intrinsic::Int(Integer::from(value)),
     })
 }
 
 /// The type of `carrier`'s values.
-fn carrier_type(carrier: Carrier) -> Term {
+fn carrier_type(carrier: Integral) -> Term {
     Term::intrinsic(match carrier {
-        Carrier::Integral(Integral::Natural) => Intrinsic::NatType,
-        _ => Intrinsic::IntType,
+        Integral::Natural => Intrinsic::NatType,
+        Integral::Integer => Intrinsic::IntType,
     })
 }
 
-fn carrier_of(type_: &Term) -> Option<Carrier> {
+fn carrier_of(type_: &Term) -> Option<Integral> {
     match &**type_ {
-        Subterm::Intrinsic(Intrinsic::NatType) => Some(Carrier::Integral(Integral::Natural)),
-        Subterm::Intrinsic(Intrinsic::IntType) => Some(Carrier::Integral(Integral::Integer)),
+        Subterm::Intrinsic(Intrinsic::NatType) => Some(Integral::Natural),
+        Subterm::Intrinsic(Intrinsic::IntType) => Some(Integral::Integer),
         _ => None,
     }
 }
 
 /// The witness a law of `concept` is read through at `carrier` ([`crossed_through`]): the one the table holds of the concept there, where a proof form may write it. The concept is asked first, so inside `/std` an item compiled before the vocabulary asks nothing of the table and waits for no witness. `None` is the form's miss, as a name out of scope is: the form is not written.
-pub fn citing(context: &Context, concept: SyntaxName, carrier: Carrier) -> Option<Global> {
+pub fn citing(context: &Context, concept: SyntaxName, carrier: Integral) -> Option<Global> {
     if !in_scope(context, &[concept]) {
         return None;
     }
     let head = match carrier {
-        Carrier::Integral(Integral::Natural) => HeadKey::Nat,
-        _ => HeadKey::Int,
+        Integral::Natural => HeadKey::Nat,
+        Integral::Integer => HeadKey::Int,
     };
     let concept = Global::Authored(concept.qualifier());
     let key = WitnessKey::from([head]);
@@ -2495,7 +2456,7 @@ pub fn citing(context: &Context, concept: SyntaxName, carrier: Carrier) -> Optio
 }
 
 /// The witness an equality a carrier's own `==` decides is crossed through ([`crossed_through`]): `Eql/Lawful`'s at `carrier`.
-fn crossing(context: &Context, carrier: Carrier) -> Option<Global> {
+fn crossing(context: &Context, carrier: Integral) -> Option<Global> {
     citing(context, context.syntax().eql.lawful.eq.concept, carrier)
 }
 
@@ -2514,19 +2475,16 @@ fn crossed_through(
     )
 }
 
-/// The law of a bound `law` picks among those the procedure cites at `carrier`, where it is in scope: `Nat`'s or `Int`'s, the carriers a fact is read at ([`carrier_of`]). `None` is the form's miss, as a name out of scope is: the form is not written, and a carrier the registry holds no laws at has none to cite.
+/// The law of a bound `law` picks among those the procedure cites at `carrier`, where it is in scope. `None` is the form's miss, as a name out of scope is: the form is not written.
 fn bound_law(
     context: &Context,
-    carrier: Carrier,
+    carrier: Integral,
     law: impl FnOnce(BoundLaws) -> SyntaxName,
 ) -> Option<SyntaxName> {
     let entailment = context.syntax().entailment;
     let laws = match carrier {
-        Carrier::Integral(Integral::Natural) => entailment.natural.bound,
-        Carrier::Integral(Integral::Integer) => entailment.integer.bound,
-        Carrier::Boolean | Carrier::Byte | Carrier::Float | Carrier::Bytes | Carrier::List => {
-            return None;
-        }
+        Integral::Natural => entailment.natural.bound,
+        Integral::Integer => entailment.integer.bound,
     };
     let law = law(laws);
     in_scope(context, &[law]).then_some(law)

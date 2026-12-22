@@ -15,7 +15,7 @@ use {
     crate::{
         Context, LinearForm, LinearView, LinearViews, Part, atom_order, zonk_solved_term_metas,
     },
-    curios_algebra::{Atom, Carrier, Integral, Monomial},
+    curios_algebra::{Atom, Integral, Monomial},
     curios_core::{
         Build, Intrinsic, Nat, Probe, Produced, ReduceError, Subterm, Term, int_normalize,
     },
@@ -61,9 +61,8 @@ pub fn solved_linearly(
         None => (this, that),
     };
     let equation = match carrier {
-        Carrier::Integral(Integral::Natural) => Intrinsic::NatEql(this, that),
-        Carrier::Integral(Integral::Integer) => Intrinsic::IntEql(this, that),
-        _ => return Ok(false),
+        Integral::Natural => Intrinsic::NatEql(this, that),
+        Integral::Integer => Intrinsic::IntEql(this, that),
     };
     let mut views = LinearViews::default();
     let Some(LinearView { form, .. }) = views.view(&equation) else {
@@ -93,8 +92,8 @@ pub fn solved_linearly(
         return Ok(false);
     }
     let (solution_carrier, type_) = match natural {
-        true => (Carrier::Integral(Integral::Natural), Intrinsic::NatType),
-        false => (Carrier::Integral(Integral::Integer), Intrinsic::IntType),
+        true => (Integral::Natural, Intrinsic::NatType),
+        false => (Integral::Integer, Intrinsic::IntType),
     };
     let Some(solution) = views.spell(solution_carrier, &part(quotient), &form.nonnegative) else {
         return Ok(false);
@@ -126,13 +125,13 @@ fn across(difference: &Term, other: &Term) -> Option<(Term, Term)> {
 }
 
 /// The carrier `intrinsic` produces a value of, where it is `Nat` or `Int`.
-fn carrier(context: &Context, intrinsic: &Intrinsic) -> Option<Carrier> {
+fn carrier(context: &Context, intrinsic: &Intrinsic) -> Option<Integral> {
     let Produced::Fixed(type_) = intrinsic.signature(&context.syntax()).produced else {
         return None;
     };
     match &*type_ {
-        Subterm::Intrinsic(Intrinsic::NatType) => Some(Carrier::Integral(Integral::Natural)),
-        Subterm::Intrinsic(Intrinsic::IntType) => Some(Carrier::Integral(Integral::Integer)),
+        Subterm::Intrinsic(Intrinsic::NatType) => Some(Integral::Natural),
+        Subterm::Intrinsic(Intrinsic::IntType) => Some(Integral::Integer),
         _ => None,
     }
 }
@@ -140,7 +139,7 @@ fn carrier(context: &Context, intrinsic: &Intrinsic) -> Option<Carrier> {
 /// One side as the view reads it: its solved metavariables spliced, and its products distributed ([`distributed`]).
 fn normalized(
     context: &mut Context,
-    carrier: Carrier,
+    carrier: Integral,
     intrinsic: &Intrinsic,
 ) -> Result<Term, ReduceError> {
     let term = zonk_solved_term_metas(context, &Term::intrinsic(intrinsic.clone()));
@@ -150,12 +149,12 @@ fn normalized(
 /// `term`, a number of `carrier`, with every product of two sums distributed, or as it stands where that has no value at the type level. The fold leaves such a product standing until a comparison asks, and the linear view distributes none and reads a standing product as one atom, so each reader of the view asks by name.
 pub fn distributed(
     context: &mut Context,
-    carrier: Carrier,
+    carrier: Integral,
     term: Term,
 ) -> Result<Term, ReduceError> {
     let normalized = match carrier {
-        Carrier::Integral(Integral::Natural) => Nat::normalize(context, term.clone()),
-        _ => int_normalize(context, term.clone()),
+        Integral::Natural => Nat::normalize(context, term.clone()),
+        Integral::Integer => int_normalize(context, term.clone()),
     };
     Ok(normalized.probed()?.unwrap_or(term))
 }

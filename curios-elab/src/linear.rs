@@ -15,7 +15,7 @@ pub use form::{LinearForm, Part, atom_order, canonical};
 mod tests;
 
 use {
-    curios_algebra::{Atom, Carrier, Combination, Integral, Monomial, Operation, Summand},
+    curios_algebra::{Atom, Combination, Integral, Monomial, Operation, Summand},
     curios_core::{
         Atoms, Build, Intrinsic, Nat, Subterm, Term, int_from_linear, int_monomial, int_terms,
     },
@@ -30,7 +30,7 @@ pub struct LinearView {
 }
 
 /// The `Nat` or `Int` comparison `comparison` states, as its carrier, its relation and its two sides: what [`ordered`] reads, and `!=` by the negated equality it is spelled as, `xor(a == b, true)` with its operands either way round, which is what `!=` and `Bool/not` of `==` elaborate to. `None` for anything else.
-fn compared(comparison: &Intrinsic) -> Option<(Carrier, Operation, [&Term; 2])> {
+fn compared(comparison: &Intrinsic) -> Option<(Integral, Operation, [&Term; 2])> {
     let Intrinsic::BoolXor(left, right) = comparison else {
         return ordered(comparison);
     };
@@ -49,28 +49,12 @@ fn compared(comparison: &Intrinsic) -> Option<(Carrier, Operation, [&Term; 2])> 
 }
 
 /// A `Nat` or `Int` comparison by its own node, `<=` or `==`, as its carrier, its relation and its two sides: `<` among them as the `a + 1 <= b` it is spelled as ([`Intrinsic::nat_lt`], [`Intrinsic::int_lt`]). `None` for anything else.
-pub fn ordered(comparison: &Intrinsic) -> Option<(Carrier, Operation, [&Term; 2])> {
+pub fn ordered(comparison: &Intrinsic) -> Option<(Integral, Operation, [&Term; 2])> {
     Some(match comparison {
-        Intrinsic::NatLe(left, right) => (
-            Carrier::Integral(Integral::Natural),
-            Operation::AtMost,
-            [left, right],
-        ),
-        Intrinsic::NatEql(left, right) => (
-            Carrier::Integral(Integral::Natural),
-            Operation::Equal,
-            [left, right],
-        ),
-        Intrinsic::IntLe(left, right) => (
-            Carrier::Integral(Integral::Integer),
-            Operation::AtMost,
-            [left, right],
-        ),
-        Intrinsic::IntEql(left, right) => (
-            Carrier::Integral(Integral::Integer),
-            Operation::Equal,
-            [left, right],
-        ),
+        Intrinsic::NatLe(left, right) => (Integral::Natural, Operation::AtMost, [left, right]),
+        Intrinsic::NatEql(left, right) => (Integral::Natural, Operation::Equal, [left, right]),
+        Intrinsic::IntLe(left, right) => (Integral::Integer, Operation::AtMost, [left, right]),
+        Intrinsic::IntEql(left, right) => (Integral::Integer, Operation::Equal, [left, right]),
         _ => return None,
     })
 }
@@ -102,18 +86,17 @@ impl LinearViews {
         self.atoms.term(atom)
     }
 
-    /// The term a combination over this reader's atoms spells at `carrier`: each monomial the product of its atoms' terms, summed over the constant, through the carriers' own sums, so the term is in the normal form a fold leaves. `nonnegative` are the atoms read as naturals, which an `Int` spelling widens back. `None` where no term of the carrier spells it: at `Nat` a coefficient that is not positive or a negative constant, and any other carrier.
-    pub fn spell(&self, carrier: Carrier, part: &Part, nonnegative: &[Atom]) -> Option<Term> {
+    /// The term a combination over this reader's atoms spells at `carrier`: each monomial the product of its atoms' terms, summed over the constant, through the carriers' own sums, so the term is in the normal form a fold leaves. `nonnegative` are the atoms read as naturals, which an `Int` spelling widens back. `None` where no term of the carrier spells it: at `Nat` a coefficient that is not positive or a negative constant.
+    pub fn spell(&self, carrier: Integral, part: &Part, nonnegative: &[Atom]) -> Option<Term> {
         let zero = Integer::from(0);
         match carrier {
-            Carrier::Integral(Integral::Natural) => (part.constant >= zero
+            Integral::Natural => (part.constant >= zero
                 && part
                     .terms
                     .iter()
                     .all(|(coefficient, _)| *coefficient > zero))
             .then(|| self.nat_side(part)),
-            Carrier::Integral(Integral::Integer) => Some(self.int_side(part, nonnegative)),
-            _ => None,
+            Integral::Integer => Some(self.int_side(part, nonnegative)),
         }
     }
 
@@ -167,11 +150,11 @@ impl LinearViews {
 fn side(
     atoms: &mut Atoms,
     nonnegative: &mut Vec<Atom>,
-    carrier: Carrier,
+    carrier: Integral,
     term: &Term,
 ) -> Combination<Integer, ()> {
     match carrier {
-        Carrier::Integral(Integral::Natural) => {
+        Integral::Natural => {
             let (floor, inner) = Nat::decompose(term);
             let summands = Nat::summands(&inner)
                 .iter()
@@ -194,7 +177,7 @@ fn side(
                 .collect::<Vec<_>>();
             Combination::collect(Integer::from(floor), summands).without_zeros()
         }
-        Carrier::Integral(Integral::Integer) => {
+        Integral::Integer => {
             let (constant, summands) = int_terms(term);
             let summands = summands
                 .iter()
@@ -219,9 +202,6 @@ fn side(
                 })
                 .collect::<Vec<_>>();
             Combination::collect(constant, summands).without_zeros()
-        }
-        Carrier::Boolean | Carrier::Byte | Carrier::Float | Carrier::Bytes | Carrier::List => {
-            unreachable!("a view is read only of a `Nat` or `Int` comparison")
         }
     }
 }
