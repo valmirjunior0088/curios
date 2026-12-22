@@ -244,22 +244,18 @@ impl<'m> Fields<'m> {
         }
     }
 
-    /// Whether `other`, written at the column this is, takes it apart into as many fields as this does: a tuple's as many, and a structure's as many of the same structure. Where it does not, the column's patterns disagree.
+    /// Whether `other`, written at the column this is, takes apart what this does: a tuple of as many fields, or the same structure, any of whose fields either may leave out. Where it does not, the column's patterns disagree.
     fn agrees(self, other: Fields<'_>) -> bool {
         match (self, other) {
             (Fields::Tuple(these), Fields::Tuple(those)) => these.len() == those.len(),
             (
                 Fields::Struct {
-                    structure: this,
-                    fields: these,
-                    ..
+                    structure: this, ..
                 },
                 Fields::Struct {
-                    structure: that,
-                    fields: those,
-                    ..
+                    structure: that, ..
                 },
-            ) => this == that && these.len() == those.len(),
+            ) => this == that,
             _ => false,
         }
     }
@@ -2480,7 +2476,7 @@ impl<'m> Compiler<'m> {
         })
     }
 
-    /// A tuple or struct column flattened into one column for each field, a projection of the scrutinee: a value of either has one shape, so matching one is reading its fields, and no row is put under a case by it. The rows that write the shape, `first` the first of them, read the same fields: a tuple's rows every field of it, each label one writes being the tuple's at its place ([`held_to_labels`]), so a row may write a label another leaves out, and a structure's the same slots. A row that writes a binder reads no field. A struct pattern's head is the structure the column's type is, and a tuple pattern's fields are every field of the tuple it is.
+    /// A tuple or struct column flattened into one column for each field, a projection of the scrutinee: a value of either has one shape, so matching one is reading its fields, and no row is put under a case by it. It is taken apart at every field some row writes, each by its place in the value ([`Read::place`]), and a row writes nothing at one it leaves out: a tuple's rows write every field, each label being the tuple's at its place ([`held_to_labels`]), and a structure's may each leave out what another writes. A row that writes a binder reads no field. `first` is the first row that writes the shape. A struct pattern's head is the structure the column's type is, and a tuple pattern's fields are every field of the tuple it is.
     fn fields(
         &mut self,
         context: &mut Context,
@@ -2492,9 +2488,6 @@ impl<'m> Compiler<'m> {
         let column = columns.remove(0);
         let rest = columns;
 
-        let reads = |parts: &[(Read<'m>, String, &'m LoweredPattern)]| {
-            parts.iter().map(|(read, ..)| *read).collect::<Vec<_>>()
-        };
         let (head, held) = match first {
             Fields::Struct {
                 head, structure, ..
@@ -2504,57 +2497,55 @@ impl<'m> Compiler<'m> {
             ),
             Fields::Tuple(fields) => (None, held_to_tuple(context, &column, fields.len())?),
         };
-        // Every row that takes the column apart reads its fields as the first does, each where the literal would write it.
-        let first = parts(context, first)?;
-        let canonical = reads(&first);
-
-        let mut flattened = Vec::with_capacity(rows.len());
-        for (written, mut line) in rows {
-            let mut cells: Vec<Cell<'m>> = match written {
-                None => vec![None; canonical.len()],
-                Some((fields, mut place)) => {
-                    let parts = parts(context, fields)?;
-                    match fields {
-                        Fields::Tuple(fields) => held_to_labels(fields, &held.reduced)?,
-                        Fields::Struct { .. } if reads(&parts) != canonical => {
-                            return Err(Error::matrix_inconsistent_shape(None));
-                        }
-                        Fields::Struct { .. } => {}
-                    }
-                    // What each label names, at the row's own place for it.
-                    if let Fields::Struct {
-                        structure: Mention::Declaration(structure),
-                        fields,
-                        ..
-                    } = fields
-                    {
-                        for (_, label, _) in fields {
-                            if let Some(label) = label {
-                                context.resolved_label(label, *structure);
-                            }
-                        }
-                    }
-
-                    parts
-                        .iter()
-                        .map(|(_, _, field)| {
-                            let cell = Some((Shape::of(field), place));
-                            place += field.binders();
-
-                            cell
-                        })
-                        .collect()
+        // The fields some row writes, each read and spelled as the first row to write it does, and beside each row what it writes at each.
+        let mut fields = BTreeMap::new();
+        let mut written = Vec::with_capacity(rows.len());
+        for (apart, line) in rows {
+            let mut cells = BTreeMap::new();
+            if let Some((apart, mut place)) = apart {
+                if let Fields::Tuple(patterns) = apart {
+                    held_to_labels(patterns, &held.reduced)?;
                 }
-            };
-            cells.append(&mut line.cells);
-            line.cells = cells;
-            flattened.push(line);
+                for (index, (read, spelled, pattern)) in
+                    parts(context, apart)?.into_iter().enumerate()
+                {
+                    let at = read.place(index);
+                    fields.entry(at).or_insert((read, spelled));
+                    cells.insert(at, (Shape::of(pattern), place));
+                    place += pattern.binders();
+                }
+                // What each label names, at the row's own place for it.
+                if let Fields::Struct {
+                    structure: Mention::Declaration(structure),
+                    fields,
+                    ..
+                } = apart
+                {
+                    for (_, label, _) in fields {
+                        if let Some(label) = label {
+                            context.resolved_label(label, *structure);
+                        }
+                    }
+                }
+            }
+            written.push((cells, line));
         }
 
-        let places = self.parts(canonical.len());
-        let mut projections = Vec::with_capacity(canonical.len() + rest.len());
-        for (index, read) in canonical.iter().enumerate() {
-            let (term, typed) = match read.of(&column.term, index) {
+        let flattened = written
+            .into_iter()
+            .map(|(mut cells, mut line)| {
+                let mut taken: Vec<Cell<'m>> = fields.keys().map(|at| cells.remove(at)).collect();
+                taken.append(&mut line.cells);
+                line.cells = taken;
+
+                line
+            })
+            .collect::<Vec<_>>();
+
+        let places = self.parts(fields.len());
+        let mut projections = Vec::with_capacity(fields.len() + rest.len());
+        for ((at, (read, _)), seen) in fields.iter().zip(&places) {
+            let (term, typed) = match read.of(&column.term, *at) {
                 // A term of its own, which may read anything: inferred where it is read.
                 Taken::Own(term) => (term, None),
                 // Typed off the column's elaboration, which its hold has in hand, so a column taken out of a column taken out of the scrutinee infers no chain of projections again.
@@ -2573,15 +2564,15 @@ impl<'m> Compiler<'m> {
             projections.push(Column {
                 term,
                 typed,
-                seen: places[index],
+                seen: *seen,
             });
         }
         projections.extend(rest);
         self.seen[column.seen] = Seen::Fields(
             head,
-            first
-                .into_iter()
-                .map(|(_, spelled, _)| spelled)
+            fields
+                .into_values()
+                .map(|(_, spelled)| spelled)
                 .zip(places)
                 .collect(),
         );
@@ -3316,6 +3307,14 @@ enum Read<'m> {
 }
 
 impl Read<'_> {
+    /// The place this reads among the fields of the value, `index` being its own among the fields written: a structure's slot, and a tuple's as it is written, since a tuple pattern writes every field.
+    fn place(self, index: usize) -> usize {
+        match self {
+            Read::Tuple(_) => index,
+            Read::Slot(_, slot) => slot,
+        }
+    }
+
     /// The field this reads out of `value`, at `index` among the fields written.
     fn of(self, value: &Lowered, index: usize) -> Taken {
         match self {

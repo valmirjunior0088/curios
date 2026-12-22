@@ -451,7 +451,7 @@ pub let total(value: {Nat, {Nat, Nat}}, point: Point) -> Nat =>
 
 Such a pattern projects, and matches nothing at run time. A structure pattern names the structure its binder is; a head naming another structure, or nothing, is refused. A tuple pattern writes every field of its tuple, `_` for one it does not read: `(a, b)` takes apart a pair, and a triple is refused. A label it writes is the tuple's at that position, as a literal's is, and one that differs is refused; one arm may write labels another leaves out. A pattern of one field takes its comma as the literal does, `(a,)` and `(only = a,)`. `()`, which writes none, is the pattern of `{}`, as `()` is its value: `let () = print("hi")!;`.
 
-A structure pattern writes its fields where its literal would write them, and may leave any of them out: it reads a value its literal builds whole.
+A structure pattern writes its fields where its literal would write them, and may leave any of them out, whatever another arm writes: it reads a value its literal builds whole.
 
 - An unlabeled field reads the next plain field, whose order is part of the type.
 - A field written `label = pattern` reads the field its label names, as a labeled entry of a literal does.

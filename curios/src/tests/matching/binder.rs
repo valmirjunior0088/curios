@@ -510,6 +510,77 @@ fn an_arm_writes_the_labels_another_leaves_out() {
     }
 }
 
+// Each arm writes the fields of a structure it reads and leaves out the rest, whatever another arm writes: fewer of them, as many others, none, by label or by place, where a bare name is the field standing there and not the one it is spelled as, a hidden one, and one another arm splits under a case it does not name. `f` is put to a structure whose first field is zero, then to one where it is two.
+#[test]
+fn an_arm_leaves_out_the_fields_another_writes() {
+    for (arms, answer) in [
+        ("| P { x = 0 } => 1 | P { x = a, y = b } => a + b", b"71"),
+        ("| P { x = 0, y = b } => b | P {} => 9", b"95"),
+        ("| P { x = 0 } => 1 | P { y } => y", b"21"),
+        ("| P { 0 } => 1 | P { y = b } => b", b"51"),
+        ("| P { y = 0 } => 1 | P { x = a } => a", b"20"),
+    ] {
+        let function = fill!(
+            "struct P: Type { x: Nat, y: Nat }\nlet f(p: P) -> Nat => match p ${arms} end;",
+            arms
+        );
+
+        for answered in answers(
+            &function,
+            &["f(P { x = z, y = 5 })", "f(P { x = 2 + z, y = 5 })"],
+        ) {
+            assert_eq!(answered, answer, "{arms}");
+        }
+    }
+
+    let hidden = "struct Q: Type { @k: Nat, v: Nat }\nlet f(q: Q) -> Nat => match q | Q { 0 } => 1 | Q { @k = k, v } => k + v end;";
+    for answered in answers(
+        hidden,
+        &["f(Q { @k = 2, v = z })", "f(Q { @k = 2, v = 5 + z })"],
+    ) {
+        assert_eq!(answered, b"71");
+    }
+
+    let under_a_case = "struct S: Type { a: Option(Nat), b: Option(Nat) }\nlet f(s: S) -> Nat => match s | S { a = some(x), b = none() } => x | S { b = some(y) } => 10 + y | S {} => 99 end;";
+    for answered in answers(
+        under_a_case,
+        &[
+            "f(S { a = Option/some(1 + z), b = Option/none() })",
+            "f(S { a = Option/some(1), b = Option/some(2 + z) })",
+            "f(S { a = Option/none(), b = Option/some(3 + z) })",
+            "f(S { a = Option/none(), b = Option/none() }) + z",
+        ],
+    ) {
+        assert_eq!(answered, b"100421");
+    }
+}
+
+// Arms that write different fields are held to every other rule of a match: two that share a value are refused with it, a value none matches is written with the fields of them all, and an arm of another structure is refused.
+#[test]
+fn arms_that_write_different_fields_are_refused_where_they_are_wrong() {
+    for (arms, said) in [
+        (
+            "| P { x = 0 } => 1 | P { y = 0 } => 2 | P {} => 3",
+            "both match `P { x = 0, y = 0 }`",
+        ),
+        (
+            "| P { x = 0 } => 1 | P { x = a + 1, y = 0 } => a",
+            "no arm matches `P { x = _ + 1, y = 1 }`",
+        ),
+        (
+            "| P { x = 0 } => 1 | Q { x = a, y = b } => a + b",
+            "one arm takes apart a `P`, another a `Q`",
+        ),
+    ] {
+        let error = error(&fill!(
+            "use /std/{Nat}\nstruct P: Type { x: Nat, y: Nat }\nstruct Q: Type { x: Nat, y: Nat }\nlet f(p: P) -> Nat => match p ${arms} end;\n/std/print(Nat/to_str(f(P { x = 1, y = 2 })))\n",
+            arms
+        ));
+
+        assert!(error.contains(said), "{arms}: {error}");
+    }
+}
+
 // `()` is the pattern of `{}` wherever a pattern is written, and of nothing else: it takes apart the value of `{}` under a `let`, a parameter, a lambda's parameter and an arm, in both checkers, and is refused over a value of another type.
 #[test]
 fn the_pattern_of_no_fields_takes_apart_the_unit_alone() {
