@@ -133,10 +133,10 @@ fn build(entry: &Path, mut lock: &File, out: &Path) {
 
     let source = source();
 
-    // An assertion names the file it is written in, so the directories the source is kept and built in would be in every compiler that links the library: each mapped to a word, as the release's Rust is (`xtask/tasks/compiler.toml`).
+    // An assertion names the file it is written in, so the directories the source is kept and built in would be in every compiler that links the library: each mapped to a word, as the release's Rust is (`xtask/tasks/compiler.toml`). CMake writes its flags as one line, which a shell splits, so each path stands in quotes.
     let mapped = [
-        format!("-ffile-prefix-map={}=binaryen", source.display()),
-        format!("-ffile-prefix-map={}=binaryen", out.display()),
+        format!("-ffile-prefix-map=\"{}\"=binaryen", source.display()),
+        format!("-ffile-prefix-map=\"{}\"=binaryen", out.display()),
     ];
     let prefix = cmake::Config::new(&source)
         .profile("Release")
