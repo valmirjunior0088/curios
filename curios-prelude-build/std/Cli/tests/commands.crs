@@ -85,6 +85,51 @@ test help_names_the_path_that_reached_it =>
         reads(["registry", "list", "-h"], "help deps registry list"),
         reads(["registry", "list", "--version"], "version 1.0.0")]);
 
+-- A group whose own option must be given.
+let rooted: Cli =
+    Cli/of(
+        Cli/group(
+            "deps",
+            "Manage dependencies",
+            [Cli/option("root", Cli/str, "Where they are")],
+            [Cli/leaf("list", "List them", [], Cli/positionals([]))]),
+        Option/some("1.0.0"));
+
+-- What `rooted` answers the line `argv`.
+let rooted_reads(argv: List(Str)) -> Str =>
+    match Cli/parse(rooted, List/map(argv, Str/to_bytes), Map/empty())
+    | parsed(p) => Str/concat("root ", Parsed/get(p, "root"))
+    | help(path) => Str/concat("help ", Str/join(path, " "))
+    | version(text) => Str/concat("version ", text)
+    | refused(path, f) =>
+        Str/flatten([
+            "refused in ",
+            Str/join(path, " "),
+            ": ",
+            match f
+            | missing_required(name) => Str/concat("missing ", name)
+            | unknown_option(t, _) => Str/concat("unknown option ", t)
+            | _ => "other"
+            end])
+    end;
+
+-- A command's help and the version are answered whatever its group's own options lack or hold.
+test a_commands_help_is_answered_where_its_groups_options_fail =>
+    Test/all([
+        Test/equal(rooted_reads(["list", "--help"]), "help deps list"),
+        Test/equal(rooted_reads(["list", "--version"]), "version 1.0.0"),
+        Test/equal(rooted_reads(["--rot", "list", "--help"]), "help deps list"),
+        Test/equal(rooted_reads(["--root", "x", "list", "--help"]), "help deps list"),
+        Test/equal(rooted_reads(["--help"]), "help deps")]);
+
+-- Nothing else of the command's passes ahead of its group's refusal, a refusal of its own included.
+test a_groups_refusal_is_answered_before_its_commands =>
+    Test/all([
+        Test/equal(rooted_reads(["list"]), "refused in deps: missing --root"),
+        Test/equal(rooted_reads(["list", "--nope"]), "refused in deps: missing --root"),
+        Test/equal(rooted_reads(["--rot", "list"]), "refused in deps: unknown option --rot"),
+        Test/equal(rooted_reads(["--root", "x", "list"]), "root x")]);
+
 test a_word_that_names_no_command_is_refused_with_the_commands_there_are =>
     Test/all([
         reads(["ad", "curios"], "refused in deps: unknown ad near add of add,registry"),
