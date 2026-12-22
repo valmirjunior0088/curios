@@ -122,6 +122,24 @@ test a_commands_help_is_answered_where_its_groups_options_fail =>
         Test/equal(rooted_reads(["--root", "x", "list", "--help"]), "help deps list"),
         Test/equal(rooted_reads(["--help"]), "help deps")]);
 
+-- Every help the line reaches is answered before any version, whichever comes first on it, and the outermost help before the rest; a version is answered whatever else the line holds, a command it refuses or does not know included.
+test every_help_on_the_line_is_answered_before_any_version =>
+    Test/all([
+        Test/equal(rooted_reads(["--version", "list", "--help"]), "help deps list"),
+        Test/equal(rooted_reads(["--rot", "--version", "list", "--help"]), "help deps list"),
+        Test/equal(rooted_reads(["--version", "--help"]), "help deps"),
+        Test/equal(rooted_reads(["--help", "list", "--help"]), "help deps"),
+        Test/equal(rooted_reads(["--help", "list", "--version"]), "help deps"),
+        Test/equal(rooted_reads(["--version", "list"]), "version 1.0.0"),
+        Test/equal(rooted_reads(["--version", "list", "--nope"]), "version 1.0.0"),
+        Test/equal(rooted_reads(["--version", "lst"]), "version 1.0.0"),
+        reads(["--version", "registry", "list", "--help"], "help deps registry list"),
+        reads(["registry", "--version", "list", "--help"], "help deps registry list")]);
+
+-- After a word that names no command there is no command to have a help, so the word is what is refused.
+test a_help_after_an_unknown_command_is_not_reached =>
+    reads(["lst", "--help"], "refused in deps: unknown lst of add,registry");
+
 -- Nothing else of the command's passes ahead of its group's refusal, a refusal of its own included.
 test a_groups_refusal_is_answered_before_its_commands =>
     Test/all([

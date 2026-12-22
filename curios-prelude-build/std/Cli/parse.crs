@@ -289,12 +289,19 @@ let asked(@A: Type, raw: Raw, path: List(Str), version: Option(Str)) -> Option(R
     | _ => Option/none()
     end;
 
--- What a command's reading answers ahead of its group's refusal: its help, or the version.
-let screen(@A: Type, @B: Type, read: Option(Reading(A))) -> Option(Reading(B)) =>
+-- What a group's line answers ahead of any refusal: the group's own help, then its command's, and then the version, whichever of the two was asked for it. `read` is what the command's part of the line read as, where a word names one.
+let screen(
+    @A: Type,
+    @B: Type,
+    raw: Raw,
+    here: List(Str),
+    stated: Option(Str),
+    read: Option(Reading(A)),
+) -> Option(Reading(B)) =>
     match read
-    | some(help(path)) => Option/some(Reading/help(path))
-    | some(version(text)) => Option/some(Reading/version(text))
-    | _ => Option/none()
+    | some(help(path)), Bool/not(raw.help) => Option/some(Reading/help(path))
+    | some(version(text)), Bool/not(raw.help) => Option/some(Reading/version(text))
+    | _ => asked(raw, here, stated)
     end;
 
 pub let command(
@@ -324,35 +331,28 @@ pub let command(
         let here = [..path, name];
         let raw = scan/line(options, version, tokens, true);
         let known = List/map(commands, /std/Cli/name);
-        match asked(raw, here, version)
+        let read: Option(Reading(Chosen(commands))) =
+            match raw.rest
+            | [] => Option/none()
+            | [word, ..more] => chosen(commands, word, more, here, version, env)
+            end;
+        match screen(raw, here, version, read)
         | some(early) => early
         | none() =>
-            let read: Option(Reading(Chosen(commands))) =
-                match raw.rest
-                | [] => Option/none()
-                | [word, ..more] => chosen(commands, word, more, here, version, env)
-                end;
-            match screen(read)
-            | some(early) => early
-            | none() =>
-                match (raw.failure, raw.rest)
-                | (some(f), _) => Reading/refused(here, f)
-                | (none(), []) => Reading/refused(here, Failure/missing_command(known))
-                | (none(), [word, .._]) =>
-                    match read_options(options, 0, raw.seen, env)
-                    | failure(f) => Reading/refused(here, f)
-                    | success(v) =>
-                        match read
-                        | some(r) => lifted(r, (ch) => Parsed/group(v, ch))
-                        | none() =>
-                            let written = Str/of_bytes_lossy(word);
-                            Reading/refused(
-                                here,
-                                Failure/unknown_command(
-                                    written,
-                                    scan/closest(written, known),
-                                    known))
-                        end
+            match (raw.failure, raw.rest)
+            | (some(f), _) => Reading/refused(here, f)
+            | (none(), []) => Reading/refused(here, Failure/missing_command(known))
+            | (none(), [word, .._]) =>
+                match read_options(options, 0, raw.seen, env)
+                | failure(f) => Reading/refused(here, f)
+                | success(v) =>
+                    match read
+                    | some(r) => lifted(r, (ch) => Parsed/group(v, ch))
+                    | none() =>
+                        let written = Str/of_bytes_lossy(word);
+                        Reading/refused(
+                            here,
+                            Failure/unknown_command(written, scan/closest(written, known), known))
                     end
                 end
             end
