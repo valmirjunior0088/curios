@@ -239,6 +239,8 @@ pub struct LoweredDeclaration {
     trace: curios_core::Trace<Lookup, Found>,
     /// Every path it walked to a segment before a name's last, with what the walk reached there ([`Reached`]): what each segment it keeps the place of names.
     walked: curios_core::Trace<Lookup, Reached>,
+    /// Every bare name one of its binders hides, with what the module's scope binds under it, where it binds anything: asked again as the names it resolved are, and no use of what it finds.
+    hidden: curios_core::Trace<Lookup, Option<Found>>,
     /// Every binding resolving those names read, each once, in order: what an answer can move with ([`Consulted`]).
     consulted: Vec<Consulted>,
 }
@@ -254,6 +256,7 @@ impl LoweredDeclaration {
         let Journal {
             trace,
             walked,
+            hidden,
             consulted,
             scoped,
             unbound,
@@ -287,6 +290,7 @@ impl LoweredDeclaration {
             scoped: scoped.unwrap_or_default(),
             trace,
             walked,
+            hidden,
             consulted: consulted
                 .into_iter()
                 .collect::<BTreeSet<_>>()
@@ -675,7 +679,10 @@ impl<'a> Baseline<'a> {
             .stands(|lookup, found| context.answers(lookup, found))
             && record
                 .walked
-                .stands(|lookup, reached| context.reaches(lookup, reached));
+                .stands(|lookup, reached| context.reaches(lookup, reached))
+            && record
+                .hidden
+                .stands(|lookup, found| context.hides(lookup, *found));
         context.forget_asked();
         if stands {
             self.claimed.borrow_mut().insert(first);

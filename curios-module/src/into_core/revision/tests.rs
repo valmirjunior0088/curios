@@ -714,6 +714,80 @@ fn same_zeros(name: &str, first: &str, edits: &[&str]) {
     }
 }
 
+/// An import a kept declaration reads nothing through, one of its binders hiding it, is unused over a baseline as whole: where the declaration is asked again, its own file written, and where it is kept unasked, another file written. One that reads the import uses it both ways.
+#[test]
+fn an_import_only_a_binder_hides_is_unused_where_its_declaration_is_kept() {
+    let exporting = "pub let x: Type = Type;\n";
+    for (name, declared, unused) in [
+        ("lint-hidden", "pub let f(x: Type) -> Type => x;\n", true),
+        ("lint-read", "pub let f: Type = x;\n", false),
+    ] {
+        let importing = format!("use /lib/a/{{x}}\n\n{declared}");
+        for (edited, text) in [
+            ("b.crs", format!("{importing}\npub let g: Type = Type;\n")),
+            ("a.crs", format!("{exporting}\npub let g: Type = Type;\n")),
+        ] {
+            let root = files(
+                &format!("{name}-{}", &edited[..1]),
+                &[
+                    ("lib.crs", "pub mod a\npub mod b\n"),
+                    ("a.crs", exporting),
+                    ("b.crs", &importing),
+                ],
+            );
+            let baseline =
+                into_core_unit(&UnitSource::mounted(&library(&root)), &[], syntax(), None).unwrap();
+
+            let (over, whole) = rewritten(&root, edited, &text, &baseline);
+
+            let zeros = zeros_of(&whole);
+            assert_eq!(zeros_of(&over), zeros, "{name}, {edited} written");
+            assert_eq!(
+                zeros.iter().any(|zero| zero.contains("unused-import")),
+                unused,
+                "{name}, {edited} written: {zeros:?}"
+            );
+        }
+    }
+}
+
+/// A name a module's scope gains under a kept declaration's binder is hidden by it, over a baseline as whole: the scope bound nothing there when the declaration was lowered, which is an answer the edit moves. An import of any other name hides nothing.
+#[test]
+fn a_name_gained_under_a_binder_is_hidden_by_it() {
+    let declared = "pub let f(x: Type) -> Type => x;\n";
+    for (name, imported, hides) in [("gained-hidden", "x", 1), ("gained-apart", "y", 0)] {
+        let root = files(
+            name,
+            &[
+                ("lib.crs", "pub mod a\npub mod b\n"),
+                (
+                    "a.crs",
+                    "pub let x: Type = Type;\n\npub let y: Type = Type;\n",
+                ),
+                ("b.crs", declared),
+            ],
+        );
+        let baseline =
+            into_core_unit(&UnitSource::mounted(&library(&root)), &[], syntax(), None).unwrap();
+
+        let (over, whole) = rewritten(
+            &root,
+            "b.crs",
+            &format!("use /lib/a/{{{imported}}}\n\n{declared}"),
+            &baseline,
+        );
+
+        let hidden = |unit: &PreparedText| {
+            unit.minted()
+                .each()
+                .flat_map(|(_, mints)| mints.hides.clone())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(hidden(&over), hidden(&whole), "{name}");
+        assert_eq!(hidden(&whole).len(), hides, "{name}");
+    }
+}
+
 /// A private declaration whose one reader stops reading it becomes unused, and one a reader starts to read becomes used again.
 #[test]
 fn a_declaration_its_reader_drops_becomes_unused() {

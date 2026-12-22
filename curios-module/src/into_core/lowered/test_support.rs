@@ -14,7 +14,7 @@ use {
     curios_common::{Mount, Qualifier, SyntaxRegistry},
     curios_surface::{Anchors, Import, Name, TopItem, TopMod},
     std::{
-        collections::{BTreeMap, HashMap},
+        collections::{BTreeMap, BTreeSet, HashMap},
         rc::Rc,
     },
 };
@@ -188,10 +188,10 @@ impl Census<'_> {
             Context::new(&table, &public, self.reach, &shared, self.syntax),
             &site.body,
         );
-        for (label, binding) in scope {
-            if let Some(&(target, imported)) = body.get(&(label.clone(), binding)) {
+        for (label, binding) in &scope {
+            if let Some(&(target, imported)) = body.get(&(label.clone(), *binding)) {
                 context
-                    .bound_as(&label, binding, target, imported)
+                    .bound_as(label, *binding, target, imported)
                     .expect("a body binds a label once");
             }
         }
@@ -201,16 +201,41 @@ impl Census<'_> {
             .asked()
             .iter()
             .filter(|(lookup, found)| !context.answers(lookup, found))
-            .map(|(lookup, _)| lookup);
+            .map(|(lookup, _)| lookup)
+            .collect::<Vec<_>>();
         let unreached = record
             .walked
             .asked()
             .iter()
             .filter(|(lookup, reached)| !context.reaches(lookup, reached))
+            .map(|(lookup, _)| lookup)
+            .collect::<Vec<_>>();
+        // What a binder hides is read off the body's scope, which a declaration kept unasked stands in as it was lowered in, so the record names no read of it: each label the record does not name is bound here, once every name it does account for has been asked.
+        let hidden = record
+            .hidden
+            .asked()
+            .iter()
+            .map(|(lookup, _)| (lookup.path.head().to_string(), true))
+            .filter(|label| !scope.contains(label))
+            .collect::<BTreeSet<_>>();
+        for label in hidden {
+            if let Some(&(target, imported)) = body.get(&label) {
+                context
+                    .bound_as(&label.0, true, target, imported)
+                    .expect("a body binds a label once");
+            }
+        }
+        let unhidden = record
+            .hidden
+            .asked()
+            .iter()
+            .filter(|(lookup, found)| !context.hides(lookup, *found))
             .map(|(lookup, _)| lookup);
 
         unanswered
+            .into_iter()
             .chain(unreached)
+            .chain(unhidden)
             .map(|lookup| Name::new(lookup.absolute, lookup.path).join())
             .collect()
     }
@@ -296,7 +321,13 @@ impl Census<'_> {
                     );
             }
         }
-        for (lookup, found) in record.trace.asked() {
+        // What a binder hides is bound beside what the names it resolved are: an answer of the scope's as theirs is.
+        let hidden = record
+            .hidden
+            .asked()
+            .iter()
+            .filter_map(|(lookup, found)| Some((*lookup, (*found)?)));
+        for (lookup, found) in record.trace.asked().iter().copied().chain(hidden) {
             let target = found.target();
             let Some((last, steps)) = lookup.path.segments().split_last() else {
                 continue;

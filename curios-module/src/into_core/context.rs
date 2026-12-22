@@ -128,6 +128,8 @@ pub struct Journal {
     pub trace: curios_core::Trace<Lookup, Found>,
     /// Every path it walked to a segment before a name's last, with what the walk reached there.
     pub walked: curios_core::Trace<Lookup, Reached>,
+    /// Every bare name a binder of the declaration hides, with what the module's scope binds under it, where it binds anything ([`Context::hidden`]).
+    pub hidden: curios_core::Trace<Lookup, Option<Found>>,
     /// Every binding resolving those names read, as each was read — see [`Consulted`]. What a `use` declaration's resolution read too, where it is the one being resolved.
     pub consulted: Vec<Consulted>,
     /// The names it recorded an import scope for.
@@ -1911,13 +1913,30 @@ impl<'a> Context<'a> {
         result.map_err(|e| attach(e, name))
     }
 
-    /// What the module's scope binds under the bare name `name` where a binder of the declaration hides it ([`Context::resolve_bare`]'s read, recorded as that one is): what the binder hides, which no use of the name reaches, so no `use` is used by it. A name a module gains under it then lowers the declaration again.
+    /// What the module's scope binds under the bare name `name` where a binder of the declaration hides it, asked in a trace of its own: no use of the name reaches it, so it is no read of the scope and no `use` is used by it, here or where a later lowering keeps the declaration. A scope that binds nothing under the name is an answer too, so a name the module gains under it lowers the declaration again.
     pub fn hidden(&self, name: &Name) -> Option<Found> {
-        let target = self.bound(name.head(), true)?;
-        let found = self.found(target);
-        self.asked(name, found);
+        let found = self.beneath(name.head());
+        self.shared.anchoring.journal.borrow_mut().hidden.record(
+            Lookup {
+                absolute: name.is_abs(),
+                path: *name.qualifier(),
+            },
+            found,
+        );
 
-        Some(found)
+        found
+    }
+
+    /// Whether what the module's scope binds under the bare name `lookup`, which a binder hides, is `found` where this context stands, as [`Context::answers`] asks a name again.
+    pub fn hides(&self, lookup: &Lookup, found: Option<Found>) -> bool {
+        self.quietly(|| self.beneath(lookup.path.head())) == found
+    }
+
+    // What the module's scope binds under `label`, as the lowering reads it. The scope is the body's, whose every declaration is asked again where it moved, so its read is not recorded; what the module holding the target says of it is.
+    fn beneath(&self, label: &str) -> Option<Found> {
+        let target = self.bindings.get(label).copied()?;
+
+        Some(self.found(target))
     }
 
     /// What the bare name `name` is bound to in this module's scope, where it is — a declaration of the module or a label a `use` brought in, whose `use` is then used — as the lowering reads it ([`Found`]). A binder of the declaration itself is the lowerer's to find first.
@@ -1961,6 +1980,7 @@ impl<'a> Context<'a> {
         let mut journal = self.shared.anchoring.journal.borrow_mut();
         journal.trace = curios_core::Trace::default();
         journal.walked = curios_core::Trace::default();
+        journal.hidden = curios_core::Trace::default();
     }
 }
 
