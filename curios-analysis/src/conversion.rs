@@ -22,7 +22,7 @@
 
 use {
     crate::{By, Classes, atoms_of, classable, classed},
-    curios_algebra::{Carrier, Conclusion},
+    curios_algebra::{Carrier, Conclusion, Integral},
     curios_common::SyntaxRegistry,
     curios_core::{
         Build, Foreign, Hearing, Intrinsic, Nat, Operand, Probe, Produced, ReduceError, Reducer,
@@ -428,9 +428,11 @@ fn same_value(produced: &Produced, this: &Intrinsic, that: &Intrinsic) -> bool {
     };
     let (this, that) = (Term::intrinsic(this.clone()), Term::intrinsic(that.clone()));
     match carrier {
-        Carrier::Natural => Nat::same(&this, &that),
-        Carrier::Integer => int_same(&this, &that),
-        _ => this == that,
+        Carrier::Integral(Integral::Natural) => Nat::same(&this, &that),
+        Carrier::Integral(Integral::Integer) => int_same(&this, &that),
+        Carrier::Boolean | Carrier::Byte | Carrier::Float | Carrier::Bytes | Carrier::List => {
+            this == that
+        }
     }
 }
 

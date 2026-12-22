@@ -24,7 +24,7 @@ use {
         eliminate, global, in_scope, literal, qed, solved, split,
     },
     crate::{Context, Error, answers_guard},
-    curios_algebra::{Carrier, Operation},
+    curios_algebra::{Carrier, Integral, Operation},
     curios_common::{LinearSyntax, SyntaxName, recurse},
     curios_core::{Build, Free, Intrinsic, Nat, Probe, Subterm, Term},
     curios_num::{Integer, Natural},
@@ -385,7 +385,10 @@ fn proved(
             )))],
         );
         hypotheses.push((context.fresh(None), stated, &fact.proof));
-        let weight = embed(&literal(Carrier::Natural, (*weight).clone()));
+        let weight = embed(&literal(
+            Carrier::Integral(Integral::Natural),
+            (*weight).clone(),
+        ));
         facts.push(Lowered::tuple([weight, left.polynomial, right.polynomial]));
     }
     let (left, right, stated) = match target {
@@ -504,8 +507,8 @@ impl Places {
         term: &Term,
     ) -> Side {
         match carrier {
-            Carrier::Natural => self.natural(context, linear, term),
-            Carrier::Integer => self.integer(context, linear, term),
+            Carrier::Integral(Integral::Natural) => self.natural(context, linear, term),
+            Carrier::Integral(Integral::Integer) => self.integer(context, linear, term),
             Carrier::Boolean | Carrier::Byte | Carrier::Float | Carrier::Bytes | Carrier::List => {
                 panic!(
                     "a certificate reads a side at `Nat` or `Int`, and one was handed at {carrier:?}"
@@ -615,7 +618,7 @@ impl Places {
         Side {
             polynomial: Lowered::apply(
                 global(linear.atom),
-                [embed(&literal(Carrier::Natural, place))],
+                [embed(&literal(Carrier::Integral(Integral::Natural), place))],
             ),
             over: Term::free_var(&self.atoms[place].variable),
         }
@@ -648,7 +651,7 @@ fn balanced(linear: LinearSyntax, mut leaves: Vec<Lowered>, from: usize) -> Lowe
     Lowered::apply(
         global(linear.branch),
         [
-            embed(&literal(Carrier::Natural, pivot)),
+            embed(&literal(Carrier::Integral(Integral::Natural), pivot)),
             balanced(linear, leaves, from),
             balanced(linear, high, pivot),
         ],

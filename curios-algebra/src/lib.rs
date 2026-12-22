@@ -14,7 +14,7 @@ mod combination;
 pub use combination::{Cancelled, Coefficient, Combination, Progress, Summand};
 
 mod declaration;
-pub use declaration::{Carrier, Operation};
+pub use declaration::{Carrier, Integral, Operation};
 
 mod division;
 pub use division::{FloorSplit, Half, floor_law, signed_cofactor};

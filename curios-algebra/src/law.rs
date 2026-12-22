@@ -4,7 +4,7 @@
 //!
 //! **The table is a claim about the implementation, not about mathematics.** A law true of a carrier and not decided — the associativity of `and` at ℕ, the commutation of a floating-point sum — has no row here: declaring it would state a law conversion refuses. The families a checker decides by rules reading `Intrinsic::algebra`'s declarations and those it decides by rules of its own sit in one table, since what the table records is what holds, whichever rule makes it hold.
 
-use crate::{Carrier, Operation};
+use crate::{Carrier, Integral, Operation};
 
 /// A constant a family is stated with, read at the carrier its operand has.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -105,7 +105,7 @@ pub struct Declared {
 /// Which families each operation at each carrier implements — the whole of what the law grid states, and nothing it does not.
 pub const TABLE: &[Declared] = &[
     Declared {
-        carrier: Carrier::Natural,
+        carrier: Carrier::Integral(Integral::Natural),
         operation: Operation::Sum,
         families: &[
             Family::Unit(Position::Both, Constant::Zero),
@@ -115,7 +115,7 @@ pub const TABLE: &[Declared] = &[
         ],
     },
     Declared {
-        carrier: Carrier::Natural,
+        carrier: Carrier::Integral(Integral::Natural),
         operation: Operation::Product,
         families: &[
             Family::Unit(Position::Both, Constant::One),
@@ -126,7 +126,7 @@ pub const TABLE: &[Declared] = &[
         ],
     },
     Declared {
-        carrier: Carrier::Natural,
+        carrier: Carrier::Integral(Integral::Natural),
         operation: Operation::Difference,
         families: &[
             Family::Unit(Position::Right, Constant::Zero),
@@ -135,22 +135,22 @@ pub const TABLE: &[Declared] = &[
         ],
     },
     Declared {
-        carrier: Carrier::Natural,
+        carrier: Carrier::Integral(Integral::Natural),
         operation: Operation::And,
         families: &[Family::Absorber(Position::Left, Constant::Zero)],
     },
     Declared {
-        carrier: Carrier::Natural,
+        carrier: Carrier::Integral(Integral::Natural),
         operation: Operation::Or,
         families: &[Family::Unit(Position::Left, Constant::Zero)],
     },
     Declared {
-        carrier: Carrier::Natural,
+        carrier: Carrier::Integral(Integral::Natural),
         operation: Operation::Xor,
         families: &[Family::Unit(Position::Left, Constant::Zero)],
     },
     Declared {
-        carrier: Carrier::Natural,
+        carrier: Carrier::Integral(Integral::Natural),
         operation: Operation::ShiftLeft,
         families: &[
             Family::Unit(Position::Right, Constant::Zero),
@@ -158,12 +158,12 @@ pub const TABLE: &[Declared] = &[
         ],
     },
     Declared {
-        carrier: Carrier::Natural,
+        carrier: Carrier::Integral(Integral::Natural),
         operation: Operation::ShiftRight,
         families: &[Family::Unit(Position::Right, Constant::Zero)],
     },
     Declared {
-        carrier: Carrier::Natural,
+        carrier: Carrier::Integral(Integral::Natural),
         operation: Operation::Power,
         families: &[
             Family::Unit(Position::Right, Constant::One),
@@ -171,29 +171,29 @@ pub const TABLE: &[Declared] = &[
         ],
     },
     Declared {
-        carrier: Carrier::Natural,
+        carrier: Carrier::Integral(Integral::Natural),
         operation: Operation::Equal,
         families: &[Family::Commutativity, Family::Negation(Operation::Unequal)],
     },
     Declared {
-        carrier: Carrier::Natural,
+        carrier: Carrier::Integral(Integral::Natural),
         operation: Operation::Unequal,
         families: &[Family::Commutativity],
     },
     Declared {
-        carrier: Carrier::Natural,
+        carrier: Carrier::Integral(Integral::Natural),
         operation: Operation::AtMost,
         families: &[Family::SuccessorSeam(Operation::Less)],
     },
     Declared {
-        carrier: Carrier::Natural,
+        carrier: Carrier::Integral(Integral::Natural),
         operation: Operation::Conversion {
-            from: Carrier::Integer,
+            from: Carrier::Integral(Integral::Integer),
         },
         families: &[Family::InversePair],
     },
     Declared {
-        carrier: Carrier::Integer,
+        carrier: Carrier::Integral(Integral::Integer),
         operation: Operation::Sum,
         families: &[
             Family::Unit(Position::Both, Constant::Zero),
@@ -203,7 +203,7 @@ pub const TABLE: &[Declared] = &[
         ],
     },
     Declared {
-        carrier: Carrier::Integer,
+        carrier: Carrier::Integral(Integral::Integer),
         operation: Operation::Product,
         families: &[
             Family::Unit(Position::Both, Constant::One),
@@ -214,7 +214,7 @@ pub const TABLE: &[Declared] = &[
         ],
     },
     Declared {
-        carrier: Carrier::Integer,
+        carrier: Carrier::Integral(Integral::Integer),
         operation: Operation::Difference,
         families: &[
             Family::Unit(Position::Right, Constant::Zero),
@@ -222,7 +222,7 @@ pub const TABLE: &[Declared] = &[
         ],
     },
     Declared {
-        carrier: Carrier::Integer,
+        carrier: Carrier::Integral(Integral::Integer),
         operation: Operation::And,
         families: &[
             Family::Unit(Position::Both, Constant::MinusOne),
@@ -232,7 +232,7 @@ pub const TABLE: &[Declared] = &[
         ],
     },
     Declared {
-        carrier: Carrier::Integer,
+        carrier: Carrier::Integral(Integral::Integer),
         operation: Operation::Or,
         families: &[
             Family::Unit(Position::Both, Constant::Zero),
@@ -242,7 +242,7 @@ pub const TABLE: &[Declared] = &[
         ],
     },
     Declared {
-        carrier: Carrier::Integer,
+        carrier: Carrier::Integral(Integral::Integer),
         operation: Operation::Xor,
         families: &[
             Family::Unit(Position::Both, Constant::Zero),
@@ -251,7 +251,7 @@ pub const TABLE: &[Declared] = &[
         ],
     },
     Declared {
-        carrier: Carrier::Integer,
+        carrier: Carrier::Integral(Integral::Integer),
         operation: Operation::ShiftLeft,
         families: &[
             Family::Unit(Position::Right, Constant::Zero),
@@ -259,29 +259,29 @@ pub const TABLE: &[Declared] = &[
         ],
     },
     Declared {
-        carrier: Carrier::Integer,
+        carrier: Carrier::Integral(Integral::Integer),
         operation: Operation::ShiftRight,
         families: &[Family::Unit(Position::Right, Constant::Zero)],
     },
     Declared {
-        carrier: Carrier::Integer,
+        carrier: Carrier::Integral(Integral::Integer),
         operation: Operation::Equal,
         families: &[Family::Commutativity, Family::Negation(Operation::Unequal)],
     },
     Declared {
-        carrier: Carrier::Integer,
+        carrier: Carrier::Integral(Integral::Integer),
         operation: Operation::Unequal,
         families: &[Family::Commutativity],
     },
     Declared {
-        carrier: Carrier::Integer,
+        carrier: Carrier::Integral(Integral::Integer),
         operation: Operation::AtMost,
         families: &[Family::SuccessorSeam(Operation::Less)],
     },
     Declared {
-        carrier: Carrier::Integer,
+        carrier: Carrier::Integral(Integral::Integer),
         operation: Operation::Conversion {
-            from: Carrier::Natural,
+            from: Carrier::Integral(Integral::Natural),
         },
         families: &[Family::InversePair],
     },
@@ -314,12 +314,12 @@ pub const TABLE: &[Declared] = &[
     Declared {
         carrier: Carrier::Byte,
         operation: Operation::Conversion {
-            from: Carrier::Natural,
+            from: Carrier::Integral(Integral::Natural),
         },
         families: &[Family::InversePair],
     },
     Declared {
-        carrier: Carrier::Natural,
+        carrier: Carrier::Integral(Integral::Natural),
         operation: Operation::Conversion {
             from: Carrier::Byte,
         },
@@ -513,7 +513,7 @@ fn operand_carrier(carrier: Carrier, operation: Operation) -> Carrier {
 /// The carrier an operation's second operand is of: a shift's count is a natural whatever is shifted, and every other operation's second operand is of its first's carrier.
 fn second_carrier(carrier: Carrier, operation: Operation) -> Carrier {
     match operation {
-        Operation::ShiftLeft | Operation::ShiftRight => Carrier::Natural,
+        Operation::ShiftLeft | Operation::ShiftRight => Carrier::Integral(Integral::Natural),
         _ => operand_carrier(carrier, operation),
     }
 }

@@ -4,7 +4,7 @@
 
 use {
     super::*,
-    curios_algebra::{Carrier, Constant, Expr, Family, Law, Operation, TABLE},
+    curios_algebra::{Carrier, Constant, Expr, Family, Integral, Law, Operation, TABLE},
 };
 
 /// Every family the table declares, at the operation and carrier declaring it.
@@ -158,8 +158,8 @@ fn collect(expr: &Expr, into: &mut Vec<(usize, Carrier)>) {
 /// A variable's name: its carrier's letters in order, the fourth kept for a word's element.
 pub fn name(index: usize, carrier: Carrier) -> &'static str {
     let names: [&str; 5] = match carrier {
-        Carrier::Natural => ["x", "y", "z", "a", "w"],
-        Carrier::Integer => ["i", "j", "k", "l", "q"],
+        Carrier::Integral(Integral::Natural) => ["x", "y", "z", "a", "w"],
+        Carrier::Integral(Integral::Integer) => ["i", "j", "k", "l", "q"],
         Carrier::Boolean => ["b", "c", "d", "v", "u"],
         Carrier::Byte => ["m", "n", "o", "k", "r"],
         Carrier::Float => ["f", "g", "h", "e", "s"],
@@ -171,8 +171,8 @@ pub fn name(index: usize, carrier: Carrier) -> &'static str {
 
 pub fn type_name(carrier: Carrier) -> &'static str {
     match carrier {
-        Carrier::Natural => "Nat",
-        Carrier::Integer => "Int",
+        Carrier::Integral(Integral::Natural) => "Nat",
+        Carrier::Integral(Integral::Integer) => "Int",
         Carrier::Boolean => "Bool",
         Carrier::Byte => "Byte",
         Carrier::Float => "Flt",
@@ -233,29 +233,29 @@ impl Spelling<'_> {
             (Carrier::Boolean, Operation::And) => infix("&&"),
             (Carrier::Boolean, Operation::Or) => infix("||"),
             (Carrier::Boolean, Operation::Xor) => call("Bool/xor"),
-            (Carrier::Natural, Operation::And) => call("Nat/and"),
-            (Carrier::Natural, Operation::Or) => call("Nat/or"),
-            (Carrier::Natural, Operation::Xor) => call("Nat/xor"),
-            (Carrier::Natural, Operation::ShiftLeft) => call("Nat/shl"),
-            (Carrier::Natural, Operation::ShiftRight) => call("Nat/shr"),
-            (Carrier::Natural, Operation::Power) => call("Nat/pow"),
-            (Carrier::Integer, Operation::And) => call("Int/and"),
-            (Carrier::Integer, Operation::Or) => call("Int/or"),
-            (Carrier::Integer, Operation::Xor) => call("Int/xor"),
-            (Carrier::Integer, Operation::ShiftLeft) => call("Int/shl"),
-            (Carrier::Integer, Operation::ShiftRight) => call("Int/shr"),
+            (Carrier::Integral(Integral::Natural), Operation::And) => call("Nat/and"),
+            (Carrier::Integral(Integral::Natural), Operation::Or) => call("Nat/or"),
+            (Carrier::Integral(Integral::Natural), Operation::Xor) => call("Nat/xor"),
+            (Carrier::Integral(Integral::Natural), Operation::ShiftLeft) => call("Nat/shl"),
+            (Carrier::Integral(Integral::Natural), Operation::ShiftRight) => call("Nat/shr"),
+            (Carrier::Integral(Integral::Natural), Operation::Power) => call("Nat/pow"),
+            (Carrier::Integral(Integral::Integer), Operation::And) => call("Int/and"),
+            (Carrier::Integral(Integral::Integer), Operation::Or) => call("Int/or"),
+            (Carrier::Integral(Integral::Integer), Operation::Xor) => call("Int/xor"),
+            (Carrier::Integral(Integral::Integer), Operation::ShiftLeft) => call("Int/shl"),
+            (Carrier::Integral(Integral::Integer), Operation::ShiftRight) => call("Int/shr"),
             (Carrier::Bytes, Operation::Concat) => concat("0x["),
             (Carrier::List, Operation::Concat) => concat("["),
             (
-                Carrier::Natural,
+                Carrier::Integral(Integral::Natural),
                 Operation::Conversion {
                     from: Carrier::Byte,
                 },
             ) => call("Byte/to_nat"),
             (
-                Carrier::Integer,
+                Carrier::Integral(Integral::Integer),
                 Operation::Conversion {
-                    from: Carrier::Natural,
+                    from: Carrier::Integral(Integral::Natural),
                 },
             ) => call("Int/of_nat"),
             (
@@ -265,9 +265,9 @@ impl Spelling<'_> {
                 },
             ) => call("Flt/to_le_bytes"),
             (
-                Carrier::Natural,
+                Carrier::Integral(Integral::Natural),
                 Operation::Conversion {
-                    from: Carrier::Integer,
+                    from: Carrier::Integral(Integral::Integer),
                 },
             ) => self.narrowing(
                 "Int/to_nat",
@@ -277,7 +277,7 @@ impl Spelling<'_> {
             (
                 Carrier::Byte,
                 Operation::Conversion {
-                    from: Carrier::Natural,
+                    from: Carrier::Integral(Integral::Natural),
                 },
             ) => self.narrowing(
                 "Byte/of_nat",
@@ -308,11 +308,11 @@ impl Spelling<'_> {
 
 fn constant(value: Constant, carrier: Carrier) -> &'static str {
     match (value, carrier) {
-        (Constant::Zero, Carrier::Natural) => "0",
-        (Constant::One, Carrier::Natural) => "1",
-        (Constant::Zero, Carrier::Integer) => "+0",
-        (Constant::One, Carrier::Integer) => "+1",
-        (Constant::MinusOne, Carrier::Integer) => "-1",
+        (Constant::Zero, Carrier::Integral(Integral::Natural)) => "0",
+        (Constant::One, Carrier::Integral(Integral::Natural)) => "1",
+        (Constant::Zero, Carrier::Integral(Integral::Integer)) => "+0",
+        (Constant::One, Carrier::Integral(Integral::Integer)) => "+1",
+        (Constant::MinusOne, Carrier::Integral(Integral::Integer)) => "-1",
         (Constant::True, Carrier::Boolean) => "true",
         (Constant::False, Carrier::Boolean) => "false",
         (Constant::Empty, Carrier::Bytes) => "0x[]",
@@ -384,7 +384,11 @@ fn a_family_the_table_withdraws_takes_its_rows_with_it() {
 #[test]
 fn a_family_declared_where_nothing_decides_it_fails_at_that_carrier() {
     // `and` at ℕ is associative, which the closed values confirm, and conversion does not decide it: declared there, the family fails through the checkers and not in its semantics.
-    let undecided = rows(&[(Carrier::Natural, Operation::And, Family::Associativity)]);
+    let undecided = rows(&[(
+        Carrier::Integral(Integral::Natural),
+        Operation::And,
+        Family::Associativity,
+    )]);
     assert!(undecided.iter().all(|row| holds(&row.law).is_ok()));
     let group = undecided
         .iter()

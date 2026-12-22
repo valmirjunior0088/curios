@@ -29,7 +29,7 @@ use {
         asked_of_atoms, classing_among, distributed, open_layer, ordered, reduce_with,
         synth_neutral, unfolded_with, zonk_solved_term_metas,
     },
-    curios_algebra::{Carrier, Monomial, Operation},
+    curios_algebra::{Carrier, Integral, Monomial, Operation},
     curios_analysis::{
         ClassFound, Classes, RESOLVED_SPELLING_LAYERS, atoms_in, classed_in, is_node,
     },
@@ -164,7 +164,7 @@ impl Fact {
 
     fn widened_to(&self, carrier: Carrier, side: &Term) -> Term {
         match (self.carrier, carrier) {
-            (Carrier::Natural, Carrier::Integer) => {
+            (Carrier::Integral(Integral::Natural), Carrier::Integral(Integral::Integer)) => {
                 Term::intrinsic(Intrinsic::NatToInt(side.clone()))
             }
             _ => side.clone(),
@@ -959,7 +959,7 @@ impl<'a> Reader<'a> {
         }
 
         let read = !pending.is_empty();
-        let zero = literal(Carrier::Integer, 0u32);
+        let zero = literal(Carrier::Integral(Integral::Integer), 0u32);
         for node in pending {
             self.read.defined.signed.push(node.clone());
             let Subterm::Intrinsic(Intrinsic::IntAbs(a)) = &*node else {
@@ -1028,7 +1028,7 @@ impl<'a> Reader<'a> {
         proof: Lowered,
     ) -> Result<(), Error> {
         let integer = context.syntax().entailment.integer;
-        let zero = literal(Carrier::Integer, 0u32);
+        let zero = literal(Carrier::Integral(Integral::Integer), 0u32);
         let widened = Term::intrinsic(Intrinsic::NatToInt(Term::intrinsic(Intrinsic::IntAbs(
             a.clone(),
         ))));
@@ -1038,19 +1038,37 @@ impl<'a> Reader<'a> {
                 let guard = Intrinsic::IntLe(zero, a.clone());
                 self.admit(context, guard, proof.clone(), Origin::Definition)?;
                 let equation = Lowered::apply(global(integer.abs_of_non_neg), [embed(a), proof]);
-                self.equation(context, Carrier::Integer, &widened, a, equation, origin)
+                self.equation(
+                    context,
+                    Carrier::Integral(Integral::Integer),
+                    &widened,
+                    a,
+                    equation,
+                    origin,
+                )
             }
             false => {
-                let Some(below) = of_failed(context, Carrier::Integer, &zero, a, proof) else {
+                let Some(below) = of_failed(
+                    context,
+                    Carrier::Integral(Integral::Integer),
+                    &zero,
+                    a,
+                    proof,
+                ) else {
                     return Ok(());
                 };
-                let guard = comparison_of(Carrier::Integer, Operation::Less, a, &zero);
+                let guard = comparison_of(
+                    Carrier::Integral(Integral::Integer),
+                    Operation::Less,
+                    a,
+                    &zero,
+                );
                 self.admit(context, guard, below.clone(), Origin::Definition)?;
                 let equation = Lowered::apply(global(integer.abs_of_neg), [embed(a), below]);
                 let negated = Term::intrinsic(Intrinsic::IntSub(zero, a.clone()));
                 self.equation(
                     context,
-                    Carrier::Integer,
+                    Carrier::Integral(Integral::Integer),
                     &widened,
                     &negated,
                     equation,
@@ -1151,7 +1169,14 @@ impl<'a> Reader<'a> {
         let subtracted = Term::intrinsic(Intrinsic::NatSub(a.clone(), b.clone()));
         let summed = Term::intrinsic(Intrinsic::NatAdd(b.clone(), subtracted));
         let origin = Origin::Definition;
-        self.equation(context, Carrier::Natural, &summed, a, cancelled, origin)
+        self.equation(
+            context,
+            Carrier::Integral(Integral::Natural),
+            &summed,
+            a,
+            cancelled,
+            origin,
+        )
     }
 
     /// The case that truncates, `failed` a proof that `b <= a` fails: `a < b`, which that gives ([`of_failed`]), and `a - b <= 0`, by `sub_le` from `a <= b`, the same bound loosened by `le_of_lt`.
@@ -1163,13 +1188,14 @@ impl<'a> Reader<'a> {
         failed: Lowered,
     ) -> Result<(), Error> {
         let natural = context.syntax().entailment.natural;
-        let Some(below) = of_failed(context, Carrier::Natural, b, a, failed) else {
+        let Some(below) = of_failed(context, Carrier::Integral(Integral::Natural), b, a, failed)
+        else {
             return Ok(());
         };
-        let guard = comparison_of(Carrier::Natural, Operation::Less, a, b);
+        let guard = comparison_of(Carrier::Integral(Integral::Natural), Operation::Less, a, b);
         self.admit(context, guard, below.clone(), Origin::Definition)?;
         let loosened = cited_at(natural.le_of_lt, [embed(a), embed(b), below]);
-        let zero = literal(Carrier::Natural, 0u32);
+        let zero = literal(Carrier::Integral(Integral::Natural), 0u32);
         // `a <= b` is `a <= b + 0` by `+`'s own equation.
         let operands = [embed(a), embed(b), embed(&zero), loosened];
         let truncated = cited_at(natural.sub_le, operands);
@@ -1301,7 +1327,8 @@ impl<'a> Reader<'a> {
                 .map(|atom| self.views.term(atom).clone())
                 .reduce(|left, right| Term::intrinsic(Intrinsic::NatMul(left, right)))
                 .expect("a monomial stands on an atom");
-            let statement = Intrinsic::NatLe(literal(Carrier::Natural, 0u32), term);
+            let statement =
+                Intrinsic::NatLe(literal(Carrier::Integral(Integral::Natural), 0u32), term);
             self.admit(context, statement, qed(context), Origin::Natural)?;
         }
         Ok(())
@@ -1315,8 +1342,8 @@ impl<'a> Reader<'a> {
         origin: Origin,
     ) -> Result<(), Error> {
         let statement = Intrinsic::NatLe(
-            literal(Carrier::Natural, 1u32),
-            literal(Carrier::Natural, 0u32),
+            literal(Carrier::Integral(Integral::Natural), 1u32),
+            literal(Carrier::Integral(Integral::Natural), 0u32),
         );
         let holds = context.syntax().proof.holds;
         let stated = Lowered::apply(global(holds), [embed(&Term::intrinsic(statement.clone()))]);
@@ -1372,7 +1399,7 @@ impl<'a> Reader<'a> {
         let bound = comparison_of(carrier, Operation::Less, high, low);
         self.admit(context, bound, proof, origin)?;
         let stated = match carrier {
-            Carrier::Natural => Intrinsic::nat_lt(high.clone(), low.clone()),
+            Carrier::Integral(Integral::Natural) => Intrinsic::nat_lt(high.clone(), low.clone()),
             _ => Intrinsic::int_lt(high.clone(), low.clone()),
         };
         for fact in &mut self.read.facts[told..] {
@@ -1816,8 +1843,8 @@ pub fn rounding(
     rounded: &LinearForm,
 ) -> Result<bool, Error> {
     let carrier = match rounded.is_natural() {
-        true => Carrier::Natural,
-        false => Carrier::Integer,
+        true => Carrier::Integral(Integral::Natural),
+        false => Carrier::Integral(Integral::Integer),
     };
     let [low, high] = rounded.sides().map(|side| {
         views
@@ -1981,8 +2008,10 @@ fn product(
         return Ok(());
     }
     let carrier = match (first.carrier, second.carrier) {
-        (Carrier::Natural, Carrier::Natural) => Carrier::Natural,
-        _ => Carrier::Integer,
+        (Carrier::Integral(Integral::Natural), Carrier::Integral(Integral::Natural)) => {
+            Carrier::Integral(Integral::Natural)
+        }
+        _ => Carrier::Integral(Integral::Integer),
     };
     let Some(le_mul) = bound_law(context, carrier, |laws| laws.le_mul) else {
         return Ok(());
@@ -2383,10 +2412,14 @@ pub fn comparison_of(
 ) -> Intrinsic {
     let (left, right) = (left.clone(), right.clone());
     match (carrier, relation) {
-        (Carrier::Natural, Operation::Less) => Intrinsic::NatLe(successor(carrier, left), right),
-        (Carrier::Natural, Operation::Equal) => Intrinsic::NatEql(left, right),
-        (Carrier::Natural, Operation::Unequal) => Intrinsic::NatEql(left, right).negated(),
-        (Carrier::Natural, _) => Intrinsic::NatLe(left, right),
+        (Carrier::Integral(Integral::Natural), Operation::Less) => {
+            Intrinsic::NatLe(successor(carrier, left), right)
+        }
+        (Carrier::Integral(Integral::Natural), Operation::Equal) => Intrinsic::NatEql(left, right),
+        (Carrier::Integral(Integral::Natural), Operation::Unequal) => {
+            Intrinsic::NatEql(left, right).negated()
+        }
+        (Carrier::Integral(Integral::Natural), _) => Intrinsic::NatLe(left, right),
         (_, Operation::Less) => Intrinsic::IntLe(successor(carrier, left), right),
         (_, Operation::Equal) => Intrinsic::IntEql(left, right),
         (_, Operation::Unequal) => Intrinsic::IntEql(left, right).negated(),
@@ -2402,7 +2435,7 @@ fn successor(carrier: Carrier, term: Term) -> Term {
 /// `left + right` at `carrier`.
 pub fn add(carrier: Carrier, left: Term, right: Term) -> Term {
     Term::intrinsic(match carrier {
-        Carrier::Natural => Intrinsic::NatAdd(left, right),
+        Carrier::Integral(Integral::Natural) => Intrinsic::NatAdd(left, right),
         _ => Intrinsic::IntAdd(left, right),
     })
 }
@@ -2410,7 +2443,7 @@ pub fn add(carrier: Carrier, left: Term, right: Term) -> Term {
 /// `left * right` at `carrier`.
 pub fn multiply(carrier: Carrier, left: Term, right: Term) -> Term {
     Term::intrinsic(match carrier {
-        Carrier::Natural => Intrinsic::NatMul(left, right),
+        Carrier::Integral(Integral::Natural) => Intrinsic::NatMul(left, right),
         _ => Intrinsic::IntMul(left, right),
     })
 }
@@ -2419,7 +2452,7 @@ pub fn multiply(carrier: Carrier, left: Term, right: Term) -> Term {
 pub fn literal(carrier: Carrier, value: impl Into<Natural>) -> Term {
     let value = value.into();
     Term::intrinsic(match carrier {
-        Carrier::Natural => Intrinsic::Nat(Nat::new(value)),
+        Carrier::Integral(Integral::Natural) => Intrinsic::Nat(Nat::new(value)),
         _ => Intrinsic::Int(Integer::from(value)),
     })
 }
@@ -2427,15 +2460,15 @@ pub fn literal(carrier: Carrier, value: impl Into<Natural>) -> Term {
 /// The type of `carrier`'s values.
 fn carrier_type(carrier: Carrier) -> Term {
     Term::intrinsic(match carrier {
-        Carrier::Natural => Intrinsic::NatType,
+        Carrier::Integral(Integral::Natural) => Intrinsic::NatType,
         _ => Intrinsic::IntType,
     })
 }
 
 fn carrier_of(type_: &Term) -> Option<Carrier> {
     match &**type_ {
-        Subterm::Intrinsic(Intrinsic::NatType) => Some(Carrier::Natural),
-        Subterm::Intrinsic(Intrinsic::IntType) => Some(Carrier::Integer),
+        Subterm::Intrinsic(Intrinsic::NatType) => Some(Carrier::Integral(Integral::Natural)),
+        Subterm::Intrinsic(Intrinsic::IntType) => Some(Carrier::Integral(Integral::Integer)),
         _ => None,
     }
 }
@@ -2446,7 +2479,7 @@ pub fn citing(context: &Context, concept: SyntaxName, carrier: Carrier) -> Optio
         return None;
     }
     let head = match carrier {
-        Carrier::Natural => HeadKey::Nat,
+        Carrier::Integral(Integral::Natural) => HeadKey::Nat,
         _ => HeadKey::Int,
     };
     let concept = Global::Authored(concept.qualifier());
@@ -2489,8 +2522,8 @@ fn bound_law(
 ) -> Option<SyntaxName> {
     let entailment = context.syntax().entailment;
     let laws = match carrier {
-        Carrier::Natural => entailment.natural.bound,
-        Carrier::Integer => entailment.integer.bound,
+        Carrier::Integral(Integral::Natural) => entailment.natural.bound,
+        Carrier::Integral(Integral::Integer) => entailment.integer.bound,
         Carrier::Boolean | Carrier::Byte | Carrier::Float | Carrier::Bytes | Carrier::List => {
             return None;
         }

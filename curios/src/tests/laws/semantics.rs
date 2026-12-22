@@ -1,7 +1,7 @@
 //! What a generated law means at closed values: each operation the law table names, computed through `curios-num` apart from the compiler, and each law held at every assignment of its variables over a small grid of values per carrier — at `Flt`, the binary64 pattern grid.
 
 use {
-    curios_algebra::{Carrier, Constant, Expr, Law, Operation},
+    curios_algebra::{Carrier, Constant, Expr, Integral, Law, Operation},
     curios_num::{Binary, Floating, Integer, Natural},
 };
 
@@ -39,11 +39,11 @@ const FLOAT_PATTERNS: &[u64] = &[
 /// The values a variable of `carrier` ranges over.
 fn samples(carrier: Carrier) -> Vec<Value> {
     match carrier {
-        Carrier::Natural => [0u32, 1, 2, 3, 7, 8, 255, 256, 1000]
+        Carrier::Integral(Integral::Natural) => [0u32, 1, 2, 3, 7, 8, 255, 256, 1000]
             .into_iter()
             .map(|value| Value::Natural(Natural::from(value)))
             .collect(),
-        Carrier::Integer => [-7i32, -1, 0, 1, 2, 9]
+        Carrier::Integral(Integral::Integer) => [-7i32, -1, 0, 1, 2, 9]
             .into_iter()
             .map(|value| Value::Integer(Integer::from(value)))
             .collect(),
@@ -158,11 +158,13 @@ fn evaluate(expr: &Expr, value: &impl Fn(usize, Carrier) -> Value) -> Option<Val
 
 fn constant(value: Constant, carrier: Carrier) -> Value {
     match (value, carrier) {
-        (Constant::Zero, Carrier::Natural) => Value::Natural(Natural::zero()),
-        (Constant::One, Carrier::Natural) => Value::Natural(Natural::one()),
-        (Constant::Zero, Carrier::Integer) => Value::Integer(Integer::from(0)),
-        (Constant::One, Carrier::Integer) => Value::Integer(Integer::from(1)),
-        (Constant::MinusOne, Carrier::Integer) => Value::Integer(Integer::from(-1)),
+        (Constant::Zero, Carrier::Integral(Integral::Natural)) => Value::Natural(Natural::zero()),
+        (Constant::One, Carrier::Integral(Integral::Natural)) => Value::Natural(Natural::one()),
+        (Constant::Zero, Carrier::Integral(Integral::Integer)) => Value::Integer(Integer::from(0)),
+        (Constant::One, Carrier::Integral(Integral::Integer)) => Value::Integer(Integer::from(1)),
+        (Constant::MinusOne, Carrier::Integral(Integral::Integer)) => {
+            Value::Integer(Integer::from(-1))
+        }
         (Constant::True, Carrier::Boolean) => Value::Boolean(true),
         (Constant::False, Carrier::Boolean) => Value::Boolean(false),
         (Constant::Empty, Carrier::Bytes) => Value::Bytes(Binary::empty()),
@@ -174,45 +176,53 @@ fn constant(value: Constant, carrier: Carrier) -> Value {
 /// `operation` at `carrier`, applied to `operands`; `None` outside the operation's domain.
 fn apply(carrier: Carrier, operation: Operation, operands: &[Value]) -> Option<Value> {
     Some(match (carrier, operation, operands) {
-        (Carrier::Natural, _, [Value::Natural(a), Value::Natural(b)]) => match operation {
-            Operation::Sum => Value::Natural(a.clone() + b),
-            Operation::Difference => Value::Natural(a.monus(b)),
-            Operation::Product => Value::Natural(a.clone() * b),
-            Operation::Quotient => Value::Natural(a.div(b).ok()?),
-            Operation::Remainder => Value::Natural(a.rem(b).ok()?),
-            Operation::And => Value::Natural(a.clone() & b),
-            Operation::Or => Value::Natural(a.clone() | b),
-            Operation::Xor => Value::Natural(a.clone() ^ b),
-            Operation::ShiftLeft => Value::Natural(a.shl_within(b, 1 << 20)?),
-            Operation::ShiftRight => Value::Natural(a >> b),
-            Operation::Power => Value::Natural(a.pow_within(b, 1 << 20)?),
-            Operation::Equal => Value::Boolean(a == b),
-            Operation::Unequal => Value::Boolean(a != b),
-            Operation::Less => Value::Boolean(a < b),
-            Operation::AtMost => Value::Boolean(a <= b),
-            _ => return None,
-        },
-        (Carrier::Integer, _, [Value::Integer(a), Value::Integer(b)]) => match operation {
-            Operation::Sum => Value::Integer(a.clone() + b.clone()),
-            Operation::Difference => Value::Integer(a.clone() - b.clone()),
-            Operation::Product => Value::Integer(a.clone() * b.clone()),
-            Operation::Quotient => Value::Integer(a.div(b).ok()?),
-            Operation::Remainder => Value::Integer(a.rem(b).ok()?),
-            Operation::And => Value::Integer(a.clone() & b.clone()),
-            Operation::Or => Value::Integer(a.clone() | b.clone()),
-            Operation::Xor => Value::Integer(a.clone() ^ b.clone()),
-            Operation::Equal => Value::Boolean(a == b),
-            Operation::Unequal => Value::Boolean(a != b),
-            Operation::Less => Value::Boolean(a < b),
-            Operation::AtMost => Value::Boolean(a <= b),
-            _ => return None,
-        },
-        (Carrier::Integer, Operation::ShiftLeft, [Value::Integer(a), Value::Natural(b)]) => {
-            Value::Integer(a.shl_within(b, 1 << 20)?)
+        (Carrier::Integral(Integral::Natural), _, [Value::Natural(a), Value::Natural(b)]) => {
+            match operation {
+                Operation::Sum => Value::Natural(a.clone() + b),
+                Operation::Difference => Value::Natural(a.monus(b)),
+                Operation::Product => Value::Natural(a.clone() * b),
+                Operation::Quotient => Value::Natural(a.div(b).ok()?),
+                Operation::Remainder => Value::Natural(a.rem(b).ok()?),
+                Operation::And => Value::Natural(a.clone() & b),
+                Operation::Or => Value::Natural(a.clone() | b),
+                Operation::Xor => Value::Natural(a.clone() ^ b),
+                Operation::ShiftLeft => Value::Natural(a.shl_within(b, 1 << 20)?),
+                Operation::ShiftRight => Value::Natural(a >> b),
+                Operation::Power => Value::Natural(a.pow_within(b, 1 << 20)?),
+                Operation::Equal => Value::Boolean(a == b),
+                Operation::Unequal => Value::Boolean(a != b),
+                Operation::Less => Value::Boolean(a < b),
+                Operation::AtMost => Value::Boolean(a <= b),
+                _ => return None,
+            }
         }
-        (Carrier::Integer, Operation::ShiftRight, [Value::Integer(a), Value::Natural(b)]) => {
-            Value::Integer(a >> b)
+        (Carrier::Integral(Integral::Integer), _, [Value::Integer(a), Value::Integer(b)]) => {
+            match operation {
+                Operation::Sum => Value::Integer(a.clone() + b.clone()),
+                Operation::Difference => Value::Integer(a.clone() - b.clone()),
+                Operation::Product => Value::Integer(a.clone() * b.clone()),
+                Operation::Quotient => Value::Integer(a.div(b).ok()?),
+                Operation::Remainder => Value::Integer(a.rem(b).ok()?),
+                Operation::And => Value::Integer(a.clone() & b.clone()),
+                Operation::Or => Value::Integer(a.clone() | b.clone()),
+                Operation::Xor => Value::Integer(a.clone() ^ b.clone()),
+                Operation::Equal => Value::Boolean(a == b),
+                Operation::Unequal => Value::Boolean(a != b),
+                Operation::Less => Value::Boolean(a < b),
+                Operation::AtMost => Value::Boolean(a <= b),
+                _ => return None,
+            }
         }
+        (
+            Carrier::Integral(Integral::Integer),
+            Operation::ShiftLeft,
+            [Value::Integer(a), Value::Natural(b)],
+        ) => Value::Integer(a.shl_within(b, 1 << 20)?),
+        (
+            Carrier::Integral(Integral::Integer),
+            Operation::ShiftRight,
+            [Value::Integer(a), Value::Natural(b)],
+        ) => Value::Integer(a >> b),
         (Carrier::Boolean, _, [Value::Boolean(a), Value::Boolean(b)]) => {
             Value::Boolean(match operation {
                 Operation::And => *a && *b,
@@ -226,30 +236,30 @@ fn apply(carrier: Carrier, operation: Operation, operands: &[Value]) -> Option<V
             Value::Boolean(a == b)
         }
         (
-            Carrier::Natural,
+            Carrier::Integral(Integral::Natural),
             Operation::Conversion {
-                from: Carrier::Integer,
+                from: Carrier::Integral(Integral::Integer),
             },
             [Value::Integer(value)],
         ) => Value::Natural(Natural::try_from(value).ok()?),
         (
-            Carrier::Natural,
+            Carrier::Integral(Integral::Natural),
             Operation::Conversion {
                 from: Carrier::Byte,
             },
             [Value::Byte(value)],
         ) => Value::Natural(Natural::from(*value)),
         (
-            Carrier::Integer,
+            Carrier::Integral(Integral::Integer),
             Operation::Conversion {
-                from: Carrier::Natural,
+                from: Carrier::Integral(Integral::Natural),
             },
             [Value::Natural(value)],
         ) => Value::Integer(Integer::from(value.clone())),
         (
             Carrier::Byte,
             Operation::Conversion {
-                from: Carrier::Natural,
+                from: Carrier::Integral(Integral::Natural),
             },
             [Value::Natural(value)],
         ) => Value::Byte(u8::try_from(value).ok()?),

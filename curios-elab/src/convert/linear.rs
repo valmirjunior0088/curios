@@ -15,7 +15,7 @@ use {
     crate::{
         Context, LinearForm, LinearView, LinearViews, Part, atom_order, zonk_solved_term_metas,
     },
-    curios_algebra::{Atom, Carrier, Monomial},
+    curios_algebra::{Atom, Carrier, Integral, Monomial},
     curios_core::{
         Build, Intrinsic, Nat, Probe, Produced, ReduceError, Subterm, Term, int_normalize,
     },
@@ -61,8 +61,8 @@ pub fn solved_linearly(
         None => (this, that),
     };
     let equation = match carrier {
-        Carrier::Natural => Intrinsic::NatEql(this, that),
-        Carrier::Integer => Intrinsic::IntEql(this, that),
+        Carrier::Integral(Integral::Natural) => Intrinsic::NatEql(this, that),
+        Carrier::Integral(Integral::Integer) => Intrinsic::IntEql(this, that),
         _ => return Ok(false),
     };
     let mut views = LinearViews::default();
@@ -93,8 +93,8 @@ pub fn solved_linearly(
         return Ok(false);
     }
     let (solution_carrier, type_) = match natural {
-        true => (Carrier::Natural, Intrinsic::NatType),
-        false => (Carrier::Integer, Intrinsic::IntType),
+        true => (Carrier::Integral(Integral::Natural), Intrinsic::NatType),
+        false => (Carrier::Integral(Integral::Integer), Intrinsic::IntType),
     };
     let Some(solution) = views.spell(solution_carrier, &part(quotient), &form.nonnegative) else {
         return Ok(false);
@@ -131,8 +131,8 @@ fn carrier(context: &Context, intrinsic: &Intrinsic) -> Option<Carrier> {
         return None;
     };
     match &*type_ {
-        Subterm::Intrinsic(Intrinsic::NatType) => Some(Carrier::Natural),
-        Subterm::Intrinsic(Intrinsic::IntType) => Some(Carrier::Integer),
+        Subterm::Intrinsic(Intrinsic::NatType) => Some(Carrier::Integral(Integral::Natural)),
+        Subterm::Intrinsic(Intrinsic::IntType) => Some(Carrier::Integral(Integral::Integer)),
         _ => None,
     }
 }
@@ -154,7 +154,7 @@ pub fn distributed(
     term: Term,
 ) -> Result<Term, ReduceError> {
     let normalized = match carrier {
-        Carrier::Natural => Nat::normalize(context, term.clone()),
+        Carrier::Integral(Integral::Natural) => Nat::normalize(context, term.clone()),
         _ => int_normalize(context, term.clone()),
     };
     Ok(normalized.probed()?.unwrap_or(term))

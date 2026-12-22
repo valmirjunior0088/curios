@@ -46,8 +46,8 @@ fn flt(value: f64) -> String {
 /// The type a carrier of the algebra is, as the roster spells it.
 fn carried(carrier: curios_algebra::Carrier) -> Term {
     term(match carrier {
-        curios_algebra::Carrier::Natural => "#NatType",
-        curios_algebra::Carrier::Integer => "#IntType",
+        curios_algebra::Carrier::Integral(curios_algebra::Integral::Natural) => "#NatType",
+        curios_algebra::Carrier::Integral(curios_algebra::Integral::Integer) => "#IntType",
         curios_algebra::Carrier::Boolean => "#BoolType",
         curios_algebra::Carrier::Byte => "#ByteType",
         curios_algebra::Carrier::Float => "#FltType",
@@ -312,13 +312,20 @@ fn an_operation_is_declared_to_the_algebra_at_the_carrier_its_row_types() {
             | curios_algebra::Operation::Xor
             | curios_algebra::Operation::Power => (vec![carrier.clone(), carrier.clone()], carrier),
             curios_algebra::Operation::Successor => (vec![carrier.clone()], carrier),
-            curios_algebra::Operation::Absolute => {
-                (vec![carried(curios_algebra::Carrier::Integer)], carrier)
-            }
+            curios_algebra::Operation::Absolute => (
+                vec![carried(curios_algebra::Carrier::Integral(
+                    curios_algebra::Integral::Integer,
+                ))],
+                carrier,
+            ),
             curios_algebra::Operation::Residue => (
                 vec![
-                    carried(curios_algebra::Carrier::Integer),
-                    carried(curios_algebra::Carrier::Integer),
+                    carried(curios_algebra::Carrier::Integral(
+                        curios_algebra::Integral::Integer,
+                    )),
+                    carried(curios_algebra::Carrier::Integral(
+                        curios_algebra::Integral::Integer,
+                    )),
                 ],
                 carrier,
             ),

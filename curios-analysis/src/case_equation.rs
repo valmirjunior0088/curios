@@ -8,7 +8,7 @@ use {
         Classes, Driver, IntrinsicDriver, Invert, Judge, ReductionDriver, atoms_in, atoms_of,
         classable, classed, intrinsics_agree, invert_indices,
     },
-    curios_algebra::{Carrier, Operation},
+    curios_algebra::{Carrier, Integral, Operation},
     curios_common::{SyntaxRegistry, recurse},
     curios_core::{
         Apply, Atom, Bound, Build, Cases, Cost, Declaration, Free, Func, Global, Hearing, Instance,
@@ -490,7 +490,7 @@ impl Threshold {
     /// The threshold of a `Nat` or `Int` comparison, `None` for any other operation.
     fn of(comparison: &Intrinsic) -> Option<Self> {
         let Declaration::Operation {
-            carrier,
+            carrier: Carrier::Integral(carrier),
             operation: operation @ (Operation::AtMost | Operation::Equal),
             operands: Operands::Two([left, right]),
         } = comparison.algebra()
@@ -498,11 +498,10 @@ impl Threshold {
             return None;
         };
         let literal = |side: &Term| match carrier {
-            Carrier::Natural => Some(Integer::from(Nat::decompose(side).0)),
-            Carrier::Integer => Some(int_terms(side).0),
-            _ => None,
+            Integral::Natural => Integer::from(Nat::decompose(side).0),
+            Integral::Integer => int_terms(side).0,
         };
-        let apart = literal(left)? - literal(right)?;
+        let apart = literal(left) - literal(right);
         Some(match operation {
             Operation::AtMost => Threshold { order: true, apart },
             _ => Threshold {

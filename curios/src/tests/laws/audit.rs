@@ -6,7 +6,7 @@
 
 use {
     super::*,
-    curios_algebra::{Carrier, Constant, Expr, Family, Law, Operation, declares},
+    curios_algebra::{Carrier, Constant, Expr, Family, Integral, Law, Operation, declares},
 };
 
 /// Every generated law with its sides swapped.
@@ -71,7 +71,7 @@ fn every_law_over_an_integer_holds_at_the_forms_it_is_defined_by() {
     for row in &rows(&declared()) {
         let integers = variables(&row.law)
             .iter()
-            .filter(|(_, carrier)| *carrier == Carrier::Integer)
+            .filter(|(_, carrier)| *carrier == Carrier::Integral(Integral::Integer))
             .count();
         let forms = match integers {
             0 => &[][..],
@@ -82,7 +82,7 @@ fn every_law_over_an_integer_holds_at_the_forms_it_is_defined_by() {
             spell_over(&row.law, |index, carrier| {
                 let name = name(index, carrier);
                 match carrier {
-                    Carrier::Integer => (
+                    Carrier::Integral(Integral::Integer) => (
                         match widened(index) {
                             true => format!("Int/of_nat({name})"),
                             false => format!("(-1 - Int/of_nat({name}))"),
@@ -148,7 +148,7 @@ fn every_law_between_truth_values_holds_under_a_match() {
 fn every_law_holds_at_a_product_of_two_sums_against_its_distribution_under_a_match() {
     let instances = rows(&declared())
         .iter()
-        .filter(|row| row.law.left.carrier() == Carrier::Natural)
+        .filter(|row| row.law.left.carrier() == Carrier::Integral(Integral::Natural))
         .filter_map(|row| {
             let (var, product) = product_of_two_sums(&row.law)?;
             let law = Law {
@@ -247,8 +247,8 @@ let bytes_of(@K: Type, t: Tree(K)) -> Bytes => match t | tip(_) => 0x[1] | join(
 /// The definition of [`INSTANCES`] that answers a value of `carrier`, where the carrier's values hold no type.
 fn answering(carrier: Carrier) -> Option<&'static str> {
     match carrier {
-        Carrier::Natural => Some("nat_of"),
-        Carrier::Integer => Some("int_of"),
+        Carrier::Integral(Integral::Natural) => Some("nat_of"),
+        Carrier::Integral(Integral::Integer) => Some("int_of"),
         Carrier::Boolean => Some("bool_of"),
         Carrier::Byte => Some("byte_of"),
         Carrier::Float => Some("flt_of"),
@@ -285,8 +285,8 @@ fn every_law_holds_over_calls_apart_in_a_universe_instance() {
 /// The commutative operation a value of `carrier` is written two ways with, and the carrier of its two operands: an operation its own reader holds one with its operands swapped, and the reader of a law over it takes whole. A natural is the magnitude of an integer's `and`, no operation of two naturals being one its own reader commutes, and a truth value is an equality of two naturals, which `Nat`'s laws commute. `None` at a carrier with no such operation.
 fn commuted(carrier: Carrier) -> Option<(Carrier, Operation)> {
     let commuted = match carrier {
-        Carrier::Natural | Carrier::Integer => (Carrier::Integer, Operation::And),
-        Carrier::Boolean => (Carrier::Natural, Operation::Equal),
+        Carrier::Integral(_) => (Carrier::Integral(Integral::Integer), Operation::And),
+        Carrier::Boolean => (Carrier::Integral(Integral::Natural), Operation::Equal),
         _ => return None,
     };
     assert!(declares(commuted.0, commuted.1, Family::Commutativity));
@@ -322,7 +322,9 @@ fn held_at_two_spellings(twice: fn(usize) -> bool) {
                                 let written = applied(operand, operation, &operands);
                                 (
                                     match carrier {
-                                        Carrier::Natural => format!("Int/abs({written})"),
+                                        Carrier::Integral(Integral::Natural) => {
+                                            format!("Int/abs({written})")
+                                        }
                                         _ => format!("({written})"),
                                     },
                                     format!("{first}: {of}, {second}: {of}"),
@@ -519,15 +521,18 @@ fn seam_spellings(index: usize) -> Option<Stated> {
         ),
     };
     Some(match index {
-        0 => seam(Carrier::Natural),
-        1 => seam(Carrier::Integer),
+        0 => seam(Carrier::Integral(Integral::Natural)),
+        1 => seam(Carrier::Integral(Integral::Integer)),
         _ => return None,
     })
 }
 
 /// A comparison of widened naturals against its preimage for a law's first variable, and an equality either way round for its second: `Int/of_nat(a) < Int/of_nat(w)` against `a < w`, and `k == l` against `l == k`.
 fn preimage_spellings(index: usize) -> Option<Stated> {
-    let (natural, integer) = (Carrier::Natural, Carrier::Integer);
+    let (natural, integer) = (
+        Carrier::Integral(Integral::Natural),
+        Carrier::Integral(Integral::Integer),
+    );
     let widened = |index: usize| Expr::Apply {
         carrier: integer,
         operation: Operation::Conversion { from: natural },
@@ -600,18 +605,18 @@ fn successor_of_a_fresh_variable(law: &Law) -> Option<(Expr, Expr)> {
         unreachable!("a variable")
     };
     let compound = match carrier {
-        Carrier::Natural | Carrier::Integer => successor(carrier, 4),
+        Carrier::Integral(_) => successor(carrier, 4),
         Carrier::Boolean => Expr::Apply {
-            carrier: Carrier::Natural,
+            carrier: Carrier::Integral(Integral::Natural),
             operation: Operation::Less,
             operands: vec![
                 Expr::Var {
                     index: 0,
-                    carrier: Carrier::Natural,
+                    carrier: Carrier::Integral(Integral::Natural),
                 },
                 Expr::Var {
                     index: 1,
-                    carrier: Carrier::Natural,
+                    carrier: Carrier::Integral(Integral::Natural),
                 },
             ],
         },
@@ -632,7 +637,7 @@ fn product_of_two_sums(law: &Law) -> Option<(Expr, Expr)> {
         operands: vec![fresh(first, carrier), successor(carrier, second)],
     };
     let compound = match carrier {
-        Carrier::Natural | Carrier::Integer => Expr::Apply {
+        Carrier::Integral(_) => Expr::Apply {
             carrier,
             operation: Operation::Product,
             operands: vec![sum(3, 4), sum(4, 3)],
@@ -644,7 +649,7 @@ fn product_of_two_sums(law: &Law) -> Option<(Expr, Expr)> {
 
 /// The sum [`product_of_two_sums`]' product distributes to at `Nat`, written summand by summand as the fold merges it: `a * a + a * w + a * w + w * w + a + a + w + w + 1`.
 fn distribution_of_two_sums() -> Expr {
-    let carrier = Carrier::Natural;
+    let carrier = Carrier::Integral(Integral::Natural);
     let (a, w) = (fresh(3, carrier), fresh(4, carrier));
     let product = |left: &Expr, right: &Expr| Expr::Apply {
         carrier,

@@ -4,21 +4,21 @@ use crate::{declaration::round_trip, *};
 
 #[test]
 fn a_unit_at_both_sides_states_both_laws() {
-    let stated =
-        Family::Unit(Position::Both, Constant::Zero).laws(Carrier::Natural, Operation::Sum);
+    let stated = Family::Unit(Position::Both, Constant::Zero)
+        .laws(Carrier::Integral(Integral::Natural), Operation::Sum);
     assert_eq!(stated.len(), 2);
     let zero = Expr::Constant {
         value: Constant::Zero,
-        carrier: Carrier::Natural,
+        carrier: Carrier::Integral(Integral::Natural),
     };
     let x = Expr::Var {
         index: 0,
-        carrier: Carrier::Natural,
+        carrier: Carrier::Integral(Integral::Natural),
     };
     assert_eq!(
         stated[0].left,
         Expr::Apply {
-            carrier: Carrier::Natural,
+            carrier: Carrier::Integral(Integral::Natural),
             operation: Operation::Sum,
             operands: vec![x.clone(), zero.clone()],
         }

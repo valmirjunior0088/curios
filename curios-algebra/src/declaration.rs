@@ -5,10 +5,8 @@
 /// The carrier an operation is over. Ordered as declared, as an operation is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Carrier {
-    /// ℕ, with truncated subtraction.
-    Natural,
-    /// ℤ.
-    Integer,
+    /// The whole numbers, ℕ or ℤ.
+    Integral(Integral),
     /// The two-element Boolean algebra.
     Boolean,
     /// The 256 values of a byte.
@@ -26,6 +24,15 @@ impl Carrier {
     pub fn holds_types(self) -> bool {
         matches!(self, Carrier::List)
     }
+}
+
+/// The two carriers of whole numbers, whose sums and products this crate cancels. Ordered as declared, as a carrier is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Integral {
+    /// ℕ, with truncated subtraction.
+    Natural,
+    /// ℤ.
+    Integer,
 }
 
 /// An operation this crate's reasoning gives a meaning to. Ordered as declared, for a tie between two views that states one before another.
@@ -69,7 +76,9 @@ impl Operation {
     pub fn commutes(self, carrier: Carrier) -> bool {
         match self {
             Operation::Equal | Operation::Unequal => carrier != Carrier::Boolean,
-            Operation::And | Operation::Or | Operation::Xor => carrier == Carrier::Integer,
+            Operation::And | Operation::Or | Operation::Xor => {
+                carrier == Carrier::Integral(Integral::Integer)
+            }
             _ => false,
         }
     }
@@ -100,10 +109,16 @@ impl Operation {
 pub fn round_trip(source: Carrier, target: Carrier) -> bool {
     matches!(
         (source, target),
-        (Carrier::Natural, Carrier::Byte)
-            | (Carrier::Byte, Carrier::Natural)
-            | (Carrier::Natural, Carrier::Integer)
-            | (Carrier::Integer, Carrier::Natural)
+        (Carrier::Integral(Integral::Natural), Carrier::Byte)
+            | (Carrier::Byte, Carrier::Integral(Integral::Natural))
+            | (
+                Carrier::Integral(Integral::Natural),
+                Carrier::Integral(Integral::Integer)
+            )
+            | (
+                Carrier::Integral(Integral::Integer),
+                Carrier::Integral(Integral::Natural)
+            )
             | (Carrier::Float, Carrier::Bytes)
             | (Carrier::Bytes, Carrier::Float)
     )

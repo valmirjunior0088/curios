@@ -5,7 +5,7 @@
 use {
     super::Intrinsic,
     crate::{Build, Nat, Subterm, Term},
-    curios_algebra::{Carrier, Family, Operation, declares},
+    curios_algebra::{Carrier, Family, Integral, Operation, declares},
 };
 
 /// An intrinsic as the algebra reads it.
@@ -66,76 +66,76 @@ impl Intrinsic {
                 Operands::Two([left, right]),
             ),
             Intrinsic::NatAdd(left, right) => declared(
-                Carrier::Natural,
+                Carrier::Integral(Integral::Natural),
                 Operation::Sum,
                 Operands::Two([left, right]),
             ),
             Intrinsic::NatSub(left, right) => declared(
-                Carrier::Natural,
+                Carrier::Integral(Integral::Natural),
                 Operation::Difference,
                 Operands::Two([left, right]),
             ),
             Intrinsic::NatMul(left, right) => declared(
-                Carrier::Natural,
+                Carrier::Integral(Integral::Natural),
                 Operation::Product,
                 Operands::Two([left, right]),
             ),
             Intrinsic::NatDiv {
                 dividend, divisor, ..
             } => declared(
-                Carrier::Natural,
+                Carrier::Integral(Integral::Natural),
                 Operation::Quotient,
                 Operands::Two([dividend, divisor]),
             ),
             Intrinsic::NatRem {
                 dividend, divisor, ..
             } => declared(
-                Carrier::Natural,
+                Carrier::Integral(Integral::Natural),
                 Operation::Remainder,
                 Operands::Two([dividend, divisor]),
             ),
             Intrinsic::NatAnd(left, right) => declared(
-                Carrier::Natural,
+                Carrier::Integral(Integral::Natural),
                 Operation::And,
                 Operands::Two([left, right]),
             ),
             Intrinsic::NatOr(left, right) => declared(
-                Carrier::Natural,
+                Carrier::Integral(Integral::Natural),
                 Operation::Or,
                 Operands::Two([left, right]),
             ),
             Intrinsic::NatXor(left, right) => declared(
-                Carrier::Natural,
+                Carrier::Integral(Integral::Natural),
                 Operation::Xor,
                 Operands::Two([left, right]),
             ),
             Intrinsic::NatPow(left, right) => declared(
-                Carrier::Natural,
+                Carrier::Integral(Integral::Natural),
                 Operation::Power,
                 Operands::Two([left, right]),
             ),
             Intrinsic::NatShl(left, right) => declared(
-                Carrier::Natural,
+                Carrier::Integral(Integral::Natural),
                 Operation::ShiftLeft,
                 Operands::Two([left, right]),
             ),
             Intrinsic::NatShr(left, right) => declared(
-                Carrier::Natural,
+                Carrier::Integral(Integral::Natural),
                 Operation::ShiftRight,
                 Operands::Two([left, right]),
             ),
             Intrinsic::NatEql(left, right) => declared(
-                Carrier::Natural,
+                Carrier::Integral(Integral::Natural),
                 Operation::Equal,
                 Operands::Two([left, right]),
             ),
             Intrinsic::NatLe(left, right) => declared(
-                Carrier::Natural,
+                Carrier::Integral(Integral::Natural),
                 Operation::AtMost,
                 Operands::Two([left, right]),
             ),
             Intrinsic::ByteToNat(operand) => declared(
-                Carrier::Natural,
+                Carrier::Integral(Integral::Natural),
                 Operation::Conversion {
                     from: Carrier::Byte,
                 },
@@ -144,21 +144,21 @@ impl Intrinsic {
             Intrinsic::NatToByte { nat, below: _ } => declared(
                 Carrier::Byte,
                 Operation::Conversion {
-                    from: Carrier::Natural,
+                    from: Carrier::Integral(Integral::Natural),
                 },
                 Operands::One([nat]),
             ),
             Intrinsic::NatToInt(operand) => declared(
-                Carrier::Integer,
+                Carrier::Integral(Integral::Integer),
                 Operation::Conversion {
-                    from: Carrier::Natural,
+                    from: Carrier::Integral(Integral::Natural),
                 },
                 Operands::One([operand]),
             ),
             Intrinsic::IntToNat { int, non_neg: _ } => declared(
-                Carrier::Natural,
+                Carrier::Integral(Integral::Natural),
                 Operation::Conversion {
-                    from: Carrier::Integer,
+                    from: Carrier::Integral(Integral::Integer),
                 },
                 Operands::One([int]),
             ),
@@ -180,76 +180,76 @@ impl Intrinsic {
                 Operands::One([bytes]),
             ),
             Intrinsic::IntAdd(left, right) => declared(
-                Carrier::Integer,
+                Carrier::Integral(Integral::Integer),
                 Operation::Sum,
                 Operands::Two([left, right]),
             ),
             Intrinsic::IntSub(left, right) => declared(
-                Carrier::Integer,
+                Carrier::Integral(Integral::Integer),
                 Operation::Difference,
                 Operands::Two([left, right]),
             ),
             Intrinsic::IntMul(left, right) => declared(
-                Carrier::Integer,
+                Carrier::Integral(Integral::Integer),
                 Operation::Product,
                 Operands::Two([left, right]),
             ),
             Intrinsic::IntDiv {
                 dividend, divisor, ..
             } => declared(
-                Carrier::Integer,
+                Carrier::Integral(Integral::Integer),
                 Operation::Quotient,
                 Operands::Two([dividend, divisor]),
             ),
             Intrinsic::IntRem {
                 dividend, divisor, ..
             } => declared(
-                Carrier::Natural,
+                Carrier::Integral(Integral::Natural),
                 Operation::Residue,
                 Operands::Two([dividend, divisor]),
             ),
             Intrinsic::IntAnd(left, right) => declared(
-                Carrier::Integer,
+                Carrier::Integral(Integral::Integer),
                 Operation::And,
                 Operands::Two([left, right]),
             ),
             Intrinsic::IntOr(left, right) => declared(
-                Carrier::Integer,
+                Carrier::Integral(Integral::Integer),
                 Operation::Or,
                 Operands::Two([left, right]),
             ),
             Intrinsic::IntXor(left, right) => declared(
-                Carrier::Integer,
+                Carrier::Integral(Integral::Integer),
                 Operation::Xor,
                 Operands::Two([left, right]),
             ),
             Intrinsic::IntShl(left, right) => declared(
-                Carrier::Integer,
+                Carrier::Integral(Integral::Integer),
                 Operation::ShiftLeft,
                 Operands::Two([left, right]),
             ),
             Intrinsic::IntShr(left, right) => declared(
-                Carrier::Integer,
+                Carrier::Integral(Integral::Integer),
                 Operation::ShiftRight,
                 Operands::Two([left, right]),
             ),
             Intrinsic::IntEql(left, right) => declared(
-                Carrier::Integer,
+                Carrier::Integral(Integral::Integer),
                 Operation::Equal,
                 Operands::Two([left, right]),
             ),
             Intrinsic::IntLe(left, right) => declared(
-                Carrier::Integer,
+                Carrier::Integral(Integral::Integer),
                 Operation::AtMost,
                 Operands::Two([left, right]),
             ),
             Intrinsic::Nat(Nat::Succ(_, inner)) => declared(
-                Carrier::Natural,
+                Carrier::Integral(Integral::Natural),
                 Operation::Successor,
                 Operands::One([inner]),
             ),
             Intrinsic::IntAbs(operand) => declared(
-                Carrier::Natural,
+                Carrier::Integral(Integral::Natural),
                 Operation::Absolute,
                 Operands::One([operand]),
             ),
@@ -329,8 +329,8 @@ impl Intrinsic {
     /// The carrier a type former's values are of, where the algebra has one: `Nat`'s the naturals, `Bytes`'s packed bytes, `List`'s sequences whatever its element. `None` for a former no operation of the algebra is over — a handle, a latch, a box, a description of an effect — and for a value or an operation, which no value is of. Which carriers' values may hold a type is [`Carrier::holds_types`]'s.
     pub fn values_carrier(&self) -> Option<Carrier> {
         Some(match self {
-            Intrinsic::NatType => Carrier::Natural,
-            Intrinsic::IntType => Carrier::Integer,
+            Intrinsic::NatType => Carrier::Integral(Integral::Natural),
+            Intrinsic::IntType => Carrier::Integral(Integral::Integer),
             Intrinsic::BoolType => Carrier::Boolean,
             Intrinsic::ByteType => Carrier::Byte,
             Intrinsic::FltType => Carrier::Float,

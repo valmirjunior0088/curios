@@ -4,7 +4,7 @@
 
 use {
     crate::{Build, Declaration, Intrinsic, Nat, Subterm, Term, int_is_minus_one, int_is_zero},
-    curios_algebra::{Carrier, Pair, Reduct},
+    curios_algebra::{Carrier, Integral, Pair, Reduct},
     curios_num::Integer,
 };
 
@@ -26,7 +26,7 @@ pub fn then_laws(result: Subterm, laws: impl FnOnce(&Term, &Term) -> Option<Term
 /// The bitwise lattice on ℤ, as `curios-algebra`'s `Operation::bitwise_identity` states it: `0` absorbs `and` and is the unit of `or` and `xor`; `-1` is the unit of `and` and absorbs `or`; `and` and `or` are idempotent and `xor` self-cancels. What is read here is whether an operand is zero or `-1` and whether the two are one term. At ℕ the operations hold no law in a fold: each steps as its defining equation does (`reduce_nat_bitwise`).
 pub fn bitwise_laws(left: &Term, right: &Term, op: &Intrinsic) -> Option<Term> {
     let Declaration::Operation {
-        carrier: Carrier::Integer,
+        carrier: Carrier::Integral(Integral::Integer),
         operation,
         ..
     } = op.algebra()
@@ -51,7 +51,7 @@ pub fn bitwise_laws(left: &Term, right: &Term, op: &Intrinsic) -> Option<Term> {
 /// A shift by `0` is the value, and a shifted `0` is `0`, on ℤ — the two shift laws that build nothing, which is why they are the two stated here: a law beside a fold takes no reducer to charge. The one that builds, `shl(x, k) = 2ᵏ · x` for a literal `k`, is `then_coefficient`'s, which has the reducer in hand and charges the coefficient before it exists. The count is a natural.
 pub fn shift_laws(left: &Term, right: &Term, op: &Intrinsic) -> Option<Term> {
     let Declaration::Operation {
-        carrier: Carrier::Integer,
+        carrier: Carrier::Integral(Integral::Integer),
         operation,
         ..
     } = op.algebra()

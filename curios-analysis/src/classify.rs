@@ -27,7 +27,7 @@ mod test_support;
 
 use {
     crate::{Outcome, read},
-    curios_algebra::{Carrier, Family, Operation, declares},
+    curios_algebra::{Carrier, Family, Integral, Operation, declares},
     curios_common::{Ordered, Persistent, recurse},
     curios_core::{
         Build, Cost, Declaration, Free, Hearing, Intrinsic, Nat, Probe, ReduceError, Reducer,
@@ -1065,9 +1065,12 @@ fn arithmetic(kind: Kind) -> bool {
     matches!(
         kind,
         (
-            Carrier::Natural,
+            Carrier::Integral(Integral::Natural),
             Operation::Sum | Operation::Product | Operation::Successor
-        ) | (Carrier::Integer, Operation::Sum | Operation::Product)
+        ) | (
+            Carrier::Integral(Integral::Integer),
+            Operation::Sum | Operation::Product
+        )
     )
 }
 
@@ -1183,9 +1186,12 @@ fn canonical(
         _ => None,
     };
     let normal = match carrier {
-        Some(Carrier::Natural) => Nat::normalize(reducer, term.clone())?,
-        Some(Carrier::Integer) => int_normalize(reducer, term.clone())?,
-        _ => term.clone(),
+        Some(Carrier::Integral(Integral::Natural)) => Nat::normalize(reducer, term.clone())?,
+        Some(Carrier::Integral(Integral::Integer)) => int_normalize(reducer, term.clone())?,
+        Some(
+            Carrier::Boolean | Carrier::Byte | Carrier::Float | Carrier::Bytes | Carrier::List,
+        )
+        | None => term.clone(),
     };
     classes.stuck.insert(normal.clone(), false);
     classes.canonical.insert(term.clone(), normal.clone());
