@@ -7,7 +7,7 @@ use {
     curios_common::{Span, SyntaxRegistry},
     curios_core::Bound,
     curios_surface::{Lowered, Node, Transient},
-    std::collections::{BTreeMap, BTreeSet, HashMap, HashSet},
+    std::collections::{BTreeMap, BTreeSet, HashSet},
 };
 
 /// What the unit-wide passes read of one lowered item, taken once, where it is lowered and its terms are open: the passes then read no term, so an item a later lowering keeps answers them as one it lowers does.
@@ -192,14 +192,6 @@ fn witness_concept(let_: &FlatLet) -> Option<curios_core::Global> {
     matches!(let_.kind, curios_core::DefinitionKind::Witness)
         .then(|| head_of(&let_.type_))
         .flatten()
-}
-
-/// Owner index (declared name → node) over the given nodes only.
-pub fn owner_of(items: &[FlatItem], nodes: &[usize]) -> HashMap<curios_core::Global, usize> {
-    nodes
-        .iter()
-        .flat_map(|&n| items[n].names().into_iter().map(move |name| (name, n)))
-        .collect()
 }
 
 /// The external references of an inductive registry entry: every declaration its telescopes reference. Binder names (parameters, payload binders) are captured by `Telescope::build` and never appear here; the index types' references also live in the type binding's own signature, but are included for robustness.

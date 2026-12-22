@@ -671,15 +671,12 @@ pub struct PreparedText {
     /// The declarations a later lowering may keep, by the text each was lowered from, made the first time a lowering over the unit asks, or handed over by the lowering that made the unit over a baseline.
     #[archived_skip]
     by_text: OnceCell<Persistent<Key, i64>>,
-    /// What the `unused-declaration` lint's roots reach of the unit's items, made the first time a lowering over the unit asks, or handed over by the lowering that made the unit over a baseline ([`Reachability`]).
+    /// What the `unused-declaration` lint's roots reach of the unit's items, handed over by the lowering that made the unit, which decides the lint by it, and made for a unit restored the first time a lowering over it asks ([`Reachability`]).
     #[archived_skip]
     reachability: OnceCell<Rc<Reachability>>,
     /// How many module bodies import each module, made the first time a lowering over the unit asks, or handed over by the lowering that made the unit over a baseline: what says whether a module is still offered once a body stops importing it.
     #[archived_skip]
     importers: OnceCell<Persistent<Qualifier, usize>>,
-    /// What the entry's terms name, each a root of the lint, where the unit was lowered in this process: nothing for a unit with no entry, and `None` for one restored, whose entry no unit holds.
-    #[archived_skip]
-    entry_roots: Option<Rc<BTreeSet<curios_core::Global>>>,
 }
 
 /// An item the parser could not read, as the lowering carries it: the parser's report, and the name its head declared, registered so a reference to it resolves to this name — which the elaborator withholds, as it withholds every dependent of a refusal — rather than reporting as unbound. `None` where the head did not parse as far as a name, whose references then report as the unbound names they are.
@@ -1230,14 +1227,9 @@ impl PreparedText {
         if let Some(held) = self.reachability.get() {
             return Some(held);
         }
-        let entry = match (
-            &self.entry_roots,
-            self.mounts.iter().any(|mount| mount.prefix.is_root()),
-        ) {
-            (Some(entry), _) => (**entry).clone(),
-            (None, false) => BTreeSet::new(),
-            (None, true) => return None,
-        };
+        if self.mounts.iter().any(|mount| mount.prefix.is_root()) {
+            return None;
+        }
         let items = reachability::Items {
             items: &self.core.items,
             places: self.places(),
@@ -1249,7 +1241,7 @@ impl PreparedText {
                 items,
                 &self.public,
                 &self.mounts,
-                entry,
+                BTreeSet::new(),
                 prover.clone(),
             ))
         }))
@@ -2834,26 +2826,6 @@ fn into_core_unit_within(
         (Some(_), None) => None,
     };
 
-    // Whole, what no root reaches is found by a walk from every root; over a baseline, it is the baseline's decided again where the edit could have moved it, once the unit is a version of the baseline's.
-    let whole_dead = match &baseline {
-        None => unused_declarations(&Declarations {
-            items: &flat_items,
-            facts: &facts,
-            entry: entry.as_ref(),
-            table: &table,
-            public: &public,
-            own: &own,
-            mod_spans: &mod_spans,
-            syntax,
-            place_module: &|module| {
-                let written = mod_spans.get(module)?;
-                shared
-                    .anchoring
-                    .line(module.without_last(), written, written)
-            },
-        }),
-        Some(_) => Vec::new(),
-    };
     let made_first = made
         .iter()
         .filter_map(|index| flat_items[*index].names().first().copied())
@@ -3037,24 +3009,26 @@ fn into_core_unit_within(
         }
     };
 
-    // Over a baseline, what no root reaches decided again where the edit could have moved it, and every item decided again where the modules open to a consumer may have.
-    let (reachability, dead) = match &baseline {
-        Some(baseline) => {
-            let earlier = baseline.unit();
-            let now = reachability::Items {
-                items: &items,
-                places: places
-                    .get()
-                    .expect("a version holds where it places each name"),
-                records: &records,
-            };
-            let made_places = made_first
-                .iter()
-                .filter_map(|name| now.places.place(name).map(|place| place.item()))
-                .collect::<Vec<_>>();
-            let prover = prover_roots(syntax);
-            let state = match (earlier.reachability(&prover), &reread) {
-                (Some(state), Some(exported)) => state.revised(
+    // What no root reaches: over a baseline, decided again where the edit could have moved it; of a unit lowered whole, and where the modules open to a consumer may have moved, by a walk from every root.
+    let core = curios_core::Definitions { items };
+    let (reachability, dead) = {
+        let now = reachability::Items {
+            items: &core.items,
+            places: places.get_or_init(|| curios_core::Places::of(&core)),
+            records: &records,
+        };
+        let prover = prover_roots(syntax);
+        let earlier = baseline.as_ref().and_then(|baseline| {
+            let unit = baseline.unit();
+            Some((unit, unit.reachability(&prover)?))
+        });
+        let state = match (earlier, &reread) {
+            (Some((earlier, state)), Some(exported)) => {
+                let made_places = made_first
+                    .iter()
+                    .filter_map(|name| now.places.place(name).map(|place| place.item()))
+                    .collect::<Vec<_>>();
+                state.revised(
                     reachability::Items {
                         items: &earlier.core().items,
                         places: earlier.places(),
@@ -3066,27 +3040,26 @@ fn into_core_unit_within(
                         made: &made_places,
                         renamed: &renamed,
                         exported,
-                        entry: entry_roots.clone(),
+                        entry: entry_roots,
                         prover,
                     },
                     &|name| audiences.exported_at(name),
-                ),
-                _ => Reachability::of(now, public.own(), &own, entry_roots.clone(), prover),
-            };
-            let dead = state.lints(
-                now,
-                &|module, label| table.get(module)?.get_child(label),
-                &mod_spans,
-                &|module| {
-                    let written = mod_spans.get(module)?;
-                    shared
-                        .anchoring
-                        .line(module.without_last(), written, written)
-                },
-            );
-            (OnceCell::from(Rc::new(state)), dead)
-        }
-        None => (OnceCell::new(), whole_dead),
+                )
+            }
+            _ => Reachability::of(now, public.own(), &own, entry_roots, prover),
+        };
+        let dead = state.lints(
+            now,
+            &|module, label| table.get(module)?.get_child(label),
+            &mod_spans,
+            &|module| {
+                let written = mod_spans.get(module)?;
+                shared
+                    .anchoring
+                    .line(module.without_last(), written, written)
+            },
+        );
+        (OnceCell::from(Rc::new(state)), dead)
     };
     // Over a baseline, its paths with those of every name whose audience or exports were read again revised; otherwise made whole. Either where a report first asks.
     let paths = match (settled, &reread) {
@@ -3101,13 +3074,11 @@ fn into_core_unit_within(
     };
     // Over a baseline, its lexicon with the entries of every name lowered anew or dropped read again; otherwise made whole. Either where a report first asks.
     let lexicon = match (&baseline, &revision) {
-        (Some(baseline), Some(revision)) if items.is_shared() => {
+        (Some(baseline), Some(revision)) if core.items.is_shared() => {
             OnceCell::from(Rc::new(LexiconCell::over(
                 baseline.unit().lexicon_cell(),
                 revision.anew.union(&revision.dropped).copied().collect(),
-                curios_core::Definitions {
-                    items: items.clone(),
-                },
+                core.clone(),
                 places
                     .get()
                     .cloned()
@@ -3155,7 +3126,7 @@ fn into_core_unit_within(
         bodies,
         by_text: texts,
         revision,
-        core: curios_core::Definitions { items },
+        core,
         islands: minted.islands(),
         minted: Recorded::held(Rc::new(minted)),
         imports: Recorded::held(shared.imports.into_inner()),
@@ -3175,7 +3146,6 @@ fn into_core_unit_within(
         lookups: lookups.map(OnceCell::from).unwrap_or_default(),
         importers,
         reachability,
-        entry_roots: Some(Rc::new(entry_roots)),
     };
 
     Ok((unit, entry))

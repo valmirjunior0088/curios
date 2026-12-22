@@ -1,6 +1,10 @@
 //! `unused-declaration`: a private definition or module nothing reaches, the roots that reach one, and what a kept declaration reads.
 
-use {crate::into_core::test_support::*, curios_common::fill, std::collections::BTreeSet};
+use {
+    crate::into_core::{test_support::*, *},
+    curios_common::fill,
+    std::collections::BTreeSet,
+};
 
 #[test]
 fn a_private_definition_nothing_reaches_is_reported_at_its_name() {
@@ -366,5 +370,58 @@ fn a_derived_witness_uses_the_vocabulary_its_body_will_name() {
             "unused-declaration: unused declaration\n  `record` is never used\n  delete it, make it `pub`, or name it `_record` to keep it unused",
         ],
         "the control stopped holding: with no derived witness, nothing names the renderers",
+    );
+}
+
+/// Where each of `src`'s lowering lints stands, beside its kind: the byte its span starts at and the text it lies on.
+fn places(src: &str) -> Vec<(&'static str, usize, String)> {
+    let entrypoint = src.parse::<Entrypoint>().unwrap();
+    let unit = into_core_unit(
+        &UnitSource::entry(&entrypoint, &fixture_loader()),
+        &[],
+        syntax(),
+        None,
+    )
+    .unwrap();
+
+    unit.lints()
+        .iter()
+        .map(|lint| {
+            let at = lint.at.expect("an unused declaration's lint has a place");
+            let span = Anchors::resolved(&[unit.anchors()], &at).expect("its place resolves");
+
+            (
+                lint.kind.name(),
+                span.start,
+                span.source.text()[span.start..span.end].to_string(),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn an_unused_declaration_and_an_unused_module_stand_at_what_was_written() {
+    let src = r#"
+        mod Internal {
+            pub let a : Type = Type;
+        }
+        let helper : Type = Type;
+        Type
+    "#;
+
+    assert_eq!(
+        places(src),
+        [
+            (
+                "unused-declaration",
+                src.find("Internal").unwrap(),
+                "Internal".to_string()
+            ),
+            (
+                "unused-declaration",
+                src.find("helper").unwrap(),
+                "helper".to_string()
+            ),
+        ]
     );
 }

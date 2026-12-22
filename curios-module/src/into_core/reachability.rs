@@ -1,10 +1,11 @@
-//! Which of a unit's items the `unused-declaration` lint's roots reach, kept with the unit so a lowering over it decides again only what its edit could have moved ([`Reachability`]).
+//! Which of a unit's items the `unused-declaration` lint's roots reach, decided by a walk from every root where the unit is lowered whole, and kept with the unit so a lowering over it decides again only what its edit could have moved ([`Reachability`]). What the lint holds of and what it says is [`lint`](super::lint)'s.
 //!
-//! **Decided by a search, not a count.** An item is live where a root reaches it, so an item an edit could have moved — one lowered now, one whose readers or edges changed, one whose name an export now shows or no longer does — is decided by searching back through its readers for a root or an item already decided live. A search that runs out finds every item it passed dead too, since a root reaching one of them would reach the item. What changed of an item's liveness moves the items its edges reach, which are decided again in turn, so the lint's dead items are the ones a whole walk finds.
+//! **Over a baseline, decided by a search, not a count.** An item is live where a root reaches it, so an item an edit could have moved — one lowered now, one whose readers or edges changed, one whose name an export now shows or no longer does — is decided by searching back through its readers for a root or an item already decided live. A search that runs out finds every item it passed dead too, since a root reaching one of them would reach the item. What changed of an item's liveness moves the items its edges reach, which are decided again in turn, so the lint's dead items are the ones a whole walk finds.
 
 use {
     super::{
-        Gone, LoweredItem, PublicInterface, Records, Table, kept, unused_declaration, unused_module,
+        Gone, LoweredItem, PublicInterface, Records, Table, is_reportable, kept,
+        unused_declaration, unused_module,
     },
     curios_common::{Mount, Persistent, Qualifier, Sorted, Span},
     curios_surface::{Lint, Lowered},
@@ -105,19 +106,6 @@ impl<'u> Items<'u> {
             .map(|(index, (name, _))| (index, name))
             .collect()
     }
-}
-
-/// Whether a definition is one the reader declared under its own name: a `let`, a `foreign`, or the type former of an `induct`, `struct` or `concept`.
-fn is_reportable(declared: curios_core::Declared) -> bool {
-    matches!(
-        declared,
-        curios_core::Declared::Function
-            | curios_core::Declared::Value
-            | curios_core::Declared::Type
-            | curios_core::Declared::Inductive
-            | curios_core::Declared::Struct
-            | curios_core::Declared::Concept
-    )
 }
 
 /// The modules a consumer outside the unit reaches through public children from `own`'s prefixes.
