@@ -1,12 +1,25 @@
 # A loop is accepted where its own text shows a value
 
-A function not shown to end is accepted only where the certifier finds a value of the type it answers, since a loop at an empty type would prove anything ([Totality of the erased program](../../design/soundness/totality-of-the-erased-program.md)). The certifier looks for that value in the type and in the function's parameters (`witness`, `curios-cert/src/certifier/witness.rs`). Two ordinary loops are refused for want of one, though each states in its own text that there is one: a search handed a proof that what it looks for exists, and a loop that writes its answer in one of its arms.
+A function not shown to end is accepted only where the certifier finds a value of the type it answers, since a loop at an empty type would prove anything ([Totality of the erased program](../../design/soundness/totality-of-the-erased-program.md)). The certifier looks for that value in the type and in the function's parameters (`witness`, `curios-cert/src/certifier/witness.rs`). It takes the first value it meets at each step and goes back on none, so ordinary loops are refused though their own text shows a value: one that answers a number under a bound its default does not meet, one that writes its answer in an arm, and a search handed a proof that what it looks for exists. **The search moves to the elaborator, which writes the value it finds beside the loop, and the certifier types what is written** (decided by the user on 2026-12-22).
 
-**Not refined yet.** Its next step is a decision, put to the user: the designs below, each with its argument that it lets no loop at an empty type through.
+**Its next step is stage 1**, a prototype in a scratch tree.
 
 ## What is refused today
 
 Each program was run with its control at the compiler built from `COMMIT`.
+
+**A loop whose answer is bounded.**
+
+```text
+struct Positive: Type { n: Nat, @ok: Holds(0 < n) }
+let up(n: Nat) -> Positive =>
+    match n == 7
+    | true => Positive { n = 7 }
+    | false => up(n + 1)
+    end;
+```
+
+"No value of what it answers, `Positive`, was found." Without the field `@ok` it is accepted. A structure's first field is built alone, `0` for a `Nat`, and the next field's proof is then asked about `0`, so any structure whose default does not meet its own bound is refused.
 
 **A search handed a proof that it will succeed.**
 
@@ -22,7 +35,7 @@ let search(p: (Nat) -> Bool, @h: Somewhere(p), n: Nat) -> Found(p) =>
     end;
 ```
 
-"No value of what it answers, `Found(p)`, was found." With `otherwise: Found(p)` as a parameter in the proof's place it is accepted. Without either it is refused, as it must be: `p` may hold of nothing. No term takes data out of a proposition, so the certifier opens no given proof while it builds a value.
+"No value of what it answers, `Found(p)`, was found." With `otherwise: Found(p)` as a parameter in the proof's place it is accepted. Without either it is refused, as it must be: `p` may hold of nothing. No term takes data out of a proposition, so the certifier opens no given proof while it builds a value. Handed the two parts of the proof in its place, `at: Nat` and `@ok: Holds(p(at))`, it is refused as well: the field `at` is built as `0`, and nothing shows `p(0)`.
 
 **A loop that writes its answer.**
 
@@ -38,20 +51,34 @@ It is refused the same way. Carrying a `v: Vec(Nat, 2)` as a parameter, it is ac
 
 **What an author does instead** is take a value the caller has to make up, or answer an `Option` whose `none` every caller has to handle though it never comes.
 
-## Designs
+## The design
 
-- **For the proof: the certifier shows that the type has a value, where today it builds one.** It builds a proof of a proposition that holds a value of the type, and there it may open a given proof by a match. This takes one family in `/sys`, a slot of the registry for it and one more case of the search.
-- **For the written answer: an arm's answer is a candidate.** An answer that calls no member of the group, and that types under the function's parameters alone, is a value of the type under them. It is typed by the certifier's own check, as every candidate is. An answer that needs what its arm learned does not type there and is passed over.
-- **For the written answer, instead: a constructor's index is solved** against the one asked, as a match solves an arm's. It reaches a family indexed by its length, which is refused at 2 too, and not `/std`'s `Vec`, whose proof constrains a list already chosen.
+- **The elaborator writes the evidence.** For each member of a group that does not descend it finds a term of `(P: Prop, k: (T) -> P) -> P`, `T` being what the member answers, under the member's parameters. That type says that `T` has a value in Core's own types, naming nothing of the library, and it is a proposition, so a given proof may be opened to build a term of it. The elaborator tries what the certifier builds today, an answer that an arm of the member writes and that calls no member of the group, and what a given proof holds, with its own prover for each bound, and it may go back on a choice.
+- **The group keeps it**, a term beside each such member, which Curios/Core's text spells.
+- **The certifier types it**, under the member's parameters and under a local for each carrier of an effect it is told has a value, a function that ends in `Io`, `Box`, a latch or a handle, which is the fact it takes today. The evidence is refused where it names a member of its group or of any group being checked around it, whose descent is shown with this one folded. It is a proof, and is held to proof totality as any other: it reaches no definition not known to terminate, and holds no group of its own that does not descend. A group with none is refused in the words of today, which the elaborator says first.
+- **The search leaves the certifier**, `curios-cert/src/certifier/witness.rs` with it.
 
-Recommended: the first two. Neither has been tried.
+**Rejected.** The certifier's search taught more: a given proof opened through a family of `/sys` and a slot of the registry for it, and an arm's answer tried as a candidate. It puts a name of the library and more search into the trusted base, where the certifier "invents nothing" ([An independent certifier re-checks what the elaborator accepts](../../design/soundness/an-independent-certifier-re-checks-what-the-elaborator-accepts.md)); it refuses `search` still unless it also goes back on a field it built; and the next loop refused would ask for the next rule. **Rejected.** A constructor's index solved against the one asked, as a match solves an arm's: it reaches a family indexed by its length and not `/std`'s `Vec`, whose proof constrains a list already chosen.
+
+## How peers answer it
+
+- **Lean 4** asks that the type of a `partial def` be inhabited: its elaborator finds the instance and hands the kernel a constant whose value is written.
+- **Rocq** writes `search` as a function that ends, recursing on a proof that a witness lies ahead ([`ConstructiveEpsilon`](https://rocq-prover.org/doc/v8.19/stdlib/Coq.Logic.ConstructiveEpsilon.html)), which takes data out of a proposition where Curios takes none.
 
 ## Open
 
-- Whether a proof that the type has a value is enough. The rule needs no more than that, by reading, and the argument is to be written into the decision before the rule moves.
-- Whether an arm's answer may name what the arm binds, where the arm is taken for some values and not for others. As stated above it may not.
-- Both designs grow the trusted base, in the code [a charter](000-charters.md) names as a way to a false proof, so [a hunt](../../../.claude/commands/hunt-false.md) of that charter follows what lands.
+- **What the stored evidence costs**: how many groups of `/std` do not descend, and what each unit's image gains by a term beside each of their members.
+- **That a proof that the type has a value is enough.** The rule needs no more, by reading, and the argument is written into the decision before the rule moves.
+- **Whether an arm's answer may name what the arm binds**, where the arm is taken for some values and not for others. As stated it may not, since it is typed under the member's parameters alone.
+- **An author's own evidence**, written where the elaborator finds none, is not part of this and becomes possible with it.
+
+## Stages
+
+1. **The certifier reads evidence.** A prototype first, then the delivery: the elaborator writes what the certifier's search finds today, the group keeps it, and the certifier types it. **Check.** Every group of `/std` that does not descend is accepted, and what each unit's stored size gains is read; a loop at an empty type is refused with evidence forged for it in Curios/Core, among the forgeries one that names the member itself, one that names a loop of another group, one that encloses a loop of its own, and one that names a member of a group being checked around it, `down` of `a_recursion_takes_no_value_from_a_group_being_checked_around_it`; no verdict of the board moves.
+2. **The elaborator finds more**: `up`, `settle`, `search`, and `search` handed its two parts. **Check.** Each accepted, and refused without what shows its value.
+
+[A charter](000-charters.md) names the search as a way to a false proof, so [a hunt](../../../.claude/commands/hunt-false.md) of that charter follows stage 1, over a rule that is then the typing of a term.
 
 ## Verification and retirement
 
-`search` and `settle` are accepted. These stay refused: `search` without its proof, `let spin(k: Nat, n: Nat) -> Vec(Nat, n) => spin(k, n);`, and a loop at an empty type under every given the charter names. The decision states what the search opens and what it reads of the body, and this file is deleted.
+`up`, `settle` and `search` are accepted. These stay refused: `search` without its proof, `let spin(k: Nat, n: Nat) -> Vec(Nat, n) => spin(k, n);`, and a loop at an empty type under every given the charter names. The decision states what evidence is and what the certifier holds it to, in place of its rejection of a value written beside the group, and this file is deleted.
