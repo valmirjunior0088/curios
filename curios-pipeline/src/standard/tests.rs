@@ -169,7 +169,7 @@ fn supplied(prefix: &str) -> RootSource {
 fn a_package_named_std_takes_the_archived_roots_place() {
     let roots = root_prefixes();
     for claim in [std_source(), std_from_elsewhere(), supplied("std")] {
-        let index = stood_in_for(&roots, &[claim]).expect("a package named std");
+        let index = stood_in_for(&roots, Some(&claim)).expect("a package named std");
 
         assert_eq!(index + 1, roots.len(), "the last root, /std");
         assert_eq!(roots[index], Qualifier::from(["std"]));
@@ -178,14 +178,14 @@ fn a_package_named_std_takes_the_archived_roots_place() {
 
 #[test]
 fn a_package_named_otherwise_takes_no_roots_place() {
-    assert!(stood_in_for(&root_prefixes(), &[supplied("other")]).is_none());
-    assert!(stood_in_for(&root_prefixes(), &[]).is_none());
+    assert!(stood_in_for(&root_prefixes(), Some(&supplied("other"))).is_none());
+    assert!(stood_in_for(&root_prefixes(), None).is_none());
 }
 
 /// Only the last root can be taken, since the roots after a withheld one were compiled against it: a claim on the compiler's own root, which nothing could name anyway, collides with it as any claim does.
 #[test]
 fn a_package_named_sys_collides_with_the_compilers_own_root() {
-    assert!(stood_in_for(&root_prefixes(), &[supplied("sys")]).is_none());
+    assert!(stood_in_for(&root_prefixes(), Some(&supplied("sys"))).is_none());
 
     let error = compile_with_units(&[("sys", "pub let a : /std/Nat = 1;")], "0")
         .expect_err("the compiler's own root is in scope");
@@ -196,7 +196,11 @@ fn a_package_named_sys_collides_with_the_compilers_own_root() {
 /// A unit after the first has predecessors the archived unit was never compiled against, so it is not the one that takes the root's place — and it collides, as any later claim does.
 #[test]
 fn only_the_first_unit_can_take_a_roots_place() {
-    assert!(stood_in_for(&root_prefixes(), &[supplied("other"), std_source()]).is_none());
+    assert!(
+        fold_sources(&[supplied("other"), std_source()])
+            .iter()
+            .all(|source| source.stand_in().is_none())
+    );
 
     let error = compile_with_units(
         &[
@@ -264,7 +268,57 @@ fn the_withheld_root_is_offered_to_the_unit_taking_its_place() {
             Fold::new(&Judging::default(), &units, Some(&recording)).units(|_| {}, |_, _| Ok(()));
 
         assert_eq!(*recording.0.borrow(), [offered], "a unit claiming /{claim}");
+
+        let recording = Recording(RefCell::new(Vec::new()));
+        let _ = Fold::new(&Judging::default(), &[], Some(&recording)).unit(
+            &supplied(claim),
+            |_| {},
+            |_, _, _| Ok(()),
+        );
+
+        assert_eq!(
+            *recording.0.borrow(),
+            [offered],
+            "a subject claiming /{claim}"
+        );
     }
+}
+
+/// A fold plans what it compiles, once and whole: its scope, and the unit it compiles after the scope, so a reader's total never moves mid-run; a unit it only lowers is compiled no further, and is not planned.
+#[test]
+fn a_fold_plans_the_unit_it_compiles_after_its_scope_and_not_one_it_only_lowers() {
+    let scope = [supplied("a")];
+    let subject = supplied("b");
+    let mut compiled = Vec::new();
+    let mut lowered = Vec::new();
+
+    Fold::new(&Judging::default(), &scope, None)
+        .unit(
+            &subject,
+            |progress| {
+                if let Progress::Planned { units } = progress {
+                    compiled.push(units);
+                }
+            },
+            |_, _, _| Ok(()),
+        )
+        .map_err(String::from)
+        .expect("both units compile");
+    Fold::new(&Judging::default(), &scope, None)
+        .lowered_unit(
+            &subject,
+            |progress| {
+                if let Progress::Planned { units } = progress {
+                    lowered.push(units);
+                }
+            },
+            |_, _| (),
+        )
+        .map_err(String::from)
+        .expect("the scope compiles and the unit lowers");
+
+    assert_eq!(compiled, [2], "the scope and the unit, planned once");
+    assert_eq!(lowered, [1], "the scope alone");
 }
 
 /// Every authored source of the library with the module it is, by where it lies under the library's directory: `lib.crs` the root, `Nat/le.crs` the module `/std/Nat/le`. The library's own tests are units of their own and are left out.

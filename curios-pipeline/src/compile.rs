@@ -2114,7 +2114,7 @@ impl After {
 ///
 /// Each source arrives beside the baseline its assembler offers for it — `None` for every unit but one taking a prelude root's place, which is decided where the sources are built rather than recognized here. The offer goes to `cache` on a miss, which decides what becomes of it, and with no cache nothing is taken.
 ///
-/// `listeners` are told of the last unit: its lowering as soon as it is made or restored, and its findings where it is refused ([`Listeners`]).
+/// None of `sources` is the fold's subject, so no listener is told of them, and no plan is announced here: the fold that calls this announces one for every unit it compiles ([`Progress::Planned`]), and compiles its subject after them by `compile_subject`.
 pub fn compile_units<'a, P>(
     judging: &Judging,
     base: Predecessors<'a>,
@@ -2122,146 +2122,188 @@ pub fn compile_units<'a, P>(
     sources: &[(UnitSource<'_>, Option<&Unit>)],
     cache: Option<&dyn Cache>,
     mut progress: P,
-    listeners: Listeners<'_>,
 ) -> Result<Vec<Unit>, CompileError>
 where
     P: FnMut(Progress<'_>),
 {
     let mut produced: Vec<Unit> = Vec::new();
-    progress(Progress::Planned {
-        units: sources.len(),
-    });
 
-    for (index, (source, offered)) in sources.iter().enumerate() {
-        // The last unit is the fold's subject, and the one whose lowering and findings are told.
-        let subject = index + 1 == sources.len();
-        let read = listeners.read.filter(|_| subject);
-        let told_elaborated = listeners.elaborated.filter(|_| subject);
+    for (source, offered) in sources {
         let predecessors = base
             .units()
             .iter()
             .copied()
             .chain(produced.iter())
             .collect::<Vec<_>>();
-        let told = |text: &PreparedText| {
-            if let Some(read) = read {
-                read(&predecessors, text, None);
-            }
-        };
-
-        // Announced *after* the cache is consulted and *before* the work, so a reported operation is one that is actually about to happen and its timing starts where it does.
-        let (hit, baseline) = held(source, *offered, cache);
-        if let Some(unit) = hit {
-            progress(Progress::Reused(&source.prefix()));
-            // A unit read from Curios/Core holds no lowering to tell of.
-            if let Some(text) = unit.text() {
-                told(text);
-                if let Some(tell) = told_elaborated {
-                    tell(
-                        &predecessors,
-                        text,
-                        unit.core(),
-                        unit.traces(),
-                        Some(unit.certification()),
-                    );
-                }
-            }
-            answered(source, &unit)?;
-            produced.push(unit);
-            continue;
-        }
-
-        let prefix = source.prefix();
-        let compiled = source.compiled();
-        progress(match &baseline {
-            Some(_) => Progress::Recompiling {
-                unit: &prefix,
-                compiled,
-            },
-            None => Progress::Compiling {
-                unit: &prefix,
-                compiled,
-            },
-        });
-
-        // A refused subject's findings, its lowering's lints and what its elaboration held, for whoever is told of them.
-        let mut findings = None;
-        let mut refused = |text: &PreparedText, observed: &Observed| {
-            findings = Some(Findings::of_text(text, observed));
-            if let (Some(tell), Some((elaborated, traces))) =
-                (told_elaborated, &observed.elaborated)
-            {
-                tell(&predecessors, text, elaborated, traces, None);
-            }
-        };
-        let mut walked = |walked: Walked<'_>| {
-            progress(Progress::Walked {
-                unit: &prefix,
-                done: walked.done,
-                of: walked.of,
-                on: walked.on,
-            });
-        };
-        let moved = baseline.as_ref().map(|earlier| {
-            predecessors
-                .iter()
-                .map(|unit| earlier.after.moved(unit))
-                .collect::<Vec<_>>()
-        });
-        let compiled = compile_unit(
+        let unit = fold_step(
             judging,
-            Predecessors::over(&predecessors),
+            &predecessors,
             syntax,
-            source,
-            baseline
-                .as_ref()
-                .zip(moved.as_deref())
-                .map(|(earlier, moved)| Over {
-                    baseline: &earlier.unit,
-                    moved,
-                    candidates: earlier.candidates.as_deref(),
-                }),
-            &told,
-            Telling {
-                walked: Some(&mut walked),
-                refused: Some(&mut refused),
-            },
-        );
-        let unit = match compiled {
-            Ok(unit) => {
-                if let (Some(tell), Some(text)) = (told_elaborated, unit.text()) {
-                    tell(
-                        &predecessors,
-                        text,
-                        unit.core(),
-                        unit.traces(),
-                        Some(unit.certification()),
-                    );
-                }
-
-                unit
-            }
-            Err(error) => {
-                if let (Some(tell), Some(findings), true) = (listeners.refused, findings, subject) {
-                    tell(findings);
-                }
-                return Err(error);
-            }
-        };
-        progress(Progress::Compiled { unit: &prefix });
-
-        // Announced on its own: what a cache does with a unit is no part of compiling it, and it is where a large unit's record is made.
-        if let Some(cache) = cache {
-            progress(Progress::Filing { unit: &prefix });
-            profile!("cache::put" => cache.put(source, &unit));
-            progress(Progress::Filed { unit: &prefix });
-        }
-
-        answered(source, &unit)?;
+            (source, *offered),
+            cache,
+            &mut progress,
+            Listeners::default(),
+        )?;
         produced.push(unit);
     }
 
     Ok(produced)
+}
+
+/// Compile `source`, a fold's subject unit, against `base`, everything the fold compiled before it, telling `listeners` of it: its lowering as soon as it is made or restored, its declarations as elaboration established them, and its findings where it is refused ([`Listeners`]). It announces no plan, as [`compile_units`] announces none: the fold that calls it planned the subject with its scope.
+pub fn compile_subject<P>(
+    judging: &Judging,
+    base: Predecessors<'_>,
+    syntax: &SyntaxRegistry,
+    source: (&UnitSource<'_>, Option<&Unit>),
+    cache: Option<&dyn Cache>,
+    mut progress: P,
+    listeners: Listeners<'_>,
+) -> Result<Unit, CompileError>
+where
+    P: FnMut(Progress<'_>),
+{
+    fold_step(
+        judging,
+        base.units(),
+        syntax,
+        source,
+        cache,
+        &mut progress,
+        listeners,
+    )
+}
+
+/// One unit of a fold: `source` taken from `cache`, or compiled against `predecessors` over the baseline `cache` gives for it, `offered` being what the fold's assembler offers, announced to `progress`, handed to `cache`, and told to `listeners`.
+fn fold_step<P>(
+    judging: &Judging,
+    predecessors: &[&Unit],
+    syntax: &SyntaxRegistry,
+    (source, offered): (&UnitSource<'_>, Option<&Unit>),
+    cache: Option<&dyn Cache>,
+    progress: &mut P,
+    listeners: Listeners<'_>,
+) -> Result<Unit, CompileError>
+where
+    P: FnMut(Progress<'_>),
+{
+    let told = |text: &PreparedText| {
+        if let Some(read) = listeners.read {
+            read(predecessors, text, None);
+        }
+    };
+
+    // Announced *after* the cache is consulted and *before* the work, so a reported operation is one that is actually about to happen and its timing starts where it does.
+    let (hit, baseline) = held(source, offered, cache);
+    if let Some(unit) = hit {
+        progress(Progress::Reused(&source.prefix()));
+        // A unit read from Curios/Core holds no lowering to tell of.
+        if let Some(text) = unit.text() {
+            told(text);
+            if let Some(tell) = listeners.elaborated {
+                tell(
+                    predecessors,
+                    text,
+                    unit.core(),
+                    unit.traces(),
+                    Some(unit.certification()),
+                );
+            }
+        }
+        answered(source, &unit)?;
+
+        return Ok(unit);
+    }
+
+    let prefix = source.prefix();
+    let compiled = source.compiled();
+    progress(match &baseline {
+        Some(_) => Progress::Recompiling {
+            unit: &prefix,
+            compiled,
+        },
+        None => Progress::Compiling {
+            unit: &prefix,
+            compiled,
+        },
+    });
+
+    // A refused subject's findings, its lowering's lints and what its elaboration held, for whoever is told of them.
+    let mut findings = None;
+    let mut refused = |text: &PreparedText, observed: &Observed| {
+        findings = Some(Findings::of_text(text, observed));
+        if let (Some(tell), Some((elaborated, traces))) =
+            (listeners.elaborated, &observed.elaborated)
+        {
+            tell(predecessors, text, elaborated, traces, None);
+        }
+    };
+    let mut walked = |walked: Walked<'_>| {
+        progress(Progress::Walked {
+            unit: &prefix,
+            done: walked.done,
+            of: walked.of,
+            on: walked.on,
+        });
+    };
+    let moved = baseline.as_ref().map(|earlier| {
+        predecessors
+            .iter()
+            .map(|unit| earlier.after.moved(unit))
+            .collect::<Vec<_>>()
+    });
+    let compiled = compile_unit(
+        judging,
+        Predecessors::over(predecessors),
+        syntax,
+        source,
+        baseline
+            .as_ref()
+            .zip(moved.as_deref())
+            .map(|(earlier, moved)| Over {
+                baseline: &earlier.unit,
+                moved,
+                candidates: earlier.candidates.as_deref(),
+            }),
+        &told,
+        Telling {
+            walked: Some(&mut walked),
+            refused: Some(&mut refused),
+        },
+    );
+    let unit = match compiled {
+        Ok(unit) => {
+            if let (Some(tell), Some(text)) = (listeners.elaborated, unit.text()) {
+                tell(
+                    predecessors,
+                    text,
+                    unit.core(),
+                    unit.traces(),
+                    Some(unit.certification()),
+                );
+            }
+
+            unit
+        }
+        Err(error) => {
+            if let (Some(tell), Some(findings)) = (listeners.refused, findings) {
+                tell(findings);
+            }
+            return Err(error);
+        }
+    };
+    progress(Progress::Compiled { unit: &prefix });
+
+    // Announced on its own: what a cache does with a unit is no part of compiling it, and it is where a large unit's record is made.
+    if let Some(cache) = cache {
+        progress(Progress::Filing { unit: &prefix });
+        profile!("cache::put" => cache.put(source, &unit));
+        progress(Progress::Filed { unit: &prefix });
+    }
+
+    answered(source, &unit)?;
+
+    Ok(unit)
 }
 
 /// What a compilation of `source` starts from: the unit `cache` holds for it, or the baseline `cache` compiles it over, `offered` being what whoever assembled the fold offers for the source. A baseline is asked for only on a miss: a hit is the empty case of a recompile, where nothing changed and everything is reused.
@@ -2407,7 +2449,7 @@ pub type ReadElaborated<'a> = &'a dyn Fn(
     Option<&curios_core::Certification>,
 );
 
-/// What a fold's units are compiled telling of its subject, the last of them: its lowering as soon as it is made or restored, its declarations as elaboration established them, and its findings where it is refused.
+/// What a fold's subject unit is compiled telling ([`compile_subject`]): its lowering as soon as it is made or restored, its declarations as elaboration established them, and its findings where it is refused.
 #[derive(Clone, Copy, Default)]
 pub struct Listeners<'a> {
     pub read: Option<ReadLowering<'a>>,

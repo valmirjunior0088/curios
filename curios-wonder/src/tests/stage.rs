@@ -5,7 +5,7 @@ use {
     curios_common::Qualifier,
     curios_common::Source,
     curios_core::Global,
-    curios_module::{Overlay, RootSource},
+    curios_module::{Overlay, RootSource, ScopedUnit},
     curios_pipeline::{Judging, PartRung, Rung, UnitRung},
     curios_surface::WrittenIn,
     std::path::Path,
@@ -82,7 +82,10 @@ fn a_library_is_reprinted_at_each_rung_a_unit_has() {
 
         crate::unit_stage(
             &Judging::default(),
-            vec![library],
+            ScopedUnit {
+                scope: Vec::new(),
+                unit: library,
+            },
             &Origin::File(file.to_path_buf()),
             &overlay,
             None,
@@ -110,7 +113,10 @@ fn a_librarys_core_rung_lowers_it_and_compiles_nothing() {
 
     let printed = crate::unit_stage(
         &Judging::default(),
-        vec![library],
+        ScopedUnit {
+            scope: Vec::new(),
+            unit: library,
+        },
         &Origin::File(file.to_path_buf()),
         &overlay,
         None,
@@ -200,7 +206,10 @@ fn a_librarys_own_declaration_is_its_part_of_each_rung_a_unit_has() {
         let printed = crate::named_unit_stage(
             &Judging::default(),
             Subject::Unit {
-                units: vec![library],
+                scoped: ScopedUnit {
+                    scope: Vec::new(),
+                    unit: library,
+                },
             },
             &Global::Authored(Qualifier::from(["answers", "answer"])),
             asked,

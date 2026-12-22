@@ -578,6 +578,36 @@ impl Default for RootSource {
     }
 }
 
+/// A unit asked about, apart from the units it is compiled after: what a question about one unit, its test run and its documentation compile, so the unit is the one asked about wherever it is read and never the last of a list.
+pub struct ScopedUnit {
+    /// The units `unit` is compiled after, in the order a fold compiles them, each after everything it reads.
+    pub scope: Vec<RootSource>,
+    /// The unit asked about.
+    pub unit: RootSource,
+}
+
+impl ScopedUnit {
+    /// This unit compiled tested and every unit of its scope built, as `curios test` compiles its subject ([`RootSource::tested`]).
+    pub fn tested(self) -> Self {
+        Self {
+            unit: self.unit.tested(),
+            ..self
+        }
+    }
+
+    /// Every unit of the fold with `overlay` consulted before the disk ([`RootSource::with_overlay`]).
+    pub fn with_overlay(self, overlay: &Overlay) -> Self {
+        Self {
+            scope: self
+                .scope
+                .into_iter()
+                .map(|unit| unit.with_overlay(overlay.clone()))
+                .collect(),
+            unit: self.unit.with_overlay(overlay.clone()),
+        }
+    }
+}
+
 /// One file as a thread holds it: the last text of it that parsed, with its tree, and the text it was last read as where nothing has parsed that one.
 ///
 /// Two texts and never more, so the memo is bounded by how many files a process reads and never by how often one is edited. They differ where the file was read and not parsed since — a text that does not parse, or one whose tree nothing has asked for.

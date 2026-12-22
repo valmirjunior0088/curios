@@ -502,7 +502,8 @@ fn no_argument_selects_the_package_entire() {
     };
 
     let library = entire.library().expect("a scope").expect("a library");
-    assert_eq!(prefixes(library.units), vec!["/app".to_string()]);
+    assert!(library.units.scope.is_empty());
+    assert_eq!(prefixes(vec![library.units.unit]), vec!["/app".to_string()]);
 
     let programs = entire.programs().expect("every program");
     let names = programs
@@ -543,7 +544,33 @@ fn a_declared_library_module_selects_the_library_through_it() {
     };
 
     assert_eq!(library.through, Some(root.join("util.crs")));
-    assert_eq!(library.units.len(), 1);
+    assert!(library.units.scope.is_empty());
+}
+
+/// A library whose header is gone by the time the graph is walked answers no library, so the file is placed as in a package with none.
+#[test]
+fn a_library_whose_header_is_gone_is_selected_through_no_file() {
+    let root = tree(
+        "unplaced-library",
+        &[
+            (
+                "curios.toml",
+                concat!(
+                    "compiler = \"",
+                    env!("CARGO_PKG_VERSION"),
+                    "\"\nname = \"app\"\n"
+                ),
+            ),
+            ("util.crs", ""),
+        ],
+    );
+    let governing = Governing::of(&root, None).expect("a governed package");
+
+    assert!(
+        library_through(&governing, &Overlay::default(), &root.join("util.crs"))
+            .expect("the graph is walked")
+            .is_none()
+    );
 }
 
 /// An executable's entry is its program, a module the entry's `mod` chain reaches is the same program selected through that module, and a file beside the entry that no `mod` reaches is loose — told the line that would declare it.
@@ -725,7 +752,7 @@ fn a_members_module_is_placed_in_its_library_under_the_umbrella_root() {
         panic!("a declared module of the library is the library");
     };
     assert_eq!(library.root, root.to_path_buf());
-    assert_eq!(library.units.len(), 1);
+    assert!(library.units.scope.is_empty());
 }
 
 /// Naming an umbrella outright with `--manifest` is refused: nothing can be asked of a manifest that compiles nothing.

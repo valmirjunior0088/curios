@@ -6,13 +6,13 @@ use {
     crate::{
         Described, Diagnosis, Origin, Overlaid, Severity, Subject, declared_where,
         described_core_text, described_entry, described_in_text, described_unit, of_error, open,
-        overlaid, tested_last,
+        overlaid,
     },
     curios_common::{MAX_LINE_WIDTH, Qualifier, Source, SourceName},
     curios_core::{Build, Definitions, Global, Item},
     curios_cps::held,
     curios_emit::emitted_functions,
-    curios_module::{Overlay, PreparedText, RootSource, SYNTAX, read_module},
+    curios_module::{Overlay, PreparedText, RootSource, SYNTAX, ScopedUnit, read_module},
     curios_pipeline::{
         Cache, EntryTail, Fold, Judging, PartRung, PartView, Progress, Reached, Rung, Stage,
         UnitRung,
@@ -134,19 +134,19 @@ pub fn stage(
     }
 }
 
-/// The rung `rung` of a unit — a library or a loose module, the last of `units`, compiled against the ones before it and the prelude — asked through `through`, as its rendering. A unit has the rungs [`UnitRung`] names and no other: every rung from `anf` on is rooted at a program's entry.
+/// The rung `rung` of `scoped`'s unit — a library or a loose module, compiled after its scope and the prelude — asked through `through`, as its rendering. A unit has the rungs [`UnitRung`] names and no other: every rung from `anf` on is rooted at a program's entry.
 ///
 /// **Each rung reprints what the unit holds of it, and none prints an entry.** `text` is the parse of the text asked through — a file, read through `overlay`, or what standard input held — since a unit is several files and the rung's printer reprints one. `core` is the unit's lowering, made over the units before it as a question about a place makes one, and the unit checked nowhere (`Fold::lowered_unit`). `core-elab` is its elaborated module as it stands, compiled over `cache` as a build compiles it.
 pub fn unit_stage(
     judging: &Judging,
-    units: Vec<RootSource>,
+    scoped: ScopedUnit,
     through: &Origin,
     overlay: &Overlay,
     cache: Option<&Verdicts>,
     rung: UnitRung,
     progress: &mut dyn FnMut(Progress<'_>),
 ) -> Result<String, Unanswered> {
-    let units = overlaid(units, overlay);
+    let scoped = scoped.with_overlay(overlay);
     let reached = cache.map(|cache| Overlaid::over(cache, overlay));
     let cached = reached.as_ref().map(|cache| cache as &dyn Cache);
     let rendered = match rung {
@@ -171,17 +171,24 @@ pub fn unit_stage(
                     }]
                 })
         }
-        UnitRung::Core => Fold::new(judging, &units, cached)
-            .lowered_unit(&mut *progress, |scope, lowered| {
+        UnitRung::Core => Fold::new(judging, &scoped.scope, cached)
+            .lowered_unit(&scoped.unit, &mut *progress, |scope, lowered| {
                 lowered
                     .core()
                     .spelled(&dumped_over(scope.iter().map(|unit| unit.core())))
                     .to_string()
             })
             .map_err(of_error),
-        UnitRung::CoreElab => last_unit(judging, &units, cached, progress, |unit, spelling| {
-            unit.core().spelled(spelling).to_string()
-        }),
+        UnitRung::CoreElab => Fold::new(judging, &scoped.scope, cached)
+            .unit(&scoped.unit, &mut *progress, |prelude, produced, unit| {
+                let before = prelude
+                    .iter()
+                    .map(|unit| unit.core())
+                    .chain(produced.iter().map(Unit::core));
+
+                Ok(unit.core().spelled(&dumped_over(before)).to_string())
+            })
+            .map_err(of_error),
     };
 
     rendered.map_err(Unanswered::Diagnostics)
@@ -212,31 +219,6 @@ pub fn core_text_unit_stage(
         .map_err(|error| Unanswered::Diagnostics(of_error(error)))
 }
 
-/// What `read` makes of the last of `units` once the fold has compiled it over `cache`, under the spelling a dump of its Core is written in — a test's and a foreign row's forms made against the units before it, the prelude's roots first — or what stopped the fold.
-fn last_unit(
-    judging: &Judging,
-    units: &[RootSource],
-    cache: Option<&dyn Cache>,
-    progress: &mut dyn FnMut(Progress<'_>),
-    read: impl FnOnce(&Unit, &Rc<Spelling>) -> String,
-) -> Result<String, Vec<Diagnosis>> {
-    Fold::new(judging, units, cache)
-        .units(&mut *progress, |prelude, produced| {
-            Ok(produced
-                .split_last()
-                .map(|(last, before)| {
-                    let before = prelude
-                        .iter()
-                        .map(|unit| unit.core())
-                        .chain(before.iter().map(Unit::core));
-
-                    read(last, &dumped_over(before))
-                })
-                .unwrap_or_default())
-        })
-        .map_err(of_error)
-}
-
 /// What `wonder --name PATH --stage RUNG` reprints: the declaration `asked` names in `subject`'s scope, as `--name` describes it, and its part at the rung `rung`. `None` where nothing in scope is declared at `asked`.
 ///
 /// **A declaration's part is what its text holds at the rung**, the items a type's constructors and methods lower to among them. `text` is that text parsed and reprinted. `core` is the items it lowered to in the subject's own lowering, which only the subject keeps: a unit in scope keeps none, so a declaration of one is refused with the file that holds it ([`UnitPartRefusal::Kept`]). `core-elab` is its items in the elaborated module of the unit that declares it, the subject's own compiled as the subject is. A part is printed by the printer that prints a whole module, narrowed to its items ([`Spelling::narrowed_to`]), so each reads as it reads in the whole.
@@ -253,29 +235,32 @@ pub fn named_unit_stage(
     let through = reached.as_ref().map(|cache| cache as &dyn Cache);
 
     match subject {
-        Subject::Unit { units } => {
-            let units = tested_last(overlaid(units, overlay));
-            let Some(described) = described_unit(judging, &units, asked, through, &mut *progress)
+        Subject::Unit { scoped } => {
+            let scoped = scoped.with_overlay(overlay).tested();
+            let Some(described) = described_unit(judging, &scoped, asked, through, &mut *progress)
                 .map_err(stopped_part)?
             else {
                 return Ok(None);
             };
             let part = match unit {
                 UnitRung::Text => text_part(&described)?,
-                UnitRung::Core => Fold::new(judging, &units, through)
-                    .lowered_unit(&mut *progress, |scope, own| lowered_part(asked, scope, own))
+                UnitRung::Core => Fold::new(judging, &scoped.scope, through)
+                    .lowered_unit(&scoped.unit, &mut *progress, |scope, own| {
+                        lowered_part(asked, scope, own)
+                    })
                     .map_err(of_error)
                     .map_err(stopped_part)??,
-                UnitRung::CoreElab => Fold::new(judging, &units, through)
-                    .units(&mut *progress, |prelude, produced| {
-                        let Some((last, before)) = produced.split_last() else {
-                            return Ok(String::new());
-                        };
-                        let scope = prelude.iter().copied().chain(before).collect::<Vec<_>>();
-                        let own = last.text().expect("a library is lowered from its text");
+                UnitRung::CoreElab => Fold::new(judging, &scoped.scope, through)
+                    .unit(
+                        &scoped.unit,
+                        &mut *progress,
+                        |prelude, produced, compiled| {
+                            let scope = prelude.iter().copied().chain(produced).collect::<Vec<_>>();
+                            let own = compiled.text().expect("a library is lowered from its text");
 
-                        Ok(elaborated_part(asked, &scope, own, Some(last.core())))
-                    })
+                            Ok(elaborated_part(asked, &scope, own, Some(compiled.core())))
+                        },
+                    )
                     .map_err(of_error)
                     .map_err(stopped_part)?,
             };

@@ -23,7 +23,7 @@ pub use package_root::PackageRoot;
 
 mod root_source;
 use root_source::*;
-pub use root_source::{ArchivedCompiled, Compiled, Overlay, RootSource};
+pub use root_source::{ArchivedCompiled, Compiled, Overlay, RootSource, ScopedUnit};
 
 mod into_core;
 pub use into_core::{

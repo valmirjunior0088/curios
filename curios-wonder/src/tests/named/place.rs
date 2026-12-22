@@ -5,7 +5,7 @@ use {
     crate::*,
     curios_common::Source,
     curios_core::{Declared, Totality},
-    curios_module::{Overlay, RootSource},
+    curios_module::{Overlay, RootSource, ScopedUnit},
     curios_pipeline::Judging,
     curios_surface::WrittenIn,
     std::path::{Path, PathBuf},
@@ -483,10 +483,10 @@ fn a_field_of_a_structure_in_scope_answers_where_its_unit_writes_it() {
     let placed = crate::checked(
         &Judging::default(),
         Subject::Unit {
-            units: vec![
-                library("shapes", "shapes.crs", SHAPES),
-                library("reads", "reads.crs", READS),
-            ],
+            scoped: ScopedUnit {
+                scope: vec![library("shapes", "shapes.crs", SHAPES)],
+                unit: library("reads", "reads.crs", READS),
+            },
         },
         &overlay,
         None,

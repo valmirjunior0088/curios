@@ -4,7 +4,7 @@ use {
     crate::{Diagnosis, Placed, Reading, Severity},
     curios_common::{About, OsError, Qualifier, Report, Said, Source, SourceName},
     curios_module::{
-        Overlay, PackageRoot, PreparedText, RootSource, UnitSource, open_entrypoint,
+        Overlay, PackageRoot, PreparedText, RootSource, ScopedUnit, UnitSource, open_entrypoint,
         overlay_entrypoint, supply_entrypoint,
     },
     curios_package::STDIN_MOUNT,
@@ -46,8 +46,8 @@ pub enum Subject {
         /// The package that declares the entry, which names its files — `None` for a loose program, which no package declares.
         package: Option<PackageRoot>,
     },
-    /// A unit: the last of `units`, compiled against the ones before it. Its verdicts are the answer.
-    Unit { units: Vec<RootSource> },
+    /// A unit, compiled after the units it reads. Its verdicts are the answer.
+    Unit { scoped: ScopedUnit },
     /// A loose text of Curios/Core, which no lowering made: read over the prelude through the pipeline's door and compiled as a unit, the term it closes with, where it closes with one, judged as a program's is ([`Fold::check_core_text`]).
     CoreText { origin: Origin },
 }
@@ -56,7 +56,10 @@ impl Subject {
     /// The prelude's scope alone: a unit of nothing over it, mounted nowhere, so no name answers in it but the prelude's.
     pub fn prelude() -> Self {
         Subject::Unit {
-            units: vec![RootSource::supplied()],
+            scoped: ScopedUnit {
+                scope: Vec::new(),
+                unit: RootSource::supplied(),
+            },
         }
     }
 }
@@ -118,7 +121,7 @@ impl Origin {
 
 /// Every diagnostic and goal `subject` reports when lowered, elaborated and judged against the prelude — empty when it compiles — with what the subject reached beside the records. `overlay` is consulted before the disk for every file read, the entry included.
 ///
-/// **A library is asked through the fold alone.** It has no written program, and none is synthesized for it: the subject is the fold's last unit, and what the fold decided about it is the answer — its refusal, or its lints. A loose file written as a module is asked the same way, as a unit of its own. An entry is asked under its written tail alone.
+/// **A library is asked through the fold alone.** It has no written program, and none is synthesized for it: the subject is the unit the fold compiles after its scope ([`Fold::unit`]), and what the fold decided about it is the answer — its refusal, or its lints. A loose file written as a module is asked the same way, as a unit of its own. An entry is asked under its written tail alone.
 ///
 /// **The subject is asked as `curios test` compiles it**, tested, so its tests are checked and a declaration only they read is reached; every unit it stands on is built. `curios test` also puts the unit under a synthesized `/test/main([...])` over its tests, and a question does not, because that tail raises nothing of its own: a test's body is an item checked at `/std/Test` like any other, so a fault in one is the unit's refusal, and a tail over tests that were accepted is one that is accepted. Compiling it anyway would cost every question about a library the tail's elaboration, its certifier recheck, and its erasure over the unit's whole arena, which is most of what a check of a small library costs.
 ///
@@ -191,16 +194,16 @@ fn diagnosed_reading(
     };
 
     let mut diagnosed = match subject {
-        Subject::Unit { units } => {
-            let units = tested_last(overlaid(units, overlay));
+        Subject::Unit { scoped } => {
+            let scoped = scoped.with_overlay(overlay).tested();
             // A refused library's findings, reported beside its refusal as a refused program's are.
             let refusal = RefCell::new(None);
             let refused = |findings: Findings| *refusal.borrow_mut() = Some(findings);
-            let found = fold(&units)
-                .refusing(&refused)
-                .units(&mut *progress, |_, produced| {
-                    Ok(produced.last().map(Findings::of_unit).unwrap_or_default())
-                });
+            let found = fold(&scoped.scope).refusing(&refused).unit(
+                &scoped.unit,
+                &mut *progress,
+                |_, _, unit| Ok(Findings::of_unit(unit)),
+            );
             match (found, refusal.take()) {
                 (Ok(findings), _) => Diagnosed::found(None, findings),
                 (Err(error), Some(findings)) => Diagnosed::found(Some(error), findings),
@@ -359,15 +362,6 @@ pub fn overlaid(units: Vec<RootSource>, overlay: &Overlay) -> Vec<RootSource> {
         .into_iter()
         .map(|unit| unit.with_overlay(overlay.clone()))
         .collect()
-}
-
-/// `units` with the last, a question's subject, compiled tested: a question is answered of the unit as `curios test` compiles it, its tests and what they read included, and of every unit it stands on as built.
-pub fn tested_last(mut units: Vec<RootSource>) -> Vec<RootSource> {
-    if let Some(subject) = units.pop() {
-        units.push(subject.tested());
-    }
-
-    units
 }
 
 /// The cabinet as a question reaches it: read through the editor's documents, and filed into where the disk holds what was compiled.

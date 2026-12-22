@@ -14,8 +14,8 @@ use {
     curios_module::{RootSource, SYNTAX, UnitSource},
     curios_package::Cabinet,
     curios_pipeline::{
-        Cache, CompileError, Judging, Listeners, Unmade, Unread, compile_read, compile_units,
-        fold_sources, read_core_text, stood_in_for, test_support::compiled_read_over,
+        Cache, CompileError, Judging, Unmade, Unread, compile_read, compile_units, fold_sources,
+        read_core_text, stood_in_for, test_support::compiled_read_over,
     },
     curios_prelude::{root_prefixes, with_prelude},
     curios_surface::{FormScope, ReadError, WrittenIn},
@@ -128,7 +128,7 @@ impl History {
             .zip(&texts)
             .map(|((mount, _, file), text)| RootSource::one_file(mount, file, text))
             .collect::<Vec<_>>();
-        let stand_in = stood_in_for(&root_prefixes(), &mounted);
+        let stand_in = stood_in_for(&root_prefixes(), mounted.first());
 
         let mut units = Vec::new();
         for (position, (((mount, written, _), text), (root, seeing))) in self
@@ -153,7 +153,6 @@ impl History {
                         &[(seeing, offered.as_ref())],
                         Some(verdicts),
                         |_| {},
-                        Listeners::default(),
                     )
                     .map(|mut compiled| compiled.pop().expect("a unit was compiled"))
                     .map_err(Unbuilt::Compiled),

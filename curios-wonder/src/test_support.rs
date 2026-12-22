@@ -3,7 +3,7 @@
 use {
     crate::*,
     curios_document::Documentation,
-    curios_module::{Overlay, RootSource},
+    curios_module::{Overlay, ScopedUnit},
     curios_package::{Cabinet, Governing, Selection, Sought, Supplied, order},
     curios_pipeline::{Cache, CompileError, Fold, Judging},
     curios_surface::WrittenIn,
@@ -47,20 +47,20 @@ pub fn file_subject(path: &Path, directory: &Path, overlay: &Overlay) -> Subject
         .subject
 }
 
-/// The interface of the last of `units` — a package's library, compiled against everything before it — for its consumers. `overlay` and `cache` behave exactly as they do for [`diagnostics`](diagnostics()): unsaved text wins over the disk, and the cabinet is read, and filed into where a question may.
+/// The interface of `library`'s unit — a package's library, compiled after its scope — for its consumers. `overlay` and `cache` behave exactly as they do for [`diagnostics`](diagnostics()): unsaved text wins over the disk, and the cabinet is read, and filed into where a question may.
 ///
 /// The compilation runs to completion first, the certifier included, so a library that does not check is not documented and reports what stopped it exactly as `run` would. The record itself is made after it, from the unit's stored tables and its sources, whether the unit was compiled now or reused from the cabinet.
 pub fn documentation(
     judging: &Judging,
-    units: Vec<RootSource>,
+    library: ScopedUnit,
     overlay: &Overlay,
     cache: Option<&Verdicts>,
 ) -> Result<Documentation, CompileError> {
     let reached = cache.map(|cache| Overlaid::over(cache, overlay));
     let cache = reached.as_ref().map(|cache| cache as &dyn Cache);
-    let units = overlaid(units, overlay);
+    let library = library.with_overlay(overlay);
 
-    Fold::new(judging, &units, cache).documentation(|_| {})
+    Fold::new(judging, &library.scope, cache).documentation(&library.unit, |_| {})
 }
 
 /// What the language server's check of `document` answers where the package at `root` is open holding `overlay`, over what `session` kept: an editor's keystroke as the server asks it, the package's own cabinet filing what the check compiled from disk.
@@ -71,13 +71,17 @@ pub fn editor_checked(
     session: &Session,
 ) -> Diagnosed {
     let governing = Governing::of(root, None).expect("a governed package");
-    let units = overlaid(order(&governing).expect("resolvable units"), overlay);
+    let scoped = order(&governing)
+        .expect("resolvable units")
+        .library()
+        .expect("the package holds a library")
+        .with_overlay(overlay);
     let mut verdicts = Verdicts::at(Cabinet::of(root, None));
     verdicts.reuse(session.clone());
 
     checked(
         &Judging::default(),
-        Subject::Unit { units },
+        Subject::Unit { scoped },
         overlay,
         Some(&verdicts),
         document,

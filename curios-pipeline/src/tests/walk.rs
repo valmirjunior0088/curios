@@ -59,7 +59,6 @@ fn walked(source: &str) -> Vec<Told> {
                     walked.push(told(Walked { done, of, on }));
                 }
             },
-            Listeners::default(),
         )
     })
     .expect("the unit compiles");

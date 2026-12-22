@@ -244,7 +244,6 @@ fn compile_with_units_observed(
             &sources,
             None,
             |_| {},
-            Listeners::default(),
         )?;
         let predecessors = prelude
             .iter()
@@ -460,7 +459,6 @@ pub fn compile_modules(modules: &RootSource) -> Result<Unit, String> {
             &[(UnitSource::mounted(modules), None)],
             None,
             |_| {},
-            Listeners::default(),
         )
     })
     .map_err(String::from)
@@ -485,7 +483,6 @@ pub fn compile_each(sources: &[&RootSource]) -> Result<Vec<Unit>, String> {
                 .collect::<Vec<_>>(),
             None,
             |_| {},
-            Listeners::default(),
         )
     })
     .map_err(String::from)

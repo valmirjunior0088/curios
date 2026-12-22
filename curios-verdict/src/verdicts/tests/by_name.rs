@@ -18,7 +18,9 @@ fn built_library(root: &Path, package: &str) -> Result<(), String> {
 fn built_library_in(root: &Path, package: &str, cabinet: &Cabinet) -> Result<(), String> {
     let verdicts = Verdicts::at(cabinet.clone());
     let governing = Governing::of(&root.join(package), None).expect("a governed package");
-    let library = order(&governing).expect("a resolvable library");
+    let library = order(&governing)
+        .expect("a resolvable library")
+        .into_units();
 
     Fold::new(
         &Judging {

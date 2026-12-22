@@ -528,7 +528,7 @@ fn a_broken_declaration_over_a_baseline_is_its_own_record() {
     let diagnostics = diagnostics(
         &Judging::default(),
         Subject::Unit {
-            units: crate::overlaid(mounted(&root), &overlay),
+            scoped: mounted(&root).with_overlay(&overlay),
         },
         &overlay,
         Some(&verdicts),
@@ -559,7 +559,7 @@ fn a_cabinet_that_cannot_be_written_answers_as_one_that_can() {
         let answer = diagnostics(
             &Judging::default(),
             Subject::Unit {
-                units: crate::overlaid(mounted(root), &overlay),
+                scoped: mounted(root).with_overlay(&overlay),
             },
             &overlay,
             Some(&verdicts),
@@ -626,11 +626,12 @@ fn folded_reusing(root: &Path, overlay: &Overlay, session: &Session) -> Vec<Stri
 
 /// What the fold did to each of `root`'s units, read through `overlay` and `cache`.
 fn folded_through(root: &Path, overlay: &Overlay, cache: &dyn Cache) -> Vec<String> {
-    let units = crate::overlaid(mounted(root), overlay);
+    let scoped = mounted(root).with_overlay(overlay);
 
     let mut events = Vec::new();
-    Fold::new(&Judging::default(), &units, Some(cache))
-        .units(
+    Fold::new(&Judging::default(), &scoped.scope, Some(cache))
+        .unit(
+            &scoped.unit,
             |progress| match progress {
                 Progress::Compiling { unit: prefix, .. } => {
                     events.push(format!("compiling {}", prefix.join()))
@@ -641,7 +642,7 @@ fn folded_through(root: &Path, overlay: &Overlay, cache: &dyn Cache) -> Vec<Stri
                 Progress::Reused(prefix) => events.push(format!("reused {}", prefix.join())),
                 _ => {}
             },
-            |_, _| Ok(()),
+            |_, _, _| Ok(()),
         )
         .expect("two compiling units");
 
@@ -656,7 +657,7 @@ fn checked(root: &Path, overlay: &Overlay, session: &Session) -> Vec<crate::Diag
     diagnostics(
         &Judging::default(),
         Subject::Unit {
-            units: crate::overlaid(mounted(root), overlay),
+            scoped: mounted(root).with_overlay(overlay),
         },
         overlay,
         Some(&verdicts),

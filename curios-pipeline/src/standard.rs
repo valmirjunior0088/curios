@@ -11,7 +11,7 @@ use {
     crate::{
         Cache, Checked, CompileError, EntryTail, Judging, Listeners, PartRung, PartView, Progress,
         Reached, ReadElaborated, ReadLowering, ReadRefusal, Rung, Stage, Telling, TestProgram,
-        Told, check_entrypoint, compile_entrypoint, compile_unit, compile_units,
+        Told, check_entrypoint, compile_entrypoint, compile_subject, compile_unit, compile_units,
         declared_test_paths, enter_core_text, lower_from_anf, lower_subject,
     },
     curios_abi::ForeignStore,
@@ -60,17 +60,18 @@ where
     Fold::new(judging, &[], None).compile(entrypoint, loader, observe, |_| {})
 }
 
-/// The standard fold: the fixed prelude's roots, then `units` compiled in the order given, each against everything before it, reusing what `cache` holds — what every entry point here puts in front of its subject, and so what each of them is a method of.
+/// The standard fold: the fixed prelude's roots, then `scope` compiled in the order given, each against everything before it, reusing what `cache` holds — what every entry point here puts in front of its subject, a program on top or a unit compiled after the scope ([`Fold::unit`]), and so what each of them is a method of.
 ///
-/// **One value rather than three arguments, because the three are one decision.** Every entry point takes how each declaration is judged, the units and the cache and means the same thing by them; what varies is the subject compiled on top. Spelled apart, that decision would be restated at every call and push the entry points past the argument count a signature carries.
+/// **One value rather than three arguments, because the three are one decision.** Every entry point takes how each declaration is judged, the scope and the cache and means the same thing by them; what varies is the subject compiled on top. Spelled apart, that decision would be restated at every call and push the entry points past the argument count a signature carries.
 ///
 /// **The order *is* the dependency order.** Nothing here resolves or sorts one, because deciding the predecessors is the caller's job and only the shape of the standard ones is settled here. A unit naming a prefix mounted after it fails as an unbound name, which is what a positional order costs and what a manifest's declared dependencies replace.
 #[derive(Clone, Copy)]
 pub struct Fold<'a> {
     judging: &'a Judging,
-    units: &'a [RootSource],
+    /// The units every subject of the fold is compiled after, in the order given.
+    scope: &'a [RootSource],
     cache: Option<&'a dyn Cache>,
-    /// Told the subject's lowering — the last unit's, or the program's on top — as soon as it is made or restored. See [`Fold::reading`].
+    /// Told the subject's lowering — the unit's compiled after the scope, or the program's on top — as soon as it is made or restored. See [`Fold::reading`].
     read: Option<ReadLowering<'a>>,
     /// Told the subject's declarations as elaboration established them. See [`Fold::elaborating`].
     elaborated: Option<ReadElaborated<'a>>,
@@ -79,15 +80,15 @@ pub struct Fold<'a> {
 }
 
 impl<'a> Fold<'a> {
-    /// `units`, each judged as `judging` states, reusing what `cache` holds — `None` compiles every one, as does a fold asked for a declaration's judgments, which a unit taken from a cache would leave unjudged ([`Judgments`](crate::Judgments)).
+    /// `scope`, each judged as `judging` states, reusing what `cache` holds — `None` compiles every one, as does a fold asked for a declaration's judgments, which a unit taken from a cache would leave unjudged ([`Judgments`](crate::Judgments)).
     pub fn new(
         judging: &'a Judging,
-        units: &'a [RootSource],
+        scope: &'a [RootSource],
         cache: Option<&'a dyn Cache>,
     ) -> Self {
         Self {
             judging,
-            units,
+            scope,
             cache: cache.filter(|_| judging.judgments.is_none()),
             read: None,
             elaborated: None,
@@ -95,7 +96,7 @@ impl<'a> Fold<'a> {
         }
     }
 
-    /// This fold, telling `read` its subject's lowering as soon as it is made or restored, whatever the subject's compile goes on to conclude (`ReadLowering`): the last unit's where nothing is compiled on top of the units, and the program's where one is.
+    /// This fold, telling `read` its subject's lowering as soon as it is made or restored, whatever the subject's compile goes on to conclude (`ReadLowering`): the unit's where the subject is one compiled after the scope ([`Fold::unit`]), and the program's where one is compiled on top.
     ///
     /// **One fold answers both questions.** A question about what a file writes is answered from the lowering of the check that compiled it, so a check is one fold, and a subject that is refused answers as one that compiles.
     pub fn reading(self, read: ReadLowering<'a>) -> Self {
@@ -115,7 +116,7 @@ impl<'a> Fold<'a> {
         }
     }
 
-    /// This fold, telling `refused` the findings of its subject where the subject is its last unit and that unit's compile is refused (`ReadRefusal`): what a question about a library reports beside its refusal, as a program's findings are reported beside its verdict ([`Checked`]).
+    /// This fold, telling `refused` the findings of its subject where the subject is a unit and its compile is refused (`ReadRefusal`): what a question about a library reports beside its refusal, as a program's findings are reported beside its verdict ([`Checked`]).
     pub fn refusing(self, refused: ReadRefusal<'a>) -> Self {
         Self {
             refused: Some(refused),
@@ -449,21 +450,21 @@ impl<'a> Fold<'a> {
         })
     }
 
-    /// The test paths of the last unit, in the order its test program schedules them — what `wonder --tests` answers for a library, whose last unit it marks tested, since a built one holds none. The same fold [`Fold::units`] runs, read for its lowered module's tests instead of its verdicts, since its elaborated module stores its items in dependency order; nothing executes.
-    pub fn test_paths<P>(self, progress: P) -> Result<Vec<String>, CompileError>
+    /// The test paths of `unit`, compiled after the scope, in the order its test program schedules them — what `wonder --tests` answers for a library, which it marks tested, since a built one holds none. The same fold [`Fold::unit`] runs, read for its lowered module's tests instead of its verdicts, since its elaborated module stores its items in dependency order; nothing executes.
+    pub fn test_paths<P>(self, unit: &RootSource, progress: P) -> Result<Vec<String>, CompileError>
     where
         P: FnMut(Progress<'_>),
     {
-        self.scoped(progress, |_, _, produced, _| {
-            Ok(produced
-                .last()
-                .and_then(Unit::text)
-                .map(|text| declared_test_paths(text.core()))
-                .unwrap_or_default())
+        self.unit(unit, progress, |_, _, unit| {
+            let text = unit.text().expect(
+                "a fold compiles units lowered from a program, and none read from Curios/Core",
+            );
+
+            Ok(declared_test_paths(text.core()))
         })
     }
 
-    /// The fold with nothing on top: each unit lowered, elaborated, judged and erased against everything before it and the prelude, then handed to `then` as the prelude's roots in dependency order and the units produced in order — for a reader of what the fold established, such as a question answering from the last unit's own tables. Nothing executes.
+    /// The fold with nothing on top: each unit of the scope lowered, elaborated, judged and erased against everything before it and the prelude, then handed to `then` as the prelude's roots in dependency order and the units produced in order — for a reader of what the scope established. Nothing executes, and nothing is told: the fold has no subject.
     pub fn units<P, T>(
         self,
         progress: P,
@@ -472,7 +473,26 @@ impl<'a> Fold<'a> {
     where
         P: FnMut(Progress<'_>),
     {
-        self.scoped(progress, |prelude, _, produced, _| then(prelude, &produced))
+        self.groundwork(OnTop::NoUnit, progress, |groundwork, _| {
+            then(&groundwork.roots, &groundwork.produced)
+        })
+    }
+
+    /// The fold with `unit` compiled after the scope as its subject, told to the fold's listeners, then handed to `then` as the prelude's roots in dependency order, the units the scope produced in order, and the unit — for a reader of what the unit established, its own tables. Nothing executes.
+    pub fn unit<P, T>(
+        self,
+        unit: &RootSource,
+        progress: P,
+        then: impl FnOnce(&[&Unit], &[Unit], &Unit) -> Result<T, CompileError>,
+    ) -> Result<T, CompileError>
+    where
+        P: FnMut(Progress<'_>),
+    {
+        self.groundwork(OnTop::Compiled(unit), progress, |groundwork, progress| {
+            let (_, compiled) = self.subject_compiled(groundwork, unit, progress)?;
+
+            then(&groundwork.roots, &groundwork.produced, &compiled)
+        })
     }
 
     /// The program `entrypoint` is, lowered on top of the fold and no further (`lower_subject`), handed to `then` with the term it closes with and the units in scope, the prelude's roots first: what a question about what a program writes reads, asked of no checker, so a program that would be refused answers.
@@ -490,17 +510,13 @@ impl<'a> Fold<'a> {
     where
         P: FnMut(Progress<'_>),
     {
-        self.scoped(progress, |prelude, sources, produced, _| {
-            let scope = prelude
-                .iter()
-                .copied()
-                .chain(produced.iter())
-                .collect::<Vec<_>>();
+        self.groundwork(OnTop::NoUnit, progress, |groundwork, _| {
+            let scope = groundwork.predecessors();
 
             lower_subject(
                 Predecessors::over(&scope),
                 &SYNTAX,
-                &entry_source(entrypoint, loader, stand_in_of(sources)),
+                &entry_source(entrypoint, loader, groundwork.stand_in()),
                 None,
                 self.cache,
                 |text, entry| {
@@ -512,57 +528,49 @@ impl<'a> Fold<'a> {
         })
     }
 
-    /// The last unit lowered on top of the ones before it and no further (`lower_subject`), handed to `then` with the units in scope, the prelude's roots first: [`Fold::lowered`] for a library, whose units before the last are compiled as any fold compiles them and whose last is asked of no checker.
+    /// `unit` lowered after the scope and no further (`lower_subject`), handed to `then` with the units in scope, the prelude's roots first: [`Fold::lowered`] for a library, whose scope is compiled as any fold compiles it and which is asked of no checker. Nothing is told, and the unit is not among the units the fold plans, since nothing of it is compiled.
     pub fn lowered_unit<P, T>(
         self,
+        unit: &RootSource,
         progress: P,
         then: impl FnOnce(&[&Unit], &PreparedText) -> T,
     ) -> Result<T, CompileError>
     where
         P: FnMut(Progress<'_>),
     {
-        self.scoped_before(
-            1,
-            Listeners::default(),
-            progress,
-            |prelude, sources, produced, _| {
-                let (source, offered) = sources
-                    .last()
-                    .expect("a unit is lowered out of a scope that holds one");
-                let scope = prelude
-                    .iter()
-                    .copied()
-                    .chain(produced.iter())
-                    .collect::<Vec<_>>();
+        self.groundwork(OnTop::Lowered(unit), progress, |groundwork, _| {
+            let scope = groundwork.predecessors();
+            let (source, offered) = groundwork.subject(unit);
 
-                lower_subject(
-                    Predecessors::over(&scope),
-                    &SYNTAX,
-                    source,
-                    *offered,
-                    self.cache,
-                    |text, _| then(&scope, text),
-                )
-            },
-        )
+            lower_subject(
+                Predecessors::over(&scope),
+                &SYNTAX,
+                &source,
+                offered,
+                self.cache,
+                |text, _| then(&scope, text),
+            )
+        })
     }
 
-    /// The interface of the last unit — a package's library, compiled against everything before it — for its consumers. The same fold [`Fold::units`] runs, the certifier included, so a library that does not check is not documented and reports what stopped it as `run` would. The record is then made from the unit's stored tables and its sources ([`document_unit`]), whether the unit was compiled now or reused from the cabinet: no unit carries one.
+    /// The interface of `unit` — a package's library, compiled after the scope — for its consumers. The same fold [`Fold::unit`] runs, the certifier included, so a library that does not check is not documented and reports what stopped it as `run` would. The record is then made from the unit's stored tables and its sources ([`document_unit`]), whether the unit was compiled now or reused from the cabinet: no unit carries one.
     ///
     /// **The prelude's records are the ones handed over.** A unit adopts a root no consumer can name, and the prelude holds the only one: `/sys`, which a package named `std` adopts as the archived `/std` does.
-    pub fn documentation<P>(self, progress: P) -> Result<Documentation, CompileError>
+    pub fn documentation<P>(
+        self,
+        unit: &RootSource,
+        progress: P,
+    ) -> Result<Documentation, CompileError>
     where
         P: FnMut(Progress<'_>),
     {
-        self.scoped(progress, |roots, sources, produced, _| {
-            let ((source, _), (unit, earlier)) = sources
-                .last()
-                .zip(produced.split_last())
-                .expect("a unit is documented out of a scope that holds one");
-            let predecessors = roots
+        self.groundwork(OnTop::Compiled(unit), progress, |groundwork, progress| {
+            let (source, compiled) = self.subject_compiled(groundwork, unit, progress)?;
+            let predecessors = groundwork
+                .roots
                 .iter()
                 .copied()
-                .chain(earlier)
+                .chain(&groundwork.produced)
                 .filter_map(Unit::text)
                 .collect::<Vec<_>>();
             // Of the roots in scope alone: a root this fold withheld is the unit being documented.
@@ -570,7 +578,8 @@ impl<'a> Fold<'a> {
             let records = records
                 .iter()
                 .filter(|record| {
-                    roots
+                    groundwork
+                        .roots
                         .iter()
                         .flat_map(|root| root.mounts())
                         .any(|mount| mount.prefix == record.prefix)
@@ -578,18 +587,18 @@ impl<'a> Fold<'a> {
                 .collect::<Vec<_>>();
 
             // A unit read from Curios/Core holds no lowering, which is what a unit is documented from, and a text of Curios/Core is compiled loose, into no fold.
-            let written = unit
+            let written = compiled
                 .text()
                 .expect("a library is lowered from a program, and no fold holds a unit read from Curios/Core");
 
             // The unit's checked module and the certifier's record of it say which of its declarations are proven total.
             let documented = document_unit(
-                source,
+                &source,
                 written,
                 &predecessors,
                 &records,
-                unit.core(),
-                unit.certification(),
+                compiled.core(),
+                compiled.certification(),
             )
             .map_err(|error| CompileError::Failure(vec![error.report()]))?;
 
@@ -597,7 +606,7 @@ impl<'a> Fold<'a> {
         })
     }
 
-    /// The fold with an entry on top: the prelude, the units, then `entry` over all of them, handed the fold's progress to announce itself with and followed by the event that says it finished. The entry's declarations are a unit as the ones before it are, taken from the cache or handed to it by the step itself, which knows the term that closes the program beside them.
+    /// The fold with an entry on top: the prelude, the scope, then `entry` over all of them, handed the fold's progress to announce itself with and followed by the event that says it finished. The entry's declarations are a unit as the ones before it are, taken from the cache or handed to it by the step itself, which knows the term that closes the program beside them.
     fn under_entry<P, E, T>(self, progress: P, entry: E) -> Result<T, CompileError>
     where
         P: FnMut(Progress<'_>),
@@ -608,77 +617,64 @@ impl<'a> Fold<'a> {
         ) -> Result<T, CompileError>,
     {
         // The subject is the program on top, whose step tells the reader itself: no unit beneath it is read.
-        self.scoped_before(
-            0,
-            Listeners::default(),
-            progress,
-            |prelude, sources, produced, progress| {
-                let predecessors = prelude
-                    .iter()
-                    .copied()
-                    .chain(produced.iter())
-                    .collect::<Vec<_>>();
+        self.groundwork(OnTop::NoUnit, progress, |groundwork, progress| {
+            let predecessors = groundwork.predecessors();
 
-                // The entry step announces itself, since what its announcement says, whether its declarations are held, is known first there; that it finished is said here, where the fold's last step ends.
-                let compiled = entry(
-                    Predecessors::over(&predecessors),
-                    stand_in_of(sources),
-                    progress,
-                )?;
-                progress(Progress::Compiled {
-                    unit: &Qualifier::empty(),
-                });
+            // The entry step announces itself, since what its announcement says, whether its declarations are held, is known first there; that it finished is said here, where the fold's last step ends.
+            let compiled = entry(
+                Predecessors::over(&predecessors),
+                groundwork.stand_in(),
+                progress,
+            )?;
+            progress(Progress::Compiled {
+                unit: &Qualifier::empty(),
+            });
 
-                Ok(compiled)
-            },
-        )
+            Ok(compiled)
+        })
     }
 
-    /// The standard predecessors, every unit compiled — see [`Fold::scoped_before`].
-    fn scoped<P, T>(
+    /// `unit`, the fold's subject, compiled over `groundwork` and told to the fold's listeners, beside the source it was compiled from.
+    fn subject_compiled<'g, P>(
         self,
-        progress: P,
-        then: impl FnOnce(
-            &[&Unit],
-            &[(UnitSource<'_>, Option<&Unit>)],
-            Vec<Unit>,
-            &mut P,
-        ) -> Result<T, CompileError>,
-    ) -> Result<T, CompileError>
+        groundwork: &'g Groundwork<'_>,
+        unit: &'g RootSource,
+        progress: &mut P,
+    ) -> Result<(UnitSource<'g>, Unit), CompileError>
     where
         P: FnMut(Progress<'_>),
     {
-        self.scoped_before(
-            0,
+        let (source, offered) = groundwork.subject(unit);
+        let compiled = compile_subject(
+            self.judging,
+            Predecessors::over(&groundwork.predecessors()),
+            &SYNTAX,
+            (&source, offered),
+            self.cache,
+            &mut *progress,
             Listeners {
                 read: self.read,
                 elaborated: self.elaborated,
                 refused: self.refused,
             },
-            progress,
-            then,
-        )
+        )?;
+
+        Ok((source, compiled))
     }
 
-    /// The standard predecessors, assembled once: the fixed prelude's roots, then the units compiled in order against them — what every method here compiles against — handed to `then` as the prelude, each unit's source as it is compiled, the units produced, and the progress reporter for whatever follows. The one spelling of them this type exists to write once; the methods differ only in what they do with it. The last `left` units are given their sources and not compiled, for a method that does something else with its subject, and `listeners` are told of the last unit compiled: its lowering, and its findings where it is refused.
-    fn scoped_before<P, T>(
+    /// What the fold's subject is compiled over, assembled once: the fixed prelude's roots, then the scope compiled in order against them — what every method here compiles against — handed to `then` with the progress reporter for whatever follows. The one spelling of them this type exists to write once; the methods differ only in what they do with it. The plan it announces is the scope and, where the fold compiles one after it, the unit `on_top` ([`OnTop`]), so a reader's total never moves mid-run; and that unit is the fold's first where the scope is empty.
+    fn groundwork<P, T>(
         self,
-        left: usize,
-        listeners: Listeners<'a>,
+        on_top: OnTop<'_>,
         mut progress: P,
-        then: impl FnOnce(
-            &[&Unit],
-            &[(UnitSource<'_>, Option<&Unit>)],
-            Vec<Unit>,
-            &mut P,
-        ) -> Result<T, CompileError>,
+        then: impl FnOnce(&Groundwork<'_>, &mut P) -> Result<T, CompileError>,
     ) -> Result<T, CompileError>
     where
         P: FnMut(Progress<'_>),
     {
         let Self {
             judging,
-            units,
+            scope,
             cache,
             read: _,
             elaborated: _,
@@ -686,41 +682,117 @@ impl<'a> Fold<'a> {
         } = self;
 
         with_prelude(|prelude| {
+            let prefixes = root_prefixes();
+            let first = scope.first().or(on_top.unit());
             // The prelude's roots are in scope unconditionally, with one exception: a package named `std` is the standard library, by the meaning of the name. It takes the archived root's place — the root is withheld, the package is compiled over the archived unit as its baseline and sees what the root could see — and every unit after it is compiled against it, addressed in the cabinet after it. Any other unit claiming a prefix a root mounts collides with it and is refused, exactly as two source units claiming one prefix are. What this is not is a way to swap standard libraries under a dependency: a dependency means what it means against the `/std` it was compiled after, which is why the name is reserved rather than the scope made a parameter.
-            let withheld =
-                stood_in_for(&root_prefixes(), units).map(|index| (index, prelude[index]));
+            let withheld = stood_in_for(&prefixes, first);
             let roots = prelude
                 .iter()
                 .enumerate()
-                .filter(|(index, _)| withheld.is_none_or(|(root, _)| *index != root))
+                .filter(|(index, _)| withheld != Some(*index))
                 .map(|(_, root)| *root)
                 .collect::<Vec<_>>();
 
             // The unit taking a root's place sees what the root could see, and is offered the root's archived unit as its baseline — which the cache takes or declines — read for that unit's packages, so the texts a lowering over it keeps lie in the package's own files.
-            let offered = withheld.map(|(_, root)| root.clone().read_for(units[0].packages()));
-            let sources = fold_sources(units)
-                .into_iter()
+            let offered = withheld
+                .zip(first)
+                .map(|(root, first)| prelude[root].clone().read_for(first.packages()));
+            let sources = scope
+                .iter()
                 .enumerate()
-                .map(|(index, source)| (source, offered.as_ref().filter(|_| index == 0)))
+                .map(|(index, unit)| {
+                    (
+                        fold_source(&prefixes, withheld, index, unit),
+                        offered.as_ref().filter(|_| index == 0),
+                    )
+                })
                 .collect::<Vec<_>>();
+            progress(Progress::Planned {
+                units: scope.len() + usize::from(matches!(on_top, OnTop::Compiled(_))),
+            });
             let produced = compile_units(
                 judging,
                 Predecessors::over(&roots),
                 &SYNTAX,
-                &sources[..sources.len().saturating_sub(left)],
+                &sources,
                 cache,
                 &mut progress,
-                listeners,
             )?;
 
-            then(&roots, &sources, produced, &mut progress)
+            then(
+                &Groundwork {
+                    prefixes: &prefixes,
+                    roots,
+                    sources,
+                    produced,
+                    withheld,
+                    offered: offered.as_ref(),
+                },
+                &mut progress,
+            )
         })
     }
 }
 
-/// The prefixes of the archived root the first of a fold's `sources` stands in for, where it does: what every unit of the fold, its entry among them, is compiled over.
-fn stand_in_of<'s>(sources: &'s [(UnitSource<'_>, Option<&Unit>)]) -> Option<&'s [Qualifier]> {
-    sources.first().and_then(|(source, _)| source.stand_in())
+/// What a fold takes after its scope ([`Fold::groundwork`]): whether a unit, which is then the fold's first where the scope is empty, and whether that unit is among the units the fold plans.
+#[derive(Clone, Copy)]
+enum OnTop<'u> {
+    /// No unit: a program, or nothing at all.
+    NoUnit,
+    /// `unit`, compiled as the fold's subject, and planned with the scope.
+    Compiled(&'u RootSource),
+    /// `unit`, lowered and compiled no further, and so not planned.
+    Lowered(&'u RootSource),
+}
+
+impl<'u> OnTop<'u> {
+    /// The unit the fold takes after its scope, where it takes one.
+    fn unit(self) -> Option<&'u RootSource> {
+        match self {
+            OnTop::NoUnit => None,
+            OnTop::Compiled(unit) | OnTop::Lowered(unit) => Some(unit),
+        }
+    }
+}
+
+/// What a fold's subject is compiled over ([`Fold::groundwork`]): the prelude's roots in scope, the fold's scope compiled after them, and the root the fold's first unit takes the place of, where it takes one.
+struct Groundwork<'g> {
+    /// The prefixes of the prelude's roots, in the fold's order.
+    prefixes: &'g [Qualifier],
+    /// The prelude's roots in scope: every one but the one the fold's first unit takes the place of.
+    roots: Vec<&'g Unit>,
+    /// Each unit of the scope's source, beside the baseline offered for it.
+    sources: Vec<(UnitSource<'g>, Option<&'g Unit>)>,
+    /// What the scope compiled to, in order.
+    produced: Vec<Unit>,
+    /// Which of `prefixes` the fold's first unit takes the place of.
+    withheld: Option<usize>,
+    /// That root's archived unit, read for the first unit's packages: the baseline offered for it.
+    offered: Option<&'g Unit>,
+}
+
+impl Groundwork<'_> {
+    /// Everything the subject is compiled after: the roots, then what the scope compiled to.
+    fn predecessors(&self) -> Vec<&Unit> {
+        self.roots.iter().copied().chain(&self.produced).collect()
+    }
+
+    /// The prefixes of the archived root the fold's first unit stands in for, where it does: what every unit of the fold, a program on top among them, is compiled over.
+    fn stand_in(&self) -> Option<&[Qualifier]> {
+        self.sources
+            .first()
+            .and_then(|(source, _)| source.stand_in())
+    }
+
+    /// `unit`'s source, compiled after the scope as the fold's subject, beside the baseline offered for it: it is the fold's first unit, and takes a root's place, where the scope is empty.
+    fn subject<'u>(&'u self, unit: &'u RootSource) -> (UnitSource<'u>, Option<&'u Unit>) {
+        let index = self.sources.len();
+
+        (
+            fold_source(self.prefixes, self.withheld, index, unit),
+            self.offered.filter(|_| index == 0),
+        )
+    }
 }
 
 /// The entry's source, over the stand-in the fold's first unit is where there is one.
@@ -740,30 +812,38 @@ fn entry_source<'a>(
 ///
 /// **Stated once, so a unit has one address.** A unit's address is a function of its source, so the fold compiling and filing a unit, a payload's probe naming the units it was made from and the payload's filing all read their sources here, and each names a unit by the address the others do. It reads the roots' prefixes alone and restores none of the prelude, so a probe that hits pays nothing for it.
 pub fn fold_sources(units: &[RootSource]) -> Vec<UnitSource<'_>> {
-    let roots = root_prefixes();
-    let withheld = stood_in_for(&roots, units);
+    let prefixes = root_prefixes();
+    let withheld = stood_in_for(&prefixes, units.first());
 
     units
         .iter()
         .enumerate()
-        .map(|(index, unit)| {
-            let source = UnitSource::mounted(unit);
-            match withheld {
-                Some(root) if index == 0 => source
-                    .over_stand_in(vec![roots[root]])
-                    .seeing(granted_in_place(&roots, root, unit)),
-                Some(root) => source.over_stand_in(vec![roots[root]]),
-                None => source,
-            }
-        })
+        .map(|(index, unit)| fold_source(&prefixes, withheld, index, unit))
         .collect()
 }
 
-/// Which of the archived roots, claiming `roots` in the fold's order, the first of `units` takes the place of: the last, where the first unit claims its prefix.
+/// The source `unit` is compiled from at `index` in a fold whose first unit takes the place of the root of `prefixes` at `withheld`, where it takes one: [`fold_sources`]' rule for one unit, which a fold whose subject is a unit reads for that unit apart ([`Groundwork::subject`]).
+fn fold_source<'u>(
+    prefixes: &[Qualifier],
+    withheld: Option<usize>,
+    index: usize,
+    unit: &'u RootSource,
+) -> UnitSource<'u> {
+    let source = UnitSource::mounted(unit);
+    match withheld {
+        Some(root) if index == 0 => source
+            .over_stand_in(vec![prefixes[root]])
+            .seeing(granted_in_place(prefixes, root, unit)),
+        Some(root) => source.over_stand_in(vec![prefixes[root]]),
+        None => source,
+    }
+}
+
+/// Which of the archived roots, claiming `roots` in the fold's order, `first`, a fold's first unit, takes the place of: the last, where `first` claims its prefix.
 ///
 /// The first unit alone, because its predecessors are then exactly the roots before the withheld one — the ones the archived unit was compiled against — and a later unit's would not be; a package named `std` placed later in a fold collides as any other claim does. And the last root alone, because the roots after a withheld one would have been compiled against it: a claim on an earlier root — a package named `sys`, which nothing could name anyway — is left to collide with it as any claim does.
-pub fn stood_in_for(roots: &[Qualifier], units: &[RootSource]) -> Option<usize> {
-    let claims = units.first()?.mounts();
+pub fn stood_in_for(roots: &[Qualifier], first: Option<&RootSource>) -> Option<usize> {
+    let claims = first?.mounts();
     let (index, root) = roots.iter().enumerate().next_back()?;
 
     claims

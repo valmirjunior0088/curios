@@ -1,7 +1,7 @@
 //! The `tests` query: every test a subject declares, as `{ path }` records — read off its lowered module's tests (`curios_core::Definitions::tests`) by the compilation that would build the subject, executing nothing. A rung is a constructor the body builds at run time, so a record deliberately does not name one.
 
 use {
-    crate::{DeclaredTest, Overlaid, Subject, open, overlaid, tested_last},
+    crate::{DeclaredTest, Overlaid, Subject, open, overlaid},
     curios_module::{Overlay, PreparedText},
     curios_pipeline::{
         Cache, CompileError, EntryTail, Fold, Judging, Progress, declared_test_paths,
@@ -24,9 +24,9 @@ pub fn declared_tests(
     let cache = reached.as_ref().map(|cache| cache as &dyn Cache);
 
     let paths = match subject {
-        Subject::Unit { units } => {
-            let units = tested_last(overlaid(units, overlay));
-            Fold::new(judging, &units, cache).test_paths(&mut *progress)?
+        Subject::Unit { scoped } => {
+            let scoped = scoped.with_overlay(overlay).tested();
+            Fold::new(judging, &scoped.scope, cache).test_paths(&scoped.unit, &mut *progress)?
         }
         Subject::Entry {
             units,

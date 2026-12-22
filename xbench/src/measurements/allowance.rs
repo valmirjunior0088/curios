@@ -4,7 +4,7 @@ use {
     crate::{Measure, phase, read},
     curios::{TALLIES, test_support::*},
     curios_elab::{LINT_ALLOWANCE, SITES_CLASSIFY, SITES_COLUMN},
-    curios_module::Overlay,
+    curios_module::{Overlay, ScopedUnit},
     curios_pipeline::Judging,
     curios_prelude_build::std_source,
     curios_surface::WrittenIn,
@@ -45,7 +45,10 @@ pub fn classification_allowance_measurements() {
             }),
     );
     subjects.push(Subject::Unit {
-        units: vec![std_source().tested()],
+        scoped: ScopedUnit {
+            scope: Vec::new(),
+            unit: std_source().tested(),
+        },
     });
 
     let report = phase(TALLIES, || {

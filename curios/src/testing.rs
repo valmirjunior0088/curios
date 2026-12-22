@@ -12,7 +12,7 @@ use {
     curios_abi::{ForeignStore, HostOps, RunAs},
     curios_browser::page,
     curios_common::{Location, Qualifier, Report, Source, SourceName},
-    curios_module::{PackageRoot, RootSource},
+    curios_module::{PackageRoot, RootSource, ScopedUnit},
     curios_native::{Compiled, Stop, TestEnd},
     curios_package::{
         Cabinet, Entry, LIBRARY, Named, Runs, Selection, Spelling, Target, tests_filed_as,
@@ -127,20 +127,14 @@ impl TestSubject {
             .collect()
     }
 
-    /// A library's tests. It has no written entry, so it is compiled through the trivial one: the subject is the scope's last unit, compiled tested, and the tail replacing that entry schedules its tests. [`LIBRARY_KEY`] stands in for the entry text the payload is keyed on.
-    fn library(
-        mut units: Vec<RootSource>,
-        package: &str,
-        cabinet: &Cabinet,
-        manifest: &Path,
-    ) -> Self {
-        if let Some(library) = units.pop() {
-            units.push(library.tested());
-        }
+    /// A library's tests. It has no written entry, so it is compiled through the trivial one: the subject is the library, compiled tested after its scope, the last unit under that entry, and the tail replacing the entry schedules its tests. [`LIBRARY_KEY`] stands in for the entry text the payload is keyed on.
+    fn library(library: ScopedUnit, package: &str, cabinet: &Cabinet, manifest: &Path) -> Self {
+        let ScopedUnit { mut scope, unit } = library.tested();
+        scope.push(unit);
 
         Self {
             named: Named::Library(package.to_string()),
-            units,
+            units: scope,
             entrypoint: Entrypoint::trivial(),
             loader: RootSource::none(),
             text: LIBRARY_KEY.to_string(),

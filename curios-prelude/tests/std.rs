@@ -5,7 +5,7 @@
 use {
     curios::{Cwasm, Outcome, TestSubject, test_subjects, test_support::*},
     curios_common::{Qualifier, Style, fill},
-    curios_module::{Overlay, RootSource},
+    curios_module::{Overlay, RootSource, ScopedUnit},
     curios_native::{ForeignBindings, TestEnd, test_support::*},
     curios_package::{Cabinet, Selection, Sought},
     curios_pipeline::{Judging, compile_with_prelude},
@@ -114,7 +114,10 @@ fn every_test_module_lints_clean() {
     let found = diagnostics(
         &Judging::default(),
         Subject::Unit {
-            units: vec![std_source().tested()],
+            scoped: ScopedUnit {
+                scope: Vec::new(),
+                unit: std_source().tested(),
+            },
         },
         &Overlay::default(),
         Some(&opened()),

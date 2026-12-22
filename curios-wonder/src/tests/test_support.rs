@@ -40,12 +40,15 @@ pub fn mounted_project(name: &str) -> Temporary {
     root
 }
 
-/// Both packages, in the order they are compiled in — resolved from `beta`'s declared dependency on `alpha` rather than listed, which is the only way a scope is assembled.
-pub fn mounted(root: &Path) -> Vec<curios_module::RootSource> {
+/// Both packages, the second compiled after the first — resolved from `beta`'s declared dependency on `alpha` rather than listed, which is the only way a scope is assembled.
+pub fn mounted(root: &Path) -> curios_module::ScopedUnit {
     let governing =
         curios_package::Governing::of(&root.join("b"), None).expect("a governed second package");
 
-    curios_package::order(&governing).expect("two resolvable units")
+    curios_package::order(&governing)
+        .expect("two resolvable units")
+        .library()
+        .expect("the second package holds a library")
 }
 
 pub fn write(root: &Path, path: &str, contents: &str) {

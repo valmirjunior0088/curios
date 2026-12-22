@@ -540,9 +540,12 @@ fn shades() -> curios_document::Documentation {
         ],
     );
     let governing = Governing::found(None, &root, None).expect("a governed package");
-    let units = order(&governing).expect("a scope");
+    let library = order(&governing)
+        .expect("a scope")
+        .library()
+        .expect("the package holds a library");
 
-    documentation(&Judging::default(), units, &Overlay::default(), None)
+    documentation(&Judging::default(), library, &Overlay::default(), None)
         .expect("the package documents")
 }
 
@@ -673,9 +676,12 @@ fn a_package_documents_its_interface_for_its_consumers() {
         ],
     );
     let governing = Governing::found(None, &root, None).expect("a governed package");
-    let units = order(&governing).expect("a scope");
+    let library = order(&governing)
+        .expect("a scope")
+        .library()
+        .expect("the package holds a library");
 
-    let documentation = documentation(&Judging::default(), units, &Overlay::default(), None)
+    let documentation = documentation(&Judging::default(), library, &Overlay::default(), None)
         .expect("the package documents");
 
     let paths = documentation
@@ -878,8 +884,11 @@ fn a_signature_paints_each_word_and_name_by_what_it_is() {
         ],
     );
     let governing = Governing::found(None, &root, None).expect("a governed package");
-    let units = order(&governing).expect("a scope");
-    let documentation = documentation(&Judging::default(), units, &Overlay::default(), None)
+    let library = order(&governing)
+        .expect("a scope")
+        .library()
+        .expect("the package holds a library");
+    let documentation = documentation(&Judging::default(), library, &Overlay::default(), None)
         .expect("the package documents");
     let signature = |label: &str| {
         &documentation.modules[0]

@@ -17,7 +17,7 @@
 use {
     crate::{
         Answered, Diagnosed, Diagnosis, Ended, Origin, Overlaid, Severity, Subject, checked,
-        of_error, open, overlaid, tested_last,
+        of_error, open, overlaid,
     },
     curios_common::{Class, Code, Plicity, Qualifier, Report, Said, Source, Span, identity},
     curios_core::{
@@ -27,7 +27,7 @@ use {
     curios_document::{Documentation, Kind, Member, ModuleDocumentation},
     curios_elab::{Resolved, Traces},
     curios_module::{
-        Brought, Exposure, Heading, Overlay, PreparedText, RootSource, SYNTAX, heading,
+        Brought, Exposure, Heading, Overlay, PreparedText, RootSource, SYNTAX, ScopedUnit, heading,
     },
     curios_pipeline::{
         Cache, CompileError, EntryTail, Fold, Judging, Progress, prelude_documentation,
@@ -1062,9 +1062,9 @@ pub fn described(
         .map(|overlaid_verdicts| overlaid_verdicts as &dyn Cache);
 
     match subject {
-        Subject::Unit { units } => described_unit(
+        Subject::Unit { scoped } => described_unit(
             judging,
-            &tested_last(overlaid(units, overlay)),
+            &scoped.with_overlay(overlay).tested(),
             asked,
             through,
             progress,
@@ -1152,16 +1152,18 @@ pub fn described_in_text(prelude: &[&Unit], unit: &Unit, asked: &Global) -> Opti
     ))
 }
 
-/// What `asked` names in the scope of the library that is the last of `units`, compiled over `through` as [`described`] answers it: off the unit in scope that declares it, or off the library's own module, elaborated, where the library declares it.
+/// What `asked` names in the scope of `scoped`'s unit, a library compiled after the units it reads, compiled over `through` as [`described`] answers it: off the unit in scope that declares it, or off the library's own module, elaborated, where the library declares it.
 pub fn described_unit(
     judging: &Judging,
-    units: &[RootSource],
+    scoped: &ScopedUnit,
     asked: &Global,
     through: Option<&dyn Cache>,
     progress: &mut dyn FnMut(Progress<'_>),
 ) -> Result<Option<Described>, Vec<Diagnosis>> {
-    let said = match Fold::new(judging, units, through)
-        .lowered_unit(&mut *progress, |scope, own| said_by(asked, scope, own))
+    let said = match Fold::new(judging, &scoped.scope, through)
+        .lowered_unit(&scoped.unit, &mut *progress, |scope, own| {
+            said_by(asked, scope, own)
+        })
         .map_err(of_error)?
     {
         None => return Ok(None),
@@ -1169,25 +1171,27 @@ pub fn described_unit(
         Some(Err((said, _))) => said,
     };
 
-    Fold::new(judging, units, through)
-        .units(&mut *progress, |prelude, produced| {
-            Ok(produced.split_last().map(|(last, before)| {
+    Fold::new(judging, &scoped.scope, through)
+        .unit(
+            &scoped.unit,
+            &mut *progress,
+            |prelude, produced, compiled| {
                 let scope = prelude
                     .iter()
                     .map(|unit| unit.lexicon())
-                    .chain(before.iter().map(Unit::lexicon))
+                    .chain(produced.iter().map(Unit::lexicon))
                     .collect::<Vec<_>>();
 
-                spelled(
+                Ok(Some(spelled(
                     asked,
                     said,
-                    last.core(),
-                    Some((last.lexicon(), last.places())),
+                    compiled.core(),
+                    Some((compiled.lexicon(), compiled.places())),
                     &scope,
-                    Some(last.certification()),
-                )
-            }))
-        })
+                    Some(compiled.certification()),
+                )))
+            },
+        )
         .map_err(of_error)
 }
 
@@ -1300,14 +1304,14 @@ pub fn referent(
     // A witness's name is its identity: it names no module, and no resolver walks it.
     let path = asked.qualifier();
     let (declaration, module, unnamed) = match subject {
-        Subject::Unit { units } => {
-            let units = tested_last(overlaid(units, overlay));
-            let declaration = described_unit(judging, &units, asked, through, &mut *progress)?;
+        Subject::Unit { scoped } => {
+            let scoped = scoped.with_overlay(overlay).tested();
+            let declaration = described_unit(judging, &scoped, asked, through, &mut *progress)?;
             let module = match path {
                 Some(path) => exported_among(
                     judging,
-                    &units,
-                    None,
+                    &scoped.scope,
+                    Atop::Unit(&scoped.unit),
                     path,
                     facade(&declaration).as_deref(),
                     through,
@@ -1318,8 +1322,12 @@ pub fn referent(
             let unnamed = path
                 .filter(|_| declaration.is_none() && matches!(module, Ok(None)))
                 .map(|path| {
-                    Fold::new(judging, &units, through)
-                        .lowered_unit(|_| {}, |scope, own| own.unnamed_by(&texts(scope), path))
+                    Fold::new(judging, &scoped.scope, through)
+                        .lowered_unit(
+                            &scoped.unit,
+                            |_| {},
+                            |scope, own| own.unnamed_by(&texts(scope), path),
+                        )
                         .ok()
                         .flatten()
                 });
@@ -1334,34 +1342,36 @@ pub fn referent(
         } => {
             let (entrypoint, loader) = open(origin, declares, package.as_ref(), overlay)?;
             let (units, loader) = (overlaid(units, overlay), loader.tested());
-            let declaration = match path.and_then(|path| Some((path, mounting(&units, path)?))) {
-                // A path under a unit's mount names a declaration where that unit's lowering says so, so one that names a module alone is asked of no unit after it and of no check.
-                Some((path, holding))
-                    if !declared_among(
+            let declaration =
+                match path.and_then(|path| Some((path, mounting(&units, None, path)?))) {
+                    // A path under a unit's mount names a declaration where that unit's lowering says so, so one that names a module alone is asked of no unit after it and of no check.
+                    Some((path, (before, holding)))
+                        if !declared_among(
+                            judging,
+                            before,
+                            holding,
+                            path,
+                            through,
+                            &mut *progress,
+                        )? =>
+                    {
+                        None
+                    }
+                    _ => described_entry(
                         judging,
-                        &units[..=holding],
-                        path,
+                        &units,
+                        &entrypoint,
+                        &loader,
+                        asked,
                         through,
                         &mut *progress,
-                    )? =>
-                {
-                    None
-                }
-                _ => described_entry(
-                    judging,
-                    &units,
-                    &entrypoint,
-                    &loader,
-                    asked,
-                    through,
-                    &mut *progress,
-                )?,
-            };
+                    )?,
+                };
             let module = match path {
                 Some(path) => exported_among(
                     judging,
                     &units,
-                    Some((&entrypoint, &loader)),
+                    Atop::Program(&entrypoint, &loader),
                     path,
                     facade(&declaration).as_deref(),
                     through,
@@ -1398,7 +1408,7 @@ pub fn referent(
                 Some(path) => exported_among(
                     judging,
                     &[],
-                    None,
+                    Atop::Nothing,
                     path,
                     facade(&declaration).as_deref(),
                     through,
@@ -1429,78 +1439,109 @@ pub struct Referent {
     pub module: Option<Exported>,
 }
 
-/// Which unit declares the modules under a path's root ([`holder`]): one of the scope's, by its place among them, or the prelude's, by its documentation record.
-enum Holder {
-    Unit(usize),
+/// What a subject compiles after its scope ([`exported_among`]): a unit of its own, a program on top with the source it loads through, or nothing, for a text of Curios/Core.
+enum Atop<'s> {
+    Unit(&'s RootSource),
+    Program(&'s curios_surface::Entrypoint, &'s RootSource),
+    Nothing,
+}
+
+/// Which unit declares the modules under a path's root ([`holder`]): one of the subject's, beside the units before it, or the prelude's, by its documentation record.
+enum Holder<'u> {
+    Unit {
+        scope: &'u [RootSource],
+        unit: &'u RootSource,
+    },
     Prelude(Documentation),
 }
 
-/// The unit that declares the modules under `asked`'s root: a unit of `units` whose mount is the root, and the prelude's where none is. A unit in scope comes first, so a package named `std` answers its own modules where the archived library stands behind it. `None` where neither holds the root: a module there is the program's own.
-fn holder(units: &[RootSource], asked: &Qualifier) -> Option<Holder> {
-    mounting(units, asked).map(Holder::Unit).or_else(|| {
-        let root = Qualifier::from([asked.head()]);
+/// The unit that declares the modules under `asked`'s root: a unit of `scope`, or `unit` after it, whose mount is the root ([`mounting`]), and the prelude's where none is. A unit in scope comes first, so a package named `std` answers its own modules where the archived library stands behind it. `None` where neither holds the root: a module there is the program's own.
+fn holder<'u>(
+    scope: &'u [RootSource],
+    unit: Option<&'u RootSource>,
+    asked: &Qualifier,
+) -> Option<Holder<'u>> {
+    mounting(scope, unit, asked)
+        .map(|(scope, unit)| Holder::Unit { scope, unit })
+        .or_else(|| {
+            let root = Qualifier::from([asked.head()]);
 
-        prelude_documentation()
-            .into_iter()
-            .find(|record| record.prefix == root)
-            .map(Holder::Prelude)
-    })
+            prelude_documentation()
+                .into_iter()
+                .find(|record| record.prefix == root)
+                .map(Holder::Prelude)
+        })
 }
 
-/// The unit of `units` whose mount is `asked`'s root, by its place among them.
-fn mounting(units: &[RootSource], asked: &Qualifier) -> Option<usize> {
+/// The unit of `scope`, or `unit` after it, whose mount is `asked`'s root, beside the units of `scope` before it.
+fn mounting<'u>(
+    scope: &'u [RootSource],
+    unit: Option<&'u RootSource>,
+    asked: &Qualifier,
+) -> Option<(&'u [RootSource], &'u RootSource)> {
     let root = Qualifier::from([asked.head()]);
+    let mounts = |unit: &RootSource| unit.mounts().iter().any(|mount| mount.prefix == root);
 
-    units
-        .iter()
-        .position(|unit| unit.mounts().iter().any(|mount| mount.prefix == root))
+    match scope.iter().position(&mounts) {
+        Some(index) => Some((&scope[..index], &scope[index])),
+        None => unit.filter(|unit| mounts(unit)).map(|unit| (scope, unit)),
+    }
 }
 
-/// Whether `asked` names a declaration by the lowering of the library that is the last of `units`, over the units before it: asked of the lowering and of no check, so a path naming a module alone is answered where its library does not check.
+/// Whether `asked` names a declaration by the lowering of `unit`, a library compiled after `scope`: asked of the lowering and of no check, so a path naming a module alone is answered where its library does not check.
 fn declared_among(
     judging: &Judging,
-    units: &[RootSource],
+    scope: &[RootSource],
+    unit: &RootSource,
     asked: &Qualifier,
     through: Option<&dyn Cache>,
     progress: &mut dyn FnMut(Progress<'_>),
 ) -> Result<bool, Vec<Diagnosis>> {
-    Fold::new(judging, units, through)
-        .lowered_unit(progress, |scope, own| {
+    Fold::new(judging, scope, through)
+        .lowered_unit(unit, progress, |scope, own| {
             found(scope, own, &resolved(scope, own, &Global::Authored(*asked))).is_some()
         })
         .map_err(of_error)
 }
 
-/// What the module `asked` names exposes ([`Exported`]), by the unit that declares it ([`holder`]): a unit of `units`, the prelude's, or `program`, the program on top with the source it loads through, lowered and no further, where the root is no unit's — a module its own `mod` line declares. A module a documentation page shows lists what the page lists, the record made over the units before the unit holding it as `curios document` makes one ([`Fold::documentation`]) and the prelude's the one the image carries, so a page and the listing list one set; a module no page shows — one beneath a `mod` line written without `pub`, a program's own — lists what the lowering holds of it ([`PreparedText::exposure`]), and is answered whether or not its unit checks. `None` where no module stands at the path.
+/// What the module `asked` names exposes ([`Exported`]), by the unit that declares it ([`holder`]): a unit of `scope` or the unit `atop` compiles after it, the prelude's, or the program on top `atop` holds with the source it loads through, lowered and no further, where the root is no unit's — a module its own `mod` line declares. A module a documentation page shows lists what the page lists, the record made over the units before the unit holding it as `curios document` makes one ([`Fold::documentation`]) and the prelude's the one the image carries, so a page and the listing list one set; a module no page shows — one beneath a `mod` line written without `pub`, a program's own — lists what the lowering holds of it ([`PreparedText::exposure`]), and is answered whether or not its unit checks. `None` where no module stands at the path.
 fn exported_among(
     judging: &Judging,
-    units: &[RootSource],
-    program: Option<(&curios_surface::Entrypoint, &RootSource)>,
+    scope: &[RootSource],
+    atop: Atop<'_>,
     asked: &Qualifier,
     facade: Option<&str>,
     through: Option<&dyn Cache>,
     progress: &mut dyn FnMut(Progress<'_>),
 ) -> Result<Option<Exported>, CompileError> {
-    match holder(units, asked) {
-        Some(Holder::Unit(holding)) => {
-            let units = &units[..=holding];
-            let Some((reached, lowered)) = Fold::new(judging, units, through)
-                .lowered_unit(&mut *progress, |scope, own| {
-                    listed(scope, own, false, asked, None, facade)
-                })?
+    let unit = match atop {
+        Atop::Unit(unit) => Some(unit),
+        Atop::Program(..) | Atop::Nothing => None,
+    };
+    match holder(scope, unit, asked) {
+        Some(Holder::Unit {
+            scope: before,
+            unit: holding,
+        }) => {
+            let Some((reached, lowered)) = Fold::new(judging, before, through).lowered_unit(
+                holding,
+                &mut *progress,
+                |scope, own| listed(scope, own, false, asked, None, facade),
+            )?
             else {
                 return Ok(None);
             };
             // A page shows a module every `mod` line down to which is written `pub`, of a unit that documents one: a module beneath a line written without `pub` has none, nor has a loose module's, and the unit is not checked to find that out.
-            if !reached || !units[holding].documents() {
+            if !reached || !holding.documents() {
                 return Ok(Some(lowered));
             }
-            let record = Fold::new(judging, units, through).documentation(&mut *progress)?;
+            let record =
+                Fold::new(judging, before, through).documentation(holding, &mut *progress)?;
             if paged(&record, asked).is_none() {
                 return Ok(Some(lowered));
             }
 
-            Fold::new(judging, units, through).lowered_unit(progress, |scope, own| {
+            Fold::new(judging, before, through).lowered_unit(holding, progress, |scope, own| {
                 listed(scope, own, false, asked, Some(&record), facade).map(|(_, listed)| listed)
             })
         }
@@ -1519,8 +1560,8 @@ fn exported_among(
                     .map(|(_, listed)| listed))
             })
         }
-        None => match program {
-            Some((entrypoint, loader)) => Fold::new(judging, units, through).lowered(
+        None => match atop {
+            Atop::Program(entrypoint, loader) => Fold::new(judging, scope, through).lowered(
                 entrypoint,
                 loader,
                 progress,
@@ -1528,7 +1569,7 @@ fn exported_among(
                     listed(scope, own, true, asked, None, facade).map(|(_, listed)| listed)
                 },
             ),
-            None => Ok(None),
+            Atop::Unit(_) | Atop::Nothing => Ok(None),
         },
     }
 }

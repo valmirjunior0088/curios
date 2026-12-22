@@ -8,7 +8,7 @@ use {
     curios_abi::ForeignStore,
     curios_common::{OsError, Qualifier, Report, STDIN_NAME, Style},
     curios_document::Documentation,
-    curios_module::{Compiled, RootSource},
+    curios_module::{Compiled, RootSource, ScopedUnit},
     curios_package::{Named, Program, Refused, Runs, Target},
     curios_pipeline::{Cache, CompileError, Fold, Judging, Progress, Stage, fold_sources},
     curios_surface::Entrypoint,
@@ -116,24 +116,24 @@ pub struct Built {
     pub tree: Tree,
 }
 
-/// The interface of the last of `units` — a package's library, compiled against everything before it — made from the compilation that builds it, whose units are filed into `verdicts` when there is one.
+/// The interface of `library`'s unit — a package's library, compiled after its scope — made from the compilation that builds it, whose units are filed into `verdicts` when there is one.
 ///
 /// **A build, where the `wonder` engine's reading of the same record is a question.** A library documented is a library compiled, and what was compiled is worth what `run` and `test` keep of theirs; the engine's `documentation` files the units a build would have and writes no pages, which is as far as a question goes. The compilation runs to completion first, the certifier included, so a library that does not check is not documented and reports what stopped it exactly as `run` would.
 ///
 /// The library is `subject`, whose tree comes back with the record for the command to close with where it wrote the pages.
 pub fn documentation_of(
     judging: &Judging,
-    units: &[RootSource],
+    library: &ScopedUnit,
     verdicts: Option<&Verdicts>,
     subject: &Subject,
 ) -> Result<(Documentation, Tree), CompileError> {
     let mut steps = Steps::library(subject);
     let documented = Fold::new(
         judging,
-        units,
+        &library.scope,
         verdicts.map(|verdicts| verdicts as &dyn Cache),
     )
-    .documentation(|progress| steps.told(progress, verdicts));
+    .documentation(&library.unit, |progress| steps.told(progress, verdicts));
 
     steps.ended(&documented);
 
@@ -196,7 +196,7 @@ enum Closing {
     Checked,
     /// Nothing: only the units are narrated, where a question reprints the program or reads it rather than checks it.
     Units,
-    /// The last unit, where the subject is a library and no program is compiled: its tree goes on past the fold.
+    /// The library, compiled after its scope, where no program is compiled: its tree goes on past the fold.
     Library,
 }
 
@@ -267,7 +267,7 @@ impl Steps {
         }
     }
 
-    /// The narration of a library's compile, where no program is: `subject` is the last unit, and its tree goes on past the fold.
+    /// The narration of a library's compile, where no program is: `subject` is the library, compiled after its scope, and its tree goes on past the fold.
     pub fn library(subject: &Subject) -> Self {
         Self::new(subject, None, Closing::Library)
     }
@@ -487,7 +487,7 @@ impl Asking {
 impl Telling for Asking {
     fn asked(&mut self, named: &Named, manifest: Option<&Path>) {
         let closing = match (self.checks, named) {
-            // A library is the last of its units, narrated as each of them is.
+            // A library is a unit, narrated as each unit of its scope is.
             (_, Named::Library(_)) | (false, _) => Closing::Units,
             (true, _) => Closing::Checked,
         };

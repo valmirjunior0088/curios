@@ -16,7 +16,7 @@ use {
         About, Kind, MAX_LINE_WIDTH, OsError, Qualifier, Report, STDIN_NAME, Said, Style,
     },
     curios_core::{Global, Unresolved},
-    curios_module::{Brought, LoadError, Overlay},
+    curios_module::{Brought, LoadError, Overlay, ScopedUnit},
     curios_package::{Entry, Home, Library, LooseModule, Program, Refused, Selection},
     curios_pipeline::{CompileError, Judging, PartRung, Progress, Put, Rung, UnitRung},
     curios_surface::WrittenIn,
@@ -200,7 +200,10 @@ impl Asked {
         let origin = origin_of(module.entry());
         let subject = match origin.written() {
             WrittenIn::Program => Subject::Unit {
-                units: vec![module.unit()?],
+                scoped: ScopedUnit {
+                    scope: Vec::new(),
+                    unit: module.unit()?,
+                },
             },
             WrittenIn::CoreText => Subject::CoreText { origin },
         };
@@ -219,7 +222,7 @@ impl Asked {
             named: Some(library.named()),
             manifest: Some(library.manifest),
             subject: Subject::Unit {
-                units: library.units,
+                scoped: library.units,
             },
             verdicts: Some(Verdicts::at(library.cabinet)),
         }
@@ -780,7 +783,10 @@ fn module_stage(
     let reached = match through.written() {
         WrittenIn::Program => unit_stage(
             judging,
-            vec![module.unit()?],
+            ScopedUnit {
+                scope: Vec::new(),
+                unit: module.unit()?,
+            },
             &through,
             overlay,
             None,
@@ -821,11 +827,9 @@ fn answered_rung(
 fn asked_through(library: &Library) -> Result<PathBuf, CompileError> {
     match &library.through {
         Some(file) => Ok(file.clone()),
-        None => Ok(library
-            .declared_files()?
-            .into_iter()
-            .next()
-            .unwrap_or_default()),
+        None => Ok(library.declared_files()?.into_iter().next().expect(
+            "a library is mounted from its header, which leads the files it is written in",
+        )),
     }
 }
 

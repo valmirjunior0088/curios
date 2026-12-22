@@ -38,8 +38,8 @@ use govern::*;
 pub use govern::{Governing, nearest_manifest};
 
 mod graph;
-pub use graph::order;
 use graph::*;
+pub use graph::{PackageUnits, order};
 
 mod hash;
 use hash::*;

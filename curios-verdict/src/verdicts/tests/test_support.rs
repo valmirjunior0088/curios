@@ -96,6 +96,7 @@ pub fn folded_through(
     let governing = Governing::of(shape, None).expect("a governed package");
     let library = order(&governing)
         .expect("a resolvable library")
+        .into_units()
         .into_iter()
         .map(|unit| match compiled {
             Compiled::Built => unit,
@@ -232,7 +233,9 @@ pub fn entered(root: &Path, entry: &str, executable: Option<&str>) -> &'static s
         entry: RefCell::new(None),
     };
     let governing = Governing::of(&root.join("shape"), None).expect("a governed package");
-    let library = order(&governing).expect("a resolvable library");
+    let library = order(&governing)
+        .expect("a resolvable library")
+        .into_units();
     let (entrypoint, loader, _source) =
         open_entrypoint(&root.join(entry), Some(&PackageRoot::new("app", root)))
             .expect("an openable entrypoint");

@@ -91,7 +91,9 @@ impl Cache for Taking<'_> {
 fn folded_chain(root: &Path) -> Result<Vec<String>, String> {
     let verdicts = Verdicts::at(own(root));
     let governing = Governing::of(&root.join("top"), None).expect("a governed package");
-    let library = order(&governing).expect("a resolvable library");
+    let library = order(&governing)
+        .expect("a resolvable library")
+        .into_units();
     let (entrypoint, loader, _source) =
         open_entrypoint(&root.join("exe.crs"), None).expect("an openable entrypoint");
 

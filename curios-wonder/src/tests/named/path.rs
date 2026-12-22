@@ -5,7 +5,7 @@ use {
     crate::{test_support::*, *},
     curios_common::{Qualifier, Source, Span},
     curios_core::{Declared, Global, Totality},
-    curios_module::{Overlay, RootSource},
+    curios_module::{Overlay, RootSource, ScopedUnit},
     curios_pipeline::Judging,
     curios_surface::WrittenIn,
     std::{collections::BTreeSet, path::Path},
@@ -153,7 +153,10 @@ fn a_library_is_asked_through_one_of_its_files() {
     let placed = crate::checked(
         &Judging::default(),
         Subject::Unit {
-            units: vec![library],
+            scoped: ScopedUnit {
+                scope: Vec::new(),
+                unit: library,
+            },
         },
         &overlay,
         None,

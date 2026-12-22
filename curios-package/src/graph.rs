@@ -1,6 +1,6 @@
 //! The order a compilation folds its units in.
 //!
-//! **Membership organizes; dependency compiles** (law 3). The umbrella's tree decides where `.curios/` goes and what a marker may resolve to; only declared dependencies order compilation, and enumerating a member creates no edge. What comes out of here is a topological sort over the edges packages declared for themselves, with the governing package last.
+//! **Membership organizes; dependency compiles** (law 3). The umbrella's tree decides where `.curios/` goes and what a marker may resolve to; only declared dependencies order compilation, and enumerating a member creates no edge. What comes out of here is a topological sort over the edges packages declared for themselves, with the governing package's own library apart, over all of them, where it has one ([`PackageUnits`]).
 //!
 //! Exact pins mean there is nothing to solve, only to realize: a name resolves to one place or the resolution is refused. Every refusal names both parties — both dependents and both pins for a conflict, the whole chain for a cycle — and all of them fire before any package involved elaborates (law 4).
 
@@ -13,27 +13,54 @@ use {
         anything_at, package_source,
     },
     curios_common::{OsError, Report},
-    curios_module::RootSource,
+    curios_module::{RootSource, ScopedUnit},
     std::{
         collections::BTreeMap,
         path::{Path, PathBuf},
     },
 };
 
-/// Every unit the governing package reaches, in the order a compilation folds them: each package after everything it depends on, and the governing package itself last.
-pub fn order(governing: &Governing) -> Result<Vec<RootSource>, Box<Report>> {
+/// Every unit the governing package reaches, in the order a compilation folds them: each package after everything it depends on, and the governing package's own library apart, over all of them, where it has one.
+pub fn order(governing: &Governing) -> Result<PackageUnits, Box<Report>> {
     let mut walk = Walk {
         governing,
         placed: BTreeMap::new(),
         open: Vec::new(),
         order: Vec::new(),
     };
+    let library = walk.enter(&governing.package, &governing.directory, None)?;
 
-    if let Some(source) = walk.enter(&governing.package, &governing.directory, None)? {
-        walk.order.push(source);
+    Ok(PackageUnits {
+        scope: walk.order,
+        library,
+    })
+}
+
+/// What a compilation of the governing package folds ([`order`]): every unit it depends on, each after everything it depends on, and its own library over them where it has one.
+pub struct PackageUnits {
+    scope: Vec<RootSource>,
+    /// The governing package's library: `None` where no `lib.crs` sat beside its manifest as the walk read it, the package then contributing no unit, only its programs.
+    library: Option<RootSource>,
+}
+
+impl PackageUnits {
+    /// The package's library over everything it depends on: `None` where it has none.
+    pub fn library(self) -> Option<ScopedUnit> {
+        let unit = self.library?;
+
+        Some(ScopedUnit {
+            scope: self.scope,
+            unit,
+        })
     }
 
-    Ok(walk.order)
+    /// Every unit a program of the package is compiled after, in fold order: everything the package depends on, then its own library where it has one.
+    pub fn into_units(self) -> Vec<RootSource> {
+        let mut units = self.scope;
+        units.extend(self.library);
+
+        units
+    }
 }
 
 /// A depth-first walk over declared dependencies, accumulating the fold order behind it.

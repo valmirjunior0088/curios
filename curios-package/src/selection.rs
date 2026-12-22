@@ -18,7 +18,8 @@ use {
     },
     curios_common::{Qualifier, Report, RootKind, Source, SourceName, identity, is_identifier},
     curios_module::{
-        Overlay, PackageRoot, RootSource, open_entrypoint, overlay_entrypoint, supply_entrypoint,
+        Overlay, PackageRoot, RootSource, ScopedUnit, open_entrypoint, overlay_entrypoint,
+        supply_entrypoint,
     },
     curios_surface::{Entrypoint, Form, WrittenIn},
     std::{
@@ -138,18 +139,14 @@ pub struct Entire {
 }
 
 impl Entire {
-    /// Its library, compiled against everything it depends on — `None` when no `lib.crs` sits beside the manifest.
+    /// Its library, compiled against everything it depends on — `None` when no `lib.crs` sits beside the manifest as the walk over its graph reads it ([`order`]).
     pub fn library(&self) -> Result<Option<Library>, Box<Report>> {
-        if !anything_at(&self.governing.directory.join(LIBRARY)) {
-            return Ok(None);
-        }
-
-        Ok(Some(Library {
+        Ok(order(&self.governing)?.library().map(|units| Library {
             package: self.governing.package.name.clone(),
             root: self.governing.root.clone(),
             cabinet: self.governing.cabinet.clone(),
             manifest: self.governing.manifest.clone(),
-            units: order(&self.governing)?,
+            units,
             through: None,
         }))
     }
@@ -196,8 +193,8 @@ pub struct Library {
     pub cabinet: Cabinet,
     /// The manifest that declares it, beside which its header sits — and what a report names when the invocation stands somewhere else.
     pub manifest: PathBuf,
-    /// The whole scope in dependency order, the library last.
-    pub units: Vec<RootSource>,
+    /// The library, apart from the units it is compiled after, in dependency order.
+    pub units: ScopedUnit,
     /// The file the library was selected through, when it was selected through one.
     pub through: Option<PathBuf>,
 }
@@ -210,10 +207,10 @@ impl Library {
 
     /// Every file the library is written in: its header, and every file module its `mod` lines reach.
     pub fn declared_files(&self) -> Result<Vec<PathBuf>, Box<Report>> {
-        self.units.last().map_or(Ok(Vec::new()), |unit| {
-            unit.declared_files()
-                .map_err(|error| Box::new(error.report()))
-        })
+        self.units
+            .unit
+            .declared_files()
+            .map_err(|error| Box::new(error.report()))
     }
 }
 
@@ -260,7 +257,7 @@ enum Scope {
     /// A declared executable of its package.
     Declared {
         home: Home,
-        /// The units it is compiled against — its own library last, everything it depends on before that.
+        /// The units it is compiled against, in fold order: everything its package depends on, then its package's library where it has one ([`PackageUnits::into_units`](crate::PackageUnits::into_units)).
         units: Vec<RootSource>,
         /// The prefixes the entry may name: its package's declared dependencies, its own library, and `/std`. Carried rather than derived by the caller, because it is the manifest's statement and nothing downstream reads a manifest.
         declares: Vec<Qualifier>,
@@ -413,7 +410,7 @@ fn program(
                 executable: name.to_string(),
             },
             declares: reachable(&governing.package),
-            units: order(governing)?,
+            units: order(governing)?.into_units(),
         },
         through: None,
     })
@@ -486,7 +483,11 @@ fn placed(
         .reading_for(package)
         .with_overlay(overlay.clone());
         match Chain::read(library.declares_module(&module)) {
-            Chain::Reaches => return library_through(&governing, overlay, file),
+            Chain::Reaches => {
+                if let Some(library) = library_through(&governing, overlay, &file)? {
+                    return Ok(Selection::Library(library));
+                }
+            }
             Chain::Misses => {}
             Chain::Unread => unread = unread.or(Some(Claimant::Library)),
         }
@@ -496,7 +497,10 @@ fn placed(
         Some(Claimant::Program(name, executable)) => Ok(Selection::Program(
             program(&governing, name, executable)?.selected_through(file),
         )),
-        Some(Claimant::Library) => library_through(&governing, overlay, file),
+        Some(Claimant::Library) => match library_through(&governing, overlay, &file)? {
+            Some(library) => Ok(Selection::Library(library)),
+            None => loose(Entry::File(file), overlay),
+        },
         None => loose(Entry::File(file), overlay),
     }
 }
@@ -526,26 +530,22 @@ enum Claimant<'a> {
     Library,
 }
 
-/// The library of the package `governing` governs, selected through `file`: a module its header's chain declares, or one placed in it because that chain could not be read.
+/// The library of the package `governing` governs, selected through `file`: a module its header's chain declares, or one placed in it because that chain could not be read. `None` where the walk over its graph finds no `lib.crs`, gone since placement read it: the file is then placed as in a package with no library.
 fn library_through(
     governing: &Governing,
     overlay: &Overlay,
-    file: PathBuf,
-) -> Result<Selection, Box<Report>> {
-    let mut units = order(governing)?;
-    let library = units
-        .pop()
-        .expect("a package with a library compiles it last")
-        .with_overlay(overlay.clone());
-    units.push(library);
-
-    Ok(Selection::Library(Library {
+    file: &Path,
+) -> Result<Option<Library>, Box<Report>> {
+    Ok(order(governing)?.library().map(|units| Library {
         package: governing.package.name.clone(),
         root: governing.root.clone(),
         cabinet: governing.cabinet.clone(),
         manifest: governing.manifest.clone(),
-        units,
-        through: Some(file),
+        units: ScopedUnit {
+            unit: units.unit.with_overlay(overlay.clone()),
+            ..units
+        },
+        through: Some(file.to_path_buf()),
     }))
 }
 

@@ -181,7 +181,7 @@ fn a_library_reports_its_own_lints() {
     let diagnostics = diagnostics(
         &Judging::default(),
         Subject::Unit {
-            units: mounted(&root),
+            scoped: mounted(&root),
         },
         &Overlay::default(),
         None,
@@ -211,7 +211,7 @@ fn a_refused_library_reports_its_lints_beside_the_refusal() {
     let diagnostics = diagnostics(
         &Judging::default(),
         Subject::Unit {
-            units: mounted(&root),
+            scoped: mounted(&root),
         },
         &Overlay::default(),
         None,
@@ -247,7 +247,7 @@ fn a_library_reports_an_ill_typed_test_without_compiling_a_tail() {
     let diagnostics = diagnostics(
         &Judging::default(),
         Subject::Unit {
-            units: mounted(&root),
+            scoped: mounted(&root),
         },
         &Overlay::default(),
         None,

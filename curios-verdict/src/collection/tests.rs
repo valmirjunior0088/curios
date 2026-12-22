@@ -52,6 +52,7 @@ fn file(root: &Path, member: &str, compiled: Compiled) {
     let governing = Governing::of(&root.join(member), None).expect("a governed member");
     let units = order(&governing)
         .expect("a resolvable graph")
+        .into_units()
         .into_iter()
         .map(|unit| match compiled {
             Compiled::Built => unit,

@@ -26,6 +26,7 @@ fn mounts(directory: &Path) -> Result<Vec<String>, String> {
 
     Ok(order(&governing)
         .map_err(|report| report.render())?
+        .into_units()
         .iter()
         .flat_map(|source| source.mounts())
         .map(|mount| mount.prefix.join())
@@ -232,6 +233,53 @@ fn a_dependency_with_no_library_is_refused() {
 
     let refusal = mounts(&root.join("app")).expect_err("nothing to import");
     assert!(refusal.contains("has no library"), "{refusal}");
+}
+
+/// A package of nothing but programs holds no library, whatever it depends on: the unit compiled before its programs is a dependency's, never one asked about as the package's own.
+#[test]
+fn a_package_of_programs_holds_no_library_over_its_dependencies() {
+    let root = tree(
+        "graph-libraryless-dependent",
+        &[
+            (
+                "app/curios.toml",
+                concat!(
+                    "compiler = \"",
+                    env!("CARGO_PKG_VERSION"),
+                    "\"\nname = \"app\"\n\n[dependencies]\nbase = { path = \"../base\" }\n\n[executables]\napp = {}\n"
+                ),
+            ),
+            ("app/app.crs", ""),
+            (
+                "base/curios.toml",
+                concat!(
+                    "compiler = \"",
+                    env!("CARGO_PKG_VERSION"),
+                    "\"\nname = \"base\"\n"
+                ),
+            ),
+            ("base/lib.crs", ""),
+        ],
+    );
+    let governing = Governing::of(&root.join("app"), None)
+        .unwrap_or_else(|report| panic!("{}", report.render()));
+    let units = order(&governing).unwrap_or_else(|report| panic!("{}", report.render()));
+
+    assert!(units.library().is_none());
+
+    // Its control: with a header of its own, the package's library is the unit, apart from the dependency before it.
+    fs::write(root.join("app/lib.crs"), "").unwrap();
+    let library = order(&governing)
+        .unwrap_or_else(|report| panic!("{}", report.render()))
+        .library()
+        .expect("the package holds a library");
+    let mounted = |unit: &RootSource| unit.mounts()[0].prefix.join();
+
+    assert_eq!(
+        library.scope.iter().map(mounted).collect::<Vec<_>>(),
+        ["/base"]
+    );
+    assert_eq!(mounted(&library.unit), "/app");
 }
 
 /// **The conflict**, over exact pins: two dependents pinning one canonical name two ways is refused naming both dependents and both pins.

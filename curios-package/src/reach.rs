@@ -24,7 +24,7 @@ pub struct Reach {
 pub struct Reached {
     /// Its name, which its executables and its tests file their payloads under.
     pub name: String,
-    /// Its graph in fold order, its own library last where it has one ([`order`]): what every compilation of it folds.
+    /// Its graph in fold order, its own library last where it has one ([`PackageUnits::into_units`](crate::PackageUnits::into_units)): what every compilation of it folds.
     pub units: Vec<RootSource>,
     /// What each of its executables' entries may name (`reachable`).
     pub declares: Vec<Qualifier>,
@@ -54,7 +54,7 @@ impl Reach {
             reach.trees.extend(pinned.trees);
             reach.modules.extend(pinned.modules);
             reach.packages.push(Reached {
-                units: order(&governing)?,
+                units: order(&governing)?.into_units(),
                 declares: reachable(&governing.package),
                 executables: governing.package.executables.keys().cloned().collect(),
                 name: governing.package.name,
