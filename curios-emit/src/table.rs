@@ -9,7 +9,7 @@ use {
     curios_num::{Integer, Natural},
     std::{
         cell::{OnceCell, RefCell},
-        collections::{BTreeMap, BTreeSet, HashMap, HashSet},
+        collections::{BTreeMap, BTreeSet, HashMap},
         sync::Arc,
     },
 };
@@ -547,8 +547,6 @@ pub struct Table<'a> {
     func_types: BTreeMap<Signature, curios_wasm::TypeName>,
     // No accessor iterates `consts`, `clsrs` or `funcs`: they are `HashMap`s, so iteration order varies per process, and every consumer here emits into the module — where order is load-bearing for a reproducible build. A consumer walks `EmissionModule`'s own ordered sequence and resolves each name through these indices instead, which is what `curios-common`'s `name!` means by carrying an explicit sequence where the order matters.
     consts: HashMap<&'a EmissionValueName, curios_wasm::GlobalName>,
-    /// The module consts that are `Tuple`, `List` or `Row` constructions — the hoisted half of the population `Context::refuse_raw_aggregate` refuses to hand to a register. A closed aggregate is lifted out of its region by `hoist`, so a guard reading region values alone would miss exactly the constant ones.
-    const_aggregates: HashSet<&'a EmissionValueName>,
     /// The scalar consts a register can hold, each with its carrier and the instruction that is its value there: a `Flt` and a small `Nat`. Hoisting renames a literal to its const whatever reads it, so a register read would otherwise take the global back out of its box.
     const_registers: HashMap<&'a EmissionValueName, (curios_cps::Repr, curios_wasm::Instr)>,
     clsrs: HashMap<&'a EmissionClosureName, ClsrData<'a>>,
@@ -759,17 +757,6 @@ impl<'a> Table<'a> {
                     };
                     Some((const_name, register))
                 })
-                .collect(),
-            const_aggregates: module
-                .consts()
-                .iter()
-                .filter(|(_, data)| {
-                    matches!(
-                        data,
-                        EmissionData::List(_) | EmissionData::Tuple(_) | EmissionData::Row(..)
-                    )
-                })
-                .map(|(const_name, _)| const_name)
                 .collect(),
             // Table indices come from the module's ordered closure walk ([`clsr_indices`]), never from this map's iteration.
             clsrs: module
@@ -1593,11 +1580,6 @@ impl<'a> Table<'a> {
             .get(signature)
             .unwrap_or_else(|| panic!("`Table` lacks function type for `{signature:?}`"))
             .clone()
-    }
-
-    /// Whether this name is a module const holding a `Tuple`, a `List` or a `Row`. See `Context::refuse_raw_aggregate`.
-    pub fn is_aggregate_const(&self, const_name: &EmissionValueName) -> bool {
-        self.const_aggregates.contains(const_name)
     }
 
     /// The carrier a scalar const is held at in a register and the instruction that is its value there, or `None` for a const no register holds.

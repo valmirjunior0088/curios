@@ -1128,7 +1128,7 @@ fn handing(shape: Option<BinderShape>, through: Through) -> (Module, ValueId, Va
     (module, a, built)
 }
 
-/// A list handed to a parameter whose type states a word would be refused a register where the program is emitted, so the arm that hands it ends there, whether it jumps or calls, and where the switch's own edge hands it that edge ends alone. The list goes with it and the other arm stands. A parameter that states nothing, or a list, takes it.
+/// A list handed to a parameter whose type states a word is held where it cannot stand, so the arm that hands it ends there, whether it jumps or calls, and where the switch's own edge hands it that edge ends alone. The list goes with it and the other arm stands. A parameter that states nothing, or a list, takes it.
 #[test]
 fn an_arm_that_hands_a_list_to_a_parameter_stated_a_word_ends() {
     for through in [Through::Jump, Through::Edge, Through::Call] {

@@ -2,7 +2,7 @@
 //!
 //! **Such a node stands in an arm no run takes**: the program is well typed, but a type may be decided by a value, and a body put under the arm that decides it keeps its other arm, over a value of another kind ([A read is no evidence of what its operand is](../../documentation/design/compilation/a-read-is-no-evidence-of-what-its-operand-is.md)). The shrinking pass ends the arm there and the verifier refuses one left standing, both by [`Module::misplaced`].
 //!
-//! **What is asked is what does harm before a run arrives.** A row of constants is built once, at the start, whatever arm it stands in, so each slot casts what it is given on every run: a slot is asked of every kind. A list, a tuple or a row is refused a register when the program is emitted, so an operand and a binder that states a kind are asked of those three. Anything else is cast where it stands, and no run arrives there.
+//! **What is asked is what does harm before a run arrives, and what a pass is known to leave by mistake.** A row of constants is built once, at the start, whatever arm it stands in, so each slot casts what it is given on every run: a slot is asked of every kind. An operand and a binder that states a kind are asked of a list, a tuple and a row, which no register holds: one left there is a fold left incomplete, or a value explication routed wrongly, and the build stops at it, where the program would otherwise trap far from whatever put it there. Anything else is cast where it stands, and no run arrives there.
 
 #[cfg(test)]
 mod tests;

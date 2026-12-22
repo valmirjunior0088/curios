@@ -127,7 +127,7 @@ fn a_box_is_made_read_and_set_in_its_struct_without_a_host_call() {
 ///
 /// The verifier the emitter runs first refuses it. The representation analysis keeps an aggregate out of every register it decides, and what it does not decide is a read: an operand position loads its atom at the operation's carrier whatever the atom is held at, so an aggregate standing where a scalar's name should be would be cast there, and trap in a function far from whatever put it there.
 ///
-/// This is that shape stated directly — a tuple handed to `FltAdd`. The tuple is closed, one `hoist` would lift to a module const; [`a_region_aggregate_read_at_a_raw_carrier_is_refused`] states one that would stay in its region, and the same clause refuses both, before either is placed.
+/// This is that shape stated directly — a tuple handed to `FltAdd`, refused before `hoist` places any value, so whether it would stay in its region or move to a module const decides nothing.
 #[test]
 #[should_panic = "was built as a structural tuple"]
 fn an_aggregate_read_at_a_raw_carrier_is_refused() {
@@ -149,66 +149,6 @@ fn an_aggregate_read_at_a_raw_carrier_is_refused() {
         result: aggregate,
         value: curios_cps::ValueExpr::Tuple(vec![nat(1), nat(2)]),
         next: add,
-    });
-
-    module.define_function(
-        main,
-        curios_cps::Function {
-            lineage: None,
-            debug_name: Some("main".into()),
-            params: vec![],
-            return_cont,
-            body,
-            droppable: curios_cps::Droppable::Never,
-            terminates: false,
-        },
-    );
-    module.set_entry(main);
-
-    wat(&module);
-}
-
-/// [`an_aggregate_read_at_a_raw_carrier_is_refused`], of a tuple that is not closed.
-///
-/// Same shape, but one element of the tuple is a cell handle — a call-shaped result, so the tuple would stay a binding in the region instead of being hoisted to a global, as a cons cell built inside a loop does.
-#[test]
-#[should_panic = "was built as a structural tuple"]
-fn a_region_aggregate_read_at_a_raw_carrier_is_refused() {
-    let mut module = curios_cps::Module::new();
-    let main = module.reserve_function();
-    let return_cont = module.reserve_continuation();
-
-    let cell = module.add_value(Some("cell".into()));
-    let sum = module.add_value(Some("sum".into()));
-    let aggregate = module.add_value(Some("aggregate".into()));
-
-    let exit = module.add_node(halt(vec![curios_cps::Atom::Value(sum)]));
-    let add = module.add_node(curios_cps::Node::LetIntrinsic {
-        result: sum,
-        op: curios_cps::Intrinsic::FltAdd(Rounding::TiesToEven),
-        args: vec![curios_cps::Atom::Value(aggregate), flt(1.0)],
-        next: exit,
-    });
-    let built = module.add_node(curios_cps::Node::LetValue {
-        result: aggregate,
-        value: curios_cps::ValueExpr::Tuple(vec![curios_cps::Atom::Value(cell), nat(2)]),
-        next: add,
-    });
-    let made = module.add_continuation(curios_cps::Continuation {
-        lineage: None,
-        debug_name: Some("made".into()),
-        params: vec![cell],
-        body: built,
-        terminates: false,
-    });
-    let new = module.add_node(curios_cps::Node::Cell {
-        op: curios_cps::CellOp::Reserve,
-        args: vec![],
-        return_to: made,
-    });
-    let body = module.add_node(curios_cps::Node::LetCont {
-        continuations: vec![made],
-        body: new,
     });
 
     module.define_function(

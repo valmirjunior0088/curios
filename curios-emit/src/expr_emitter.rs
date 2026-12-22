@@ -7,7 +7,7 @@ use {
     curios_common::recurse,
     curios_num::Natural,
     std::{
-        collections::{BTreeMap, HashMap, HashSet},
+        collections::{BTreeMap, HashMap},
         mem,
     },
 };
@@ -270,25 +270,11 @@ impl<'a, 'b> ExprEmitter<'a, 'b> {
         params: HashMap<&'a EmissionValueName, LocalData>,
         region: &'a EmissionBody,
     ) {
-        let aggregates: HashSet<_> = region
-            .values()
-            .iter()
-            .filter(|(_, value)| {
-                matches!(
-                    value,
-                    EmissionValue::Pure(
-                        EmissionData::Tuple(_) | EmissionData::List(_) | EmissionData::Row(..)
-                    )
-                )
-            })
-            .map(|(name, _)| name)
-            .collect();
-
         // A region with no join blocks is straight-line code ending in its tail; there is nothing to structure.
         if region.blocks().is_empty() {
             self.context.enter_frame(Frame {
                 instrs: code,
-                ..Frame::new(params, aggregates, vec![])
+                ..Frame::new(params, vec![])
             });
             self.emit_let_values(region.values());
             let tail = self.context.tail_instrs(region.tail());
@@ -305,7 +291,7 @@ impl<'a, 'b> ExprEmitter<'a, 'b> {
         let registrations = scope_registrations(&layout, region, &block_params, &dispatch);
         self.context.enter_frame(Frame {
             instrs: code,
-            ..Frame::new(params, aggregates, registrations)
+            ..Frame::new(params, registrations)
         });
         self.emit_let_values(region.values());
 

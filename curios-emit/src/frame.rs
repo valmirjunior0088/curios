@@ -1,6 +1,6 @@
 use {
     super::{BegunPayload, EmissionBlockName, EmissionValueName},
-    std::collections::{HashMap, HashSet},
+    std::collections::HashMap,
 };
 
 #[derive(Debug, Clone)]
@@ -184,8 +184,6 @@ impl<'a> BlockData<'a> {
 pub struct Frame<'a> {
     pub params: HashMap<&'a EmissionValueName, LocalData>,
     pub values: HashMap<&'a EmissionValueName, curios_wasm::LocalName>,
-    /// The region's `Tuple`, `List` and `Row` constructions, so a load of one at a raw carrier is a build failure rather than a `ref.cast` trap. See [`Context::refuse_raw_aggregate`](super::Context::refuse_raw_aggregate).
-    pub aggregates: HashSet<&'a EmissionValueName>,
     pub blocks: Vec<(&'a EmissionBlockName, BlockData<'a>)>,
     pub instrs: Vec<curios_wasm::Instr>,
     /// The array of each literal of the region begun and not finished, with what it holds by now ([`Context::bound_element_instrs`](super::Context::bound_element_instrs)).
@@ -197,13 +195,11 @@ pub struct Frame<'a> {
 impl<'a> Frame<'a> {
     pub fn new(
         params: HashMap<&'a EmissionValueName, LocalData>,
-        aggregates: HashSet<&'a EmissionValueName>,
         blocks: Vec<(&'a EmissionBlockName, BlockData<'a>)>,
     ) -> Self {
         Self {
             params,
             values: HashMap::new(),
-            aggregates,
             blocks,
             instrs: Default::default(),
             payloads: HashMap::new(),
@@ -213,6 +209,6 @@ impl<'a> Frame<'a> {
 
     /// A frame that binds nothing of its own — the `loop` and localized-dispatcher scopes, which exist to register block labels.
     pub fn structural(blocks: Vec<(&'a EmissionBlockName, BlockData<'a>)>) -> Self {
-        Self::new(HashMap::new(), HashSet::new(), blocks)
+        Self::new(HashMap::new(), blocks)
     }
 }

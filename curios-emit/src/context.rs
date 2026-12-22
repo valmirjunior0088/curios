@@ -407,41 +407,6 @@ impl<'a, 'b> Context<'a, 'b> {
         }
     }
 
-    /// Whether the definition of `value_name` is a `Tuple`, `List` or `Row` construction — bound in a region in scope, or hoisted to a module const.
-    ///
-    /// Both halves are needed: `hoist` lifts a closed aggregate out of its region into a global, so a check reading frames alone answers `false` for exactly the constant ones.
-    fn is_aggregate(&self, value_name: &EmissionValueName) -> bool {
-        if self.table().is_aggregate_const(value_name) {
-            return true;
-        }
-
-        match self {
-            Self::Const { .. } => false,
-            Self::Closure { frames, .. } | Self::Function { frames, .. } => frames
-                .iter()
-                .any(|frame| frame.aggregates.contains(value_name)),
-        }
-    }
-
-    /// Refuse to hand an aggregate construction to a register.
-    ///
-    /// A `Tuple`, `List` or `Row` construction is a heap reference, so loading one at a scalar carrier emits `ref.cast (ref i31)` over a `struct.new`. That traps at run time, in a function far from whatever decided the carrier.
-    ///
-    /// **The representation analysis rules out what it can see, and the check holds the rest.** An aggregate's own definition offers `Offer::Never`, so no demand settles raw on *it*, and a parameter is offered a float only where every argument reaching it is one, and a word there or where its own type states one. An edge that hands an aggregate to a parameter stated a word stands in an arm no run takes: the shrinking pass ends it, and the verifier this crate runs first refuses one left (`Module::misplaced`, `curios-cps/src/kind.rs`), as it does an aggregate an operation reads as a scalar. What neither sees is *explication's*: `curios-explicate` must never route an aggregate into a parameter something reads as a scalar. It breaks where an immediate arm's binder is aliased to its scrutinee, leaving the payload no definition of its own to refuse the demand — which is why `curios_cps::Intrinsic::ImmediateGet` exists. Both halves of the population are checked, a region binding and a `hoist`ed const.
-    ///
-    /// A panic rather than a diagnostic, per this workspace's rule for invariants: a program's fault is reported to its author, but this crate's own broken contract is not something to emit code for.
-    fn refuse_raw_aggregate(&self, value_name: &EmissionValueName, load_as: &LoadAs) {
-        let raw = matches!(
-            load_as,
-            LoadAs::Nat | LoadAs::WireNat | LoadAs::WireInt | LoadAs::Flt
-        );
-
-        assert!(
-            !(raw && self.is_aggregate(value_name)),
-            "`{value_name}` is a `Tuple`/`List`/`Variant` construction loaded at the raw carrier {load_as:?}"
-        );
-    }
-
     pub fn find_block(&self, block_name: &EmissionBlockName) -> &BlockData<'a> {
         match self {
             Self::Const { .. } => panic!("`Context` lacks frame stack"),
@@ -659,8 +624,6 @@ impl<'a, 'b> Context<'a, 'b> {
         value_name: &'a EmissionValueName,
         load_as: LoadAs,
     ) -> Vec<curios_wasm::Instr> {
-        self.refuse_raw_aggregate(value_name, &load_as);
-
         if let Some(field_data) = self.find_field(value_name) {
             let producer = vec![
                 curios_wasm::Instr::LocalGet {
