@@ -2479,7 +2479,7 @@ impl<'m> Compiler<'m> {
                 Some(head.to_string()),
                 held_to_structure(context, &column, head, structure)?,
             ),
-            Fields::Tuple(fields) => (None, held_to_arity(context, &column, fields.len())?),
+            Fields::Tuple(fields) => (None, held_to_tuple(context, &column, fields)?),
         };
         // Every row that takes the column apart reads its fields as the first does, each where the literal would write it.
         let first = parts(context, first)?;
@@ -3178,7 +3178,7 @@ fn opened(scope: &Scope<Many, Lowered, WrittenPlace>, values: &[Lowered]) -> Low
     scope.open(&values.iter().collect::<Vec<_>>())
 }
 
-/// A column held to the shape a row takes it apart by ([`held_to_structure`], [`held_to_arity`]): what it is elaborated to, its type as written, and that type reduced where the column is read.
+/// A column held to the shape a row takes it apart by ([`held_to_structure`], [`held_to_tuple`]): what it is elaborated to, its type as written, and that type reduced where the column is read.
 struct Held {
     term: Term,
     written: Term,
@@ -3239,16 +3239,37 @@ fn held_to_structure(
     }
 }
 
-/// Hold a tuple pattern of `written` fields to the tuple the type of `column` is, which has as many: a tuple's arity is part of its type, so a pattern narrower than its tuple would drop a field no reader sees dropped, and `()` matches the value of `{}` alone.
-fn held_to_arity(context: &mut Context, column: &Column, written: usize) -> Result<Held, Error> {
+/// Hold a tuple pattern of `fields` to the tuple the type of `column` is, which has as many, and each label written to the label the tuple has there, as a literal's is held: a tuple's arity is part of its type, so a pattern narrower than its tuple would drop a field no reader sees dropped, and `()` matches the value of `{}` alone.
+fn held_to_tuple(
+    context: &mut Context,
+    column: &Column,
+    fields: &[(Option<FieldLabel>, LoweredPattern)],
+) -> Result<Held, Error> {
+    let written = fields.len();
     let (term, inferred) = elaborated_column(context, column)?;
     let type_ = reduce_with(context, &inferred)?;
     match &*type_ {
-        Subterm::TupleType(TupleType { telescope }) if telescope.len() == written => Ok(Held {
-            term,
-            written: inferred,
-            reduced: type_,
-        }),
+        Subterm::TupleType(TupleType { telescope }) if telescope.len() == written => {
+            for (position, ((label, _), expected)) in
+                fields.iter().zip(telescope.labels()).enumerate()
+            {
+                if let Some(label) = label.as_deref()
+                    && label != expected
+                {
+                    return Err(Error::tuple_field_name_mismatch(
+                        label.to_string(),
+                        expected.to_string(),
+                        position,
+                    ));
+                }
+            }
+
+            Ok(Held {
+                term,
+                written: inferred,
+                reduced: type_,
+            })
+        }
         _ => Err(pending(
             context,
             [&inferred, &type_],

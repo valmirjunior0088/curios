@@ -323,7 +323,7 @@ fn a_struct_pattern_names_the_structure_of_its_scrutinee() {
     );
 }
 
-// A tuple pattern's label is held to the tuple's fields where the pattern takes the tuple apart, whatever it writes there: one that names no field is refused at a `_` as at a binder.
+// A tuple pattern's label is held to the tuple's at its place where the pattern takes the tuple apart, whatever it writes there: one that names no field is refused at a `_` as at a binder.
 #[test]
 fn a_tuple_patterns_label_that_names_no_field_is_refused_at_a_wildcard_too() {
     for field in ["_", "m"] {
@@ -335,7 +335,7 @@ fn a_tuple_patterns_label_that_names_no_field_is_refused_at_a_wildcard_too() {
         ));
 
         assert!(
-            refused.contains("no field is named `z`"),
+            refused.contains("field 0 is written `z`"),
             "`{field}`: {refused}"
         );
     }
@@ -452,6 +452,38 @@ fn a_tuple_pattern_takes_apart_every_field_of_its_tuple() {
         !error.contains("write a pattern for every field"),
         "{error}"
     );
+}
+
+// A tuple pattern's label is the tuple's at the place it is written, as a literal's is, under a `let`, a parameter and an arm. One written out of its place is refused, beside an unlabeled field, which would read by its place what the label read by name, and beside another label.
+#[test]
+fn a_tuple_patterns_label_is_the_tuples_at_its_place() {
+    for written in [
+        "let f(t: {a: Nat, b: Nat}) -> Nat => let PATTERN = t; x * 10 + y;",
+        "let f(PATTERN: {a: Nat, b: Nat}) -> Nat => x * 10 + y;",
+        "let f(t: {a: Nat, b: Nat}) -> Nat => match t | PATTERN => x * 10 + y end;",
+    ] {
+        let under = |pattern: &str| {
+            fill!(
+                r#"
+                use /std/{Nat}
+                ${function}
+                /std/print(Nat/to_str(f((a = 1, b = 2))))
+                "#,
+                function = written.replace("PATTERN", pattern)
+            )
+        };
+
+        assert_eq!(run(&under("(x, y)")), b"12", "{written}");
+        assert_eq!(run(&under("(a = x, b = y)")), b"12", "{written}");
+        assert_eq!(run(&under("(a = y, x)")), b"21", "{written}");
+        for pattern in ["(b = y, x)", "(b = y, a = x)"] {
+            let error = error(&under(pattern));
+            assert!(
+                error.contains("field 0 is written `b`") && error.contains("expected: `a`"),
+                "{written} at {pattern}: {error}"
+            );
+        }
+    }
 }
 
 // `()` is the pattern of `{}` wherever a pattern is written, and of nothing else: it takes apart the value of `{}` under a `let`, a parameter, a lambda's parameter and an arm, in both checkers, and is refused over a value of another type.
