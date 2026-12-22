@@ -6,7 +6,7 @@ use {
     curios_abi::ForeignStore,
     curios_common::{Mount, Qualifier, SyntaxRegistry, test_support::*},
     curios_surface::{
-        Entrypoint, Lint, Lowered, LoweredSort, Minted, Node, Rewrite, SortKey, SortPlace,
+        Anchors, Entrypoint, Lint, Lowered, LoweredSort, Minted, Node, Rewrite, SortKey, SortPlace,
         Transient,
     },
     std::{
@@ -36,6 +36,24 @@ pub fn fixture_loader() -> RootSource {
 
 /// The lints of `src` lowered alone, each as `kind: message`, in reading order: the lowering's own — an import nothing resolved through, a declaration nothing reaches — and what the sites it found no written name reads come to where no proof read one and no site's class is known, as a declaration nothing elaborated would be filed with.
 pub fn lints(src: &str) -> Vec<String> {
+    reported(src, |lint, _| {
+        format!("{}: {}", lint.kind.name(), lint.report(&[]).message())
+    })
+}
+
+/// What each lint of `src` underlines, in the order of [`lints`].
+pub fn underlined(src: &str) -> Vec<String> {
+    reported(src, |lint, anchors| {
+        let extent = lint.at.expect("a lint over a written `let` has a place");
+        let span = anchors
+            .resolve(&extent)
+            .expect("the place is in the text lowered");
+        span.source.text()[span.start..span.end].to_string()
+    })
+}
+
+/// What `say` makes of each lint of `src` lowered alone, in reading order.
+fn reported(src: &str, say: impl Fn(&Lint, &Anchors) -> String) -> Vec<String> {
     let entrypoint = src.parse::<Entrypoint>().unwrap();
     let text = into_core_unit(
         &UnitSource::entry(&entrypoint, &fixture_loader()),
@@ -59,7 +77,7 @@ pub fn lints(src: &str) -> Vec<String> {
         text.anchors(),
     )
     .iter()
-    .map(|lint| format!("{}: {}", lint.kind.name(), lint.report(&[]).message()))
+    .map(|lint| say(lint, text.anchors()))
     .collect()
 }
 

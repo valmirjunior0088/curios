@@ -1596,7 +1596,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
             ),
             Compound::Tuple {
                 pattern,
-                tuple: TuplePattern { fields, span },
+                tuple: TuplePattern { fields, .. },
             } => {
                 let held = LoweredPattern::Tuple(
                     fields
@@ -1609,7 +1609,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
                         })
                         .collect(),
                 );
-                (held, span.clone().or_else(|| pattern_span(pattern)))
+                (held, pattern_span(pattern))
             }
         };
         Ok(RegionFrame::Held {
@@ -2071,23 +2071,33 @@ fn param_labels(params: &[FuncParam]) -> Vec<(Option<String>, Option<Span>)> {
         .collect()
 }
 
-/// Every leaf in `pattern`, a binder by its name and `_` by none, with its span, recursing through nested tuple/struct fields in field order.
+/// Every leaf in `pattern`, a binder by its name and `_` by none, with its span, in field order.
 fn pattern_labels(pattern: &Pattern) -> Vec<(Option<String>, Option<Span>)> {
+    let mut labels = Vec::new();
+    collect_labels(pattern, &mut labels);
+    labels
+}
+
+/// Pushes the leaves of `pattern` onto `labels`, the one list of the whole pattern: a list a level would copy each leaf once for every level above it.
+fn collect_labels(pattern: &Pattern, labels: &mut Vec<(Option<String>, Option<Span>)>) {
     recurse(|| match pattern {
-        Pattern::Binder(name) => vec![(Some(name.to_string()), name.span().cloned())],
-        Pattern::Wildcard(blank) => vec![(None, blank.span.clone())],
-        Pattern::Tuple(TuplePattern { fields, .. }) => fields
-            .iter()
-            .flat_map(|field| pattern_labels(&field.value))
-            .collect(),
-        Pattern::Struct(StructPattern { fields, .. }) => fields
-            .iter()
-            .flat_map(|(_, field)| pattern_labels(&field.value))
-            .collect(),
-        Pattern::Variant(VariantPattern { args, .. }) => args
-            .iter()
-            .flat_map(|(_, arg)| pattern_labels(arg))
-            .collect(),
+        Pattern::Binder(name) => labels.push((Some(name.to_string()), name.span().cloned())),
+        Pattern::Wildcard(blank) => labels.push((None, blank.span.clone())),
+        Pattern::Tuple(TuplePattern { fields, .. }) => {
+            for field in fields {
+                collect_labels(&field.value, labels);
+            }
+        }
+        Pattern::Struct(StructPattern { fields, .. }) => {
+            for (_, field) in fields {
+                collect_labels(&field.value, labels);
+            }
+        }
+        Pattern::Variant(VariantPattern { args, .. }) => {
+            for (_, arg) in args {
+                collect_labels(arg, labels);
+            }
+        }
     })
 }
 
@@ -2122,8 +2132,14 @@ impl<'p> Compound<'p> {
     }
 }
 
-/// Where `pattern` was written, as far as its leaves record it: from its first leaf's start to its last leaf's end. A compound pattern keeps no span of its own, so its brackets are not covered.
+/// Where `pattern` was written: a tuple's own span, its parentheses covered, and of any other pattern what its leaves record, from the first one's start to the last one's end. A nest of tuples is asked at every level, so a tuple answers without reading what it holds.
 fn pattern_span(pattern: &Pattern) -> Option<Span> {
+    if let Pattern::Tuple(TuplePattern {
+        span: Some(span), ..
+    }) = pattern
+    {
+        return Some(span.clone());
+    }
     let spans = pattern_labels(pattern)
         .into_iter()
         .filter_map(|(_, span)| span)

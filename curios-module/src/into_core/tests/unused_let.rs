@@ -81,6 +81,12 @@ fn a_let_none_of_whose_binders_is_read_is_reported_once() {
     );
 }
 
+/// The place is the whole pattern, its parentheses covered, whatever the pattern nests.
+#[test]
+fn an_unread_tuple_pattern_is_underlined_whole() {
+    assert_eq!(underlined("let (a, (b, _)) = Type; Type"), ["(a, (b, _))"]);
+}
+
 /// A value that hoists a `!` runs an action where the `let` stands: a `_` keeps it, and a name nothing reads gives itself up to `_`.
 #[test]
 fn a_let_that_runs_an_action_is_none() {
