@@ -16,7 +16,7 @@ use {
         BoundAt, Callee, Context, EmbeddingDiagnosis, Error, HeldFrames, Joining, Need, Occurrence,
         OpenKey, Outcome, ParkedWork, Reporting, Runner, ShapeDiagnosis, Witness,
         attempt_discharge, convert_outcome, declared, normalize, normalize_whole, pending,
-        reduce_with, resolved_for_display,
+        reduce_with, resolved_for_display, zonk_solved_term_metas,
     },
     crate::{SlotPositions, is_prop, member_applied, stuck_on_metavar},
     curios_common::{Mount, Plicity, Qualifier, Symbol, SyntaxName},
@@ -1685,7 +1685,11 @@ pub fn superclass_targets(
             };
             match reached {
                 Some(reached) if context.concept(&reached).is_some() => Ok(reached),
-                _ => Err(Error::unknown_superclass(*name, edge.clone()).at_opt(edge.extent())),
+                _ => Err(
+                    // The solution the edge's dispatch was given is written in, so the reader names its operator.
+                    Error::unknown_superclass(*name, zonk_solved_term_metas(context, edge))
+                        .at_opt(edge.extent()),
+                ),
             }
         })
         .collect()

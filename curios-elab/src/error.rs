@@ -721,6 +721,8 @@ macro_rules! shown_terms {
             Self::NotASlotOf { head_type, .. } => $visit(head_type),
             Self::PostponedCheck { expected, .. } => $visit(expected),
             Self::NotAStructType { found }
+            | Self::BangRegionNotAMonad { region: found }
+            | Self::UnknownSuperclass { target: found, .. }
             | Self::SpreadBaseTypeMismatch { found, .. }
             | Self::WitnessNotAConcept { found, .. }
             | Self::UseParameterNotAConcept { found, .. }

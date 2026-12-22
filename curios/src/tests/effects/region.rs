@@ -286,6 +286,26 @@ fn a_region_that_names_no_monad_is_still_refused() {
     );
 }
 
+/// The region a refusal shows is written as a program writes it, as every type of a report is: its equality by its operator, with no line saying a term is shown as the compiler holds it.
+#[test]
+fn a_region_that_is_no_monad_is_written_as_its_reader_writes_it() {
+    let report = error(
+        r#"
+        use /std/{Str, print, prove}
+        use /std/Bool/{Holds}
+        let region(s: Str, t: Str) -> Holds(s == t) =>
+            let _ = print(s)!;
+            prove();
+        /std/print("x")
+        "#,
+    );
+    assert!(
+        report.contains("not a monad\n│  region: `Holds(s == t)`")
+            && !report.contains("as the compiler holds it"),
+        "unexpected report:\n{report}"
+    );
+}
+
 /// A sequencing stranded in a region that is no monad names the monad the region would have to be, and leaves the result its continuation never produced as a goal: a blank is no term, so the report writes none.
 #[test]
 fn a_stranded_sequencing_leaves_its_result_a_goal() {

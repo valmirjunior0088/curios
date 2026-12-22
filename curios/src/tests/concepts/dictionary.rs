@@ -362,6 +362,20 @@ fn a_use_field_that_is_no_concept_application_is_refused() {
         report.contains("names `Nat` as a superclass\n│  `Nat` is no concept application"),
         "got: {report}"
     );
+
+    // As written, an equality by its operator and not by the witness that decides it.
+    let report = error(
+        r#"
+        use /std/{Str}
+        use /std/Bool/{Holds}
+        concept Over(A : Type) : pub Type { use Holds("a" == "a"), over(A) -> Str }
+        /std/print("unreachable")
+        "#,
+    );
+    assert!(
+        report.contains("names `Holds(\"a\" == \"a\")` as a superclass"),
+        "got: {report}"
+    );
 }
 
 // A superclass cycle is a resolution loop, so it is refused whether or not the two concepts are declared together.
