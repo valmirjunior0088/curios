@@ -113,6 +113,46 @@ test a_path_and_a_query_hold_what_rfc_3986_writes_as_itself =>
             read(Url/to_str(Url/with_query(Url/of_str("http://h/"), [("q", "{a|b}")]))),
             "http://h/?q=%7Ba%7Cb%7D")]);
 
+-- A host is a registered name in RFC 3986's alphabet or an IPv6 address in brackets, kept as it was written (§3.2.2); what is neither is refused where it is read, user information before it among them.
+test a_host_is_a_name_or_an_address_in_brackets =>
+    let read(s: Str) -> Str =>
+        match Url/try_of_str(s)
+        | success(u) => Url/to_str(u)
+        | failure(_) => "refused"
+        end;
+    let kept =
+        ["http://example.com/", "http://a_b-c.d~e/", "http://caf%C3%A9/", "http://127.0.0.1:8080/",
+            "http://[::1]:8080/", "http://[::]/", "http://[1::]/", "http://[1:2:3:4:5:6:7::]/",
+            "http://[2001:db8:85a3:8d3:1319:8a2e:370:7348]/", "http://[::ffff:192.168.1.1]/",
+            "http://[1:2:3:4:5:6:192.168.1.1]/"];
+    let refused =
+        ["http://[", "http://[]/", "http://[::1/", "http://[::1]x/", "http://::1/",
+            "http://[1:2:3:4:5:6:7]/", "http://[1:2:3:4:5:6:7:8:9]/", "http://[1:2:3:4:5:6:7:8::]/",
+            "http://[1::2::3]/", "http://[:1::]/", "http://[1:]/", "http://[1:2:3:4:5:6:7:]/",
+            "http://[::1:2:3:4:5:6:7:8]/", "http://[:::]/", "http://[12345::]/", "http://[::g]/",
+            "http://[::1.2.3]/", "http://[::256.1.1.1]/", "http://[::01.1.1.1]/",
+            "http://[1.2.3.4::]/", "http://[v1.a]/", "http://[fe80::1%25eth0]/", "http://[h]/",
+            "http://u@h/", "http://u:p@h/", "http://h|i/", "http://a]/", "http://a%zz/"];
+    let why(s: Str) -> Str =>
+        match Url/try_of_str(s)
+        | success(_) => "read"
+        | failure(e) => e.message
+        end;
+    let named = "a URL holds no user information before its host";
+    Test/all([
+        Test/equal(
+            List/map(["http://u@h/", "http://u:p@h/", "http://u:1@h/", "http://h:p/@"], why),
+            [named, named, named, "a port is a number"]),
+        Test/equal(List/map(kept, read), kept),
+        Test/equal(List/map(refused, read), List/map(refused, (_) => "refused")),
+        Test/equal(Url/host(Url/of_str("http://[::1]:8080/")), "[::1]")]);
+
+-- An address is read in a type as a name is.
+let _reads_an_address_in_a_type: Eq()(
+    Result/is_success(Url/try_of_str("http://[::ffff:10.0.0.1]/")),
+    true) =
+    Eq/refl();
+
 -- Percent-encoding leaves the unreserved characters and spells every other byte; decoding reads those back, a `+` as itself, and refuses a broken escape. A query's `+` is a space, as a form writes one, and its `%2B` a `+`.
 test components_encode_and_decode =>
     Test/all([

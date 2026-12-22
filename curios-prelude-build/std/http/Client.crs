@@ -74,6 +74,13 @@ let reply(
         end
     end;
 
+-- The host of `u` as a connection names it: an IPv6 address without the brackets a URL writes it in.
+let peer(u: Url) -> Str =>
+    match Option/bind(Str/strip_prefix(Url/host(u), "["), (rest) => Str/strip_suffix(rest, "]"))
+    | some(address) => address
+    | none() => Url/host(u)
+    end;
+
 -- One exchange over a connection of its own. The reply is read whether or not the request was written whole: a peer that answers before it has read its request and then stops reading fails the write, and the reply it sent is still there (RFC 9112 §9.6). The failed write is the exchange's failure only where no reply is.
 let exchange(c: Client, request: Request) -> Try(Io, Error, Response) =>
     let u = request.url;
@@ -82,8 +89,8 @@ let exchange(c: Client, request: Request) -> Try(Io, Error, Response) =>
             Try/scope((scope) =>
                 let s =
                     match Url/scheme(u)
-                    | http() => Socket/connect(scope, Url/host(u), Url/port(u))
-                    | https() => Socket/connect_tls(scope, Url/host(u), Url/port(u))
+                    | http() => Socket/connect(scope, peer(u), Url/port(u))
+                    | https() => Socket/connect_tls(scope, peer(u), Url/port(u))
                     end!;
                 let wrote = Try/run(Io/write(s, Request/render(request)))!;
                 let r = Reader/new(s)!;

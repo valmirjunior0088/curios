@@ -144,6 +144,17 @@ test a_request_is_addressed_by_its_host_or_its_target =>
         answers("GET /x HTTP/1.1\r\nHost: a/b\r\n\r\n", 400),
         answers("GET /x HTTP/1.1\r\nHost: user@h\r\n\r\n", 400),
         answers("GET /x HTTP/1.1\r\nHost: h:port\r\n\r\n", 400),
+        answers("GET /x HTTP/1.1\r\nHost: [\r\n\r\n", 400),
+        answers("GET /x HTTP/1.1\r\nHost: h|i\r\n\r\n", 400),
+        is("GET /x HTTP/1.1\r\nHost: [::1]:8080\r\n\r\n", Method/get(), "http://[::1]:8080/x", ""),
+        Test/equal(
+            Result/map(
+                Request/try_of_bytes(
+                    Limits/server,
+                    Url/Scheme/http(),
+                    Request/render(Request/get(Url/of_str("http://[::1]:8080/x")))),
+                (r) => Request/header(r, "host")),
+            Result/success(Option/some(Field/Value/of_str("[::1]:8080")))),
         answers("GET foo HTTP/1.1\r\nHost: example.com\r\n\r\n", 400),
         answers("GET :81/x HTTP/1.1\r\nHost: h\r\n\r\n", 400),
         answers("GET @evil.example/ HTTP/1.1\r\nHost: good.example\r\n\r\n", 400),
@@ -235,6 +246,9 @@ test options_is_asked_of_a_resource_or_of_the_server =>
         Test/assert(
             "`GET *` is refused",
             Result/is_failure(addressed("GET * HTTP/1.1\r\nHost: h"))),
+        Test/assert(
+            "`OPTIONS *` with a `Host` that is no authority is refused",
+            Result/is_failure(addressed("OPTIONS * HTTP/1.1\r\nHost: h:port"))),
         Test/assert(
             "`OPTIONS *` with no `Host` is refused",
             Result/is_failure(addressed("OPTIONS * HTTP/1.1"))),
