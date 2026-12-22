@@ -841,6 +841,10 @@ macro_rules! shown_terms {
                     $visit(reached);
                 }
             }
+            Self::SuperclassOfPremise { held, premise, .. } => {
+                $visit(held);
+                $visit(premise);
+            }
             Self::InvalidWitnessHead { head, .. } => $visit(head),
             Self::GroupApart { parts } => {
                 for part in parts {
@@ -1440,6 +1444,12 @@ pub enum Error {
         concept: Global,
         target: Box<Reported>,
     },
+    /// A concept's `use`-marked field asks for `held`, which `premise`, a dictionary the concept takes, answers already, itself or through a superclass: the concept would hold a second copy of the dictionary it is about, and its laws would read the copy.
+    SuperclassOfPremise {
+        concept: Global,
+        held: Box<Reported>,
+        premise: Box<Reported>,
+    },
     /// A witness's concept parameter at `position` (0-based) does not reduce to a keyable head — a declared type, an intrinsic type or a tuple type, or a function whose body applies one as written — nothing to key the table entry on.
     InvalidWitnessHead {
         position: usize,
@@ -1644,6 +1654,7 @@ variants!(Error {
     AmbiguousWitness,
     CyclicSuperclass,
     UnknownSuperclass,
+    SuperclassOfPremise,
     InvalidWitnessHead,
     WitnessKeyNotSpelled,
     ParameterlessWitnessConcept,
@@ -2552,6 +2563,14 @@ impl Error {
 
     pub fn cyclic_superclass(concept: Global) -> Self {
         Self::CyclicSuperclass { concept }
+    }
+
+    pub fn superclass_of_premise(concept: Global, held: Term, premise: Term) -> Self {
+        Self::SuperclassOfPremise {
+            concept,
+            held: Box::new(Reported::from(held)),
+            premise: Box::new(Reported::from(premise)),
+        }
     }
 
     pub fn unknown_superclass<T: Into<Term>>(concept: Global, target: T) -> Self {

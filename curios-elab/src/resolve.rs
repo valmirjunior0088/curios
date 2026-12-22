@@ -1695,6 +1695,38 @@ pub fn superclass_targets(
         .collect()
 }
 
+/// The premise that answers the superclass edge `edge` of a concept, itself or through a superclass of its own, among `premises`, the dictionaries the concept takes, each by its binder with its type: what the edge would hold a second copy of.
+///
+/// The search is a goal's among the premises in scope ([`resolve_witness`]), over these alone. A comparison that waits answers nothing, as it resolves nothing.
+pub fn premise_answering<'a>(
+    context: &mut Context,
+    premises: &'a [(Free, Term)],
+    edge: &Term,
+) -> Result<Option<&'a Term>, Error> {
+    let mut frontier = premises
+        .iter()
+        .enumerate()
+        .map(|(premise, (binder, type_))| Reached {
+            term: Term::free_var(binder),
+            type_: type_.clone(),
+            premise,
+        })
+        .collect::<Vec<_>>();
+    while !frontier.is_empty() {
+        let mut next = Vec::new();
+        for node in &frontier {
+            if let Probe::Yes = probe_match(context, &node.type_, edge)? {
+                let (_, type_) = &premises[node.premise];
+                return Ok(Some(type_));
+            }
+            next.extend(superclass_projections(context, node)?);
+        }
+        frontier = next;
+    }
+
+    Ok(None)
+}
+
 /// Record what the superclass edges of the concept `name` reach, and hold the superclass graph to its rule with them in it.
 pub fn record_superclasses(
     context: &mut Context,

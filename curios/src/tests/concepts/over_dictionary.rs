@@ -716,3 +716,40 @@ fn laws_at_prop_are_a_superclass_are_bundled_and_leave_nothing_at_run_time() {
     assert_eq!(anf(&lawful("Prop")).to_string(), lawless);
     assert_ne!(anf(&lawful("Type")).to_string(), lawless);
 }
+
+// A concept is about the dictionary it takes, so it holds no other copy of it: a superclass its premise answers, itself or through a superclass of its own, would be the one its laws read, resolved to the table's whatever the type names. A concept that takes none holds a dictionary and its laws beside each other.
+#[test]
+fn a_concept_holds_no_superclass_its_premise_answers() {
+    let program = |concept: &str| {
+        fill!(
+            r#"
+            use /std/{Bool, print}
+            use /std/Bool/{Holds}
+            pub concept Same(A: Type): pub Type { same(A, A) -> Bool }
+            pub concept Order(A: Type): pub Type { use Same(A), below(A, A) -> Bool }
+            pub concept OrderLaws(A: Type, use Order(A)): pub Type { below(a: A) -> Holds(Order/below(a, a)) }
+            ${concept}
+            print("ok")
+            "#,
+            concept,
+        )
+    };
+
+    let itself = error(&program(
+        "pub concept Law(A: Type, use Same(A)): pub Type { use Same(A), refl(a: A) -> Holds(Same/same(a, a)) }",
+    ));
+    assert!(itself.contains("superclass already taken"), "got: {itself}");
+    let through = error(&program(
+        "pub concept Law(A: Type, use Order(A)): pub Type { use Same(A), refl(a: A) -> Holds(Same/same(a, a)) }",
+    ));
+    assert!(
+        through.contains("superclass already taken"),
+        "got: {through}"
+    );
+    assert!(through.contains("the premise `Order(A)`"), "got: {through}");
+
+    let beside = program(
+        "pub concept Law(A: Type): pub Type { use Order(A), use OrderLaws(A), refl(a: A) -> Holds(Order/below(a, a)) }",
+    );
+    assert_eq!(run(&beside), b"ok");
+}

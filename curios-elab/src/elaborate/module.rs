@@ -19,11 +19,11 @@ use {
         check_concept_registry, check_is_sort, check_proof_totality, check_type_totality,
         classify_totality, compared_levels, decide_polarities, definition_variances,
         field_variances, finalize_definition, goal_sites, group_levels, hold_prop, hold_variances,
-        member_variances, parameter_field, record_definition_totality, record_superclasses,
-        record_variances, reduce_with, register_witness, report_goals, result_sort_only_metas,
-        sort_family_levels, state_proof_binders, superclass_targets, test_program_tail,
-        validate_entry_universes, validate_universes, zonk, zonk_arity, zonk_entry, zonk_published,
-        zonk_solved_term_metas,
+        member_variances, parameter_field, premise_answering, record_definition_totality,
+        record_superclasses, record_variances, reduce_with, register_witness, report_goals,
+        result_sort_only_metas, sort_family_levels, state_proof_binders, superclass_targets,
+        test_program_tail, validate_entry_universes, validate_universes, zonk, zonk_arity,
+        zonk_entry, zonk_published, zonk_solved_term_metas,
     },
     curios_analysis::{definition_applications, group_applications, group_totality},
     curios_common::{Candidates, Mount, Plicity, Qualifier, grown, recurse},
@@ -368,7 +368,25 @@ fn elaborate_record(
                         .filter(|(mark, ..)| *mark == Plicity::Witness)
                         .map(|(_, _, ty)| ty.clone())
                         .collect::<Vec<_>>();
-                    Some(superclass_targets(context, name, &edges)?)
+                    let supers = superclass_targets(context, name, &edges)?;
+                    // A dictionary the concept takes is the one its laws are about, so no edge holds another copy of it.
+                    let premises = params
+                        .iter()
+                        .filter(|(mark, ..)| *mark == Plicity::Witness)
+                        .map(|(_, binder, domain)| (*binder, domain.clone()))
+                        .collect::<Vec<_>>();
+                    for edge in &edges {
+                        if let Some(premise) = premise_answering(context, &premises, edge)? {
+                            return Err(Error::superclass_of_premise(
+                                *name,
+                                edge.clone(),
+                                premise.clone(),
+                            )
+                            .at_opt(edge.extent()));
+                        }
+                    }
+
+                    Some(supers)
                 }
                 false => None,
             };

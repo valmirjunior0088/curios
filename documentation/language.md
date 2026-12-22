@@ -1252,7 +1252,7 @@ satisfy Rem(Hours) {
 }
 ```
 
-A field written `use` is a superclass, unnamed. Its type reduces to a concept application, as a `use` parameter's does, so an alias of one is a superclass too. A field takes no `@`: a concept's hidden members are its superclasses.
+A field written `use` is a superclass, unnamed. Its type reduces to a concept application, as a `use` parameter's does, so an alias of one is a superclass too. A field takes no `@`: a concept's hidden members are its superclasses. A superclass that a `use` parameter of the concept answers, itself or through a superclass of its own, is refused: the concept is about the dictionary it takes, and that superclass would be a second copy of it.
 
 ```crs
 use /std/{Ordering}

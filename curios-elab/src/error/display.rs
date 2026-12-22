@@ -2867,6 +2867,23 @@ impl Displayed<'_> {
                 ));
                 f.stating(format_args!("`{target}` is no concept application"));
             }
+            Error::SuperclassOfPremise {
+                concept,
+                held,
+                premise,
+            } => {
+                f.text("superclass already taken");
+                f.stating(format_args!(
+                    "the concept `{}` holds {} as a superclass",
+                    spelling.symbol(concept),
+                    Code(held.spelled(spelling))
+                ));
+                f.stating(format_args!(
+                    "the premise {} it takes answers it already",
+                    Code(premise.spelled(spelling))
+                ));
+                f.stating("a concept holds no copy of a dictionary it takes");
+            }
             Error::InvalidWitnessHead { position, head } => {
                 f.text("unkeyed witness");
                 f.stating(format_args!(
