@@ -34,11 +34,12 @@ pub struct ErasedNames {
 }
 
 impl<'s> Eraser<'s> {
-    /// A fresh erasure of the form at `sorts` of the item declaring `own`, reading other items' erased forms through `externals` and constructors through `constructors`.
+    /// A fresh erasure of the form at `sorts` of the item declaring `own`, reading other items' erased forms through `externals` and constructors through `constructors`. `withdrew` is whether judging the item withdrew a refused arm.
     pub fn over(
         externals: Externals<'s>,
         constructors: Constructors<'s>,
         (own, sorts): (&[curios_core::Global], Sorts),
+        withdrew: bool,
     ) -> Self {
         Self {
             builder: curios_anf::Builder::new(),
@@ -46,6 +47,7 @@ impl<'s> Eraser<'s> {
             externals,
             constructors,
             own: (own.to_vec(), sorts),
+            withdrew,
             values: Vec::new(),
             functions: Vec::new(),
             owners: Vec::new(),

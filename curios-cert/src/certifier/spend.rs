@@ -31,6 +31,13 @@ pub struct Spend {
     minted: Entropy,
 }
 
+/// What a judgment had left and how deep it stood, held while a question runs on a budget of its own ([`Spend::set_aside`]).
+pub struct SetAside {
+    remaining: u64,
+    depth: usize,
+    peak_depth: usize,
+}
+
 impl Spend {
     pub fn new(budget: u64) -> Self {
         Self {
@@ -105,6 +112,22 @@ impl Spend {
         self.depth = 0;
         self.peak_depth = 0;
         self.minted.reset();
+    }
+
+    /// Set aside what the judgment has left and start on a whole budget, for [`Spend::put_back`] to end. The identities run on, since the judgment's binders are still open.
+    pub fn set_aside(&mut self) -> SetAside {
+        SetAside {
+            remaining: std::mem::replace(&mut self.remaining, self.budget),
+            depth: std::mem::take(&mut self.depth),
+            peak_depth: std::mem::take(&mut self.peak_depth),
+        }
+    }
+
+    /// Put back what [`Spend::set_aside`] held, whatever was spent since.
+    pub fn put_back(&mut self, held: SetAside) {
+        self.remaining = held.remaining;
+        self.depth = held.depth;
+        self.peak_depth = held.peak_depth;
     }
 
     /// What the declaration under judgment has consumed so far.

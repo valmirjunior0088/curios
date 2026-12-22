@@ -105,7 +105,7 @@ impl<'s> Reader<'_, 's> {
         arm_heads(&*self.certifier, type_)
     }
 
-    /// Run `read` in `arm` of an elimination of `scrutinee` at `goal`, its payload under `binders`, as the arm was checked (`enter`), handing it the goal the arm's body was checked at. `None` where no value takes the arm, which the certifier typed nothing of.
+    /// Run `read` in `arm` of an elimination of `scrutinee` at `goal`, its payload under `binders`, as the arm was checked (`enter`), handing it the goal the arm's body was checked at. `None` where no value takes the arm: one the certifier typed nothing of, or, where `withdrew` says that judging the item withdrew a refused arm ([`Certification::withdrew`](curios_core::Certification::withdrew)), one it may have withdrawn, asked on a whole budget of its own. A question that outruns that budget is refused as exhausted, and the arm is not read.
     ///
     /// The one way into an arm: the certifier enters it here too, so a reader stands under all the check stood under and under nothing else.
     pub fn arm<T>(
@@ -114,6 +114,7 @@ impl<'s> Reader<'_, 's> {
         goal: &Term,
         arm: Arm<'_>,
         binders: &[Free],
+        withdrew: bool,
         read: impl FnOnce(&mut Reader<'_, 's>, &Term) -> T,
     ) -> Result<Option<T>, Error> {
         let (scrutinee, goal) = (
@@ -127,6 +128,7 @@ impl<'s> Reader<'_, 's> {
             &goal,
             arm,
             binders,
+            withdrew,
             |certifier, goal| Ok(read(&mut Reader { certifier }, goal)),
         )
     }

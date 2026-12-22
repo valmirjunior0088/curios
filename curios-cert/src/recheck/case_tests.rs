@@ -1480,3 +1480,26 @@ fn a_character_dispatch_on_a_type_an_arm_reduces_is_checked_at_its_scrutinee() {
         "{verdicts:?}"
     );
 }
+
+/// Two eliminations of `not(true)`, which computes to `false`: `withdrawn`'s `true` arm holds a `Bool` where the result is `Nat`, and `typed`'s a `Nat`.
+const A_WITHDRAWN_ARM_AND_A_TYPED_ONE: &str = r#"
+let /withdrawn: #NatType =
+    #{goal = #NatType} match ((b: #BoolType) => #{goal = #BoolType} match b | false => true | true => false end)(true) | false => 0 | true => false end;
+
+let /typed: #NatType =
+    #{goal = #NatType} match ((b: #BoolType) => #{goal = #BoolType} match b | false => true | true => false end)(true) | false => 0 | true => 1 end;
+"#;
+
+/// The record says of which item judging withdrew a refused arm, and a walk that adopts the verdict files what the walk before it did.
+#[test]
+fn the_record_says_which_item_an_arm_was_withdrawn_in() {
+    let module = core_text_module(A_WITHDRAWN_ARM_AND_A_TYPED_ONE);
+    let whole = walked(&module);
+    let over = walked_over(&module, &module, whole.certification());
+
+    for rechecked in [&whole, &over] {
+        assert_eq!(rechecked.refusals(), Vec::new());
+        assert!(rechecked.certification().withdrew(&global("withdrawn")));
+        assert!(!rechecked.certification().withdrew(&global("typed")));
+    }
+}

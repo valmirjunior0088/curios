@@ -3,7 +3,7 @@
 use {
     crate::eraser::test_support::*,
     crate::test_support::*,
-    curios_cert::{Globals, certify_definitions},
+    curios_cert::{Filed, Globals, certify_definitions},
     curios_common::{Plicity, grown, test_support::*},
     curios_core::Build,
     curios_elab::DEFAULT_BUDGET,
@@ -37,11 +37,16 @@ fn chain_cost(
     // On a grown stack, as every entry point erases: a chain this deep is walked a frame a level.
     grown(|| {
         let globals = Globals::default();
-        let (_, mut certifier) =
+        let (rechecked, mut certifier) =
             certify_definitions(&unit, DEFAULT_BUDGET, None, &globals, None, SYNTAX);
-        let places = curios_core::Places::of(&unit);
+        let (definitions, certification) = accepted(rechecked).into_parts();
+        let filed = Filed {
+            definitions: &definitions,
+            places: &curios_core::Places::of(&definitions),
+            certification: &certification,
+        };
         certifier.read(|reader| {
-            erase_through(reader, &unit, &places).expect("the unit erases");
+            erase_through(reader, filed).expect("the unit erases");
 
             reader.consumed().units()
         })
@@ -224,6 +229,6 @@ fn an_erasure_out_of_budget_is_refused_in_erasures_words() {
 
     assert_eq!(
         error.format(spelling, &[]),
-        "budget spent\n│  erasing: `2 + 3`\n│  recursion depth needed 1024 units with 0 left\n└─ [error]"
+        "budget spent\n│  erasing: `2 + 3`\n│  recursion depth needed 1024 units with 0 left\n│  each declaration is erased on a budget of its own\n└─ [error]"
     );
 }

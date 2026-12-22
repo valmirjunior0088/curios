@@ -466,3 +466,31 @@ pub let closed(_: Nat) -> True => True/qed();
     );
     assert_eq!(places(&over), places(&whole));
 }
+
+/// `f` holds an arm the certifier refuses and withdraws, `either(true, e)` being `true` where the row `(_, false)` is copied to the leaf at `false`, and `plain` holds none and matches on the same function. Each names `one`, which only erasure reads the value of.
+const A_WITHDRAWN_ARM: &str = r#"use /std/{Nat, Bool}
+
+let one: Nat = ${one};
+pub let F(c: Bool) -> Type => match c | true => (Nat) -> Nat | false => Nat end;
+pub let either(b: Bool, e: Bool) -> Bool => match b | true => ${kept} | false => e end;
+pub let f(b: Bool, e: Bool, d: Bool, x: F(either(b, e))) -> Nat =>
+    match (either(b, e), d)
+    | (false, true) => one
+    | (_, false) => match b | true => x(1) | false => 2 end
+    | (true, true) => 3
+    end;
+pub let plain(e: Bool) -> Nat => match either(e, true) | true => one | false => 2 end;
+"#;
+
+/// A unit that holds an arm the certifier withdrew is stored as the whole compile stores it, whichever way each item came to be erased: over an edit to `either` that keeps what it means, where `f` is judged again, and over one to `one`, where `f` and `plain` take the baseline's verdict and are erased again.
+#[test]
+fn a_unit_with_a_withdrawn_arm_is_stored_alike_over_a_baseline() {
+    let written = |one: &str, kept: &str| fill!(A_WITHDRAWN_ARM, one, kept);
+    let baseline = unit_of(&written("1", "true"));
+
+    for edited in [written("1", "let t: Bool = true; t"), written("5", "true")] {
+        let over = recompile_over(&edited, &baseline).expect("the edit compiles");
+
+        assert_stored_alike(&unit_of(&edited), &over);
+    }
+}

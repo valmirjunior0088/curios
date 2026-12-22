@@ -84,6 +84,8 @@ pub type Read = Option<Option<[u8; 32]>>;
 pub struct Made {
     /// The identity of the item erased ([`curios_core::ItemRun::identity`]).
     pub input: Digest,
+    /// Whether judging the item had withdrawn a refused arm, by which its erasure asked its arms ([`curios_core::Certification::withdrew`]).
+    pub withdrew: bool,
     /// What each read read, in the record's order.
     pub reads: Vec<Read>,
     /// The digest of the item's erased forms, as they are stored.

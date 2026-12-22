@@ -4,7 +4,7 @@ use {
     crate::{test_support::*, *},
     curios_analysis::Erased,
     curios_common::{Qualifier, fill, test_support::*},
-    curios_core::{Cost, Free, Global, InductType, Subterm, Term},
+    curios_core::{Cost, Free, Global, InductType, ReduceError, Subterm, Term},
 };
 
 fn certifier() -> Certifier<'static> {
@@ -133,6 +133,7 @@ fn a_case_stands_for_its_value_within_its_arm() {
                 &goal,
                 Arm::Literal(&value),
                 &[],
+                false,
                 |reader, goal| (reader.head(scrutinee), goal.clone()),
             );
 
@@ -168,6 +169,7 @@ fn a_reader_enters_an_arm_as_it_is_checked() {
                 tag: &"s".into(),
             },
             &[q],
+            false,
             |reader, goal| (goal.clone(), reader.head(&b), reader.head(&subject)),
         );
         let goal = term(&fill!(
@@ -184,6 +186,7 @@ fn a_reader_enters_an_arm_as_it_is_checked() {
                 tag: &"z".into(),
             },
             &[],
+            false,
             |_, _| unreachable!("an arm whose indices clash is read by nobody"),
         );
         assert_eq!(read, Ok(None::<()>));
@@ -199,13 +202,20 @@ fn a_reader_is_handed_no_arm_its_scrutinee_rules_out() {
     let (yes, no) = (term("true"), term("false"));
 
     certifier.read(|reader| {
-        let nested = reader.arm(&variable, &goal, Arm::Literal(&yes), &[], |reader, goal| {
-            [&yes, &no].map(|value| {
-                reader
-                    .arm(&variable, goal, Arm::Literal(value), &[], |_, _| ())
-                    .map(|read| read.is_some())
-            })
-        });
+        let nested = reader.arm(
+            &variable,
+            &goal,
+            Arm::Literal(&yes),
+            &[],
+            false,
+            |reader, goal| {
+                [&yes, &no].map(|value| {
+                    reader
+                        .arm(&variable, goal, Arm::Literal(value), &[], false, |_, _| ())
+                        .map(|read| read.is_some())
+                })
+            },
+        );
 
         assert_eq!(nested, Ok(Some([Ok(true), Ok(false)])));
     });
@@ -258,5 +268,59 @@ fn a_reader_spends_and_restores_the_certifiers_budget() {
         assert!(reader.spend(Cost::STEP).is_err());
         reader.restore_budget();
         assert!(reader.spend(Cost::STEP).is_ok());
+    });
+}
+
+/// An arm whose scrutinee computes to another case is one the check may have withdrawn: a reader told that the item's judgment withdrew one is handed none, and one told that it withdrew none computes nothing and reads the arm.
+#[test]
+fn a_reader_is_handed_no_arm_the_check_may_have_withdrawn() {
+    let mut certifier = certifier();
+    let scrutinee = term(
+        "((b: #BoolType) => #{goal = #BoolType} match b | false => true | true => false end)(true)",
+    );
+    let (goal, other) = (term("#NatType"), term("true"));
+
+    certifier.read(|reader| {
+        for (withdrew, read) in [(true, None), (false, Some(()))] {
+            assert_eq!(
+                reader.arm(
+                    &scrutinee,
+                    &goal,
+                    Arm::Literal(&other),
+                    &[],
+                    withdrew,
+                    |_, _| ()
+                ),
+                Ok(read),
+                "withdrew: {withdrew}"
+            );
+        }
+    });
+}
+
+/// The question has a budget of its own: one that outruns it is refused as exhausted, with the arm unread, and leaves the reader what it had. The scrutinee counts a literal down to `false`, past the budget.
+#[test]
+fn a_question_that_outruns_its_budget_is_refused_and_leaves_the_readers_own() {
+    let mut certifier = Certifier::new(20_000, SYNTAX);
+    let counted = term(
+        "(#{node = Rec, descends = true} (let down: (n: #NatType) -> #BoolType = (n: #NatType) => #{goal = #BoolType} match n | 0 => false | pred + 1 => down(pred) end; down(50000)))",
+    );
+    let (goal, other) = (term("#NatType"), term("true"));
+
+    certifier.read(|reader| {
+        let asked = reader.arm(&counted, &goal, Arm::Literal(&other), &[], true, |_, _| ());
+        assert!(
+            matches!(asked, Err(Error::Reduce(ReduceError::Exhausted { .. }))),
+            "{asked:?}"
+        );
+        assert!(
+            reader.consumed().units() < 10_000,
+            "the question spent the reader's own budget"
+        );
+
+        assert_eq!(
+            reader.arm(&counted, &goal, Arm::Literal(&other), &[], false, |_, _| ()),
+            Ok(Some(()))
+        );
     });
 }

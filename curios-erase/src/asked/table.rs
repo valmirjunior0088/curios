@@ -30,6 +30,7 @@ struct TabledAsked {
 #[curios_archive::archived]
 struct TabledMade {
     input: [u8; 32],
+    withdrew: bool,
     reads: Vec<Read>,
     forms: [u8; 32],
 }
@@ -46,6 +47,7 @@ impl TabledAsked {
         }
         let made = self.made.map(|made| Made {
             input: Digest::from_bytes(made.input),
+            withdrew: made.withdrew,
             reads: made.reads,
             forms: Digest::from_bytes(made.forms),
         });
@@ -80,6 +82,7 @@ impl AskedTable {
                     .collect(),
                 made: made.map(|made| TabledMade {
                     input: *made.input.as_bytes(),
+                    withdrew: made.withdrew,
                     reads: made.reads.clone(),
                     forms: *made.forms.as_bytes(),
                 }),

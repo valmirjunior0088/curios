@@ -622,3 +622,115 @@ fn an_entry_that_answers_no_description_is_handed_none() {
         curios_core::Term::func_type([(call, nat())], nat()),
     );
 }
+
+/// `recorded`, a record of [`calling`]'s unit, saying of `caller` alone that judging it withdrew a refused arm.
+fn noting_caller(recorded: &curios_core::Certification) -> curios_core::Certification {
+    let mut noted = recorded.revised();
+    noted.judged(
+        nominal("caller"),
+        curios_core::Certified {
+            totality: curios_core::Totality::Total,
+            withdrew: true,
+            ..curios_core::Certified::default()
+        },
+    );
+
+    noted.filed()
+}
+
+/// Where `caller`'s erased form is held, by which a form kept is told from one made again.
+fn callers_form(unit: &ErasedUnit) -> *const ErasedItem {
+    std::ptr::from_ref(
+        unit.find(&nominal("caller"), Sorts::NONE)
+            .expect("the unit declares it"),
+    )
+}
+
+/// An erased form is erased again where the two walks do not agree on whether judging its item withdrew a refused arm, by which erasure asks its arms: `caller` is the baseline's and so is everything it read, and the baseline's record says of it alone that an arm was withdrawn.
+#[test]
+fn an_erased_form_is_erased_again_where_only_one_walk_withdrew_an_arm_of_it() {
+    let (before, baseline) = calling(1);
+    let (edited, _) = calling(1);
+    let recorded = certified(&edited);
+    let noted = noting_caller(&recorded);
+
+    for (certification, kept) in [(&noted, false), (&recorded, true)] {
+        let over = erase_over(
+            &edited,
+            ErasedBaseline {
+                core: &before,
+                places: &curios_core::Places::of(&before),
+                certification,
+                erased: &baseline,
+                dropped: &BTreeSet::new(),
+                now: &curios_core::Places::of(&edited),
+                recorded: &recorded,
+                candidates: None,
+            },
+        )
+        .expect("the unit erases over its baseline");
+
+        assert_eq!(callers_form(&over) == callers_form(&baseline), kept);
+    }
+}
+
+/// The same where nothing was edited, the module being a version of the baseline's with every item its own: what one walk alone noted is all that brings the erasure to `caller`.
+#[test]
+fn an_item_only_one_walk_withdrew_an_arm_of_is_reached_where_nothing_was_edited() {
+    let globals = Globals::default();
+    let (mut before, _) = calling(1);
+    before.items = before.items.version();
+    let (rechecked, mut certifier) =
+        certify_definitions(&before, DEFAULT_BUDGET, None, &globals, None, SYNTAX);
+    let earlier = accepted(rechecked);
+    let baseline = erase_unit(&mut certifier, Erasures::nothing(), &earlier, None)
+        .expect("the baseline erases");
+    let (before, recorded) = earlier.into_parts();
+    let places = curios_core::Places::of(&before);
+    let noted = noting_caller(&recorded);
+
+    for (certification, kept) in [(&noted, false), (&recorded, true)] {
+        let (rechecked, mut certifier) = certify_definitions(
+            &before,
+            DEFAULT_BUDGET,
+            None,
+            &globals,
+            Some(curios_cert::CertifiedBaseline {
+                baseline: curios_cert::Filed {
+                    definitions: &before,
+                    places: &places,
+                    certification: &recorded,
+                },
+                places: &places,
+                candidates: None,
+            }),
+            SYNTAX,
+        );
+        let later = accepted(rechecked);
+        let changes = later
+            .as_definitions()
+            .items
+            .changed_since(&before.items)
+            .expect("the unit is a version of its baseline's");
+        assert!(changes.replaced.is_empty(), "an item is held anew");
+
+        let over = erase_unit(
+            &mut certifier,
+            Erasures::nothing(),
+            &later,
+            Some(ErasedBaseline {
+                core: &before,
+                places: &places,
+                certification,
+                erased: &baseline,
+                dropped: &BTreeSet::new(),
+                now: &places,
+                recorded: later.certification(),
+                candidates: None,
+            }),
+        )
+        .expect("the unit erases over its baseline");
+
+        assert_eq!(callers_form(&over) == callers_form(&baseline), kept);
+    }
+}

@@ -6,8 +6,8 @@
 
 use {
     super::eliminate::{
-        assume_case_value, assume_fields, bind_solutions, case_value, never_taken,
-        unless_never_taken,
+        assume_case_value, assume_fields, bind_solutions, case_value, computes_to_another_case,
+        never_taken, unless_never_taken,
     },
     crate::{Certifier, Counted, Error},
     curios_analysis::{Invert, catch_all_tests, solve_indices},
@@ -122,12 +122,15 @@ struct Indexed {
 /// - **At a case**, the scrutinee is the case's value ([`assume_case_value`]) and the indices its constructor aims at are the scrutinee's own.
 /// - **Past a dispatch's keys**, each key's test failed ([`catch_all_tests`]).
 /// - **At every constructor with no arm**, nothing is known that was not.
+///
+/// `withdrew` says that an arm at a case may be one the check withdrew, so each is asked before it is entered ([`is_withdrawn`]). The check says so of none, its refusal telling it, and a reader, which refuses nothing, says what the walk noted of the item it reads.
 pub fn enter<'s, T>(
     certifier: &mut Certifier<'s>,
     scrutinee: &Term,
     goal: &Term,
     arm: Arm<'_>,
     binders: &[Free],
+    withdrew: bool,
     read: impl FnOnce(&mut Certifier<'s>, &Term) -> Result<T, Error>,
 ) -> Result<Option<T>, Error> {
     match arm {
@@ -147,6 +150,7 @@ pub fn enter<'s, T>(
             goal,
             (arm, binders),
             (&[], Indexed::default()),
+            withdrew,
             read,
         ),
         Arm::Generated(carrier) => certifier.scoped(|certifier| {
@@ -162,6 +166,7 @@ pub fn enter<'s, T>(
                 goal,
                 (arm, binders),
                 (&[], Indexed::default()),
+                withdrew,
                 read,
             )
         }),
@@ -203,6 +208,7 @@ pub fn enter<'s, T>(
                 goal,
                 (arm, binders),
                 (&family.indices, indexed),
+                withdrew,
                 read,
             )
         }),
@@ -216,6 +222,7 @@ fn at_case<'s, T>(
     goal: &Term,
     (arm, binders): (Arm<'_>, &[Free]),
     (actual, indexed): (&[Term], Indexed),
+    withdrew: bool,
     read: impl FnOnce(&mut Certifier<'s>, &Term) -> Result<T, Error>,
 ) -> Result<Option<T>, Error> {
     let value = arm.value(binders).expect("an arm at a case has its value");
@@ -228,6 +235,14 @@ fn at_case<'s, T>(
         variables: mut solutions,
         fields,
     } = indexed;
+    if withdrew
+        && certifier.on_a_whole_budget(|certifier| {
+            is_withdrawn(certifier, (scrutinee, &value), &solutions, &fields, binders)
+        })?
+    {
+        return Ok(None);
+    }
+
     let mut assumed = Vec::new();
     let outcome = certifier.tried(|certifier| {
         assumed = assume_case_value(certifier, scrutinee, &value, &mut solutions)?;
@@ -245,9 +260,30 @@ fn at_case<'s, T>(
         Ok(read) => Ok(Some(read)),
         Err(refusal) => {
             unless_never_taken(certifier, refusal, &assumed, binders)?;
+            certifier.withdrew_an_arm();
             Ok(None)
         }
     }
+}
+
+/// Whether the arm at `value` of an elimination of `scrutinee` is one its check withdrew the refusal of ([`unless_never_taken`]), by the computation that withdrew it: the equations the arm assumes, read with its bracket closed, one of them another case than it states.
+///
+/// **It answers for every arm the check withdrew, and may answer for one the check typed**, which no reduction takes either: nothing reads such an arm, so it is left out as rightly.
+///
+/// **Asked on a whole budget of its own** ([`Certifier::on_a_whole_budget`]), since the check computed within one what withdrew the arm. An arm the check typed was asked nothing, so its scrutinee may outrun a budget here for the first time, and that is refused: read without an answer, the arm would be taken as typed.
+fn is_withdrawn(
+    certifier: &mut Certifier,
+    (scrutinee, value): (&Term, &Term),
+    solutions: &[(Free, Term)],
+    fields: &[(Term, Term)],
+    binders: &[Free],
+) -> Result<bool, Error> {
+    let mut solutions = solutions.to_vec();
+    let mut assumed = certifier
+        .scoped(|certifier| assume_case_value(certifier, scrutinee, value, &mut solutions))?;
+    assumed.extend(fields.iter().cloned());
+
+    computes_to_another_case(certifier, &assumed, binders)
 }
 
 /// Refuse an arm entered over another count of binders than its case has.

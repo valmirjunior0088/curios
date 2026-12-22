@@ -226,3 +226,55 @@ fn a_definition_leaving_sorts_open_is_taken_under_the_budget_one_assignment_take
         );
     });
 }
+
+/// What stops the unit of `row` under a mebiunit: `f` holds an arm the certifier refuses and withdraws, beside the row `(false, true)`, which is `row`; `count` counts down to `true`, and `costly` matches on a count no such budget affords.
+fn beside_a_withdrawn_arm(row: &str) -> Result<(), String> {
+    let modules = mounted(
+        "lib",
+        &fill!(
+            r#"use /std/{Nat, Bool}
+
+pub let F(c: Bool) -> Type => match c | true => (Nat) -> Nat | false => Nat end;
+pub let either(b: Bool, e: Bool) -> Bool => match b | true => true | false => e end;
+let count(n: Nat) -> Bool => match n | 0 => true | k + 1 => count(k) end;
+pub let costly(_n: Nat) -> Nat => match count(10000000) | true => 0 | false => 1 end;
+pub let f(b: Bool, e: Bool, d: Bool, x: F(either(b, e))) -> Nat =>
+    match (either(b, e), d)
+    | (false, true) => ${row}
+    | (_, false) => match b | true => x(1) | false => 2 end
+    | (true, true) => 3
+    end;
+"#,
+            row
+        ),
+    );
+
+    with_prelude(|prelude| {
+        compile_units(
+            &Judging {
+                budget: 1 << 20,
+                ..Judging::default()
+            },
+            Predecessors::over(prelude),
+            &SYNTAX,
+            &[(UnitSource::mounted(&modules), None)],
+            None,
+            |_| {},
+        )
+    })
+    .map(|_| ())
+    .map_err(String::from)
+}
+
+/// Erasure asks which arm a match takes only in a declaration whose judgment withdrew an arm. A match on a closed term past a whole budget is refused there, by the term, and compiles in a declaration of its own with nothing computed.
+#[test]
+fn a_costly_match_is_refused_beside_a_withdrawn_arm_and_compiles_apart_from_one() {
+    let refused = beside_a_withdrawn_arm("match count(10000000) | true => 0 | false => 1 end")
+        .expect_err("the question outruns its budget");
+    assert!(
+        refused.contains("erasing:") && refused.contains("count("),
+        "{refused}"
+    );
+
+    assert_eq!(beside_a_withdrawn_arm("costly(0)"), Ok(()));
+}

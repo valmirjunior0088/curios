@@ -1,6 +1,6 @@
 //! One unit erased over a baseline: which of the baseline's erased forms it keeps.
 //!
-//! **An erased form is kept where its declaration is the baseline's and everything its erasure read digests as it did.** An item's erased form is a function of its certified declaration and of what its erasure read of the declarations around it. The first is the baseline's where the module holds the declaration as the baseline does, by the certifier's own comparison of the two ([`curios_cert::Filed::owns`]); the second is the item's record, which the baseline's erasure filed (`ErasedUnit`), asked again here. So an item is erased again where its declaration is not the baseline's, or where something its erasure read came out another way, and nowhere else: a body respelled to the same binding moves no item that calls it, and a declaration elaborated again to what it was keeps its erased form.
+//! **An erased form is kept where its declaration is the baseline's and everything its erasure read digests as it did.** An item's erased form is a function of its certified declaration and of what its erasure read of the declarations around it. The first is the baseline's where the module holds the declaration as the baseline does, by the certifier's own comparison of the two ([`curios_cert::Filed::owns`]); the second is the item's record, which the baseline's erasure filed (`ErasedUnit`), asked again here. Which arms it left out follows a third, whether judging the item withdrew a refused arm ([`curios_core::Certification::withdrew`]), which two walks may file otherwise of one item, so the two records are held to one answer. So an item is erased again where its declaration is not the baseline's, or where something its erasure read came out another way, and nowhere else: a body respelled to the same binding moves no item that calls it, and a declaration elaborated again to what it was keeps its erased form.
 //!
 //! **Asked only where an edit could have reached.** The baseline's records read backwards ([`AskedBy`](crate::AskedBy)) say which items read each name, so the walk finds from the edit which items it could reach, as the certifier's does ([`curios_core::Visited`]): an item the module holds otherwise than the baseline's, one the baseline holds no record of, a name the baseline declared and the unit does not, and, of a unit in scope that moved, a part read that digests otherwise now. An item that read one of them is reached, and so is one that read an item reached; those alone are asked what they read, and every other item keeps its erased form unasked, nothing it read having moved: where the module is a version of the baseline's, the unit erased is a version of the baseline's unit, holding every such form where the baseline holds it with nothing visited, and an item the module holds where the baseline held another or none, the baseline's own, is walked to be kept at the place it is held at now.
 //!
@@ -138,6 +138,15 @@ impl<'a> ErasedOver<'a> {
                 self.visited.visit(items, *place);
             }
         }
+        // An item one of the two walks withdrew a refused arm of and the other did not, which reads its arms otherwise.
+        let (then, now) = (self.then.certification, self.now.certification);
+        for name in then.withdrawing().chain(now.withdrawing()) {
+            if then.withdrew(name) != now.withdrew(name)
+                && let Some(place) = baseline.now.place(name)
+            {
+                self.visited.visit(items, place.item());
+            }
+        }
         // A name the baseline declared and the unit does not.
         for name in baseline.dropped {
             self.visited.lose(*name);
@@ -255,6 +264,9 @@ impl<'a> ErasedOver<'a> {
         }
         let erased = self.baseline.erased.held(first)?;
         let record = self.baseline.erased.asked(first)?;
+        if self.then.certification.withdrew(first) != self.now.certification.withdrew(first) {
+            return None;
+        }
         // Nothing an item no edit reached read can have moved.
         if !self.visited.holds(place) {
             return Some((erased, Rc::clone(record)));
@@ -297,6 +309,13 @@ impl<'a> ErasedOver<'a> {
 
                 Some((Held::stored(form), Rc::clone(&record)))
             })
+    }
+
+    /// Whether judging the item declaring `names`, one of the module being erased, withdrew a refused arm ([`curios_core::Certification::withdrew`]).
+    pub fn withdrew(&self, names: &[curios_core::Global]) -> bool {
+        names
+            .iter()
+            .any(|name| self.now.certification.withdrew(name))
     }
 
     /// What `part` of `name` reads now, as a completed record of the erasure of the item declaring `names` holds it ([`Read`]): `unit` holding the erased forms of the items before the one asking. `None` where it cannot be told: a binding or forms of an item the walk has not come to, or a part that will not digest.

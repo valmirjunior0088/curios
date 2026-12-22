@@ -890,6 +890,7 @@ fn check_entered(
         goal,
         arm,
         binders,
+        false,
         |certifier, expected| {
             certifier.arm_graded(scrutinee.sized, arm, binders, |certifier| {
                 check(certifier, body, expected)

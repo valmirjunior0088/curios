@@ -4,7 +4,7 @@ use {
     crate::eraser::test_support::*,
     crate::test_support::*,
     curios_abi::{ForeignFunction, WireReturn, WireSignature, WireType},
-    curios_cert::{Globals, certify_definitions},
+    curios_cert::{Filed, Globals, certify_definitions},
     curios_common::{Lineage, Plicity, Qualifier, test_support::*},
     curios_core::Build,
     curios_elab::DEFAULT_BUDGET,
@@ -306,15 +306,20 @@ fn an_erased_form_keeps_no_binder_its_erasure_opened() {
 
         let unit = unit;
         let globals = Globals::default();
-        let (_, mut certifier) =
+        let (rechecked, mut certifier) =
             certify_definitions(&unit, DEFAULT_BUDGET, None, &globals, None, SYNTAX);
-        let places = curios_core::Places::of(&unit);
+        let (definitions, certification) = accepted(rechecked).into_parts();
+        let filed = Filed {
+            definitions: &definitions,
+            places: &curios_core::Places::of(&definitions),
+            certification: &certification,
+        };
         certifier.read(|reader| {
             for _ in 0..opened {
                 reader.fresh(None);
             }
 
-            erase_through(reader, &unit, &places).expect("the unit erases")
+            erase_through(reader, filed).expect("the unit erases")
         })
     };
     let first = erased(0);

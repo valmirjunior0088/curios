@@ -15,7 +15,7 @@ use {
 };
 
 impl ErasedOver<'_> {
-    /// Whether every part `asked`, the erasure of the item declaring `names` where `made` was filed, read digests now as it did: `unit` holding the erased forms of the items before it.
+    /// Whether `asked`, the erasure of the item declaring `names` where `made` was filed, stands: judging the item withdrew a refused arm now where it did then and nowhere else, and every part the erasure read digests now as it did, `unit` holding the erased forms of the items before it.
     pub fn stands(
         &self,
         names: &[curios_core::Global],
@@ -23,10 +23,11 @@ impl ErasedOver<'_> {
         asked: &AskedRecord,
         unit: &ErasedUnit,
     ) -> bool {
-        asked
-            .reads()
-            .zip(&made.reads)
-            .all(|(read, then)| self.read_now(names, read, unit) == Some(*then))
+        made.withdrew == self.withdrew(names)
+            && asked
+                .reads()
+                .zip(&made.reads)
+                .all(|(read, then)| self.read_now(names, read, unit) == Some(*then))
     }
 }
 
@@ -72,6 +73,7 @@ impl ErasedUnit {
                 .collect::<Option<Vec<_>>>();
             held.complete(reads.map(|reads| Made {
                 input: *identity,
+                withdrew: names.iter().any(|name| certification.withdrew(name)),
                 reads,
                 forms: *form,
             }));

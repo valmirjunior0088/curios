@@ -41,6 +41,7 @@ struct TabledJudged {
     bodies: Vec<Option<Option<[u8; 32]>>>,
     totality: Totality,
     applications: Applications,
+    withdrew: bool,
     vectors: Option<(Vec<Polarity>, Vec<Variance>)>,
 }
 
@@ -65,6 +66,7 @@ impl TabledReads {
             bodies: made.bodies,
             totality: made.totality,
             applications: made.applications,
+            withdrew: made.withdrew,
             vectors: made.vectors,
         });
 
@@ -98,6 +100,7 @@ impl ReadTable {
                     bodies: made.bodies.clone(),
                     totality: made.totality,
                     applications: made.applications.clone(),
+                    withdrew: made.withdrew,
                     vectors: made.vectors.clone(),
                 }),
             })

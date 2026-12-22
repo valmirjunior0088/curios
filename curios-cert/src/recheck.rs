@@ -206,6 +206,8 @@ pub struct Accepted<T> {
     module: T,
     /// Each judged definition's totality, closed over everything it mentions, and each accepted registry entry's polarity and variance vectors — what a later walk reads once the unit is in its scope.
     certification: Certification,
+    /// Whether judging the term a program closes with withdrew a refused arm: what [`Certification::withdrew`] files of a definition, and the closing term is none. A unit closes with no term, so no arm of one was withdrawn.
+    closing_withdrew: bool,
 }
 
 impl<T> Accepted<T> {
@@ -249,6 +251,11 @@ impl Accepted<Program> {
 
         (&entry.body, type_)
     }
+
+    /// Whether judging the term the program closes with withdrew a refused arm.
+    pub fn entry_withdrew(&self) -> bool {
+        self.closing_withdrew
+    }
 }
 
 /// What a walk reached, before it answers: every refusal, the record of what it concluded, and the module and closing term as it stated them. Answered as the module it accepted where it refused nothing, and as its refusals alone otherwise.
@@ -257,6 +264,8 @@ pub struct Walk {
     certification: Certification,
     definitions: Definitions,
     entrypoint: Option<Entrypoint>,
+    /// Whether judging the closing term withdrew a refused arm.
+    closing_withdrew: bool,
 }
 
 impl Walk {
@@ -266,6 +275,7 @@ impl Walk {
             true => Rechecked::Accepted(Box::new(Accepted {
                 module: self.definitions,
                 certification: self.certification,
+                closing_withdrew: self.closing_withdrew,
             })),
             false => Rechecked::Refused(self.verdicts),
         }
@@ -282,6 +292,7 @@ impl Walk {
                         .expect("a program's walk checks the term it closes with"),
                 },
                 certification: self.certification,
+                closing_withdrew: self.closing_withdrew,
             })),
             false => Rechecked::Refused(self.verdicts),
         }
@@ -866,6 +877,7 @@ pub fn verdicts_visiting<'s>(
                 certification: Certification::default(),
                 definitions: definitions.clone(),
                 entrypoint: entry.cloned(),
+                closing_withdrew: false,
             };
         }
     }
@@ -926,6 +938,7 @@ pub fn verdicts_visiting<'s>(
             certification: Certification::default(),
             definitions: definitions.clone(),
             entrypoint: entry.cloned(),
+            closing_withdrew: false,
         };
     }
 
@@ -1236,6 +1249,7 @@ pub fn verdicts_visiting<'s>(
                     Certified {
                         totality: totals.totality(certifier, name),
                         applications: Applications::default(),
+                        withdrew: false,
                         reads: reads.clone(),
                     },
                 );
@@ -1247,6 +1261,7 @@ pub fn verdicts_visiting<'s>(
         // What the walk states of the item's binders and of its families' payloads, before the closed machine runs on any of its terms; its families are held as stated from here on.
         certifier.restore_budget();
         let refusals = verdicts.len();
+        let withdrawn = certifier.withdrawn_arms();
         let marked = stated_marks(certifier, item);
         for (name, declaration) in carried(&marked).0 {
             certifier.restate_induct(&name, &declaration);
@@ -1463,6 +1478,8 @@ pub fn verdicts_visiting<'s>(
         }
         // What reading a proof as reduced unfolded is read by the item, as what its judgment unfolded is.
         read.extend(certifier.take_reads());
+        // Whether the item's judgment withdrew a refused arm, of a member or of any reading beside it: a reader of the item asks its arms where it did.
+        let withdrew = certifier.withdrawn_arms() > withdrawn;
 
         // Each name's record, of what the item concluded and read: a group is judged as one item, so each of its members read what the group did, and a former read what accepting its entry did besides.
         for (name, applications) in applied {
@@ -1475,6 +1492,7 @@ pub fn verdicts_visiting<'s>(
                 Certified {
                     totality: totals.totality(certifier, &name),
                     applications,
+                    withdrew,
                     reads,
                 },
             );
@@ -1501,6 +1519,7 @@ pub fn verdicts_visiting<'s>(
     // A unit with no entrypoint has nothing here to judge — being the entry is what having one *means*, and a scope unit is not it.
     certifier.restore_budget();
     let refusals = verdicts.len();
+    let withdrawn = certifier.withdrawn_arms();
     let entry = entry.map(|entry| stated_entrypoint(certifier, entry));
     if let Some(entry) = &entry {
         // What the entry mentions is read as an item's is, before it is judged.
@@ -1581,6 +1600,7 @@ pub fn verdicts_visiting<'s>(
         certification,
         definitions: stated,
         entrypoint: entry,
+        closing_withdrew: certifier.withdrawn_arms() > withdrawn,
     }
 }
 

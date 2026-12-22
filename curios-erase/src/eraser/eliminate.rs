@@ -745,7 +745,7 @@ impl Eraser<'_> {
 
     /// Run `arm` in a frame of its own, as an arm whose case it puts in force is checked, with none of the readings kept for the item in hand ([`Readings`](super::Readings)): there the certifier binds a variable the case solves to its value and reads every type by value, so a type read outside the arm is not the one the certifier reads in it, and one read under the case is not the walk's once the arm is left.
     ///
-    /// An arm no value takes is one the certifier typed nothing of, so nothing in it is read: it is the unreachable block it runs as.
+    /// An arm no value takes is one the certifier typed nothing of, or refused and withdrew the refusal of, so nothing in it is read: it is the unreachable block it runs as.
     fn in_arm(
         &mut self,
         context: &mut Reader,
@@ -755,9 +755,14 @@ impl Eraser<'_> {
         read: impl FnOnce(&mut Self, &mut Reader, &curios_core::Term) -> Result<Outcome, Error>,
     ) -> Result<Outcome, Error> {
         let outer = std::mem::take(&mut self.readings);
-        let entered = context.arm(head, goal, arm, binders, |context, expected| {
-            read(self, context, expected)
-        });
+        let entered = context.arm(
+            head,
+            goal,
+            arm,
+            binders,
+            self.withdrew,
+            |context, expected| read(self, context, expected),
+        );
         self.readings = outer;
 
         match entered.map_err(|refusal| Error::reading(head, refusal))? {

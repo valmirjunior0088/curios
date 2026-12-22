@@ -192,16 +192,28 @@ pub fn unless_never_taken(
         return Err(refusal);
     }
 
+    match computes_to_another_case(certifier, assumed, binders)? {
+        true => Ok(()),
+        false => Err(refusal),
+    }
+}
+
+/// Whether one of the equations `assumed`, each a scrutinee and the case it states, computes to a value of another case: what withdraws a refused arm ([`unless_never_taken`]), and what a reader of the finished term asks again of the arms of an item whose judgment withdrew one ([`enter`](super::enter)).
+pub fn computes_to_another_case(
+    certifier: &mut Certifier,
+    assumed: &[(Term, Term)],
+    binders: &[Free],
+) -> Result<bool, Error> {
     for (scrutinee, case) in assumed {
         let Some(reduced) = certifier.reduce_forced(scrutinee.clone()).probed()? else {
             continue;
         };
         if another_case(certifier, &reduced, case, binders)? {
-            return Ok(());
+            return Ok(true);
         }
     }
 
-    Err(refusal)
+    Ok(false)
 }
 
 /// Whether the arm of a case split at `value` is one reduction never takes: the scrutinee already is a literal or a constructed value of another case than `value` ([`another_case`]). Such an arm is not typed.

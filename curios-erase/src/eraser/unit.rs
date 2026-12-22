@@ -8,7 +8,7 @@ use {
         mark_evaluations_total, reduced,
     },
     curios_abi::ForeignFunction,
-    curios_cert::Reader,
+    curios_cert::{Filed, Reader},
     curios_common::grown,
     curios_tracing::{profile, sample},
     std::{
@@ -137,17 +137,25 @@ pub fn erase_unit(
 ) -> Result<ErasedUnit, Error> {
     profile!(ERASE_UNIT);
     grown(|| {
-        let definitions = definitions.as_definitions();
+        let (definitions, certification) =
+            (definitions.as_definitions(), definitions.certification());
         match baseline {
             Some(baseline) => {
                 let over = ErasedOver::new(baseline, definitions, scope);
-                certifier.read(|reader| {
-                    erase_items(reader, scope, (definitions, baseline.now), Some(over))
-                })
+                let filed = Filed {
+                    definitions,
+                    places: baseline.now,
+                    certification,
+                };
+                certifier.read(|reader| erase_items(reader, scope, filed, Some(over)))
             }
             None => {
-                let places = curios_core::Places::of(definitions);
-                certifier.read(|reader| erase_items(reader, scope, (definitions, &places), None))
+                let filed = Filed {
+                    definitions,
+                    places: &curios_core::Places::of(definitions),
+                    certification,
+                };
+                certifier.read(|reader| erase_items(reader, scope, filed, None))
             }
         }
     })
@@ -166,9 +174,14 @@ pub fn erase_program(
     grown(|| {
         let definitions = &program.as_program().definitions;
         let places = curios_core::Places::of(definitions);
+        let filed = Filed {
+            definitions,
+            places: &places,
+            certification: program.certification(),
+        };
         let (body, type_) = program.entry();
         certifier.read(|reader| {
-            let own = erase_items(reader, scope, (definitions, &places), None)?;
+            let own = erase_items(reader, scope, filed, None)?;
             let entry = {
                 let externals = |name: &curios_core::Global, sorts: Sorts| {
                     own.find(name, sorts).or_else(|| scope.find(name, sorts))
@@ -180,7 +193,12 @@ pub fn erase_program(
                 // The entry stands under no scheme, so it is read under the empty context, as the certifier judged it (`check_entrypoint`), and not under what the item erased last assumed.
                 reader.assume_universes(&curios_core::UniverseContext::empty());
                 seal_entry(
-                    Eraser::over(&externals, &constructors, (&[], Sorts::NONE)),
+                    Eraser::over(
+                        &externals,
+                        &constructors,
+                        (&[], Sorts::NONE),
+                        program.entry_withdrew(),
+                    ),
                     reader,
                     (body, type_),
                     handed,
@@ -192,15 +210,16 @@ pub fn erase_program(
     })
 }
 
-/// Erase `definitions`' items in the order it stores them, each into its forms, but for those `over` keeps the baseline's erased forms of, which are not read. `places` says where `definitions` holds each name. What erasing each item read is kept with the unit ([`AskedItems`]): of the declarations around it, their signatures and bodies through the certifier's reads and their kinds off their items, of each erased form it read how a name is bound in, and of each erased form its evaluation ran, the form whole.
+/// Erase the items of `filed`, the module its walk accepted with where it holds each name and the record that walk filed, in the order it stores them, each into its forms, but for those `over` keeps the baseline's erased forms of, which are not read. What erasing each item read is kept with the unit ([`AskedItems`]): of the declarations around it, their signatures and bodies through the certifier's reads and their kinds off their items, of each erased form it read how a name is bound in, and of each erased form its evaluation ran, the form whole.
 ///
 /// **Over a baseline whose module this one is a version of, the unit begins as the baseline's**, every item standing where the baseline holds it with what its erasure read, and the walk visits the items an edit could reach alone ([`ErasedOver`]); over any other, it is made item by item.
 pub fn erase_items(
     reader: &mut Reader,
     scope: Erasures<'_>,
-    (definitions, places): (&curios_core::Definitions, &curios_core::Places),
+    filed: Filed<'_>,
     mut over: Option<ErasedOver<'_>>,
 ) -> Result<ErasedUnit, Error> {
+    let definitions = filed.definitions;
     let shared = over.as_ref().and_then(|over| {
         over.changes()
             .map(|changes| (over.baseline(), changes.clone()))
@@ -255,8 +274,7 @@ pub fn erase_items(
                 record
             }
             (None, None) => {
-                let (erased, read) =
-                    erase_forms(reader, scope, &unit, (definitions, places), item)?;
+                let (erased, read) = erase_forms(reader, scope, &unit, filed, item)?;
                 // One sample for each item erased, with how much its erasure read.
                 sample!("erase::asked", read.len());
                 unit.push(place, item, erased);
@@ -375,10 +393,17 @@ fn erase_forms(
     reader: &mut Reader,
     scope: Erasures<'_>,
     unit: &ErasedUnit,
-    (definitions, places): (&curios_core::Definitions, &curios_core::Places),
+    filed: Filed<'_>,
     item: &curios_core::Item,
 ) -> Result<(ErasedForms, Asked), Error> {
+    let Filed {
+        definitions,
+        places,
+        certification,
+    } = filed;
     let names = item.declared_names();
+    // A group is judged as one item, so each name of it is filed alike.
+    let withdrew = names.iter().any(|name| certification.withdrew(name));
     let mut asked = Asking::of(&names);
     let mut forms = Vec::new();
     for sorts in Sorts::every(left_open(item)) {
@@ -395,7 +420,7 @@ fn erase_forms(
         reader.take_reads();
         let erased = erase_item(
             reader,
-            Eraser::over(&externals, &constructors, (&names, sorts)),
+            Eraser::over(&externals, &constructors, (&names, sorts), withdrew),
             (item, sorts),
         )?;
         asked.read(reader.take_reads(), constructors_read.take());

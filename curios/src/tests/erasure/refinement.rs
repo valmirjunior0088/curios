@@ -140,3 +140,76 @@ fn an_arm_no_value_takes_is_erased_as_one_nothing_reaches() {
         }
     }
 }
+
+/// `F(either(b, e))` is a function type where `either` is `true` and `Nat` where it is not. A row `(_, false)` is copied to the leaf where `either(b, e)` is `false`, and there its arm `b = true` is one no value reaches: `either(true, e)` is `true`, so `x` is a `Nat` in it and `x(1)` is no call. The certifier refuses that arm and withdraws the refusal.
+const A_WITHDRAWN_ARM: &str = r#"
+use /std/{Nat, Bool}
+let F(c: Bool) -> Type =>
+    match c | true => (Nat) -> Nat | false => Nat end;
+let either(b: Bool, e: Bool) -> Bool =>
+    match b | true => true | false => e end;
+"#;
+
+/// Erasure reads nothing of an arm the certifier withdrew: in a definition, and in the term a program closes with, which no record files.
+#[test]
+fn an_arm_the_certifier_withdrew_is_not_erased() {
+    for rest in [
+        r#"
+        let f(b: Bool, e: Bool, d: Bool, x: F(either(b, e))) -> Nat =>
+            match (either(b, e), d)
+            | (false, true) => 0
+            | (_, false) => match b | true => x(1) | false => 2 end
+            | (true, true) => 3
+            end;
+        /std/print(Nat/to_str(f(true, true, false, (k) => k + 5)))
+        "#,
+        r#"
+        let run(g: (b: Bool, e: Bool, d: Bool, x: F(either(b, e))) -> Nat) -> Nat =>
+            g(true, true, false, (k) => k + 5);
+        /std/print(Nat/to_str(run((b, e, d, x) =>
+            match (either(b, e), d)
+            | (false, true) => 0
+            | (_, false) => match b | true => x(1) | false => 2 end
+            | (true, true) => 3
+            end)))
+        "#,
+    ] {
+        let source = fill!("${A_WITHDRAWN_ARM}${rest}", A_WITHDRAWN_ARM, rest);
+        assert_eq!(run(&source), b"6", "{rest}");
+    }
+}
+
+/// The same in a member of a recursive group, which is judged as one item, with a match values do reach in the withdrawn arm's sibling: it is asked as every arm of the group is, and each of its arms is erased.
+#[test]
+fn a_live_match_beside_a_withdrawn_arm_of_a_group_is_erased() {
+    for (call, printed) in [
+        ("f(2, true, true, false, (k) => k + 5)", b"6"),
+        ("f(2, false, true, false, (k) => k + 5)", b"2"),
+        ("f(2, false, false, false, 7)", b"4"),
+    ] {
+        let source = fill!(
+            r#"${A_WITHDRAWN_ARM}
+            let f(n: Nat, b: Bool, e: Bool, d: Bool, x: F(either(b, e))) -> Nat =>
+                match n
+                | 0 =>
+                    match (either(b, e), d)
+                    | (false, true) => 0
+                    | (_, false) =>
+                        match b
+                        | true => x(1)
+                        | false => match e | true => 2 | false => 4 end
+                        end
+                    | (true, true) => 3
+                    end
+                | m + 1 => g(m, b, e, d, x)
+                end
+            and g(n: Nat, b: Bool, e: Bool, d: Bool, x: F(either(b, e))) -> Nat =>
+                match n | 0 => 9 | m + 1 => f(m, b, e, d, x) end;
+            /std/print(Nat/to_str(${call}))
+            "#,
+            A_WITHDRAWN_ARM,
+            call
+        );
+        assert_eq!(run(&source), printed, "{call}");
+    }
+}

@@ -223,6 +223,9 @@ impl Error {
                         "{category} needed {attempted} units with {remaining} left"
                     ));
                 }
+                said.stating(
+                    "each declaration is erased on a budget of its own",
+                );
 
                 said
             }

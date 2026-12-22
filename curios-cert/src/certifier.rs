@@ -707,6 +707,8 @@ pub struct Certifier<'s> {
     calls: Calls,
     /// What the item being judged has read of other items — an output, not an input.
     reads: ReadRecorder,
+    /// How many refused arms this walk has withdrawn, never taken back: an output, not an input. A judgment that withdrew one is told by the count before it, and what the walk files of an item is that alone.
+    withdrawn_arms: usize,
     /// Top-level definitions and the nominal registry: what this walk wrote, over the units it was seeded with, each read where it stands.
     globals: Environment<'s>,
     /// The registered spellings this walk may need to *state* a type — today the propositions the guarded operations take as bounds, read through `Intrinsic::signature`.
@@ -767,6 +769,7 @@ impl<'s> Certifier<'s> {
             positions: Positions::default(),
             calls: Calls::default(),
             reads: ReadRecorder::default(),
+            withdrawn_arms: 0,
             globals: Environment::default(),
             syntax,
             assumed: Vec::new(),
@@ -1107,6 +1110,16 @@ impl<'s> Certifier<'s> {
     pub(crate) fn struct_decl(&self, name: &Global) -> Option<&StructDecl> {
         self.reads.signature(name);
         self.globals.struct_decl(name)
+    }
+
+    /// Count an arm whose refusal was withdrawn, which nothing typed.
+    pub(crate) fn withdrew_an_arm(&mut self) {
+        self.withdrawn_arms += 1;
+    }
+
+    /// How many refused arms this walk has withdrawn.
+    pub(crate) fn withdrawn_arms(&self) -> usize {
+        self.withdrawn_arms
     }
 
     /// What the item being judged has read of other items since the last take, leaving nothing behind for the next.
@@ -1499,5 +1512,14 @@ impl<'s> Certifier<'s> {
             self.spend.reserve(name.index());
         }
         self.memos.begin_declaration();
+    }
+
+    /// Run `question` on a whole budget and put back what the judgment in progress had left, whatever it answers: for a question put beside that judgment, which neither spends what it has nor is cut short by what it spent.
+    pub(crate) fn on_a_whole_budget<T>(&mut self, question: impl FnOnce(&mut Self) -> T) -> T {
+        let held = self.spend.set_aside();
+        let answer = question(self);
+        self.spend.put_back(held);
+
+        answer
     }
 }

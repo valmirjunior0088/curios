@@ -369,6 +369,7 @@ impl Completing<'_> {
             bodies,
             totality: certification.totality(name).expect(ANSWERS),
             applications: self.unit.applications(name).cloned().unwrap_or_default(),
+            withdrew: certification.withdrew(name),
             vectors: self
                 .unit
                 .polarities(name)

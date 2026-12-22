@@ -75,6 +75,9 @@ pub struct Certification {
     /// How two instances of each `induct` and `struct` entry the walk accepted compare in each of its universe parameters, as the walk computed it: what a later walk compares two instances of the family by. The vector the entry itself carries is elaboration's, which the walk holds to this one and no judgment reads.
     #[archived_with(InKeyOrder)]
     variances: Sorted<Global, Vec<Variance>>,
+    /// Each judged definition whose item's judgment withdrew a refused arm: what a reader of the item asks its arms by, since an arm withdrawn was typed by nothing. Nothing is filed of any other, and no judgment reads it.
+    #[archived_with(InKeyOrder)]
+    withdrew: Sorted<Global, ()>,
     /// What judging each definition read of other items: what a later walk over the unit decides by which of these verdicts stand, and what nothing compiled after the unit reads.
     ///
     /// **Of the unit's baseline half**, as its traces are: skipped where the record is stored, stored beside it, each definition's reads a blob ([`Certification::recorded`]), handed back where it is restored ([`Certification::with_reads`]), and read when a walk over the unit first asks.
@@ -164,6 +167,8 @@ pub struct Concluded {
     pub totality: Totality,
     /// How it applies its parameters ([`Applications`]).
     pub applications: Applications,
+    /// Whether its item's judgment withdrew a refused arm ([`Certification::withdrew`]).
+    pub withdrew: bool,
     /// The vectors of the registry entry it is the former of, where it is a former.
     pub vectors: Option<(Vec<Polarity>, Vec<Variance>)>,
 }
@@ -244,6 +249,7 @@ impl PartialEq for Certification {
             && self.applications == other.applications
             && self.polarities == other.polarities
             && self.variances == other.variances
+            && self.withdrew == other.withdrew
             && self.read() == other.read()
     }
 }
@@ -258,6 +264,8 @@ pub struct Certified {
     pub totality: Totality,
     /// How it applies its parameters ([`Applications`]).
     pub applications: Applications,
+    /// Whether judging its item withdrew a refused arm, one no reduction takes. A recursive group is judged as one item, so an arm withdrawn in one member is every member's.
+    pub withdrew: bool,
     /// What judging it read of other items. A recursive group is judged as one item, so each of its members holds the group's reads; a declaration's registry entry is accepted as part of its type former, whose entry holds what that acceptance read.
     pub reads: Reads,
 }
@@ -316,6 +324,7 @@ impl Certification {
             applications: self.applications.clone(),
             polarities: self.polarities.clone(),
             variances: self.variances.clone(),
+            withdrew: self.withdrew.clone(),
             by: read.by.clone(),
             abroad: read.abroad.clone(),
         }
@@ -382,6 +391,16 @@ impl Certification {
         self.applications.get(name)
     }
 
+    /// Whether judging the item declaring `name` withdrew a refused arm.
+    pub fn withdrew(&self, name: &Global) -> bool {
+        self.withdrew.contains_key(name)
+    }
+
+    /// Every definition whose item's judgment withdrew a refused arm.
+    pub fn withdrawing(&self) -> impl Iterator<Item = &Global> {
+        self.withdrew.iter().map(|(name, ())| name)
+    }
+
     /// What judging `name` read of other items, where this record files it.
     pub fn reads(&self, name: &Global) -> Option<&Reads> {
         self.read().by.get(name).map(|held| &***held)
@@ -412,6 +431,7 @@ pub struct Revision {
     applications: Sorted<Global, Applications>,
     polarities: Sorted<Global, Vec<Polarity>>,
     variances: Sorted<Global, Vec<Variance>>,
+    withdrew: Sorted<Global, ()>,
     by: Sorted<Global, HeldReads>,
     abroad: Abroad<(Global, bool)>,
 }
@@ -421,6 +441,7 @@ impl Revision {
     pub fn judged(&mut self, name: Global, certified: Certified) {
         self.totalities.insert(name, certified.totality);
         self.applied(name, certified.applications);
+        self.withdrawn(name, certified.withdrew);
         self.by
             .insert(name, Rc::new(ReadRecord::new(certified.reads)));
     }
@@ -432,6 +453,7 @@ impl Revision {
             .expect("a record a walk takes a verdict from holds one");
         self.totalities.insert(name, made.totality);
         self.applied(name, made.applications.clone());
+        self.withdrawn(name, made.withdrew);
         self.by.insert(name, record);
     }
 
@@ -439,6 +461,7 @@ impl Revision {
     pub fn dropped(&mut self, name: &Global) {
         self.totalities.remove(name);
         self.applications.remove(name);
+        self.withdrew.remove(name);
         self.by.remove(name);
         self.polarities.remove(name);
         self.variances.remove(name);
@@ -452,6 +475,16 @@ impl Revision {
             }
             false => {
                 self.applications.insert(name, applications);
+            }
+        }
+    }
+
+    /// File whether judging the item declaring `name` withdrew a refused arm, in place of what was filed.
+    fn withdrawn(&mut self, name: Global, withdrew: bool) {
+        match withdrew {
+            true => self.withdrew.insert(name, ()),
+            false => {
+                self.withdrew.remove(&name);
             }
         }
     }
@@ -487,6 +520,7 @@ impl Revision {
             applications: self.applications,
             polarities: self.polarities,
             variances: self.variances,
+            withdrew: self.withdrew,
             reads: Recorded::held(Read {
                 by: self.by,
                 abroad: self.abroad,
