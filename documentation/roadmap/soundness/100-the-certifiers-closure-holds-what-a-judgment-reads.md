@@ -74,7 +74,7 @@ A recursion through a definition that is no list operation is no longer known to
 
 [A decided fact is an equation, and a primitive asks no proof](../arithmetic/100-a-decided-fact-is-an-equation-and-a-primitive-asks-no-proof.md) takes the library's names out of the trusted crates: `Holds` at its second stage, and `Option` with its last open point, and with them `SyntaxRegistry`.
 
-[The ring's equations and the theory leave the trusted base](../arithmetic/103-the-rings-equations-and-the-theory-leave-the-trusted-base.md) takes what is left of the carriers' laws out of both conversions, and with them `curios-algebra`, the normal forms and atoms of `curios-core`, and the classing and law steps of `curios-analysis`. This specification names nothing of what it removes, and a defect met on its ground is filed as any finding is.
+[The ring's equations and the theory leave the trusted base](../arithmetic/102-the-rings-equations-and-the-theory-leave-the-trusted-base.md) takes what is left of the carriers' laws out of both conversions, and with them `curios-algebra`, the normal forms and atoms of `curios-core`, and the classing and law steps of `curios-analysis`. This specification names nothing of what it removes, and a defect met on its ground is filed as any finding is.
 
 ## Where the reading stands
 

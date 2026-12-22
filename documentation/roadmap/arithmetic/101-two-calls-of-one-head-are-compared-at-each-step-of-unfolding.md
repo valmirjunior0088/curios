@@ -2,7 +2,7 @@
 
 **A lemma whose sides are implicit is refused a proof whose operands a rewrite rule changes before they are compared, where the call written out is accepted.** Conversion compares two calls of one definition by their spines only as the problem first spells them, and otherwise reduces both sides whole, so a call met on the way down — a method read off a witness, the definition it names, an intrinsic before its rules rewrite it — is never compared as the call it is. The elaborator unfolds such a pair a step at a time where a metavariable is unsolved in it, compares two calls of one head at each step to learn what the metavariable is, and then decides the pair as it decides any other. The certifier, which meets no metavariable, does not change.
 
-**Its next step is its stage.** [The ring's equations and the theory leave the trusted base](103-the-rings-equations-and-the-theory-leave-the-trusted-base.md) reads `==`'s operands by this rule at its first stage, so this lands before that stage.
+**Its next step is its stage.** [The ring's equations and the theory leave the trusted base](102-the-rings-equations-and-the-theory-leave-the-trusted-base.md) reads `==`'s operands by this rule at its second stage, so this lands before that stage.
 
 ## What is wrong today
 
