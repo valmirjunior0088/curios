@@ -213,8 +213,18 @@ impl Module {
 
     /// Every recursive group's computed members, against the two rules forcing by need rests on. It runs once the structure holds, so every live group it reads off the arena is one the module owns; it is not inside the walk because the walk is the half that panics.
     fn check_recursion(&self) -> Result<(), VerifyError> {
+        let mut computing = self
+            .rec_groups()
+            .iter()
+            .flatten()
+            .filter(|group| !group.values.is_empty())
+            .peekable();
+        // The table is read for a computed member alone, so a module that computes none builds none.
+        if computing.peek().is_none() {
+            return Ok(());
+        }
         let constructed = Constructed::of(self);
-        for group in self.rec_groups().iter().flatten() {
+        for group in computing {
             check_group(self, &constructed, &group.values)?;
         }
 
