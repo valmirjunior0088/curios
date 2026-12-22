@@ -172,7 +172,7 @@ fn a_negated_comparison_licenses_the_decrease_its_dual_does() {
 
 // The nonzero fact is only half of what licenses an arithmetic decrease; the other half is that the *right* operand must be a literal, and it must be at or above the smallest value that makes the operation strictly decreasing — `2` for division, because `n / 1` is `n`, and `1` for subtraction, because `n - 0` is `n`. Read the wrong way each is a fixed point graded as a descent, at which point the cost is the one `a_dispatch_that_does_not_enumerate_zero_licenses_no_decrease` spells out in full: a non-terminating type, type formation resting on a family that never forms, and type totality satisfied by a false premise.
 //
-// Two spellings, because the clause has two halves and each fails independently. `n / 1` sits under the dispatch that *does* enumerate zero, so the nonzero condition is satisfied and only the magnitude bound stands between this program and acceptance — and `Nat/div` folds only when both operands are literals, so with a symbolic `n` the term really does reach the reader as a division by one rather than as `n` itself. `n / k` names a parameter instead of a literal, which is the half that must hold whatever `k` turns out to be, since nothing here rules out `1`.
+// Two spellings, because the clause has two halves and each fails independently. `n / 1` sits under the dispatch that *does* enumerate zero, so the nonzero condition is satisfied and only the magnitude bound stands between this program and acceptance — and `Nat/div` folds only when both operands are literals, so with a symbolic `n` the term really does reach the reader as a division by one rather than as `n` itself. `n / k` names a parameter instead of a literal, which is the half that must hold whatever `k` turns out to be, since nothing here rules out `1`; the bound it states rules out `0` alone, which is what the division asks.
 //
 // Probed rather than closed: each asserts the diagnostic so neither can pass on an unrelated failure. Each is derived from a control dividing by `2`, which must keep compiling — refusing every division, or every division whose divisor could not be read, would take `/std/Nat/to_str` with it.
 #[test]
@@ -206,8 +206,9 @@ fn an_arithmetic_decrease_needs_a_literal_operand_that_shrinks() {
     control(
         r#"
         use /std/{Nat}
+        use /std/Bool/{Holds}
 
-        let Down(n : Nat, k : Nat) -> Type =>
+        let Down(n : Nat, k : Nat, @ok : Holds(0 < k)) -> Type =>
             match n
             | 0 => {}
             | _ => Down(n / 2, k)
