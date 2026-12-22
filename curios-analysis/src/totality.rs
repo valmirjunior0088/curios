@@ -1522,7 +1522,7 @@ pub fn yields_a_sort_where<D: Driver>(
         Subterm::TupleType(tuple) => {
             let mut cursor = tuple.telescope.cursor();
             while let Some(curios_core::Entry { domain: entry, .. }) = cursor.entry() {
-                if yields_a_sort_where(driver, &entry, undetermined)? {
+                if recurse(|| yields_a_sort_where(driver, &entry, undetermined))? {
                     return Ok(true);
                 }
                 cursor.advance_fresh(|hint| driver.fresh(hint));

@@ -598,7 +598,9 @@ fn one_definition_by_its_spines(
                             && certifier.value_at(left, left_universes).is_some()
                             && certifier.universes_eq(left_universes, right_universes)
                     }
-                    _ => one_definition_by_its_spines(certifier, pairs, &left.head, &right.head)?,
+                    _ => recurse(|| {
+                        one_definition_by_its_spines(certifier, pairs, &left.head, &right.head)
+                    })?,
                 },
             };
 
@@ -611,7 +613,9 @@ fn one_definition_by_its_spines(
                     None if left_head.as_rec_proj().is_some() => {
                         two_groups(certifier, pairs, left_head, right_head)?
                     }
-                    None => one_definition_by_its_spines(certifier, pairs, left_head, right_head)?,
+                    None => recurse(|| {
+                        one_definition_by_its_spines(certifier, pairs, left_head, right_head)
+                    })?,
                 })
         }
         _ => Ok(false),

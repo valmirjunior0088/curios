@@ -8,6 +8,7 @@ mod tests;
 use {
     crate::{Context, ElaborationStamp, EveryPosition, Structural, reduce_forced},
     curios_analysis::{held_pairs, unfold_rec},
+    curios_common::recurse,
     curios_core::{
         Argument, Families, Field, Free, FuncType, Instance, Level, Match, Proj, Quality,
         ReduceError, Shaped, Sort, StructType, Subterm, Term, TupleType, UniverseConstraintOrigin,
@@ -552,7 +553,8 @@ pub fn synth_neutral(
         }
 
         Subterm::Apply(apply) => {
-            let Some(head_type) = synth_neutral(context, binders, opened, &apply.head)? else {
+            let Some(head_type) = recurse(|| synth_neutral(context, binders, opened, &apply.head))?
+            else {
                 return Ok(None);
             };
             let params = apply.params().cloned().collect::<Vec<_>>();
@@ -574,7 +576,7 @@ pub fn synth_neutral(
         }
         // A slot read off what it is a slot of, as the certifier's lookup reads it: a written form and a slot of anything else have no type here.
         Subterm::Proj(Proj { head, field }) => {
-            let Some(head_type) = synth_neutral(context, binders, opened, head)? else {
+            let Some(head_type) = recurse(|| synth_neutral(context, binders, opened, head))? else {
                 return Ok(None);
             };
 
@@ -614,7 +616,7 @@ pub fn synth_neutral(
         // A group that is no projection of itself, its tail stuck, has its tail's type, the tail opened over the members, as the certifier's lookup reads it.
         Subterm::Rec(rec) => {
             let tail = unfold_rec(context, rec.clone())?;
-            synth_neutral(context, binders, opened, &tail)
+            recurse(|| synth_neutral(context, binders, opened, &tail))
         }
         _ => Ok(None),
     }

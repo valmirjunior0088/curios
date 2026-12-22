@@ -457,7 +457,7 @@ impl ByValue<'_, '_> {
             }
 
             Subterm::Apply(apply) => {
-                let Some(head_type) = self.synth_neutral(&apply.head)? else {
+                let Some(head_type) = recurse(|| self.synth_neutral(&apply.head))? else {
                     return Ok(None);
                 };
 
@@ -481,7 +481,7 @@ impl ByValue<'_, '_> {
 
             // A slot read off what it is a slot of, as typing holds it (`infer`): a written form and a slot of anything else have no type here.
             Subterm::Proj(Proj { head, field }) => {
-                let Some(head_type) = self.synth_neutral(head)? else {
+                let Some(head_type) = recurse(|| self.synth_neutral(head))? else {
                     return Ok(None);
                 };
 
@@ -518,7 +518,7 @@ impl ByValue<'_, '_> {
             Subterm::Rec(rec) => {
                 let tail = unfold_rec(self, rec.clone())?;
 
-                self.synth_neutral(&tail)
+                recurse(|| self.synth_neutral(&tail))
             }
 
             _ => Ok(None),

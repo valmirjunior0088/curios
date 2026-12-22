@@ -2,8 +2,12 @@
 //!
 //! The loop that decides what is reduced and in what order is stated once too ([`weak_head`](crate::weak_head())); what each checker keeps is the door it enters it by, its tables, and what it reads of its metavariables, its refinements and its case equations. A step here re-enters the reduction that called it through that door, so what it costs, what it remembers and how deep it stands are its checker's.
 
-use curios_core::{
-    Apply, Cost, Func, Proj, Rec, RecGroup, ReduceError, Reducer, Subterm, Term, project_literal,
+use {
+    curios_common::recurse,
+    curios_core::{
+        Apply, Cost, Func, Proj, Rec, RecGroup, ReduceError, Reducer, Subterm, Term,
+        project_literal,
+    },
 };
 
 /// What a step here asks its checker beyond the reduction it hands a rule ([`Reducer`]): its own strategy, entered again where the step stands, with nothing [`Reducer::reduce`] does for a reader outside the reduction.
@@ -71,17 +75,19 @@ pub fn unfold_rec_apply(
         Subterm::Func(Func { telescope, .. }) => telescope,
         // The head is itself a folded call: a member whose result is a function, applied past its own parameters. Unfolding that call one step and applying what it becomes to what is left is this application's one step: read one level deep, `f(a)(b)` would be a neutral no demand unfolds.
         Subterm::Apply(inner) => {
-            return Ok(unfold_rec_apply(driver, inner)?.map(|unfolded| {
-                Subterm::Apply(Apply {
-                    head: unfolded,
-                    arguments,
-                })
-                .into()
-            }));
+            return Ok(
+                recurse(|| unfold_rec_apply(driver, inner))?.map(|unfolded| {
+                    Subterm::Apply(Apply {
+                        head: unfolded,
+                        arguments,
+                    })
+                    .into()
+                }),
+            );
         }
         // The head is a folded call projected by a field: a member whose result is a record, its field applied, as a recursive witness's method is called. Unfolding the projected call one step and applying what the field becomes is this application's one step.
         Subterm::Proj(inner) => {
-            return Ok(unfold_rec_proj(driver, inner)?.map(|unfolded| {
+            return Ok(recurse(|| unfold_rec_proj(driver, inner))?.map(|unfolded| {
                 Subterm::Apply(Apply {
                     head: unfolded,
                     arguments,
@@ -120,8 +126,8 @@ pub fn unfold_rec_proj(
         },
         None => {
             let step = match Term::unwrap_or_clone(head) {
-                Subterm::Apply(inner) => unfold_rec_apply(driver, inner)?,
-                Subterm::Proj(inner) => unfold_rec_proj(driver, inner)?,
+                Subterm::Apply(inner) => recurse(|| unfold_rec_apply(driver, inner))?,
+                Subterm::Proj(inner) => recurse(|| unfold_rec_proj(driver, inner))?,
                 _ => None,
             };
             match step {
