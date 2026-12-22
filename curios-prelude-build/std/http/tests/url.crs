@@ -98,11 +98,19 @@ test a_path_and_a_query_hold_what_rfc_3986_writes_as_itself =>
             read(Url/to_str(Url/with_query(Url/of_str("http://h/"), [("q", "{a|b}")]))),
             "http://h/?q=%7Ba%7Cb%7D")]);
 
--- Percent-encoding leaves the unreserved characters and spells every other byte; decoding reads `+` as a space and refuses a broken escape.
+-- Percent-encoding leaves the unreserved characters and spells every other byte; decoding reads those back, a `+` as itself, and refuses a broken escape. A query's `+` is a space, as a form writes one, and its `%2B` a `+`.
 test components_encode_and_decode =>
     Test/all([
         Test/equal(Url/encode("a b/c~d"), "a%20b%2Fc~d"),
-        Test/equal(Url/decode("a%20b+c"), Option/some("a b c")),
+        Test/equal(Url/decode("a%20b+c"), Option/some("a b+c")),
+        Test/equal(Url/decode("c++"), Option/some("c++")),
+        Test/equal(Url/decode(Url/encode("c++ d")), Option/some("c++ d")),
+        Test/equal(
+            Url/query_pairs(Url/of_str("http://h/?x+y=a+b&n=1%2B1")),
+            Option/some([("x y", "a b"), ("n", "1+1")])),
+        Test/equal(
+            Url/query_pairs(Url/with_query(Url/of_str("http://h/"), [("q", "a+b c")])),
+            Option/some([("q", "a+b c")])),
         Test/equal(Url/decode("c%C3%A9"), Option/some("cé")),
         Test/equal(Url/decode("%zz"), Option/none()),
         Test/equal(Url/decode("a%2"), Option/none()),
@@ -117,7 +125,7 @@ test components_encode_and_decode =>
         Test/equal(Url/query_pairs(Url/of_str("http://h/?a=%C3&b=2")), Option/none())]);
 
 -- The decoding walk recurses on the bytes it reads, so it is total and a type may run it: what it answers is a proof the certifier discharges, an escape cut short among them.
-let _decodes_in_a_type: Eq()(Url/decode("a%20b+c%C3%A9"), Option/some("a b cé")) =
+let _decodes_in_a_type: Eq()(Url/decode("a%20b+c%C3%A9"), Option/some("a b+cé")) =
     Eq/refl();
 
 let _refuses_a_short_escape_in_a_type: Eq()(Url/decode("a%2"), Option/none()) =

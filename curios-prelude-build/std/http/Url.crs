@@ -398,7 +398,6 @@ let hex_value(byte: Byte) -> Option({value: Nat, below: Holds(value < 16)}) =>
 let decode_at(rest: Bytes, acc: Bytes) -> Option(Bytes) =>
     match rest
     | 0x[] => Option/some(acc)
-    | 0x['+', ..after] => decode_at(after, 0x[..acc, ' '])
     | 0x['%', high, low, ..onward] =>
         match (hex_value(high), hex_value(low))
         | (some(hi), some(lo)) =>
@@ -409,13 +408,17 @@ let decode_at(rest: Bytes, acc: Bytes) -> Option(Bytes) =>
     | 0x[byte, ..after] => decode_at(after, 0x[..acc, byte])
     end;
 
---- `component` percent-decoded, `+` read as a space, or `none` when an escape is malformed or the result is not text.
+--- `component` percent-decoded, as a segment of a path is: each `%XX` is the byte it spells and every other character itself, `+` among them. `none` when an escape is malformed or the result is not text.
 pub let decode(component: Str) -> Option(Str) =>
     Option/bind(
         decode_at(Str/to_bytes(component), 0x[]),
         (decoded) => Result/to_option(Str/try_of_bytes(decoded)));
 
---- The query as decoded pairs: `a=1&b=x+y` is `[("a", "1"), ("b", "x y")]`. A pair without `=` is a name with an empty value and an empty piece — `a=1&&b=2`, or a query that is empty — is no pair, as the form encoding reads them; `none` where a name or a value does not decode, since a query read short of a pair is not the query that was sent.
+-- `piece`, a name or a value of a form, decoded: the form encoding writes a space as `+`, and a `+` as `%2B`, so the one is read before the other is.
+let form_piece(piece: Str) -> Option(Str) =>
+    decode(Str/replace(piece, "+", " "));
+
+--- The query as decoded pairs, a `+` in one read as a space: `a=1&b=x+y` is `[("a", "1"), ("b", "x y")]`. A pair without `=` is a name with an empty value and an empty piece — `a=1&&b=2`, or a query that is empty — is no pair, as the form encoding reads them; `none` where a name or a value does not decode, since a query read short of a pair is not the query that was sent.
 pub let query_pairs(u: Url) -> Option(List({Str, Str})) =>
     match u.query
     | none() => Option/some([])
@@ -424,8 +427,8 @@ pub let query_pairs(u: Url) -> Option(List({Str, Str})) =>
             List/filter(Str/split(q, "&"), (pair) => Bool/not(Str/is_empty(pair))),
             (pair) =>
                 let (name, value) = Option/unwrap_or(Str/split_once(pair, "="), (pair, ""));
-                let n = decode(name)!;
-                let v = decode(value)!;
+                let n = form_piece(name)!;
+                let v = form_piece(value)!;
                 Option/some((n, v)))
     end;
 
