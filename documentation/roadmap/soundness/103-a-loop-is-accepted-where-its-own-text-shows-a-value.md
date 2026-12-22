@@ -6,7 +6,7 @@ A function not shown to end is accepted only where the certifier finds a value o
 
 ## What is refused today
 
-Each program was run with its control at the compiler built from `COMMIT`.
+Each program was run with its control at the compiler built from `bc0241a6e`.
 
 **A loop whose answer is bounded.**
 
