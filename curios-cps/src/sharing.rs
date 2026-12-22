@@ -1,14 +1,16 @@
 //! Which constructions of a row may write into a value of that row dying beside them: the proof [`rebuild_in_place`](super::rebuild_in_place) spends ([A value costs when it is kept, not when it is named](../../documentation/design/compilation/a-value-costs-when-it-is-kept-not-when-it-is-named.md)).
 //!
-//! **Three facts, each on a path.** Whether a value is consumed or only read, and where it is used last: a function's body and each continuation's are blocks, a node has a place along one, and a switch's edge is a path of its own, so a value one arm hands on and another returns is used once. Whether a value is unique: the greatest fixpoint the shared solver reaches as the least one of its dual, *shared*, over values and function returns, with every boundary the module does not see whole shared — an escaping function's or the entry's parameters, what a closure, a host, a cell or a box hands back, a value a nested function captures. A filler is null and a literal a number or bytes, neither a row a rebuild writes into, and constant data is kept from one by its tag, below, so none of the three makes what it is handed to shared: a parameter one call hands a constant and another a value nothing else holds is unique wherever it is no constant. A parameter is unique where every known call hands it a unique value dead after the call; a part read out of a unique value — a field, an element, what an accessor hands back — is unique where every path from the read that consumes that value before a run binds it again consumes it with the part dead and untouched: named no more there, and written by nothing between, no consumption of the part or of a field read off it and no construction a rebuild may become ([`Shape::part_kept_after`]), which is Perceus's rule read as One-Shot Bufferize reads a write in place, in conflict only between a value's definition and a later read of what it was, and what lets a path copy qualify; and where a run comes back to the read with that value still bound, each round's read naming the one object, only where the round leaves the part untouched on its way back: no consumption of it or of a field read off it, and no construction a rebuild may become, as a loop's back edge judges its parameter's part. A second read of its slot names the same object, and is a second name of it only where the part is still held there: live, handed on or touched since its own read ([`Shape::held_until`]). The converse holds of the value: one consumed while a field read out of it is still live, or handed on beside such a read, is shared, since what it is handed to may take that field apart and rebuild it in place under the read. Past the block that binds a value its name is another round's value, so what a loop does to its parameter on a later round is done to another value than the one a read took a field of.
+//! **Three facts, each on a path.** Whether a value is consumed or only read, and where it is used last: a function's body and each continuation's are blocks, a node has a place along one, and a switch's edge is a path of its own, so a value one arm hands on and another returns is used once. Whether a value is unique: the greatest fixpoint the shared solver reaches as the least one of its dual, *shared*, over values and function returns, with every boundary the module does not see whole shared — an escaping function's or the entry's parameters, what a closure, a host, a cell or a box hands back, a value a nested function captures. A filler is null and a literal a number or bytes, neither a row a rebuild writes into, and constant data is kept from one by its tag, below, so none of the three makes what it is handed to shared: a parameter one call hands a constant and another a value nothing else holds is unique wherever it is no constant. A parameter is unique where every known call hands it a unique value dead after the call; a part read out of a unique value — a field, an element, what an accessor hands back — is unique where every path from the read that consumes that value before a run binds it again consumes it with the part dead and untouched: named no more there, and written by nothing between, no consumption of the part or of a field read off it and no construction a rebuild may become ([`Shape::part_kept_after`]), which is Perceus's rule read as One-Shot Bufferize reads a write in place, in conflict only between a value's definition and a later read of what it was, and what lets a path copy qualify; and where a run comes back to the read with that value still bound, each round's read naming the one object, only where the round leaves the part untouched on its way back: no consumption of it or of a field read off it, and no construction a rebuild may become, as a loop's back edge judges its parameter's part. A second read of its slot names the same object, and is a second name of it only where the part is still held there: live, captured, handed on or touched since its own read ([`Shape::held_until`]). Those are asked where the part or its holder is used; a rebuild writes into a part past its last use, so it asks both once more at the construction, of the part's holder and of every holder above it: none handed on since the read, or by the construction, and no other read of its slot still held ([`Shape::reached_from_its_holder`]). The converse holds of the value: one consumed while something else may still read a part of it is shared, since what it is handed to may take that part apart and write into it under the read. What is asked is asked of the object and not of the name the part was read under: a part is held where any name a jump gave it is live, where a closure captured it, or where it was handed, before the value was, to what may keep it ([`Shape::held_past`]). A borrowed parameter the value is handed to reads the part out of it as an owned one may, so the part is unwritten there too, though it may still be named past it. Past the block that binds a value its name is another round's value, so what a loop does to its parameter on a later round is done to another value than the one a read took a field of.
 //!
-//! **Payloads by slot.** A construction holding what something else holds is shared with it, since a read of the construction hands that out; only a row, a tuple or a list counts, a number holding nothing a write lands in. A slot whose reads nothing takes apart, wherever what they hand out flows, is a payload's and carries the fact itself: a shared value stored in it shares the slot and leaves the construction one nothing else holds, and a read of a slot so shared is shared. So a leaf built over a payload read back out of another map is a leaf nothing else holds, and every fork over it is rebuilt; a child's slot stays shared with the construction that holds it, so one tree something else holds says nothing of another. Which slots are payloads decides what the facts prove and never whether they hold, a slot's fact covering every store into it.
+//! **Payloads by slot.** A construction holding what something else holds is shared with it, since a read of the construction hands that out; only a row, a tuple or a list counts, a number holding nothing a write lands in. A slot whose reads nothing takes apart, wherever what they hand out flows, is a payload's and carries the fact itself: a shared value stored in it shares the slot and leaves the construction one nothing else holds, and a read of a slot so shared is shared. So a leaf built over a payload read back out of another map is a leaf nothing else holds, and every fork over it is rebuilt; a child's slot stays shared with the construction that holds it, so one tree something else holds says nothing of another. Which slots are payloads decides what the facts prove and never whether they hold, a slot's fact covering every store into it. So an update of a list a payload's slot hands out leaves the slot a payload's: the list is shared where any store into the slot is, and the update copies it, while the constructions keep facts of their own. But it is a write into what the slot holds, so what such a list is read out of owns it as it owns a child ([`Shape::writable_fields`]).
 //!
 //! **Constants by tag.** A constant is one global every use shares, and it reaches every parameter it is handed to and every read of a slot it is stored in, so the constructor tags of the constant data that may reach each value flow through slots, calls and returns; a value some constant may be is rebuilt only within the arms of a test of its tag that rule every such tag out. A row's constructors share its slots, a leaf's payload a fork's child, so a slot is followed under the constructor that writes it and read under the one a test around the read decides.
 //!
-//! **Borrowing.** A parameter a function or a continuation only reads is borrowed, so whoever handed it the value keeps it: a call or a jump into a borrowed parameter is a read, and a read-only walk the optimizer made a loop leaves its caller's value unique for the rebuild after it, as Lean's borrow inference treats a join point as a local function whose parameters carry a borrow flag (`Lean.Compiler.IR.Borrow`). A parameter owns where it is rebuilt, captured or consumed, or where a field of it that a rebuild could write — one that may be a row or a tuple, read from no payload's slot — must be owned, as Lean's inference owns what it resets. An accessor, a function each return of which hands back at one position what one row read of one parameter binds, owns nothing for it: a call of it reads what it hands that parameter as a row read in the caller's own body would, at the call, and the value the call resumes with is judged as that field read is ([`Shape::read_through_accessors`]). Which parameters are rebuilt is the candidates' own answer, so the facts are found twice: owning every parameter, then borrowing what the first answer leaves.
+//! **Borrowing.** A parameter a function or a continuation only reads is borrowed, so whoever handed it the value keeps it: a call or a jump into a borrowed parameter is a read, and a read-only walk the optimizer made a loop leaves its caller's value unique for the rebuild after it, as Lean's borrow inference treats a join point as a local function whose parameters carry a borrow flag (`Lean.Compiler.IR.Borrow`). A parameter owns where it is rebuilt, captured or consumed, or where a field of it that a rebuild could write — one that may be a row, a tuple or a list, read from no payload's slot but one whose list something updates — must be owned, as Lean's inference owns what it resets. An accessor, a function each return of which hands back at one position what one row read of one parameter binds, and each call of which resumes a continuation nothing else enters, owns nothing for it: a call of it reads what it hands that parameter as a row read in the caller's own body would, at the call, and the value the call resumes with is judged as that field read is ([`Shape::read_through_accessors`]). Which parameters are rebuilt is the candidates' own answer, so the facts are found twice: owning every parameter, then borrowing what the first answer leaves.
 //!
-//! **A borrow is one name among several.** A borrowed parameter names an object its holder still holds, so nothing may write into that object while the parameter is live. A transfer handing it to a borrowed parameter and to an owned one, as itself or as a field of the other, owns both; a continuation's region building a row its parameter is read at keeps the parameter owned; and a continuation's parameter, which lives on past the jump that bound it where a function's lives within the call, owns where a name of what it holds is consumed, or a rebuild writes into one, while it is live: what it was handed, what a borrowed continuation parameter that handed it on was handed in turn, and every continuation parameter a jump hands one of those, the object going on under each of those names ([`Shape::named_with`]). The last is read off the rebuilds the facts admit, so borrowing and rebuilding are decided again until no rebuild writes under a borrow.
+//! **A borrow is one name among several.** A borrowed parameter names an object its holder still holds, so nothing may write into that object while the parameter is live. A transfer handing it to a borrowed parameter and to an owned one, as itself or as a field of the other, owns both; a continuation's region building a row its parameter is read at keeps the parameter owned; and a continuation's parameter, which lives on past the jump that bound it where a function's lives within the call, owns where a name of what it holds, one that may be a row, a tuple or a list, is consumed, or a rebuild writes into one, while it or a part of it is live: what it was handed, what a borrowed continuation parameter that handed it on was handed in turn, and every continuation parameter a jump hands one of those, the object going on under each of those names ([`Shape::named_with`]). The last is read off the rebuilds the facts admit, so borrowing and rebuilding are decided again until no rebuild writes under a borrow.
+//!
+//! **A name is minted with what relates it.** An object is followed through the reads, jumps, calls and constructions that name it, so the proof rests on every pass before it minting a name in two ways alone: as a parameter, together with the jump or the call that hands it its value, or as a read of a value that has a name.
 
 use {
     super::{
@@ -18,6 +20,7 @@ use {
     std::{
         cell::RefCell,
         collections::{BTreeMap, BTreeSet},
+        rc::Rc,
     },
 };
 
@@ -41,6 +44,7 @@ pub struct InPlace {
 pub fn in_place(module: &Module) -> InPlace {
     let shape = Shape::of(module);
     let tags = constant_tags(module, &shape);
+    let aggregates = aggregates(module, &shape);
     let owned = Borrowed::new();
     let first = Facts::solve(module, &shape, &owned);
     let rows = first.rebuilds(&tags);
@@ -61,7 +65,7 @@ pub fn in_place(module: &Module) -> InPlace {
         }
         let facts = Facts::solve(module, &shape, &borrowed);
         let found = facts.rebuilds(&tags);
-        let clashing = shape.rebuilt_under(module, &found, &borrowed);
+        let clashing = shape.rebuilt_under(module, &found, &borrowed, &aggregates);
         if clashing.is_empty() {
             return InPlace {
                 lists: facts.writes(&tags),
@@ -387,6 +391,8 @@ pub fn routes(module: &Module) -> Routes {
 struct Aggregate {
     may_be: bool,
     fields: Fields,
+    /// Whether an element of it may be a row, a tuple or a list, where it is a list.
+    within: bool,
 }
 
 /// The fields of a tuple that may hold a row or a tuple: these, or any.
@@ -408,6 +414,7 @@ impl Aggregate {
         Aggregate {
             may_be: true,
             fields: Fields::Any,
+            within: true,
         }
     }
 }
@@ -419,6 +426,7 @@ impl Lattice for Aggregate {
 
     fn join(&mut self, incoming: Self) {
         self.may_be |= incoming.may_be;
+        self.within |= incoming.within;
         self.fields = match (std::mem::take(&mut self.fields), incoming.fields) {
             (Fields::Any, _) | (_, Fields::Any) => Fields::Any,
             (Fields::Of(mut left), Fields::Of(right)) => {
@@ -429,7 +437,7 @@ impl Lattice for Aggregate {
     }
 }
 
-/// The values that may be a row, a tuple or a list, which a read can take apart and a write land in: a construction of one, a list an operation answers, a read of a row's slot some construction of it stores one in, a read of a tuple's field its constructions store one in, a list's element, what a closure, a host, a cell, a box or an intrinsic call hands back, a parameter of a function the module does not see every caller of, and what flows from any of them through calls, jumps and returns. A number, an immediate's payload, bytes and a closure are none, so a slot holding numbers is no aggregate whatever its carrier says.
+/// The values that may be a row, a tuple or a list, which a read can take apart and a write land in: a construction of one, a list an operation answers, a read of a row's slot some construction of it stores one in, a read of a tuple's field its constructions store one in, an element of a list that may hold one, what a closure, a host, a cell, a box or an intrinsic call hands back, a parameter of a function the module does not see every caller of, and what flows from any of them through calls, jumps and returns. A number, an immediate's payload, bytes and a closure are none, so a slot holding numbers is no aggregate whatever its carrier says.
 fn aggregates(module: &Module, shape: &Shape) -> BTreeSet<ValueId> {
     let arities = module.return_arities();
     let keys = shape
@@ -479,7 +487,7 @@ fn aggregates(module: &Module, shape: &Shape) -> BTreeSet<ValueId> {
                                 TagKey::Value(value),
                                 Aggregate {
                                     may_be: true,
-                                    fields: Fields::default(),
+                                    ..Aggregate::default()
                                 },
                             );
                             for (index, atom) in atoms.iter().enumerate() {
@@ -498,7 +506,7 @@ fn aggregates(module: &Module, shape: &Shape) -> BTreeSet<ValueId> {
                                 TagKey::Value(value),
                                 Aggregate {
                                     may_be: true,
-                                    fields: Fields::default(),
+                                    ..Aggregate::default()
                                 },
                             );
                             for (index, atom) in &slots {
@@ -508,15 +516,18 @@ fn aggregates(module: &Module, shape: &Shape) -> BTreeSet<ValueId> {
                         });
                     }
                     Some(Node::LetValue {
-                        value: ValueExpr::List(_),
+                        value: ValueExpr::List(atoms),
                         ..
                     }) => {
+                        let atoms = atoms.clone();
                         rules.add(move |solver| {
+                            let within = atoms.iter().any(|atom| fact(solver, atom).may_be);
                             solver.join(
                                 TagKey::Value(value),
                                 Aggregate {
                                     may_be: true,
-                                    fields: Fields::default(),
+                                    within,
+                                    ..Aggregate::default()
                                 },
                             )
                         });
@@ -538,6 +549,7 @@ fn aggregates(module: &Module, shape: &Shape) -> BTreeSet<ValueId> {
                                 Aggregate {
                                     may_be: true,
                                     fields: Fields::Of(fields),
+                                    within: false,
                                 },
                             );
                         });
@@ -575,17 +587,45 @@ fn aggregates(module: &Module, shape: &Shape) -> BTreeSet<ValueId> {
                     }
                     _ => {}
                 },
-                // A list's element may be anything; an immediate's payload is a number.
-                Def::Element(_) => {
-                    rules.add(move |solver| solver.join(TagKey::Value(value), Aggregate::any()));
-                }
-                Def::Holding => {
+                // An element of a list that holds a row, a tuple or a list may be anything; one of a list of numbers, bytes or closures is none.
+                Def::Element(of) => {
                     rules.add(move |solver| {
+                        if fact(solver, &Atom::Value(of)).within {
+                            solver.join(TagKey::Value(value), Aggregate::any());
+                        }
+                    });
+                }
+                // What an operation answers holds what the lists it is made of hold, and the element it writes or adds.
+                Def::Holding => {
+                    let held = match node {
+                        Some(Node::LetIntrinsic { op, args, .. }) => args
+                            .iter()
+                            .enumerate()
+                            .map(|(index, atom)| {
+                                let element = matches!(
+                                    (op, index),
+                                    (Intrinsic::ListSet | Intrinsic::ListOverwrite, 2)
+                                        | (Intrinsic::ListAppend, 1)
+                                );
+                                (element, atom.clone())
+                            })
+                            .collect(),
+                        _ => Vec::new(),
+                    };
+                    rules.add(move |solver| {
+                        let within = held.iter().any(|(element, atom)| {
+                            let held = fact(solver, atom);
+                            match element {
+                                true => held.may_be,
+                                false => held.within,
+                            }
+                        });
                         solver.join(
                             TagKey::Value(value),
                             Aggregate {
                                 may_be: true,
-                                fields: Fields::default(),
+                                within,
+                                ..Aggregate::default()
                             },
                         )
                     });
@@ -710,7 +750,12 @@ fn stored_values(
     let (atoms, written) = match built {
         ValueExpr::Row(row, atoms) => (
             atoms,
-            written_tag(module, *row, atoms).map(|tag| (*row, tag)),
+            match written_constructor(module, *row, atoms) {
+                Constructor::Only => Some((*row, None)),
+                Constructor::Tagged(tag) => Some((*row, Some(tag))),
+                // Its slots are judged with the construction.
+                Constructor::Computed => None,
+            },
         ),
         ValueExpr::List(atoms) | ValueExpr::Tuple(atoms) => (atoms, None),
         ValueExpr::Literal(_) | ValueExpr::Rebuilt { .. } => return Vec::new(),
@@ -750,14 +795,25 @@ fn held_lists(module: &Module, shape: &Shape, value: ValueId) -> Vec<Atom> {
     }
 }
 
-/// The constructor a construction of `row` writes, where one is stated: its literal tag, or none where the row holds no tag. A tag that is no literal states none, and such a construction's slots are judged with the construction.
-fn written_tag(module: &Module, row: RowId, atoms: &[Atom]) -> Option<Option<u32>> {
-    match module.defined_row(row)?.slots.first() {
-        Some(Slot::Tag) => match atoms.first() {
-            Some(Atom::Literal(Literal::Nat(tag))) => u32::try_from(tag).ok().map(Some),
-            _ => None,
-        },
-        _ => Some(None),
+/// The constructor a construction of a row writes, as far as the construction says.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Constructor {
+    /// The row's one, which holds no tag.
+    Only,
+    /// The one a literal tag states.
+    Tagged(u32),
+    /// Any: the tag is no literal, so a read under each may be a read of what is written.
+    Computed,
+}
+
+/// The constructor a construction of `row` over `atoms` writes.
+fn written_constructor(module: &Module, row: RowId, atoms: &[Atom]) -> Constructor {
+    match (module.row(row).slots.first(), atoms.first()) {
+        (Some(Slot::Tag), Some(Atom::Literal(Literal::Nat(tag)))) => {
+            u32::try_from(tag).map_or(Constructor::Computed, Constructor::Tagged)
+        }
+        (Some(Slot::Tag), _) => Constructor::Computed,
+        _ => Constructor::Only,
     }
 }
 
@@ -770,39 +826,44 @@ fn slot_read(module: &Module, shape: &Shape, of: ValueId, read: NodeId) -> Optio
     else {
         return None;
     };
-    let tag = match module.defined_row(*row)?.slots.first() {
+    let tag = match module.row(*row).slots.first() {
         Some(Slot::Tag) => guard(module, shape, of, read),
         _ => None,
     };
     Some((*row, tag, *index))
 }
 
-/// Whether something takes a value apart, wherever the value flows.
+/// Whether something takes a value apart, and whether something updates it, a list, wherever the value flows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-struct Taken(bool);
+struct Taken {
+    apart: bool,
+    updated: bool,
+}
 
 impl Lattice for Taken {
     fn bottom() -> Self {
-        Taken(false)
+        Taken::default()
     }
 
     fn join(&mut self, incoming: Self) {
-        self.0 |= incoming.0;
+        self.apart |= incoming.apart;
+        self.updated |= incoming.updated;
     }
 }
 
-/// What is asked whether something takes it apart: a value, a function's result at one position, a row's slot, a tuple's field, or a list's element.
+/// What is asked whether something takes it apart or updates it: a value, a function's result at one position, a row's slot, that slot where the construction writing it states no tag, a tuple's field, or a list's element.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Ask {
     Value(ValueId),
     Returned(FunctionId, usize),
     Slot(SlotKey),
+    Unstated(RowId, usize),
     Field(usize),
     Element,
 }
 
-/// The payload slots: each slot a construction writes whose reads nothing takes apart, wherever what they hand out flows — through calls, jumps and returns, and through the slots, the tuples and the lists it is stored in again — a list being taken apart where an element read out of it is, as a holder of children. A slot some reader takes apart is a child's, shared with the construction that holds it, so one tree something else holds says nothing of another; a payload's carries its own fact, so a leaf over a payload something else holds is still a leaf nothing else holds. Which slots are payloads decides what the facts can prove and never whether they hold: a slot's fact covers every store into it.
-fn payload_slots(module: &Module, shape: &Shape) -> BTreeSet<SlotKey> {
+/// The payload slots: each slot a construction writes whose reads nothing takes apart, wherever what they hand out flows — through calls, jumps and returns, and through the slots, the tuples and the lists it is stored in again — a list being taken apart where an element read out of it is, as a holder of children. A slot some reader takes apart is a child's, shared with the construction that holds it, so one tree something else holds says nothing of another; a payload's carries its own fact, so a leaf over a payload something else holds is still a leaf nothing else holds. Which slots are payloads decides what the facts can prove and never whether they hold: a slot's fact covers every store into it. Beside them, those of them whose list nothing updates either, into which nothing writes at all.
+fn payload_slots(module: &Module, shape: &Shape) -> (BTreeSet<SlotKey>, BTreeSet<SlotKey>) {
     let arities = module.return_arities();
     let arities = &arities;
     let keys = shape
@@ -811,7 +872,15 @@ fn payload_slots(module: &Module, shape: &Shape) -> BTreeSet<SlotKey> {
         .map(|value| Ask::Value(*value))
         .collect::<Vec<_>>();
     let taken =
-        |solver: &Solver<Taken, Ask>, key: Ask| solver.fact(&key).is_some_and(|fact| fact.0);
+        |solver: &Solver<Taken, Ask>, key: Ask| solver.fact(&key).copied().unwrap_or_default();
+    let apart = Taken {
+        apart: true,
+        updated: false,
+    };
+    let updated = Taken {
+        apart: false,
+        updated: true,
+    };
     let facts = Solver::solve(keys, |rules| {
         // A row or a tuple read takes its value apart; a list read takes the list apart only where what it hands out is taken apart, below.
         rules.add(move |solver| {
@@ -822,7 +891,7 @@ fn payload_slots(module: &Module, shape: &Shape) -> BTreeSet<SlotKey> {
                     .then_some(value)
             });
             for value in read_as_row_or_tuple.chain(shape.read_at.keys()) {
-                solver.join(Ask::Value(*value), Taken(true));
+                solver.join(Ask::Value(*value), apart);
             }
         });
         // What a taken parameter, result, slot, field or element is handed or holds is taken.
@@ -830,8 +899,9 @@ fn payload_slots(module: &Module, shape: &Shape) -> BTreeSet<SlotKey> {
             if let Atom::Value(handed) = atom {
                 let handed = *handed;
                 rules.add(move |solver| {
-                    if asked.iter().any(|key| taken(solver, *key)) {
-                        solver.join(Ask::Value(handed), Taken(true));
+                    for key in &asked {
+                        let fact = taken(solver, *key);
+                        solver.join(Ask::Value(handed), fact);
                     }
                 });
             }
@@ -856,14 +926,18 @@ fn payload_slots(module: &Module, shape: &Shape) -> BTreeSet<SlotKey> {
             match node {
                 Node::LetValue { value, .. } => match value {
                     ValueExpr::Row(row, atoms) => {
-                        if let Some(tag) = written_tag(module, *row, atoms) {
-                            for (index, atom) in atoms.iter().enumerate() {
-                                let asked = vec![
-                                    Ask::Slot((*row, tag, index)),
+                        // A construction whose tag is computed may be read under any, so what any read of the slot asks is asked of what it stores.
+                        let constructor = written_constructor(module, *row, atoms);
+                        for (index, atom) in atoms.iter().enumerate() {
+                            let asked = match constructor {
+                                Constructor::Only => vec![Ask::Slot((*row, None, index))],
+                                Constructor::Tagged(tag) => vec![
+                                    Ask::Slot((*row, Some(tag), index)),
                                     Ask::Slot((*row, None, index)),
-                                ];
-                                hand(rules, atom, asked);
-                            }
+                                ],
+                                Constructor::Computed => vec![Ask::Unstated(*row, index)],
+                            };
+                            hand(rules, atom, asked);
                         }
                     }
                     ValueExpr::Tuple(atoms) => {
@@ -884,16 +958,19 @@ fn payload_slots(module: &Module, shape: &Shape) -> BTreeSet<SlotKey> {
                     let result = *result;
                     let read = match (op, args.first()) {
                         (Intrinsic::RowGet(..), Some(Atom::Value(of))) => {
-                            slot_read(module, shape, *of, node_id).map(Ask::Slot)
+                            slot_read(module, shape, *of, node_id).map_or(Vec::new(), |slot| {
+                                vec![Ask::Slot(slot), Ask::Unstated(slot.0, slot.2)]
+                            })
                         }
-                        (Intrinsic::TupleGet(index), _) => Some(Ask::Field(*index)),
-                        (Intrinsic::ListGet, _) => Some(Ask::Element),
-                        _ => None,
+                        (Intrinsic::TupleGet(index), _) => vec![Ask::Field(*index)],
+                        (Intrinsic::ListGet, _) => vec![Ask::Element],
+                        _ => Vec::new(),
                     };
-                    if let Some(read) = read {
+                    if !read.is_empty() {
                         rules.add(move |solver| {
-                            if taken(solver, Ask::Value(result)) {
-                                solver.join(read, Taken(true));
+                            let fact = taken(solver, Ask::Value(result));
+                            for key in &read {
+                                solver.join(*key, fact);
                             }
                         });
                     }
@@ -901,10 +978,25 @@ fn payload_slots(module: &Module, shape: &Shape) -> BTreeSet<SlotKey> {
                     if let (Intrinsic::ListGet, Some(Atom::Value(list))) = (op, args.first()) {
                         let list = *list;
                         rules.add(move |solver| {
-                            if taken(solver, Ask::Value(result)) {
-                                solver.join(Ask::Value(list), Taken(true));
-                            }
+                            let fact = taken(solver, Ask::Value(result));
+                            solver.join(Ask::Value(list), fact);
                         });
+                    }
+                    // What an operation answers may be its operand's storage, so what takes the answer apart or updates it does so to the operand, and the element it writes or adds is a list's.
+                    if op.result_repr() == Repr::List {
+                        if let (Intrinsic::ListSet, Some(Atom::Value(list))) = (op, args.first()) {
+                            let list = *list;
+                            rules.add(move |solver| solver.join(Ask::Value(list), updated));
+                        }
+                        for (index, atom) in args.iter().enumerate() {
+                            let asked = match (op, index) {
+                                (Intrinsic::ListSet, 2) | (Intrinsic::ListAppend, 1) => {
+                                    Ask::Element
+                                }
+                                _ => Ask::Value(result),
+                            };
+                            hand(rules, atom, vec![asked]);
+                        }
                     }
                 }
                 Node::ApplyFun {
@@ -932,9 +1024,8 @@ fn payload_slots(module: &Module, shape: &Shape) -> BTreeSet<SlotKey> {
                     };
                     rules.add(move |solver| {
                         for (index, asked) in &resumed {
-                            if taken(solver, *asked) {
-                                solver.join(Ask::Returned(callee, *index), Taken(true));
-                            }
+                            let fact = taken(solver, *asked);
+                            solver.join(Ask::Returned(callee, *index), fact);
                         }
                     });
                 }
@@ -962,25 +1053,35 @@ fn payload_slots(module: &Module, shape: &Shape) -> BTreeSet<SlotKey> {
             }
         }
     });
-    let taken = |key: Ask| facts.get(&key).is_some_and(|fact| fact.0);
+    let taken = |key: Ask| facts.get(&key).copied().unwrap_or_default();
     let mut payload = BTreeSet::new();
+    let mut unwritten = BTreeSet::new();
     for node_id in shape.place.keys() {
         if let Some(Node::LetValue {
             value: ValueExpr::Row(row, atoms),
             ..
         }) = module.node(*node_id)
-            && let Some(tag) = written_tag(module, *row, atoms)
         {
-            payload.extend(
-                (0..atoms.len())
-                    .map(|index| (*row, tag, index))
-                    .filter(|slot| {
-                        !taken(Ask::Slot(*slot)) && !taken(Ask::Slot((slot.0, None, slot.2)))
-                    }),
-            );
+            let tag = match written_constructor(module, *row, atoms) {
+                Constructor::Only => None,
+                Constructor::Tagged(tag) => Some(tag),
+                // No key names its slots, so a read of what it stores is one something may write into.
+                Constructor::Computed => continue,
+            };
+            for index in 0..atoms.len() {
+                let slot = (*row, tag, index);
+                let mut fact = taken(Ask::Slot(slot));
+                fact.join(taken(Ask::Slot((*row, None, index))));
+                if !fact.apart {
+                    payload.insert(slot);
+                    if !fact.updated {
+                        unwritten.insert(slot);
+                    }
+                }
+            }
         }
     }
-    payload
+    (payload, unwritten)
 }
 
 /// The version of its callee `call` reaches, where `shared` judges its arguments: the reuse version where each parameter that version assumes is handed a unique value dead after the call, constant data among them, which a rebuild there writes into only under a test of its tag that rules every constant out, as **Constants by tag** has it in every version.
@@ -1035,6 +1136,17 @@ enum Site {
     Return(usize),
     /// Handed where nothing in the module follows it: a closure's argument, a host's, a cell's, a box's, an operation's, or the value a rebuild writes into.
     Escape,
+}
+
+impl Site {
+    /// The parameter a hand-over binds, and nothing for any other use.
+    fn receiver(self) -> Option<Receiver> {
+        match self {
+            Site::Call(function, index) => Some(Receiver::Param(function, index)),
+            Site::Jump(target, index) => Some(Receiver::ContParam(target, index)),
+            Site::Read | Site::Store | Site::Return(_) | Site::Escape => None,
+        }
+    }
 }
 
 /// A parameter a value may be handed to for reading alone, its holder keeping it: a known function's or a continuation's, by its place.
@@ -1116,6 +1228,9 @@ struct Point {
     into: Edge,
 }
 
+/// Blocks a walk reached, shared with whoever asks for them again.
+type Blocks = Rc<BTreeSet<Block>>;
+
 /// What may take apart or write what a read of a part names: the consumptions of the part and of every field read off it, and the constructions of its function a rebuild may become.
 struct Touches {
     consumed: Vec<Point>,
@@ -1123,16 +1238,79 @@ struct Touches {
 }
 
 impl Touches {
-    /// Whether one of them runs after `read` on a path leading to `to`, a consumption along its own edge: a switch that hands the part on in one arm and goes on to `to` in another touches nothing on the second path.
-    fn between(&self, shape: &Shape, read: NodeId, to: NodeId) -> bool {
-        let between = |node: NodeId| node != to && shape.reaches(read, node);
+    /// Those of them that run after `read` on a path that never enters `closed`.
+    fn since(mut self, shape: &Shape, read: NodeId, closed: Option<Block>) -> Touched {
+        self.consumed
+            .retain(|touch| shape.reaches_outside(closed, read, touch.node));
+        self.writes
+            .retain(|write| shape.reaches_outside(closed, read, *write));
+        let past_writes = Past::of(shape, closed, &self.writes);
+        Touched {
+            consumed: self.consumed,
+            writes: self.writes.into_iter().collect(),
+            past_writes,
+            closed,
+        }
+    }
+}
+
+/// What touches a part after its read ([`Touches::since`]), found once however many places are then asked of.
+struct Touched {
+    consumed: Vec<Point>,
+    writes: BTreeSet<NodeId>,
+    past_writes: Past,
+    /// The block no path asked about enters, where one is.
+    closed: Option<Block>,
+}
+
+impl Touched {
+    /// Whether one of them runs on a path leading to `to`, `to` itself apart, a consumption along its own edge: a switch that hands the part on in one arm and goes on to `to` in another touches nothing on the second path.
+    fn before(&self, shape: &Shape, to: NodeId) -> bool {
         self.consumed
             .iter()
-            .any(|touch| between(touch.node) && shape.point_reaches(*touch, to))
-            || self
-                .writes
-                .iter()
-                .any(|write| between(*write) && shape.reaches(*write, to))
+            .any(|touch| touch.node != to && shape.point_reaches_outside(self.closed, *touch, to))
+            || match self.writes.contains(&to) {
+                // A construction a loop comes back to is past itself, and touches nothing before itself.
+                true => self
+                    .writes
+                    .iter()
+                    .any(|write| *write != to && shape.reaches_outside(self.closed, *write, to)),
+                false => self.past_writes.holds(shape, to),
+            }
+    }
+}
+
+/// Where a run may be once it passed one of some points, short of a block closed to it, from one walk for them all: the blocks it may then enter, and the first of the points along each block that has one.
+struct Past {
+    entered: BTreeSet<Block>,
+    along: BTreeMap<Block, usize>,
+}
+
+impl Past {
+    fn of(shape: &Shape, closed: Option<Block>, points: &[NodeId]) -> Self {
+        let mut along = BTreeMap::<Block, usize>::new();
+        let mut work = Vec::<Block>::new();
+        for node in points {
+            let (block, at) = shape.place[node];
+            let first = along.entry(block).or_insert_with(|| {
+                work.extend(shape.successors.get(&block).into_iter().flatten());
+                at
+            });
+            *first = (*first).min(at);
+        }
+        let mut entered = BTreeSet::new();
+        while let Some(block) = work.pop() {
+            if Some(block) != closed && entered.insert(block) {
+                work.extend(shape.successors.get(&block).into_iter().flatten());
+            }
+        }
+        Past { entered, along }
+    }
+
+    /// Whether a run at `node` may have passed one of the points.
+    fn holds(&self, shape: &Shape, node: NodeId) -> bool {
+        let (block, at) = shape.place[&node];
+        self.entered.contains(&block) || self.along.get(&block).is_some_and(|first| at > *first)
     }
 }
 
@@ -1160,12 +1338,14 @@ struct Shape {
     slot_of: BTreeMap<ValueId, usize>,
     /// The values a call reads through an accessor, each a field read of what the call handed it ([`Shape::read_through_accessors`]).
     accessed: BTreeMap<ValueId, Access>,
-    /// The values an accessor's row read of a parameter binds, which its return alone hands on.
+    /// The values an accessor's row read of a parameter binds, which its return alone hands on, where every call of the accessor is followed to what it resumes.
     handed_by_accessors: BTreeSet<ValueId>,
     /// The row reads of each value: the row and what the read binds.
     row_reads: BTreeMap<ValueId, Vec<(RowId, ValueId)>>,
     /// The values each function's nodes name but do not bind, and the functions defined within it name likewise.
     captured: BTreeSet<ValueId>,
+    /// The values something reads, stores, returns, captures or lets out, under their own name or under that of a parameter one is handed to.
+    read: BTreeSet<ValueId>,
     /// What is live on entry to each block.
     live_in: BTreeMap<Block, BTreeSet<ValueId>>,
     /// The last place along its block each value is named at.
@@ -1184,10 +1364,10 @@ struct Shape {
     writes: BTreeMap<FunctionId, Vec<NodeId>>,
     /// The slots whose reads nothing takes apart, each carrying its own sharing.
     payload: BTreeSet<SlotKey>,
-    /// The blocks reachable from each block's successors, as asked.
-    reach: RefCell<BTreeMap<Block, BTreeSet<Block>>>,
-    /// The blocks reachable from a block's successors without entering another, the first of each key, as asked.
-    reach_outside: RefCell<BTreeMap<(Block, Block), BTreeSet<Block>>>,
+    /// Those of them whose list nothing updates either, so that nothing writes into what they hold.
+    unwritten: BTreeSet<SlotKey>,
+    /// The blocks reachable from a block's successors without entering another, the first of each key, where it names one, as asked.
+    reach: RefCell<BTreeMap<(Option<Block>, Block), Blocks>>,
 }
 
 impl Shape {
@@ -1208,6 +1388,7 @@ impl Shape {
             handed_by_accessors: BTreeSet::new(),
             row_reads: BTreeMap::new(),
             captured: BTreeSet::new(),
+            read: BTreeSet::new(),
             live_in: BTreeMap::new(),
             last_named: BTreeMap::new(),
             calls: BTreeMap::new(),
@@ -1218,8 +1399,8 @@ impl Shape {
             constant: module.constant_data(),
             writes: BTreeMap::new(),
             payload: BTreeSet::new(),
+            unwritten: BTreeSet::new(),
             reach: RefCell::new(BTreeMap::new()),
-            reach_outside: RefCell::new(BTreeMap::new()),
         };
         shape.open.extend(module.entry());
         let mut free = BTreeMap::<FunctionId, BTreeSet<ValueId>>::new();
@@ -1453,6 +1634,7 @@ impl Shape {
             }
         }
         shape.captured = free.values().flatten().copied().collect();
+        shape.read = shape.read_values(module);
         // A function defined at a node names what it captures there.
         for (node, members) in &nested {
             let Some(&(block, at)) = shape.place.get(node) else {
@@ -1475,11 +1657,11 @@ impl Shape {
         }
         shape.read_through_accessors(module);
         shape.live_in = live_in(module, &shape, &blocks);
-        shape.payload = payload_slots(module, &shape);
+        (shape.payload, shape.unwritten) = payload_slots(module, &shape);
         shape
     }
 
-    /// A function each return of which hands back, at one position, what one row read of one parameter binds and nothing else uses is an accessor there, and a call of it reads what it hands that parameter as a row read in the caller's own body would, at the call: the resumed value joins the field reads of the value the call handed, beside the slots the accessor reads may be, and the parameter need not own for it, its holder keeping what it reads ([`Shape::must_own`]). A continuation another call or a jump also enters is no one call's read.
+    /// A function each return of which hands back, at one position, what one row read of one parameter binds and nothing else uses is an accessor there, and a call of it reads what it hands that parameter as a row read in the caller's own body would, at the call: the resumed value joins the field reads of the value the call handed, beside the slots the accessor reads may be, and the parameter need not own for it, its holder keeping what it reads ([`Shape::must_own`]). A continuation another call or a jump also enters is no one call's read, and one call so resumed, or in tail position, leaves the parameter owned.
     fn read_through_accessors(&mut self, module: &Module) {
         let arities = module.return_arities();
         let mut reads =
@@ -1518,6 +1700,7 @@ impl Shape {
                     .then_some((at, (param, reads)))
             })
             .collect::<BTreeMap<_, _>>();
+        let mut unfollowed = BTreeSet::new();
         for (callee, calls) in &self.calls {
             for call in calls {
                 let Some(Node::ApplyFun {
@@ -1532,6 +1715,7 @@ impl Shape {
                     .is_none_or(|resumes| resumes.len() != 1)
                     || self.entries.contains_key(return_to)
                 {
+                    unfollowed.insert(*callee);
                     continue;
                 }
                 let Some(continuation) = module.continuation(*return_to) else {
@@ -1558,9 +1742,11 @@ impl Shape {
                 }
             }
         }
+        // A call whose answer is not followed as a read leaves what it answers a name nothing knows, so the parameter it is read out of owns.
         self.handed_by_accessors = accessors
-            .into_values()
-            .flat_map(|(_, reads)| reads.into_iter().map(|(_, _, value)| value))
+            .into_iter()
+            .filter(|((function, _), _)| !unfollowed.contains(function))
+            .flat_map(|(_, (_, reads))| reads.into_iter().map(|(_, _, value)| value))
             .collect();
     }
 
@@ -1590,11 +1776,14 @@ impl Shape {
             || self.slot_of.get(&a) == self.slot_of.get(&b)
     }
 
-    /// Whether a field read of `of` binding `value` names one object with another read of a slot it may read, where the earlier of the two runs before the later while `of` names one object and its part is still held there ([`Shape::held_until`]), or with itself on a later round of a loop that binds `of` once, where the round touches what it read on its way back to the read ([`Touches::between`]): the later read names the object the earlier did, and finds what was done to it between them. That is the test a loop's back edge makes of its parameter's part ([`Shape::part_kept_after`]), taken where the read runs again, which nothing the read binds is live into.
+    /// Whether a field read of `of` binding `value` names one object with another read of a slot it may read, where the earlier of the two runs before the later while `of` names one object and its part is still held there ([`Shape::held_until`]), or with itself on a later round of a loop that binds `of` once, where the round touches what it read on its way back to the read ([`Touched::before`]): the later read names the object the earlier did, and finds what was done to it between them. That is the test a loop's back edge makes of its parameter's part ([`Shape::part_kept_after`]), taken where the read runs again, which nothing the read binds is live into. Neither this nor [`Shape::held_until`] stops a path where `of` is bound again, so what a later round does to a part of its own counts as well: more is held for it, never less.
     fn read_again(&self, value: ValueId, of: ValueId, borrowed: &Borrowed) -> bool {
         let read = self.binder[&value];
         (self.returns_without_rebinding(of, read)
-            && self.touches(value, borrowed).between(self, read, read))
+            && self
+                .touches(value, borrowed)
+                .since(self, read, None)
+                .before(self, read))
             || self.fields.get(&of).into_iter().flatten().any(|other| {
                 *other != value
                     && self.may_read_one_slot(*other, value)
@@ -1608,10 +1797,11 @@ impl Shape {
             })
     }
 
-    /// Whether `part`, read at `read`, is still held where `next` reads its slot again: it or a field read off it live there, or handed on between the two to anything, a borrowed name among them, since nothing follows a borrowed name from one read to the other; or touched between them ([`Touches::between`]). A part only read and dead by `next` leaves the later read the one name of its object.
+    /// Whether `part`, read at `read`, is still held where `next` reads its slot again: it or a field read off it live there, captured, or handed on between the two to anything, a borrowed name among them, since nothing follows a borrowed name from one read to the other; or touched between them ([`Touched::before`]). A part only read and dead by `next` leaves the later read the one name of its object until something writes into the part past `next`, which a rebuild asks for itself ([`Shape::reached_from_its_holder`]).
     fn held_until(&self, part: ValueId, read: NodeId, next: NodeId, borrowed: &Borrowed) -> bool {
         self.with_fields(part).iter().any(|field| {
             self.live_at(next, *field)
+                || self.captured.contains(field)
                 || self
                     .uses
                     .get(field)
@@ -1622,7 +1812,10 @@ impl Shape {
                             && self.reaches(read, *node)
                             && self.reaches(*node, next)
                     })
-        }) || self.touches(part, borrowed).between(self, read, next)
+        }) || self
+            .touches(part, borrowed)
+            .since(self, read, None)
+            .before(self, next)
     }
 
     /// The read through an accessor binding `value`, where the accessor's parameter is borrowed: an owned one takes what it is handed, and a call to it is no read.
@@ -1668,18 +1861,19 @@ impl Shape {
 
     /// Whether `to` can run after `from` in their function.
     fn reaches(&self, from: NodeId, to: NodeId) -> bool {
+        self.reaches_outside(None, from, to)
+    }
+
+    /// Whether `to` can run after `from` in their function on a path that never enters `closed`.
+    fn reaches_outside(&self, closed: Option<Block>, from: NodeId, to: NodeId) -> bool {
         let ((from_block, from_at), (to_block, to_at)) = (self.place[&from], self.place[&to]);
-        (from_block == to_block && to_at > from_at) || self.reached(from_block).contains(&to_block)
+        (from_block == to_block && to_at > from_at)
+            || self.reached(closed, from_block).contains(&to_block)
     }
 
     /// Whether `to` can run after `from` while `value` is still the value `from` names: on a path that does not enter the block binding it, where a run binds it again.
     fn reaches_holding(&self, value: ValueId, from: NodeId, to: NodeId) -> bool {
-        let Some(home) = self.home(value) else {
-            return self.reaches(from, to);
-        };
-        let ((from_block, from_at), (to_block, to_at)) = (self.place[&from], self.place[&to]);
-        (from_block == to_block && to_at > from_at)
-            || self.reached_outside(home, from_block).contains(&to_block)
+        self.reaches_outside(self.home(value), from, to)
     }
 
     /// Whether `to` can run after `from` while `value` names the object it names at `from`: before a run binds it again, or past one where that run may bind it to the same object ([`Self::may_bind_again_to_itself`]).
@@ -1690,12 +1884,15 @@ impl Shape {
         }
     }
 
-    /// Whether a run that binds `value` again may bind it to the object it named: every value may but a loop's parameter each entry its loop's own body makes hands another object, which is a field of the parameter, no object holding itself, a construction, a literal, a filler, or a join's parameter each of whose entries hands one of these.
+    /// Whether a run that binds `value` again may bind it to the object it named: every value may but a loop's parameter each entry its loop's own body makes hands another object, which is a field of the parameter, no object holding itself, a construction, a literal, a filler, or a join's parameter each of whose entries hands one of these. What a call answers is taken for another object too, an accessor's answer apart: a call hands back what it was handed only where it owned it, so the value was consumed there, and what is held of it is asked about at that consumption. A construction bound before the loop is the same object on every round, and is taken for another all the same: the loop that hands it on names it again on the next round, so [`sources`] shares it, consumed while live where the parameter it is handed to owns, and as that parameter's own where it borrows. What a call through an accessor resumes with is a read of what the call was handed, and may be the same object on every round, though no jump enters it.
     fn may_bind_again_to_itself(&self, value: ValueId) -> bool {
+        if self.accessed.contains_key(&value) {
+            return true;
+        }
         let Some(Def::ContParam(continuation, index)) = self.defs.get(&value) else {
             return true;
         };
-        let body = self.reached(Block::Cont(*continuation));
+        let body = self.reached(None, Block::Cont(*continuation));
         let mut handed = self
             .entries
             .get(continuation)
@@ -1709,7 +1906,10 @@ impl Shape {
             let Atom::Value(other) = atom else {
                 continue;
             };
-            if other == value || self.constant.contains(&other) {
+            if other == value
+                || self.constant.contains(&other)
+                || self.accessed.contains_key(&other)
+            {
                 return true;
             }
             match self.defs.get(&other) {
@@ -1741,49 +1941,40 @@ impl Shape {
         }
     }
 
-    /// The blocks reachable from `block`'s successors on paths that never enter `closed`.
-    fn reached_outside(&self, closed: Block, block: Block) -> BTreeSet<Block> {
-        if let Some(reached) = self.reach_outside.borrow().get(&(closed, block)) {
-            return reached.clone();
-        }
-        let mut reached = BTreeSet::new();
-        let mut work = self.successors.get(&block).cloned().unwrap_or_default();
-        while let Some(next) = work.pop() {
-            if next != closed && reached.insert(next) {
-                work.extend(self.successors.get(&next).cloned().unwrap_or_default());
-            }
-        }
-        self.reach_outside
-            .borrow_mut()
-            .insert((closed, block), reached.clone());
-        reached
-    }
-
     /// Whether `to` can run after the consumption at `point`, on its edge.
     fn point_reaches(&self, point: Point, to: NodeId) -> bool {
+        self.point_reaches_outside(None, point, to)
+    }
+
+    /// Whether `to` can run after the consumption at `point`, on its edge, on a path that never enters `closed`.
+    fn point_reaches_outside(&self, closed: Option<Block>, point: Point, to: NodeId) -> bool {
         match point.into {
             Some((target, _)) => {
+                let entered = Block::Cont(target);
                 let (to_block, _) = self.place[&to];
-                to_block == Block::Cont(target)
-                    || self.reached(Block::Cont(target)).contains(&to_block)
+                Some(entered) != closed
+                    && (to_block == entered || self.reached(closed, entered).contains(&to_block))
             }
-            None => point.node == to || self.reaches(point.node, to),
+            None => point.node == to || self.reaches_outside(closed, point.node, to),
         }
     }
 
-    /// The blocks reachable from `block`'s successors.
-    fn reached(&self, block: Block) -> BTreeSet<Block> {
-        if let Some(reached) = self.reach.borrow().get(&block) {
+    /// The blocks reachable from `block`'s successors, on paths that never enter `closed` where one is.
+    fn reached(&self, closed: Option<Block>, block: Block) -> Blocks {
+        if let Some(reached) = self.reach.borrow().get(&(closed, block)) {
             return reached.clone();
         }
         let mut reached = BTreeSet::new();
         let mut work = self.successors.get(&block).cloned().unwrap_or_default();
         while let Some(next) = work.pop() {
-            if reached.insert(next) {
+            if Some(next) != closed && reached.insert(next) {
                 work.extend(self.successors.get(&next).cloned().unwrap_or_default());
             }
         }
-        self.reach.borrow_mut().insert(block, reached.clone());
+        let reached = Rc::new(reached);
+        self.reach
+            .borrow_mut()
+            .insert((closed, block), reached.clone());
         reached
     }
 
@@ -1793,14 +1984,7 @@ impl Shape {
             .get(&value)
             .into_iter()
             .flatten()
-            .filter(|(_, site, _)| match site {
-                Site::Read => false,
-                Site::Call(callee, index) => !borrowed.contains(&Receiver::Param(*callee, *index)),
-                Site::Jump(target, index) => {
-                    !borrowed.contains(&Receiver::ContParam(*target, *index))
-                }
-                _ => true,
-            })
+            .filter(|(_, site, _)| Self::consumes(*site, borrowed))
             .map(|(node, _, into)| Point {
                 node: *node,
                 into: *into,
@@ -1808,7 +1992,17 @@ impl Shape {
             .collect()
     }
 
-    /// Whether `part`, read out of `of` at `read`, is still held by `of` where `of` is consumed after the read, while it is the value that read: where the consumption hands `of` on, whoever takes it may read `part` out of it again, so `part` is kept where it is still named past that consumption, or something on a path between the read and it may write `part` or a field read off it — a consumption of one along an edge that leads there, an update of a list among them, or a construction a rebuild may become — since a write there changes what the later reader finds in `of`; an update of `of` itself writes the whole, not what was read out of it. Elsewhere `of` is consumed with `part` dead and untouched since the read, as One-Shot Bufferize finds a write in place in conflict only where it falls between a value's definition and a later read of what it was. `overwritten` is the index an element was read at, where an update of `of` there writes over the element, and copies a list something else holds, which the list's own sharing covers.
+    /// Whether a use at `site` consumes what it names: every use but a read and a transfer into a borrowed parameter.
+    fn consumes(site: Site, borrowed: &Borrowed) -> bool {
+        match site {
+            Site::Read => false,
+            Site::Call(callee, index) => !borrowed.contains(&Receiver::Param(callee, index)),
+            Site::Jump(target, index) => !borrowed.contains(&Receiver::ContParam(target, index)),
+            Site::Store | Site::Return(_) | Site::Escape => true,
+        }
+    }
+
+    /// Whether `part`, read out of `of` at `read`, is still held by `of` where `of` is handed on after the read, while it is the value that read: whoever takes `of` may read `part` out of it again, so `part` is kept where it is still named past a consumption of `of`, or where something on a path between the read and a hand-over of `of`, to a borrowed parameter too, may write `part` or a field read off it — a consumption of one along an edge that leads there, an update of a list among them, or a construction a rebuild may become — since a write there changes what the later reader finds in `of`; an update of `of` itself writes the whole, not what was read out of it. Elsewhere `of` is handed on with `part` untouched since the read, and dead where it is consumed, as One-Shot Bufferize finds a write in place in conflict only where it falls between a value's definition and a later read of what it was. `overwritten` is the index an element was read at, where an update of `of` there writes over the element, and copies a list something else holds, which the list's own sharing covers.
     fn part_kept_after(
         &self,
         module: &Module,
@@ -1818,14 +2012,94 @@ impl Shape {
         overwritten: Option<Option<&Atom>>,
         borrowed: &Borrowed,
     ) -> bool {
-        let touches = self.touches(part, borrowed);
-        self.consumed(of, borrowed).iter().any(|point| {
-            self.reaches_holding(of, read, point.node)
-                && overwritten
-                    .is_none_or(|index| !self.overwrites(module, point.node, of, index, read))
-                && (self.live_after(module, *point, part)
-                    || touches.between(self, read, point.node))
-        })
+        // A borrowed parameter reads what `of` holds as an owned one may, so a part written before either is handed `of` is one it finds written. Only a path that does not bind `of` again leads from the write to a hand-over of it: past that binding `of` names what the binding was handed, and where that is the object it named, the name it went on under was itself handed `of`, and is asked about there.
+        let handed = self
+            .uses
+            .get(&of)
+            .into_iter()
+            .flatten()
+            .filter(|(node, site, _)| {
+                *site != Site::Read
+                    && self.reaches_holding(of, read, *node)
+                    && overwritten
+                        .is_none_or(|index| !self.overwrites(module, *node, of, index, read))
+            })
+            .collect::<Vec<_>>();
+        if handed.is_empty() {
+            return false;
+        }
+        if handed.iter().any(|(node, site, into)| {
+            let point = Point {
+                node: *node,
+                into: *into,
+            };
+            Self::consumes(*site, borrowed) && self.live_after(module, point, part)
+        }) {
+            return true;
+        }
+
+        let touched = self
+            .touches(part, borrowed)
+            .since(self, read, self.home(of));
+        handed
+            .iter()
+            .any(|(node, _, _)| touched.before(self, *node))
+    }
+
+    /// Whether `value`, dead by the construction at `node`, may still be reached there through what it was read out of, or what that was, and so on up: where a holder is handed on between the read and the construction, or by the construction itself, so that whoever has it reads the part out of it again; or where another read of the slot names the part and is still held at the construction ([`Shape::held_until`]). A rebuild writes into a value because its name is dead, so it comes past every point [`Shape::part_kept_after`] and [`Shape::read_again`] ask about, which are uses of the part and of its holder: what is asked here is asked at the write. An update of the holder at the index the part was read at takes the part out of it. A borrowed parameter is asked about where the rebuilds are known ([`Shape::rebuilt_under`]), a function's keeping nothing past its call. Past the block that binds the part its name is a new read, and a holder handed on and still named there is shared for that.
+    fn reached_from_its_holder(
+        &self,
+        module: &Module,
+        value: ValueId,
+        node: NodeId,
+        borrowed: &Borrowed,
+    ) -> bool {
+        let mut part = value;
+        while let Some(holder) = self.holder(part) {
+            let read = self.binder[&part];
+            let overwritten = matches!(self.defs.get(&part), Some(Def::Element(_)))
+                .then(|| element_index(module, read));
+            let handed_on = self
+                .uses
+                .get(&holder)
+                .into_iter()
+                .flatten()
+                .any(|(at, site, into)| {
+                    let point = Point {
+                        node: *at,
+                        into: *into,
+                    };
+                    Self::consumes(*site, borrowed)
+                        && self.reaches_holding(holder, read, *at)
+                        && self.point_reaches_outside(self.home(part), point, node)
+                        && overwritten
+                            .is_none_or(|index| !self.overwrites(module, *at, holder, index, read))
+                });
+            let named_again = || {
+                self.fields.get(&holder).into_iter().flatten().any(|other| {
+                    let again = self.binder[other];
+                    *other != part
+                        && self.may_read_one_slot(*other, part)
+                        && (self.reaches_as_one(holder, read, again)
+                            || self.reaches_as_one(holder, again, read))
+                        && self.reaches(again, node)
+                        && self.held_until(*other, again, node, borrowed)
+                })
+            };
+            if handed_on || named_again() {
+                return true;
+            }
+            part = holder;
+        }
+        false
+    }
+
+    /// What `value` was read out of: the row, the tuple or the list of a field or an element, and what an accessor was handed.
+    fn holder(&self, value: ValueId) -> Option<ValueId> {
+        match self.defs.get(&value) {
+            Some(Def::Field(of) | Def::Element(of)) => Some(*of),
+            _ => self.accessed.get(&value).map(|access| access.of),
+        }
     }
 
     /// What may take apart or write `part` ([`Touches`]).
@@ -1847,7 +2121,7 @@ impl Shape {
         }
     }
 
-    /// Whether `node` is an update of `of` at the index `index` names at `read`: one literal, or one value bound once between the two.
+    /// Whether `node` is an update of `of` at the index `index` names at `read`, and so replaces every element the read has named: one literal, or one value bound once between the two, where no run comes back to the read with `of` still the list it was. One that does reads an element a round at another index each, and the update replaces the last alone.
     fn overwrites(
         &self,
         module: &Module,
@@ -1870,7 +2144,9 @@ impl Shape {
                     read_at == written_at
                 }
                 (Some(Atom::Value(read_at)), Some(Atom::Value(written_at))) => {
-                    read_at == written_at && self.reaches_holding(*read_at, read, node)
+                    read_at == written_at
+                        && self.reaches_holding(*read_at, read, node)
+                        && !self.returns_without_rebinding(of, read)
                 }
                 _ => false,
             }
@@ -1889,7 +2165,7 @@ impl Shape {
     fn returns_without_rebinding(&self, value: ValueId, node: NodeId) -> bool {
         let (block, _) = self.place[&node];
         match self.home(value) {
-            Some(home) => self.reached_outside(home, block).contains(&block),
+            Some(home) => self.reached(Some(home), block).contains(&block),
             None => true,
         }
     }
@@ -1908,26 +2184,144 @@ impl Shape {
         found
     }
 
-    /// Whether a field read out of `value`, or out of one of its fields, still names what it read at a point in `consumed`: live past it, or handed on there beside `value`, on the same edge. Whoever `value` is handed to there may take that field apart and rebuild it in place while the read still names it, so `value` is one that read names too. A read there, a switch's scrutinee among them, hands nothing on.
-    fn outlived_by_a_field(&self, module: &Module, value: ValueId, consumed: &[Point]) -> bool {
-        let mut fields = self.with_fields(value);
-        fields.remove(&value);
-        if fields.is_empty() {
-            return false;
-        }
+    /// Whether something else may still read a part of `value` past a point in `consumed` ([`Shape::parts`], [`Shape::held_past`]): whoever `value` is handed to there may take that part apart and write into it under the read, so `value` is one that read names too. An element an update of `value` writes over is no part of what the update answers.
+    fn outlived_by_a_part(
+        &self,
+        module: &Module,
+        value: ValueId,
+        consumed: &[Point],
+        borrowed: &Borrowed,
+        aggregates: &BTreeSet<ValueId>,
+    ) -> bool {
         consumed.iter().any(|point| {
-            fields.iter().any(|field| {
-                self.live_after(module, *point, *field)
-                    || self
-                        .uses
-                        .get(field)
-                        .into_iter()
-                        .flatten()
-                        .any(|(node, site, into)| {
-                            *node == point.node && *into == point.into && *site != Site::Read
-                        })
-            })
+            let written_over = |field: ValueId| {
+                let read = self.binder[&field];
+                matches!(self.defs.get(&field), Some(Def::Element(_)))
+                    && self.overwrites(module, point.node, value, element_index(module, read), read)
+            };
+            self.parts(module, value, aggregates, written_over)
+                .iter()
+                .any(|part| self.held_past(module, value, *part, *point, borrowed))
         })
+    }
+
+    /// The fields read off `value` that something may write into: each that may be a row, a tuple or a list, read from no slot nothing writes into. A number is no object a write lands in, and such a slot is a payload's no read of which, wherever what it hands out flows, is updated.
+    fn writable_fields(
+        &self,
+        module: &Module,
+        value: ValueId,
+        aggregates: &BTreeSet<ValueId>,
+    ) -> impl Iterator<Item = ValueId> {
+        self.fields
+            .get(&value)
+            .into_iter()
+            .flatten()
+            .copied()
+            .filter(move |field| {
+                aggregates.contains(field)
+                    && !slot_read(module, self, value, self.binder[field])
+                        .is_some_and(|slot| self.unwritten.contains(&slot))
+            })
+    }
+
+    /// The names, `value`'s own apart, what `value` holds may go by in its function: each field read off it that something may write into, short of those `passed_over`, the fields read off those, and the parameter of every continuation a jump hands one of these.
+    fn parts(
+        &self,
+        module: &Module,
+        value: ValueId,
+        aggregates: &BTreeSet<ValueId>,
+        passed_over: impl Fn(ValueId) -> bool,
+    ) -> BTreeSet<ValueId> {
+        let mut found = BTreeSet::new();
+        let mut pending = self
+            .writable_fields(module, value, aggregates)
+            .filter(|field| !passed_over(*field))
+            .collect::<Vec<_>>();
+        while let Some(part) = pending.pop() {
+            if part == value || !found.insert(part) {
+                continue;
+            }
+            pending.extend(self.writable_fields(module, part, aggregates));
+            for (_, site, _) in self.uses.get(&part).into_iter().flatten() {
+                if let Site::Jump(target, index) = site
+                    && let Some(continuation) = module.continuation(*target)
+                {
+                    pending.push(continuation.params[*index]);
+                }
+            }
+        }
+        found
+    }
+
+    /// Whether the object `part` names, which `of` holds, may still be read past `point` under a name other than one read out of `of` there: `part` live past it or handed on at it, held by a closure, or handed before it, while `of` names one object, to what may keep it ([`Shape::may_keep`]). A jump keeps nothing itself: the parameter it binds is a part of its own.
+    fn held_past(
+        &self,
+        module: &Module,
+        of: ValueId,
+        part: ValueId,
+        point: Point,
+        borrowed: &Borrowed,
+    ) -> bool {
+        self.live_after(module, point, part)
+            || self.captured.contains(&part)
+            || self
+                .uses
+                .get(&part)
+                .into_iter()
+                .flatten()
+                .any(|(node, site, into)| {
+                    let beside = *node == point.node && *into == point.into;
+                    beside && self.reads_where_handed(module, *site)
+                        || Self::may_keep(module, *node, *site, borrowed)
+                            && self.reaches_as_one(of, *node, point.node)
+                })
+    }
+
+    /// Every value with a use that is no hand-over, and every value handed to a parameter that is one of them: a loop's parameter handed round and out to a parameter nothing reads is read nowhere.
+    fn read_values(&self, module: &Module) -> BTreeSet<ValueId> {
+        let mut handed = BTreeMap::<ValueId, Vec<ValueId>>::new();
+        let mut pending = self.captured.iter().copied().collect::<Vec<_>>();
+        for (value, uses) in &self.uses {
+            for (_, site, _) in uses {
+                match site.receiver() {
+                    Some(receiver) => handed
+                        .entry(receiver.param(module))
+                        .or_default()
+                        .push(*value),
+                    None => pending.push(*value),
+                }
+            }
+        }
+
+        let mut read = BTreeSet::new();
+        while let Some(value) = pending.pop() {
+            if read.insert(value) {
+                pending.extend(handed.get(&value).into_iter().flatten());
+            }
+        }
+
+        read
+    }
+
+    /// Whether what a use at `site` hands on is read where it lands ([`Shape::read_values`]), a use that is no hand-over keeping it itself. A parameter nothing reads is one more name of its object and holds it from nothing.
+    fn reads_where_handed(&self, module: &Module, site: Site) -> bool {
+        match site.receiver() {
+            Some(receiver) => self.read.contains(&receiver.param(module)),
+            None => site != Site::Read,
+        }
+    }
+
+    /// Whether a use at `site` of `node` may leave what it names held under a name nothing follows: a construction, an owned parameter, a closure, a host, a cell or a box, and an operation answering a list. A borrowed parameter's function hands back and keeps nothing a write lands in ([`Shape::must_own`]), and an operation answering a number or bytes holds no operand.
+    fn may_keep(module: &Module, node: NodeId, site: Site, borrowed: &Borrowed) -> bool {
+        match site {
+            Site::Read | Site::Jump(..) | Site::Return(_) => false,
+            Site::Store => true,
+            Site::Call(..) => Self::consumes(site, borrowed),
+            Site::Escape => match module.node(node) {
+                Some(Node::LetIntrinsic { op, .. }) => op.result_repr() == Repr::List,
+                _ => true,
+            },
+        }
     }
 
     /// Whether `value` is defined where `node` can name it: before it along a block enclosing it.
@@ -2065,7 +2459,7 @@ impl Shape {
                 let param = receiver.param(module);
                 !self.must_own(module, param, &snapshot, reused, &aggregates)
                     && !self.handed_beside_an_owner(module, *receiver, &snapshot)
-                    && !self.consumed_under(module, *receiver, param, &snapshot)
+                    && !self.consumed_under(module, *receiver, param, &snapshot, &aggregates)
             });
             if borrowed.len() == snapshot.len() {
                 return borrowed;
@@ -2118,42 +2512,56 @@ impl Shape {
         })
     }
 
-    /// Whether a name of what the continuation parameter `receiver` binds as `param` holds ([`Shape::named_with`]) is consumed while `param` is live: a function's parameter lives within its call, while its caller waits, so it never is. Its consumer could rebuild in place what `param` still reads.
+    /// Whether a name of what the continuation parameter `receiver` binds as `param` holds ([`Shape::named_with`]) is consumed while `param`, or a part of it, may still be read ([`Shape::parts`], [`Shape::held_past`]): a function's parameter lives within its call, while its caller waits, so it never is. Its consumer could rebuild in place what `param` still reads. A name that is none of `aggregates`, as a number read out of `param` beside a part still read after it, is no object a write lands in, so its consumer takes nothing apart.
     fn consumed_under(
         &self,
         module: &Module,
         receiver: Receiver,
         param: ValueId,
         borrowed: &Borrowed,
+        aggregates: &BTreeSet<ValueId>,
     ) -> bool {
-        let Receiver::ContParam(..) = receiver else {
+        // A parameter that is no aggregate reads nothing a write lands in, whoever consumes what it was handed.
+        if !matches!(receiver, Receiver::ContParam(..)) || !aggregates.contains(&param) {
             return false;
-        };
+        }
+        let mut reads = self.parts(module, param, aggregates, |_| false);
+        reads.insert(param);
         self.named_with(module, receiver, borrowed)
             .iter()
+            .filter(|value| aggregates.contains(value))
             .any(|value| {
-                self.consumed(*value, borrowed)
-                    .iter()
-                    .any(|point| self.live_after(module, *point, param))
+                self.consumed(*value, borrowed).iter().any(|point| {
+                    reads
+                        .iter()
+                        .any(|read| self.held_past(module, param, *read, *point, borrowed))
+                })
             })
     }
 
-    /// Of the continuation parameters `borrowed` holds, those live where one of `rebuilds` writes into a name of what they hold ([`Shape::named_with`]): the rebuild would write what the parameter still reads.
+    /// Of the continuation parameters `borrowed` holds, those that are live, or a part of which is ([`Shape::parts`]), where one of `rebuilds` writes into a name of what they hold ([`Shape::named_with`]): the rebuild would write what the parameter still reads.
     fn rebuilt_under(
         &self,
         module: &Module,
         rebuilds: &[Rebuild],
         borrowed: &Borrowed,
+        aggregates: &BTreeSet<ValueId>,
     ) -> Borrowed {
         borrowed
             .iter()
             .filter(|receiver| matches!(receiver, Receiver::ContParam(..)))
             .filter(|receiver| {
                 let param = receiver.param(module);
+                if !aggregates.contains(&param) {
+                    return false;
+                }
                 let held = self.named_with(module, **receiver, borrowed);
-                rebuilds
-                    .iter()
-                    .any(|rebuild| held.contains(&rebuild.of) && self.live_at(rebuild.node, param))
+                let mut reads = self.parts(module, param, aggregates, |_| false);
+                reads.insert(param);
+                rebuilds.iter().any(|rebuild| {
+                    held.contains(&rebuild.of)
+                        && reads.iter().any(|read| self.live_at(rebuild.node, *read))
+                })
             })
             .copied()
             .collect()
@@ -2200,7 +2608,7 @@ impl Shape {
             .collect()
     }
 
-    /// Whether whoever binds `value` must own it: it consumes it, captures it or rebuilds it, or must own a field of it that a rebuild could write, one that may be a row or a tuple, read from no payload's slot. A payload's slot carries its own sharing and nothing takes apart what it holds, so handing one on owns nothing of its holder.
+    /// Whether whoever binds `value` must own it: it consumes it, captures it or rebuilds it, or must own a field of it that a rebuild could write, one that may be a row, a tuple or a list, read from no slot nothing writes into ([`Shape::writable_fields`]). Nothing takes apart or updates what such a slot holds, so handing it on owns nothing of its holder.
     fn must_own(
         &self,
         module: &Module,
@@ -2213,17 +2621,9 @@ impl Shape {
             || self.captured.contains(&value)
             || !self.consumed(value, borrowed).is_empty()
             || self
-                .fields
-                .get(&value)
-                .into_iter()
-                .flatten()
-                .filter(|field| {
-                    aggregates.contains(field)
-                        && !self.handed_by_accessors.contains(field)
-                        && !slot_read(module, self, value, self.binder[field])
-                            .is_some_and(|slot| self.payload.contains(&slot))
-                })
-                .any(|field| self.must_own(module, *field, borrowed, reused, aggregates))
+                .writable_fields(module, value, aggregates)
+                .filter(|field| !self.handed_by_accessors.contains(field))
+                .any(|field| self.must_own(module, field, borrowed, reused, aggregates))
     }
 }
 
@@ -2617,7 +3017,7 @@ impl<'s> Facts<'s> {
         }
     }
 
-    /// The constructions of a row beside a unique value of that row, dead there and consumed on no path to them, rebuilt at most once while it names one object, and never where a constant may be the value and no tag test rules it out.
+    /// The constructions of a row beside a unique value of that row, dead there, consumed on no path to them and out of reach of what it was read out of, rebuilt at most once while it names one object, and never where a constant may be the value and no tag test rules it out.
     fn rebuilds(&self, tags: &BTreeMap<ValueId, Tags>) -> Vec<Rebuild> {
         let (module, shape) = (self.module, self.shape);
         let mut by_row = BTreeMap::<(FunctionId, RowId), Vec<ValueId>>::new();
@@ -2669,6 +3069,12 @@ impl<'s> Facts<'s> {
                                 !shape.reaches_as_one(*value, *other, *node_id)
                                     && !shape.reaches_as_one(*value, *node_id, *other)
                             })
+                            && !shape.reached_from_its_holder(
+                                module,
+                                *value,
+                                *node_id,
+                                self.borrowed,
+                            )
                     })
                     .map(|of| {
                         let tag = guard(module, shape, of, *node_id);
@@ -2719,7 +3125,7 @@ impl<'s> Facts<'s> {
     }
 }
 
-/// The facts that hold whatever the others say: a value's own sharing — an operation's result, a parameter some call hands a value read after it or the module does not see the callers of, a value consumed twice or before its last use, one consumed while a field read out of it still names what it read ([`Shape::outlived_by_a_field`]), a captured one, a field another read on its path reads while it is still held or its own read reads again on a later round the round before touched it on —and a result a function hands back from where the module cannot follow. A parameter `assumed` lists is the reuse version's, unique as it receives it. What a call or a jump hands a parameter shares it only where it may be a row or a tuple, one of `aggregates`: a number handed at two parameters holds nothing a rebuild writes.
+/// The facts that hold whatever the others say: a value's own sharing — an operation's result, a parameter some call hands a value read after it or the module does not see the callers of, a value consumed twice or before its last use, one consumed while something else may still read a part of it ([`Shape::outlived_by_a_part`]), a captured one, a field another read on its path reads while it is still held or its own read reads again on a later round the round before touched it on —and a result a function hands back from where the module cannot follow. A parameter `assumed` lists is the reuse version's, unique as it receives it. What a call or a jump hands a parameter shares it only where it may be a row or a tuple, one of `aggregates`: a number handed at two parameters holds nothing a rebuild writes.
 fn sources(
     module: &Module,
     shape: &Shape,
@@ -2745,7 +3151,7 @@ fn sources(
         let not_last = consumed
             .iter()
             .any(|point| shape.live_after(module, *point, *value));
-        let outlived = shape.outlived_by_a_field(module, *value, &consumed);
+        let outlived = shape.outlived_by_a_part(module, *value, &consumed, borrowed, aggregates);
         let source = match def {
             Def::Other => true,
             Def::Construction | Def::Holding => false,
@@ -3090,18 +3496,18 @@ fn constant_tags(module: &Module, shape: &Shape) -> BTreeMap<ValueId, Tags> {
                             )
                         });
                     }
-                    let written = row.map(|row| (row, written_tag(module, row, &atoms)));
+                    let written = row.map(|row| (row, written_constructor(module, row, &atoms)));
                     rules.add(move |solver| {
                         for (index, atom) in atoms.iter().enumerate() {
                             let stored = possible(solver, atom);
                             match written {
-                                Some((row, Some(Some(tag)))) => {
+                                Some((row, Constructor::Tagged(tag))) => {
                                     solver.join(TagKey::Under(row, tag, index), stored.clone());
                                 }
-                                Some((row, None)) => {
+                                Some((row, Constructor::Computed)) => {
                                     solver.join(TagKey::Unstated(row, index), stored.clone());
                                 }
-                                Some((_, Some(None))) | None => {}
+                                Some((_, Constructor::Only)) | None => {}
                             }
                             solver.join(TagKey::Slot(row, index), stored);
                         }

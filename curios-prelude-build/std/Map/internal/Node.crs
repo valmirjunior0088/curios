@@ -1240,9 +1240,8 @@ pub let first_filled(
         end
     end;
 
---- How inserting `v` at `k` under the node `t` ended: `t` was empty, for the branch above to fill; a node with the key's leaf added, or with the value of the leaf it held replaced, either standing where `t` did and answering `v` at `k`; or `t` unchanged, with the position where the key first parts from its keys and its first key's digit there, for the branch above to wedge the new leaf in.
+--- How inserting `v` at `k` under the node `t`, which holds something, ended: a node with the key's leaf added, or with the value of the leaf it held replaced, either standing where `t` did and answering `v` at `k`; or `t` unchanged, with the position where the key first parts from its keys and its first key's digit there, for the branch above to wedge the new leaf in.
 pub induct Inserted(K: Type, use Hash/Key(K), V: Type, t: Node(K, V), k: Bytes, v: V): pub Type
-| vacant(empty: Eq()(t, Node/empty()))
 | added(
     n: Node(K, V),
     @stands: Stands(n, t),
@@ -1577,8 +1576,20 @@ let parted_above(
             at_d = Eq/trans(Eq/sym(old.agree(c, before)), at_d),
             small_d = small_d });
 
--- One descent: a branch reads the twig at `k`'s digit, inserts under it, and updates its twigs at that digit with what comes back, which writes the twigs in place where nothing else holds them. A twig that held nothing takes the key's leaf where the key agrees with the branch's first key below the branch's position, and the branch parts from the key above it otherwise; the node comes back through the answer where its leaf is still to be wedged, so no caller holds it across the call.
---- `key` under the sound node `t` at `v`, where `k` is `key`'s encoding, computed once by the caller; a leaf's is derived here, where it is compared.
+--- A node that holds nothing is the empty one.
+pub let unfilled(
+    @K: Type,
+    @V: Type,
+    h: Node(K, V),
+    none: Holds(Bool/not(filled(h))),
+) -> Eq()(h, Node/empty()) =>
+    match h
+    | empty() => Eq/refl()
+    | leaf(_, _) | branch(_, _) => match none end
+    end;
+
+-- One descent: a branch reads the twig at `k`'s digit, inserts under it, and updates its twigs at that digit with what comes back, which writes the twigs in place where nothing else holds them. A twig that holds nothing is met before the descent, so the branch's other twigs are looked into only where nothing is written yet: it takes the key's leaf where the key agrees with the branch's first key below the branch's position, and the branch parts from the key above it otherwise; the node comes back through the answer where its leaf is still to be wedged, so no caller holds it across the call.
+--- `key` under the sound node `t`, which holds something, at `v`, where `k` is `key`'s encoding, computed once by the caller; a leaf's is derived here, where it is compared.
 pub let insert(
     @K: Type,
     use Hash/Key(K),
@@ -1589,53 +1600,92 @@ pub let insert(
     v: V,
     @same: Eq()(Hash/hash(key), k),
     @sound: Sound(t),
+    @some: Holds(filled(t)),
 ) -> Inserted(K, V, t, k, v) =>
     match t
-    | empty() => Inserted/vacant(Eq/refl())
+    | empty() => match some end
     | leaf(k0, v0) => leaf_inserted(k0, v0, k, v)
     | branch(at, tw) =>
         let i = digit(k, at);
         let s = small(k, at);
         let twig = keyed_twig(at, tw, sound, k, @s);
-        match insert(
-            Vec/get(tw, i),
-            key,
-            k,
-            v,
-            @same,
-            @twig_sound(Vec/get(tw, i), at, i, first_in(tw.list), twig))
-        | vacant(gap) => vacant_inserted(at, tw, sound, key, k, v, same, @s, gap)
-        | added(n2, @stands, @answers, @full) =>
-            let r =
-                branch_replacing(at, tw, sound, k, @s, n2, Option/some(v), full, stands, answers);
-            Inserted/added(Node/branch(at, Vec/set(tw, i, n2)), @r.stands, @r.answers, @True/qed())
-        | replaced(n2, @stands, @answers, @full) =>
-            let r =
-                branch_replacing(at, tw, sound, k, @s, n2, Option/some(v), full, stands, answers);
-            Inserted/replaced(
-                Node/branch(at, Vec/set(tw, i, n2)),
-                @r.stands,
-                @r.answers,
+        match filled(Vec/get(tw, i))
+        | false =>
+            vacant_inserted(
+                at,
+                tw,
+                sound,
+                key,
+                k,
+                v,
+                same,
+                @s,
+                unfilled(Vec/get(tw, i), True/qed()))
+        | true =>
+            match insert(
+                Vec/get(tw, i),
+                key,
+                k,
+                v,
+                @same,
+                @twig_sound(Vec/get(tw, i), at, i, first_in(tw.list), twig),
                 @True/qed())
-        | parted(n2, c, d, @back, @wedging) =>
-            match at < c
-            | true =>
-                wedged_inserted(
-                    at,
-                    tw,
-                    sound,
-                    key,
-                    k,
-                    v,
-                    same,
-                    @s,
-                    n2,
-                    c,
-                    d,
-                    back,
-                    wedging,
-                    prove())
-            | false => parted_above(at, tw, sound, k, v, @s, n2, c, d, back, wedging, prove())
+            | added(n2, @stands, @answers, @full) =>
+                let r =
+                    branch_replacing(
+                        at,
+                        tw,
+                        sound,
+                        k,
+                        @s,
+                        n2,
+                        Option/some(v),
+                        full,
+                        stands,
+                        answers);
+                Inserted/added(
+                    Node/branch(at, Vec/set(tw, i, n2)),
+                    @r.stands,
+                    @r.answers,
+                    @True/qed())
+            | replaced(n2, @stands, @answers, @full) =>
+                let r =
+                    branch_replacing(
+                        at,
+                        tw,
+                        sound,
+                        k,
+                        @s,
+                        n2,
+                        Option/some(v),
+                        full,
+                        stands,
+                        answers);
+                Inserted/replaced(
+                    Node/branch(at, Vec/set(tw, i, n2)),
+                    @r.stands,
+                    @r.answers,
+                    @True/qed())
+            | parted(n2, c, d, @back, @wedging) =>
+                match at < c
+                | true =>
+                    wedged_inserted(
+                        at,
+                        tw,
+                        sound,
+                        key,
+                        k,
+                        v,
+                        same,
+                        @s,
+                        n2,
+                        c,
+                        d,
+                        back,
+                        wedging,
+                        prove())
+                | false => parted_above(at, tw, sound, k, v, @s, n2, c, d, back, wedging, prove())
+                end
             end
         end
     end;

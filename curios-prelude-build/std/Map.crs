@@ -65,15 +65,18 @@ pub let get(
 
 --- `m` with `key` at `v`, replacing an entry under the same key.
 pub let insert(@K: Type, use Hash/Key(K), @V: Type, m: Map(K, V), key: K, v: V) -> Map(K, V) =>
-    let k = Hash/hash(key);
-    match Node/insert(m.root, key, k, v, @Eq/refl(), @m.sound)
-    | vacant(_) => Map { root = Node/leaf(key, v), @sound = True/qed() }
-    | added(n2, @stands, @_, @_) | replaced(n2, @stands, @_, @_) =>
-        Map { root = n2, @sound = stands.sound }
-    | parted(n2, c, d, @back, @wedging) =>
-        Map {
-            root = Node/wedge(c, d, n2, key, k, v, @wedging.small_d),
-            @sound = parted_sound(m.root, n2, key, v, c, d, back, m.sound, wedging) }
+    match Node/filled(m.root)
+    | false => Map { root = Node/leaf(key, v), @sound = True/qed() }
+    | true =>
+        let k = Hash/hash(key);
+        match Node/insert(m.root, key, k, v, @Eq/refl(), @m.sound, @True/qed())
+        | added(n2, @stands, @_, @_) | replaced(n2, @stands, @_, @_) =>
+            Map { root = n2, @sound = stands.sound }
+        | parted(n2, c, d, @back, @wedging) =>
+            Map {
+                root = Node/wedge(c, d, n2, key, k, v, @wedging.small_d),
+                @sound = parted_sound(m.root, n2, key, v, c, d, back, m.sound, wedging) }
+        end
     end;
 
 -- The leaf an insertion wedges in beside the node it parted from is sound in that node's place.

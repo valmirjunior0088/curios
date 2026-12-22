@@ -78,14 +78,17 @@ pub let of_insert(
     key: K,
     v: V,
 ) -> Eq()(try_get(Map/insert(m, key, v), key), Option/some(v)) =>
-    match Node/insert(m.root, key, Hash/hash(key), v, @Eq/refl(), @m.sound)
-    | vacant(_) => Node/leaf_found(key, v)
-    | added(_, @_, @answers, @_) | replaced(_, @_, @answers, @_) =>
-        Node/answered(Hash/hash(key), answers)
-    | parted(n2, c, d, @back, @wedging) =>
-        Node/answered(
-            Hash/hash(key),
-            parted_answers(m.root, n2, key, v, c, d, back, m.sound, wedging))
+    match Node/filled(m.root)
+    | false => Node/leaf_found(key, v)
+    | true =>
+        match Node/insert(m.root, key, Hash/hash(key), v, @Eq/refl(), @m.sound, @True/qed())
+        | added(_, @_, @answers, @_) | replaced(_, @_, @answers, @_) =>
+            Node/answered(Hash/hash(key), answers)
+        | parted(n2, c, d, @back, @wedging) =>
+            Node/answered(
+                Hash/hash(key),
+                parted_answers(m.root, n2, key, v, c, d, back, m.sound, wedging))
+        end
     end;
 
 --- `Map/insert` leaves the value at every other key as it was.
@@ -100,14 +103,14 @@ pub let of_insert_other(
     apart: (Eq()(other, key)) -> False,
 ) -> Eq()(try_get(Map/insert(m, key, v), other), try_get(m, other)) =>
     let codes = apart_codes(key, other, apart);
-    match Node/insert(m.root, key, Hash/hash(key), v, @Eq/refl(), @m.sound)
-    | vacant(gap) =>
+    match Node/filled(m.root)
+    | false =>
         Eq/subst(
             (t: Node(K, V)) =>
                 Eq()(
                     Node/find(Node/leaf(key, v), Hash/hash(other)),
                     Node/find(t, Hash/hash(other))),
-            Eq/sym(gap),
+            Eq/sym(Node/unfilled(m.root, True/qed())),
             Eq/subst(
                 (b: Bool) =>
                     Eq()(
@@ -115,17 +118,20 @@ pub let of_insert_other(
                         Option/none(@V)),
                 Eq/sym(codes),
                 Eq/refl()))
-    | added(n2, @_, @answers, @_) | replaced(n2, @_, @answers, @_) =>
-        elsewhere(m.root, n2, key, Option/some(v), other, codes, answers)
-    | parted(n2, c, d, @back, @wedging) =>
-        elsewhere(
-            m.root,
-            Node/wedge(c, d, n2, key, Hash/hash(key), v, @wedging.small_d),
-            key,
-            Option/some(v),
-            other,
-            codes,
-            parted_answers(m.root, n2, key, v, c, d, back, m.sound, wedging))
+    | true =>
+        match Node/insert(m.root, key, Hash/hash(key), v, @Eq/refl(), @m.sound, @True/qed())
+        | added(n2, @_, @answers, @_) | replaced(n2, @_, @answers, @_) =>
+            elsewhere(m.root, n2, key, Option/some(v), other, codes, answers)
+        | parted(n2, c, d, @back, @wedging) =>
+            elsewhere(
+                m.root,
+                Node/wedge(c, d, n2, key, Hash/hash(key), v, @wedging.small_d),
+                key,
+                Option/some(v),
+                other,
+                codes,
+                parted_answers(m.root, n2, key, v, c, d, back, m.sound, wedging))
+        end
     end;
 
 --- `Map/remove` leaves no value at its key.

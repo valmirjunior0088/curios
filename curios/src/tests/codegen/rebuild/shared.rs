@@ -600,3 +600,93 @@ fn a_program_answers_alike_rebuilding_in_place_or_not() {
         assert_eq!(run(&rebuilt, n), run(&kept, n), "{source}");
     }
 }
+
+/// A part of a tree still read after the tree, or the part, is handed to what writes into it reads as it was, whatever name holds it: what a call or a search handed back, a closure's capture, an element of a new list, a field of its child or of a second name of the tree, or the tree itself. Each is `held`, read as `read` says, beside `next`, which writes; read before `next` it prints the same, and `next` still writes in place, save where a closure or a new list took the part, which counts as held by it though nothing reads it again.
+#[test]
+fn a_part_held_under_another_name_reads_as_it_was() {
+    for (held, read, next, seen, answer, rebuilds) in [
+        (
+            "pick(n, l, r)",
+            "sum(held)",
+            "bump(t)",
+            "sum(next)",
+            "11035\n",
+            true,
+        ),
+        (
+            "pick(n, xs, [n, n])",
+            "first(held)",
+            "bump(t)",
+            "top(next)",
+            "1011\n",
+            true,
+        ),
+        (
+            "find(n - 2, t)",
+            "first(held)",
+            "dig(n, t)",
+            "top(next)",
+            "1011\n",
+            true,
+        ),
+        (
+            "(match l | leaf(_, _) => [n, n] | node(_, _, ys, _) => ys end)",
+            "first(held)",
+            "dig(n, t)",
+            "sum(next)",
+            "2030\n",
+            true,
+        ),
+        (
+            "(match pick(n, t, build(n, 8)) | leaf(_, _) => [n, n] | node(_, _, ys, _) => ys end)",
+            "first(held)",
+            "dig(n, t)",
+            "top(next)",
+            "1011\n",
+            true,
+        ),
+        (
+            "pick(n, () => sum(l), () => sum(r))",
+            "held()",
+            "bump(t)",
+            "sum(next)",
+            "11035\n",
+            false,
+        ),
+        (
+            "pick(n, [l], [r])",
+            "(match List/try_get(held, 0) | some(x) => sum(x) | none() => 0 end)",
+            "bump(t)",
+            "sum(next)",
+            "11035\n",
+            false,
+        ),
+        ("t", "sum(held)", "dig(n, l)", "sum(next)", "28013\n", true),
+        (
+            "(match pick(n, t, build(n, 8)) | leaf(_, _) => r | node(_, x, _, _) => x end)",
+            "sum(held)",
+            "dig(n, l)",
+            "sum(next)",
+            "11013\n",
+            true,
+        ),
+    ] {
+        for early in [false, true] {
+            let body = match early {
+                true => format!("let early = {read}; let next = {next}; early * 1000 + {seen}"),
+                false => format!("let next = {next}; {read} * 1000 + {seen}"),
+            };
+            let source = program(
+                &format!(
+                    "{PARTS} let probe(n: Nat, t: Tree) -> Nat => match t | leaf(a, _) => a | node(_, l, xs, r) => let held = {held}; {body} end;"
+                ),
+                "probe(n, build(n, 1))",
+            );
+            let (_, module) = modules(&source);
+            assert_eq!(run(&module, "2"), (0, answer.into()), "{source}");
+            if early && rebuilds {
+                assert!(rebuilds_of(&module, "/Tree") > 0, "{module}");
+            }
+        }
+    }
+}

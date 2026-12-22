@@ -193,3 +193,43 @@ pub const ACCESSED_TRIE: &str = r#"
 
 /// What the trie of [`ACCESSED_TRIE`] holds after a walk of `n` puts, summed.
 pub const ACCESSED_TRIE_SUM: &str = "fold(walk(n, build(2, n)), 0)";
+
+/// A tree whose leaf has two fields, so it is a row like its node, with a list at each node: `bump` and `dig` write into every level they are handed alone, `dig` handing back what it does not reach, and `pick` and `find` hand a part back under another name.
+pub const PARTS: &str = r#"
+let pick(@T: Type, n: Nat, a: T, b: T) -> T => match n | 0 => a | m + 1 => pick(m, b, a) end;
+induct Tree: Type
+| leaf(Nat, Nat)
+| node(Nat, Tree, List(Nat), Tree)
+end
+let build(d: Nat, v: Nat) -> Tree =>
+    match d
+    | 0 => Tree/leaf(v, v)
+    | e + 1 => Tree/node(v, build(e, v * 2), [v, v + 1], build(e, v * 2 + 1))
+    end;
+let first(xs: List(Nat)) -> Nat =>
+    match 0 < List/length(xs) | true => List/get(xs, 0) | false => 0 end;
+let raise(xs: List(Nat)) -> List(Nat) =>
+    match 0 < List/length(xs) | true => List/set(xs, 0, List/get(xs, 0) + 10) | false => xs end;
+let sum(t: Tree) -> Nat =>
+    match t | leaf(a, _) => a | node(a, l, _, r) => a + sum(l) + sum(r) end;
+let top(t: Tree) -> Nat => match t | leaf(a, _) => a | node(_, _, xs, _) => first(xs) end;
+let bump(t: Tree) -> Tree =>
+    match t
+    | leaf(a, b) => Tree/leaf(a + 1, b)
+    | node(a, l, xs, r) => Tree/node(a + 1, bump(l), raise(xs), bump(r))
+    end;
+let dig(d: Nat, t: Tree) -> Tree =>
+    match d
+    | 0 => t
+    | e + 1 =>
+        match t
+        | leaf(a, b) => Tree/leaf(a + 1, b)
+        | node(a, l, xs, r) => Tree/node(a + 1, dig(e, l), raise(xs), r)
+        end
+    end;
+let find(k: Nat, t: Tree) -> List(Nat) =>
+    match t
+    | leaf(a, _) => [a]
+    | node(_, l, xs, _) => match k | 0 => xs | m + 1 => find(m, l) end
+    end;
+"#;

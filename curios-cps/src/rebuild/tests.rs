@@ -1186,6 +1186,126 @@ fn each_arm_of_a_round_rebuilds_what_it_takes_apart_where_the_round_binds_anothe
     );
 }
 
+/// `main` builds a `Fork` over a `Pair` and enters a loop over it. A round reads the `Pair` out of the loop's parameter, hands the parameter to a continuation that reads its tag, and then builds a `Pair` of the inner one's slot beside it dying. Its next round is of a `Fork` built over what it built, or, where `itself`, of the parameter again.
+fn looked_into_before_an_update(itself: bool) -> Module {
+    module_with(|module| {
+        let pair = module.add_row(Row {
+            debug_name: Some("Pair".into()),
+            slots: vec![Slot::Tag, Slot::Opaque],
+        });
+        let fork = module.add_row(Row {
+            debug_name: Some("Fork".into()),
+            slots: vec![Slot::Tag, Slot::Opaque],
+        });
+        let [v, inner, p, t, l, s, tag, x, built, onward] = [
+            "v", "inner", "p", "t", "l", "s", "tag", "x", "built", "onward",
+        ]
+        .map(|name| module.add_value(Some(name.into())));
+        let [round, look, update, done] = [(); 4].map(|()| module.reserve_continuation());
+        let to = |target, args| Edge { target, args };
+        let get = |row, index, of| (Intrinsic::RowGet(row, index), vec![Atom::Value(of)]);
+
+        let again = |next| Node::ApplyCont(to(round, vec![Atom::Value(next)]));
+        let next = match itself {
+            true => module.add_node(again(t)),
+            false => {
+                let next = module.add_node(again(onward));
+                module.add_node(Node::LetValue {
+                    result: onward,
+                    value: ValueExpr::Row(fork, vec![nat(1), Atom::Value(built)]),
+                    next,
+                })
+            }
+        };
+        let build = module.add_node(Node::LetValue {
+            result: built,
+            value: ValueExpr::Row(pair, vec![nat(1), Atom::Value(x)]),
+            next,
+        });
+        let (op, args) = get(pair, 1, l);
+        let update_body = module.add_node(Node::LetIntrinsic {
+            result: x,
+            op,
+            args,
+            next: build,
+        });
+        let pick = module.add_node(Node::Switch {
+            scrutinee: Atom::Value(tag),
+            cases: std::collections::BTreeMap::from([(0, to(done, vec![]))]),
+            default: Some(to(update, vec![])),
+        });
+        let (op, args) = get(fork, 0, s);
+        let look_body = module.add_node(Node::LetIntrinsic {
+            result: tag,
+            op,
+            args,
+            next: pick,
+        });
+        let enter_look = module.add_node(Node::ApplyCont(to(look, vec![Atom::Value(t)])));
+        let looks = module.add_node(Node::LetCont {
+            continuations: vec![look, update],
+            body: enter_look,
+        });
+        let (op, args) = get(fork, 1, t);
+        let round_body = module.add_node(Node::LetIntrinsic {
+            result: l,
+            op,
+            args,
+            next: looks,
+        });
+        let done_body = module.add_node(halt_zero());
+        for (continuation, params, body) in [
+            (update, vec![], update_body),
+            (look, vec![s], look_body),
+            (round, vec![t], round_body),
+            (done, vec![], done_body),
+        ] {
+            module.define_continuation(
+                continuation,
+                Continuation {
+                    lineage: None,
+                    debug_name: None,
+                    params,
+                    body,
+                    terminates: false,
+                },
+            );
+        }
+
+        let enter = module.add_node(Node::ApplyCont(to(round, vec![Atom::Value(p)])));
+        let scope = module.add_node(Node::LetCont {
+            continuations: vec![round, done],
+            body: enter,
+        });
+        let build_p = module.add_node(Node::LetValue {
+            result: p,
+            value: ValueExpr::Row(fork, vec![nat(1), Atom::Value(inner)]),
+            next: scope,
+        });
+        let build_inner = module.add_node(Node::LetValue {
+            result: inner,
+            value: ValueExpr::Row(pair, vec![nat(1), Atom::Value(v)]),
+            next: build_p,
+        });
+        module.add_node(Node::LetIntrinsic {
+            result: v,
+            op: Intrinsic::NatAdd,
+            args: vec![nat(3), nat(4)],
+            next: build_inner,
+        })
+    })
+}
+
+/// What a round writes into a part of the loop's parameter is written before the next round looks into its own parameter, which is another object: the part is rebuilt, and the parameter with it. Where the round hands its parameter on as the next round's, that look finds what this round wrote, and the part is copied.
+#[test]
+fn a_part_updated_after_its_holder_was_looked_into_is_rebuilt_where_the_next_round_holds_another() {
+    let another = looked_into_before_an_update(false);
+    assert_eq!(in_place(&another).rows.len(), 2, "{another}");
+
+    let same = looked_into_before_an_update(true);
+    assert_eq!(in_place(&same).rows.len(), 0, "{same}");
+}
+
 /// `main` enters a loop with one number as both its counter and the accumulator each round builds a `Pair` over, and the loop hands what it built to a continuation that reads its slot and builds a `Pair` of it beside it dying.
 fn built_over_a_number_handed_twice() -> Module {
     let mut module = Module::new();
@@ -1826,6 +1946,103 @@ fn what_a_borrowed_continuation_parameter_reads_is_written_into_by_nothing_while
     }
 }
 
+/// `main` builds `p`, a `Fork` over a number and a `Pair`, and enters a continuation `k` with it, which reads both out of its parameter, adds to the number and only then reads the `Pair`'s slot. The continuation `k` goes on to builds a `Fork` keeping `p`'s `Pair`, beside `p` dying.
+fn number_used_before_the_part_beside_it() -> Module {
+    module_with(|module| {
+        let pair = module.add_row(Row {
+            debug_name: Some("Pair".into()),
+            slots: vec![Slot::Tag, Slot::Opaque],
+        });
+        let fork = module.add_row(Row {
+            debug_name: Some("Fork".into()),
+            slots: vec![Slot::Tag, Slot::Opaque, Slot::Opaque],
+        });
+        let [x, inner, p, t, at, part, sum, slot, total] =
+            ["x", "inner", "p", "t", "at", "part", "sum", "slot", "total"]
+                .map(|name| module.add_value(Some(name.into())));
+        let [answer, held, built] =
+            ["answer", "held", "built"].map(|name| module.add_value(Some(name.into())));
+        let [k, after] = [(); 2].map(|()| module.reserve_continuation());
+        let add = |left, right| (Intrinsic::NatAdd, vec![left, right]);
+        let get = |row, index, of| (Intrinsic::RowGet(row, index), vec![Atom::Value(of)]);
+        let ends = |module: &mut Module, steps: Vec<(ValueId, (Intrinsic, Vec<Atom>))>, end| {
+            steps
+                .into_iter()
+                .rev()
+                .fold(end, |next, (result, (op, args))| {
+                    module.add_node(Node::LetIntrinsic {
+                        result,
+                        op,
+                        args,
+                        next,
+                    })
+                })
+        };
+
+        let exit = module.add_node(halt(vec![Atom::Value(answer)]));
+        let build = module.add_node(Node::LetValue {
+            result: built,
+            value: ValueExpr::Row(fork, vec![nat(1), Atom::Value(answer), Atom::Value(held)]),
+            next: exit,
+        });
+        let after_body = ends(module, vec![(held, get(fork, 2, p))], build);
+        let leave = module.add_node(Node::ApplyCont(Edge {
+            target: after,
+            args: vec![Atom::Value(total)],
+        }));
+        let k_body = ends(
+            module,
+            vec![
+                (at, get(fork, 1, t)),
+                (part, get(fork, 2, t)),
+                (sum, add(Atom::Value(at), nat(1))),
+                (slot, get(pair, 1, part)),
+                (total, add(Atom::Value(sum), Atom::Value(slot))),
+            ],
+            leave,
+        );
+        for (continuation, param, body) in [(k, t, k_body), (after, answer, after_body)] {
+            module.define_continuation(
+                continuation,
+                Continuation {
+                    lineage: None,
+                    debug_name: None,
+                    params: vec![param],
+                    body,
+                    terminates: false,
+                },
+            );
+        }
+
+        let enter = module.add_node(Node::ApplyCont(Edge {
+            target: k,
+            args: vec![Atom::Value(p)],
+        }));
+        let scope = module.add_node(Node::LetCont {
+            continuations: vec![k, after],
+            body: enter,
+        });
+        let build_p = module.add_node(Node::LetValue {
+            result: p,
+            value: ValueExpr::Row(fork, vec![nat(1), Atom::Value(x), Atom::Value(inner)]),
+            next: scope,
+        });
+        let build_inner = module.add_node(Node::LetValue {
+            result: inner,
+            value: ValueExpr::Row(pair, vec![nat(1), Atom::Value(x)]),
+            next: build_p,
+        });
+        ends(module, vec![(x, add(nat(3), nat(4)))], build_inner)
+    })
+}
+
+/// A number read out of a borrowed parameter holds nothing a write lands in, so using it while a part read beside it is still read leaves the parameter borrowed, and what it was handed is rebuilt where it dies after: as a loop looking a key up in a map tests a branch's bit before it reads the twig the bit picks, and leaves the insert after it the one name of the map.
+#[test]
+fn a_number_used_while_a_part_beside_it_is_read_leaves_what_holds_them_borrowed() {
+    let module = number_used_before_the_part_beside_it();
+    assert_eq!(in_place(&module).rows.len(), 1, "{module}");
+}
+
 /// What `main` makes of the list it builds before an update of it at index 0, and reads after the update: nothing, or a second holder of the list's storage.
 #[derive(Debug, Clone, Copy)]
 enum Beside {
@@ -1933,6 +2150,64 @@ fn an_update_writes_into_a_list_only_where_nothing_else_holds_it() {
     ] {
         let module = updated_beside(beside, false);
         assert!(in_place(&module).lists.is_empty(), "{beside:?}\n{module}");
+    }
+}
+
+/// `main` builds a list of a value nothing else holds, appends to it, settles what the append answers and updates that at index 0; it reads the update's length and, where `read`, the first list's after it.
+fn settled_over_an_append(read: bool) -> Module {
+    module_with(|module| {
+        let [v, x, r, s, u, a, b] =
+            ["v", "x", "r", "s", "u", "a", "b"].map(|name| module.add_value(Some(name.into())));
+        let mut next = module.add_node(halt(vec![Atom::Value(a)]));
+        if read {
+            next = module.add_node(Node::LetIntrinsic {
+                result: b,
+                op: Intrinsic::ListLen,
+                args: vec![Atom::Value(x)],
+                next,
+            });
+        }
+        for (result, op, args) in [
+            (a, Intrinsic::ListLen, vec![Atom::Value(u)]),
+            (
+                u,
+                Intrinsic::ListSet,
+                vec![Atom::Value(s), nat(0), Atom::Value(v)],
+            ),
+            (s, Intrinsic::ListSettle, vec![Atom::Value(r)]),
+            (
+                r,
+                Intrinsic::ListAppend,
+                vec![Atom::Value(x), Atom::Value(v)],
+            ),
+        ] {
+            next = module.add_node(Node::LetIntrinsic {
+                result,
+                op,
+                args,
+                next,
+            });
+        }
+        let built = module.add_node(Node::LetValue {
+            result: x,
+            value: ValueExpr::List(vec![Atom::Value(v), Atom::Value(v)]),
+            next,
+        });
+        module.add_node(Node::LetIntrinsic {
+            result: v,
+            op: Intrinsic::NatAdd,
+            args: vec![nat(3), nat(4)],
+            next: built,
+        })
+    })
+}
+
+/// An append may write past its list's end in the same storage, and a settle may answer that storage as a leaf, so an update of the leaf would be read through the first list: it copies where that list is read after it, and writes in place where nothing reads the list again.
+#[test]
+fn an_update_of_a_settled_append_copies_while_the_first_list_is_read() {
+    for (read, written) in [(true, 0), (false, 1)] {
+        let module = settled_over_an_append(read);
+        assert_eq!(in_place(&module).lists.len(), written, "{read}\n{module}");
     }
 }
 
@@ -2369,4 +2644,848 @@ fn a_value_read_where_a_chain_of_jumps_ends_is_rebuilt_by_nothing_before_the_cha
 
     let dead = read_past_a_chain(false);
     assert_eq!(in_place(&dead).rows.len(), 1, "{dead}");
+}
+
+/// What keeps a part under no name its holder's reader follows.
+#[derive(Debug, Clone, Copy)]
+enum Keeper {
+    Value,
+    Closure,
+    Cell,
+}
+
+/// The operation `operate` makes of the continuation it resumes, which binds `params` and goes on to `next`.
+fn resuming(
+    module: &mut Module,
+    params: Vec<ValueId>,
+    next: NodeId,
+    operate: impl FnOnce(ContinuationId) -> Node,
+) -> NodeId {
+    let resumed = module.reserve_continuation();
+    module.define_continuation(
+        resumed,
+        Continuation {
+            lineage: None,
+            debug_name: None,
+            params,
+            body: next,
+            terminates: false,
+        },
+    );
+    let operation = module.add_node(operate(resumed));
+    module.add_node(Node::LetCont {
+        continuations: vec![resumed],
+        body: operation,
+    })
+}
+
+/// `main` builds `p` and `q`, each a `Pair` over a part of its own, a `Pair` or, where `listed`, a list, reads `p`'s part into `held`, or `q`'s where `apart`, leaves it with `keeper`, a `Holder` built of it, a function that answers it or a cell filled with it, hands `p` to `deep`, and has the part back from `keeper` once `deep` returns. `deep(t)` reads its parameter's part and builds a `Pair` beside it dying, or updates it where it is a list.
+fn part_kept_before_its_holder_is_handed_on(keeper: Keeper, listed: bool, apart: bool) -> Module {
+    module_with(|module| {
+        let pair = module.add_row(Row {
+            debug_name: Some("Pair".into()),
+            slots: vec![Slot::Tag, Slot::Opaque],
+        });
+        let deep = module.reserve_function();
+        let deep_return = module.reserve_continuation();
+        let [t, part, written] =
+            ["t", "part", "written"].map(|name| module.add_value(Some(name.into())));
+        let hands = module.add_node(Node::ApplyCont(Edge {
+            target: deep_return,
+            args: vec![Atom::Value(written)],
+        }));
+        let write = match listed {
+            true => module.add_node(Node::LetIntrinsic {
+                result: written,
+                op: Intrinsic::ListSet,
+                args: vec![Atom::Value(part), nat(0), nat(9)],
+                next: hands,
+            }),
+            false => {
+                let slot = module.add_value(Some("slot".into()));
+                let build = module.add_node(Node::LetValue {
+                    result: written,
+                    value: ValueExpr::Row(pair, vec![nat(1), Atom::Value(slot)]),
+                    next: hands,
+                });
+                module.add_node(Node::LetIntrinsic {
+                    result: slot,
+                    op: Intrinsic::RowGet(pair, 1),
+                    args: vec![Atom::Value(part)],
+                    next: build,
+                })
+            }
+        };
+        let deep_body = module.add_node(Node::LetIntrinsic {
+            result: part,
+            op: Intrinsic::RowGet(pair, 1),
+            args: vec![Atom::Value(t)],
+            next: write,
+        });
+        module.define_function(
+            deep,
+            Function {
+                lineage: None,
+                debug_name: Some("deep".into()),
+                params: vec![t],
+                return_cont: deep_return,
+                body: deep_body,
+                droppable: Droppable::Never,
+                terminates: false,
+            },
+        );
+
+        let [x, p_part, q_part, p, q, held, handed, again, read] = [
+            "x", "p_part", "q_part", "p", "q", "held", "handed", "again", "read",
+        ]
+        .map(|name| module.add_value(Some(name.into())));
+        let exit = module.add_node(halt(vec![Atom::Value(read)]));
+        let (op, args) = match listed {
+            true => (Intrinsic::ListGet, vec![Atom::Value(again), nat(0)]),
+            false => (Intrinsic::RowGet(pair, 1), vec![Atom::Value(again)]),
+        };
+        let read_part = module.add_node(Node::LetIntrinsic {
+            result: read,
+            op,
+            args,
+            next: exit,
+        });
+        let hand_on = |module: &mut Module, read_back: NodeId| {
+            resuming(module, vec![handed], read_back, |after| Node::ApplyFun {
+                callee: Callee::Known(deep),
+                args: vec![Atom::Value(p)],
+                return_to: after,
+            })
+        };
+        let keep = match keeper {
+            Keeper::Value => {
+                let holder = module.add_row(Row {
+                    debug_name: Some("Holder".into()),
+                    slots: vec![Slot::Opaque],
+                });
+                let kept = module.add_value(Some("kept".into()));
+                let read_back = module.add_node(Node::LetIntrinsic {
+                    result: again,
+                    op: Intrinsic::RowGet(holder, 0),
+                    args: vec![Atom::Value(kept)],
+                    next: read_part,
+                });
+                let next = hand_on(module, read_back);
+                module.add_node(Node::LetValue {
+                    result: kept,
+                    value: ValueExpr::Row(holder, vec![Atom::Value(held)]),
+                    next,
+                })
+            }
+            Keeper::Closure => {
+                let answering = module.reserve_function();
+                let answer = module.reserve_continuation();
+                let body = module.add_node(Node::ApplyCont(Edge {
+                    target: answer,
+                    args: vec![Atom::Value(held)],
+                }));
+                module.define_function(
+                    answering,
+                    Function {
+                        lineage: None,
+                        debug_name: Some("answering".into()),
+                        params: vec![],
+                        return_cont: answer,
+                        body,
+                        droppable: Droppable::Never,
+                        terminates: false,
+                    },
+                );
+                let read_back =
+                    resuming(module, vec![again], read_part, |resumed| Node::ApplyFun {
+                        callee: Callee::Known(answering),
+                        args: vec![],
+                        return_to: resumed,
+                    });
+                let body = hand_on(module, read_back);
+                module.add_node(Node::LetFun {
+                    functions: vec![answering],
+                    body,
+                })
+            }
+            Keeper::Cell => {
+                let [cell, accepted, present] =
+                    ["cell", "accepted", "present"].map(|name| module.add_value(Some(name.into())));
+                let read_back = resuming(module, vec![present, again], read_part, |resumed| {
+                    Node::Cell {
+                        op: CellOp::Poll,
+                        args: vec![Atom::Value(cell)],
+                        return_to: resumed,
+                    }
+                });
+                let next = hand_on(module, read_back);
+                let fill = resuming(module, vec![accepted], next, |resumed| Node::Cell {
+                    op: CellOp::Fill,
+                    args: vec![Atom::Value(cell), Atom::Value(held)],
+                    return_to: resumed,
+                });
+                resuming(module, vec![cell], fill, |resumed| Node::Cell {
+                    op: CellOp::Reserve,
+                    args: vec![],
+                    return_to: resumed,
+                })
+            }
+        };
+        let mut next = module.add_node(Node::LetIntrinsic {
+            result: held,
+            op: Intrinsic::RowGet(pair, 1),
+            args: vec![Atom::Value(if apart { q } else { p })],
+            next: keep,
+        });
+        for (whole, part) in [(q, q_part), (p, p_part)] {
+            let build = module.add_node(Node::LetValue {
+                result: whole,
+                value: ValueExpr::Row(pair, vec![nat(1), Atom::Value(part)]),
+                next,
+            });
+            next = module.add_node(Node::LetValue {
+                result: part,
+                value: match listed {
+                    true => ValueExpr::List(vec![Atom::Value(x)]),
+                    false => ValueExpr::Row(pair, vec![nat(1), Atom::Value(x)]),
+                },
+                next: build,
+            });
+        }
+        let compute = module.add_node(Node::LetIntrinsic {
+            result: x,
+            op: Intrinsic::NatAdd,
+            args: vec![nat(3), nat(4)],
+            next,
+        });
+        module.add_node(Node::LetFun {
+            functions: vec![deep],
+            body: compute,
+        })
+    })
+}
+
+/// A part left with a new value, a closure or a cell before what it was read out of is handed on is that keeper's too: the callee may write into no part it reads there, a row or a list, though the name the part was read under is dead.
+#[test]
+fn a_part_kept_before_its_holder_is_handed_on_is_written_into_by_nothing_the_callee_reads() {
+    for keeper in [Keeper::Value, Keeper::Closure, Keeper::Cell] {
+        for listed in [false, true] {
+            for (apart, written) in [(false, 0), (true, 1)] {
+                let module = part_kept_before_its_holder_is_handed_on(keeper, listed, apart);
+                module.verify().unwrap();
+                let found = in_place(&module);
+                assert_eq!(
+                    found.rows.len() + found.lists.len(),
+                    written,
+                    "{keeper:?}, listed: {listed}, apart: {apart}: {found:?}\n{module}"
+                );
+            }
+        }
+    }
+}
+
+/// `main` builds `p` and `q`, each a `Pair` over a `Pair` of its own, and hands `p`, or `q` where `apart`, to `via`, whose tail call `pick(t)` hands back the part it reads: an accessor's read, answered where no call resumes. It then hands `p` to `deep`, which builds a `Pair` beside the part it reads dying, and reads what `via` handed back.
+fn part_handed_back_through_a_tail_call(apart: bool) -> Module {
+    module_with(|module| {
+        let pair = module.add_row(Row {
+            debug_name: Some("Pair".into()),
+            slots: vec![Slot::Tag, Slot::Opaque],
+        });
+        let [pick, via, deep] = std::array::from_fn(|_| module.reserve_function());
+        let [pick_return, via_return, deep_return, resumed, after] =
+            std::array::from_fn(|_| module.reserve_continuation());
+        let function = |param, return_cont, body| Function {
+            lineage: None,
+            debug_name: None,
+            params: vec![param],
+            return_cont,
+            body,
+            droppable: Droppable::Never,
+            terminates: false,
+        };
+        let continuation = |param, body| Continuation {
+            lineage: None,
+            debug_name: None,
+            params: vec![param],
+            body,
+            terminates: false,
+        };
+        let [t, field, u, w, part, slot, written] = std::array::from_fn(|_| module.add_value(None));
+        let hands = module.add_node(Node::ApplyCont(Edge {
+            target: pick_return,
+            args: vec![Atom::Value(field)],
+        }));
+        let picks = module.add_node(Node::LetIntrinsic {
+            result: field,
+            op: Intrinsic::RowGet(pair, 1),
+            args: vec![Atom::Value(t)],
+            next: hands,
+        });
+        module.define_function(pick, function(t, pick_return, picks));
+        let tail = module.add_node(Node::ApplyFun {
+            callee: Callee::Known(pick),
+            args: vec![Atom::Value(u)],
+            return_to: via_return,
+        });
+        module.define_function(via, function(u, via_return, tail));
+        let hands = module.add_node(Node::ApplyCont(Edge {
+            target: deep_return,
+            args: vec![Atom::Value(written)],
+        }));
+        let build = module.add_node(Node::LetValue {
+            result: written,
+            value: ValueExpr::Row(pair, vec![nat(1), Atom::Value(slot)]),
+            next: hands,
+        });
+        let reads_slot = module.add_node(Node::LetIntrinsic {
+            result: slot,
+            op: Intrinsic::RowGet(pair, 1),
+            args: vec![Atom::Value(part)],
+            next: build,
+        });
+        let reads_part = module.add_node(Node::LetIntrinsic {
+            result: part,
+            op: Intrinsic::RowGet(pair, 1),
+            args: vec![Atom::Value(w)],
+            next: reads_slot,
+        });
+        module.define_function(deep, function(w, deep_return, reads_part));
+
+        let [x, p_part, q_part, p, q, held, handed, read] =
+            std::array::from_fn(|_| module.add_value(None));
+        let exit = module.add_node(halt(vec![Atom::Value(read)]));
+        let reads_held = module.add_node(Node::LetIntrinsic {
+            result: read,
+            op: Intrinsic::RowGet(pair, 1),
+            args: vec![Atom::Value(held)],
+            next: exit,
+        });
+        module.define_continuation(after, continuation(handed, reads_held));
+        let writes = module.add_node(Node::ApplyFun {
+            callee: Callee::Known(deep),
+            args: vec![Atom::Value(p)],
+            return_to: after,
+        });
+        let writes = module.add_node(Node::LetCont {
+            continuations: vec![after],
+            body: writes,
+        });
+        module.define_continuation(resumed, continuation(held, writes));
+        let asks = module.add_node(Node::ApplyFun {
+            callee: Callee::Known(via),
+            args: vec![Atom::Value(if apart { q } else { p })],
+            return_to: resumed,
+        });
+        let mut next = module.add_node(Node::LetCont {
+            continuations: vec![resumed],
+            body: asks,
+        });
+        for (whole, part) in [(q, q_part), (p, p_part)] {
+            let build = module.add_node(Node::LetValue {
+                result: whole,
+                value: ValueExpr::Row(pair, vec![nat(1), Atom::Value(part)]),
+                next,
+            });
+            next = module.add_node(Node::LetValue {
+                result: part,
+                value: ValueExpr::Row(pair, vec![nat(1), Atom::Value(x)]),
+                next: build,
+            });
+        }
+        let compute = module.add_node(Node::LetIntrinsic {
+            result: x,
+            op: Intrinsic::NatAdd,
+            args: vec![nat(3), nat(4)],
+            next,
+        });
+        module.add_node(Node::LetFun {
+            functions: vec![pick, via, deep],
+            body: compute,
+        })
+    })
+}
+
+/// A part an accessor reads is its caller's own field read only where the call is followed to what it resumes: a tail call hands the part to a caller that knows it by no name, so what it was read out of is owned, and no callee writes into the part afterwards.
+#[test]
+fn a_part_an_accessors_tail_call_hands_back_is_written_into_by_no_later_callee() {
+    for (apart, written) in [(false, 0), (true, 1)] {
+        let module = part_handed_back_through_a_tail_call(apart);
+        module.verify().unwrap();
+        let found = in_place(&module);
+        assert_eq!(
+            found.rows.len(),
+            written,
+            "apart: {apart}: {found:?}\n{module}"
+        );
+    }
+}
+
+/// `main` builds a `Pair` over a list of one, a number, or a `Pair` where `rows`, reads the list and its element, hands the `Pair` to `deep`, which updates the list it reads there, and then reads the element.
+fn element_kept_past_its_lists_holder(rows: bool) -> Module {
+    module_with(|module| {
+        let pair = module.add_row(Row {
+            debug_name: Some("Pair".into()),
+            slots: vec![Slot::Tag, Slot::Opaque],
+        });
+        let deep = module.reserve_function();
+        let [deep_return, after] = std::array::from_fn(|_| module.reserve_continuation());
+        let [t, part, updated] = std::array::from_fn(|_| module.add_value(None));
+        let hands = module.add_node(Node::ApplyCont(Edge {
+            target: deep_return,
+            args: vec![Atom::Value(updated)],
+        }));
+        let update = module.add_node(Node::LetIntrinsic {
+            result: updated,
+            op: Intrinsic::ListSet,
+            args: vec![Atom::Value(part), nat(0), nat(9)],
+            next: hands,
+        });
+        let deep_body = module.add_node(Node::LetIntrinsic {
+            result: part,
+            op: Intrinsic::RowGet(pair, 1),
+            args: vec![Atom::Value(t)],
+            next: update,
+        });
+        module.define_function(
+            deep,
+            Function {
+                lineage: None,
+                debug_name: Some("deep".into()),
+                params: vec![t],
+                return_cont: deep_return,
+                body: deep_body,
+                droppable: Droppable::Never,
+                terminates: false,
+            },
+        );
+
+        let [x, inner, list, p, held, element, handed] =
+            std::array::from_fn(|_| module.add_value(None));
+        let after_body = match rows {
+            false => module.add_node(halt(vec![Atom::Value(element)])),
+            true => {
+                let read = module.add_value(None);
+                let exit = module.add_node(halt(vec![Atom::Value(read)]));
+                module.add_node(Node::LetIntrinsic {
+                    result: read,
+                    op: Intrinsic::RowGet(pair, 1),
+                    args: vec![Atom::Value(element)],
+                    next: exit,
+                })
+            }
+        };
+        module.define_continuation(
+            after,
+            Continuation {
+                lineage: None,
+                debug_name: None,
+                params: vec![handed],
+                body: after_body,
+                terminates: false,
+            },
+        );
+        let call = module.add_node(Node::ApplyFun {
+            callee: Callee::Known(deep),
+            args: vec![Atom::Value(p)],
+            return_to: after,
+        });
+        let scope = module.add_node(Node::LetCont {
+            continuations: vec![after],
+            body: call,
+        });
+        let read_element = module.add_node(Node::LetIntrinsic {
+            result: element,
+            op: Intrinsic::ListGet,
+            args: vec![Atom::Value(held), nat(0)],
+            next: scope,
+        });
+        let read_list = module.add_node(Node::LetIntrinsic {
+            result: held,
+            op: Intrinsic::RowGet(pair, 1),
+            args: vec![Atom::Value(p)],
+            next: read_element,
+        });
+        let mut next = read_list;
+        for (result, value) in [
+            (p, ValueExpr::Row(pair, vec![nat(1), Atom::Value(list)])),
+            (
+                list,
+                ValueExpr::List(vec![Atom::Value(if rows { inner } else { x })]),
+            ),
+            (inner, ValueExpr::Row(pair, vec![nat(1), Atom::Value(x)])),
+        ] {
+            next = module.add_node(Node::LetValue {
+                result,
+                value,
+                next,
+            });
+        }
+        let compute = module.add_node(Node::LetIntrinsic {
+            result: x,
+            op: Intrinsic::NatAdd,
+            args: vec![nat(3), nat(4)],
+            next,
+        });
+        module.add_node(Node::LetFun {
+            functions: vec![deep],
+            body: compute,
+        })
+    })
+}
+
+/// A number read out of a list is no part of what holds the list, so one still named once the holder is handed on keeps no write from the list; a row read out of it is.
+#[test]
+fn a_number_read_out_of_a_list_keeps_nothing_of_what_holds_it() {
+    for (rows, written) in [(false, 1), (true, 0)] {
+        let module = element_kept_past_its_lists_holder(rows);
+        module.verify().unwrap();
+        let found = in_place(&module);
+        assert_eq!(
+            found.lists.len(),
+            written,
+            "rows: {rows}: {found:?}\n{module}"
+        );
+    }
+}
+
+/// `main` builds `p` and `q`, each an `Outer` over a `Holder` over a list of its own, has `find` hand back `p`'s list, or `q`'s where `apart`, hands `p` to `touch`, and reads the list `find` handed back. `touch(u, tag, deep)` hands `u` back, or stores its list in a `Kind` under `tag`, or under a literal where `stated`, reads it out again, updates it, and builds an `Outer` over the update.
+fn updated_out_of_a_tagged_row(stated: bool, apart: bool) -> Module {
+    module_with(|module| {
+        let [outer, holder] = ["Outer", "Holder"].map(|name| {
+            module.add_row(Row {
+                debug_name: Some(name.into()),
+                slots: vec![Slot::Opaque],
+            })
+        });
+        let kind = module.add_row(Row {
+            debug_name: Some("Kind".into()),
+            slots: vec![Slot::Tag, Slot::Opaque],
+        });
+        let [find, touch] = std::array::from_fn(|_| module.reserve_function());
+        let [find_return, touch_return, deeper] =
+            std::array::from_fn(|_| module.reserve_continuation());
+        let function = |name: &str, params, return_cont, body| Function {
+            lineage: None,
+            debug_name: Some(name.into()),
+            params,
+            return_cont,
+            body,
+            droppable: Droppable::Never,
+            terminates: false,
+        };
+        let read = |module: &mut Module, result, row, slot, of, next| {
+            module.add_node(Node::LetIntrinsic {
+                result,
+                op: Intrinsic::RowGet(row, slot),
+                args: vec![Atom::Value(of)],
+                next,
+            })
+        };
+        let build = |module: &mut Module, result, row, atoms, next| {
+            module.add_node(Node::LetValue {
+                result,
+                value: ValueExpr::Row(row, atoms),
+                next,
+            })
+        };
+
+        let [t, inner, xs] = ["t", "inner", "xs"].map(|name| module.add_value(Some(name.into())));
+        let hands = module.add_node(Node::ApplyCont(Edge {
+            target: find_return,
+            args: vec![Atom::Value(xs)],
+        }));
+        let reads = read(module, xs, holder, 0, inner, hands);
+        let body = read(module, inner, outer, 0, t, reads);
+        module.define_function(find, function("find", vec![t], find_return, body));
+
+        let [u, tag, deep, below, ys, k, zs, w, h, o] =
+            ["u", "tag", "deep", "below", "ys", "k", "zs", "w", "h", "o"]
+                .map(|name| module.add_value(Some(name.into())));
+        let hands = module.add_node(Node::ApplyCont(Edge {
+            target: touch_return,
+            args: vec![Atom::Value(o)],
+        }));
+        let builds = build(module, o, outer, vec![Atom::Value(h)], hands);
+        let builds = build(module, h, holder, vec![Atom::Value(w)], builds);
+        let updates = module.add_node(Node::LetIntrinsic {
+            result: w,
+            op: Intrinsic::ListSet,
+            args: vec![Atom::Value(zs), nat(0), nat(9)],
+            next: builds,
+        });
+        let reads = read(module, zs, kind, 1, k, updates);
+        let tagged = match stated {
+            true => nat(1),
+            false => Atom::Value(tag),
+        };
+        let stores = build(module, k, kind, vec![tagged, Atom::Value(ys)], reads);
+        let reads = read(module, ys, holder, 0, below, stores);
+        let reads = read(module, below, outer, 0, u, reads);
+        module.define_continuation(
+            deeper,
+            Continuation {
+                lineage: None,
+                debug_name: None,
+                params: vec![],
+                body: reads,
+                terminates: false,
+            },
+        );
+        let switch = module.add_node(Node::Switch {
+            scrutinee: Atom::Value(deep),
+            cases: std::collections::BTreeMap::from([(
+                0,
+                Edge {
+                    target: touch_return,
+                    args: vec![Atom::Value(u)],
+                },
+            )]),
+            default: Some(Edge {
+                target: deeper,
+                args: vec![],
+            }),
+        });
+        let body = module.add_node(Node::LetCont {
+            continuations: vec![deeper],
+            body: switch,
+        });
+        module.define_function(
+            touch,
+            function("touch", vec![u, tag, deep], touch_return, body),
+        );
+
+        let [x, p, q, held, touched, first] = ["x", "p", "q", "held", "touched", "first"]
+            .map(|name| module.add_value(Some(name.into())));
+        let exit = module.add_node(halt(vec![Atom::Value(first)]));
+        let reads = module.add_node(Node::LetIntrinsic {
+            result: first,
+            op: Intrinsic::ListGet,
+            args: vec![Atom::Value(held), nat(0)],
+            next: exit,
+        });
+        let touches = resuming(module, vec![touched], reads, |after| Node::ApplyFun {
+            callee: Callee::Known(touch),
+            args: vec![Atom::Value(p), nat(1), nat(1)],
+            return_to: after,
+        });
+        let mut next = resuming(module, vec![held], touches, |after| Node::ApplyFun {
+            callee: Callee::Known(find),
+            args: vec![Atom::Value(if apart { q } else { p })],
+            return_to: after,
+        });
+        for whole in [q, p] {
+            let [list, part] = ["list", "part"].map(|name| module.add_value(Some(name.into())));
+            let builds = build(module, whole, outer, vec![Atom::Value(part)], next);
+            let builds = build(module, part, holder, vec![Atom::Value(list)], builds);
+            next = module.add_node(Node::LetValue {
+                result: list,
+                value: ValueExpr::List(vec![Atom::Value(x)]),
+                next: builds,
+            });
+        }
+        let compute = module.add_node(Node::LetIntrinsic {
+            result: x,
+            op: Intrinsic::NatAdd,
+            args: vec![nat(3), nat(4)],
+            next,
+        });
+        module.add_node(Node::LetFun {
+            functions: vec![find, touch],
+            body: compute,
+        })
+    })
+}
+
+/// A list stored in a row under a computed tag is updated where any read of that slot hands it to an update, as one stored under a literal tag is: what looked it up before keeps it, and nothing writes into it.
+#[test]
+fn a_list_stored_under_a_computed_tag_is_updated_where_a_read_of_the_row_updates_it() {
+    for stated in [true, false] {
+        for (apart, written) in [(false, 0), (true, 1)] {
+            let module = updated_out_of_a_tagged_row(stated, apart);
+            module.verify().unwrap();
+            assert_eq!(
+                in_place(&module).lists.len(),
+                written,
+                "stated: {stated}, apart: {apart}\n{module}"
+            );
+        }
+    }
+}
+
+/// `main` builds an `Outer` over a `Holder` over a list, and enters a loop holding another list. Each round reads the `Holder` out of the `Outer`, by a read or, where `accessed`, by a call of `pick`, whose return hands back that read. A round that goes on hands the next the `Holder`'s list where `held`, and the list it holds otherwise; the last updates the `Holder`'s list and reads the one it holds.
+fn read_on_two_rounds(accessed: bool, held: bool) -> Module {
+    module_with(|module| {
+        let [outer, holder] = ["Outer", "Holder"].map(|name| {
+            module.add_row(Row {
+                debug_name: Some(name.into()),
+                slots: vec![Slot::Opaque],
+            })
+        });
+        let [round, last, onward] = std::array::from_fn(|_| module.reserve_continuation());
+        let continuation = |params, body| Continuation {
+            lineage: None,
+            debug_name: None,
+            params,
+            body,
+            terminates: false,
+        };
+        let [x, list, part, whole, other, k, q, r, b, j, w, first] = [
+            "x", "list", "part", "whole", "other", "k", "q", "r", "b", "j", "w", "first",
+        ]
+        .map(|name| module.add_value(Some(name.into())));
+
+        let exit = module.add_node(halt(vec![Atom::Value(first)]));
+        let reads = module.add_node(Node::LetIntrinsic {
+            result: first,
+            op: Intrinsic::ListGet,
+            args: vec![Atom::Value(q), nat(0)],
+            next: exit,
+        });
+        let updates = module.add_node(Node::LetIntrinsic {
+            result: w,
+            op: Intrinsic::ListSet,
+            args: vec![Atom::Value(b), nat(0), nat(9)],
+            next: reads,
+        });
+        let body = module.add_node(Node::LetIntrinsic {
+            result: b,
+            op: Intrinsic::RowGet(holder, 0),
+            args: vec![Atom::Value(r)],
+            next: updates,
+        });
+        module.define_continuation(last, continuation(vec![], body));
+
+        let a = held.then(|| module.add_value(Some("a".into())));
+        let enters = module.add_node(Node::ApplyCont(Edge {
+            target: round,
+            args: vec![Atom::Value(j), Atom::Value(a.unwrap_or(q))],
+        }));
+        let reads = match a {
+            Some(a) => module.add_node(Node::LetIntrinsic {
+                result: a,
+                op: Intrinsic::RowGet(holder, 0),
+                args: vec![Atom::Value(r)],
+                next: enters,
+            }),
+            None => enters,
+        };
+        let body = module.add_node(Node::LetIntrinsic {
+            result: j,
+            op: Intrinsic::NatSub,
+            args: vec![Atom::Value(k), nat(1)],
+            next: reads,
+        });
+        module.define_continuation(onward, continuation(vec![], body));
+
+        let switch = module.add_node(Node::Switch {
+            scrutinee: Atom::Value(k),
+            cases: std::collections::BTreeMap::from([(
+                0,
+                Edge {
+                    target: last,
+                    args: vec![],
+                },
+            )]),
+            default: Some(Edge {
+                target: onward,
+                args: vec![],
+            }),
+        });
+        let arms = module.add_node(Node::LetCont {
+            continuations: vec![last, onward],
+            body: switch,
+        });
+        let pick = accessed.then(|| {
+            let pick = module.reserve_function();
+            let pick_return = module.reserve_continuation();
+            let [t, picked] = ["t", "picked"].map(|name| module.add_value(Some(name.into())));
+            let hands = module.add_node(Node::ApplyCont(Edge {
+                target: pick_return,
+                args: vec![Atom::Value(picked)],
+            }));
+            let body = module.add_node(Node::LetIntrinsic {
+                result: picked,
+                op: Intrinsic::RowGet(outer, 0),
+                args: vec![Atom::Value(t)],
+                next: hands,
+            });
+            module.define_function(
+                pick,
+                Function {
+                    lineage: None,
+                    debug_name: Some("pick".into()),
+                    params: vec![t],
+                    return_cont: pick_return,
+                    body,
+                    droppable: Droppable::Never,
+                    terminates: false,
+                },
+            );
+            pick
+        });
+        let body = match pick {
+            Some(pick) => resuming(module, vec![r], arms, |after| Node::ApplyFun {
+                callee: Callee::Known(pick),
+                args: vec![Atom::Value(whole)],
+                return_to: after,
+            }),
+            None => module.add_node(Node::LetIntrinsic {
+                result: r,
+                op: Intrinsic::RowGet(outer, 0),
+                args: vec![Atom::Value(whole)],
+                next: arms,
+            }),
+        };
+        module.define_continuation(round, continuation(vec![k, q], body));
+
+        let enters = module.add_node(Node::ApplyCont(Edge {
+            target: round,
+            args: vec![nat(2), Atom::Value(other)],
+        }));
+        let mut next = module.add_node(Node::LetCont {
+            continuations: vec![round],
+            body: enters,
+        });
+        for (result, value) in [
+            (other, ValueExpr::List(vec![Atom::Value(x)])),
+            (whole, ValueExpr::Row(outer, vec![Atom::Value(part)])),
+            (part, ValueExpr::Row(holder, vec![Atom::Value(list)])),
+            (list, ValueExpr::List(vec![Atom::Value(x)])),
+        ] {
+            next = module.add_node(Node::LetValue {
+                result,
+                value,
+                next,
+            });
+        }
+        let compute = module.add_node(Node::LetIntrinsic {
+            result: x,
+            op: Intrinsic::NatAdd,
+            args: vec![nat(3), nat(4)],
+            next,
+        });
+        match pick {
+            Some(pick) => module.add_node(Node::LetFun {
+                functions: vec![pick],
+                body: compute,
+            }),
+            None => compute,
+        }
+    })
+}
+
+/// What an accessor reads out of a value a loop binds once is one object on every round, as what a read there binds is: a part of it a round hands the next is written into by nothing that reads the part again.
+#[test]
+fn a_part_read_through_an_accessor_on_two_rounds_is_one_object() {
+    for accessed in [false, true] {
+        for (held, written) in [(true, 0), (false, 1)] {
+            let module = read_on_two_rounds(accessed, held);
+            module.verify().unwrap();
+            assert_eq!(
+                in_place(&module).lists.len(),
+                written,
+                "accessed: {accessed}, held: {held}\n{module}"
+            );
+        }
+    }
 }
