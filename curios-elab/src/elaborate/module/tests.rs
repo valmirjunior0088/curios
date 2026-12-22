@@ -418,3 +418,18 @@ fn what_a_closing_declaration_recorded_is_restated_in_one_pass() {
     };
     assert_eq!(outer.arguments[0].term.identity(), inner.identity());
 }
+
+/// A declaration's domains are sized against the sort its header writes: handed a term that is no sort, the sizing stops on the invariant, where recording nothing would leave the domains free to sit above the declaration.
+#[test]
+#[should_panic(expected = "a former's type ends in the sort its declaration writes")]
+fn a_result_sort_that_is_no_sort_stops_the_sizing() {
+    let mut context = Context::with_default_budget(SYNTAX);
+
+    let _ = size_domains(
+        &mut context,
+        &[],
+        &[],
+        0,
+        &Term::intrinsic(Intrinsic::NatType),
+    );
+}

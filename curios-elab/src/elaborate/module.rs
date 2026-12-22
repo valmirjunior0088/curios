@@ -58,9 +58,10 @@ fn size_domains(
     let Subterm::Sort(Sort {
         quality: _,
         level: result_level,
-    }) = &*reduce_with(context, result_sort)?
+    }) = &**result_sort
     else {
-        return Ok(());
+        // A header writes a sort and nothing else, and its former's type ends in that sort, so a term here is a defect of whoever built the type.
+        unreachable!("a former's type ends in the sort its declaration writes");
     };
     let result_level = result_level.clone();
 
