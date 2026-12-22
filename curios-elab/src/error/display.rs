@@ -1362,9 +1362,7 @@ impl Displayed<'_> {
             }
             Error::DuplicateTupleLabel { label } => {
                 f.text("duplicate field");
-                f.stating(format_args!(
-                    "`{label}` labels two fields of this tuple type"
-                ));
+                f.stating(format_args!("`{label}` labels two fields of this tuple"));
             }
             Error::DuplicateInduct { name } => {
                 f.text("duplicate declaration");

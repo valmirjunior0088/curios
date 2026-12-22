@@ -23,11 +23,12 @@ pub fn elaborate_tuple_type(
     profile!("aggregate::elaborate_tuple_type");
     // Labels are part of the type's identity and the target of `.label` resolution, so they must be unique and survive the rebuild verbatim (the walk gensyms its binders to keep nested frames collision-free; `relabel` restores the written names afterwards).
     let source_labels = tt.telescope.labels();
-    for (position, label) in source_labels.iter().enumerate() {
-        if !label.is_empty() && source_labels[..position].contains(label) {
-            return Err(Error::duplicate_tuple_label(label.to_string()));
-        }
-    }
+    labelled_once(
+        source_labels
+            .iter()
+            .copied()
+            .filter(|label| !label.is_empty()),
+    )?;
 
     // One walk, each field type opened once at the binders before it, rather than a recursion reopening the rest per field.
     let mut fields = Vec::new();
@@ -76,6 +77,18 @@ pub fn elaborate_tuple_type(
     Ok((rebuilt, sort.term()))
 }
 
+/// Hold each of `labels`, those the fields of one tuple are written with, to be written once: a label names one field, in a tuple type and in a literal alike.
+fn labelled_once<'l>(labels: impl Iterator<Item = &'l str>) -> Result<(), Error> {
+    let mut written = BTreeSet::new();
+    for label in labels {
+        if !written.insert(label) {
+            return Err(Error::duplicate_tuple_label(label.to_string()));
+        }
+    }
+
+    Ok(())
+}
+
 /// A tuple as a literal holds it: its fields, and the label each is written with, `names` being empty where none is.
 #[derive(Debug, Clone, Copy)]
 pub struct TupleLiteral<'t> {
@@ -103,6 +116,8 @@ pub fn elaborate_tuple(
     mode: Mode,
 ) -> Result<(Term, Term), Error> {
     profile!("aggregate::elaborate_tuple");
+    // Asked of every literal before its type is, one that waits for its type among them: a type made from the literal has the labels it is written with.
+    labelled_once(names.iter().flatten().map(String::as_str))?;
 
     let expected = match mode {
         Mode::Check(expected) => expected,

@@ -132,3 +132,25 @@ fn dependent_record_projects_by_label() {
 
     assert!(typecheck(source).is_ok());
 }
+
+/// A literal no type is expected of makes its own type of the labels it writes, and one that waits for its type does so later, so a label written twice is refused in the literal: read back, the second would name the first's field.
+#[test]
+fn a_literal_that_labels_two_fields_alike_is_rejected() {
+    for literal in [
+        "let z = (x = 0, x = 1); /std/Nat/to_str(z.x)",
+        "let (x = a, x = b) = (x = 0, x = 1); /std/Nat/to_str(a + b)",
+        "match (x = 0, x = 1) | (x = a, x = b) => /std/Nat/to_str(a + b) end",
+        "let id(@A: Type, a: A) -> A => a; /std/Nat/to_str(id((x = 0, x = 1)).x)",
+        "let z: {x: /std/Nat, y: /std/Nat} = (x = 0, x = 1); /std/Nat/to_str(z.x)",
+    ] {
+        let source = |literal: &str| format!("let subject: /std/Str = {literal}; /std/Io/pure(())");
+
+        let error = typecheck(&source(literal)).unwrap_err();
+        assert!(
+            error.contains("`x` labels two fields of this tuple"),
+            "{literal}: {error}"
+        );
+        let distinct = literal.replace("x = 1", "y = 1").replace("x = b", "y = b");
+        typecheck(&source(&distinct)).unwrap_or_else(|error| panic!("{distinct}: {error}"));
+    }
+}
