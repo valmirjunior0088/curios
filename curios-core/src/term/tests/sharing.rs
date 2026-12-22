@@ -1,6 +1,11 @@
 //! Memoized rewrites keep sharing, and a deep term compares, releases and captures without native recursion.
 
-use {crate::term::test_support::*, crate::*, std::rc::Rc};
+use {
+    crate::term::test_support::*,
+    crate::*,
+    curios_num::{Binary, Natural},
+    std::rc::Rc,
+};
 
 #[test]
 fn a_memoized_rewrite_keeps_a_shared_subterm_shared() {
@@ -262,6 +267,31 @@ fn every_walk_answers_a_doubling_term_in_its_own_size() {
         )
     };
 
+    // A run no concatenation fuses, under sixty that each hold the one below twice: `65 · 2⁶⁰` bytes, more than a machine word counts, and a list of `2⁶⁰` elements.
+    let bytes = (0..60).fold(
+        Term::intrinsic(Intrinsic::Bytes(Binary::from_bytes(vec![7; 65]))),
+        |below, _| Term::intrinsic(Intrinsic::bytes_concat([below.clone(), below])),
+    );
+    let list = (0..60).fold(
+        Term::intrinsic(Intrinsic::List {
+            element: Term::intrinsic(Intrinsic::NatType),
+            items: vec![Term::free_var(&x)].into(),
+        }),
+        |below, _| {
+            Term::intrinsic(Intrinsic::list_concat(
+                Term::intrinsic(Intrinsic::NatType),
+                [below.clone(), below],
+            ))
+        },
+    );
+    let (long, seam) = (Natural::from(65u128 << 60), Natural::from(65u128 << 59));
+    let pieces = |start: &Natural, count: &Natural| {
+        FreeMonoid::Bytes
+            .measured_window(&bytes, start, count)
+            .and_then(Result::ok)
+            .map(|pieces| pieces.len())
+    };
+
     let rows: Vec<(&str, bool)> = vec![
         ("equality", term == doubled(base.clone(), 60)),
         (
@@ -354,6 +384,40 @@ fn every_walk_answers_a_doubling_term_in_its_own_size() {
                 })
                 .expect("substituting a ground level cannot overflow"),
             ),
+        ),
+        (
+            "a byte string's length",
+            FreeMonoid::Bytes.measure(&bytes) == Some(long.clone()),
+        ),
+        (
+            "a list's length",
+            FreeMonoid::List.measure(&list) == Some(Natural::from(1u64 << 60)),
+        ),
+        (
+            "a length before an open tail",
+            Sequence::Bytes.counted(&Term::intrinsic(Intrinsic::bytes_concat([
+                bytes.clone(),
+                Term::free_var(&y),
+            ]))) == Some((long.clone(), Term::free_var(&y))),
+        ),
+        (
+            "a window over the seam",
+            pieces(&seam.monus(&Natural::one()), &Natural::from(2u8)) == Some(2),
+        ),
+        (
+            "a window over all of it",
+            pieces(&Natural::zero(), &long) == Some(1),
+        ),
+        (
+            "the run an index falls in",
+            FreeMonoid::List
+                .holding(&list, &Natural::from((1u64 << 60) - 1))
+                .and_then(Result::ok)
+                .is_some_and(|held| held.levels.len() == 60 && held.at.is_zero()),
+        ),
+        (
+            "whether a value is read to its end",
+            FreeMonoid::Bytes.whole(&bytes),
         ),
     ];
 

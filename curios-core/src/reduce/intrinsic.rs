@@ -36,7 +36,7 @@ use {
 
 /// The three pointwise rows fold by one rule: two wholly literal operands of one length combine in the packed representation, and anything else keeps the node it was written as.
 ///
-/// **A concatenation of runs is wholly literal.** [`FUSION_CAP`] keeps the node of one whose runs are long rather than recopying them, and that node is the same closed value as the run it would have fused to; every other fold a closed concatenation reaches reads its spine, and this one reads its bytes, fused here (`bytes_runs`). Both operands are read before either is fused, so a fold that declines spends nothing on the operand it could read.
+/// **A concatenation of runs is wholly literal.** [`FUSION_CAP`] keeps the node of one whose runs are long rather than recopying them, and that node is the same closed value as the run it would have fused to; every other fold a closed concatenation reaches reads its spine, and this one reads its bytes, fused here (`bytes_run`). Both operands are measured before either is fused, so a fold that declines spends nothing on the operand it could read.
 ///
 /// **Two literals of different lengths decline to fold rather than trapping.** The bound in the type is what forbids the pair, and the checker is what enforces it; a reducer that answered here would be deciding a proposition it may not construct — the defect `Intrinsic::signature`'s module documentation records the bound fields as existing to remove — and one that panicked would turn an ill-typed term into a crash instead of a report. Declining costs reductions and never an answer, which is `FreeMonoid::single_generator`'s trade at a different seam.
 fn reduce_bytes_pointwise(
@@ -50,17 +50,12 @@ fn reduce_bytes_pointwise(
     let left = reducer.reduce_forced(left.clone())?;
     let right = reducer.reduce_forced(right.clone())?;
 
-    let length = |runs: &[Binary]| runs.iter().map(Binary::len).sum::<usize>();
-    if let (Some(runs_left), Some(runs_right)) = (bytes_runs(&left), bytes_runs(&right))
-        && length(&runs_left) == length(&runs_right)
+    if let Some(length) = FreeMonoid::Bytes.literal_length(&left)
+        && FreeMonoid::Bytes.literal_length(&right).as_ref() == Some(&length)
     {
         // A lone run is read as it stands; only a concatenation is fused, and pays for it.
-        let mut run = |runs: Vec<Binary>| match runs.as_slice() {
-            [run] => Ok(run.clone()),
-            runs => bytes_fused(reducer, &runs.iter().collect::<Vec<_>>()),
-        };
-        let run_left = run(runs_left)?;
-        let run_right = run(runs_right)?;
+        let run_left = bytes_run(reducer, &left, &length)?;
+        let run_right = bytes_run(reducer, &right, &length)?;
 
         // Three payloads: each operand normalizes into a buffer of its own, and the combined run collects into a third.
         reducer.spend(Cost::packed_bytes(run_left.len() as u64).saturating_mul(3))?;
@@ -1188,32 +1183,28 @@ pub fn reduce_intrinsic(
                     in_range.clone(),
                 )));
             }
-            // An index into a value measured whole is written into the run that holds it, found by counting, the runs around it kept.
-            if let (Some(i), Some(segments)) = (i, FreeMonoid::List.segments(&list)) {
-                let mut before = 0usize;
-                let mut written = false;
-                let mut operands = Vec::with_capacity(segments.len());
-                for (run, length) in segments {
-                    match !written && i - before < length {
-                        true => {
-                            written = true;
-                            operands.push(Term::intrinsic(Intrinsic::list_set(
-                                type_.clone(),
-                                run.clone(),
-                                Term::intrinsic(Intrinsic::Nat(Nat::new(i - before))),
-                                item.clone(),
-                                in_range.clone(),
-                            )));
-                        }
-                        false => {
-                            operands.push(run.clone());
-                            if !written {
-                                before += length;
-                            }
-                        }
+            // An index into a value measured whole is written into the run that holds it, found by counting, and each concatenation that run stands in is rebuilt around it, its other operands kept.
+            match as_natural(&index_reduced)
+                .and_then(|index| FreeMonoid::List.holding(&list, &index))
+            {
+                Some(Ok(held)) => {
+                    let mut rebuilt = Term::intrinsic(Intrinsic::list_set(
+                        type_.clone(),
+                        held.run.clone(),
+                        Term::intrinsic(Intrinsic::Nat(Nat::new(held.at))),
+                        item.clone(),
+                        in_range.clone(),
+                    ));
+                    for (operands, at) in held.levels.into_iter().rev() {
+                        reducer.spend(Cost::collection(operands.len() as u64))?;
+                        let mut operands = operands.to_vec();
+                        operands[at] = rebuilt;
+                        rebuilt = Term::intrinsic(Intrinsic::list_concat(type_.clone(), operands));
                     }
+                    return reducer.reduce(rebuilt).map(Term::unwrap_or_clone);
                 }
-                if !written {
+                // Past its end, stuck, as a literal run's is.
+                Some(Err(_)) => {
                     return Ok(Subterm::Intrinsic(Intrinsic::list_set(
                         type_,
                         list,
@@ -1222,10 +1213,7 @@ pub fn reduce_intrinsic(
                         in_range.clone(),
                     )));
                 }
-                reducer.spend(Cost::collection(operands.len() as u64))?;
-                return reducer
-                    .reduce(Term::intrinsic(Intrinsic::list_concat(type_, operands)))
-                    .map(Term::unwrap_or_clone);
+                None => {}
             }
             // A cons is written by its index's form, `set([h, ..t], 0, x) = [x, ..t]` and `set([h, ..t], i + 1, x) = [h, ..set(t, i, x)]`, under the same bound, so an induction over the list reduces through an update as it does through a read.
             if let Some((head, tail)) = peel_first_elem(&list) {

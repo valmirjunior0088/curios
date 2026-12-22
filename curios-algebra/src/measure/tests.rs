@@ -1,31 +1,60 @@
 //! Measures over known lengths: a located window, a concatenation's normal form, and a literal's split.
 
-use crate::*;
+use {crate::*, curios_num::Natural};
+
+fn naturals(lengths: &[usize]) -> Vec<Natural> {
+    lengths.iter().copied().map(Natural::from).collect()
+}
+
+fn window(lengths: &[usize], start: usize, count: usize) -> Result<Vec<Span>, Natural> {
+    locate(&naturals(lengths), &start.into(), &count.into())
+}
+
+fn part(operand: usize, start: usize, end: usize) -> Span {
+    Span::Part {
+        operand,
+        range: start.into()..end.into(),
+    }
+}
 
 #[test]
 fn a_located_window_takes_covered_operands_whole_and_narrows_its_edges() {
     assert_eq!(
-        locate(&[2, 3, 4], 1, 6),
-        Some(Ok(vec![
-            Span::Part {
-                operand: 0,
-                range: 1..2
-            },
-            Span::Whole(1),
-            Span::Part {
-                operand: 2,
-                range: 0..2
-            },
-        ]))
+        window(&[2, 3, 4], 1, 6),
+        Ok(vec![part(0, 1, 2), Span::Whole(1), part(2, 0, 2)])
     );
-    assert_eq!(locate(&[2, 0, 3], 2, 3), Some(Ok(vec![Span::Whole(2)])));
+    assert_eq!(window(&[2, 0, 3], 2, 3), Ok(vec![Span::Whole(2)]));
 }
 
 #[test]
 fn a_window_past_the_end_reports_the_total() {
-    assert_eq!(locate(&[2, 3], 4, 2), Some(Err(5)));
-    assert_eq!(locate(&[2, 3], usize::MAX, 2), Some(Err(5)));
-    assert_eq!(locate(&[usize::MAX, 1], 0, 1), None);
+    assert_eq!(window(&[2, 3], 4, 2), Err(5usize.into()));
+    assert_eq!(window(&[2, 3], usize::MAX, 2), Err(5usize.into()));
+}
+
+// Two operands whose lengths only together pass a machine word: the window over their seam, and the one that covers both.
+#[test]
+fn a_window_is_located_past_a_machine_word() {
+    let lengths = [usize::MAX, usize::MAX];
+
+    assert_eq!(
+        window(&lengths, usize::MAX - 1, 2),
+        Ok(vec![part(0, usize::MAX - 1, usize::MAX), part(1, 0, 1)])
+    );
+    let total = Natural::from(usize::MAX) + Natural::from(usize::MAX);
+    assert_eq!(
+        locate(&naturals(&lengths), &Natural::zero(), &total),
+        Ok(vec![Span::Whole(0), Span::Whole(1)])
+    );
+}
+
+#[test]
+fn a_generator_is_held_by_the_operand_its_index_falls_in() {
+    let held = |index: usize| holding(&naturals(&[2, 0, 3]), &index.into());
+
+    assert_eq!(held(1), Ok((0, 1usize.into())));
+    assert_eq!(held(2), Ok((2, 0usize.into())));
+    assert_eq!(held(5), Err(5usize.into()));
 }
 
 #[test]

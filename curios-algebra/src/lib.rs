@@ -26,7 +26,7 @@ mod magnitude;
 pub use magnitude::Scale;
 
 mod measure;
-pub use measure::{Concatenated, Cut, Joining, Span, Split, join, locate, split, total};
+pub use measure::{Concatenated, Cut, Joining, Span, Split, holding, join, locate, split};
 
 mod outcome;
 pub use outcome::{Conclusion, Deduction};

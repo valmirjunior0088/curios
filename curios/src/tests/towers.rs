@@ -63,6 +63,48 @@ fn a_sixty_line_bounded_tower_compiles() {
     assert_eq!(compiles(&tower(Shape::Bounded, 60)), Ok(()));
 }
 
+/// The length of a byte string and of a list that each hold the line before them twice is read in the lines' own number: `65 · 2⁶⁰` generators, more than a machine word counts, off sixty-one lines. The control claims one more.
+#[test]
+fn a_sixty_line_doubled_value_is_measured() {
+    let run = |written: &str| vec![written; 65].join(", ");
+    let tower = |type_: &str, first: String, line: fn(usize) -> String, length: u128| {
+        let mut source =
+            format!("use /std/{{Bytes, Eq, List, Nat}}\n\npub let b0: {type_} = {first};\n");
+        for below in 0..60 {
+            source.push_str(&format!(
+                "pub let b{}: {type_} = {};\n",
+                below + 1,
+                line(below)
+            ));
+        }
+        let subject = type_.split('(').next().expect("a type has a head");
+        source.push_str(&format!(
+            "let counted: Eq()({subject}/length(b60), {length}) = Eq/refl();\n\n/std/print(\"ok\")\n"
+        ));
+        source
+    };
+    let bytes = |length| {
+        tower(
+            "Bytes",
+            format!("0x[{}]", run("0x07")),
+            |below| format!("0x[..b{below}, ..b{below}]"),
+            length,
+        )
+    };
+    let list = |length| {
+        tower(
+            "List(Nat)",
+            format!("[{}]", run("7")),
+            |below| format!("[..b{below}, ..b{below}]"),
+            length,
+        )
+    };
+
+    assert_eq!(compiles(&bytes(65 << 60)), Ok(()));
+    assert_eq!(compiles(&list(65 << 60)), Ok(()));
+    assert!(compiles(&bytes((65 << 60) + 1)).is_err());
+}
+
 /// A closed call whose value shares its parts is compiled in its size. The optimizer asks of each value that it would write out whether a description stands in it, and a tree of sixty-four levels that each hold the one below twice has 2⁶⁴ paths to ask along and sixty-four parts: built by a recursion and matched once, and written a line a level and handed to a recursion beside a value the program reads as it runs.
 #[test]
 fn a_closed_value_of_shared_parts_compiles_in_its_size() {

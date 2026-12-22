@@ -1,53 +1,60 @@
 //! Measures: where a window lies among a concatenation's operands, what a concatenation normalizes to, and where a literal splits against one.
 //!
-//! Over lengths known as numbers, [`locate`] places a window exactly and [`split`] cuts a literal against a spine. [`join`] says which operands of a concatenation its definition on the first operand reads away.
+//! Over lengths known as numbers, [`locate`] places a window exactly, [`holding`] a single generator, and [`split`] cuts a literal against a spine. [`join`] says which operands of a concatenation its definition on the first operand reads away.
 
-use std::ops::Range;
-
-/// The total of `lengths`, or `None` where it does not fit a `usize`.
-pub fn total(lengths: &[usize]) -> Option<usize> {
-    lengths
-        .iter()
-        .try_fold(0usize, |total, length| total.checked_add(*length))
-}
+use {curios_num::Natural, std::ops::Range};
 
 /// One operand a located window spans: whole, or the half-open range of it the window covers.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Span {
     Whole(usize),
-    Part { operand: usize, range: Range<usize> },
+    Part {
+        operand: usize,
+        range: Range<Natural>,
+    },
 }
 
-/// The operands a `count`-long window at `start` spans, over operands of the given `lengths`, each narrowed to its overlap — the pieces whose concatenation *is* the window. `None` where the total does not fit a `usize`; `Err` carries the total where the window runs past the end.
+/// The operands a `count`-long window at `start` spans, over operands of the given `lengths`, each narrowed to its overlap — the pieces whose concatenation *is* the window. `Err` carries the total where the window runs past the end.
 ///
-/// An operand the window covers whole is a [`Span::Whole`], which a caller hands back untouched so it shares its payload; only the two at the edges are narrowed. A window is a start and a count, so a reversed range is not a shape this can be handed; only running past the end remains, and an end that overflows `usize` has certainly done so.
-pub fn locate(lengths: &[usize], start: usize, count: usize) -> Option<Result<Vec<Span>, usize>> {
-    let total = total(lengths)?;
-    let Some(end) = start.checked_add(count).filter(|end| *end <= total) else {
-        return Some(Err(total));
-    };
-
+/// An operand the window covers whole is a [`Span::Whole`], which a caller hands back untouched so it shares its payload; only the two at the edges are narrowed. A window is a start and a count, so a reversed range is not a shape this can be handed. A length is a [`Natural`]: a concatenation that names one operand twice at every level outgrows a machine word in sixty of them.
+pub fn locate(lengths: &[Natural], start: &Natural, count: &Natural) -> Result<Vec<Span>, Natural> {
+    let end = start + count;
     let mut spans = Vec::new();
-    let mut offset = 0usize;
-    for (operand, &length) in lengths.iter().enumerate() {
-        let (from, to) = (offset, offset + length);
-        offset = to;
-
+    let mut from = Natural::zero();
+    for (operand, length) in lengths.iter().enumerate() {
+        let to = &from + length;
         // Half-open overlap: an operand wholly before or after the window contributes nothing, and an empty overlap is no piece.
-        let (lo, hi) = (start.max(from), end.min(to));
-        if lo >= hi {
-            continue;
+        let (lo, hi) = (start.max(&from), (&end).min(&to));
+        if lo < hi {
+            spans.push(match *lo == from && *hi == to {
+                true => Span::Whole(operand),
+                false => Span::Part {
+                    operand,
+                    range: lo - &from..hi - &from,
+                },
+            });
         }
-        spans.push(match (lo - from, hi - from) {
-            (0, upper) if upper == length => Span::Whole(operand),
-            (lower, upper) => Span::Part {
-                operand,
-                range: lower..upper,
-            },
-        });
+        from = to;
     }
 
-    Some(Ok(spans))
+    match end <= from {
+        true => Ok(spans),
+        false => Err(from),
+    }
+}
+
+/// The operand holding the generator at `index`, over operands of the given `lengths`, and which of its own that is. `Err` carries the total where the index is past the end.
+pub fn holding(lengths: &[Natural], index: &Natural) -> Result<(usize, Natural), Natural> {
+    let mut from = Natural::zero();
+    for (operand, length) in lengths.iter().enumerate() {
+        let to = &from + length;
+        if *index < to {
+            return Ok((operand, index - &from));
+        }
+        from = to;
+    }
+
+    Err(from)
 }
 
 /// What one operand of a concatenation is to its normal form.

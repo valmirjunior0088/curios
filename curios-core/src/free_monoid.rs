@@ -2,14 +2,19 @@
 //!
 //! For `Bytes` and `List`, the same front decode also feeds the operation level: `Bytes/get`/`Bytes/slice` and `List/get`/`List/slice` peel one generator at a time via `peel_first_atom`/`peel_first_elem`. Every one of them reads the value through one traversal ([`Reading`]); `Bytes` reflects the peeled head two ways — a `Byte` for the eliminator, a one-byte `Bytes` chunk for the operations — while `List`'s head is the element term for both.
 //!
-//! Beside the destructors, this module owns the free monoid's *product*, its *measure* and its *front*, because all three are walks over the same spine. [`normalize_concat`] is the product: it reads away the empty operands a concatenation's definition on its first operand does and fuses literal operands up to [`FUSION_CAP`], past which a value keeps its `Concat` node rather than being recopied into a longer run. The measure is how many generators a value read whole carries, folded off the spine: `get` and `slice` locate a window through [`FreeMonoid::segments`], which yields the operands they will read *into*, while `len` goes through `bytes_measure`, which answers for strictly more values because a length can be known where a generator cannot. The front is the generators a value opens with ([`Sequence::counted`], [`Sequence::items`], [`fronts`]): a concatenation is read as `x1 ++ (x2 ++ …)`, its generators those of `x1` and, where `x1` is read to its end, of what follows it, which is the definition's two equations, `[] ++ b` is `b` and `[h, ..t] ++ b` is `[h, ..(t ++ b)]`, and nothing a law of the monoid adds. None takes a [`crate::Reducer`]: measuring or reading cannot re-enter reduction, and that is enforced by the signatures rather than asserted in a comment.
+//! Beside the destructors, this module owns the free monoid's *product*, its *measure* and its *front*, because all three are walks over the same spine. [`normalize_concat`] is the product: it reads away the empty operands a concatenation's definition on its first operand does and fuses literal operands up to [`FUSION_CAP`], past which a value keeps its `Concat` node rather than being recopied into a longer run. The measure is how many generators a value read whole carries, folded off the spine and counted once for each node of it ([`Lengths`]): `get` and `slice` locate a window through [`FreeMonoid::measured_window`], which enters only the operands an edge falls in, while `len` goes through [`FreeMonoid::measure`], which answers for strictly more values because a length can be known where a generator cannot. The front is the generators a value opens with ([`Sequence::counted`], [`Sequence::items`], [`fronts`]): a concatenation is read as `x1 ++ (x2 ++ …)`, its generators those of `x1` and, where `x1` is read to its end, of what follows it, which is the definition's two equations, `[] ++ b` is `b` and `[h, ..t] ++ b` is `[h, ..(t ++ b)]`, and nothing a law of the monoid adds. None takes a [`crate::Reducer`]: measuring or reading cannot re-enter reduction, and that is enforced by the signatures rather than asserted in a comment.
 //!
 //! **No law of the free monoid is read here.** Associativity, the right unit and a length's sum over a concatenation are lemmas of `/std`'s `List` and `Bytes` subjects, proved by induction from the equations these readers compute, and a reader that took one would hold two values one that no step of a definition does.
 
 use {
     super::{Build, Intrinsic, ListItems, Nat, Subterm, Term},
-    curios_algebra::{Concatenated, Joining, Span, join, locate, total},
-    curios_num::Binary,
+    curios_algebra::{Concatenated, Joining, Span, holding, join, locate},
+    curios_common::recurse,
+    curios_num::{Binary, Natural},
+    std::{
+        collections::{HashMap, HashSet},
+        slice,
+    },
 };
 
 /// The one-step decode of a free-monoid scrutinee — a carrier's signature functor made concrete. `Empty` is the identity form (`0x[]`, `[]`, `0`); `Cons` peels a generator: its `head` is the payload reflected into the element type — a `Byte` for `Bytes`, the element term itself for `List`, and `None` for `Nat`, whose unary successor carries no payload — over the symbolic tail the cons arm binds; `Stuck` is a scrutinee exposing neither form (a variable, a non-cons symbolic concatenation), where the eliminator rebuilds.
@@ -115,7 +120,7 @@ impl FreeMonoid {
     ///
     /// **The one place a carrier says what a measured node is.** The walks below are one walk over this, as the structural eliminator is one recursion over [`FreeMonoid::uncons`]: a carrier that could be measured differently by `get` than by `slice` is the shape this removes. `Unary` answers `None` throughout — its spine carries the value rather than operands, and nothing indexes into it.
     ///
-    /// **Deliberately narrow: literal runs and their concatenations, nothing else.** A segment is what `get` and `slice` read *into*, and only a literal run can be narrowed where a window's edge falls inside it — `reduce::intrinsic`'s `bytes_piece` and `list_piece` hold every located segment to that — so anything else answers `None`, and every caller then falls back to the rule it uses otherwise. A window is the near miss: its length is the count it was cut to, which is a lemma of `/std`, but its contents are not in hand to be narrowed. It costs nothing here, since an accumulation's spine is literals.
+    /// **Deliberately narrow: literal runs and their concatenations, nothing else.** A window is read *into* its operands, and only a literal run can be narrowed where an edge falls inside it — `reduce::intrinsic`'s `bytes_piece` and `list_piece` hold every narrowed piece to that — so anything else answers `None`, and every caller then falls back to the rule it uses otherwise. A window is the near miss: its length is the count it was cut to, which is a lemma of `/std`, but its contents are not in hand to be narrowed. It costs nothing here, since an accumulation's spine is literals.
     fn spine<'a>(self, value: &'a Term) -> Option<Spine<'a>> {
         match (self, &**value) {
             (FreeMonoid::Bytes, Subterm::Intrinsic(Intrinsic::Bytes(run))) => {
@@ -142,107 +147,178 @@ impl FreeMonoid {
         }
     }
 
-    /// The operands of an already-reduced value, left to right, each with the number of generators it carries — `None` where any operand's length is not statically known.
+    /// How many generators an already-reduced value carries, `None` where it is not wholly measurable.
     ///
-    /// **The free monoid's measure, and the one thing `len`, `get` and `slice` all actually want.** Over a value already in normal form and read whole, a length is a *fold over the spine*: no reduction, no rebuilding, no budget. That is what this is, where building `Bytes/length(operand)` terms and handing them back to the reducer would cost a full re-walk of each sub-spine, so a spine of depth n would cost Σk = O(n²) where the answer is one linear pass.
+    /// **The free monoid's measure.** Over a value already in normal form and read whole, a length is a *fold over the spine*: no reduction, no rebuilding, no budget, where building `Bytes/length(operand)` terms and handing them back to the reducer would cost a full re-walk of each sub-spine. It takes no [`crate::Reducer`], and that is the enforcement: a function that cannot reach the reducer cannot re-enter reduction, spend budget or rebuild a term to ask about it.
     ///
-    /// **It takes no [`crate::Reducer`], and that is the enforcement rather than a comment.** A function that cannot reach the reducer cannot re-enter reduction, cannot spend budget, and cannot rebuild a term to ask about it. The audit is the signature.
-    pub(crate) fn segments(self, value: &Term) -> Option<Vec<(&Term, usize)>> {
-        let mut segments = Vec::new();
-        let mut pending = vec![value];
-
-        while let Some(term) = pending.pop() {
-            match self.spine(term)? {
-                Spine::Run(length) => segments.push((term, length)),
-                // Pushed in reverse so they come back off left to right: a segment list is ordered, unlike the sum taken over it.
-                Spine::Operands(operands) => pending.extend(operands.iter().rev()),
-            }
-        }
-
-        Some(segments)
+    /// **It answers for more values than [`FreeMonoid::measured_window`] reads into**, crediting an operation whose result's length is fixed by the operation rather than by any operand. That is `Flt/to_le_bytes` alone, which writes eight bytes for every float, NaN and both zeros included. The length is the one thing about such a node knowable without observing the float: a *literal* operand is folded by `reduce::intrinsic` before it reaches here, and over a symbolic one `Bytes/length(Flt/to_le_bytes(x))` is still `8`, without which `Flt/of_le_bytes`'s length precondition is undischargeable over the very operation it inverts. A window credits no such node: locating an index would hand it back to `Bytes/get` as the operand holding that index, which re-enters this same node and never ends.
+    pub(crate) fn measure(self, value: &Term) -> Option<Natural> {
+        Lengths::crediting(self, |part| {
+            matches!(part, Subterm::Intrinsic(Intrinsic::FltToLeBytes(_))).then_some(8)
+        })
+        .of(value)
     }
 
-    /// How many generators an already-reduced value carries. `None` where it is not wholly measurable, or where the total does not fit a `usize`.
-    ///
-    /// **`Bytes`'s answer is deliberately a superset of its segments**, which is why this dispatches rather than folding [`FreeMonoid::segments`] for every carrier — see [`bytes_measure`].
-    pub(crate) fn measure(self, value: &Term) -> Option<usize> {
-        match self {
-            FreeMonoid::Bytes => bytes_measure(value),
-            _ => total(&lengths(&self.segments(value)?)),
-        }
+    /// How many generators an already-reduced value of literal runs carries, `None` where a part of it is none.
+    pub(crate) fn literal_length(self, value: &Term) -> Option<Natural> {
+        Lengths::of_runs(self).of(value)
     }
 
-    /// The operands a `count`-long window at `start` spans, each already narrowed to its overlap — the pieces whose concatenation *is* the window. `None` when the value is not wholly measurable; `Err` carries the measured total when the window runs past the end.
+    /// The parts a `count`-long window at `start` spans, each already narrowed to its overlap — the pieces whose concatenation *is* the window. `None` when the value is not literal runs throughout; `Err` carries the measured total when the window runs past the end.
     ///
-    /// The point of returning pieces rather than a value: an operand the window covers whole is handed back untouched and shares its payload, and only the two at the edges are narrowed. A window over a spine therefore costs one pass and two slices, where peeling one generator at a time costs a walk of the whole spine per generator read.
+    /// The point of returning pieces rather than a value: a part the window covers whole, a run or a concatenation, is handed back untouched and shares its payload, and only the two runs at the edges are narrowed. A window therefore costs a count of the value and the operands met on the way to its two edges, where peeling one generator at a time costs a walk of the whole spine per generator read.
     pub(crate) fn measured_window<'a>(
         self,
         value: &'a Term,
-        start: usize,
-        count: usize,
-    ) -> Option<Result<Vec<Piece<'a>>, usize>> {
-        window(self.segments(value)?, start, count)
+        start: &Natural,
+        count: &Natural,
+    ) -> Option<Result<Vec<Piece<'a>>, Natural>> {
+        let mut pieces = Vec::new();
+        let placed =
+            Lengths::of_runs(self).window(slice::from_ref(value), start, count, &mut pieces)?;
+
+        Some(placed.map(|()| pieces))
     }
-}
 
-/// How many generators an already-reduced `Bytes` value carries. `None` where the value is not wholly measurable, or where the total does not fit a `usize`.
-///
-/// **Deliberately a superset of [`FreeMonoid::segments`] rather than a fold over it.** A *segment* is something `Bytes/get` and `Bytes/slice` may read *into*; this walk additionally credits an operation whose result arity is fixed by the operation rather than by any operand. That is `Flt/to_le_bytes` alone, which writes eight bytes for every float, NaN and both zeros included.
-///
-/// Crediting it as a segment instead would be wrong twice over: locating an index would hand the node back to `Bytes/get` as the operand holding it, which re-enters this same node and never terminates, and [`FreeMonoid::measured_window`] would try to narrow a value it cannot read.
-///
-/// The length is the one thing about such a node knowable without observing the float, and that is what this reads. `Flt` folds through the binary64 model, so a *literal* operand is answered by `reduce::intrinsic` before it ever reaches here; what reaches it is a **symbolic** operand, where `Bytes/length(Flt/to_le_bytes(x))` is still `8` because it is the arity of the result rather than anything about the float. Without it `Flt/of_le_bytes`'s length precondition is undischargeable over the very operation it inverts, so the pair's round trip could not be written at all.
-fn bytes_measure(value: &Term) -> Option<usize> {
-    let mut total = 0usize;
-    let mut pending = vec![value];
+    /// The run that holds the generator at `index` of a value, and the concatenations it stands in. `None` when the value is not literal runs throughout; `Err` carries the measured total when the index is past the end.
+    pub(crate) fn holding<'a>(
+        self,
+        value: &'a Term,
+        index: &Natural,
+    ) -> Option<Result<Holding<'a>, Natural>> {
+        let mut lengths = Lengths::of_runs(self);
+        let mut levels = Vec::new();
+        let mut operands = slice::from_ref(value);
+        let mut index = index.clone();
 
-    while let Some(term) = pending.pop() {
-        let length = match &**term {
-            Subterm::Intrinsic(Intrinsic::Bytes(run)) => run.len(),
-            Subterm::Intrinsic(Intrinsic::BytesConcat { operands }) => {
-                // Order is irrelevant to a sum, so this walk does not reverse the way [`FreeMonoid::segments`] must.
-                pending.extend(operands.iter());
-                continue;
+        loop {
+            let (at, within) = match holding(&lengths.each(operands)?, &index) {
+                Ok(held) => held,
+                Err(total) => return Some(Err(total)),
+            };
+            let part = &operands[at];
+            levels.push((operands, at));
+            index = within;
+            match self.spine(part)? {
+                Spine::Run(_) => {
+                    // The first level is the value itself, no concatenation's operands.
+                    levels.remove(0);
+                    return Some(Ok(Holding {
+                        levels,
+                        run: part,
+                        at: index,
+                    }));
+                }
+                Spine::Operands(inner) => operands = inner,
             }
-            Subterm::Intrinsic(Intrinsic::FltToLeBytes(_)) => 8,
-            _ => return None,
-        };
-        total = total.checked_add(length)?;
+        }
+    }
+}
+
+/// The length of each part of one value, a concatenation counted once however many paths lead to it: a value that names one part twice at every level has a path for each generator and a node for each level, and nothing here spends a budget that would end a walk of the paths.
+struct Lengths<'a> {
+    carrier: FreeMonoid,
+    /// How long a part is that is neither a run nor a concatenation, where that is known.
+    credit: fn(&Subterm) -> Option<usize>,
+    /// By node identity, each beside the node itself, so no identity outlives its node.
+    concatenations: HashMap<usize, (&'a Term, Option<Natural>)>,
+}
+
+impl<'a> Lengths<'a> {
+    /// The lengths of literal runs and their concatenations, and of nothing else.
+    fn of_runs(carrier: FreeMonoid) -> Self {
+        Self::crediting(carrier, |_| None)
     }
 
-    Some(total)
+    fn crediting(carrier: FreeMonoid, credit: fn(&Subterm) -> Option<usize>) -> Self {
+        Self {
+            carrier,
+            credit,
+            concatenations: HashMap::new(),
+        }
+    }
+
+    /// How many generators `part` carries, `None` where that is not known of every operand of it.
+    fn of(&mut self, part: &'a Term) -> Option<Natural> {
+        let operands = match self.carrier.spine(part) {
+            Some(Spine::Run(length)) => return Some(length.into()),
+            Some(Spine::Operands(operands)) => operands,
+            None => return (self.credit)(part).map(Natural::from),
+        };
+        if let Some((_, length)) = self.concatenations.get(&part.identity()) {
+            return length.clone();
+        }
+        let length = recurse(|| {
+            operands.iter().try_fold(Natural::zero(), |total, operand| {
+                Some(total + self.of(operand)?)
+            })
+        });
+        self.concatenations
+            .insert(part.identity(), (part, length.clone()));
+
+        length
+    }
+
+    /// The length of each of `operands`, `None` where one is not known.
+    fn each(&mut self, operands: &'a [Term]) -> Option<Vec<Natural>> {
+        operands.iter().map(|operand| self.of(operand)).collect()
+    }
+
+    /// Puts in `pieces` what a `count`-long window at `start` over the concatenation of `operands` spans ([`FreeMonoid::measured_window`]): a part it covers whole as it stands, a run it covers in part narrowed, and a concatenation it covers in part entered.
+    fn window(
+        &mut self,
+        operands: &'a [Term],
+        start: &Natural,
+        count: &Natural,
+        pieces: &mut Vec<Piece<'a>>,
+    ) -> Option<Result<(), Natural>> {
+        let spans = match locate(&self.each(operands)?, start, count) {
+            Ok(spans) => spans,
+            Err(total) => return Some(Err(total)),
+        };
+        for span in spans {
+            let (part, range) = match span {
+                Span::Whole(operand) => {
+                    pieces.push(Piece::Whole(&operands[operand]));
+                    continue;
+                }
+                Span::Part { operand, range } => (&operands[operand], range),
+            };
+            match self.carrier.spine(part)? {
+                Spine::Run(_) => {
+                    let inside = |at: &Natural| {
+                        usize::try_from(at).expect("a place inside a run is a machine word's")
+                    };
+                    pieces.push(Piece::Part(part, inside(&range.start), inside(&range.end)));
+                }
+                Spine::Operands(inner) => {
+                    let count = &range.end - &range.start;
+                    if let Err(total) =
+                        recurse(|| self.window(inner, &range.start, &count, pieces))?
+                    {
+                        return Some(Err(total));
+                    }
+                }
+            }
+        }
+
+        Some(Ok(()))
+    }
 }
 
-/// The lengths of `segments`, in order, as `curios-algebra`'s measures read them.
-fn lengths(segments: &[(&Term, usize)]) -> Vec<usize> {
-    segments.iter().map(|(_, length)| *length).collect()
-}
-
-/// One operand a window spans: whole, or narrowed to the half-open range within it.
+/// One part a window spans: whole, or a run narrowed to the half-open range within it.
 pub enum Piece<'a> {
     Whole(&'a Term),
     Part(&'a Term, usize, usize),
 }
 
-/// The operands a `count`-long window at `start` spans, each already narrowed to its overlap — the pieces whose concatenation *is* the window. `None` when the value is not wholly measurable; `Err` carries the measured total when the window runs past the end.
-fn window(
-    segments: Vec<(&Term, usize)>,
-    start: usize,
-    count: usize,
-) -> Option<Result<Vec<Piece<'_>>, usize>> {
-    locate(&lengths(&segments), start, count).map(|located| {
-        located.map(|spans| {
-            spans
-                .into_iter()
-                .map(|span| match span {
-                    Span::Whole(at) => Piece::Whole(segments[at].0),
-                    Span::Part { operand, range } => {
-                        Piece::Part(segments[operand].0, range.start, range.end)
-                    }
-                })
-                .collect::<Vec<_>>()
-        })
-    })
+/// Where a value holds one generator ([`FreeMonoid::holding`]).
+pub struct Holding<'a> {
+    /// The operands of each concatenation the run stands in, outermost first, and which of them it stands in.
+    pub levels: Vec<(&'a [Term], usize)>,
+    pub run: &'a Term,
+    /// The generator's place in the run.
+    pub at: Natural,
 }
 
 /// The largest literal operand reduction will fuse, in the carrier's own generators — bytes for `Bytes`, elements for `List`.
@@ -334,6 +410,8 @@ pub fn normalize_concat<C: Run, E>(
 impl FreeMonoid {
     /// Whether an already-reduced `value` is read to its end: a literal run of any length, a value of one symbolic byte, a fill of a counted length, and a concatenation of such. A walk over a worklist, a concatenation's depth being data-shaped as [`Reading`] states.
     pub(crate) fn whole(self, value: &Term) -> bool {
+        // Each concatenation entered once, by its node, however many paths lead to it.
+        let mut entered = HashSet::new();
         let mut pending = vec![value];
         while let Some(term) = pending.pop() {
             match (self, &**term) {
@@ -348,7 +426,9 @@ impl FreeMonoid {
                     {}
                 (FreeMonoid::Bytes, Subterm::Intrinsic(Intrinsic::BytesConcat { operands }))
                 | (FreeMonoid::List, Subterm::Intrinsic(Intrinsic::ListConcat { operands, .. })) => {
-                    pending.extend(operands.iter());
+                    if entered.insert(term.identity()) {
+                        pending.extend(operands.iter());
+                    }
                 }
                 _ => return false,
             }
@@ -428,19 +508,36 @@ impl Sequence {
         }
     }
 
-    /// How many generators an already-reduced `value` opens with, and what follows them: `length`'s own steps taken together, `length([h, ..t])` being `length(t) + 1`. `None` where it opens with none.
-    pub fn counted(&self, value: &Term) -> Option<(usize, Term)> {
-        let mut reading = Reading::of(value);
-        let mut count = 0usize;
-        while let Some(stretch) = &reading.stretch {
-            let length = stretch.len();
-            count = count.checked_add(length)?;
-            reading.skip(length);
+    /// How many generators an already-reduced `value` opens with, and what follows them: `length`'s own steps taken together, `length([h, ..t])` being `length(t) + 1`. `None` where it opens with none. A part read to its end is counted in one go, and once however many paths lead to it ([`Lengths`]); only a concatenation that is not is entered.
+    pub fn counted(&self, value: &Term) -> Option<(Natural, Term)> {
+        let mut lengths = Lengths::crediting(self.carrier(), |part| match part {
+            Subterm::Intrinsic(Intrinsic::BytesAppend { bytes, .. }) if is_empty_bytes(bytes) => {
+                Some(1)
+            }
+            _ => None,
+        });
+        let mut count = Natural::zero();
+        let mut reading = Reading::before(value);
+        while let Some(part) = reading.following() {
+            match (lengths.of(part), &**part) {
+                (Some(length), _) => count += length,
+                (
+                    None,
+                    Subterm::Intrinsic(
+                        Intrinsic::BytesConcat { operands }
+                        | Intrinsic::ListConcat { operands, .. },
+                    ),
+                ) => reading.levels.push(operands),
+                (None, _) => {
+                    reading.stuck = Some(part);
+                    break;
+                }
+            }
         }
-        // A fill of a count that stands on a floor opens with that many of its atom, which no stretch holds.
+        // A fill of a count that stands on a floor opens with that many of its atom, which no part read to its end holds.
         match reading.filled(self) {
-            Some((floor, rest)) => Some((count.checked_add(floor)?, rest)),
-            None => (count > 0).then(|| (count, reading.rest(self))),
+            Some((floor, rest)) => Some((count + floor, rest)),
+            None => (!count.is_zero()).then(|| (count, reading.rest(self))),
         }
     }
 
@@ -525,6 +622,15 @@ impl<'a> Reading<'a> {
         reading.enter(value);
 
         reading
+    }
+
+    /// A reading that has yet to take `value`, which is what follows.
+    fn before(value: &'a Term) -> Self {
+        Reading {
+            levels: vec![slice::from_ref(value)],
+            stretch: None,
+            stuck: None,
+        }
     }
 
     /// Stands at the first generator of `value`, or of what follows it where it holds none, or at the operand that stops the reading.
@@ -651,12 +757,14 @@ impl<'a> Reading<'a> {
     }
 
     /// How many generators a reading stopped at a fill opens with, and what follows them: a fill of `n + k` is `k` of its atom before a fill of `n`, `replicate`'s second equation taken `k` times.
-    fn filled(&self, sequence: &Sequence) -> Option<(usize, Term)> {
+    fn filled(&self, sequence: &Sequence) -> Option<(Natural, Term)> {
         let Subterm::Intrinsic(Intrinsic::BytesReplicate { count, atom }) = &**self.stuck? else {
             return None;
         };
         let (floor, inner) = Nat::decompose(count);
-        let floor = usize::try_from(&floor).ok().filter(|floor| *floor > 0)?;
+        if floor.is_zero() {
+            return None;
+        }
         let shorter = Term::intrinsic(Intrinsic::BytesReplicate {
             count: inner,
             atom: atom.clone(),
