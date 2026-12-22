@@ -1,0 +1,52 @@
+-- The same route with the question put as the arm's own: `at`'s index solves `g` to `(n) => true`, and `u` asks `k(0)` where the arm holds it. The spelling settled there answered for `t`'s argument after the split, so the term closes at `Holds(false)`. A restated equation now answers nothing until its arm closes.
+induct /At: (g: (n: #NatType) -> #BoolType) -> pub Type
+| at(): ((n: #NatType) => true)
+| other(f: (n: #NatType) -> #BoolType): (f)
+end
+
+((
+    g: (n: #NatType) -> #BoolType,
+    e: #{node = InductType} /At()(g),
+    h: (x: #{goal = Type} match g(0) | false => #NatType | true => {} end) -> #NatType,
+    k: (n: #NatType) -> #BoolType,
+    p: #{goal = Type} match g(0) | false => #NatType | true => {} end,
+    q: #{goal = Type} match g(0) | false => #NatType | true => {} end,
+    z: #BoolType,
+    t: (x: /sys/Bool/Holds(k(0))) -> /sys/Bool/Holds(z),
+    guard: /sys/Bool/Holds(
+        #{goal = #BoolType}
+        match #NatEql(#NatSub(h(p), h(q)), 0)
+        | false => k(1)
+        | true => k(0)
+        end),
+) =>
+    #{goal = /sys/Bool/Holds(z)}
+    match
+        #{goal = #BoolType}
+        match #NatEql(#NatSub(h(p), h(q)), 0)
+        | false => k(1)
+        | true => k(0)
+        end
+    | false =>
+        #{goal = /sys/Bool/Holds(z), cases = {family = /sys/Bool/False}}
+        match guard end
+    | true =>
+        let w: #{node = InductType} /sys/Bool/True() =
+            #{goal = #{node = InductType} /sys/Bool/True(), cases = {family = /At}}
+            match e
+            | at() =>
+                let u: /sys/Bool/Holds(k(0)) = #{node = Variant} /sys/Bool/True/qed();
+                #{node = Variant} /sys/Bool/True/qed()
+            | other(f) => #{node = Variant} /sys/Bool/True/qed()
+            end;
+        t(#{node = Variant} /sys/Bool/True/qed())
+    end)(
+    (n5: #NatType) => false,
+    #{node = Variant} /At/other((n6: #NatType) => false),
+    (n2: #NatType) => n2,
+    (n3: #NatType) => #NatEql(n3, 1),
+    1,
+    0,
+    false,
+    (x2: /sys/Bool/Holds(false)) => x2,
+    #{node = Variant} /sys/Bool/True/qed())

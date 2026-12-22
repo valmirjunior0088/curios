@@ -1,0 +1,90 @@
+use /std/{Bool, Nat, Eq}
+use /std/Bool/{True, False, Holds}
+
+induct Is: (g: (Nat) -> Nat) -> Type
+| flat(): ((_a: Nat) => 0)
+| any(e: (Nat) -> Nat): (e)
+end
+
+induct Got(R: Prop): Type
+| got(e: R)
+| none()
+end
+
+let Bam(b: Bool) -> Type =>
+    match b | true => {} | false => Nat end;
+
+let Gam(g: (Nat) -> Nat) -> Type =>
+    match g(0) == 0 | true => {} | false => Nat end;
+
+let same(b: Bool) -> Bool =>
+    b;
+
+let f(k: (Nat) -> Bool, x: Nat, y: Nat, u: Nat, v: Nat, c: Bool) -> Bool =>
+    match (x - y) * (u - v) == 0
+    | true => k(0)
+    | false => match c | true => k(1) | false => k(2) end
+    end;
+
+let lemma(
+    b: Bool,
+    g: (Nat) -> Nat,
+    s: Is(g),
+    h: (Bam(b)) -> Nat,
+    j: (Gam(g)) -> Nat,
+    k: (Nat) -> Bool,
+    p: Bam(b),
+    q: Bam(b),
+    m: Gam(g),
+    n: Gam(g),
+    R: Prop,
+    t: (Holds(k(0))) -> R,
+) -> Got(R) =>
+    match f(k, h(p), h(q), j(m), j(n), true)
+    | false => Got/none()
+    | true =>
+        match f(k, h(p), h(q), j(m), j(n), b)
+        | false => Got/none()
+        | true =>
+            let _w: Nat =
+                match b
+                | true =>
+                    let _u: Eq()(same(k(5)), k(5)) = Eq/refl();
+                    1
+                | false => 3
+                end;
+            let _z: Nat =
+                match s
+                | flat() =>
+                    let _u: Eq()(same(k(6)), k(6)) = Eq/refl();
+                    1
+                | any(_e) => 3
+                end;
+            let after: Holds(k(0)) = True/qed();
+            Got/got(t(after))
+        end
+    end;
+
+let Told(r: Got(False)) -> Prop =>
+    match r | got(_e) => False | none() => True end;
+
+let told(r: Got(False)) -> Told(r) =>
+    match r | got(e) => e | none() => True/qed() end;
+
+let k(n: Nat) -> Bool =>
+    0 < n;
+
+told(
+    lemma(
+        false,
+        (_a: Nat) => 1,
+        Is/any((_a: Nat) => 1),
+        (n: Nat) => n,
+        (n: Nat) => n,
+        k,
+        1,
+        0,
+        1,
+        0,
+        False,
+        (e) => e))
