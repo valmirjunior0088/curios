@@ -197,7 +197,7 @@ const MEASUREMENTS: &[Measurement] = &[
     },
     Measurement {
         name: "string_walk_ladder_measurements",
-        spread: Spread::Repeats,
+        spread: Spread::Moves,
         take: string_walk_ladder_measurements,
     },
     Measurement {

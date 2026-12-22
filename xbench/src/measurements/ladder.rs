@@ -1,6 +1,6 @@
-//! The string-walk ladder: what one character of an idiomatic walk costs, divided across the three programs written to divide it.
+//! The string-walk ladder: what an idiomatic walk costs, timed beside the same walk with its bind written out and beside a loop over the bytes.
 //!
-//! `programs/parse_digits.crs`, `programs/parse_bindless.crs` and `programs/parse_manual.crs` decode the same digit string the same number of times and differ only in what they pay for it. Each step down the ladder removes exactly one cost:
+//! `programs/parse_digits.crs`, `programs/parse_bindless.crs` and `programs/parse_manual.crs` decode the same digit string the same number of times and differ in what each writes for a character:
 //!
 //! | Rung | UTF-8 scan | Closure per character | Bind per character |
 //! | --- | --- | --- | --- |
@@ -8,7 +8,7 @@
 //! | `parse_bindless` | yes | yes | no |
 //! | `parse_manual` | no | no | no |
 //!
-//! So `digits − bindless` is the bind, `bindless − manual` is the closure plus the scan, and the bottom rung is a *ceiling rather than an equivalent* — it declines work the abstraction performs rather than performing it more cheaply.
+//! **A rung states what a program writes, never what its module pays.** The compiler copies a known step into the fold that calls it, so a closure written for every character may cost none, and a bind the same. What a rung still costs is the times' to say: `digits − bindless` is what is left of the bind, `bindless − manual` what is left of the closure and the scan, and two rungs whose spans overlap show no difference. The counts beside the times say what the walk allocates. The bottom rung is a *ceiling rather than an equivalent*: it declines work the abstraction performs rather than performing it more cheaply.
 //!
 //! These are real programs rather than fixtures because the question is what idiomatic code costs, and a fixture written to be measured tends to answer a question nobody asked.
 //!
@@ -17,8 +17,9 @@
 use {
     crate::{Measure, phase, read, turn},
     curios::{TALLIES, test_support::*},
+    curios_abi::ForeignStore,
     curios_native::{Compiled, ForeignBindings, test_support::*},
-    curios_wasm::{Names, to_bytes},
+    curios_wasm::{Module, Names, to_bytes},
     std::{cell::RefCell, collections::BTreeMap},
 };
 
@@ -62,20 +63,86 @@ const PARSE_MANUAL: &str = include_str!(concat!(
     "/../programs/parse_manual.crs"
 ));
 
-/// Every static figure this attribution leans on, taken over the three programs above.
+/// One program of a family, compiled for each path it is timed on.
+struct Member {
+    label: &'static str,
+    /// The module as the compiler emitted it.
+    raw: Compiled,
+    /// The module once Binaryen has run.
+    binaryen: Compiled,
+}
+
+impl Member {
+    /// The program `label` names, whose module is `module` and whose foreign rows are `foreigns`.
+    fn of(label: &'static str, module: &Module, foreigns: ForeignStore) -> Self {
+        let raw = Compiled::of(
+            curios_cranelift::compile(
+                test_engine(),
+                &to_bytes(module, Names::Written).expect("the module keeps to its engines' limits"),
+            )
+            .expect("raw module compiles"),
+            foreigns.clone(),
+        );
+        let binaryen = to_compiled(module, foreigns).expect("binaryen path compiles");
+
+        Self {
+            label,
+            raw,
+            binaryen,
+        }
+    }
+}
+
+/// Time each of `family` over `input` on both paths, as `<member>/raw` and `<member>/binaryen`: every run turned round-robin seven times after an untimed round, so no member is measured on a warmer machine than another, and every run held to what the first one printed. The members are compiled before this is called, since a compile between two timings is a position effect.
+fn timed_in_turns(family: &[Member], input: &str) {
+    let agreed = RefCell::new(None);
+    let mut runs = family
+        .iter()
+        .flat_map(|member| {
+            [("raw", &member.raw), ("binaryen", &member.binaryen)]
+                .map(|(path, compiled)| (member.label, path, compiled))
+        })
+        .map(|(label, path, compiled)| {
+            let agreed = &agreed;
+            move || {
+                let (system, io) = MockHost::builder().args(["program", input]).build();
+                phase(TALLIES, || {
+                    compiled
+                        .run(system, ForeignBindings::empty())
+                        .expect("the member executes")
+                })
+                .read(&format!("{label}/{path}"), None);
+
+                let printed = String::from_utf8_lossy(&io.output()).trim().to_string();
+                let mut agreed = agreed.borrow_mut();
+                let agreed = agreed.get_or_insert_with(|| printed.clone());
+                assert_eq!(*agreed, printed, "{label} disagrees with the family");
+            }
+        })
+        .collect::<Vec<_>>();
+    let mut turned = runs
+        .iter_mut()
+        .map(|run| run as &mut dyn FnMut())
+        .collect::<Vec<_>>();
+    turn(7, &mut turned);
+}
+
+/// The ladder's three programs: what each allocates, counted, and what each takes, timed.
 ///
-/// `cargo xbench measure string_walk_ladder_measurements` takes it: `<rung>/closure sites`, `/env sites`, `/slice calls` and `/wat bytes`, and `<rung>/walk/<environment>` the sites of each environment the walk itself allocates. It asserts nothing and cannot fail — a measurement that fails is a measurement with an opinion. Allocation *sites* are counted, not allocations: a site inside the per-character walk runs once per character and a site in the program's setup runs once, and this instrument cannot tell them apart.
+/// `cargo xbench measure string_walk_ladder_measurements` takes it: `<rung>/closure sites`, `/env sites`, `/slice calls` and `/wat bytes`, `<rung>/walk/<environment>` the sites of each environment the walk itself allocates, and `<rung>/raw` and `<rung>/binaryen`, a run's time on each path at N = 1 000 000, the size the corpus runs the first two at. It asserts nothing of a figure, since a measurement that fails on one is a measurement with an opinion, and only that the three print one answer. Allocation *sites* are counted, not allocations: a site inside the per-character walk runs once per character and a site in the program's setup runs once, and this instrument cannot tell them apart.
 ///
 /// # Its records
 ///
 /// `cargo xbench report string_walk_ladder_measurements` reads them: each figure's readings by group, and what each sitting was taken under.
 pub fn string_walk_ladder_measurements() {
+    let mut ladder = Vec::new();
     for (label, source) in [
         ("parse_digits", PARSE_DIGITS),
         ("parse_bindless", PARSE_BINDLESS),
         ("parse_manual", PARSE_MANUAL),
     ] {
-        let wat = wat(source);
+        let (module, foreigns) = compile_raw_program(source);
+        let wat = module.to_string();
         // The three allocation kinds `structural.rs` separates. A closure's *environment* is the one that says which function allocates: `$envr/<N>$<hint>` carries the hint of the function whose closure it is, so the walk's own allocations can be named rather than merely counted.
         let closures = user_allocations(&wat, "struct.new $clsr/").len();
         let envs = user_allocations(&wat, "struct.new $envr/");
@@ -101,7 +168,7 @@ pub fn string_walk_ladder_measurements() {
             );
         }
 
-        // Which environments the string walk itself allocates. A site is static and the walk is a loop, so each of these runs once per character rather than once per program — which is exactly why this half cannot be read without the timings above.
+        // Which environments the string walk itself allocates. A site is static and the walk is a loop, so each of these runs once per character rather than once per program — which is exactly why the counts cannot be read without the times.
         let mut walk = BTreeMap::<&str, usize>::new();
         for name in envs
             .iter()
@@ -118,7 +185,11 @@ pub fn string_walk_ladder_measurements() {
                 sites as u64,
             );
         }
+
+        ladder.push(Member::of(label, &module, foreigns));
     }
+
+    timed_in_turns(&ladder, "1000000");
 }
 
 /// The attribution measurement over the mirror family: static counts, raw-and-Binaryen agreement, and the family timed.
@@ -141,12 +212,10 @@ pub fn string_walk_ladder_measurements() {
 ///
 /// `cargo xbench report walk_mirror_attribution_measurements` reads them: each figure's readings by group, and what each sitting was taken under.
 pub fn walk_mirror_attribution_measurements() {
-    // The size the native protocol above uses. At 2000 the walk is a minority of each run: module instantiation is the rest, and it scales with a member's module rather than with what the member removed, which prices the largest module slowest whatever its walk costs.
+    // At 2000 the walk is a minority of each run: module instantiation is the rest, and it scales with a member's module rather than with what the member removed, which prices the largest module slowest whatever its walk costs.
     let input = "300000";
 
-    // Every member is compiled before anything is timed: a compile between two timings is a position
-    // effect, and this family exists to compare its members to each other.
-    let prepared = [
+    let family = [
         ("baseline", WALK_MIRROR_BASELINE),
         ("flat_acc", WALK_MIRROR_FLAT_ACC),
         ("held_scan", WALK_MIRROR_HELD_SCAN),
@@ -155,23 +224,7 @@ pub fn walk_mirror_attribution_measurements() {
     ]
     .map(|(label, source)| {
         let (module, foreigns) = compile_raw_program(source);
-        let counts = mirror_counts(&module.to_string());
-        let engine = test_engine();
-        let raw = Compiled::of(
-            curios_cranelift::compile(
-                engine,
-                &to_bytes(&module, Names::Written)
-                    .expect("the module keeps to its engines' limits"),
-            )
-            .expect("raw module compiles"),
-            foreigns.clone(),
-        );
-        let optimized = to_compiled(&module, foreigns).expect("binaryen path compiles");
-
-        (label, counts, raw, optimized)
-    });
-
-    for (label, (tuple4, tuple2, slices, steps), _, _) in &prepared {
+        let (tuple4, tuple2, slices, steps) = mirror_counts(&module.to_string());
         for (figure, count) in [
             ("tuple4", tuple4),
             ("tuple2", tuple2),
@@ -182,41 +235,14 @@ pub fn walk_mirror_attribution_measurements() {
                 &format!("{label}/{figure}"),
                 Measure::Count,
                 None,
-                *count as u64,
+                count as u64,
             );
         }
-    }
 
-    // What the first run printed, which every member's every run must print too.
-    let agreed = RefCell::new(None);
-    let mut runs = prepared
-        .iter()
-        .flat_map(|(label, _, raw, optimized)| {
-            [("raw", raw), ("binaryen", optimized)].map(|(path, compiled)| (*label, path, compiled))
-        })
-        .map(|(label, path, compiled)| {
-            let agreed = &agreed;
-            move || {
-                let (system, io) = MockHost::builder().args(["program", input]).build();
-                phase(TALLIES, || {
-                    compiled
-                        .run(system, ForeignBindings::empty())
-                        .expect("mirror executes")
-                })
-                .read(&format!("{label}/{path}"), None);
+        Member::of(label, &module, foreigns)
+    });
 
-                let printed = String::from_utf8_lossy(&io.output()).trim().to_string();
-                let mut agreed = agreed.borrow_mut();
-                let agreed = agreed.get_or_insert_with(|| printed.clone());
-                assert_eq!(*agreed, printed, "{label} disagrees with the family");
-            }
-        })
-        .collect::<Vec<_>>();
-    let mut turned = runs
-        .iter_mut()
-        .map(|run| run as &mut dyn FnMut())
-        .collect::<Vec<_>>();
-    turn(7, &mut turned);
+    timed_in_turns(&family, input);
 }
 
 /// One decoder over an input its second line of standard input sizes, so nothing about the document is closed and no evaluation folds the walk away.

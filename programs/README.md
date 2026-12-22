@@ -22,7 +22,7 @@ Every program except `hello_world.crs` and `dependent_vectors.crs` reads its wor
 
 ## The Curios-only instruments
 
-**The string-walk ladder.** `parse_digits.crs`, `parse_bindless.crs` and `parse_manual.crs` decode the same digit string the same number of times and differ only in what they pay for it — the UTF-8 scan, the closure per character, the bind per character — so each difference isolates one cost. `parse_multibyte.crs` folds mixed-width text through the same walk. `xbench/src/measurements/ladder.rs` owns the rung table and the timings.
+**The string-walk ladder.** `parse_digits.crs`, `parse_bindless.crs` and `parse_manual.crs` decode the same digit string the same number of times and differ only in what each writes for a character — the UTF-8 scan, the closure, the bind — so each difference is what is left of one of them once compiled. `parse_multibyte.crs` folds mixed-width text through the same walk. `xbench/src/measurements/ladder.rs` owns the rung table and the timings.
 
 **The walk mirrors.** `walk_mirror_baseline.crs` is a UTF-8 walk written at user level that reads one byte a turn and carries a scan state from byte to byte, and one program per removed obligation follows it: `flat_acc` (the accumulator tuple), `held_scan` (the scan-argument reconstruction), `inline_step` (the returned scan state), `indexed` (the suffix view). They are bounds rather than equivalents — each removal reshapes the arms around it, and they carry no validity witness — which is why they sit outside the census corpus.
 
