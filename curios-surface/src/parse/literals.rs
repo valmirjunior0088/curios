@@ -611,7 +611,9 @@ fn assemble_block(pieces: Vec<BlockPiece<'_>>) -> Result<(String, usize), &'stat
         }
     };
 
-    let is_blank = |line: &[LinePiece<'_>]| match line {
+    // The backslash that joins a line to the next stands on it, so a line holding nothing else is written and not blank.
+    let is_blank = |(line, joined): &(Vec<LinePiece<'_>>, bool)| match line.as_slice() {
+        _ if *joined => false,
         [] => true,
         [LinePiece::Text(text)] => is_whitespace(text),
         _ => false,
@@ -619,16 +621,16 @@ fn assemble_block(pieces: Vec<BlockPiece<'_>>) -> Result<(String, usize), &'stat
 
     let shared = lines
         .iter()
-        .filter(|(line, _)| !is_blank(line))
+        .filter(|line| !is_blank(line))
         .map(|(line, _)| indent_of(line))
         .chain([closer_indent])
         .reduce(common_prefix)
         .unwrap_or("");
 
     let mut value = String::new();
-    for (index, (line, joined)) in lines.iter().enumerate() {
-        if !is_blank(line) {
-            let last = line.len() - 1;
+    for (index, written) in lines.iter().enumerate() {
+        let (line, joined) = written;
+        if !is_blank(written) {
             for (position, piece) in line.iter().enumerate() {
                 match piece {
                     LinePiece::Text(text) => {
@@ -636,7 +638,7 @@ fn assemble_block(pieces: Vec<BlockPiece<'_>>) -> Result<(String, usize), &'stat
                         if position == 0 {
                             text = &text[shared.len()..];
                         }
-                        if position == last && !joined {
+                        if position + 1 == line.len() && !joined {
                             text = text.trim_end_matches([' ', '\t']);
                         }
                         value.push_str(text);

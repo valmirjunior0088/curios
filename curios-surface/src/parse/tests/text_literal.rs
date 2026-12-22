@@ -288,6 +288,28 @@ fn a_block_string_is_the_lines_between_its_delimiters_dedented() {
     }
 }
 
+/// A line holding only the backslash that joins it to the next is written and not blank: its indentation counts toward what the lines share and is kept past it, as any other line's is, and the text it was written as reads back.
+#[test]
+fn a_line_of_a_block_holding_only_its_join_counts_as_written() {
+    for (indented, expected) in [
+        (0, "    a\n    b"),
+        (2, "  a\n  b"),
+        (4, "a\nb"),
+        (6, "a\n  b"),
+    ] {
+        let source = format!(
+            "\"\"\"\n    a\n{}\\\n    b\n    \"\"\"",
+            " ".repeat(indented)
+        );
+        let read = source.parse::<Term>().unwrap();
+        let printed = read.printed(&SYNTAX).to_string();
+
+        assert_eq!(read, block(expected), "{source}");
+        assert!(printed.contains("\\\n"), "{printed}");
+        assert_eq!(printed.parse::<Term>().unwrap(), read, "{printed}");
+    }
+}
+
 /// The delimiters own their newlines, so a closer sharing a line with content and an opener followed by content are each refused by name, and a one-line literal that spans lines is sent to the block form.
 #[test]
 fn a_string_that_spans_lines_is_a_block_or_is_refused() {
