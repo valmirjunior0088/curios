@@ -453,7 +453,11 @@ impl Minter {
                 Rhs::Apply {
                     callee: Atom::Function(callee),
                     arguments,
-                } if *callee == target => {
+                } if *callee == target
+                    && module
+                        .function(target)
+                        .is_some_and(|callee| callee.params.len() == arguments.len()) =>
+                {
                     let arguments = arguments.clone();
                     if let Some((position, spine)) = spine_argument(module, def_index, &arguments)
                         && let Some(spec) = self.request(module, target, position, &spine)

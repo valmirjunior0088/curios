@@ -196,14 +196,18 @@ impl ScopeVerifier {
 
 impl Module {
     pub fn verify(&self) -> Result<(), VerifyError> {
-        self.verify_structure()?;
-        self.verify_rows()?;
-        self.verify_fillers()?;
+        self.verify_unflowed()?;
         self.verify_rebuilds()
     }
 
     /// Every clause of [`Module::verify`] but the one a rebuild is held to by the value flow: what a module the frame bound rewrote is held to, its rebuilds verified over the module before it, which its twins keep, since a twin moves no read and adds no reader ([`bound_frames`](crate::bound_frames)).
     pub fn verify_unflowed(&self) -> Result<(), VerifyError> {
+        self.verify_unsettled()?;
+        self.verify_reads()
+    }
+
+    /// What a module holds before a round has run: every clause of [`Module::verify_unflowed`] but what a read's operand was built as, which holds of the settled module alone.
+    pub fn verify_unsettled(&self) -> Result<(), VerifyError> {
         self.verify_structure()?;
         self.verify_rows()?;
         self.verify_fillers()
@@ -325,57 +329,10 @@ impl Module {
         Ok(())
     }
 
-    /// The row vocabulary's coherence: every row named by a construction or a read exists, every construction carries exactly its row's width, every read is in range of it — and a read of a value this module visibly constructs is in the vocabulary that construction was minted in.
+    /// The row vocabulary's coherence: every row named by a construction or a read exists, every construction carries exactly its row's width, and every read is in range of it.
     ///
-    /// This is what the distinct [`ValueExpr::Row`] buys over an annotation on `Tuple`. A row value read at a structural projection, or a construction one slot short of its row, would be a `ref.cast` trap in emitted code far from the pass that caused it; here it is a verifier failure at the boundary that produced it. Padding is explication's job, so a mismatch is always a compiler bug rather than a program's.
-    ///
-    /// The last clause covers direct operands — a value constructed by a `LetValue` in this module and read by a `TupleGet` or `RowGet` in it — which is every case a pass's own rebuild can produce: `split_returns` rebuilding a resume's `Tuple` for a class returning an `Option` row, read by a `RowGet` that casts `$tuple/2` to the row's final type, would otherwise surface only as a trap far downstream. A value that arrives through a parameter is the emitter's cast to decide.
-    ///
-    /// A read of the suspension's row is the one the clause leaves alone. One stands only where a row test answered yes for its operand — erasure places each so (`curios-erase/src/eraser/suspension.rs`), and explication's own `carry` is called only from a bind's suspension arm — so a construction it visibly reads — a forced description's value, once inlining has made it visible — is one that test answered no for, and the read never runs.
+    /// This is what the distinct [`ValueExpr::Row`] buys over an annotation on `Tuple`. A construction one slot short of its row would be a trap in emitted code far from the pass that caused it; here it is a verifier failure at the boundary that produced it. Padding is explication's job, so a mismatch is always a compiler bug rather than a program's.
     fn verify_rows(&self) -> Result<(), VerifyError> {
-        // What every visible construction built, so a read can be checked against the vocabulary its operand was actually minted in rather than only against the row's own width.
-        let mut built = BTreeMap::<ValueId, Option<RowId>>::new();
-        for (_, node) in self.live_nodes() {
-            if let Node::LetValue { result, value, .. } = node {
-                match value {
-                    ValueExpr::Row(row, _) | ValueExpr::Rebuilt { row, .. } => {
-                        built.insert(*result, Some(*row));
-                    }
-                    ValueExpr::Tuple(_) => {
-                        built.insert(*result, None);
-                    }
-                    ValueExpr::Literal(_) | ValueExpr::List(_) => {}
-                }
-            }
-        }
-        for (_, node) in self.live_nodes() {
-            if let Node::LetIntrinsic { op, args, .. } = node
-                && let [Atom::Value(operand)] = args.as_slice()
-                && let Some(&minted) = built.get(operand)
-            {
-                let read = match op {
-                    Intrinsic::RowGet(row, _) if Some(*row) == self.suspension() => None,
-                    Intrinsic::RowGet(row, _) => Some(Some(*row)),
-                    Intrinsic::TupleGet(_) => Some(None),
-                    _ => None,
-                };
-                if let Some(read) = read
-                    && read != minted
-                {
-                    return Err(VerifyError(format!(
-                        "{operand} was built as {} but is read as {}",
-                        match minted {
-                            Some(row) => format!("{row}"),
-                            None => "a structural tuple".into(),
-                        },
-                        match read {
-                            Some(row) => format!("{row}"),
-                            None => "a structural tuple".into(),
-                        },
-                    )));
-                }
-            }
-        }
         for (_, node) in self.live_nodes() {
             match node {
                 Node::LetValue {
@@ -420,6 +377,58 @@ impl Module {
                     }
                 }
                 _ => {}
+            }
+        }
+        Ok(())
+    }
+
+    /// A read of a value this module visibly constructs is in the vocabulary that construction was minted in, where the rounds have settled. Before that a read in an arm no run takes may be in another: erasure writes one under an arm's equations, constant folding leaves one, and the shrinking pass ends each ([A read is no evidence of what its operand is](../../documentation/design/compilation/a-read-is-no-evidence-of-what-its-operand-is.md)).
+    ///
+    /// The clause covers direct operands — a value constructed by a `LetValue` in this module and read by a `TupleGet` or `RowGet` in it — which is every case a pass's own rebuild can produce: `split_returns` rebuilding a resume's `Tuple` for a class returning an `Option` row, read by a `RowGet` that casts `$tuple/2` to the row's final type, would otherwise surface only as a trap far downstream. A value that arrives through a parameter is the emitter's cast to decide.
+    ///
+    /// A read of the suspension's row is the one the clause leaves alone. One stands only where a row test answered yes for its operand — erasure places each so (`curios-erase/src/eraser/suspension.rs`), and explication's own `carry` is called only from a bind's suspension arm — so a construction it visibly reads — a forced description's value, once inlining has made it visible — is one that test answered no for, and the read never runs.
+    fn verify_reads(&self) -> Result<(), VerifyError> {
+        // What every visible construction built, so a read can be checked against the vocabulary its operand was actually minted in rather than only against the row's own width.
+        let mut built = BTreeMap::<ValueId, Option<RowId>>::new();
+        for (_, node) in self.live_nodes() {
+            if let Node::LetValue { result, value, .. } = node {
+                match value {
+                    ValueExpr::Row(row, _) | ValueExpr::Rebuilt { row, .. } => {
+                        built.insert(*result, Some(*row));
+                    }
+                    ValueExpr::Tuple(_) => {
+                        built.insert(*result, None);
+                    }
+                    ValueExpr::Literal(_) | ValueExpr::List(_) => {}
+                }
+            }
+        }
+        for (_, node) in self.live_nodes() {
+            if let Node::LetIntrinsic { op, args, .. } = node
+                && let [Atom::Value(operand)] = args.as_slice()
+                && let Some(&minted) = built.get(operand)
+            {
+                let read = match op {
+                    Intrinsic::RowGet(row, _) if Some(*row) == self.suspension() => None,
+                    Intrinsic::RowGet(row, _) => Some(Some(*row)),
+                    Intrinsic::TupleGet(_) => Some(None),
+                    _ => None,
+                };
+                if let Some(read) = read
+                    && read != minted
+                {
+                    return Err(VerifyError(format!(
+                        "{operand} was built as {} but is read as {}",
+                        match minted {
+                            Some(row) => format!("{row}"),
+                            None => "a structural tuple".into(),
+                        },
+                        match read {
+                            Some(row) => format!("{row}"),
+                            None => "a structural tuple".into(),
+                        },
+                    )));
+                }
             }
         }
         Ok(())

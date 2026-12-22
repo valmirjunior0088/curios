@@ -1,4 +1,4 @@
-//! A module's well-formedness: carriers stated where they may be, scope, arity and saturation, a match's coverage and keys, a block's owner, a projection's range, and a deep module checked without native stack.
+//! A module's well-formedness: carriers stated where they may be, scope, an operation's arity, a match's coverage and keys, a block's owner, a projection's range, and a deep module checked without native stack.
 
 use {
     crate::verify::test_support::*,
@@ -138,38 +138,6 @@ fn an_operation_arity_mismatch_is_rejected() {
             })
         ),
         "NatAdd takes two operands: {fault:?}"
-    );
-}
-
-#[test]
-fn an_unsaturated_direct_application_is_rejected() {
-    let mut builder = Builder::new();
-    let function = builder.reserve_function();
-    let param = builder.value(None);
-    builder.open_block();
-    let body = builder.seal_block(Terminator::Return(Atom::Value(param)));
-    builder.define_function(function, None, vec![param], body);
-    builder.item_functions(vec![function]);
-    builder.open_block();
-    let call = builder.let_value(
-        None,
-        Rhs::Apply {
-            callee: Atom::Function(function),
-            arguments: vec![],
-        },
-    );
-    let entry = builder.seal_block(Terminator::Return(Atom::Value(call)));
-    builder.set_entry(entry);
-    let fault = builder.module().structure_fault(Entry::Required);
-    assert!(
-        matches!(
-            fault,
-            Some(StructuralFault {
-                rule: StructuralRule::ApplicationArity,
-                ..
-            })
-        ),
-        "direct application is saturated: {fault:?}"
     );
 }
 

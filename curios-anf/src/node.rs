@@ -17,7 +17,7 @@ use {
 pub enum Rhs {
     /// A computation-free rebinding of an atom.
     Alias(Atom),
-    /// Application of a callee to its full, saturated argument list.
+    /// Application of a callee to its whole argument list: as many arguments as the callee takes, save in an arm no run takes, which may apply a value as a function it is not.
     Apply { callee: Atom, arguments: Vec<Atom> },
     /// A scalar intrinsic operation (see [`Operation`]).
     Operation {

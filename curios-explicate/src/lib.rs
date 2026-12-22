@@ -33,7 +33,7 @@ use {curios_common::grown, curios_tracing::profile};
 /// The span [`explicate_module`] opens.
 pub const EXPLICATE: &str = "explicate";
 
-/// Explicate a verified arena [`curios_anf::Module`] into a CPS [`curios_cps::Module`]. The module's top level — its item chain followed by its entry block — becomes the parameterless CPS entry `main`, delivering its result to a bodyless `return_cont`. The produced module is verified; a failure is an explication bug, not a user error, so it panics.
+/// Explicate a verified arena [`curios_anf::Module`] into a CPS [`curios_cps::Module`]. The module's top level — its item chain followed by its entry block — becomes the parameterless CPS entry `main`, delivering its result to a bodyless `return_cont`. The produced module is verified as one no round has run over; a failure is an explication bug, not a user error, so it panics.
 ///
 /// The walk recurses once per statement and once per block nesting, inside [`recurse`](curios_common::recurse), and the stage takes its first segment with [`grown`]: a folded parser is a chain of thousands of statements, which would overflow the default test-thread stack at about 1 900 levels.
 pub fn explicate_module(source: &curios_anf::Module) -> curios_cps::Module {

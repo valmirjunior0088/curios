@@ -1,6 +1,6 @@
 //! The module verifier — the finalize/test gate of every construction and transformation, checking exactly the language contract.
 //!
-//! Structural rules: every referenced identity resolves to a live slot of its kind; every value use is dominated by its unique binding in the lexical scope structure; every live block, statement, value, function, and recursive group has exactly one structural owner (an unowned or doubly owned one is an error, which also rejects ownership cycles); operand counts agree with each operation's own arity; products, constructors, and matches agree with their registered schemas, an imported one with what its import states; matches are exhaustive or defaulted.
+//! Structural rules: every referenced identity resolves to a live slot of its kind; every value use is dominated by its unique binding in the lexical scope structure; every live block, statement, value, function, and recursive group has exactly one structural owner (an unowned or doubly owned one is an error, which also rejects ownership cycles); operand counts agree with each operation's own arity, though not an application's with what its callee takes, since an arm no run takes may apply a value as a function it is not, where a list map's mapper is held to its one parameter, the library writing that operation over a parameter of its own alone; products, constructors, and matches agree with their registered schemas, an imported one with what its import states; matches are exhaustive or defaulted.
 //!
 //! Recursion admission mirrors the language: recursion through functions is unrestricted, and a group's computed members are forced by need, so a member may reference any other, in any order — what no order can satisfy is an *evaluation cycle*, an initializer that evaluates itself directly or through the functions it applies, and [`eager`] refuses that by summarizing what each reachable function reads and applies. A reference from inside a function body constructed during initialization is dormant; what the summary cannot see through stays dormant too, and its module states the limit. The other rule by need rests on is purity: an initializer performs no effect, so forcing it later, or never, is unobservable — [`eager`] holds it to that as well. Together these admit the corpus's value-recursion idioms (a `join_all`-shaped knot whose initializer calls a group function, a value-only self-referential lazy value whose knot closes through a constructed closure, a parser built over a member declared after it) while refusing exactly what forcing could not make right. Every rule is corpus-certified: a rule that rejects a supported program is a bug in the rule.
 //!
@@ -131,8 +131,6 @@ pub enum StructuralRule {
     GroupUnowned,
     EmptyFunctions,
     EmptyGroup,
-    ConstantCallee,
-    ApplicationArity,
     OperationArity,
     SequenceOperationArity,
     CellArity,
@@ -468,26 +466,6 @@ impl<'m> Verifier<'m> {
             Rhs::Alias(atom) => self.check_atom(id, atom)?,
             Rhs::Apply { callee, arguments } => {
                 self.check_atom(id, callee)?;
-                if let Atom::Constant(_) = callee {
-                    return Err(fault(
-                        StructuralRule::ConstantCallee,
-                        format!("statement {id} applies a constant callee"),
-                    ));
-                }
-                if let Atom::Function(function) = callee {
-                    let arity = self.function(function)?.params.len();
-                    if arguments.len() != arity {
-                        return Err(fault(
-                            StructuralRule::ApplicationArity,
-                            format!(
-                                "statement {id} applies {} with {} arguments; \
-                                 its arity is {arity}",
-                                spell_function(self.module, function),
-                                arguments.len()
-                            ),
-                        ));
-                    }
-                }
                 for atom in arguments {
                     self.check_atom(id, atom)?;
                 }

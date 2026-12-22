@@ -2,6 +2,7 @@
 
 mod test_support;
 
+mod call;
 mod carrier;
 mod continuation;
 mod droppable;

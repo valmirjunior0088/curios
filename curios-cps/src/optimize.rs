@@ -104,11 +104,11 @@ pub const ROUND_LIMIT: usize = 1024;
 /// The span [`optimize`] opens.
 pub const CPS_OPTIMIZE: &str = "cps_optimize";
 
-/// Run the verifier-delimited, FIFO simplifier of Curios/CPS: its [`Rounds`] until one settles, between a verification at entry and one at exit. What a pass reads off the module whole is the module's, filed with the generation it was read at (`Module::calls` and its siblings), so a fact asked again over a module no pass has written since is not built again, and nothing outlives a write.
+/// Run the verifier-delimited, FIFO simplifier of Curios/CPS: its [`Rounds`] until one settles, between a verification at entry, of what a module holds before a round has run ([`Module::verify_unsettled`]), and one at exit, of the whole. What a pass reads off the module whole is the module's, filed with the generation it was read at (`Module::calls` and its siblings), so a fact asked again over a module no pass has written since is not built again, and nothing outlives a write.
 pub fn optimize(module: &mut Module) {
     profile!(CPS_OPTIMIZE);
     module
-        .verify()
+        .verify_unsettled()
         .expect("invalid high CPS before optimization");
 
     let mut rounds = Rounds::default();
@@ -132,7 +132,7 @@ pub fn optimize(module: &mut Module) {
 
 /// The fixpoint's rounds, run one at a time: the copy budgets every round spends from, and whether a value from outside may stand for a loop's parameter yet. [`optimize`] runs them until one settles.
 ///
-/// A round's close, behind its prune, leaves the module structurally canonical, where the states between its passes are transiently unscoped by design; the clauses on the row vocabulary and on fillers hold of the settled module alone, which [`Module::verify`] is asked of.
+/// A round's close, behind its prune, leaves the module structurally canonical, where the states between its passes are transiently unscoped by design; the clauses on the row vocabulary and on fillers are asked of a module before its first round and once it has settled, and what a read's operand was built as of the settled module alone.
 pub struct Rounds {
     scc_clone_budget: CopyBudget,
     known_function_budget: CopyBudget,

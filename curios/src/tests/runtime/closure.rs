@@ -2,6 +2,7 @@
 
 use {
     crate::test_support::*,
+    curios_common::fill,
     curios_module::RootSource,
     curios_native::test_support::*,
     curios_pipeline::{Judging, Stage, compile_with_prelude},
@@ -343,4 +344,128 @@ fn a_closure_whose_arity_a_value_decides_is_called_at_each() {
         "#),
         b"11 30".to_vec()
     );
+}
+
+/// A value whose type an arm decides is read, in the arm no run takes, as what it is not: applied to two arguments where it takes one, or where it is a number or a bare payload, or taken apart as another structure, a tuple or a family. The copy evaluation makes of a closure puts the value in its place there, an arm's own equations put it there with no copy, an alias hides it until explication, and a flag read out of a box leaves the arm no pass can fold; each program answers from the arm it takes.
+#[test]
+fn a_value_read_as_another_kind_where_no_run_arrives_is_never_read() {
+    let arities = "let Shape(b: Bool) -> Type => match b | true => (Nat) -> Nat | false => (Nat, Nat) -> Nat end;";
+    let numbers =
+        "let Shape(b: Bool) -> Type => match b | true => Nat | false => (Nat) -> Nat end;";
+    let payloads = "induct Kept: Type | kept(n: Nat) | lost() end
+        let Shape(b: Bool) -> Type => match b | true => Kept | false => (Nat) -> Nat end;
+        let held(k: Kept) -> Nat => match k | kept(n) => n | lost() => 0 end;";
+    let records = |other: &str| {
+        fill!(
+            "struct Two: Type { a: Nat, b: Nat }
+        struct Three: Type { a: Nat, b: Nat, c: Nat }
+        induct Pick: Type | left(Nat, Nat) | right(Nat) end
+        induct Hue: Type | red() | green() | blue() end
+        let Shape(b: Bool) -> Type => match b | true => Two | false => ${other} end;",
+            other
+        )
+    };
+    let (three, triple, pick, hue) = (
+        records("Three"),
+        records("{Nat, Nat, Nat}"),
+        records("Pick"),
+        records("Hue"),
+    );
+    let two = "Two { a = x, b = x + 1 }";
+    let wrapped = "let wrap(b: Bool, f: Shape(b)) -> (Nat) -> Nat => (k) => match b | true => f(k) | false => f(k, k) end;";
+    let equated = |bound: &str, taken: &str, other: &str| {
+        fill!(
+            "let same(@A: Type, a: A) -> A => a;
+        let f(k: (Nat) -> Bool, x: Nat, y: Nat, p: Eq()(x, y)) -> Nat =>
+            match k(x)
+            | false => 0
+            | true =>
+                let g: Shape(k(x)) = ${bound};
+                match k(y) | true => ${taken} | false => let refl() = p; ${other} end
+            end;
+        let asked(n: Nat) -> Nat => f((_) => true, n, n, Eq/refl());",
+            bound,
+            taken,
+            other
+        )
+    };
+    let run_time =
+        "let main() -> Io({}) => let n = List/length(Proc/args()!); print(Nat/to_str(asked(n)));
+        main()";
+    // The flag comes out of a box, so nothing knows it before the program runs.
+    let boxed = "let main() -> Io({}) =>
+            let n = List/length(Proc/args()!);
+            let few: (Nat) -> Bool = (m) => m < 7;
+            let more: (Nat) -> Bool = (m) => m < 9;
+            let b = Box/new(match n | 0 => few | _ => more end)!;
+            let k = Box/get(b)!;
+            print(Nat/to_str(f(k, n, n, Eq/refl())));
+        main()";
+
+    for (declared, program, tail, answer) in [
+        (
+            arities,
+            fill!("${wrapped}
+        let w: (Nat) -> Nat = wrap(true, (a) => a + 1);", wrapped),
+            "print(Nat/to_str(w(2)))",
+            "3",
+        ),
+        (
+            arities,
+            fill!("${wrapped}
+        let asked(x: Nat) -> Nat => wrap(true, (a) => a + 1)(x);", wrapped),
+            run_time,
+            "1",
+        ),
+        (
+            numbers,
+            "let wrap(b: Bool, f: Shape(b)) -> (Nat) -> Nat => (k) => match b | true => f + k | false => f(k) end;
+        let w: (Nat) -> Nat = wrap(true, 1);".to_string(),
+            "print(Nat/to_str(w(2)))",
+            "3",
+        ),
+        (arities, equated("(a) => a + 1", "g(1)", "g(1, 2)"), run_time, "2"),
+        (arities, equated("(a) => a + 1", "g(1)", "g(1, 2)"), boxed, "2"),
+        (
+            arities,
+            equated("same(@(Nat) -> Nat, (a) => a + 1)", "g(1)", "g(1, 2)"),
+            run_time,
+            "2",
+        ),
+        (
+            payloads,
+            "let wrap(b: Bool, f: Shape(b)) -> (Nat) -> Nat => (k) => match b | true => held(f) + k | false => f(k) end;
+        let asked(x: Nat) -> Nat => wrap(true, Kept/kept(5))(x);".to_string(),
+            run_time,
+            "5",
+        ),
+        (payloads, equated("Kept/kept(5)", "held(g)", "g(1)"), run_time, "5"),
+        (three.as_str(), equated(two, "g.b", "g.c"), run_time, "1"),
+        (triple.as_str(), equated(two, "g.b", "g.2"), run_time, "1"),
+        (triple.as_str(), equated(two, "g.b", "g.2"), boxed, "1"),
+        (
+            pick.as_str(),
+            equated(two, "g.b", "match g | left(m, n) => m + n | right(m) => m end"),
+            run_time,
+            "1",
+        ),
+        (
+            hue.as_str(),
+            equated(two, "g.b", "match g | red() => 0 | green() => 1 | blue() => 2 end"),
+            run_time,
+            "1",
+        ),
+    ] {
+        let source = fill!(
+            "use /std/{Nat, Bool, Box, Eq, List, Io, Proc, print}
+        ${declared}
+        ${program}
+        ${tail}",
+            declared,
+            program,
+            tail
+        );
+
+        assert_eq!(run(&source), answer.as_bytes(), "{source}");
+    }
 }

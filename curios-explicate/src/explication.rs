@@ -26,6 +26,8 @@ pub struct Explication<'a> {
     module: curios_cps::Module,
     values: BTreeMap<curios_anf::ValueId, curios_cps::Atom>,
     functions: BTreeMap<curios_anf::FunctionId, curios_cps::FunctionId>,
+    /// How many arguments each of those functions takes, by its CPS identity: what a callee is known by here, which may be reserved and not yet defined.
+    arities: BTreeMap<curios_cps::FunctionId, usize>,
     /// The computed members of knots, each with its storage and its functions. A read of such a member explicates to a call of its forcing function right before the statement that reads it, so the member is computed on first use, once, and the tie is invisible to everything but this explication.
     knot_members: BTreeMap<curios_anf::ValueId, KnotMember>,
     /// What every nominal shape's CPS heap type is and what it is called, memoized across explication: rows it registers in `module`.
@@ -51,6 +53,7 @@ impl<'a> Explication<'a> {
             module: curios_cps::Module::new(),
             values: BTreeMap::new(),
             functions: BTreeMap::new(),
+            arities: BTreeMap::new(),
             knot_members: BTreeMap::new(),
             layout: Layout::new(source),
             lineage: None,
@@ -119,7 +122,9 @@ impl<'a> Explication<'a> {
     /// Reserve the CPS function an arena function explicates to, and record the mapping.
     pub fn bind_function(&mut self, arena: curios_anf::FunctionId) -> curios_cps::FunctionId {
         let id = self.module.reserve_function();
+        let definition = self.source.function(arena).expect("live function");
         self.functions.insert(arena, id);
+        self.arities.insert(id, definition.params.len());
         id
     }
 
@@ -245,12 +250,21 @@ impl<'a> Explication<'a> {
             .clone()
     }
 
-    pub fn explicate_callee(&self, atom: curios_anf::Atom) -> curios_cps::Callee {
+    /// What applying `atom` to `arguments` arguments calls, or `None` where no run arrives at the application: its callee is known here for a literal, or for a function of another arity.
+    ///
+    /// A value's type may be decided by an arm, a function of one argument under one and of two, or a number, under the other. Erasure under an arm's equations, and a copy that puts what a closure captured in its place, keep the other arm's application of what is known here (`documentation/design/compilation/a-read-is-no-evidence-of-what-its-operand-is.md`).
+    pub fn explicate_callee(
+        &self,
+        atom: curios_anf::Atom,
+        arguments: usize,
+    ) -> Option<curios_cps::Callee> {
         match self.explicate_atom(atom) {
-            curios_cps::Atom::Fun(function) => curios_cps::Callee::Known(function),
-            curios_cps::Atom::Value(value) => curios_cps::Callee::Closure(value),
-            curios_cps::Atom::Literal(_) | curios_cps::Atom::Filler => {
-                panic!("arena application head explicated to a literal")
+            curios_cps::Atom::Fun(function) => (self.arities[&function] == arguments)
+                .then_some(curios_cps::Callee::Known(function)),
+            curios_cps::Atom::Value(value) => Some(curios_cps::Callee::Closure(value)),
+            curios_cps::Atom::Literal(_) => None,
+            curios_cps::Atom::Filler => {
+                unreachable!("no arena value is explicated to a filler")
             }
         }
     }

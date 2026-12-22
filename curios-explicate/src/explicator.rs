@@ -129,7 +129,7 @@ impl<'a> Explicator<'a> {
 
         let module = self.explication.into_module();
         module
-            .verify()
+            .verify_unsettled()
             .unwrap_or_else(|error| panic!("explication produced invalid CPS: {error}"));
         module
     }
@@ -620,7 +620,10 @@ impl Explicator<'_> {
                 }
             }
             curios_anf::Rhs::Apply { callee, arguments } => {
-                let callee = self.explication.explicate_callee(*callee);
+                let Some(callee) = self.explication.explicate_callee(*callee, arguments.len())
+                else {
+                    return self.explication.add_node(curios_cps::Node::Unreachable);
+                };
                 let args = arguments
                     .iter()
                     .map(|&atom| self.explication.explicate_atom(atom))

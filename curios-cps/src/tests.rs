@@ -147,7 +147,7 @@ fn verifier_rejects_a_returning_call_through_a_row_that_does_not_return() {
     );
 }
 
-/// The vocabulary clause of `verify_rows`: a value minted as a structural tuple and read as a row — the rebuild a per-function `split_returns` would emit for a class whose only own return edges are tail calls — is refused here, not at the `ref.cast` the emitter would otherwise produce for it. The mirror mismatch, a row read structurally, is refused by the same clause.
+/// The vocabulary clause, `verify_reads`: a value minted as a structural tuple and read as a row — the rebuild a per-function `split_returns` would emit for a class whose only own return edges are tail calls — is refused here, not at the `ref.cast` the emitter would otherwise produce for it. The mirror mismatch, a row read structurally, is refused by the same clause.
 #[test]
 fn verifier_rejects_a_read_in_the_other_vocabulary() {
     for (minted_as_row, read_as_row) in [(false, true), (true, false)] {
@@ -191,7 +191,7 @@ fn verifier_rejects_a_read_in_the_other_vocabulary() {
     }
 }
 
-/// The vocabulary clause's one legal violation, and why the round boundary must not check it: constant folding pushes a decided reply's payload into both arms of its dispatch, so the dead arm reads the payload in the other vocabulary with only the decided tag keeping it honest, until a later round ends the arm at the read or threads the switch. The full verify keeps refusing the state — the entry and exit gates check it where its premise holds — while `verify_structure`, the round boundary's set, leaves the vocabulary clause to convergence.
+/// The vocabulary clause's one legal violation, and why the round boundary must not check it: constant folding pushes a decided reply's payload into both arms of its dispatch, so the dead arm reads the payload in the other vocabulary with only the decided tag keeping it honest, until a later round ends the arm at the read or threads the switch. The full verify keeps refusing the state, which the exit gate asks where its premise holds, while `verify_unsettled`, the entry gate's set, and `verify_structure`, the round boundary's, leave the vocabulary clause to convergence, which the optimizer then reaches.
 #[test]
 fn the_round_boundary_accepts_the_dead_arm_only_convergence_removes() {
     let mut module = minimal_module();
@@ -277,6 +277,10 @@ fn the_round_boundary_accepts_the_dead_arm_only_convergence_removes() {
     module
         .verify_structure()
         .expect("the boundary leaves the vocabulary clause to convergence");
+    module
+        .verify_unsettled()
+        .expect("the entry gate leaves it there too");
+    optimize(&mut module);
 }
 
 #[test]
