@@ -206,6 +206,15 @@ impl<'a> Explication<'a> {
         self.layout.constructor_slots(&mut self.module, constructor)
     }
 
+    /// What a construction of `constructor` over `fields` is where it builds no row ([`Layout::bare_value`]).
+    pub fn bare_value(
+        &self,
+        constructor: curios_anf::ConstructorId,
+        fields: &[curios_cps::Atom],
+    ) -> Option<curios_cps::Atom> {
+        self.layout.bare_value(constructor, fields)
+    }
+
     /// The row value `constructor` builds of `fields`.
     pub fn constructor_row(
         &mut self,

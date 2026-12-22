@@ -107,7 +107,7 @@ impl Row {
 pub enum Slot {
     /// A variant family's discriminant, at slot zero, as wide as constructors are counted; a product row carries none.
     Tag,
-    /// A raw unsigned machine-word payload — a `Bool`, a `Byte`, or a payload-less constructor riding the zero. Never a `Nat` or `Int`, which is a reference and takes [`Slot::Opaque`].
+    /// A raw unsigned machine-word payload — a `Bool`, a `Byte`, or a constructor of a family that carries nothing, riding its number. Never a `Nat` or `Int`, which is a reference and takes [`Slot::Opaque`].
     Nat,
     /// A raw binary64 payload — the one slot that deletes an allocation rather than a coercion, since the boxed `Flt` it replaces is a heap object of its own.
     Flt,

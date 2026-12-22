@@ -223,6 +223,36 @@ fn a_recursion_of_a_computed_type_answers_what_each_branch_builds() {
     assert_eq!(run_raw(source, &args), b"16 | text 7".to_vec());
 }
 
+/// The same recursion where both answers are words: a truth value it conjoins at `true` and, at `false`, a constructor of a family that carries nothing, which is its number. The type is still one a match computes, so the recursion is left as written, where a loop carrying the conjunction would conjoin the constructor's number with it.
+#[test]
+fn a_recursion_of_a_computed_type_conjoins_no_constructors_number() {
+    let source = r#"
+        use /std/{Str, Nat, Bool, List, Proc}
+        induct Colour: Type | red() | green() | blue() end
+        let Held(b: Bool) -> Type =>
+            match b | true => Bool | false => Colour end;
+        let count(b: Bool, n: Nat) -> Held(b) =>
+            match b
+            | false => Colour/blue()
+            | true => match n | 0 => true | k + 1 => count(b, k) && (k < 9) end
+            end;
+        let told(b: Bool, n: Nat) -> Str =>
+            let v = count(b, n);
+            let tell: (Held(b)) -> Str =
+                match b
+                | true => (x) => match x | true => "yes" | false => "no" end
+                | false => (x) => match x | red() => "red" | green() => "green" | blue() => "blue" end
+                end;
+            tell(v);
+        let entry() -> /std/Io({}) =>
+            let taint = List/length(Proc/args()!);
+            /std/print(Str/join([told(taint % 2 == 0, taint + 2), told(taint % 2 == 1, taint + 3)], " | "));
+        entry()
+        "#;
+    let args = ["prog", "a", "b", "c"];
+    assert_eq!(run_raw(source, &args), b"yes | blue".to_vec());
+}
+
 /// A loop over a text, entered from two arms of a match whose other arms hold no text: each opens the text on its own way into the loop, and the arm that holds nothing reads nothing, where one length read ahead of the match would be made of what that arm's slot holds.
 #[test]
 fn a_text_two_arms_walk_is_measured_in_those_arms_alone() {

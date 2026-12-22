@@ -665,9 +665,6 @@ impl Explicator<'_> {
                 constructor,
                 fields,
             } => {
-                let encoding = self
-                    .explication
-                    .family_encoding(self.explication.constructor_family(*constructor));
                 let mut atoms = fields
                     .iter()
                     .map(|&atom| self.explication.explicate_atom(atom))
@@ -676,12 +673,7 @@ impl Explicator<'_> {
                     .map(|field| self.facts.indexed_only_constructor(*constructor, field))
                     .collect::<Vec<_>>();
                 let settles = self.explication.settle_stores(&marked, &mut atoms);
-                let bare = matches!(encoding, FamilyEncoding::Collapsed) && atoms.len() <= 1
-                    || matches!(encoding, FamilyEncoding::Immediate { constructor: bare } if bare == *constructor);
-                let node = if bare {
-                    let atom = atoms.into_iter().next().unwrap_or_else(|| {
-                        curios_cps::Atom::Literal(curios_cps::Literal::Nat(Natural::zero()))
-                    });
+                let node = if let Some(atom) = self.explication.bare_value(*constructor, &atoms) {
                     self.explication.stand_for(result, atom);
                     self.explicate_statements(rest, terminator, target)
                 } else {
@@ -1269,7 +1261,7 @@ impl Explicator<'_> {
         continuation
     }
 
-    /// Explicate a variant match: the tag (`RowGet(row, 0)`) selects an arm through a `Switch`; each arm binds its payload from the slots its constructor's fields occupy and delivers to the join. A [`FamilyEncoding::Collapsed`] family has nothing to decide — its single arm (or the default, when the arm is absent) runs unconditionally, inline rather than behind a dispatch.
+    /// Explicate a variant match: the tag (`RowGet(row, 0)`) selects an arm through a `Switch`; each arm binds its payload from the slots its constructor's fields occupy and delivers to the join. A [`FamilyEncoding::Collapsed`] family has nothing to decide — its single arm (or the default, when the arm is absent) runs unconditionally, inline rather than behind a dispatch. A [`FamilyEncoding::Numbered`] one is switched on as the number it is.
     fn explicate_match_variant(
         &mut self,
         family: curios_anf::FamilyId,
@@ -1307,6 +1299,17 @@ impl Explicator<'_> {
                     default,
                     site,
                 );
+            }
+            FamilyEncoding::Numbered => {
+                let keys = curios_anf::Keys::Nat(
+                    arms.iter()
+                        .map(|arm| curios_anf::Case {
+                            key: Natural::from(self.explication.constructor_tag(arm.constructor)),
+                            block: arm.block,
+                        })
+                        .collect(),
+                );
+                return self.explicate_switch(scrutinee, &keys, default, site);
             }
             FamilyEncoding::Tagged => {}
         }
@@ -1738,14 +1741,7 @@ impl Explicator<'_> {
             } else {
                 Vec::new()
             };
-            let family = self.explication.constructor_family(constructor);
-            let encoding = self.explication.family_encoding(family);
-            let bare = matches!(encoding, FamilyEncoding::Collapsed) && fields.len() <= 1
-                || matches!(encoding, FamilyEncoding::Immediate { constructor: bare } if bare == constructor);
-            let body = if bare {
-                let atom = fields.into_iter().next().unwrap_or_else(|| {
-                    curios_cps::Atom::Literal(curios_cps::Literal::Nat(Natural::zero()))
-                });
+            let body = if let Some(atom) = self.explication.bare_value(constructor, &fields) {
                 self.explication.jump(join, vec![atom])
             } else {
                 let value = self.explication.constructor_row(constructor, fields);

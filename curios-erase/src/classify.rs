@@ -51,7 +51,7 @@ fn field_shape(
     shape_walk(lowering, Rows::Named, context, visited, type_)
 }
 
-/// What `type_` says of every value of it a binder holds ([`curios_anf::BinderShape`]): read by the walk a field's shape is read by, so a value and a field of one type agree, with a product and a family answering nothing rather than naming their rows — a value is held as a reference whatever row it holds.
+/// What `type_` says of every value of it a binder holds ([`curios_anf::BinderShape`]): read by the walk a field's shape is read by, so a value and a field of one type agree, with a type whose values are rows answering nothing rather than naming the row — a value is held as a reference whatever row it holds.
 ///
 /// A proof states nothing. It is held as what stands in for it, the unit constant or a function, and a proposition that is a variable here may be either at a caller, so no one shape is true of every value held. Its type is not read any further: a bound decided by a computation is left unrun.
 pub fn binder_shape(
@@ -216,7 +216,7 @@ fn shape_walk(
                 _ => Ok(curios_anf::FieldShape::Opaque),
             }
         }
-        // A multi-constructor family is its own shape, and its *identity* is what a typed slot needs — never chased, whatever its encoding. A single-constructor family is always its payload row under the collapsed encoding, so the chain continues through it exactly as through a newtype struct; the `visited` guard cuts the cycle a legitimately recursive one would otherwise spin in.
+        // A family whose constructors all carry nothing is its constructor's number, the `Nat` zero where there is one. Any other multi-constructor family is its own shape, and its *identity* is what a typed slot needs — never chased, whatever its encoding. A single-constructor family is always its payload row under the collapsed encoding, so the chain continues through it exactly as through a newtype struct; the `visited` guard cuts the cycle a legitimately recursive one would otherwise spin in.
         curios_core::Subterm::InductType(induct_type) => {
             let name = lowering.named(
                 induct_type.name,
@@ -228,24 +228,29 @@ fn shape_walk(
                 )),
                 Rows::Unnamed => Ok(curios_anf::FieldShape::Opaque),
             };
-            if registered_family(context, &induct_type.name)
-                .constructors()
-                .len()
-                != 1
-            {
-                return family(lowering, context);
-            }
-            if !visited.insert(name) {
-                return Ok(curios_anf::FieldShape::Opaque);
-            }
-            // A family whose row is being registered right now has no mask to read yet: a field of it is the one reaching it, whose shape the cycle makes `Opaque`.
-            let Some(relevance) = lowering.constructor_relevance(context, name)? else {
-                return Ok(curios_anf::FieldShape::Opaque);
+            let Some(relevances) = lowering.constructor_relevances(context, name)? else {
+                // Its row is being registered right now: a field of it is the one reaching it, so a family of one constructor is a cycle, and one of several is named by the identity it has already.
+                return match registered_family(context, &induct_type.name)
+                    .constructors()
+                    .len()
+                {
+                    1 => Ok(curios_anf::FieldShape::Opaque),
+                    _ => family(lowering, context),
+                };
             };
-            match relevance {
-                // No payload rides the interned `Nat` zero; one payload is the value itself; two or more are the family's own row, which the collapsed encoding lays out exactly as the equivalent struct.
-                Relevance::None => Ok(curios_anf::FieldShape::Immediate),
-                Relevance::One(place) => {
+            match relevances.as_slice() {
+                [_, ..]
+                    if relevances
+                        .iter()
+                        .all(|relevance| matches!(relevance, Relevance::None)) =>
+                {
+                    Ok(curios_anf::FieldShape::Immediate)
+                }
+                // One payload is the value itself.
+                [Relevance::One(place)] => {
+                    if !visited.insert(name) {
+                        return Ok(curios_anf::FieldShape::Opaque);
+                    }
                     let induct_decl = registered_family(context, &induct_type.name);
                     let (tag, _) = induct_decl
                         .constructors()
@@ -255,11 +260,12 @@ fn shape_walk(
                         .at(&induct_type.universes)
                         .payload(tag, &induct_type.params)
                         .expect("erase: constructor instantiates at its inductive's parameters")?;
-                    let domain = entry_at(context, payload, place);
+                    let domain = entry_at(context, payload, *place);
 
                     shape_walk(lowering, rows, context, visited, &domain)
                 }
-                Relevance::Many => family(lowering, context),
+                // Two payloads or more of one constructor are the family's own row, which the collapsed encoding lays out exactly as the equivalent struct.
+                _ => family(lowering, context),
             }
         }
         _ => Ok(curios_anf::FieldShape::Opaque),

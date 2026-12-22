@@ -889,3 +889,66 @@ fn an_integers_switch_explicates_to_one_equality_test_a_key() {
         .count();
     assert_eq!(tests, 2, "{cps}");
 }
+
+/// A family whose constructors all carry nothing is its constructor's number, as a `Bool` is: a construction builds no row, and a match switches on the value with no tag read and no test ahead of it.
+#[test]
+fn a_family_whose_constructors_carry_nothing_is_a_number() {
+    let mut builder = curios_anf::Builder::new();
+    let family = builder.family(Some("Color".into()));
+    let [red, green, blue] =
+        ["red", "green", "blue"].map(|name| builder.constructor(family, Some(name.into()), vec![]));
+
+    builder.open_block();
+    let value = builder.let_value(
+        None,
+        curios_anf::Rhs::Construct {
+            constructor: blue,
+            fields: vec![],
+        },
+    );
+    let arms = [(red, 10), (green, 20), (blue, 30)]
+        .into_iter()
+        .map(|(constructor, answer)| {
+            builder.open_block();
+            let answer = nat(&mut builder, answer);
+            let block = builder.seal_block(curios_anf::Terminator::Return(answer));
+            curios_anf::VariantArm {
+                constructor,
+                bindings: vec![],
+                block,
+            }
+        })
+        .collect();
+    let matched = builder.let_value(
+        None,
+        curios_anf::Rhs::MatchVariant {
+            family,
+            scrutinee: curios_anf::Atom::Value(value),
+            arms,
+            default: None,
+        },
+    );
+    let entry = builder.seal_block(curios_anf::Terminator::Return(curios_anf::Atom::Value(
+        matched,
+    )));
+    builder.set_entry(entry);
+    let module = builder.finalize().expect("verifies");
+
+    let cps = explicated(&module);
+    assert!(
+        !has_value(&cps, |value| matches!(
+            value,
+            curios_cps::ValueExpr::Row(..)
+        )),
+        "{cps}"
+    );
+    assert_eq!(intrinsics(&cps), vec![], "{cps}");
+    assert!(
+        has_node(&cps, |node| matches!(
+            node,
+            curios_cps::Node::Switch { scrutinee: curios_cps::Atom::Literal(curios_cps::Literal::Nat(number)), cases, default: None }
+                if u32::try_from(number).ok() == Some(2) && cases.keys().copied().eq([0, 1, 2])
+        )),
+        "{cps}"
+    );
+}

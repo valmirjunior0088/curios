@@ -813,3 +813,72 @@ entry
 "
     );
 }
+
+/// A field of a family whose constructors all carry nothing is always an immediate, its constructor's number, where a field of a family with one that carries something names the family.
+#[test]
+fn a_payload_of_a_family_that_carries_nothing_is_an_immediate() {
+    let family = |name: &str| {
+        curios_core::Term::induct_type(
+            nominal(name),
+            Vec::<curios_core::Term>::new(),
+            Vec::<curios_core::Term>::new(),
+        )
+    };
+    let bare = |tag: &str| {
+        (
+            curios_core::Atom::from(tag),
+            curios_core::test_support::case(0, curios_core::Telescope::done(Vec::new()), vec![]),
+        )
+    };
+    let color = curios_core::InductDecl::new(
+        curios_core::UniverseContext::empty(),
+        curios_core::Telescope::done(curios_core::Telescope::done(())),
+        Vec::from([bare("red"), bare("green")]).try_into().unwrap(),
+        curios_core::Term::type_ground(),
+        true,
+    );
+    let mut induct_decls = BTreeMap::new();
+    induct_decls.insert(nominal("Color"), color);
+    induct_decls.insert(nominal("Opt"), opt_induct());
+    induct_decls.insert(nominal("Painted"), unary_induct(family("Color")));
+    induct_decls.insert(nominal("Held"), unary_induct(family("Opt")));
+
+    let holding = |held: &str, payload: &str| {
+        let value = fresh(Some("v"));
+        let built = curios_core::Term::variant(
+            nominal(held),
+            Vec::<curios_core::Term>::new(),
+            curios_core::Atom::from("mk"),
+            [curios_core::Term::free_var(&value)],
+        );
+        (
+            curios_core::Term::func([(value, family(payload))], built),
+            curios_core::Term::func_type([(value, family(payload))], family(held)),
+        )
+    };
+    let shape = |held: &str, payload_name: &str| {
+        let (body, type_) = holding(held, payload_name);
+        let fixture = curios_core::Program {
+            definitions: curios_core::test_support::declaring(
+                curios_core::Definitions {
+                    items: Vec::new().into(),
+                },
+                induct_decls.clone(),
+                BTreeMap::new(),
+                [],
+            ),
+            entrypoint: curios_core::Entrypoint { body, type_: None },
+        };
+        let erased = erase(&fixture, type_);
+        let [(_, shape)] = payload(&erased, &format!("/{held}"))[..] else {
+            panic!("{held} carries one payload");
+        };
+        shape
+    };
+
+    assert_eq!(shape("Painted", "Color"), curios_anf::FieldShape::Immediate);
+    assert!(matches!(
+        shape("Held", "Opt"),
+        curios_anf::FieldShape::Family(_)
+    ));
+}

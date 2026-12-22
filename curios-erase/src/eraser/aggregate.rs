@@ -135,29 +135,39 @@ impl<'s> Eraser<'s> {
         Ok(Some(Relevance::of(&self.struct_row(context, name)?.mask)))
     }
 
-    /// [`struct_relevance`](Self::struct_relevance) for the one constructor of the inductive `name`.
-    pub fn constructor_relevance(
+    /// [`struct_relevance`](Self::struct_relevance) for each constructor of the inductive `name`, in the declaration's order. `None` while its row is being registered, which has no mask to read yet.
+    pub fn constructor_relevances(
         &mut self,
         context: &mut Reader,
         name: AtSorts,
-    ) -> Result<Option<Relevance>, Error> {
+    ) -> Result<Option<Vec<Relevance>>, Error> {
         if self.pending_families.contains_key(&name) {
             return Ok(None);
         }
+        let relevances = |row: &FamilyRow| {
+            row.constructors
+                .iter()
+                .map(|constructor| Relevance::of(&constructor.mask))
+                .collect::<Vec<_>>()
+        };
         if let Some(row) = self.environment.declared_induct_row(name) {
-            return Ok(Some(Relevance::of(&row.constructors[0].mask)));
+            return Ok(Some(relevances(row)));
         }
         if let Some(row) = self.declaring(name).and_then(|declaring| {
             declaring
                 .environment()
                 .declared_induct_row((name.0, Sorts::NONE))
         }) {
-            return Ok(Some(Relevance::of(&row.constructors[0].mask)));
+            return Ok(Some(relevances(row)));
         }
 
-        Ok(Some(Relevance::of(
-            &self.induct_constructor(context, name, 0)?.mask,
-        )))
+        (0..registered_family(context, &name.0).constructors().len())
+            .map(|index| {
+                let row = self.induct_constructor(context, name, index)?;
+                Ok(Relevance::of(&row.mask))
+            })
+            .collect::<Result<Vec<_>, Error>>()
+            .map(Some)
     }
 
     /// The row this item has just registered for `name`.

@@ -15,6 +15,8 @@ pub enum FamilyEncoding {
     Immediate {
         constructor: curios_anf::ConstructorId,
     },
+    /// A multi-constructor family whose constructors all carry nothing: a value is its constructor's number, as a `Bool` is, and a match switches on the value itself, with no row to build or to read.
+    Numbered,
 }
 
 /// Where one erased row's writers live in its CPS heap type: the arity every construction of it carries, and the slot each writer's relevant fields occupy. The identity is not here — it is claimed before the layout exists, so it lives in the map that hands it out.
@@ -91,6 +93,34 @@ pub struct Layout<'a> {
 }
 
 impl<'a> Layout<'a> {
+    /// What a construction of `constructor` over `fields` is where its family's encoding builds no row for it: the lone payload it rides as, or the number of a constructor that carries nothing. `None` where it is a row ([`Layout::constructor_row`]).
+    pub fn bare_value(
+        &self,
+        constructor: curios_anf::ConstructorId,
+        fields: &[curios_cps::Atom],
+    ) -> Option<curios_cps::Atom> {
+        let numbered = || {
+            curios_cps::Atom::Literal(curios_cps::Literal::Nat(Natural::from(
+                self.constructor_tag(constructor),
+            )))
+        };
+        match (
+            self.family_encoding(self.constructor_family(constructor)),
+            fields,
+        ) {
+            // The one constructor of its family, so its number is the `Nat` zero.
+            (FamilyEncoding::Collapsed | FamilyEncoding::Numbered, []) => Some(numbered()),
+            (FamilyEncoding::Collapsed, [payload]) => Some(payload.clone()),
+            (FamilyEncoding::Immediate { constructor: bare }, fields) if bare == constructor => {
+                let [payload] = fields else {
+                    panic!("an immediate constructor carries exactly its one payload")
+                };
+                Some(payload.clone())
+            }
+            _ => None,
+        }
+    }
+
     /// Pack a boxed constructor in the same row at every construction site, including guest operation outcomes.
     pub fn constructor_row(
         &mut self,
@@ -148,12 +178,12 @@ impl<'a> Layout<'a> {
             curios_anf::FieldShape::Product(schema) => {
                 curios_cps::Slot::Row(self.product_identity(module, schema))
             }
-            // An immediate family's values are *sometimes* the row struct and sometimes the bare payload riding the i31, so no single heap type names its population — the same always-never-sometimes line that keeps a packed carrier out. Every other encoding allocates the row for every constructor.
+            // An immediate family's values are *sometimes* the row struct and sometimes the bare payload riding the i31, so no single heap type names its population — the same always-never-sometimes line that keeps a packed carrier out — and a numbered family's are never a row. Every other encoding allocates the row for every constructor.
             curios_anf::FieldShape::Family(family)
                 if family_typed
                     && !matches!(
                         self.family_encoding(family),
-                        FamilyEncoding::Immediate { .. }
+                        FamilyEncoding::Immediate { .. } | FamilyEncoding::Numbered
                     ) =>
             {
                 curios_cps::Slot::Row(self.row_identity(module, family))
@@ -206,8 +236,17 @@ impl<'a> Layout<'a> {
             .family(family)
             .expect("live family")
             .constructors;
-        if let [_] = constructors.as_slice() {
-            return FamilyEncoding::Collapsed;
+        let carries_nothing = |&constructor: &curios_anf::ConstructorId| {
+            self.source
+                .constructor(constructor)
+                .expect("live constructor")
+                .fields
+                .is_empty()
+        };
+        match constructors.as_slice() {
+            [_] => return FamilyEncoding::Collapsed,
+            [_, ..] if constructors.iter().all(carries_nothing) => return FamilyEncoding::Numbered,
+            _ => {}
         }
         let mut immediate_unary = constructors.iter().filter(|&&constructor| {
             let fields = &self
@@ -250,7 +289,7 @@ impl<'a> Layout<'a> {
         let tagged = !matches!(encoding, FamilyEncoding::Collapsed);
         let bare = match encoding {
             FamilyEncoding::Immediate { constructor } => Some(constructor),
-            FamilyEncoding::Collapsed | FamilyEncoding::Tagged => None,
+            FamilyEncoding::Collapsed | FamilyEncoding::Tagged | FamilyEncoding::Numbered => None,
         };
         // Both layouts, and the typed one only where it is free.
         //

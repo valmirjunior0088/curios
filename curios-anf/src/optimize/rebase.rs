@@ -146,7 +146,7 @@ impl Row {
         }
     }
 
-    /// What a binder states where every value of its type is of the monoid's carrier. A scalar's is its identity's, and no constant but a truth value and a number is the identity of one ([`Semantics::monoid_identity`]).
+    /// What a binder states where its type is the monoid's carrier. A scalar's is its identity's, and no constant but a truth value and a number is the identity of one ([`Semantics::monoid_identity`]). The shape is not the carrier's alone, a byte and a family that carries nothing being words as a truth value is: a shape is stated of a settled type, one for every arm, which a combine in one arm makes the carrier, and a type a match computes states none.
     fn carrier(&self) -> Option<BinderShape> {
         match self {
             Row::Scalar { identity, .. } => match identity {
