@@ -621,7 +621,7 @@ pub fn stamp_declaration_instance<B: Bound>(
     names: &BTreeSet<Global>,
     universes: &Universes,
 ) -> B {
-    if names.is_empty() {
+    if names.is_empty() || universes.is_empty() {
         return value.clone();
     }
     let names = names.clone();

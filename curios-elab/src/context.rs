@@ -315,24 +315,17 @@ impl<'s> Context<'s> {
         self.underway.checked.truncate(mark);
     }
 
-    /// Each term recorded since `mark`, its type, what each binding recorded since stands for and the type of each local assumed since, through `restate`: what a declaration recorded while its members were locals, which the obligations read after it has closed over them.
+    /// Each term recorded since `mark`, its type, what each binding recorded since stands for and the type of each local assumed since, as `restate` answers them, handed them all at once ([`CheckedTerms::restate_since`]): what a declaration recorded while its members were locals, which the obligations read after it has closed over them.
     pub(crate) fn restate_checked(
         &mut self,
         mark: usize,
-        restate: impl Fn(&Self, &Term) -> Result<Term, Error>,
+        restate: impl FnOnce(&Self, &Vec<Term>) -> Result<Vec<Term>, Error>,
     ) -> Result<(), Error> {
-        let recorded = self.underway.checked.split_off(mark);
-        let mut restated = Vec::with_capacity(recorded.len());
-        for (term, type_, site) in recorded {
-            restated.push((restate(self, &term)?, restate(self, &type_)?, site));
-        }
-        self.underway.checked.replace_since(mark, restated);
-        let mut labels = mem::take(&mut self.underway.checked);
-        let restated = labels.restate_labels(mark, |value| restate(self, value));
-        let locals = labels.restate_locals(mark, |type_| restate(self, type_));
-        self.underway.checked = labels;
+        let mut checked = mem::take(&mut self.underway.checked);
+        let restated = checked.restate_since(mark, |held| restate(self, held));
+        self.underway.checked = checked;
 
-        restated.and(locals)
+        restated
     }
 
     /// Record what `label`, a binding of a block that is ending, stands for: `by_value` as a type position reads it, and `in_proof` as a proof position does, nothing where the program computes it before the proof, which reads it by its name. A term recorded in the block names a binding by its label, and the erasure obligations read it as that ([`Context::checked_labels`]).

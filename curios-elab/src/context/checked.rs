@@ -5,7 +5,7 @@
 use {
     curios_analysis::Erased,
     curios_core::{Exhaustion, Free, Global, Probe, Term},
-    std::mem,
+    std::{iter, mem},
 };
 
 /// The settled terms of the items elaborated so far, each with its type and the definition whose body it was settled in.
@@ -144,6 +144,43 @@ impl CheckedTerms {
         }
 
         Ok(())
+    }
+
+    /// Replace every term held since `mark` by what `restate` answers in its place, handed all of them at once: each recorded term and its type, what each binding stands for, and the type of each local. They are each other's subterms, so a pass over them all reads a part several hold once.
+    pub fn restate_since<E>(
+        &mut self,
+        mark: usize,
+        restate: impl FnOnce(&Vec<Term>) -> Result<Vec<Term>, E>,
+    ) -> Result<(), E> {
+        let held = self
+            .held_since(mark)
+            .map(|term| term.clone())
+            .collect::<Vec<_>>();
+        let restated = restate(&held)?;
+        for (term, restated) in self.held_since(mark).zip(restated) {
+            *term = restated;
+        }
+
+        Ok(())
+    }
+
+    /// Every term held since `mark`, in one order.
+    fn held_since(&mut self, mark: usize) -> impl Iterator<Item = &mut Term> {
+        let terms = self.terms[mark..]
+            .iter_mut()
+            .flat_map(|(term, type_, _)| [term, type_]);
+        let labels = self
+            .labels
+            .iter_mut()
+            .filter(move |reading| reading.at >= mark)
+            .flat_map(|reading| iter::once(&mut reading.by_value).chain(&mut reading.in_proof));
+        let locals = self
+            .locals
+            .iter_mut()
+            .filter(move |(at, ..)| *at >= mark)
+            .map(|(_, _, type_)| type_);
+
+        terms.chain(labels).chain(locals)
     }
 
     /// Forget every binding recorded since `mark`, with the terms that name it.

@@ -6,8 +6,8 @@ use {
     curios_common::{Qualifier, test_support::*},
     curios_core::{
         Applications, Build, Constructors, Definition, DefinitionKind, Definitions, Free, Global,
-        InductDecl, Intrinsic, Item, Nat, Nominal, Nominals, PartApplications, Telescope, Term,
-        UniverseContext, Universes,
+        InductDecl, Intrinsic, Item, Nat, Nominal, Nominals, PartApplications, Subterm, Telescope,
+        Term, UniverseContext, Universes,
     },
     curios_surface::{Lowered, embed},
     std::{collections::BTreeSet, rc::Rc},
@@ -384,4 +384,37 @@ fn an_undone_attempt_takes_back_what_it_recorded_of_a_definition() {
     recorded(&mut refused).undo(&mut refused, &[name]);
     assert_eq!(refused.definition_totality(&name), None);
     assert!(refused.definition_applications(&name).is_none());
+}
+
+/// What a declaration recorded is restated in one pass once it has closed over its members: a term recorded beside one that holds it is, restated, still the node the other holds, so a type recorded at each of its layers is read once and not once a layer.
+#[test]
+fn what_a_closing_declaration_recorded_is_restated_in_one_pass() {
+    let mut context = context();
+    let name = nominal("member");
+    let [member, around] =
+        [(0, "member"), (1, "around")].map(|(index, hint)| Free::local(index, Some(hint)));
+    let instance = Universes::default();
+    let declared = Term::instance(name, instance.clone());
+    let inner = Term::apply(Term::free_var(&member), [nat()]);
+    let outer = Term::apply(Term::free_var(&around), [inner.clone()]);
+    context.record_checked(&inner, &nat());
+    context.record_checked(&outer, &nat());
+
+    Outside {
+        owned: &BTreeSet::from([name]),
+        instance: &instance,
+        locals: &[&member],
+        declared: &[&declared],
+    }
+    .restate_recorded(&mut context, 0, 0)
+    .unwrap();
+
+    let [(inner, ..), (outer, ..)] = context.checked() else {
+        panic!("two terms were recorded");
+    };
+    assert_eq!(*inner, Term::apply(declared, [nat()]));
+    let Subterm::Apply(outer) = &**outer else {
+        panic!("an application is restated as one");
+    };
+    assert_eq!(outer.arguments[0].term.identity(), inner.identity());
 }

@@ -1227,27 +1227,28 @@ impl Outside<'_> {
     }
 
     /// The solutions committed since `solved_from` and the terms settled since `checked_from`, each [`stored`](Self::stored): what the declaration recorded while its members were locals, which a later zonk, the obligations and the reports read once it has closed. `Eq()(a, a)` in a constructor's payload solves `Eq`'s `@A` to the member's reduct from before its generalization, with no instance, and `Eq()`'s recorded type carries it into the proof-totality check.
+    ///
+    /// One pass across the solutions and one across the terms, as [`Context::settle_checked`] makes one: a type nested deep is recorded at each of its layers, and restated apart they would cost the sum of their sizes.
     fn restate_recorded(
         &self,
         context: &mut Context,
         solved_from: usize,
         checked_from: usize,
     ) -> Result<(), Error> {
-        let restamped = context
+        let (ids, solutions) = context
             .solutions_since(solved_from)
             .into_iter()
-            .map(|(id, solution)| {
-                let stored = self.stored(context, &solution)?;
-                Ok((id, solution, stored))
-            })
-            .collect::<Result<Vec<_>, Error>>()?
+            .unzip::<_, _, Vec<_>, Vec<_>>();
+        let stored = self.stored(context, &solutions)?;
+        let restamped = ids
             .into_iter()
-            .filter(|(_, solution, stored)| solution != stored)
-            .map(|(id, _, stored)| (id, stored))
+            .zip(solutions.iter().zip(stored))
+            .filter(|(_, (solution, stored))| *solution != stored)
+            .map(|(id, (_, stored))| (id, stored))
             .collect();
         context.restamp_solutions(restamped);
 
-        context.restate_checked(checked_from, |context, term| self.stored(context, term))
+        context.restate_checked(checked_from, |context, held| self.stored(context, held))
     }
 }
 

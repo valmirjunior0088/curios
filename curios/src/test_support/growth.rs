@@ -83,6 +83,8 @@ pub enum Growth {
     ArrowDomains,
     /// Tuple types, each the first field of the next, typing a top-level function's parameter.
     TupleTypes,
+    /// [`Growth::TupleTypes`]'s nest, typing the parameter of a function that calls itself, which is restated as it closes.
+    RecursiveTupleTypes,
     /// Tuple types of one function field, each the type of the next's parameter.
     TupleTypeSignatures,
     /// Pairs, each the first field of the next, bound by a local `let` that states their type.
@@ -147,7 +149,7 @@ pub enum Growth {
 
 impl Growth {
     /// Every growth, in the order a table lists them.
-    pub const ALL: [Growth; 67] = [
+    pub const ALL: [Growth; 68] = [
         Growth::LetPlus,
         Growth::LetCall,
         Growth::Statements,
@@ -185,6 +187,7 @@ impl Growth {
         Growth::Arrow,
         Growth::ArrowDomains,
         Growth::TupleTypes,
+        Growth::RecursiveTupleTypes,
         Growth::TupleTypeSignatures,
         Growth::Tuples,
         Growth::Projections,
@@ -592,6 +595,10 @@ pub fn grown(growth: Growth, size: usize) -> String {
         ),
         Growth::TupleTypes => program(
             &format!("pub let g(t: {}) -> Nat => t.1;\n", tuple_type(size)),
+            "a",
+        ),
+        Growth::RecursiveTupleTypes => program(
+            &format!("pub let g(t: {}) -> Nat => g(t);\n", tuple_type(size)),
             "a",
         ),
         Growth::TupleTypeSignatures => program(

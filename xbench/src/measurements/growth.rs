@@ -350,6 +350,7 @@ fn base(growth: Growth) -> usize {
         | Growth::Arrow
         | Growth::ArrowDomains
         | Growth::TupleTypes
+        | Growth::RecursiveTupleTypes
         | Growth::TupleTypeSignatures
         | Growth::ListSpreads
         | Growth::BytesSpreads
