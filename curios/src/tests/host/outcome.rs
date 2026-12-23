@@ -302,6 +302,19 @@ fn a_process_row_s_failure_is_the_error_it_names() {
                Try/pure(())"#,
         denying(with_child(false), HostOp::ProcWait),
     )]);
+    each_fails(vec![(
+        r#"let c = Proc/Child/spawn(s, Proc { ..Proc/new("x", []), stdout = Proc/Stdio/piped() })!;
+               let killed = Try/run(Proc/Child/kill(c))!;
+               let _ = Io/read(Proc/Child/stdout(c), 100)!;
+               match killed | failure(e) => Try/raise(e) | success(()) => Try/pure(()) end"#,
+        denying(
+            MockHost::builder()
+                .children([("x", "hello", "", ChildExit::Code(0))])
+                .build()
+                .0,
+            HostOp::ProcKill,
+        ),
+    )]);
 }
 
 /// A host whose second read fails, every other answered as `behind` does.
@@ -450,7 +463,7 @@ fn a_failure_to_hand_on_outlives_the_wait_that_met_it() {
     );
 }
 
-/// `/std` absorbs two failures by design: a kill that fails leaves a child the scope reaps regardless, and a socket's finish is a courtesy to a peer that may already be gone.
+/// `/std` absorbs two failures by design: a scope's end has nobody to tell that a child could not be killed, which `Child/kill` answers to a body that asks, and a socket's finish is a courtesy to a peer that may already be gone.
 #[test]
 fn the_failures_std_absorbs_by_design_are_absorbed() {
     assert_eq!(
@@ -462,8 +475,7 @@ fn the_failures_std_absorbs_by_design_are_absorbed() {
     );
     assert_eq!(
         exit_code(
-            r#"let c = Proc/Child/spawn(s, Proc/new("x", []))!;
-               let _ = Proc/Child/kill(c)!;
+            r#"let _ = Proc/Child/spawn(s, Proc/new("x", []))!;
                Try/pure(())"#,
             denying(with_child(true), HostOp::ProcKill),
         ),
