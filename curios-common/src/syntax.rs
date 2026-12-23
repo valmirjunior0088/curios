@@ -463,7 +463,7 @@ pub struct EntailmentSyntax {
     pub or_first: SyntaxName,
     /// A disjunction from its second side, in the case every side before it fails.
     pub or_second: SyntaxName,
-    /// The library's door to the procedure, `/std/prove`: what a written goal's report offers where the bound it stands for holds, the call that asks the procedure again where it is pasted, in place of the proof the procedure wrote.
+    /// The library's door to the procedure, `/std/prove`: what a written goal's report offers where the bound it stands for holds, the call that asks the procedure again where it is pasted, in place of the proof the procedure wrote, and what the match closing a case no arm reaches is on.
     pub prove: SyntaxName,
     /// The laws cited at `Nat`: those of a bound, and what a truncated subtraction is read through.
     pub natural: NaturalSyntax,

@@ -280,3 +280,76 @@ fn a_type_its_reader_cannot_write_is_shown_evaluated() {
     let public = shown("pub let");
     assert!(public.contains("inferred: `inner/Hidden()`"), "{public}");
 }
+
+/// The report of the mismatch between `function` and the one of its type, `parameters` the binders of both, that answers `0`.
+fn against_zero(parameters: &str, body: &str) -> String {
+    refused(&fill!(
+        r#"
+        use /std/{Nat, Bool, Eq, Io, prove}
+        use /std/Bool/{Holds, False}
+
+        pub induct Two: Type | none() | one(n: Nat) end
+        pub let f() -> Nat =>
+            let same: Eq()((${parameters}) => ${body}, (${parameters}) => 0) = Eq/refl();
+            0;
+
+        Io/pure(())
+    "#,
+        parameters = parameters,
+        body = body,
+    ))
+}
+
+/// `report` on one line: its gutter taken off and each run of blanks one space, so what is looked for does not turn on where the printer broke a line.
+fn on_one_line(report: &str) -> String {
+    report
+        .lines()
+        .flat_map(|line| line.trim_start_matches(['│', ' ']).split_whitespace())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// A case the facts in scope rule out, which the program gave no arm, is shown closed as a program closes one, by the call that asks for the contradiction, and never with the proof the procedure wrote. One the program closed by that call reads alike.
+#[test]
+fn a_case_the_facts_close_is_shown_by_the_call_that_closes_it() {
+    for (parameters, body, shown) in [
+        (
+            "n: Nat, p: Holds(n < 3)",
+            "match n < 5 | true => n end",
+            "| false => match prove(@False) end",
+        ),
+        (
+            "n: Nat, p: Holds(n < 2)",
+            "match n | 0 => 5 | 1 => 6 end",
+            "| _ => match prove(@False) end",
+        ),
+        (
+            "n: Nat, p: Holds(n < 2)",
+            "match n | 0 => 5 | 1 => 6 | _ => match prove(@False) end end",
+            "| _ => match prove(@False) end",
+        ),
+        (
+            "n: Nat, p: Holds(0 < n)",
+            "match n | k + 1 => k end",
+            "| 0 => match prove(@False) end",
+        ),
+        (
+            "g: (Nat) -> Nat, n: Nat, e: Eq()(g(n), g(n) + 1)",
+            "match e end",
+            "| refl(@_) => match prove(@False) end",
+        ),
+        (
+            "n: Nat, p: Holds(n < 3)",
+            "match n < 5 | true => n | false => 1 end",
+            "| false => 1",
+        ),
+    ] {
+        let report = on_one_line(&against_zero(parameters, body));
+        assert!(
+            report.contains(shown)
+                && !report.contains("linear")
+                && !report.contains("as the compiler holds it"),
+            "unexpected report of `{body}`: {report}"
+        );
+    }
+}

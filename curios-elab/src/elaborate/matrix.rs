@@ -1245,7 +1245,10 @@ impl<'m> Compiler<'m> {
         let (bound, reduced) = empty(context)?;
 
         let refusal = match entail(context, &bound, &reduced)? {
-            Entailed::Proved(proof) => return absurd(context, proof, reduced, mode, self.term),
+            Entailed::Proved(proof) => {
+                let proof = asked_for(context, &bound, proof)?;
+                return absurd(context, proof, reduced, mode, self.term);
+            }
             Entailed::Refused(refusal) => refusal,
         };
         let frames = context.hold_frames();
@@ -1259,6 +1262,7 @@ impl<'m> Compiler<'m> {
             let at = case.at().or(self.term.extent());
             let (slot, hole) = context.fresh_case_slot(bound.clone(), at, case);
             context.note_refusal(slot, refusal);
+            let hole = asked_for(context, &bound, hole)?;
             context.park(
                 ParkedWork::Discharge {
                     slot,
@@ -3578,6 +3582,23 @@ fn empty(context: &mut Context) -> Result<(Term, Term), Error> {
     let reduced = reduce_with(context, &stated)?;
 
     Ok((stated, reduced))
+}
+
+/// `proof`, a proof of `bound`, as a program asks for one: the call of the library's door to the procedure, `prove(@False)`, which a report writes without the proof wherever the procedure proves it again. The bare proof where no proof may name the door: in `/sys`, and in the prover's vocabulary with what it reads, elaborated before the unit's lemmas are on offer.
+fn asked_for(context: &mut Context, bound: &Term, proof: Term) -> Result<Term, Error> {
+    let door = Global::Authored(context.syntax().entailment.prove.qualifier());
+    if !context.proof_may_apply(&door) {
+        return Ok(proof);
+    }
+    let (head, _) = reference(context, door, None)?.ok_or_else(|| context.unbound_name(door))?;
+
+    Ok(Term::apply_marked(
+        head,
+        [
+            (Plicity::Implicit, bound.clone()),
+            (Plicity::Implicit, proof),
+        ],
+    ))
 }
 
 /// How many dispatches a pattern is refuted at: one for each constructor and each carrier leaf it writes, at any depth. A pattern refuted at none takes nothing apart that could fail.

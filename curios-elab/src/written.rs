@@ -10,16 +10,17 @@ use {
     crate::{
         Binders, Context, Entailed, InductCase, Occurrence, Opened, Outcome, Resolution, Trivial,
         convert_outcome, entail, enter_induct_case, is_prop, method_type, read_through_unnamed,
-        reduce_with, reference, refine_case, resolve_witness, sort_of, states_a_fact,
+        reduce_with, reference, refine_case, refine_head, resolve_witness, sort_of, states_a_fact,
         subsume_outcome, synth_neutral, trivially_inhabited, zonk_solved_term_metas,
     },
+    curios_analysis::catch_all_tests,
     curios_common::{InfixOp, Keyed, Plicity, recurse},
     curios_core::{
         Apply, Argument, Arity, Atom, Bound, Build, CalleeId, Carrier, Cases, Entry, Field, Free,
-        Func, FuncType, Global, InductArm, InductType, Instance, Intrinsic, Let, LetBinding, Match,
-        Mention, MetavarSpine, Nat, Operand, Produced, Proj, Scope, Struct, StructType, Subterm,
-        Telescope, Term, Traverse, TupleType, Two, Var, Variant, Visit, Visitor, WitnessOrigin,
-        method_labels,
+        Func, FuncType, Global, InductArm, InductType, Instance, Intrinsic, Keys, Let, LetBinding,
+        Match, Mention, MetavarSpine, Nat, Operand, Produced, Proj, Scope, Struct, StructType,
+        Subterm, Telescope, Term, Traverse, TupleType, Two, Var, Variant, Visit, Visitor,
+        WitnessOrigin, method_labels,
     },
     curios_num::Binary,
     curios_surface::{
@@ -925,7 +926,7 @@ impl Writing {
             },
             Cases::Switch { keys, default } => Cases::Switch {
                 keys: keys.map_at(|literal, body| self.case(context, &opened, &literal, body)),
-                default: self.term(context, default),
+                default: self.catch_all(context, &opened, keys, default),
             },
             Cases::Induct {
                 family,
@@ -966,6 +967,32 @@ impl Writing {
                 written
             }
             false => self.unrefined_term(context, body),
+        })
+    }
+
+    /// What a dispatch on `head` takes past every one of `keys`, walked in a frame where each key's test failed, as elaboration types it ([`catch_all_tests`]).
+    fn catch_all(
+        &mut self,
+        context: &mut Context,
+        head: &Term,
+        keys: &Keys,
+        body: &Term,
+    ) -> Lowered {
+        let failed = Term::intrinsic(Intrinsic::Bool(false));
+
+        context.with_frame(|context| {
+            let installed = catch_all_tests(head, keys)
+                .all(|test| refine_head(context, &test, &failed).is_ok());
+
+            match installed {
+                true => {
+                    self.layers.push(Layer::default());
+                    let written = self.term(context, body);
+                    self.layers.pop();
+                    written
+                }
+                false => self.unrefined_term(context, body),
+            }
         })
     }
 
