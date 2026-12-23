@@ -187,7 +187,11 @@ fn the_server_publishes_from_the_buffer_and_clears() {
 
     let mut editor = Editor::launch(&root);
     editor.send(r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{}}}"#);
-    assert!(editor.receive().contains("textDocumentSync"));
+    let initialized = editor.receive();
+    assert!(
+        initialized.contains(r#""textDocumentSync":{"change":1,"openClose":true,"save":true}"#),
+        "{initialized}"
+    );
     editor.send(r#"{"jsonrpc":"2.0","method":"initialized","params":{}}"#);
 
     // What the editor holds, not what the disk does: the file on disk compiles, the buffer has a goal.
