@@ -174,8 +174,10 @@ fn every_file_of_core_text_the_tree_holds_is_canonically_formatted() {
         .iter()
         .filter_map(
             |path| match Formatted::from_path(path, Format::default(), &SYNTAX) {
-                Ok(Formatted::Unchanged(_)) => None,
-                Ok(Formatted::Changed(_)) => Some(format!("{}: not canonical", path.display())),
+                Ok((_, Formatted::Unchanged(_))) => None,
+                Ok((_, Formatted::Changed(_))) => {
+                    Some(format!("{}: not canonical", path.display()))
+                }
                 Err(refusal) => Some(format!(
                     "{}: {refusal}",
                     path.display(),

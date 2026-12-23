@@ -1102,3 +1102,41 @@ fn a_package_is_pinned_only_to_what_its_hash_covers() {
         }
     }
 }
+
+/// A manifest saved while a pin works is left as it was saved, and the pin refused. The control saves nothing.
+#[test]
+fn a_manifest_saved_while_a_pin_works_is_left_as_it_was_saved() {
+    let manifest = concat!(
+        "compiler = \"",
+        env!("CARGO_PKG_VERSION"),
+        "\"\nname = \"app\"\n"
+    );
+    let (root, governing) = governed("saved", manifest);
+    let hash = carried(&root, "foreign/probe.wasm", b"\0asm\x01\0\0\0");
+    let saved = format!("{manifest}description = \"saved meanwhile\"\n");
+    let pinned = |saving: bool| {
+        pin(
+            &governing,
+            Subject::Foreign(Target::Native),
+            "probe",
+            &Repoint::Carried("foreign/probe.wasm".into()),
+            false,
+            |_| {
+                if saving {
+                    fs::write(&governing.manifest, &saved).expect("the editor's save");
+                }
+            },
+        )
+    };
+    let held = || fs::read_to_string(&governing.manifest).expect("the manifest");
+
+    let refusal = pinned(true).expect_err("a save in between").render();
+    assert!(
+        refusal.contains("changed after this command read it"),
+        "{refusal}"
+    );
+    assert_eq!(held(), saved);
+
+    assert!(pinned(false).expect("nothing saved in between").wrote);
+    assert!(held().contains("saved meanwhile") && held().contains(&hash.to_string()));
+}

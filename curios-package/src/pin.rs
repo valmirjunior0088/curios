@@ -322,7 +322,7 @@ fn pin_within(
         return Ok(pinned);
     }
 
-    rewrite_whole(&pinning.manifest, left.as_bytes()).map_err(|error| {
+    rewrite_whole(&pinning.manifest, text.as_bytes(), left.as_bytes()).map_err(|error| {
         Refused::of("unwritable file")
             .stating(OsError(&error))
             .about_path(&pinning.manifest)

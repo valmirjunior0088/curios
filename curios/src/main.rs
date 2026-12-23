@@ -872,7 +872,7 @@ fn dispatch() -> Result<(), Failure> {
                             .filter(|path| rewritten.insert(path.clone()))
                         {
                             let subject = Subject::File(PathBuf::from(from_here(&path)));
-                            let formatted = Formatted::from_path(&path, format, &SYNTAX)
+                            let (source, formatted) = Formatted::from_path(&path, format, &SYNTAX)
                                 .inspect_err(|_| {
                                     // A file that cannot be formatted is refused, its tree said ahead of why.
                                     let mut tree = Tree::of(&subject, None);
@@ -890,12 +890,16 @@ fn dispatch() -> Result<(), Failure> {
                                         false => {
                                             tree.open(Step::Format, true);
                                             // Staged and renamed into place, so a write that fails leaves the source as it was.
-                                            let written = rewrite_whole(&path, text.as_bytes())
-                                                .map_err(|error| {
-                                                    Refused::of("unwritable file")
-                                                        .stating(OsError(&error))
-                                                        .about_path(&path)
-                                                });
+                                            let written = rewrite_whole(
+                                                &path,
+                                                source.text().as_bytes(),
+                                                text.as_bytes(),
+                                            )
+                                            .map_err(|error| {
+                                                Refused::of("unwritable file")
+                                                    .stating(OsError(&error))
+                                                    .about_path(&path)
+                                            });
                                             tree.stands(written, becomes)?;
                                         }
                                     }

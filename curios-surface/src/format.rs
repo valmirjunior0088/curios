@@ -253,12 +253,12 @@ impl Formatted {
         }
     }
 
-    /// [`Formatted::from_source`] for the file at `path`, written in what its name says ([`WrittenIn::of`]), which a refusal is about. Writing a `Changed` result back is the caller's policy.
+    /// [`Formatted::from_source`] for the file at `path`, written in what its name says ([`WrittenIn::of`]), which a refusal is about, beside the source it was made from, which a rewrite is held to. Writing a `Changed` result back is the caller's policy.
     pub fn from_path(
         path: &Path,
         format: Format,
         syntax: &SyntaxRegistry,
-    ) -> Result<Self, Box<Report>> {
+    ) -> Result<(Arc<Source>, Self), Box<Report>> {
         let source = Source::read(path).map_err(|error| {
             let mut said = Said::line("unreadable file");
             said.stating(OsError(&error));
@@ -266,7 +266,9 @@ impl Formatted {
             Report::about(About::Path(path.to_path_buf()), said)
         })?;
 
-        Self::from_source(&source, WrittenIn::of(path), format, syntax)
+        let formatted = Self::from_source(&source, WrittenIn::of(path), format, syntax)?;
+
+        Ok((source, formatted))
     }
 }
 

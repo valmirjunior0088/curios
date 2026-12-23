@@ -1,6 +1,6 @@
 //! A file written whole or not at all: its bytes go to a staging name beside it, and a rename puts them in its place.
 //!
-//! **A reader holds the file it opened.** A rename over a file replaces its directory entry at once: whoever holds the old one keeps reading it, a running executable among them, which a write in place is refused as a busy text file, and whoever opens the name after reads the new bytes whole, never a file being written. Two writers of one file each put a whole file in its place, and the last stands. The staging name is the file's own with the writing process's id and `part` after it, in its directory, so the rename stays on one file system and two processes never stage over each other.
+//! **A reader holds the file it opened.** A rename over a file replaces its directory entry at once: whoever holds the old one keeps reading it, a running executable among them, which a write in place is refused as a busy text file, and whoever opens the name after reads the new bytes whole, never a file being written. Two writers of one file each put a whole file in its place, and the last stands, save where the file is rewritten from what it held ([`rewrite_whole`]): one that holds something else by then is refused. The staging name is the file's own with the writing process's id and `part` after it, in its directory, so the rename stays on one file system and two processes never stage over each other.
 
 #[cfg(test)]
 mod tests;
@@ -19,8 +19,10 @@ pub fn write_whole(path: &Path, bytes: &[u8]) -> io::Result<()> {
     write_whole_prepared(path, bytes, |_| Ok(()))
 }
 
-/// Write `bytes` over the file `path` names, whole: staged beside the file a symbolic link resolves to, under that file's permissions, then renamed into its place. So a link stays a link, the file keeps who may read it, and it holds the bytes it had or these, never part of either. A file closed to writing is refused as a write in place refuses it, since a rename asks only the directory's leave. A hard link to the file keeps the bytes it had.
-pub fn rewrite_whole(path: &Path, bytes: &[u8]) -> io::Result<()> {
+/// Write `bytes`, made from the text `read`, over the file `path` names, whole: staged beside the file a symbolic link resolves to, under that file's permissions, then renamed into its place. So a link stays a link, the file keeps who may read it, and it holds the bytes it had or these, never part of either. A file closed to writing is refused as a write in place refuses it, since a rename asks only the directory's leave. A hard link to the file keeps the bytes it had.
+///
+/// **A file that holds neither `read` nor `bytes` is refused and left as it is**: somebody saved it since, and what was made from the older text would take their save away. Asked as late as a stage allows, before the bytes are staged, so a save made while they are written and renamed is still lost: no rename asks what it replaces.
+pub fn rewrite_whole(path: &Path, read: &[u8], bytes: &[u8]) -> io::Result<()> {
     let resolved = fs::canonicalize(path)?;
     let permissions = fs::OpenOptions::new()
         .write(true)
@@ -29,7 +31,15 @@ pub fn rewrite_whole(path: &Path, bytes: &[u8]) -> io::Result<()> {
         .permissions();
 
     write_whole_prepared(&resolved, bytes, |staged| {
-        fs::set_permissions(staged, permissions)
+        fs::set_permissions(staged, permissions)?;
+
+        let held = fs::read(&resolved)?;
+        match held == read || held == bytes {
+            true => Ok(()),
+            false => Err(io::Error::other(
+                "it was changed after this command read it, and is left as it is",
+            )),
+        }
     })
 }
 

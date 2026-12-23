@@ -25,7 +25,7 @@ fn a_file_written_over_through_a_link_leaves_the_link() {
     let link = directory.join("link");
     unix::fs::symlink("kept/source", &link).expect("the link");
 
-    let written = rewrite_whole(&link, b"new");
+    let written = rewrite_whole(&link, b"old", b"new");
 
     assert!(written.is_ok(), "{written:?}");
     assert!(
@@ -49,7 +49,7 @@ fn a_file_written_over_through_a_link_leaves_the_link() {
 fn a_file_written_over_keeps_its_permissions() {
     let (_directory, source) = holding("mode", 0o640);
 
-    let written = rewrite_whole(&source, b"new");
+    let written = rewrite_whole(&source, b"old", b"new");
 
     assert!(written.is_ok(), "{written:?}");
     assert_eq!(fs::read(&source).expect("the file"), b"new");
@@ -68,13 +68,33 @@ fn a_file_written_over_keeps_its_permissions() {
 fn a_file_closed_to_writing_is_refused_and_keeps_its_bytes() {
     let (_directory, source) = holding("closed", 0o444);
 
-    let written = rewrite_whole(&source, b"new");
+    let written = rewrite_whole(&source, b"old", b"new");
 
     assert_eq!(
         written.map_err(|error| error.kind()),
         Err(io::ErrorKind::PermissionDenied)
     );
     assert_eq!(fs::read(&source).expect("the file"), b"old");
+}
+
+/// A file that no longer holds the text its new bytes were made from is refused and keeps what it holds, with no staging file left. The control is the text it does hold.
+#[test]
+fn a_file_changed_since_it_was_read_is_left_as_it_is() {
+    let (directory, source) = holding("changed", 0o644);
+
+    assert!(rewrite_whole(&source, b"read", b"new").is_err());
+    assert_eq!(fs::read(&source).expect("the file"), b"old");
+    assert_eq!(
+        fs::read_dir(directory.join("kept"))
+            .expect("the directory")
+            .count(),
+        1
+    );
+
+    // One that already holds the new bytes lost nobody's save.
+    assert!(rewrite_whole(&source, b"read", b"old").is_ok());
+    assert!(rewrite_whole(&source, b"old", b"new").is_ok());
+    assert_eq!(fs::read(&source).expect("the file"), b"new");
 }
 
 /// An executable written again while it runs takes its new bytes, where a write in place is refused as a busy text file, and leaves no staging file behind.
