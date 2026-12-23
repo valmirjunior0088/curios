@@ -264,6 +264,38 @@ fn matches_nested_in_one_another_s_arms_check_in_their_size() {
     }
 }
 
+/// A family of `size` constructors, each holding a text `s` and a proof of `claim`, beside a claim `_fits` that reaches `Str/to_lower` and its case tables.
+fn proofs_held(size: usize, claim: &str) -> String {
+    let constructors = (0..size)
+        .map(|k| fill!("| c${k}(s: Str, @fits: Holds(${claim}))\n", k, claim))
+        .collect::<String>();
+    fill!(
+        "use /std/{Bool, Io, Str}\nuse /std/Bool/{Holds}\n\nlet _fits(s: Str) -> Bool => Bool/not(Str/contains(Str/to_lower(s), \"</x\"));\n\ninduct _Fitted: Type\n${constructors}end\n\nIo/pure(())\n",
+        constructors
+    )
+}
+
+/// What the declarations a payload names reach is read once for the family, not once a constructor: fifty-six constructors more, each holding a proof over `Str/to_lower`, add fewer than ten times the looks they add holding a proof that reaches nothing, in each checker.
+#[test]
+fn each_constructor_does_not_read_again_what_its_payload_reaches() {
+    let added = |claim: &str| {
+        let fewer = looks_checking(&proofs_held(8, claim));
+        let more = looks_checking(&proofs_held(64, claim));
+        [more[0] - fewer[0], more[1] - fewer[1]]
+    };
+    let reaching = added("_fits(s)");
+    let nothing = added("true");
+    for (checker, (reaching, nothing)) in ["the elaborator", "the certifier"]
+        .into_iter()
+        .zip(reaching.into_iter().zip(nothing))
+    {
+        assert!(
+            reaching < nothing * 10,
+            "{checker} looked at {reaching} nodes more where the payload reaches a table, and {nothing} where it reaches nothing"
+        );
+    }
+}
+
 /// `class(code)`, a classifier of `size` ranges with a gap between each two, each guard a range check and no arm discharging a bound.
 fn range_guards(size: usize) -> String {
     let arms = (0..size)

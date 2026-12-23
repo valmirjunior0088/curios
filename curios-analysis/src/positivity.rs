@@ -166,8 +166,8 @@ pub fn positivity_vectors<D: Driver>(
         };
     }
 
-    let mut data = Data::new(declarations);
-    let (vectors, closed, exhausted) = fixpoint(driver, &mut data, &split);
+    let mut consulted = Consulted::of(declarations);
+    let (vectors, closed, exhausted) = fixpoint(driver, &mut consulted, &split);
 
     // Nothing computed past a refused reduction is handed back: an acceptance would file a vector that may hold the budget's `Mixed`, and a refusal may be that reading's alone.
     if let Some((walked, error)) = exhausted {
@@ -188,7 +188,13 @@ pub fn positivity_vectors<D: Driver>(
         }
 
         return Err(PositivityRefusal::NotPositive(refusal(
-            driver, &mut data, &split, &vectors, &closed, name, diagonal,
+            driver,
+            &mut consulted,
+            &split,
+            &vectors,
+            &closed,
+            name,
+            diagonal,
         )));
     }
 
@@ -791,7 +797,7 @@ fn terminal<D: Driver, B: Bound>(driver: &mut D, telescope: &Telescope<B>) -> B 
 /// One declaration's occurrences under the current parameter estimates, and the first reduction the driver refused while finding them.
 fn sweep<D: Driver>(
     driver: &mut D,
-    data: &mut Data<'_>,
+    consulted: &mut Consulted<'_>,
     vectors: &Vectors,
     split: &Split,
 ) -> (BTreeMap<Target, Polarity>, Option<D::Error>) {
@@ -799,7 +805,7 @@ fn sweep<D: Driver>(
     let mut found = BTreeMap::new();
     let mut refused = None;
     for part in &split.parts {
-        let mut walk = Walk::over(driver, data, &mut climbs, vectors, split);
+        let mut walk = Walk::over(driver, consulted, &mut climbs, vectors, split);
         walk.walk(&part.type_, Polarity::Strict);
         for (target, polarity) in walk.found {
             found
@@ -811,7 +817,7 @@ fn sweep<D: Driver>(
     }
     // A target's index is read as an occurrence's is, at `Mixed` and as a datum where its type is data, for the declaration's parameters alone: what fills one it names stands, at every occurrence, where a match equates it with that occurrence's index. A declaration it names is no occurrence, an index storing nothing, so a family named in its own target is still admitted.
     for (index, type_) in &split.targets {
-        let mut walk = Walk::over(driver, data, &mut climbs, vectors, split);
+        let mut walk = Walk::over(driver, consulted, &mut climbs, vectors, split);
         walk.value_at(index, type_.as_ref(), Polarity::Mixed);
         for (target, polarity) in walk.found {
             if matches!(target, Target::Param(_)) {
@@ -852,7 +858,7 @@ fn bearing<D: Driver>(driver: &D, vectors: &Vectors, name: &Global) -> Result<Be
 /// Whole-set rather than declaration-by-declaration because a single ordered pass gets the wrong answer twice over. `Node(V)` mentions itself, so its own vector is an input to computing it; and in the mutual pair `A(X) | a(B(X))` / `B(X) | b(f : (X) -> Nat)`, `A` only learns that it is negative in `X` on the round after `B` does. Seeding at `Unused` and joining upward computes the least fixpoint, which is the right one: an inductive declaration *is* the least fixpoint of its own unfolding.
 fn fixpoint<D: Driver>(
     driver: &mut D,
-    data: &mut Data<'_>,
+    consulted: &mut Consulted<'_>,
     split: &BTreeMap<Global, Split>,
 ) -> (Vectors, Occurrences, Option<(Global, D::Error)>) {
     let mut vectors = Vectors {
@@ -867,7 +873,7 @@ fn fixpoint<D: Driver>(
     loop {
         let mut changed = false;
         for (name, entry) in split {
-            let (found, refused) = sweep(driver, data, &vectors, entry);
+            let (found, refused) = sweep(driver, consulted, &vectors, entry);
             if exhausted.is_none()
                 && let Some(error) = refused
             {
@@ -957,7 +963,7 @@ fn close(direct: &Occurrences) -> Occurrences {
 /// Reached only when the fixpoint refused no reduction, so the verdict is the rule's. A reduction this re-walk has refused can only cost the message its part, which the fallback below covers.
 fn refusal<D: Driver>(
     driver: &mut D,
-    data: &mut Data<'_>,
+    consulted: &mut Consulted<'_>,
     split: &BTreeMap<Global, Split>,
     vectors: &Vectors,
     closed: &Occurrences,
@@ -967,7 +973,7 @@ fn refusal<D: Driver>(
     let entry = &split[name];
     let mut climbs = Climbs::default();
     for part in &entry.parts {
-        let mut walk = Walk::over(driver, data, &mut climbs, vectors, entry);
+        let mut walk = Walk::over(driver, consulted, &mut climbs, vectors, entry);
         walk.walk(&part.type_, Polarity::Strict);
 
         for (target, polarity) in walk.found {
@@ -1070,8 +1076,8 @@ struct Walk<'a, 'd, D: Driver> {
     vectors: &'a Vectors,
     /// Which of `params` is a type parameter, which a datum carries none of.
     type_params: Vec<bool>,
-    /// The classification of data, kept for the analysis this traversal is part of.
-    data: &'a mut Data<'d>,
+    /// What the analysis this traversal is part of has read of each declaration.
+    consulted: &'a mut Consulted<'d>,
     /// The parameters of the recursive members whose unfoldings this traversal summarizes, as their bodies were opened: what [`Target::Local`] records.
     locals: Vec<Free>,
     /// Which of `locals` is a type parameter, which a datum carries none of.
@@ -1093,10 +1099,27 @@ struct Walk<'a, 'd, D: Driver> {
     refused: Option<D::Error>,
     /// Whether each node this traversal asked of names what a verdict reads ([`Walk::names_a_target`]), held so the address stays the node's.
     naming: HashMap<Addressed, bool>,
+}
+
+/// What one call of [`positivity_vectors`] has read of the declarations, each read once: it follows from the names of the set, from what the driver judged and from the bodies it holds, none of which a traversal, a summary's estimate or a round of the vectors changes.
+struct Consulted<'d> {
+    /// The classification of data, and the declarations analysed.
+    data: Data<'d>,
     /// Whether each declaration reaches what a verdict reads through what it unfolds to ([`Walk::reaches_a_target`]).
     reaching: HashMap<Global, bool>,
     /// What each declaration names of its own ([`Walk::named`]).
     named: HashMap<Global, Named>,
+}
+
+impl<'d> Consulted<'d> {
+    /// Nothing read yet of `declarations`.
+    fn of(declarations: Declarations<'d>) -> Self {
+        Self {
+            data: Data::new(declarations),
+            reaching: HashMap::new(),
+            named: HashMap::new(),
+        }
+    }
 }
 
 /// A node told apart by its address, and held so the address stays the node's.
@@ -1257,7 +1280,7 @@ impl<'a, 'd, D: Driver> Walk<'a, 'd, D> {
     /// A traversal of one of `split`'s parts, with nothing found yet.
     fn over(
         driver: &'a mut D,
-        data: &'a mut Data<'d>,
+        consulted: &'a mut Consulted<'d>,
         climbs: &'a mut Climbs<RecGroup, Vec<Summary>>,
         vectors: &'a Vectors,
         split: &Split,
@@ -1267,7 +1290,7 @@ impl<'a, 'd, D: Driver> Walk<'a, 'd, D> {
             params: split.params.clone(),
             vectors,
             type_params: split.type_params.clone(),
-            data,
+            consulted,
             locals: Vec::new(),
             type_locals: BTreeSet::new(),
             climbs,
@@ -1278,8 +1301,6 @@ impl<'a, 'd, D: Driver> Walk<'a, 'd, D> {
             found: BTreeMap::new(),
             refused: None,
             naming: HashMap::new(),
-            reaching: HashMap::new(),
-            named: HashMap::new(),
         }
     }
 
@@ -1468,16 +1489,16 @@ impl<'a, 'd, D: Driver> Walk<'a, 'd, D> {
 
     /// Whether the declaration `name` reaches what a verdict reads through what it unfolds to, at any depth of the declarations it refers to: a family that is no sink, or a body holding a free variable or a metavariable.
     fn reaches_a_target(&mut self, name: &Global) -> bool {
-        if let Some(known) = self.reaching.get(name) {
+        if let Some(known) = self.consulted.reaching.get(name) {
             return *known;
         }
         let mut seen = BTreeSet::from([*name]);
         let mut pending = vec![*name];
         while let Some(next) = pending.pop() {
-            if let Some(known) = self.reaching.get(&next) {
+            if let Some(known) = self.consulted.reaching.get(&next) {
                 match known {
                     true => {
-                        self.reaching.insert(*name, true);
+                        self.consulted.reaching.insert(*name, true);
                         return true;
                     }
                     false => continue,
@@ -1485,7 +1506,7 @@ impl<'a, 'd, D: Driver> Walk<'a, 'd, D> {
             }
             let named = self.named(&next);
             if named.open || named.families.iter().any(|family| self.is_no_sink(family)) {
-                self.reaching.insert(*name, true);
+                self.consulted.reaching.insert(*name, true);
                 return true;
             }
             for referred in named.refers {
@@ -1496,14 +1517,14 @@ impl<'a, 'd, D: Driver> Walk<'a, 'd, D> {
         }
         // Everything the declaration reaches was seen and none reaches a target, so none of them does.
         for each in seen {
-            self.reaching.insert(each, false);
+            self.consulted.reaching.insert(each, false);
         }
         false
     }
 
     /// What the declaration `name` names of its own ([`Named`]): a family, whether it is no sink; a definition, what its body names; a declaration the driver holds no body of, nothing: reduction unfolds it to nothing either, so the walk reads it as written, where an instance names no parameter.
     fn named(&mut self, name: &Global) -> Named {
-        if let Some(known) = self.named.get(name) {
+        if let Some(known) = self.consulted.named.get(name) {
             return known.clone();
         }
         let family = self.vectors.computed.contains_key(name)
@@ -1519,7 +1540,7 @@ impl<'a, 'd, D: Driver> Walk<'a, 'd, D> {
                 None => Named::default(),
             },
         };
-        self.named.insert(*name, named.clone());
+        self.consulted.named.insert(*name, named.clone());
         named
     }
 
@@ -1538,7 +1559,9 @@ impl<'a, 'd, D: Driver> Walk<'a, 'd, D> {
 
     /// Whether `type_` is data, a reduction the classification refuses kept as the walk keeps its own.
     fn is_data(&mut self, type_: &Term) -> bool {
-        self.data.is_data(self.driver, type_, &mut self.refused)
+        self.consulted
+            .data
+            .is_data(self.driver, type_, &mut self.refused)
     }
 
     /// The type each of a family's or record's parameters and indices stands at in this occurrence, by position, each instantiated at the arguments before it; `None` past what the entry states, or for a name with no entry. Read off the entry where it is held, the declarations analysed first.
@@ -1548,7 +1571,7 @@ impl<'a, 'd, D: Driver> Walk<'a, 'd, D> {
         params: &[Term],
         indices: &[Term],
     ) -> (Vec<Option<Term>>, Vec<Option<Term>>) {
-        let declarations = self.data.declarations();
+        let declarations = self.consulted.data.declarations();
         let induct = declarations
             .induct(name)
             .or_else(|| self.driver.induct_decl(name));
@@ -1670,7 +1693,7 @@ impl<'a, 'd, D: Driver> Walk<'a, 'd, D> {
             params: self.params.clone(),
             vectors: self.vectors,
             type_params: self.type_params.clone(),
-            data: &mut *self.data,
+            consulted: &mut *self.consulted,
             locals,
             type_locals,
             climbs: &mut *self.climbs,
@@ -1682,15 +1705,11 @@ impl<'a, 'd, D: Driver> Walk<'a, 'd, D> {
             reading: Reading::Content,
             found: BTreeMap::new(),
             refused: None,
-            // What a node names depends on the locals, which the step extends; what a declaration reaches does not.
+            // What a node names depends on the locals, which the step extends.
             naming: HashMap::new(),
-            reaching: std::mem::take(&mut self.reaching),
-            named: std::mem::take(&mut self.named),
         };
         step.walk(&member.body, Polarity::Strict);
         step.annotation(&member.type_);
-        self.reaching = std::mem::take(&mut step.reaching);
-        self.named = std::mem::take(&mut step.named);
         let (mut found, refused) = (step.found, step.refused);
         if self.refused.is_none() {
             self.refused = refused;
