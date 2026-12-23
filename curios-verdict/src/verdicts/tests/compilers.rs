@@ -181,6 +181,30 @@ fn an_edit_undone_hits_the_record_it_replaced() {
     assert_eq!(folded_by(&root, "one"), ["reused /shape"]);
 }
 
+/// A filing that stopped once it had set the last record aside left that record alone, and it is a hit still; the next filing keeps every blob it names.
+#[test]
+fn a_record_set_aside_by_a_filing_that_stopped_is_still_the_objects() {
+    let root = project("stopped");
+
+    folded_by(&root, "one");
+    let [address] = addresses(&root).try_into().expect("one object");
+    fs::rename(
+        own(&root).unit("one", &address),
+        own(&root).replaced("one", &address),
+    )
+    .expect("the record is set aside");
+    assert_eq!(folded_by(&root, "one"), ["reused /shape"]);
+
+    write(&root, "shape/lib.crs", &library("second"));
+    assert_eq!(folded_by(&root, "one"), ["recompiling /shape"]);
+    let named = named(&root, "one", &address);
+    let holds = held(&root, "one", &address);
+    assert!(
+        named.iter().all(|digest| holds.contains(digest)),
+        "every blob either record names is held"
+    );
+}
+
 /// An object holds every blob its two records name, and fewer than twice as many: a filing keeps the blobs of the record it replaces, so an edit undone finds them, and takes away what no record names wherever that is half of a pack, so what only older records named does not pile up.
 #[test]
 fn an_object_holds_what_its_records_name_and_under_twice_as_much() {

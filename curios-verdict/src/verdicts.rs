@@ -784,7 +784,7 @@ impl Cache for Verdicts {
             placement.contained.clone(),
         );
         // The blobs first, so an object never names one not yet written; then the record this filing replaces, kept beside it, so an edit undone hits it still; then what neither record names is collected, and what another compiler filed in the cabinet.
-        let kept = kept(&placement.path, &placement.stored);
+        let kept = kept(&placement.path, &placement.replaced, &placement.stored);
         let filed = self
             .file_blobs(&placement.address, &placement.stored)
             .and_then(|()| curios_archive::to_bytes(&record).map_err(io::Error::other))
@@ -832,9 +832,10 @@ fn agreeing(
     agrees.then_some(reads)
 }
 
-/// What a filing of the unit stored as `stored` keeps at the object whose `unit` file is at `path`: the blobs its own record names, and those the record it replaces names, so an edit undone finds them. A record whose index is not the bytes it was written with names nothing.
-fn kept(path: &Path, stored: &Indexed) -> BTreeSet<Digest> {
+/// What a filing of the unit stored as `stored` keeps at the object whose `unit` file is at `path`: the blobs its own record names, and those the record it replaces names, so an edit undone finds them. A record whose index is not the bytes it was written with names nothing. Where no file is at `path`, as after a filing that stopped once it had set the last record aside, that record is the one at `aside`.
+fn kept(path: &Path, aside: &Path, stored: &Indexed) -> BTreeSet<Digest> {
     let replaced = opened(path)
+        .or_else(|| opened(aside))
         .and_then(|opened| {
             let record = curios_archive::from_bytes::<Record>(opened.record()).ok()?;
             let index = opened.artifact()?;

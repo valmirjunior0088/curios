@@ -1,4 +1,4 @@
-//! One record, one file: the rename that replaces an object's `unit` file or a payload whole, the read that opens one as far as its record, and the link that keeps the record a filing replaces. The framing itself, a record ahead of an artifact, is `curios-unit`'s.
+//! One record, one file: the rename that replaces an object's `unit` file or a payload whole, the read that opens one as far as its record, and the rename that sets aside the record a filing replaces. The framing itself, a record ahead of an artifact, is `curios-unit`'s.
 //!
 //! **Who filed a file is where it lies.** A file stands in an object under its compiler's name (`curios_package::Cabinet::objects_of`), so a reader opens what its own compiler filed and nothing another did, and a record another build laid out differently is never read: no file names its filer.
 //!
@@ -7,6 +7,9 @@
 //! **A file is read as far as its record first.** Whether a file may be believed is decided by its record, which is small, and what is behind it is read only where the record agrees: a question about text an editor holds edited misses on the record alone, and the artifact behind it stays unread.
 //!
 //! **What a filer stopped short of is swept where it was staged** ([`sweep`]): a staging file is never renamed by anyone but the process that wrote it, so one that process left is taken away once it is older than any filing takes — a unit's file's and a pack's by the collection of the object's directory they stand in, a payload's by the filing that lands a payload beside it.
+
+#[cfg(test)]
+mod tests;
 
 use {
     curios_common::{STAGING, write_whole},
@@ -81,15 +84,17 @@ pub fn replace(path: &Path, record: &[u8], artifact: &[u8]) -> io::Result<()> {
     write_whole(path, &framed(record, artifact)).map_err(at)
 }
 
-/// Keep the file at `path` under `aside` as well, before a filing replaces it: linked under a staging name and renamed onto `aside`, so the bytes it holds stay whole under the second name while the first takes another file, and a reader of `aside` sees the old file or this one. Nothing where no file is at `path`.
+/// Put the file at `path` under `aside`, replacing what was there, before a filing puts another at `path`. Nothing where no file is at `path`.
+///
+/// **`path` bears no file until the filing after it lands.** A reader that opens `path` and then `aside` misses nothing by it: what it did not find under the first is under the second already, and a filer that stops between the two leaves it there.
+///
+/// Never a link: a rename between two names of one file does nothing and says it succeeded, so a filer stopped with both names on one file would leave the next its staging name to trip on.
 pub fn set_aside(path: &Path, aside: &Path) -> io::Result<()> {
-    let staged = aside.with_extension(format!("{}.{STAGING}", std::process::id()));
-    match fs::hard_link(path, &staged) {
-        Ok(()) => fs::rename(&staged, aside).inspect_err(|_| {
-            let _ = fs::remove_file(&staged);
-        }),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
-        Err(error) => Err(error),
+    match fs::rename(path, aside) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => {
+            Err(io::Error::other(format!("{}: {error}", aside.display())))
+        }
+        _ => Ok(()),
     }
 }
 
