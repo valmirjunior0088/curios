@@ -564,6 +564,16 @@ impl<'s> Frames<'s> {
         self.probing = aside.probing;
     }
 
+    /// Take the frames every stand set aside out of sight, so that no question put to every refinement is put to theirs, answering them for [`Frames::show_aside`].
+    pub fn hide_aside(&mut self) -> Vec<Option<Rc<Frame>>> {
+        mem::take(&mut self.aside)
+    }
+
+    /// Put back the frames [`Frames::hide_aside`] took out of sight.
+    pub fn show_aside(&mut self, aside: Vec<Option<Rc<Frame>>>) {
+        self.aside = aside;
+    }
+
     /// Drop the declaration `name`: its type, its universe context and its definition, undone when its item is refused.
     pub fn forget(&mut self, name: &Global) {
         self.unname_member(name);

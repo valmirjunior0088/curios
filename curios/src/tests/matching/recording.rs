@@ -44,6 +44,7 @@ fn told(binders: &str, body: &str) -> String {
         use /std/Bool/{True, Holds}
 
         let three(_k: Nat) -> Nat => 3;
+        let six(k: Nat) -> Nat => three(k) + three(k);
         let nought(_k: Nat) -> Nat => 0;
         let one_of(_k: Nat) -> List(Nat) => [1];
         let none_of(_k: Nat) -> List(Nat) => [];
@@ -97,6 +98,29 @@ fn an_error_in_an_arm_its_own_guard_rules_out_says_so() {
                 "expected the report to say the arm of `{guard}` is dead, got: {report}"
             );
         }
+    }
+}
+
+/// A guard that computes through what a match inside its arm takes apart is told as any other is: the arm is asked as it stands once it has closed, whether an error left it or a bound was given up in it.
+#[test]
+fn an_arm_whose_guard_computes_through_a_match_inside_it_says_so() {
+    for (body, refusal) in [
+        (WRONG, "type mismatch"),
+        ("unproved(n)", "undischarged bound"),
+    ] {
+        let report = told(
+            "n: Nat",
+            &fill!(
+                "match six(n) | 0 => match three(n) | 0 => 0 | _ + 1 => ${body} end | _ + 1 => 1 end",
+                body
+            ),
+        );
+
+        assert!(
+            report.contains(refusal)
+                && report.contains("this arm is never taken\n│  its guard `six(n)` is always `6`"),
+            "expected the report to say the arm of `six(n)` is dead, got: {report}"
+        );
     }
 }
 

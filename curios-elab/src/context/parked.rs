@@ -79,6 +79,27 @@ impl<'s> Context<'s> {
         result
     }
 
+    /// [`Context::standing_on`] with every frame set aside out of sight, so that `work` is answered as if the frames held were all there are: what an arm is asked once it has closed, asked while a match inside it is open. A bracket of its own within the stand's, since a reduct taken with a key set aside must not answer where none is, nor the other way round.
+    pub(crate) fn standing_alone_on<R>(
+        &mut self,
+        held: &HeldFrames,
+        work: impl FnOnce(&mut Self) -> R,
+    ) -> R {
+        self.standing_on(held, |context| {
+            context.typing.caches.enter_window(Bracket::Stand, None);
+            context.typing.caches.invalidate_for_stand();
+            let aside = context.typing.frames.hide_aside();
+
+            let result = work(context);
+
+            context.typing.frames.show_aside(aside);
+            context.typing.caches.leave_window();
+            context.typing.caches.invalidate_for_stand();
+
+            result
+        })
+    }
+
     /// Read `body` as a term that awaits: a metavariable born while it runs is awaited by it, and once it has read its parts and met its expectation it takes the choices left among the problems it awaits ([`Context::complete`]). A refusal completes nothing.
     pub(crate) fn awaiting<R>(
         &mut self,

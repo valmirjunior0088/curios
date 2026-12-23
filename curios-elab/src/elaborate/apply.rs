@@ -369,7 +369,7 @@ pub fn attempt_discharge(
     Ok(scope_waits)
 }
 
-/// Record on `slot`, a bound given up, why the arm it was born in is never taken, where a guard says so: each arm around the call is asked what an error leaving it is asked, innermost first: whether its own guard is always another case, with what the arm refines withheld ([`refuted_guard`]), and whether it contradicts a guard around it ([`contradicted_guard`]), both under the frames as far as the arm's own: under the frames around it alone the guard would be one set aside, which stands as it is spelled and computes to nothing. The bound is reported once its arm has closed, by a walk that cannot reduce a guard, so the reason is found here and kept ([`MetaEntry::dead_arm`](crate::MetaEntry)). An arm its scrutinee's indices rule out says so already, by the frames the slot was born under.
+/// Record on `slot`, a bound given up, why the arm it was born in is never taken, where a guard says so: each arm around the call is asked what an error leaving it is asked, innermost first: whether its own guard is always another case, with what the arm refines withheld ([`refuted_guard`]), and whether it contradicts a guard around it ([`contradicted_guard`]), both under the frames as far as the arm's own, as if none stood inside it ([`Context::standing_alone_on`]): a guard set aside stands as it is spelled and computes to nothing, the arm's own under the frames around it alone, and one a match inside the arm registers, which the arm's guard may compute through. The bound is reported once its arm has closed, by a walk that cannot reduce a guard, so the reason is found here and kept ([`MetaEntry::dead_arm`](crate::MetaEntry)). An arm its scrutinee's indices rule out says so already, by the frames the slot was born under.
 fn note_dead_guard(context: &mut Context, slot: MetavarId) {
     let Some(entry) = context.metavar_entry(slot) else {
         return;
@@ -379,7 +379,7 @@ fn note_dead_guard(context: &mut Context, slot: MetavarId) {
     }
 
     for (frames, guard, case) in entry.frames().arms() {
-        let dead = context.at_birth(&frames, |context| {
+        let dead = context.standing_alone_on(&frames, |context| {
             context
                 .with_refinements_withheld_from(frames.depth(), |context| {
                     refuted_guard(context, &guard, &case)
