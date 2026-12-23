@@ -2,7 +2,7 @@
 
 **What breaks today.** Nothing refuses a wrong write. To save a copy, the compiler builds a new value in the memory of an old one it believes dead. Six times that belief was wrong, and a pure program printed a wrong number with no error. Every case known is mended, each by one more rule in the same proof, and the next case nobody listed will print a wrong number too.
 
-**Its next step is stage 1**, a delivery.
+**Its next step is stage 1**, a delivery. **Restated on 2026-12-23**, after a prototype: the search takes the place of today's analysis in the same effort, since the judgment refused no write that was right, and the search found every write today's analysis finds in the library and the programs. The rule gained the sentences the prototype showed missing.
 
 ## In short
 
@@ -25,16 +25,16 @@ It printed 138002, and 290002 is right. Nothing names `r` after the inner `match
 
 **The rule, in one sentence.** A value may be written into only where the compiler can say the one place it stands, and nothing else holds it there or will read it afterwards.
 
-**What changes.** Today one analysis both looks for writes and is believed. Under this work it still looks, and a second, smaller one judges what it found. A write the judgment refuses is not made: the program copies, answers rightly, and the report says so.
+**What changes.** Today one analysis both looks for writes and is believed. Under this work the judgment is what is believed, and the search looks for writes by asking it: it assumes the most, and gives up whatever the judgment refuses. A write not accepted is not made: the program copies, answers rightly, and the report says so.
 
 **What it costs.**
 
 | Who | What |
 | --- | --- |
-| A program | A copy, wherever the judgment refuses a write that was right. Stage 2 counts these, and aims at none |
-| Every compile | The judgment's time. Not known yet: stage 2 measures it, and the user decides on the figure |
-| The compiler | 600 to 900 lines more, a guess, until stage 3. Then about 1,260 to 1,600 of the 3,713 lines of `sharing.rs` go |
-| The tests | One more generator written by hand, a few hundred lines, [the user's to accept](#stages) |
+| A program | A copy, wherever the judgment refuses a write that was right. The prototype lost none of today's 173 in the library's tests or 65 in 32 programs, and in small modules drawn at random 3 of 1,173 with nothing gained in exchange |
+| Every compile | More time in this pass: 1.8 s against 0.8 s on `programs/toml_round_trip.crs`, by an untuned prototype on a busy machine. Stage 4 brings it down, and the user decides on the figure |
+| The compiler | 1,500 to 2,000 lines come, a guess, and 1,260 to 1,600 or more of the 3,713 lines of `sharing.rs` go |
+| The tests | One generator and one small interpreter written by hand, about 550 lines, accepted by the user |
 
 ## What is wrong today
 
@@ -65,14 +65,14 @@ One judgment, apart from the search for writes, accepts or refuses them. It foll
 
 | Of | It is stated |
 | --- | --- |
-| a function's parameter | lent, owned, shared |
-| a function's result | slot `s` of parameter `i`, which is lent (an accessor); owned; shared |
-| a continuation's parameter | lent, owned, shared |
+| a function's parameter | lent, owned, lent for good, shared |
+| a function's result | one of the slots `s…` of parameter `i`, which is lent (an accessor); owned; shared |
+| a continuation's parameter | lent, owned, lent for good, shared |
 | a construction, a list operation's answer | owned, shared |
 | a slot of a row, under one constructor | owned, shared |
 | a proposed write | made, dropped |
 
-An escaping function's parameters and the entry's are shared, and its results are never an accessor's. A result stated a slot of a parameter that is no longer lent becomes owned with it. A shared slot shares what is stored in it, and a read of it answers something shared, so its construction may still be owned. Any choice of slots is sound.
+An escaping function's parameters and the entry's are shared, and its results are never an accessor's. A result stated a slot of a parameter that is no longer lent becomes owned with it. An accessor may read a different slot at each of its returns, and the continuation's parameter its result enters is lent. Lent for good is lent, but for whom a refused lift blames: what asked for the lift, and no longer the parameter. A shared slot shares what is stored in it, and a read of it answers something shared, so its construction may still be owned. Any choice of slots is sound.
 
 **What is carried** along a function, from node to node:
 
@@ -80,7 +80,7 @@ An escaping function's parameters and the entry's are shared, and its results ar
 - The **holes**: places whose object was lifted out.
 - The **marks**: places whose object something else shares.
 
-All three are "may" facts, and only grow where paths join. `lost`, and each hole, carry the lifts that caused them. A name's place is **sure** where it is the only one, is not `shared`, and has no `[?]`, no `…` and no earlier round's root. A name is **whole** where no hole overlaps its places.
+A step into a row carries the row and the constructor it goes through, and a mark the slot it was read out of, where that slot is one nothing takes apart: a refusal names the slot by them. All three are "may" facts, and only grow where paths join. `lost`, and each hole, carry the lifts that caused them. A name's place is **sure** where it is the only one, is not `shared`, and has no `[?]`, no `…` and no earlier round's root. A name is **whole** where no hole overlaps its places.
 
 **An object goes from one place to another in one way.** It is **lifted**, which makes it a root of its own and leaves a hole where a slot held it. Then it is **set down**, at a slot or as a parameter. Two sentences hold throughout:
 
@@ -161,8 +161,8 @@ A list operation that lifts a list loses every name that may be that list at onc
 ### Joins and loops
 
 - **A join is a union**: of the places of each name, of the holes, and of the marks. A name lost on one path is lost.
-- **A loop is judged until nothing is added.** The facts only grow, and a cut keeps them finite. Where a continuation is entered, a place more than three steps deep, of a name, a hole or a mark, is cut to its first three steps and `…`. Any number of steps is sound; three is where stage 2 starts from.
-- **A name no longer live may be dropped.** This saves work and decides nothing.
+- **A loop is judged until nothing is added.** The facts only grow, and a cut keeps them finite. Where a continuation is entered, a place more than three steps deep, of a name, a hole or a mark, is cut to its first three steps and `…`. Any number of steps is sound, and three lost no write of the library or the programs.
+- **A name no longer live may be dropped, unless a write into it is still ahead.** Nothing reads such a name again, and the write must still know where it stands. This saves work and decides nothing.
 
 ### Constants, and constructors not known
 
@@ -429,23 +429,32 @@ A loop that takes a list of links apart and builds it reversed is the same rule 
 - **It is handed** the module, what is stated, and the proposed writes (`InPlace`).
 - **It answers** the writes that stand, and each refusal: the node, the act, the place, and what was weakened.
 
+**What the search starts from**: every parameter lent, every result owned or an accessor's, every construction owned, no slot shared, and for each construction the values it may be written into, those that keep most slots first. An escaping function's parameters and those entered from outside start shared.
+
 **What a refusal does.** It weakens one statement, by one step:
 
 | Refused because | It weakens |
 | --- | --- |
-| the name is lost, or is not whole | each lift carried by the loss or the hole |
-| it is lent: it stands under a parameter lent to the function, or a continuation's lent parameter, itself or read out of, may stand at several places | that parameter, to owned |
-| a lift finds it shared, marked, at no sure place, or set apart already | what asked for the lift |
-| a write may meet a constant, or a slot is not shown kept | the write |
+| a name is lost, or is not whole | the slot between it and what was taken, to shared, where it is one nothing takes apart, by `payload_slots`; else each lift carried by the loss or the hole |
+| it is lent: it stands under a lent parameter, itself or read out of | that parameter: from lent to owned, from owned to lent for good, then to shared |
+| a lift finds it surely shared, marked, or set apart already | what asked for the lift |
+| a lift finds it at no one sure place | the continuation's lent parameter that joined the places, to owned; else what asked |
+| it is given with a mark below it | the slot the mark carries, to shared; else what asked |
+| a write stores what cannot be handed over | the answer, to shared; and only then the write |
+| a write may meet a constant, or a slot is not shown kept | the write, and the construction's next value is proposed |
 | an accessor's value is not bound by the read stated | that result, to owned |
 
-The first row that applies is taken. What asks for a lift is a write, or what is stated owned: the parameter an argument goes to, the result handed back, the list built, or the construction. Where a construction stores in a slot that nothing takes apart, by `payload_slots`, it is the slot that asks. To weaken a lift is to weaken what asked for it. So each refusal names something that is not yet at its last step.
+What asks for a lift is a write, or what is stated owned: the parameter an argument goes to, the result handed back, the list built, or the construction. Where a construction stores in a slot that nothing takes apart, it is the slot that asks. To weaken a lift is to weaken what asked for it. So each refusal names something that is not yet at its last step.
 
 **It ends.** With everything shared and no write there is no lift and no lent parameter, so no name is lost, no hole is made, and nothing is refused.
 
-**A function is judged again only where something it reads was weakened**: its own statements, those of the functions it calls, and those of the slots it reads or writes. All the refusals of one judgment weaken at once, and none twice in it. A refused lift still makes its hole, so what it goes on to break names that same lift. What is believed is each function's last judgment, which refused nothing and after which nothing it reads was weakened. So the order decides only how much is weakened, and never whether the answer is sound. Functions are taken in the module's order, so a module compiles alike each time. A statement weakens at most twice and a write once, and a function is judged once and at most once more for each weakening of something it reads.
+**A function is judged again only where something it reads was weakened**: its own statements, those of the functions it calls, and those of the slots it reads or writes. All the refusals of one judgment weaken at once, and none twice in it. A refused lift still makes its hole, so what it goes on to break names that same lift. What is believed is each function's last judgment, which refused nothing and after which nothing it reads was weakened. So the order decides only how much is weakened, and never whether the answer is sound. Functions are taken in the module's order, so a module compiles alike each time. A statement weakens at most three times and a write once, and a function is judged once and at most once more for each weakening of something it reads.
 
 **Rejected.** *Stopping the compile*, as `verify` does: a gap in precision would refuse a correct program whose author has no way round it. *Dropping every write of the module*: one gap would make each update of a list copy it whole, everywhere in the program. *Dropping only a write the refusal names*: a hole a call made names none.
+
+### How the search chooses which functions to copy
+
+A function some calls hand a value nothing else holds, and others a shared one, is copied, one version for each. The search decides which. Before any copy is made it keeps one set of statements for each version of every function, and every call starts at the reusing version. A refusal that would weaken a parameter of that version for a call's sake sends that call to the base version instead. The functions reached both ways are copied, within the limits of today. The statements then carry over to the copies, and the search for writes starts from them, so a module is not searched twice from the beginning.
 
 ### What a reader is told
 
@@ -453,72 +462,70 @@ A refused write is a copy, and an answer that stays right. So nothing stops, and
 
 | Report | Today | Changes to |
 | --- | --- | --- |
-| `wonder --name <PATH> --footprint`, a row | four fields, the last the values the function's bodies rebuild in place | a fifth: the writes proposed there and refused, `-` where the function has no body of its own |
-| the same, below the rows | nothing | a blank line, then a line for each refused write: the function; the construction and the value it would have written into, by the names `--stage cps-optm` prints; and what else may hold that value, or why its place is not known |
+| `wonder --name <PATH> --footprint`, a row | four fields, the last the values the function's bodies rebuild in place | a fifth: the constructions and list updates that had a value to be written into and stayed copies, `-` where the function has no body of its own |
+| the same, below the rows | nothing | a blank line, then a line for each of those: the function; the construction and the value, by the names `--stage cps-optm` prints; and what refused it |
 | `wonder --stage cps-optm` | a write that stands reads ` with ~x` or `List/overwrite` | the same; a refused one reads as the construction or the `List/set` it is |
-| `run`, `build`, `check` | nothing | nothing. [A lint is an exact finding](../../design/tooling/a-lint-is-an-exact-finding-read-off-the-compilation.md) whose remedy is a change to the program, and this is a cost whose remedy is the compiler's until stage 3 |
+| `run`, `build`, `check` | nothing | nothing. [A lint is an exact finding](../../design/tooling/a-lint-is-an-exact-finding-read-off-the-compilation.md) whose remedy is a change to the program, and this is a cost whose remedy is the compiler's |
 
-For the first program above, stated as the old proof had it, the line reads:
+For the first program above, the line reads:
 
 ```text
 probe	fresh into r	u still holds r, and is read after
 ```
 
-The refusals are kept by the CPS module, by function, as it keeps its heap twins, and `survey.rs` reads them where it counts rebuilds. `documentation/usage.md` changes with them, in the table of `wonder`'s views and in the paragraph on `--footprint`. Until stage 3 the report names only what the inference proposed; from then on every construction that could write is proposed, so a reader can ask of any of them why it copies.
+The refusals are kept by the CPS module, by function, as it keeps its heap twins, and `survey.rs` reads them where it counts rebuilds. `documentation/usage.md` changes with them, in the table of `wonder`'s views and in the paragraph on `--footprint`.
 
 ## Stages
 
-1. **The judgment, over today's inference.** Four commits, the last the user's to accept or decline.
-   - *The table.* `node_sites` becomes the two tables above, one `match` each and no catch-all arm, read by the inference and the judgment both. `ImmediateGet` becomes a use, which is the finding "Reading the number a bare immediate carries counts as consuming the value"; its entry goes. Check: that entry's own.
+The branch leaves the compiler whole after each stage, and lands once, after the fifth.
 
-   - *The judgment.* What is stated is read off `Facts`: a value, a result or a slot is shared as it says, and `Facts` keeps what it finds of slots; a parameter is lent where `Borrowed` says; a result is an accessor's where `read_through_accessors` says; all else is owned. Check, in this order:
-     - The forged proposals, written before the judgment: the 24 of [The modules that hold it](#the-modules-that-hold-it), each refused as it says beside its control accepted, modules 22 and 24 instead accepted. Then one for each row of the table of faults, and one each for a value stored into itself, a mark below and a mark above what a jump lifts, a tuple's field, a value a closure captured, and a call's result entering an owned parameter.
-     - With everything stated shared and no write proposed, nothing is refused over the corpus.
+1. **The table.** `node_sites` becomes the two tables above, one `match` each and no catch-all arm, read by the analysis and the judgment both. `ImmediateGet` becomes a use, which is the finding "Reading the number a bare immediate carries counts as consuming the value"; its entry goes. Check: that entry's own.
+2. **The judgment, over today's analysis.** What is stated is read off `Facts`, and weakened where it is refused. Check, in this order:
+   - The forged proposals, written before the judgment: the 24 of [The modules that hold it](#the-modules-that-hold-it), each refused as it says beside its control accepted, modules 22 and 24 instead accepted. Then one for each row of the table of faults, and one each for a value stored into itself, a mark below and a mark above what a jump lifts, a tuple's field, a value a closure captured, and a call's result entering an owned parameter.
+   - The first program above prints 290002.
+   - With everything stated shared and no write proposed, nothing is refused over the programs.
+   - No write of the library's tests or the programs is refused.
+   - In a scratch tree, each fault's fix is taken out of `sharing.rs`. These tests of `codegen/rebuild` fail there without the judgment, and pass with it:
 
-   - *The weakening*, and [what a reader is told](#what-a-reader-is-told). Check:
-     - The suites of `curios-cps`, `curios`, `curios-wonder` and `curios-prelude` pass with no refusal, or with each refusal named in this file.
+   | Fault, of `453f3d654` | Test |
+   | --- | --- |
+   | a part held under another name | `a_part_held_under_another_name_reads_as_it_was`, `a_write_lands_only_where_no_name_of_what_it_writes_is_read_again`, `a_grandchild_handed_on_beside_the_child_is_as_it_was_after_the_child_is_written`, `an_element_an_earlier_round_read_is_as_it_was_after_an_update_at_a_later_index` |
+   | its holder read or handed on | `a_tree_read_whole_is_as_it_was_after_a_value_is_built_past_its_child`, `a_child_named_no_more_is_not_written_once_its_tree_is_stored`, `a_new_root_over_a_tree_is_not_built_in_the_trees_child` |
+   | a second read of an element | `an_element_named_no_more_is_not_written_while_another_index_names_it` |
 
-     - A test of `--footprint` over a module with one write refused by hand reads its count and its line; beside it, one with none reads 0 and no line.
-
-     - In a scratch tree, each fault's fix is taken out of `sharing.rs`. These tests of `codegen/rebuild` fail there without the judgment, and pass with it and report a refusal:
-
-       | Fault, of `453f3d654` | Test |
-       | --- | --- |
-       | a part held under another name | `a_part_held_under_another_name_reads_as_it_was`, `a_write_lands_only_where_no_name_of_what_it_writes_is_read_again`, `a_grandchild_handed_on_beside_the_child_is_as_it_was_after_the_child_is_written`, `an_element_an_earlier_round_read_is_as_it_was_after_an_update_at_a_later_index` |
-       | its holder read or handed on | `a_tree_read_whole_is_as_it_was_after_a_value_is_built_past_its_child`, `a_child_named_no_more_is_not_written_once_its_tree_is_stored`, `a_new_root_over_a_tree_is_not_built_in_the_trees_child` |
-       | a second read of an element | `an_element_named_no_more_is_not_written_while_another_index_names_it` |
-
-   - *Small modules drawn at random*, `tests/drawn.rs` beside the judgment. It draws small CPS modules with statements and writes, asks the judgment as built, and runs each one accepted twice in a small interpreter, once writing in place and once copying: the two answer alike. It draws what the modules above do not reach: tuples, closures, cells, calls into parameters, constant lists, `ListSettle` and `ListFlat`. Check: with "a lift needs no mark" taken out in a scratch tree, it finds a wrong answer.
-     - **Its cost, for the user to accept**: one file of a few hundred lines, and one more generator written by hand, which [A property is tested one way](../301-a-property-is-tested-one-way.md) would later gather. Without it the judgment rests on the modules written by hand and on the corpus. It does not replace them: a draw seldom reaches several of the 24.
-
-2. **Every refusal is accounted for.** One or two commits. A measurement of the bench counts, over `/std` and the corpus, the writes proposed and accepted, each refusal's act, how often a function is judged, and the judgment's share of the compile. Each refusal is a hole, and mended in the inference; or a gap, and the rule or what is stated is made finer. Check: the count of refusals is none, held by a test, so a refusal is a failure of ours before it is a user's cost; and the record is filed.
-3. **The search takes the inference's place.** Two or three commits. The weakening starts from the most generous statements in place of today's inference, and its last judgments are the proof. Check: the measurement of stage 2 shows as many writes, or each one lost is named and accepted by the user, and the compile takes no longer than the user accepts from the figures shown. The finding "Comparing a number read out of a part counts as writing the part" goes with it, by its own check. From here a refusal is a step of the search and no longer a failure: the test on their count gives way to one on the count of writes, and `--footprint` names, for each write dropped, the refusal that dropped it.
+3. **Small modules drawn at random.** `drawn.rs`, among the judgment's tests, draws small CPS modules, and runs each twice in a small interpreter, once writing in place and once copying: the two answer alike. It draws tuples, closures, cells, calls, loops, recursive functions, constant lists and every list operation. A fixed set runs in the suite. Check: it finds a wrong answer with each of three faults put in the judgment by hand; and a written module holds the fault that takes thousands of draws. [A property is tested one way](../301-a-property-is-tested-one-way.md) would later gather it. It does not replace the modules above: a draw seldom reaches several of the 24.
+4. **The search takes the analysis's place.** It proposes the writes; then it chooses the copies; then its second run starts from the statements of the first; then what it lets go is deleted. Check:
+   - As many writes as before in every program and in the library, or each one lost is named and accepted by the user.
+   - The findings "Comparing a number read out of a part counts as writing the part" and "Reading a value through a recursive function before it is rebuilt copies it", each by its own check; their entries go.
+   - `a_shared_payload_shares_its_slot_and_a_shared_child_its_construction` passes as it is written. Five tests of `rebuild` that expect a copy where a write is safe are restated, each shown to the user.
+   - The pass takes at most twice the time it took before on `programs/toml_round_trip.crs`, or the user decides on the figure.
+5. **[What a reader is told](#what-a-reader-is-told).** Check: a test of `--footprint` over a module with one write refused reads its count and its line; beside it, one with none reads 0 and no line.
 
 ## What it lets go
 
-What is bought is not size: a fault of this kind costs a copy, and no longer an answer. The code ends between about 400 and 1,000 lines shorter, and is longer by the whole judgment until stage 3, when these go:
+What is bought is not size: a fault of this kind costs a copy, and no longer an answer. With stage 4 these go:
 
 - **The ways a name arises**: `read_again`, `held_until`, `may_read_one_slot`, `part_kept_after`, `reached_from_its_holder`, `holder`, `outlived_by_a_part`, `parts`, `held_past`, `may_keep`, `reads_where_handed`, `writable_fields`, `with_fields`, `handed_beside_an_owner`, `consumed_under`, `rebuilt_under`, `named_with`, `transfers`, `overwrites`.
 - **Touching and reaching**: `Touches`, `Touched`, `Past`, `touches`, `reaches` and its three kin, `point_reaches` and its kin, `reached`, `home`, `may_bind_again_to_itself`, `returns_without_rebinding`.
 - **Sharing as a fixpoint**: `Shared`, `Key`, `Facts::solve`, `sources`, `handed_dead`, `arg_dead`, `stored_values`, `shared_by`, `held_lists`.
 - **Borrowing**: `borrowed`, `must_own`, `consumed`, `consumes`, `read_values`, `rows_built_by_region` and the two that list receivers.
+- **Choosing the copies**: `routes`, `route`, and the solving of both versions together.
 
-**What stays**: `aggregates`, `constant_tags`, `guard`, `clear_of_constants` and `written`, which the judgment reads; and `payload_slots`, the accessors, `Facts::rebuilds` and `Facts::writes`, which only choose what to propose or to weaken, their conditions on sharing gone. `routes`, 325 lines with `route`, finds the reuse versions and reads `sources`, so it is recast before that goes.
+**What stays**: `aggregates`, `constant_tags`, `guard`, `clear_of_constants` and `written`, which the judgment reads; and `payload_slots`, the accessors, `Facts::rebuilds` and `Facts::writes`, which only choose what to propose or to weaken, their conditions on sharing gone.
 
 **What a failure costs:**
 
-| Fails at | What is lost | What is left |
-| --- | --- | --- |
-| Stage 1 | The judgment and the weakening: the rule does not refuse a known fault, or refuses too much to be of use | Today's inference, and the table, which stands alone |
-| Stage 2 | Some writes, or time in every compile | The judgment, if the user keeps it at that price |
-| Stage 3 | The search | The judgment over today's inference: a fault costs a copy, and never an answer |
+| Fails at | What is left |
+| --- | --- |
+| Stage 1 | Today's analysis |
+| Stage 2 or 3 | The table, which stands alone |
+| Stage 4 | The judgment over today's analysis: a fault costs a copy, and never an answer |
 
 ## Open
 
-- **What to weaken when more than one would do.** A value moved twice can be shared, or a write dropped, and a dropped write proposes no other value in its place. Stage 1 follows the table above; stage 3 settles it by the counts each choice leaves.
-- **How the search chooses reuse versions.** `routes` solves both versions of every function together. Settled by a prototype before stage 3's first commit: either the search runs over both, or a cheaper guess proposes the copies, which decide only what can be found.
-- **An index handed on by a jump.** `[i]` read before a jump and written at `[i']` after it do not match, though they are one number. This refuses, and writes nothing wrong. `Map/insert` hands none on. Settled by stage 2: a refusal that names it asks for steps to follow a jump as names do.
-- **What it costs to compile.** The state is a function's names by their places, joined at each continuation, and the depth of the cut moves it. Settled by stage 2's figures.
+
+- **An index handed on by a jump.** `[i]` read before a jump and written at `[i']` after it do not match, though they are one number. This refuses, and writes nothing wrong. `Map/insert` hands none on, and no program met needs it: a refusal that names it asks for steps to follow a jump as names do.
+- **What it costs to compile.** The state is a function's names by their places, joined at each continuation, and the depth of the cut moves it. Settled by stage 4's figures.
 
 ## Left as they are
 
@@ -534,16 +541,20 @@ What is bought is not size: a fault of this kind costs a copy, and no longer an 
 - **Swift** gives each value of its intermediate language an ownership kind, and its verifier holds every use to it ([Ownership.md](https://github.com/swiftlang/swift/blob/main/docs/SIL/Ownership.md)).
 - **Rust's Polonius** follows which loans a name may hold, and refuses what invalidates a live one ([its rules](https://rust-lang.github.io/polonius/rules/loans.html)). A lent parameter's set of places is that.
 - **MLIR** decides bufferization in place by one analysis that is believed ([its documentation](https://mlir.llvm.org/docs/Bufferization/)), as Curios does today.
+- **Borrow inference** is the search's nearest kin. Lean 4 starts every parameter borrowed and marks owned what must be, to a fixpoint ([InferBorrow.lean](https://github.com/leanprover/lean4/blob/master/src/Lean/Compiler/LCNF/InferBorrow.lean)). "Fully-Automatic Type Inference for Borrows with Lifetimes" (OOPSLA 2026, [doi 10.1145/3798221](https://doi.org/10.1145/3798221); only its abstract was read) puts a reference count in where inference fails. Curios keeps no count, so it copies.
 
 ## Rejected
 
-- **A shorter cut for a lent parameter**, `t` becoming `t…` as soon as the parameter gains a place below `t`. A loop then settles in fewer rounds, and a name keeps fewer places. It refuses writes that are right: a loop that walks down one child, then a write into the other child, then a read of where the walk stopped. If stage 2 finds the places too many, a lower depth is tried first.
+- **A shorter cut for a lent parameter**, `t` becoming `t…` as soon as the parameter gains a place below `t`. A loop then settles in fewer rounds, and a name keeps fewer places. It refuses writes that are right: a loop that walks down one child, then a write into the other child, then a read of where the walk stopped. If stage 4 finds the places too many, a lower depth is tried first.
 - **A cut at one step.** It refuses writes that are right: over small modules drawn at random, 27 verdicts were refused by it alone and none accepted by it alone, against a cut at three.
 - **`dup` and `drop`**, as Perceus and Lean place them. They keep a count, and Curios keeps none, so a `dup` could only mean "shared from here on", which a statement says without a node.
 - **A count at run time.** [A value costs when it is kept, not when it is named](../../design/compilation/a-value-costs-when-it-is-kept-not-when-it-is-named.md) rejects it: on a collected heap a count frees nothing, and one too low corrupts a shared value.
 - **A check at run time alone**, a written value marked dead and a read of it stopping the run. It says what one run did. `a_program_answers_alike_rebuilding_in_place_or_not` already runs the corpus both ways, and it passed while the faults above stood.
+- **Starting the search with continuations' parameters owned.** It lost 16 of the 65 writes of the 32 programs.
+- **Starting a slot as shared because its constructor is not known where it is built.** It refused 124 of the library's 173 writes, all of them right.
+- **Keeping today's analysis beside the search**, to choose the copies. It keeps most of the code this work deletes, and leaves the 32 programs 67 writes where the search's choice gives 82.
 - **One more rule for each way found.** Six were, and the next is a wrong answer again.
 
 ## Verification and retirement
 
-The judgment's tests are those of stage 1, and stage 2's test holds the count of refusals at none until stage 3 replaces it. `curios-cps`'s decision "A construction beside a dying value of its row is rebuilt in place" is rewritten to state the rule as stage 3 lands, and `verify_rebuilds`' sentence on what the tests hold goes with stage 1. This file is then deleted.
+The judgment's modules, the faults and the modules drawn at random stay as tests. `curios-cps`'s decision "A construction beside a dying value of its row is rebuilt in place" is rewritten to state the rule as stage 4 lands, and `verify_rebuilds`' sentence on what the tests hold is corrected with stage 2. This file is then deleted.
