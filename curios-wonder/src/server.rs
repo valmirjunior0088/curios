@@ -35,7 +35,7 @@ use {
         Answer, Asked, Declaration, Diagnosed, Diagnosis, Ended, Placed, Severity, Silent, Stands,
         Telling,
     },
-    curios_common::{Class, CompilerFault, Source, Span, Style, is_identifier_char},
+    curios_common::{Class, CompilerFault, Source, Span, Style, grown, is_identifier_char},
     curios_core::Declared,
     curios_module::{Overlay, SYNTAX},
     curios_package::{EXTENSION, FormatSettings, MANIFEST, Named, Selection, Sought},
@@ -184,7 +184,8 @@ pub fn serve(
                 })
             },
         };
-        thread::spawn(curios_tracing::heard(move || analyst.run(&inbox)))
+        // On one segment of its own: a spawned thread's stack is smaller than the reserve a guarded walk keeps, so each would map a segment for itself.
+        thread::spawn(curios_tracing::heard(move || grown(|| analyst.run(&inbox))))
     };
 
     let mut server = Server {

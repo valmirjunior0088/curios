@@ -5,7 +5,8 @@
 //! **A part is reached through a view that was checked.** The archive library checks an archive from its root, each pointer against the bytes the ones before it left, and so cannot check one part of an archive whose parts share: a node first written for an earlier part lies behind where a later part's own data begins. So the archive is checked whole, once, where it is opened ([`access`](crate::access)), and a part is a reference borrowed out of that view, which this restores.
 
 use {
-    rkyv::{Archive, Deserialize, api::high::HighDeserializer, de::Pool, rancor::Error},
+    crate::Reason,
+    rkyv::{Archive, Deserialize, api::high::HighDeserializer, de::Pool},
     std::cell::RefCell,
 };
 
@@ -24,9 +25,9 @@ impl Pooled {
     pub fn restore<T>(&self, archived: &T::Archived) -> Result<T, String>
     where
         T: Archive,
-        T::Archived: Deserialize<T, HighDeserializer<Error>>,
+        T::Archived: Deserialize<T, HighDeserializer<Reason>>,
     {
-        rkyv::api::deserialize_using::<T, Pool, Error>(archived, &mut self.pool.borrow_mut())
+        rkyv::api::deserialize_using::<T, Pool, Reason>(archived, &mut self.pool.borrow_mut())
             .map_err(|error| error.to_string())
     }
 }

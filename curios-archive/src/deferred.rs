@@ -7,11 +7,11 @@
 //! **Many values stored apart share the buffer they were read from.** A holder of one deferred value for each of its declarations stores their bytes one after another ([`joined`]) and hands each back as a run of the one buffer ([`parted`]), so opening it copies nothing and decodes nothing, and a holder made from another's values stores the bytes of each one it kept as they are.
 
 use {
+    crate::Reason,
     rkyv::{
         Archive, Deserialize, Serialize,
         api::high::{HighDeserializer, HighSerializer, HighValidator},
         bytecheck::CheckBytes,
-        rancor::Error,
         ser::allocator::ArenaHandle,
         util::AlignedVec,
     },
@@ -169,8 +169,8 @@ impl<T> Deferred<T> {
     pub fn get(&self) -> Result<&T, String>
     where
         T: Archive,
-        T::Archived:
-            for<'a> CheckBytes<HighValidator<'a, Error>> + Deserialize<T, HighDeserializer<Error>>,
+        T::Archived: for<'a> CheckBytes<HighValidator<'a, Reason>>
+            + Deserialize<T, HighDeserializer<Reason>>,
     {
         if let Some(value) = self.value.get() {
             return Ok(value);
@@ -188,7 +188,7 @@ impl<T> Deferred<T> {
     /// The bytes the value is stored as: the ones it was restored from, and otherwise its archive, made now.
     pub fn bytes(&self) -> Result<Cow<'_, [u8]>, String>
     where
-        T: for<'a> Serialize<HighSerializer<AlignedVec, ArenaHandle<'a>, Error>>,
+        T: for<'a> Serialize<HighSerializer<AlignedVec, ArenaHandle<'a>, Reason>>,
     {
         if let Some(stored) = &self.stored {
             return Ok(Cow::Borrowed(stored.as_slice()));

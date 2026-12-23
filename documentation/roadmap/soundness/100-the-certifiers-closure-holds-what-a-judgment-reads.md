@@ -6,23 +6,23 @@
 
 ## What is wrong today
 
-At `c63d65473`, and `curios-tracing` as it took a site and a recorder of its own, and `curios-archive` and its derive as they took an adapter and words of their own. A line is counted where it is neither blank nor a `//` comment, in the files `git ls-files <crate>/src` lists outside `tests.rs`, a `tests` directory, a name ending `_tests.rs` and `test_support`:
+At `c63d65473`, and `curios-tracing` as it took a site and a recorder of its own, and `curios-archive`, its derive and `curios-common` as an archive took room for each level of a deep term. A line is counted where it is neither blank nor a `//` comment, in the files `git ls-files <crate>/src` lists outside `tests.rs`, a `tests` directory, a name ending `_tests.rs` and `test_support`:
 
 | Crate | Lines | Files | Takes of the workspace | Takes of others |
 | --- | --- | --- | --- | --- |
 | `curios-core` | 23,073 | 62 | `abi`, `algebra`, `archive`, `common`, `num`, `tracing` | |
 | `curios-cert` | 11,660 | 25 | `analysis`, `archive`, `common`, `core`, `num`, `tracing` | |
 | `curios-analysis` | 10,824 | 26 | `algebra`, `archive`, `common`, `core`, `num`, `tracing` | |
-| `curios-common` | 3,876 | 30 | `archive`, `unicode` | `sha2`, `stacker` |
+| `curios-common` | 3,949 | 31 | `archive`, `unicode` | `sha2`, `stacker` |
 | `curios-algebra` | 1,807 | 14 | `num` | |
 | `curios-abi` | 1,458 | 7 | `archive` | |
 | `curios-num` | 1,443 | 8 | `archive` | `num-bigint`, `num-traits` |
 | `curios-tracing` | 601 | 4 | | `tracing`, `tracing-core` |
-| `curios-archive` | 433 | 6 | `archive-derive` | `rkyv` |
+| `curios-archive` | 527 | 8 | `archive-derive` | `rkyv` |
 | `curios-unicode` | 408 | 4 | | |
-| `curios-archive-derive` | 269 | 1 | | |
+| `curios-archive-derive` | 285 | 1 | | |
 
-That is 55,852 lines in eleven crates, and thirty-five crates of others beneath them. None of the eleven writes `unsafe`, and the closure holds one lint waiver, in `curios-core/src/order.rs`.
+That is 56,035 lines in eleven crates, and thirty-five crates of others beneath them. One of the eleven writes `unsafe`, `curios-archive`, in the check of a field that recurses (`room.rs`), and the closure holds one lint waiver, in `curios-core/src/order.rs`.
 
 ### Code the closure links and no judgment reads
 

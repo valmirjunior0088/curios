@@ -253,7 +253,7 @@ pub enum LoweredPattern {
     Bytes(#[archived_recursive] LoweredElements),
 }
 
-/// A pattern where it stands in another. A pattern is a tree as deep as its text nests, so its copy, its comparison, its hash and its release each pass here at each level and take their room inside [`recurse`]. Its archive's walks are the archive library's and take none.
+/// A pattern where it stands in another. A pattern is a tree as deep as its text nests, so its copy, its comparison, its hash and its release each pass here at each level and take their room inside [`recurse`]. Its archive's walks take theirs at the fields marked `#[archived_recursive]`.
 #[derive(Debug, Eq)]
 #[curios_archive::archived]
 pub struct Subpattern(LoweredPattern);

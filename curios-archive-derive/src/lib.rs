@@ -33,7 +33,7 @@ use proc_macro::{Delimiter, Group, Ident, Literal, Punct, Spacing, Span, TokenSt
 ///
 /// # Field markers
 ///
-/// A field says `#[archived_with(SomeAdapter)]`, `#[archived_skip]`, which leaves it out of the archive and restores its default, or `#[archived_recursive]`, and this rewrites it into the `rkyv(…)` helper; a marker written otherwise, or on the type itself, is refused where it is written. Each is inert: nothing declares them, so a field carrying one outside an `#[archived]` item is an unresolved-attribute error rather than a silently ignored line.
+/// A field says `#[archived_with(SomeAdapter)]`, `#[archived_skip]`, which leaves it out of the archive and restores its default, or `#[archived_recursive]`, and this rewrites it into the `rkyv(…)` helper; a marker written otherwise, on the type itself, or beside another on one field is refused where it is written. Each is inert: nothing declares them, so a field carrying one outside an `#[archived]` item is an unresolved-attribute error rather than a silently ignored line.
 #[proc_macro_attribute]
 pub fn archived(args: TokenStream, item: TokenStream) -> TokenStream {
     let (words, mut refusals) = words(args);
@@ -84,8 +84,8 @@ pub fn archived(args: TokenStream, item: TokenStream) -> TokenStream {
 /// What `key` stands for: the comparisons a stored table's key is read by, derived on the archived form.
 const KEY: &str = "derive(PartialEq, Eq, PartialOrd, Ord, Hash)";
 
-/// What `#[archived_recursive]` stands for at its field: the field's bounds left out, which the type's own bounds, spelled once, stand in for.
-const RECURSIVE: &str = "omit_bounds";
+/// What `#[archived_recursive]` stands for at its field: the field's bounds left out, which the type's own bounds, spelled once, stand in for, and the field walked with room for the levels beneath it.
+const RECURSIVE: &str = "omit_bounds, with = ::curios_archive::Roomed<::curios_common::Recursing>";
 
 /// The words an `archived` attribute was written with.
 #[derive(Default)]
@@ -260,17 +260,25 @@ fn rewrite_markers(item: TokenStream) -> Rewritten {
 fn rewrite(stream: TokenStream, outermost: bool, rewritten: &mut Rewritten) -> TokenStream {
     let mut trees = stream.into_iter().peekable();
     let mut kept = Vec::new();
+    // Whether the field whose attributes are being read has its marker: they stand together, so anything else ends them.
+    let mut marked = false;
 
     while let Some(tree) = trees.next() {
         // A marker is two trees — `#` and the bracket group — so it is recognized from the first and consumed as a pair.
         if let TokenTree::Punct(ref punct) = tree
             && punct.as_char() == '#'
             && let Some(TokenTree::Group(group)) = trees.peek()
-            && let Some(clause) = field_clause(group, outermost)
+            && let Some((span, clause)) =
+                field_clause(group, outermost).map(|clause| (group.span(), clause))
         {
             trees.next();
             match clause {
+                Ok(_) if marked => rewritten.refusals.push(Refusal {
+                    span,
+                    reason: "a field takes one marker, since each is an adapter and rkyv reads one at a field",
+                }),
                 Ok(clause) => {
+                    marked = true;
                     rewritten.recursive |= clause == RECURSIVE;
                     kept.extend(
                         format!("#[rkyv({clause})]")
@@ -283,6 +291,12 @@ fn rewrite(stream: TokenStream, outermost: bool, rewritten: &mut Rewritten) -> T
 
             continue;
         }
+
+        marked &= match &tree {
+            TokenTree::Punct(punct) => punct.as_char() == '#',
+            TokenTree::Group(group) => group.delimiter() == Delimiter::Bracket,
+            _ => false,
+        };
 
         // Fields live inside the item's brace group, so the walk has to descend.
         match tree {

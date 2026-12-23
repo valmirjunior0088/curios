@@ -2,6 +2,7 @@
 
 use {
     crate::{spine::test_support::unpaid, term::test_support::*, *},
+    curios_archive::{Pooled, access, from_bytes, to_bytes},
     curios_num::{Binary, Natural},
     std::{collections::BTreeSet, rc::Rc},
 };
@@ -119,6 +120,63 @@ fn deep_terms_are_captured_without_native_recursion() {
         !captured.mentions().contains(name),
         "every occurrence was bound"
     );
+}
+
+/// What rkyv derives calls itself a level of the term at each of the four, on whatever thread it is asked from: a test's holds none of this height without the room `#[archived_recursive]` stands for.
+#[test]
+fn a_tall_term_is_written_checked_and_restored_on_a_small_stack() {
+    let argument = Term::free_var(&Free::local(0, None));
+    let term = (0..TALL).fold(argument.clone(), |term, _| {
+        Term::apply(term, [argument.clone()])
+    });
+
+    let bytes = to_bytes(&term).expect("the term is written");
+    let restored = from_bytes::<Term>(&bytes).expect("the term is checked and restored");
+    assert!(restored == term);
+
+    let viewed = access::<ArchivedTerm>(&bytes).expect("the term is checked");
+    let restored = Pooled::new()
+        .restore::<Term>(viewed)
+        .expect("the term is restored through a pool");
+    assert!(restored == term);
+}
+
+/// A telescope is a chain of its own, one level an entry, which passes no term's node: its walks take their room at the field that holds the rest.
+#[test]
+fn a_long_telescope_is_written_checked_and_restored_on_a_small_stack() {
+    let sort = Term::type_at(Level::constant(0));
+    let telescope: Telescope<()> = Telescope::build(
+        (0..u64::from(TALL))
+            .map(|at| (Free::local(at, None), sort.clone()))
+            .collect::<Vec<_>>(),
+        (),
+    );
+
+    let bytes = to_bytes(&telescope).expect("the telescope is written");
+    let restored =
+        from_bytes::<Telescope<()>>(&bytes).expect("the telescope is checked and restored");
+    assert!(restored == telescope);
+}
+
+/// The first bytes of an archive are those of the deepest node, so damage there is met at the bottom, and what the refusal is told as passes every level on its way out.
+#[test]
+fn a_tall_term_damaged_at_its_leaf_is_refused_on_a_small_stack() {
+    let argument = Term::free_var(&Free::local(0, None));
+    let term = (0..TALL).fold(argument.clone(), |term, _| {
+        Term::apply(term, [argument.clone()])
+    });
+    let mut bytes = to_bytes(&term).expect("the term is written").to_vec();
+
+    let refused = (0..64)
+        .filter(|&at| {
+            let kept = std::mem::replace(&mut bytes[at], 0xff);
+            let refused = from_bytes::<Term>(&bytes).is_err();
+            bytes[at] = kept;
+            refused
+        })
+        .count();
+
+    assert!(refused > 0, "no damage at the leaf was refused");
 }
 
 /// Two equal graphs built apart compare equal in the size of the graph, not of its tree. Each level here is the sum of the previous level with itself, so the tree doubles per level and twenty-two levels of it is four million pairs a path-by-path walk would have masked and compared one at a time; the walk remembers each pair of shared nodes it has entered, and answers in a few dozen.

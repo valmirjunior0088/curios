@@ -82,7 +82,7 @@ pub use syntax::{
 };
 
 mod recurse;
-pub use recurse::{grown, recurse};
+pub use recurse::{Recursing, grown, recurse};
 
 mod digest;
 pub use digest::{

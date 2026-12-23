@@ -3,6 +3,7 @@
 use {
     super::*,
     crate::{Blank, MatchPattern, Slot, written_pattern},
+    curios_archive::{from_bytes, to_bytes},
     curios_common::{Plicity, Qualifier},
     curios_core::{Apply, Argument, Atom, Build, Metavar, MetavarId, MetavarOrigin},
 };
@@ -189,4 +190,29 @@ fn a_pattern_nested_twenty_thousand_deep_is_walked_copied_compared_and_freed() {
         &mut iter::once(Slot::Wildcard(Blank::default())),
     );
     assert!(matches!(written, MatchPattern::Struct(_)));
+}
+
+/// What rkyv derives calls itself a level at a time where it writes, checks and restores one, a pattern through a vector of its own as a term through its node: a test's thread holds neither of this depth without the room `#[archived_recursive]` stands for.
+#[test]
+fn a_term_and_a_pattern_nested_twenty_thousand_deep_are_written_checked_and_restored() {
+    const DEPTH: usize = 20_000;
+    let unit = Lowered::derive();
+    let term = (0..DEPTH).fold(unit.clone(), |term, _| {
+        Lowered::ascribed(term, unit.clone())
+    });
+    let pattern = (0..DEPTH).fold(LoweredPattern::Binder, |below, level| {
+        let below = Subpattern::from(below);
+        match level % 2 {
+            0 => LoweredPattern::Tuple(vec![(None, below)]),
+            _ => LoweredPattern::List(LoweredElements::Closed(vec![below])),
+        }
+    });
+
+    let bytes = to_bytes(&term).expect("the term is written");
+    assert!(from_bytes::<Lowered>(&bytes).expect("the term is checked and restored") == term);
+    let bytes = to_bytes(&pattern).expect("the pattern is written");
+    assert!(
+        from_bytes::<LoweredPattern>(&bytes).expect("the pattern is checked and restored")
+            == pattern
+    );
 }

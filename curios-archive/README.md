@@ -26,11 +26,19 @@ Zero-copy archiving for the workspace: the crate that wraps rkyv ([A dependency 
 
 **Rejected.** Archiving a path as a shared pointer, written once for an archive and restored through its pool: it moves the archived form of every unit, and a blob of its own bytes is one archive, so a path two blobs hold is restored once for each.
 
+### A type that reaches itself is walked with room for its depth
+
+**Decision.** The marker `#[archived_recursive]` is also an adapter, `Roomed<R>`: the field it stands on is written, checked and restored within `R`, a `Room`, which `curios-common` fills with its `recurse` ([Depth is bought with stack](../documentation/design/compilation/depth-is-bought-with-stack-not-with-hand-rolled-frames.md)). The field's archived form is wrapped in a transparent type, so no archive moves by a byte.
+
+**Rationale.** What rkyv derives calls itself a level of the value at a time, over a depth the program sets, and calls nothing of ours between two levels but a field's adapter. Every such recursion passes a marked field, since a type that reaches itself does not compile here without one, so the one place holds them all. Checking is reached through the archived type an adapter names and through nothing else, so that type has a `CheckBytes` of its own, whose trait is `unsafe`: it forwards to the check of the field's archived form, at the address and under the promise it was given.
+
+**Rejected.** A crate under this one that holds `recurse`, which moves its import in some ninety files to spare one trait. The stack's figures stated here as well, which are one owner's. `bytecheck`'s `verify`, which runs once the fields are checked, so after the recursion, and whose trait is `unsafe` as well. One larger segment around each entry point, which moves the depth a term may have and does not take it away. The check run at a depth limit of the library's own, on a segment sized for it, and again at twice the limit where it was too deep: it needs no `unsafe`, and rests on how much stack a level takes, on the words of an error the library keeps private, and on a whole check for each doubling.
+
 ### The entry points fix the error type
 
-**Decision.** `to_bytes`, `from_bytes`, `access` and `deserialize` fix rkyv's error type to `rancor::Error`, hand back a `String`, and take rkyv's serializer, validator and deserializer bounds on themselves. `to_bytes` returns rkyv's aligned buffer behind a newtype rather than a `Vec<u8>`.
+**Decision.** `to_bytes`, `from_bytes`, `access` and `deserialize` fix rkyv's error type to `Reason`, hand back a `String`, and take rkyv's serializer, validator and deserializer bounds on themselves. `to_bytes` returns rkyv's aligned buffer behind a newtype rather than a `Vec<u8>`.
 
-**Rationale.** Every call site instantiates that generality identically, so it buys nothing and costs each caller a `curios_archive::rkyv::` path. The aligned buffer stays because converting it to a `Vec` would copy every byte of an image that can run to megabytes; the workspace builds rkyv `unaligned`, so an archive is read wherever it lands.
+**Rationale.** Every call site instantiates that generality identically, so it buys nothing and costs each caller a `curios_archive::rkyv::` path. The aligned buffer stays because converting it to a `Vec` would copy every byte of an image that can run to megabytes; the workspace builds rkyv `unaligned`, so an archive is read wherever it lands. `Reason` keeps what refused the archive and none of the fields the refusal passed on its way out: rkyv's own error is a chain as long as the value was deep where debug assertions are on, read and freed by recursion, and holds nothing at all where they are off, which is where the reason is wanted.
 
 ### A value some readers never ask for is stored apart and read when asked
 

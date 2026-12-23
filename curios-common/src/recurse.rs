@@ -4,6 +4,8 @@
 //!
 //! So the recursion stays and the stack grows to fit it: [`recurse`] is that bracket, and the only place the figures are written. Why recursion rather than an explicit frame stack, and why the figures live once, are `README.md`'s decisions; how to tell a frame machine, which belongs behind this bracket as recursion, from a loop, which does not — a machine's elements mirror a function's locals — is `documentation/design/compilation/depth-is-bought-with-stack-not-with-hand-rolled-frames.md`'s.
 
+use curios_archive::Room;
+
 /// Native-stack headroom to keep in reserve before growing.
 ///
 /// The *trigger*, not a cap: when less than this remains, the next [`recurse`] allocates a fresh segment. It clears the frames between two checks, since a check happens between frames and not inside one: the deepest level read is a guarded reduction level, whose recipe and figures are `curios-core`'s `FRAME_UNITS`, 17 536 bytes at the most, and this holds some sixty of them.
@@ -21,6 +23,16 @@ const STACK_GROWTH: usize = 32 * 1024 * 1024;
 /// Cheap enough to sit at the head of a hot recursive function: the common case is one comparison against the remaining stack. Guard the *entry point* of a recursive walk rather than each internal step — one check per level is the intent, and the segment is sized so that levels are rarely what triggers it.
 pub fn recurse<T>(walk: impl FnOnce() -> T) -> T {
     stacker::maybe_grow(RED_ZONE, STACK_GROWTH, walk)
+}
+
+/// [`recurse`] as the room an archive's derived code recurses in, which `#[archived_recursive]` names. Its comparisons are those of a type that holds nothing: a stored table's key derives its own through the field that names it.
+#[derive(PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Recursing;
+
+impl Room for Recursing {
+    fn within<T>(walk: impl FnOnce() -> T) -> T {
+        recurse(walk)
+    }
 }
 
 /// Run a whole walk with a segment's worth of room, taken here unless the stack still has half of one: the bracket for the entry point of a stage, beneath which a walk goes that deep before any [`recurse`] takes another.

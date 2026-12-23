@@ -121,7 +121,6 @@ pub struct Module {
     products: Vec<ProductSchema>,
     families: Vec<VariantFamily>,
     constructors: Vec<Constructor>,
-    #[archived_recursive]
     foreigns: Vec<Arc<ForeignFunction>>,
     items: Vec<StatementId>,
     entry: Option<BlockId>,
