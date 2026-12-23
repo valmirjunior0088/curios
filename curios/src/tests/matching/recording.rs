@@ -519,3 +519,39 @@ fn a_guard_ruled_out_by_the_guard_around_it_says_so_where_its_arm_solves_a_varia
         }
     }
 }
+
+/// A scrutinee written as a value is no guard: the note tells the value once, beside the case the arm asks for, whether the scrutinee is the dead arm's own or that of an arm around it. The controls, a comparison and a local that names a value, are guards that are always one of their cases.
+#[test]
+fn a_dead_arm_over_a_value_tells_the_value_and_the_case_it_never_is() {
+    for (body, note) in [
+        (
+            r#"match Option/some(1) | none() => "no" | some(x) => x end"#,
+            "its scrutinee is `Option/some(1)`, never `Option/none()`",
+        ),
+        (
+            r#"match Option/some(n) | none() => match n | 0 => "no" | _ => 0 end | some(x) => x end"#,
+            "in it the scrutinee `Option/some(0)` is never `Option/none()`",
+        ),
+        (
+            r#"match 2 <= 1 | true => "no" | false => n end"#,
+            "its guard `2 <= 1` is always `false`",
+        ),
+        (
+            r#"let x = 3; match x | 0 => "no" | _ => n end"#,
+            "its guard `x` is always `3`",
+        ),
+    ] {
+        let report = error(&fill!(
+            r#"
+            use /std/{Nat, Option, print}
+            let dead(n: Nat) -> Nat => ${body};
+            print(Nat/to_str(dead(1)))
+            "#,
+            body
+        ));
+        assert!(
+            report.contains("this arm is never taken") && report.contains(note),
+            "{body}:\n{report}"
+        );
+    }
+}

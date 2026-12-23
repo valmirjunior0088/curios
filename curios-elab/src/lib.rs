@@ -53,7 +53,7 @@ pub use error::{
     BinderSite, Callee, CycleMember, DeadArm, Declined, EmbeddingDiagnosis, ErasedSite, Error,
     FieldReading, Folded, Followed, FunctionTyped, GoalReport, Hop, Joining, Need, OpenKey, Parted,
     PatternShape, ReaderScope, Reading, RecordKeyword, Reported, Runner, ShapeDiagnosis, TypeGiven,
-    Underivable, Unreached, Watched, WrittenLiteral,
+    Underivable, Unreached, Watched, Whose, WrittenLiteral,
 };
 
 mod report;

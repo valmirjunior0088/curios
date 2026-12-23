@@ -536,8 +536,8 @@ impl Error {
             },
             Self::InDeadArm { dead, error } => {
                 let error = error.shown(context);
-                // A guard that always takes another case changes no column's type, so it says nothing of a pattern written in a shape its column does not have, which a row written after the arm meets inside it too, where the row joins the arm's case.
-                if let DeadArm::Guard { .. } | DeadArm::EnclosingGuard { .. } = *dead
+                // A guard or a scrutinee that is always another case changes no column's type, so it says nothing of a pattern written in a shape its column does not have, which a row written after the arm meets inside it too, where the row joins the arm's case.
+                if let DeadArm::Guard { .. } | DeadArm::Written { .. } = *dead
                     && error.is_a_pattern_shape()
                 {
                     error

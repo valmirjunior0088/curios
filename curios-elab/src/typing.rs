@@ -5,7 +5,7 @@ use {
     super::{
         AwaitId, Beside, Binders, Context, DeadArm, Error, Expectation, HeldConversion, HeldFrames,
         Mode, Opened, Outcome, ParkedChoice, ParkedConversion, ParkedProblem, ParkedWork, Problem,
-        ShapedLiteral, SortReader, Spines, Waiting, Watched, answer_witness, callee,
+        ShapedLiteral, SortReader, Spines, Waiting, Watched, Whose, answer_witness, callee,
         compare_answers, elaborate, elaborate_func_settle, escaped, hold_spines, mismatch,
         no_witness_error, numeral_default, obligation_shown, pending, problem_outcome,
         reduce_forced, reduces_to_false, region_flex, resolved_for_display, retry_discharge,
@@ -18,7 +18,7 @@ use {
     },
     curios_analysis::{
         Invert, RESOLVED_SPELLING_LAYERS, another_case, records_case_equation, scrutinee_solution,
-        solve_indices, unfold_kept_call,
+        solve_indices, unfold_kept_call, written_as_a_case,
     },
     curios_core::{
         Advance, ArgumentSite, Atom, Bound, Build, CalleeId, Enter, Entry, Extent, Free, Func,
@@ -1653,10 +1653,23 @@ pub fn refuted_guard(context: &mut Context, head: &Term, value: &Term) -> Option
     let case = reduce_with(context, &spelled).ok()?;
     another_case(context, &case, value, &[])
         .ok()?
-        .then(|| DeadArm::Guard {
+        .then(|| never_asked(context, Whose::Own, head, case, value))
+}
+
+/// Why no value takes `arm`, whose scrutinee `head` always comes to `case` and never to `asked`, the case it assumes. A scrutinee written as a value is no guard: what it comes to is what the reader wrote, so it is told once, beside the case it never is. It is asked of `head` as written, since a local that names a value is a guard that is always it.
+fn never_asked(context: &Context, arm: Whose, head: &Term, case: Term, asked: &Term) -> DeadArm {
+    match written_as_a_case(context, head) {
+        true => DeadArm::Written {
+            arm,
+            scrutinee: case.into(),
+            asked: asked.clone().into(),
+        },
+        false => DeadArm::Guard {
+            arm,
             guard: head.clone().into(),
             case: case.into(),
-        })
+        },
+    }
 }
 
 /// Why the arm whose frame is the innermost of `arm` is never taken, where a guard around it says so, with the case that guard always is there: an equation the arm withholds, since what the arm solved leaves its scrutinee naming no local, and which computes to another case than the one its own arm assumed. A proof resting on that guard fails in the arm, since the equation answers nothing there ([`Context::certifier_spelling`], and the withholding `Context::solve` does). Asked with the frames of `arm` in force.
@@ -1670,10 +1683,13 @@ pub fn contradicted_guard(context: &mut Context, arm: &HeldFrames) -> Option<Dea
             continue;
         };
         if another_case(context, &case, &entry.value, &[]).is_ok_and(|another| another) {
-            return Some(DeadArm::EnclosingGuard {
-                guard: entry.original.into(),
-                case: case.into(),
-            });
+            return Some(never_asked(
+                context,
+                Whose::Around,
+                &entry.original,
+                case,
+                &entry.value,
+            ));
         }
     }
 

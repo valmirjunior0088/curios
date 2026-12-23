@@ -96,19 +96,45 @@ impl Parted {
 /// Why an arm is never taken, as a report on an error raised in it says: [`Error::InDeadArm`]'s reason.
 #[derive(Clone, Debug)]
 pub enum DeadArm {
-    /// The arm's own guard `guard` is always `case`, a case other than the arm's.
-    Guard { guard: Reported, case: Reported },
-    /// In the arm `guard`, the guard of an arm around it, is always `case`, a case other than the one that arm assumed.
-    EnclosingGuard { guard: Reported, case: Reported },
+    /// The guard of `arm` is always `case`, a case other than the one that arm assumes.
+    Guard {
+        arm: Whose,
+        guard: Reported,
+        case: Reported,
+    },
+    /// The scrutinee of `arm` is written as a value, `scrutinee`, which is never `asked`, the case that arm assumes.
+    Written {
+        arm: Whose,
+        scrutinee: Reported,
+        asked: Reported,
+    },
     /// The arm's case is of type `case` and its scrutinee of type `scrutinee`, one family at indices that clash, so the arm may be left out.
     Indices { case: Reported, scrutinee: Reported },
+}
+
+/// Which arm's guard or scrutinee says that an arm is never taken.
+#[derive(Clone, Copy, Debug)]
+pub enum Whose {
+    /// The arm's own.
+    Own,
+    /// That of an arm around it, whose case the arm contradicts.
+    Around,
 }
 
 impl DeadArm {
     /// The two terms the reason shows.
     fn terms(&self) -> [&Reported; 2] {
         match self {
-            Self::Guard { guard, case } | Self::EnclosingGuard { guard, case } => [guard, case],
+            Self::Guard {
+                arm: _,
+                guard,
+                case,
+            } => [guard, case],
+            Self::Written {
+                arm: _,
+                scrutinee,
+                asked,
+            } => [scrutinee, asked],
             Self::Indices { case, scrutinee } => [case, scrutinee],
         }
     }
@@ -116,7 +142,16 @@ impl DeadArm {
     /// [`DeadArm::terms`], to be written over.
     fn terms_mut(&mut self) -> [&mut Reported; 2] {
         match self {
-            Self::Guard { guard, case } | Self::EnclosingGuard { guard, case } => [guard, case],
+            Self::Guard {
+                arm: _,
+                guard,
+                case,
+            } => [guard, case],
+            Self::Written {
+                arm: _,
+                scrutinee,
+                asked,
+            } => [scrutinee, asked],
             Self::Indices { case, scrutinee } => [case, scrutinee],
         }
     }

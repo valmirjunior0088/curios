@@ -9,7 +9,7 @@ use {
     super::{
         BinderSite, Callee, CycleMember, DeadArm, Declined, ErasedSite, Error, FieldReading,
         Followed, GoalReport, Need, Parted, PatternShape, RecordKeyword, Reported, ShapeDiagnosis,
-        TypeGiven, Underivable, Watched, WrittenLiteral,
+        TypeGiven, Underivable, Watched, Whose, WrittenLiteral,
     },
     crate::{Answer, Conclusion, Origin, Refusal, ordinal, premise_label},
     curios_analysis::{
@@ -104,20 +104,37 @@ fn parted_line(f: &mut Said, spelling: &Rc<Spelling>, parted: &Parted, sides: [&
     ));
 }
 
-/// What a report on a dead arm adds, a fact each: that the arm is never taken and what says so — its own guard, the guard of an arm around it that its case contradicts, or its scrutinee's indices, which also say it may be left out.
+/// What a report on a dead arm adds, a fact each: that the arm is never taken and what says so — its own guard or scrutinee, that of an arm around it that its case contradicts, or its scrutinee's indices, which also say it may be left out.
 pub fn dead_arm_note(said: &mut Said, dead: &DeadArm, spelling: &Rc<Spelling>) {
     said.stating("this arm is never taken");
     match dead {
-        DeadArm::Guard { guard, case } => said.stating(format_args!(
-            "its guard {} is always {}",
+        DeadArm::Guard { arm, guard, case } => said.stating(format_args!(
+            "{} guard {} is always {}",
+            match arm {
+                Whose::Own => "its",
+                Whose::Around => "in it the",
+            },
             Code(guard.spelled(spelling)),
             Code(case.spelled(spelling)),
         )),
-        DeadArm::EnclosingGuard { guard, case } => said.stating(format_args!(
-            "in it the guard {} is always {}",
-            Code(guard.spelled(spelling)),
-            Code(case.spelled(spelling)),
-        )),
+        DeadArm::Written {
+            arm,
+            scrutinee,
+            asked,
+        } => {
+            let (scrutinee, asked) = (
+                Code(scrutinee.spelled(spelling)),
+                Code(asked.spelled(spelling)),
+            );
+            match arm {
+                Whose::Own => {
+                    said.stating(format_args!("its scrutinee is {scrutinee}, never {asked}"))
+                }
+                Whose::Around => said.stating(format_args!(
+                    "in it the scrutinee {scrutinee} is never {asked}"
+                )),
+            }
+        }
         DeadArm::Indices { case, scrutinee } => {
             said.stating(format_args!(
                 "its case has type {} and its scrutinee has type {}",
