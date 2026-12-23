@@ -1,6 +1,6 @@
 //! What an invocation consults before compiling a program it has already compiled.
 //!
-//! **The same address-and-record split the unit family states for itself, one level up.** An address names a place — this executable's object, where each target's payload is a file — and carries no file contents, no unit and no compiler, so a source edit changes what the payload is verified against rather than where it is looked for. Who built it is the directory its object lies in, and what it was made from rides in a [`Record`] ahead of it: the entry file, every file the entry's loader read, the prefixes the entry declared, what each predecessor contained, and the payload's own digest.
+//! **The same address-and-record split the unit family states for itself, one level up.** An address names a place — this executable's object, where each target's payload is a file — and carries no file contents, no unit and no compiler, so a source edit changes what the payload is verified against rather than where it is looked for. Who built it is the directory its object lies in, and what it was made from rides in a [`Record`] ahead of it: the entry file, every file the entry's loader read, the prefixes the entry declared, what each predecessor contained, and the digests of the payload and of the rows it is linked by.
 //!
 //! **Taking a payload from here is believing a whole compilation, judgment included.** The entry's certifier recheck is skipped on the strength of the record exactly as a reused unit's is, and the argument for that is [Reused payloads](../../../documentation/design/soundness/reused-payloads.md), which extends [Cached verdicts](../../../documentation/design/soundness/cached-verdicts.md) rather than restating it.
 //!
@@ -40,9 +40,9 @@ pub struct Program<'a> {
 
 /// What a stored payload must still be true of to be believed, and the one thing it needs beside it to be used.
 ///
-/// **Two kinds of field, and [`agrees`] reads only the first.** Every field but `foreigns` is a fact the compilation depended on and the address deliberately does not carry; verification is all of them or nothing, and a record that cannot be read or disagrees anywhere is a miss.
+/// **Every field is held to something.** What the compilation depended on, and the address deliberately does not carry, is compared with the invocation asking ([`agrees`], [`engine`]); what it made, the machine code and the rows, is held to its digest. Verification is all of them or nothing, and a record that cannot be read or disagrees anywhere is a miss.
 ///
-/// `foreigns` is the other kind: an *output* of the compilation rather than an input it rested on, so nothing verifies it — the payload's digest already answers for the bytes it was derived alongside. It is here because a reused payload still has to be linked, and the rows a program's `ffi` imports are typed by cannot be recovered from the module: `Nat` and `Int` both cross as an `i64`, and `Bytes` and `Handle` share one reference type, so a re-derivation from the wasm import types would lose what a result is boxed as. Filing what the compilation already computed is the only reading that cannot disagree with itself.
+/// `foreigns` is an *output* of the compilation rather than an input it rested on. It is here because a reused payload still has to be linked, and the rows a program's `ffi` imports are typed by cannot be recovered from the module: `Nat` and `Int` both cross as an `i64`, and `Bytes` and `Handle` share one reference type, so a re-derivation from the wasm import types would lose what a result is boxed as. Filing what the compilation already computed is the only reading that cannot disagree with itself.
 #[curios_archive::archived]
 struct Record {
     /// The entry file, by the name its package gives it and the digest of the text that was parsed from it ([`entered`]).
@@ -61,8 +61,10 @@ struct Record {
     engine: Option<String>,
     /// The payload's own digest, so a damaged artifact is a miss here rather than a failure to deserialize at run time — or, for a flipped byte inside a function's code, machine code that runs wrong. Its segment of the payload's file is exactly the byte string a bundled executable carries and `curios_native::run_bytes` deserializes.
     payload: String,
-    /// The `ffi` rows the program imports, which is what a link types its marshalling by and holds each answer to: the standard library's that it reaches, which the host answers, and any of a package's own.
-    foreigns: ForeignStore,
+    /// The `ffi` rows the program imports, which is what a link types its marshalling by and holds each answer to: the standard library's that it reaches, which the host answers, and any of a package's own. Archived on their own, so that their bytes are held to a digest before they are read.
+    foreigns: Vec<u8>,
+    /// The digest of `foreigns`, so a damaged row is a miss rather than what a link is typed by: a `Nat` damaged into an `Int` crosses as the same `i64`, and nothing else would tell.
+    rows: String,
 }
 
 impl Verdicts {
@@ -93,10 +95,14 @@ impl Verdicts {
         if record.engine.as_deref() != engine(runs) || !agrees(program, &record, &units) {
             return None;
         }
+        if record.rows != digest(&record.foreigns) {
+            return None;
+        }
+        let foreigns = curios_archive::from_bytes::<ForeignStore>(&record.foreigns).ok()?;
         let bytes = opened.artifact()?;
 
         match record.payload == digest(&bytes) {
-            true => Some((bytes, record.foreigns)),
+            true => Some((bytes, foreigns)),
             false => None,
         }
     }
@@ -127,23 +133,26 @@ impl Verdicts {
         let Some(reads) = recorded(&program.loader.reads()) else {
             return;
         };
-        let record = Record {
-            entry: entered(program),
-            reads,
-            predecessors: filed,
-            tests: selection(program),
-            declares: declared(program),
-            engine: engine(runs).map(str::to_string),
-            payload: digest(bytes),
-            foreigns: foreigns.clone(),
-        };
 
         let path = cabinet.payload(
             compiler,
             runs,
             &payload_address(program.package, program.executable),
         );
-        let filed = curios_archive::to_bytes(&record)
+        let filed = curios_archive::to_bytes(foreigns)
+            .and_then(|rows| {
+                curios_archive::to_bytes(&Record {
+                    entry: entered(program),
+                    reads,
+                    predecessors: filed,
+                    tests: selection(program),
+                    declares: declared(program),
+                    engine: engine(runs).map(str::to_string),
+                    payload: digest(bytes),
+                    rows: digest(&rows),
+                    foreigns: rows.to_vec(),
+                })
+            })
             .map_err(io::Error::other)
             .and_then(|record| replace(&path, &record, bytes));
 
@@ -165,7 +174,7 @@ fn engine(runs: Runs<'_>) -> Option<&str> {
     }
 }
 
-/// Whether `record` still describes the world: the payload is intact, each unit of the compilation is filed as what it was, the entry is the same file holding the same text, and every file its loader read still holds the text it was read as.
+/// Whether `record` still describes the world: each unit of the compilation is filed as what it was, the entry is the same file holding the same text, and every file its loader read still holds the text it was read as.
 ///
 /// All of it or nothing. The files are opened last, so a record that disagrees of anything else spares the reading.
 fn agrees(program: &Program<'_>, record: &Record, units: &[String]) -> bool {

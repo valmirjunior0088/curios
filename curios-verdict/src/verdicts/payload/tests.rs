@@ -6,6 +6,7 @@
 
 use {
     super::*,
+    curios_abi::{ForeignFunction, WireResults, WireReturn, WireType},
     curios_common::{RootKind, fill, test_support::*},
     curios_module::{open_entrypoint, read_module},
     curios_package::Cabinet,
@@ -96,7 +97,7 @@ fn invoke_over(
     };
 
     let sources = scope.iter().map(UnitSource::mounted).collect::<Vec<_>>();
-    // The rows come back beside the payload and are dropped here: what this suite asks is whether the *payload* was believed, and the rows ride along rather than deciding anything.
+    // The rows come back beside the payload and are dropped here: what this suite asks is whether the *payload* was believed, and a hit has already held the rows to their digest.
     if let Some((payload, _foreigns)) =
         verdicts.payload_get(&program, &sources, Runs::Native { engine })
     {
@@ -405,6 +406,45 @@ fn a_corrupted_payload_is_not_reused() {
     fs::write(&stored, &bytes).unwrap();
 
     assert!(!run(&root).reused, "damaged bytes are not the bytes filed");
+    assert!(run(&root).reused, "and the recompile repairs the payload");
+}
+
+/// The rows a payload is linked by are the ones filed with it. A row answering `Int` where the program was compiled against `Nat` is well formed and crosses alike, so only the digest tells it from the one filed.
+#[test]
+fn a_payload_whose_rows_were_changed_is_not_reused() {
+    let root = project("rows");
+
+    run(&root);
+    assert!(run(&root).reused, "filed by the first invocation");
+
+    let stored = payload_of(&root);
+    let file = opened(&stored).expect("a framed payload");
+    let mut record =
+        curios_archive::from_bytes::<Record>(file.record()).expect("the record reads back");
+    let artifact = file.artifact().expect("the payload reads");
+    let written =
+        curios_archive::from_bytes::<ForeignStore>(&record.foreigns).expect("the rows read back");
+
+    let answering = |wire| WireReturn::Answers(WireResults::single(wire));
+    let mut rows = ForeignStore::new();
+    let mut changed = 0;
+    for row in written.iter() {
+        let mut row = ForeignFunction::clone(row);
+        if row.signature.returns == answering(WireType::Nat) {
+            row.signature.returns = answering(WireType::Int);
+            changed += 1;
+        }
+        rows.register(row);
+    }
+    assert_ne!(changed, 0, "the program imports a row answering `Nat`");
+
+    record.foreigns = curios_archive::to_bytes(&rows)
+        .expect("the rows archive")
+        .to_vec();
+    let record = curios_archive::to_bytes(&record).expect("the record archives");
+    replace(&stored, &record, &artifact).expect("the changed payload is filed");
+
+    assert!(!run(&root).reused, "rows nobody filed are not believed");
     assert!(run(&root).reused, "and the recompile repairs the payload");
 }
 
