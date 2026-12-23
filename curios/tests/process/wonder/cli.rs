@@ -189,6 +189,42 @@ fn a_place_answers_the_name_written_there() {
     );
 }
 
+/// A place at a structure's field answers the field within its structure, where it is written and where it is read alike: the structure's head, the field's prose above it and its closing word, its siblings left out, and its type said beside where it is read.
+#[test]
+fn a_place_answers_a_field_within_its_structure() {
+    let root = project("at-field");
+    write(
+        &root,
+        "app.crs",
+        "use /std/{Nat}\n\nstruct Point: pub Type {\n    --- How far along.\n    along: Nat,\n    up: Nat,\n}\n\nlet read(held: Point) -> Nat =>\n    held.along;\n\n/std/print(\"\")\n",
+    );
+
+    for (place, type_) in [("app.crs:5:5", ""), ("app.crs:10:10", "│  type: `Nat`\n")] {
+        let answered = curios(&root, &["wonder", "--at", place], "");
+
+        assert!(
+            answered.status.success(),
+            "{}",
+            String::from_utf8_lossy(&answered.stderr)
+        );
+        assert_eq!(
+            stdout(&answered),
+            [
+                "along\n",
+                "│  field of `/Point`\n",
+                type_,
+                "├─ struct Point: pub Type {\n",
+                "│      --- How far along.\n",
+                "│      along: Nat,\n",
+                "│  }\n",
+                "└─ [field] app.crs:5:5\n",
+            ]
+            .concat(),
+            "{place}"
+        );
+    }
+}
+
 /// A place in a program answers alike however often it is asked: the first question files the program's declarations, and the ones after it are answered over what was filed.
 #[test]
 fn a_place_in_a_program_answers_alike_asked_again() {

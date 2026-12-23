@@ -972,7 +972,7 @@ fn stated(item: &TopItem) -> Vec<Stated<'_>> {
                             .label()
                             .map(|label| label.to_string())
                             .unwrap_or_default(),
-                        None,
+                        field.param.label().and_then(|label| label.span()),
                         &field.doc,
                     )
                 });

@@ -942,7 +942,18 @@ pub fn wonder_at(
         Report::about(About::Place(about), Said::line(said)),
         |report, fact| report.stating(stated(fact)),
     );
-    answer(format_args!("{}\n", report.rendered(kind, &reader)));
+    // A structure's field is shown within its structure, as a constructor is within its family.
+    let entries = match &answered.stands {
+        Stands::Field {
+            declaration: Some(declaration),
+            ..
+        } => declaration.heading().map(|heading| heading.entry()),
+        _ => None,
+    };
+    answer(format_args!(
+        "{}\n",
+        report.listing(kind, &reader, entries.as_slice())
+    ));
 
     Ok(())
 }

@@ -66,7 +66,7 @@ pub struct Named {
 /// Where a declaration is written, in the text the unit that declares it read.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Declaration {
-    /// The text of the source declaration that declares it: its own, or its owner's for a constructor or a method.
+    /// The text of the source declaration that declares it: its own, or its owner's for a constructor, a method or a structure's field.
     pub text: Span,
     /// Where its name stands in that text.
     pub label: Span,
@@ -75,6 +75,14 @@ pub struct Declaration {
 }
 
 impl Declaration {
+    /// Where a structure's field is written, this being its structure: in the structure's text, at `label`.
+    fn field(&self, label: &Span) -> Self {
+        Self {
+            label: label.clone(),
+            ..self.clone()
+        }
+    }
+
     /// Where the declaration's name is written, as a place in a file that holds it.
     pub fn place(&self) -> Option<&Span> {
         self.held.then_some(&self.label)
@@ -144,13 +152,14 @@ pub struct Written {
     pub brought: Vec<Brought>,
 }
 
-/// A structure's field named by the label it is written with ([`Stands::Field`]): where the label is written, the field's label, the path of the structure that declares it, where the structure writes the field, and its type as the structure declares it, spelled for a reader standing in the text.
+/// A structure's field named by the label it is written with ([`Stands::Field`]): where the label is written, the field's label, the path of the structure that declares it, where the structure writes the field, alone and in its declaration, and its type as the structure declares it, spelled for a reader standing in the text.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WrittenField {
     pub written: Span,
     pub label: String,
     pub of: Option<String>,
     pub bound: Option<Span>,
+    pub declaration: Option<Declaration>,
     pub type_: Option<String>,
 }
 
@@ -196,12 +205,13 @@ pub enum Stands {
         bound: Option<Span>,
         type_: Option<String>,
     },
-    /// A field's label: whether it is where the field is declared, the field, by its label and the path of the structure that declares it, where the structure writes it ([`Anchors::field`]), and its type as the structure declares it, over the structure's parameters.
+    /// A field's label: whether it is where the field is declared, the field, by its label and the path of the structure that declares it, where the structure writes it ([`Anchors::field`]), alone and in its declaration, and its type as the structure declares it, over the structure's parameters.
     Field {
         declares: bool,
         label: String,
         of: Option<String>,
         bound: Option<Span>,
+        declaration: Option<Declaration>,
         type_: Option<String>,
     },
     /// A segment of a path reaching a module: the module's path, and where it is declared.
@@ -332,6 +342,7 @@ impl Placed {
                     label: field.label.clone(),
                     of: field.of.clone(),
                     bound: field.bound.clone(),
+                    declaration: field.declaration.clone(),
                     type_: field.type_.clone(),
                 },
             });
@@ -364,14 +375,18 @@ impl Placed {
             .cloned();
             // A binder that declares a member answers as the member: what a reader asks of a field or a method their declaration's later members read is the member it names, as a projection or a call elsewhere answers it.
             let declaration = local.binder.declaration;
+            let structure = declaration
+                .filter(|_| binds == Binds::Field)
+                .and_then(|structure| self.declarations.get(&structure));
             let stands = match binds {
                 Binds::Field | Binds::TupleField => Stands::Field {
                     declares: local.declares,
                     label: name,
-                    of: declaration
-                        .filter(|_| binds == Binds::Field)
-                        .and_then(|structure| self.declarations.get(&structure))
-                        .map(|structure| structure.asked.clone()),
+                    of: structure.map(|structure| structure.asked.clone()),
+                    declaration: structure
+                        .and_then(|structure| structure.declaration.as_ref())
+                        .zip(bound.as_ref())
+                        .map(|(structure, bound)| structure.field(bound)),
                     bound,
                     type_,
                 },
@@ -487,9 +502,8 @@ impl Placed {
                         });
                     }
                     Resolved::Field { structure, label } => {
-                        let of = saying
-                            .described(*structure)
-                            .map(|described| described.asked);
+                        let described = saying.described(*structure);
+                        let bound = Anchors::field(&scoped, structure, label);
                         let declared = std::iter::once((definitions, &places))
                             .chain(saying.scope.iter().map(|unit| (unit.core(), unit.places())))
                             .find_map(|(definitions, places)| {
@@ -498,8 +512,13 @@ impl Placed {
                         written.fields.push(WrittenField {
                             written: at,
                             label: label.clone(),
-                            of,
-                            bound: Anchors::field(&scoped, structure, label),
+                            declaration: described
+                                .as_ref()
+                                .and_then(|structure| structure.declaration.as_ref())
+                                .zip(bound.as_ref())
+                                .map(|(structure, bound)| structure.field(bound)),
+                            of: described.map(|structure| structure.asked),
+                            bound,
                             type_: declared.map(|type_| type_.spelled(&reader).to_string()),
                         });
                     }

@@ -32,7 +32,8 @@
 
 use {
     crate::{
-        Answer, Asked, Diagnosed, Diagnosis, Ended, Placed, Severity, Silent, Stands, Telling,
+        Answer, Asked, Declaration, Diagnosed, Diagnosis, Ended, Placed, Severity, Silent, Stands,
+        Telling,
     },
     curios_common::{Class, CompilerFault, Source, Span, Style, is_identifier_char},
     curios_core::Declared,
@@ -1126,7 +1127,7 @@ fn witnessed_at(buffer: &str, checked: &Placed, offset: usize) -> Option<Vec<Spa
     )
 }
 
-/// What stands at a place as an editor shows it, in Markdown: a declaration by its head as source, or the path it is exposed at where its text states none, a local and a field by its name, a module by its path and a term by its text; then each fact a block states of it a line ([`Answer::facts`]); then the prose above a declaration; and last the `use` line a bare name came in through, as it is written.
+/// What stands at a place as an editor shows it, in Markdown: a declaration by its head as source, or the path it is exposed at where its text states none, a structure's field within its structure's head, a local and a tuple type's field by its name, a module by its path and a term by its text; then each fact a block states of it a line ([`Answer::facts`]); then the prose above a declaration or a field; and last the `use` line a bare name came in through, as it is written.
 fn markup(answer: &Answer) -> String {
     let fenced = |source: &str| format!("```curios\n{source}\n```");
     let facts = answer
@@ -1140,7 +1141,12 @@ fn markup(answer: &Answer) -> String {
     let (shown, prose) = match &answer.stands {
         Stands::Term { written, .. } => (written.clone(), Vec::new()),
         Stands::Local { name, .. } => (name.clone(), Vec::new()),
-        Stands::Field { label, .. } => (label.clone(), Vec::new()),
+        Stands::Field {
+            label, declaration, ..
+        } => match declaration.as_ref().and_then(Declaration::heading) {
+            Some(heading) => (heading.written(), heading.prose),
+            None => (label.clone(), Vec::new()),
+        },
         Stands::Module { path, .. } => (path.clone(), Vec::new()),
         Stands::Declaration { described, .. } => match described
             .declaration

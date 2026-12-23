@@ -24,6 +24,29 @@ fn a_members_hover_shows_it_within_its_owner() {
     );
 }
 
+/// A structure's field is shown within its structure as a constructor is within its family, where it is written and where it is read alike, its siblings left out and its prose beneath, and its type said beside where it is read; a tuple type's field, which no declaration writes, by its name.
+#[test]
+fn a_fields_hover_shows_it_within_its_structure() {
+    const PROGRAM: &str = "use /std/{Nat, print}\nstruct Point: pub Type {\n    --- How far along.\n    along: Nat,\n    up: Nat,\n}\nlet read(held: Point) -> Nat => held.along;\nlet tupled(pair: {left: Nat, right: Nat}) -> Nat => pair.left;\nprint(\"\")\n";
+    let checked = checked_program(PROGRAM);
+    let hover = |offset: Option<usize>| {
+        let offset = offset.expect("the program writes it");
+        let (answer, _) = answered_at(PROGRAM, &checked, offset).expect("a field stands there");
+
+        markup(&answer)
+    };
+
+    let shown = |type_: &str| {
+        format!(
+            "```curios\nstruct Point: pub Type {{\n    along: Nat,\n}}\n```\n\nfield of `/Point`{type_}\n\nHow far along."
+        )
+    };
+    assert_eq!(hover(PROGRAM.find("along: ")), shown(""));
+    assert_eq!(hover(PROGRAM.rfind("along;")), shown("  \ntype: `Nat`"));
+    let tupled = hover(PROGRAM.find("left: "));
+    assert!(tupled.starts_with("```curios\nleft\n```"), "{tupled}");
+}
+
 /// A bare name's hover ends on the `use` line that brought it into scope, as it is written, a glob's as a selection's; a name the program declares ends on none.
 #[test]
 fn a_bare_names_hover_ends_on_the_line_that_brought_it() {

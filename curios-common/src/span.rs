@@ -631,7 +631,7 @@ impl Report {
         self.drawn(kind, style, &[])
     }
 
-    /// The report as [`Report::rendered`] draws it, each of `entries` hung on its trunk above its ways out: an entry's first line behind a `├─`, and the rest of it on the trunk beneath. What a listing's block holds of the things it lists, each a line of a program as written and none a step that came to anything, so none is joined to an outcome by a `;`.
+    /// The report as [`Report::rendered`] draws it, each of `entries` hung on its trunk above its ways out, in place of the code at its own place where there are any: an entry's first line behind a `├─`, and the rest of it on the trunk beneath. What a listing's block holds of the things it lists, each a line of a program as written and none a step that came to anything, so none is joined to an outcome by a `;`.
     pub fn listing(&self, kind: Kind, style: &Style, entries: &[String]) -> String {
         self.drawn(kind, style, entries)
     }
@@ -694,9 +694,10 @@ impl Report {
                 drawn(&note.span.place(style))
             ));
         }
-        // The report's own code stands under everything said of it, and each way out between that code and the line that closes the block, so the last thing above the place is what to run.
+        // The report's own code stands under everything said of it, unless its entries show it already, and each way out between that code and the line that closes the block, so the last thing above the place is what to run.
         if let Some(About::Place(span)) = &self.about
             && kind.quotes_its_place()
+            && entries.is_empty()
         {
             lines.extend(pane(span));
         }
