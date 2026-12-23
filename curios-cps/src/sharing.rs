@@ -1,5 +1,7 @@
 //! Which constructions of a row may write into a value of that row dying beside them: the proof [`rebuild_in_place`](super::rebuild_in_place) spends ([A value costs when it is kept, not when it is named](../../documentation/design/compilation/a-value-costs-when-it-is-kept-not-when-it-is-named.md)).
 //!
+//! **What is found here is proposed.** [`judgment`] walks the module again by a rule of its own, and a write it refuses is not made.
+//!
 //! **Three facts, each on a path.** Whether a value is consumed or only read, and where it is used last: a function's body and each continuation's are blocks, a node has a place along one, and a switch's edge is a path of its own, so a value one arm hands on and another returns is used once. Whether a value is unique: the greatest fixpoint the shared solver reaches as the least one of its dual, *shared*, over values and function returns, with every boundary the module does not see whole shared — an escaping function's or the entry's parameters, what a closure, a host, a cell or a box hands back, a value a nested function captures. A filler is null and a literal a number or bytes, neither a row a rebuild writes into, and constant data is kept from one by its tag, below, so none of the three makes what it is handed to shared: a parameter one call hands a constant and another a value nothing else holds is unique wherever it is no constant. A parameter is unique where every known call hands it a unique value dead after the call; a part read out of a unique value — a field, an element, what an accessor hands back — is unique where every path from the read that consumes that value before a run binds it again consumes it with the part dead and untouched: named no more there, and written by nothing between, no consumption of the part or of a field read off it and no construction a rebuild may become ([`Shape::part_kept_after`]), which is Perceus's rule read as One-Shot Bufferize reads a write in place, in conflict only between a value's definition and a later read of what it was, and what lets a path copy qualify; and where a run comes back to the read with that value still bound, each round's read naming the one object, only where the round leaves the part untouched on its way back: no consumption of it or of a field read off it, and no construction a rebuild may become, as a loop's back edge judges its parameter's part. A second read of its slot names the same object, and is a second name of it only where the part is still held there: live, captured, handed on or touched since its own read ([`Shape::held_until`]). Those are asked where the part or its holder is used; a rebuild writes into a part past its last use, so it asks both once more at the construction, of the part's holder and of every holder above it: none handed on since the read, or by the construction, and no other read of its slot still held ([`Shape::reached_from_its_holder`]). The converse holds of the value: one consumed while something else may still read a part of it is shared, since what it is handed to may take that part apart and write into it under the read. What is asked is asked of the object and not of the name the part was read under: a part is held where any name a jump gave it is live, where a closure captured it, or where it was handed, before the value was, to what may keep it ([`Shape::held_past`]). A borrowed parameter the value is handed to reads the part out of it as an owned one may, so the part is unwritten there too, though it may still be named past it. Past the block that binds a value its name is another round's value, so what a loop does to its parameter on a later round is done to another value than the one a read took a field of.
 //!
 //! **Payloads by slot.** A construction holding what something else holds is shared with it, since a read of the construction hands that out; only a row, a tuple or a list counts, a number holding nothing a write lands in. A slot whose reads nothing takes apart, wherever what they hand out flows, is a payload's and carries the fact itself: a shared value stored in it shares the slot and leaves the construction one nothing else holds, and a read of a slot so shared is shared. So a leaf built over a payload read back out of another map is a leaf nothing else holds, and every fork over it is rebuilt; a child's slot stays shared with the construction that holds it, so one tree something else holds says nothing of another. Which slots are payloads decides what the facts prove and never whether they hold, a slot's fact covering every store into it. So an update of a list a payload's slot hands out leaves the slot a payload's: the list is shared where any store into the slot is, and the update copies it, while the constructions keep facts of their own. But it is a write into what the slot holds, so what such a list is read out of owns it as it owns a child ([`Shape::writable_fields`]).
@@ -14,6 +16,12 @@
 
 mod handling;
 use handling::*;
+
+mod judgment;
+use judgment::*;
+
+mod places;
+use places::*;
 
 use {
     super::{
@@ -61,19 +69,15 @@ pub fn in_place(module: &Module) -> InPlace {
     loop {
         let borrowed = shape.borrowed(module, &reused, candidates);
         if borrowed.is_empty() {
-            return InPlace {
-                lists: first.writes(&tags),
-                rows,
-            };
+            let lists = first.writes(&tags);
+            return first.judged(&aggregates, &tags, InPlace { rows, lists });
         }
         let facts = Facts::solve(module, &shape, &borrowed);
         let found = facts.rebuilds(&tags);
         let clashing = shape.rebuilt_under(module, &found, &borrowed, &aggregates);
         if clashing.is_empty() {
-            return InPlace {
-                lists: facts.writes(&tags),
-                rows: found,
-            };
+            let lists = facts.writes(&tags);
+            return facts.judged(&aggregates, &tags, InPlace { rows: found, lists });
         }
         candidates = borrowed.difference(&clashing).copied().collect();
     }
@@ -1369,6 +1373,10 @@ struct Shape {
     payload: BTreeSet<SlotKey>,
     /// Those of them whose list nothing updates either, so that nothing writes into what they hold.
     unwritten: BTreeSet<SlotKey>,
+    /// What the functions defined at a node capture, those nested in them included.
+    captures: BTreeMap<NodeId, BTreeSet<ValueId>>,
+    /// The results a function hands back as reads of one parameter ([`Shape::read_through_accessors`]), every call of it followed: the parameter, and the slots its returns read.
+    accessors: BTreeMap<(FunctionId, usize), (usize, BTreeSet<SlotKey>)>,
     /// The blocks reachable from a block's successors without entering another, the first of each key, where it names one, as asked.
     reach: RefCell<BTreeMap<(Option<Block>, Block), Blocks>>,
 }
@@ -1403,6 +1411,8 @@ impl Shape {
             writes: BTreeMap::new(),
             payload: BTreeSet::new(),
             unwritten: BTreeSet::new(),
+            captures: BTreeMap::new(),
+            accessors: BTreeMap::new(),
             reach: RefCell::new(BTreeMap::new()),
         };
         shape.open.extend(module.entry());
@@ -1647,6 +1657,7 @@ impl Shape {
                 .iter()
                 .flat_map(|member| free.get(member).cloned().unwrap_or_default())
             {
+                shape.captures.entry(*node).or_default().insert(value);
                 let last = shape.last_named.entry((block, value)).or_insert(at);
                 *last = (*last).max(at);
             }
@@ -1746,6 +1757,14 @@ impl Shape {
             }
         }
         // A call whose answer is not followed as a read leaves what it answers a name nothing knows, so the parameter it is read out of owns.
+        self.accessors = accessors
+            .iter()
+            .filter(|((function, _), _)| !unfollowed.contains(function))
+            .map(|(result, (param, reads))| {
+                let slots = reads.iter().map(|(_, slot, _)| *slot).collect();
+                (*result, (*param, slots))
+            })
+            .collect();
         self.handed_by_accessors = accessors
             .into_iter()
             .filter(|((function, _), _)| !unfollowed.contains(function))
@@ -2822,6 +2841,10 @@ struct Facts<'s> {
     shape: &'s Shape,
     borrowed: &'s Borrowed,
     shared: BTreeSet<ValueId>,
+    /// The results some return hands back shared.
+    returned: BTreeSet<(FunctionId, usize)>,
+    /// The payloads' slots some store of what is shared reaches.
+    slots: BTreeSet<SlotKey>,
 }
 
 impl<'s> Facts<'s> {
@@ -2994,18 +3017,104 @@ impl<'s> Facts<'s> {
                 }
             }
         });
-        let shared = facts
-            .into_iter()
-            .filter_map(|(key, fact)| match (key, fact) {
-                (Key::Value(value), Shared(true)) => Some(value),
-                _ => None,
-            })
-            .collect();
-        Facts {
+        let mut found = Facts {
             module,
             shape,
             borrowed,
-            shared,
+            shared: BTreeSet::new(),
+            returned: BTreeSet::new(),
+            slots: BTreeSet::new(),
+        };
+        for (key, _) in facts.into_iter().filter(|(_, fact)| fact.0) {
+            match key {
+                Key::Value(value) => {
+                    found.shared.insert(value);
+                }
+                Key::Returned(function, index) => {
+                    found.returned.insert((function, index));
+                }
+                Key::Slot(slot) => {
+                    found.slots.insert(slot);
+                }
+            }
+        }
+        found
+    }
+
+    /// Those of `proposed` the judgment accepts ([`settle`]), what is found here stated for it to check.
+    fn judged(
+        &self,
+        aggregates: &BTreeSet<ValueId>,
+        tags: &BTreeMap<ValueId, Tags>,
+        proposed: InPlace,
+    ) -> InPlace {
+        let believed = Believed::of(self.module, self.shape, aggregates, tags);
+        let stands = settle(&believed, self.stated(aggregates, proposed));
+        InPlace {
+            rows: stands.rows.into_values().collect(),
+            lists: stands.lists.into_iter().collect(),
+        }
+    }
+
+    fn stated(&self, aggregates: &BTreeSet<ValueId>, proposed: InPlace) -> Stated {
+        let (module, shape) = (self.module, self.shape);
+        let functions = module.live_functions().flat_map(|(function, definition)| {
+            let params = definition.params.iter().enumerate();
+            params.map(move |(index, param)| (Receiver::Param(function, index), *param))
+        });
+        let continuations = module
+            .live_continuations()
+            .flat_map(|(continuation, definition)| {
+                let params = definition.params.iter().enumerate();
+                params.map(move |(index, param)| (Receiver::ContParam(continuation, index), *param))
+            });
+        let params = functions
+            .chain(continuations)
+            .filter(|(_, param)| aggregates.contains(param))
+            .map(|(receiver, param)| {
+                let lent = self.borrowed.contains(&receiver)
+                    || shape.accessed_under(param, self.borrowed).is_some();
+                let taken = match (lent, self.shared.contains(&param)) {
+                    (true, _) => Takes::Lent,
+                    (false, true) => Takes::Shared,
+                    (false, false) => Takes::Owned,
+                };
+                (receiver, taken)
+            })
+            .collect();
+        let results = module
+            .return_arities()
+            .iter()
+            .flat_map(|(function, arity)| (0..arity).map(move |index| (function, index)))
+            .map(|(function, index)| {
+                let read = shape
+                    .accessors
+                    .get(&(function, index))
+                    .filter(|(param, _)| {
+                        self.borrowed.contains(&Receiver::Param(function, *param))
+                    });
+                let result = match read {
+                    Some((param, slots)) => HandedBack::Read {
+                        param: *param,
+                        slots: slots.clone(),
+                    },
+                    None if self.returned.contains(&(function, index)) => HandedBack::Shared,
+                    None => HandedBack::Owned,
+                };
+                ((function, index), result)
+            })
+            .collect();
+        Stated {
+            params,
+            results,
+            shared: self.shared.clone(),
+            slots: self.slots.clone(),
+            rows: proposed
+                .rows
+                .into_iter()
+                .map(|rebuild| (rebuild.node, rebuild))
+                .collect(),
+            lists: proposed.lists.into_iter().collect(),
         }
     }
 

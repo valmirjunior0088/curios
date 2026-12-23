@@ -1,8 +1,8 @@
 # A write in place is judged by who owns what it writes
 
-**What breaks today.** Nothing refuses a wrong write. To save a copy, the compiler builds a new value in the memory of an old one it believes dead. Six times that belief was wrong, and a pure program printed a wrong number with no error. Every case known is mended, each by one more rule in the same proof, and the next case nobody listed will print a wrong number too.
+**What breaks today.** A value nothing else holds is copied where a plain reading of the program says it may be written: two entries of [the findings](000-findings.md) name programs that pay it. The analysis that looks for writes has one rule for each case somebody met. Six times a case nobody had met made it wrong, and a pure program printed a wrong number with no error. The judgment now refuses such a write, so a seventh would cost a copy; but the analysis that has to be right case by case is still there, beside the rule that has no cases.
 
-**Its next step is stage 2**, a delivery: stage 1, the tables of what each node and operation does with its operands, has landed. **Restated on 2026-12-23**, after a prototype: the search takes the place of today's analysis in the same effort, since the judgment refused no write that was right, and the search found every write today's analysis finds in the library and the programs. The rule gained the sentences the prototype showed missing.
+**Its next step is stage 3**, a delivery: stages 1 and 2 have landed, so the judgment stands over today's analysis, and a write it refuses is a copy. **Restated on 2026-12-23**, after a prototype: the search takes the place of today's analysis in the same effort, since the judgment refused no write that was right, and the search found every write today's analysis finds in the library and the programs. The rule gained the sentences the prototype showed missing.
 
 ## In short
 
@@ -80,7 +80,7 @@ An escaping function's parameters and the entry's are shared, and its results ar
 - The **holes**: places whose object was lifted out.
 - The **marks**: places whose object something else shares.
 
-A step into a row carries the row and the constructor it goes through, and a mark the slot it was read out of, where that slot is one nothing takes apart: a refusal names the slot by them. All three are "may" facts, and only grow where paths join. `lost`, and each hole, carry the lifts that caused them. A name's place is **sure** where it is the only one, is not `shared`, and has no `[?]`, no `…` and no earlier round's root. A name is **whole** where no hole overlaps its places.
+A step into a row carries the row, so a refusal reads the slots it may weaken off the steps between what was taken and the name or the mark below it. All three are "may" facts, and only grow where paths join. `lost`, and each hole, carry the lifts that caused them. A name's place is **sure** where it is the only one, is not `shared`, and has no `[?]`, no `…` and no earlier round's root. A name is **whole** where no hole overlaps its places.
 
 **An object goes from one place to another in one way.** It is **lifted**, which makes it a root of its own and leaves a hole where a slot held it. Then it is **set down**, at a slot or as a parameter. Two sentences hold throughout:
 
@@ -185,7 +185,7 @@ A lift needs one sure place, so by (a) that is where the object is. Any other na
 
 ### The modules that hold it
 
-Each sentence of the rule is here for a module that answers wrong, or is never settled, without it, and 24 is one that must be accepted. These are the forged proposals of stage 2.
+Each sentence of the rule is here for a module that answers wrong, or is never settled, without it, and 24 is one that must be accepted. These are the forged proposals of `curios-cps`'s `sharing/judgment/rule_tests.rs`.
 
 `A(x, y, n)` is a row of two slots for rows and a number, `B(x, n)` one of a slot and a number, `.0` and `.1` the slots, `.v` the number, `_` a filler. `into x` is the proposed write. All is stated owned save where a module says otherwise; `i`, `j` and `b` are not known, and `t1` is `A(_, _, 11)`.
 
@@ -435,11 +435,11 @@ A loop that takes a list of links apart and builds it reversed is the same rule 
 
 | Refused because | It weakens |
 | --- | --- |
-| a name is lost, or is not whole | the slot between it and what was taken, to shared, where it is one nothing takes apart, by `payload_slots`; else each lift carried by the loss or the hole |
+| a name is lost, or is not whole | the slots between it and what was taken, to shared, those nothing takes apart, by `payload_slots`, under each constructor of the row; else each lift carried by the loss or the hole |
 | it is lent: it stands under a lent parameter, itself or read out of | that parameter: from lent to owned, from owned to lent for good, then to shared |
 | a lift finds it surely shared, marked, or set apart already | what asked for the lift |
 | a lift finds it at no one sure place | the continuation's lent parameter that joined the places, to owned; else what asked |
-| it is given with a mark below it | the slot the mark carries, to shared; else what asked |
+| it is given with a mark below it | the slots between it and the mark, to shared, as for a name lost; else what asked |
 | a write stores what cannot be handed over | the answer, to shared; and only then the write |
 | a write may meet a constant, or a slot is not shown kept | the write, and the construction's next value is proposed |
 | an accessor's value is not bound by the read stated | that result, to owned |
@@ -448,7 +448,7 @@ What asks for a lift is a write, or what is stated owned: the parameter an argum
 
 **It ends.** With everything shared and no write there is no lift and no lent parameter, so no name is lost, no hole is made, and nothing is refused.
 
-**A function is judged again only where something it reads was weakened**: its own statements, those of the functions it calls, and those of the slots it reads or writes. All the refusals of one judgment weaken at once, and none twice in it. A refused lift still makes its hole, so what it goes on to break names that same lift. What is believed is each function's last judgment, which refused nothing and after which nothing it reads was weakened. So the order decides only how much is weakened, and never whether the answer is sound. Functions are taken in the module's order, so a module compiles alike each time. A statement weakens at most three times and a write once, and a function is judged once and at most once more for each weakening of something it reads.
+**A function is judged again only where something it reads was weakened**: its own statements, those of the functions it calls, and those of the slots it reads or writes. All the refusals of one judgment weaken at once, and none twice in it. A refused lift does nothing, and what the weaker statement breaks is found when the function is judged again. What is believed is each function's last judgment, which refused nothing and after which nothing it reads was weakened. So the order decides only how much is weakened, and never whether the answer is sound. Functions are taken in the module's order, so a module compiles alike each time. A statement weakens at most three times and a write once, and a function is judged once and at most once more for each weakening of something it reads.
 
 **Rejected.** *Stopping the compile*, as `verify` does: a gap in precision would refuse a correct program whose author has no way round it. *Dropping every write of the module*: one gap would make each update of a list copy it whole, everywhere in the program. *Dropping only a write the refusal names*: a hole a call made names none.
 
@@ -479,19 +479,6 @@ The refusals are kept by the CPS module, by function, as it keeps its heap twins
 
 The branch leaves the compiler whole after each stage, and lands once, after the fifth.
 
-2. **The judgment, over today's analysis.** What is stated is read off `Facts`, and weakened where it is refused. Check, in this order:
-   - The forged proposals, written before the judgment: the 24 of [The modules that hold it](#the-modules-that-hold-it), each refused as it says beside its control accepted, modules 22 and 24 instead accepted. Then one for each row of the table of faults, and one each for a value stored into itself, a mark below and a mark above what a jump lifts, a tuple's field, a value a closure captured, and a call's result entering an owned parameter.
-   - The first program above prints 290002.
-   - With everything stated shared and no write proposed, nothing is refused over the programs.
-   - No write of the library's tests or the programs is refused.
-   - In a scratch tree, each fault's fix is taken out of `sharing.rs`. These tests of `codegen/rebuild` fail there without the judgment, and pass with it:
-
-   | Fault, of `453f3d654` | Test |
-   | --- | --- |
-   | a part held under another name | `a_part_held_under_another_name_reads_as_it_was`, `a_write_lands_only_where_no_name_of_what_it_writes_is_read_again`, `a_grandchild_handed_on_beside_the_child_is_as_it_was_after_the_child_is_written`, `an_element_an_earlier_round_read_is_as_it_was_after_an_update_at_a_later_index` |
-   | its holder read or handed on | `a_tree_read_whole_is_as_it_was_after_a_value_is_built_past_its_child`, `a_child_named_no_more_is_not_written_once_its_tree_is_stored`, `a_new_root_over_a_tree_is_not_built_in_the_trees_child` |
-   | a second read of an element | `an_element_named_no_more_is_not_written_while_another_index_names_it` |
-
 3. **Small modules drawn at random.** `drawn.rs`, among the judgment's tests, draws small CPS modules, and runs each twice in a small interpreter, once writing in place and once copying: the two answer alike. It draws tuples, closures, cells, calls, loops, recursive functions, constant lists and every list operation. A fixed set runs in the suite. Check: it finds a wrong answer with each of three faults put in the judgment by hand; and a written module holds the fault that takes thousands of draws. [A property is tested one way](../301-a-property-is-tested-one-way.md) would later gather it. It does not replace the modules above: a draw seldom reaches several of the 24.
 
 4. **The search takes the analysis's place.** It proposes the writes; then it chooses the copies; then its second run starts from the statements of the first; then what it lets go is deleted. Check:
@@ -518,7 +505,7 @@ What is bought is not size: a fault of this kind costs a copy, and no longer an 
 
 | Fails at | What is left |
 | --- | --- |
-| Stage 2 or 3 | Today's analysis, over the tables that have landed |
+| Stage 3 | The judgment over today's analysis, held by its written modules |
 | Stage 4 | The judgment over today's analysis: a fault costs a copy, and never an answer |
 
 ## Open
