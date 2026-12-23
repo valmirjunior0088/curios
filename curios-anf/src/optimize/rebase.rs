@@ -626,21 +626,10 @@ fn recognize(module: &Module, function: FunctionId, body: BlockId) -> Option<(Ro
             .last()
             .and_then(|&statement| module.statement(statement).map(|s| (statement, s)));
 
-        // A trailing dispatch whose result the block returns: its arms are tail positions.
-        //
-        // **This list is a pattern, so nothing checks it is complete.** A dispatch form missing from it is not walked into, so the recursion under it keeps its deferred context, stays non-tail, and costs a frame an element where a loop costs none. A new dispatch form belongs here.
-        if let Some((
-            _,
-            Statement::Let {
-                result,
-                rhs:
-                    rhs @ (Rhs::SwitchBool { .. }
-                    | Rhs::Switch { .. }
-                    | Rhs::MatchVariant { .. }
-                    | Rhs::UnconsSequence { .. }),
-            },
-        )) = last
+        // A trailing dispatch whose result the block returns, a right-hand side that owns blocks, each of which answers its result: its arms are tail positions.
+        if let Some((_, Statement::Let { result, rhs })) = last
             && returned == Atom::Value(*result)
+            && !rhs.sub_blocks().is_empty()
         {
             // The body's own dispatch binds the function's answer, whichever arm gives it.
             if block == body {
