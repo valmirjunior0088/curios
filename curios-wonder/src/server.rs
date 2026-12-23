@@ -6,9 +6,9 @@
 //!
 //! **Edits coalesce on the analyst, and a burst settles before it is compiled.** A job carries the whole overlay as it stood when the edit arrived; before compiling, the analyst drains every job queued behind it and keeps the latest overlay and the union of the documents to check, so a burst of keystrokes during one check costs one more check from the newest text rather than one per keystroke. Draining what is already queued is not enough on its own, because the analyst is *idle* when the first keystroke of a burst arrives: it would start a check on text the next keystroke replaces, and then publish an answer about a buffer nobody is looking at any more. So the drain waits for each further job — `SETTLE_SHARE` of what the last check cost, capped at `SETTLE` — which is the one figure this cadence needs and the reason it needs no second one per project. Incrementality inside a unit is not here, because it is the fold's: a unit the cabinet holds from an earlier text is a baseline the edited unit is compiled over (`curios-pipeline`), so a check after a keystroke re-elaborates the closure of the edit rather than the unit, and this module hands the fold the overlay and one thing more: the analyst's `Session`, which keeps the last unit it compiled for each unit it reached, so the baseline is the last keystroke's rather than the last build's and the closure is this edit's rather than every edit's since.
 //!
-//! **Every notification is answered by a check, and a save asks about every open document.** A check reads more than the overlay — the disk under every file no editor holds, a file looked for and missing, the manifests a document's placement walks — so an overlay equal to the last check's says nothing of whether that check's answer stands, and a skip keyed on it would answer a save from a check the disk has since moved under. Whether anything moved is the fold's to decide (`curios-verdict`): a unit the cabinet holds is handed back where the disk still holds what its record says it read, and any other is compiled over the last unit the session kept for it, redoing what moved, so a check under which nothing moved costs little, and a save's check files the text the save put on disk, and a check that filed collects the project's own cabinet to what the project reaches (`curios-verdict`'s `collect_project`). A keystroke asks about the document it edits, which is where the editor is looking. A save is the editor's gesture for the disk having moved, under the files no editor holds and under the readers of the document saved, so it asks about every document the editor holds. A close is answered as a save is: the text the editor held is gone from under every document that read it, and the disk's stands in its place.
+//! **Every notification is answered by a check, and a save asks about every open document.** A check reads more than the overlay — the disk under every file no editor holds, a file looked for and missing, the manifests a document's placement walks — so an overlay equal to the last check's says nothing of whether that check's answer stands, and a skip keyed on it would answer a save from a check the disk has since moved under. Whether anything moved is the fold's to decide (`curios-verdict`): a unit the cabinet holds is handed back where the disk still holds what its record says it read, and any other is compiled over the last unit the session kept for it, redoing what moved, so a check under which nothing moved costs little, and a save's check files the text the save put on disk, and a check that filed collects the project's own cabinet to what the project reaches (`curios-verdict`'s `collect_project`). A keystroke asks about the document it edits, which is where the editor is looking. A save is the editor's gesture for the disk having moved, under the files no editor holds and under the readers of the document saved, so it asks about every document the editor holds. A close is answered as a save is: the text the editor held is gone from under every document that read it, and the disk's stands in its place, or the one held at another address open on the file.
 //!
-//! **A file goes out at the address the client gave it** ([`Folders::address`]): a path is followed through its links to be one key within, and an editor, which follows none, reads what is published of a document only at the address it opened it at.
+//! **A document is known by the address it was opened at, and a file goes out at the address the client gave it** ([`Documents`], [`Folders::address`]): an address is followed through its links where a check of its document is asked for, to be one key within, and an editor, which follows none, reads what is published of a document only at the address it opened it at. So a list goes to every address open on its file.
 //!
 //! **What is shown is kept by the subject whose check said it** ([`Shown`]): the library, the program or the loose file a document is placed in, each of which answers for its own files. So a check replaces what its subject last said and nothing another did, and what a subject said goes when no document of it is open.
 //!
@@ -151,7 +151,7 @@ pub fn serve(
             manifest: manifest.map(Path::to_path_buf),
             cabinet: cabinet.map(Path::to_path_buf),
             folders: folders.clone(),
-            opened: BTreeMap::new(),
+            opened: Documents::default(),
             shown: Shown::default(),
             spent: None,
             progress: progress.then_some(0),
@@ -167,7 +167,7 @@ pub fn serve(
     };
 
     let mut server = Server {
-        documents: BTreeMap::new(),
+        documents: Documents::default(),
         folders,
         answers,
         jobs,
@@ -420,14 +420,7 @@ struct Job {
     paths: Vec<PathBuf>,
     raised: Raised,
     /// Every open document at the moment of the notification — `Overlay` itself holds an `Rc`, so it is built on the analyst's side.
-    documents: BTreeMap<PathBuf, Document>,
-}
-
-/// A document the editor holds: the address it opened it at, and its text.
-#[derive(Debug, Clone, PartialEq)]
-struct Document {
-    address: Uri,
-    text: String,
+    documents: Documents,
 }
 
 /// Why a job was raised, which is what decides whether its records reach the editor.
@@ -441,13 +434,13 @@ enum Raised {
 
 /// What the last check of each document left to answer a place from: every text of the document, with the names and terms written in it, and what each declaration they name is answered with ([`Placed`]).
 ///
-/// Written by the analyst once a check has published and read by the protocol thread, each holding the lock for an insertion or a pointer's copy, so a panic leaves it whole and its poison is passed over: the server answers a check that panicked and goes on. Bounded by the documents a session has open: an entry is replaced by the next check of its document and dropped when the document closes, and a check that ends after its document closed leaves one until the document is opened again.
+/// Written by the analyst once a check has published and read by the protocol thread, each holding the lock for an insertion or a pointer's copy, so a panic leaves it whole and its poison is passed over: the server answers a check that panicked and goes on. Bounded by the documents a session has open: an entry is replaced by the next check of its file and dropped at the next check asked for once no open document is of it.
 type Answers = Arc<Mutex<BTreeMap<PathBuf, Arc<Placed>>>>;
 
 /// The protocol thread's state: the overlay, what the last checks left, and the channel to the analyst.
 struct Server {
-    /// Every open document as it stands, by path — the overlay.
-    documents: BTreeMap<PathBuf, Document>,
+    /// Every open document as it stands: the overlay.
+    documents: Documents,
     folders: Folders,
     answers: Answers,
     jobs: mpsc::Sender<Job>,
@@ -538,6 +531,11 @@ impl Server {
 
     /// Hand the analyst a check of each of `paths` against the overlay as it stands now.
     fn check(&self, paths: Vec<PathBuf>, raised: Raised) -> Result<(), String> {
+        // What a check left of a file no open document is of answers nothing.
+        self.answers
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .retain(|path, _| self.documents.read_at(path).is_some());
         self.jobs
             .send(Job {
                 paths,
@@ -561,9 +559,7 @@ impl Server {
                 let TextDocumentItem {
                     uri: address, text, ..
                 } = params.text_document;
-                if let Some(path) = path_of(&address) {
-                    self.documents
-                        .insert(path.clone(), Document { address, text });
+                if let Some(path) = self.documents.open(address, text) {
                     self.check(vec![path], Raised::Document)?;
                 }
             }
@@ -573,29 +569,21 @@ impl Server {
                 else {
                     return Ok(());
                 };
-                let address = params.text_document.uri;
-                if let Some(path) = path_of(&address)
-                    && let Some(change) = params.content_changes.into_iter().last()
+                // Nothing is open at the address of a document no local file holds, an unsaved buffer's for one.
+                if let Some(change) = params.content_changes.into_iter().last()
+                    && let Some(path) = self.documents.edit(&params.text_document.uri, change.text)
                 {
-                    let text = change.text;
-                    self.documents
-                        .insert(path.clone(), Document { address, text });
                     self.check(vec![path], Raised::Document)?;
                 }
             }
+            // Every open document, the saved one among them: see the module documentation. The text saved is the one the last edit left here.
             DidSaveTextDocument::METHOD => {
-                let Ok(params) = serde_json::from_value::<DidSaveTextDocumentParams>(params)
+                if serde_json::from_value::<DidSaveTextDocumentParams>(params)
                     .inspect_err(dropped)
-                else {
-                    return Ok(());
-                };
-                let address = params.text_document.uri;
-                if let Some(path) = path_of(&address) {
-                    if let Some(text) = params.text {
-                        self.documents.insert(path, Document { address, text });
-                    }
-                    // Every open document, the saved one among them: see the module documentation.
-                    self.check(self.documents.keys().cloned().collect(), Raised::Document)?;
+                    .is_ok()
+                {
+                    let paths = self.documents.settled();
+                    self.check(paths, Raised::Document)?;
                 }
             }
             // The disk moved under the files a client watched, as a save says it did: answered as a save is.
@@ -604,7 +592,8 @@ impl Server {
                     .inspect_err(dropped)
                     .is_ok()
                 {
-                    self.check(self.documents.keys().cloned().collect(), Raised::Document)?;
+                    let paths = self.documents.settled();
+                    self.check(paths, Raised::Document)?;
                 }
             }
             DidCloseTextDocument::METHOD => {
@@ -613,14 +602,10 @@ impl Server {
                 else {
                     return Ok(());
                 };
-                if let Some(path) = path_of(&params.text_document.uri) {
-                    self.documents.remove(&path);
-                    self.answers
-                        .lock()
-                        .unwrap_or_else(PoisonError::into_inner)
-                        .remove(&path);
-                    // The disk's text stands where the buffer's did, under every document that read it.
-                    self.check(self.documents.keys().cloned().collect(), Raised::Document)?;
+                if self.documents.close(&params.text_document.uri).is_some() {
+                    // The disk's text, or the other address's, stands where the buffer's did, under every document that read it.
+                    let paths = self.documents.settled();
+                    self.check(paths, Raised::Document)?;
                 }
             }
             _ => {}
@@ -629,12 +614,16 @@ impl Server {
         Ok(())
     }
 
-    /// `curios format`'s machinery over the document the editor holds: one edit replacing the whole text when the canonical form differs, none when it does not. A document that cannot be formatted — it does not parse, or the formatter refused its own output — is the request failing with the formatter's message, since silently editing nothing would read as "already canonical".
+    /// `curios format`'s machinery over the document the editor holds at `uri`, or the file on disk where it holds none there: one edit replacing the whole text when the canonical form differs, none when it does not. A document that cannot be formatted — it does not parse, or the formatter refused its own output — is the request failing with the formatter's message, since silently editing nothing would read as "already canonical".
     fn format(&self, uri: &Uri) -> Result<Vec<TextEdit>, String> {
-        let path = path_of(uri).ok_or_else(|| format!("{} is not a file", uri.as_str()))?;
-        let text = match self.documents.get(&path) {
-            Some(document) => document.text.clone(),
-            None => std::fs::read_to_string(&path).map_err(|error| error.to_string())?,
+        let (path, text) = match self.documents.at(uri) {
+            Some(Document { path, text, .. }) => (path.clone(), text.clone()),
+            None => {
+                let path = path_of(uri).ok_or_else(|| format!("{} is not a file", uri.as_str()))?;
+                let text = std::fs::read_to_string(&path).map_err(|error| error.to_string())?;
+
+                (path, text)
+            }
         };
         // An editor states no width the protocol carries, so the document's format is its package's, as `curios format` reads it.
         let format = FormatSettings::default()
@@ -662,16 +651,15 @@ impl Server {
 
     /// The document `uri` names as the editor holds it, beside what its last check left. `None` for a document that is not open, and for one nothing has checked yet.
     fn held(&self, uri: &Uri) -> Option<(&str, Arc<Placed>)> {
-        let path = path_of(uri)?;
-        let buffer = self.documents.get(&path)?.text.as_str();
+        let Document { path, text, .. } = self.documents.at(uri)?;
         let checked = self
             .answers
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .get(&path)
+            .get(path)
             .cloned()?;
 
-        Some((buffer, checked))
+        Some((text.as_str(), checked))
     }
 
     /// Where the name at a position of a document is declared. Nothing where no name stands there, where the declaration it stands in was edited since the document's last check, and where no file holds the declaration it names.
@@ -686,7 +674,8 @@ impl Server {
             Stands::Term { .. } => return None,
         };
 
-        self.located(place).map(GotoDefinitionResponse::Scalar)
+        self.located(place, &asked.text_document.uri)
+            .map(GotoDefinitionResponse::Scalar)
     }
 
     /// Where each witness of the concept or the type named at a position of a document is written ([`witnessed_at`]). Nothing where no name stands there, for a declaration that is neither, and where the declaration it stands in was edited since the document's last check.
@@ -698,7 +687,7 @@ impl Server {
         Some(GotoDefinitionResponse::Array(
             places
                 .iter()
-                .filter_map(|place| self.located(place))
+                .filter_map(|place| self.located(place, &asked.text_document.uri))
                 .collect(),
         ))
     }
@@ -725,10 +714,14 @@ impl Server {
         })
     }
 
-    /// `span` as a place an editor opens. In a document the editor holds it is where the span stands in the buffer, and nothing where the buffer was edited there since the span was taken; in any other file it is the span's own range.
-    fn located(&self, span: &Span) -> Option<Location> {
+    /// `span` as a place an editor opens, asked from the document at `asked`, which answers for its own file where that is open at another address too. In a document the editor holds it is where the span stands in the buffer, and nothing where the buffer was edited there since the span was taken; in any other file it is the span's own range.
+    fn located(&self, span: &Span, asked: &Uri) -> Option<Location> {
         let path = span.source.identity()?;
-        let opened = self.documents.get(path);
+        let opened = self
+            .documents
+            .at(asked)
+            .filter(|document| document.path == path)
+            .or_else(|| self.documents.read_at(path));
         let range = match opened {
             Some(Document { text: buffer, .. }) => {
                 let moved = Standing::of(span.source.text(), buffer).moved(span)?;
@@ -795,7 +788,7 @@ impl Server {
         linked(buffer, &checked)
             .into_iter()
             .filter_map(|(range, declared)| {
-                let location = self.located(declared)?;
+                let location = self.located(declared, &params.text_document.uri)?;
                 let target = Uri::from_str(&format!(
                     "{}#L{}",
                     location.uri.as_str(),
@@ -1386,8 +1379,8 @@ struct Analyst {
     /// The cabinet the command line was handed, which a governing package is opened with.
     cabinet: Option<PathBuf>,
     folders: Folders,
-    /// The address each document of the batch in hand was opened at.
-    opened: BTreeMap<PathBuf, Uri>,
+    /// The documents of the batch in hand, which say where a list goes.
+    opened: Documents,
     /// What the editor is shown, so a diagnostic that moved or vanished is cleared where it was.
     shown: Shown,
     /// How long the last batch of checks took — what the settle before the next burst is a fraction of. `None` until one has run.
@@ -1417,17 +1410,14 @@ impl Analyst {
                 dirty.retain(|_, raised| *raised != Raised::Warming);
             }
 
-            let (documents, opened): (BTreeMap<_, _>, BTreeMap<_, _>) = documents
-                .into_iter()
-                .map(|(path, Document { address, text })| ((path.clone(), text), (path, address)))
-                .unzip();
-            self.opened = opened;
+            let texts = documents.texts();
+            self.opened = documents;
 
             // A document closed since its check was asked for is on disk alone, and its subject answers for it where another document of it is open.
-            dirty.retain(|path, raised| *raised == Raised::Warming || documents.contains_key(path));
-            self.shown.hold(&documents);
+            dirty.retain(|path, raised| *raised == Raised::Warming || texts.contains_key(path));
+            self.shown.hold(&texts);
 
-            let overlay = Overlay::of(documents);
+            let overlay = Overlay::of(texts);
             let started = Instant::now();
             for (document, raised) in &dirty {
                 match caught(|| self.check(document, *raised, &overlay, &session)) {
@@ -1567,23 +1557,23 @@ impl Analyst {
 
         let said = by_path
             .into_iter()
-            .filter_map(|(path, diagnostics)| {
-                let at = self.address(&path)?;
+            .map(|(path, diagnostics)| {
                 let of = match path == document {
                     true => subject.clone(),
                     false => self
                         .declaring(&path, overlay)
                         .unwrap_or_else(|| subject.clone()),
                 };
+                let at = self.addresses(&path);
 
-                Some((
+                (
                     path,
                     Spoken {
                         of,
                         at,
                         diagnostics,
                     },
-                ))
+                )
             })
             .collect();
         for (at, diagnostics) in self.shown.check(document, subject, said) {
@@ -1609,11 +1599,11 @@ impl Analyst {
         raised: Raised,
         stopped: &Stopped,
     ) -> Result<(), String> {
-        // A file the editor is sent nothing at is published nothing, as a check publishes nothing of it.
-        let (Raised::Document, Some(at)) = (raised, self.address(document)) else {
+        if raised == Raised::Warming {
             return Ok(());
-        };
+        }
 
+        let at = self.addresses(document);
         for (at, diagnostics) in self.shown.stopped(document, at, stopped.diagnostic()) {
             publish(self.sender.as_ref(), at, diagnostics)?;
         }
@@ -1621,9 +1611,22 @@ impl Analyst {
         Ok(())
     }
 
-    /// Where the editor is sent what is said of the file at `path`.
+    /// Every address the editor is sent what is said of the file at `path`: each it is open at, or the one its folder leads to where it is open at none.
+    fn addresses(&self, path: &Path) -> Vec<Uri> {
+        let opened = self.opened.addresses(path);
+
+        match opened.is_empty() {
+            true => self.folders.address(path, None).into_iter().collect(),
+            false => opened,
+        }
+    }
+
+    /// The one address a place in the file at `path` is named by, beside what is said of another.
     fn address(&self, path: &Path) -> Option<Uri> {
-        self.folders.address(path, self.opened.get(path))
+        let opened = self.opened.read_at(path);
+
+        self.folders
+            .address(path, opened.map(|document| &document.address))
     }
 
     /// The subject `file` belongs to, placed as a document at it would be. `None` where what governs it cannot be read.
@@ -1649,7 +1652,7 @@ fn batch(
     spent: Option<Duration>,
     first: Job,
     mut next: impl FnMut(Duration) -> Option<Job>,
-) -> (BTreeMap<PathBuf, Document>, BTreeMap<PathBuf, Raised>) {
+) -> (Documents, BTreeMap<PathBuf, Raised>) {
     let mut documents = first.documents;
     let mut dirty = BTreeMap::new();
     dirty.extend(first.paths.into_iter().map(|path| (path, first.raised)));
@@ -1842,6 +1845,9 @@ fn reply_unhandled(connection: &Connection, id: RequestId, method: &str) -> Resu
 
 mod address;
 use address::*;
+
+mod documents;
+use documents::*;
 
 mod shown;
 use shown::*;

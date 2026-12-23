@@ -39,7 +39,7 @@ fn said(files: &[(&str, &str, &str)]) -> BTreeMap<PathBuf, Spoken> {
                 PathBuf::from(file),
                 Spoken {
                     of,
-                    at: at(file),
+                    at: vec![at(file)],
                     diagnostics,
                 },
             )
@@ -169,7 +169,7 @@ fn a_list_is_cleared_at_the_address_it_was_sent_to() {
 
     let mut moved = said(&[("util", "lib", "word")]);
     for spoken in moved.values_mut() {
-        spoken.at = at("link/util");
+        spoken.at = vec![at("link/util")];
     }
     assert_eq!(
         sent(shown.check(Path::new("util"), subject("lib"), moved)),
@@ -192,11 +192,58 @@ fn a_stopped_check_takes_back_what_its_subject_said() {
     );
 
     assert_eq!(
-        sent(shown.stopped(Path::new("util"), at("util"), stop())),
+        sent(shown.stopped(Path::new("util"), vec![at("util")], stop())),
         [list("other", ""), list("util", "stopped")]
     );
     assert_eq!(
-        sent(shown.stopped(Path::new("new"), at("new"), stop())),
+        sent(shown.stopped(Path::new("new"), vec![at("new")], stop())),
         [list("new", "stopped")]
     );
+}
+
+/// A list goes to every address its file is open at, and an address closed since is cleared while the other keeps its list.
+#[test]
+fn a_list_goes_to_every_address_its_file_is_open_at() {
+    let mut shown = Shown::default();
+    let open = |addresses: &[&str]| {
+        let mut spoken = said(&[("util", "lib", "word")]);
+        for spoken in spoken.values_mut() {
+            spoken.at = addresses.iter().map(|address| at(address)).collect();
+        }
+        spoken
+    };
+
+    assert_eq!(
+        sent(shown.check(
+            Path::new("util"),
+            subject("lib"),
+            open(&["util", "link/util"])
+        )),
+        [list("util", "word"), list("link/util", "word")]
+    );
+    assert_eq!(
+        sent(shown.check(Path::new("util"), subject("lib"), open(&["util"]))),
+        [list("link/util", ""), list("util", "word")]
+    );
+}
+
+/// An address that comes to another file keeps the list of the file it comes to: what was said of the one it came to before is let go and clears nothing there.
+#[test]
+fn an_address_that_comes_to_another_file_keeps_its_list() {
+    let mut shown = Shown::default();
+    let at_link = |file: &str| {
+        let mut spoken = said(&[(file, file, "word")]);
+        for spoken in spoken.values_mut() {
+            spoken.at = vec![at("link")];
+        }
+        spoken
+    };
+    shown.check(Path::new("before"), subject("before"), at_link("before"));
+
+    shown.hold(&holding(&["after"]));
+    assert_eq!(
+        sent(shown.check(Path::new("after"), subject("after"), at_link("after"))),
+        [list("link", "word")]
+    );
+    assert!(shown.forget().is_empty());
 }

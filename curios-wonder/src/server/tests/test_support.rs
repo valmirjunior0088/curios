@@ -7,7 +7,6 @@ use {
     curios_pipeline::Judging,
     lsp_types::Uri,
     std::{
-        collections::BTreeMap,
         path::{Path, PathBuf},
         str::FromStr,
         sync::{Arc, Mutex},
@@ -73,11 +72,12 @@ pub fn scratch() -> PathBuf {
 }
 
 /// What the editor holds once `scratch` reads `text`.
-pub fn overlay(text: &str) -> BTreeMap<PathBuf, Document> {
+pub fn overlay(text: &str) -> Documents {
     let address = Uri::from_str("file:///scratch.crs").expect("a plain address");
-    let text = text.to_string();
+    let mut documents = Documents::default();
+    documents.open(address, text.to_string());
 
-    BTreeMap::from([(scratch(), Document { address, text })])
+    documents
 }
 
 /// The server's diagnosis of `program`, the program standing for a document: what the server's check answers and leaves behind it.

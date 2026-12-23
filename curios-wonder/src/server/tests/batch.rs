@@ -56,7 +56,7 @@ fn a_warming_batch_waits_the_cap_until_a_document_joins_it() {
     let warming = Job {
         paths: vec![PathBuf::from("/")],
         raised: Raised::Warming,
-        documents: BTreeMap::new(),
+        documents: Documents::default(),
     };
     let mut rest = [edit("m")].into_iter();
     let mut waits = Vec::new();

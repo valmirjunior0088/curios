@@ -37,18 +37,18 @@ impl SubjectName {
     }
 }
 
-/// What one check says of one file, beside the subject the file is of and the address it goes out at.
+/// What one check says of one file, beside the subject the file is of and the addresses it goes out at.
 pub struct Spoken {
     pub of: SubjectName,
-    pub at: Uri,
+    pub at: Vec<Uri>,
     pub diagnostics: Vec<Diagnostic>,
 }
 
-/// Whose a file the editor was sent a list for is, and whose check the list is of: one subject, but where a check stopped beneath its own, as a program's does at a library that does not check. And the address it was sent to, which is where it is cleared, the file's having moved since where a document was opened at it or closed.
+/// Whose a file the editor was sent a list for is, and whose check the list is of: one subject, but where a check stopped beneath its own, as a program's does at a library that does not check. And the addresses it was sent to, which is where it is cleared, the file's having moved since where a document was opened on it or closed.
 struct Said {
     of: SubjectName,
     by: SubjectName,
-    at: Uri,
+    at: Vec<Uri>,
 }
 
 /// What the editor is shown of every file a check has spoken of.
@@ -93,22 +93,24 @@ impl Shown {
                 by: by.clone(),
                 at: at.clone(),
             };
-            if let Some(before) = self.said.insert(file, held)
-                && before.at != at
-            {
-                sent.push((before.at, Vec::new()));
+            if let Some(before) = self.said.insert(file, held) {
+                let left = before
+                    .at
+                    .into_iter()
+                    .filter(|address| !self.stands_at(address));
+                sent.extend(left.map(|address| (address, Vec::new())));
             }
-            sent.push((at, diagnostics));
+            sent.extend(at.into_iter().map(|address| (address, diagnostics.clone())));
         }
 
         sent
     }
 
-    /// What to send where the check of `document` stopped before it said anything: `stopped` at `at`, the document's address, said by the subject the document's last check was of, or by the document alone where none was. So all that subject said goes, since none of it answers for the text the check stopped on.
+    /// What to send where the check of `document` stopped before it said anything: `stopped` at `at`, the document's addresses, said by the subject the document's last check was of, or by the document alone where none was. So all that subject said goes, since none of it answers for the text the check stopped on.
     pub fn stopped(
         &mut self,
         document: &Path,
-        at: Uri,
+        at: Vec<Uri>,
         stopped: Diagnostic,
     ) -> Vec<(Uri, Vec<Diagnostic>)> {
         let by = self
@@ -138,18 +140,27 @@ impl Shown {
             .collect()
     }
 
-    /// Drop each list `stale` answers for, and send an empty one in its place.
+    /// Whether a list stands at `address`, of whichever file: one address comes to another file where a link or a directory moved under it.
+    fn stands_at(&self, address: &Uri) -> bool {
+        self.said.values().any(|held| held.at.contains(address))
+    }
+
+    /// Drop each list `stale` answers for, and send an empty one in its place where none stands at its address by another.
     fn clear(&mut self, stale: impl Fn(&Path, &Said) -> bool) -> Vec<(Uri, Vec<Diagnostic>)> {
         let mut cleared = Vec::new();
         self.said.retain(|file, held| {
             let stale = stale(file, held);
             if stale {
-                cleared.push((held.at.clone(), Vec::new()));
+                cleared.append(&mut held.at);
             }
 
             !stale
         });
+        cleared.retain(|address| !self.stands_at(address));
 
         cleared
+            .into_iter()
+            .map(|address| (address, Vec::new()))
+            .collect()
     }
 }

@@ -578,6 +578,149 @@ fn a_project_opened_through_a_link_is_answered_at_the_links_address() {
     );
 }
 
+/// The `initialize` of a client that takes a refresh of its tokens, which it is asked once a batch of checks is in.
+const REFRESHED: &str = r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{"workspace":{"semanticTokens":{"refreshSupport":true}}}}}"#;
+
+/// What closes the messages of one batch of checks to a client that says [`REFRESHED`].
+const REFRESH: &str = "workspace/semanticTokens/refresh";
+
+/// A document is known by its address: one closed while its directory is gone, as a switch of branches leaves it, is forgotten, and the file is read from the disk once it is back.
+#[test]
+fn a_document_closed_while_its_directory_is_gone_is_forgotten() {
+    let root = project("gone");
+    let beside = temporary("gone-link");
+    fs::create_dir_all(&beside).unwrap();
+    let link = beside.join("linked");
+    symlink(&root, &link).unwrap();
+    let app = format!("file://{}", link.join("app.crs").display());
+    let util = format!("file://{}", link.join("util.crs").display());
+
+    let mut editor = Editor::launch(&beside);
+    editor.send(REFRESHED);
+    editor.receive();
+    editor.send(r#"{"jsonrpc":"2.0","method":"initialized","params":{}}"#);
+
+    editor.send(&opened(&util, "pub let word : /std/Str = 1;\n"));
+    let refused = editor.ahead_of(REFRESH);
+    assert!(
+        refused.iter().any(|told| told.contains("type mismatch")),
+        "{refused:?}"
+    );
+
+    let away = beside.join("away");
+    fs::rename(&root, &away).unwrap();
+    editor.send(&closed(&util));
+    let cleared = editor.receive();
+    assert!(
+        cleared.contains(&util) && cleared.contains(r#""diagnostics":[]"#),
+        "{cleared}"
+    );
+    fs::rename(&away, &root).unwrap();
+
+    editor.send(&opened(&app, "/std/print(/app/util/word)\n"));
+    let read = editor.ahead_of(REFRESH);
+    assert!(read.iter().any(|told| told.contains(&app)), "{read:?}");
+    assert!(
+        !read.iter().any(|told| told.contains("type mismatch")),
+        "the closed document's text stands for the file: {read:?}"
+    );
+
+    let output = editor.finish();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+/// A file open at two addresses is shown at both, and closing one leaves the other its list and its answers.
+#[test]
+fn a_file_open_at_two_addresses_is_shown_at_both() {
+    let root = project("twice");
+    let beside = temporary("twice-link");
+    fs::create_dir_all(&beside).unwrap();
+    let link = beside.join("linked");
+    symlink(&root, &link).unwrap();
+    let own = format!("file://{}", root.join("util.crs").display());
+    let linked = format!("file://{}", link.join("util.crs").display());
+    let text = "pub let word : /std/Str = 1;\n";
+    let told = |lists: &[String], address: &str, words: &str| {
+        lists
+            .iter()
+            .any(|list| list.contains(address) && list.contains(words))
+    };
+
+    let mut editor = Editor::launch(&root);
+    editor.send(REFRESHED);
+    editor.receive();
+    editor.send(r#"{"jsonrpc":"2.0","method":"initialized","params":{}}"#);
+
+    editor.send(&opened(&own, text));
+    let once = editor.ahead_of(REFRESH);
+    assert!(told(&once, &own, "type mismatch"), "{once:?}");
+
+    editor.send(&opened(&linked, text));
+    let twice = editor.ahead_of(REFRESH);
+    assert!(told(&twice, &own, "type mismatch"), "{twice:?}");
+    assert!(told(&twice, &linked, "type mismatch"), "{twice:?}");
+
+    editor.send(&closed(&linked));
+    let after = editor.ahead_of(REFRESH);
+    assert!(told(&after, &linked, r#""diagnostics":[]"#), "{after:?}");
+    assert!(told(&after, &own, "type mismatch"), "{after:?}");
+    editor.asked(
+        "textDocument/hover",
+        &fill!(
+            r#"{"textDocument":{"uri":"${own}"},"position":{"line":0,"character":9}}"#,
+            own
+        ),
+    );
+
+    let output = editor.finish();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+/// A document opened before its directory exists is of the file its address comes to once it does: its errors are shown at the address it was opened at.
+#[test]
+fn a_document_opened_before_its_directory_is_shown_where_it_was_opened() {
+    let root = project("early");
+    let beside = temporary("early-link");
+    fs::create_dir_all(&beside).unwrap();
+    let link = beside.join("linked");
+    symlink(&root, &link).unwrap();
+    let address = format!("file://{}", link.join("new/scratch.crs").display());
+
+    let mut editor = Editor::launch(&beside);
+    editor.send(REFRESHED);
+    editor.receive();
+    editor.send(r#"{"jsonrpc":"2.0","method":"initialized","params":{}}"#);
+    editor.send(&opened(&address, "/std/print(\"\")\n"));
+    editor.ahead_of(REFRESH);
+
+    fs::create_dir_all(root.join("new")).unwrap();
+    editor.send(&edited(
+        &address,
+        "let m: /std/Str = 1;\n/std/print(\"\")\n",
+    ));
+    let told = editor.ahead_of(REFRESH);
+    assert!(
+        told.iter()
+            .any(|list| list.contains(&address) && list.contains("type mismatch")),
+        "{told:?}"
+    );
+
+    let output = editor.finish();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
 /// An editor discards what it held for a document it closed, so a reopen is answered even though the overlay it arrives with is exactly the one the last check read.
 #[test]
 fn a_reopened_document_is_published_again() {
