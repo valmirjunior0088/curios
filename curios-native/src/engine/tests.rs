@@ -1,4 +1,4 @@
-//! An answer is held to the row it is linked to: its operands and what it comes back with must cross as the program declares them, which is refused where the two are linked rather than when a program first calls the row. And a module runs under the recorder its caller set, on the thread built for it.
+//! An answer is held to the row it is linked to: its operands and what it comes back with must cross as the program declares them, which is refused where the two are linked rather than when a program first calls the row. And a module runs under the recorder its caller set, on the thread built for it, and one that is only described is validated and read.
 
 use {
     super::*,
@@ -14,6 +14,34 @@ use {
     },
     wasmtime::Linker,
 };
+
+/// A module exporting a memory as `memory` and a function answering an `i32` as `one`, whose body is `code`.
+fn exporting(code: &[u8]) -> Vec<u8> {
+    let body = u8::try_from(code.len()).expect("a body of a few bytes");
+
+    [
+        b"\0asm\x01\0\0\0".as_slice(),
+        b"\x01\x05\x01\x60\x00\x01\x7f",
+        b"\x03\x02\x01\x00",
+        b"\x05\x03\x01\x00\x01",
+        b"\x07\x10\x02\x06memory\x02\x00\x03one\x00\x00",
+        &[0x0a, body + 2, 1, body],
+        code,
+    ]
+    .concat()
+}
+
+/// What a module exports is told in the order it states it, and only of a module the engine admits: one whose function answers nothing where its type says an `i32` is refused, though its export section reads as well.
+#[test]
+fn a_modules_exports_are_read_where_the_engine_admits_it() {
+    let engine = test_engine();
+
+    assert_eq!(
+        module_exports(engine, &exporting(b"\x00\x41\x01\x0b")),
+        Ok(vec!["memory".to_string(), "one".to_string()])
+    );
+    assert!(module_exports(engine, &exporting(b"\x00\x0b")).is_err());
+}
 
 /// A program's rows of one declaration, `name: (operand) -> result`.
 fn declaring(name: &str, operand: WireType, result: WireType) -> ForeignStore {

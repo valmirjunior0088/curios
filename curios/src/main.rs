@@ -29,10 +29,9 @@ use {
     curios::{CABINET, TALLIES, bindings_of, emit_exe, engine_refused},
     curios_abi::RunAs,
     curios_common::{Code, Kind, OsError, Report, Style, rewrite_whole},
-    curios_cranelift::module_exports,
     curios_document::write_documentation,
     curios_module::SYNTAX,
-    curios_native::{Bundle, Compiled, GuestMap, OsHost, Stop, start_engine},
+    curios_native::{Bundle, Compiled, GuestMap, OsHost, Stop, module_exports, start_engine},
     curios_package::{
         Delivering, Entry, Fetch, Pinning, Probe, Refused, Repoint, Target, curate, note_running,
         pin, scaffold,
@@ -135,7 +134,7 @@ impl From<CompileError> for Failure {
 
 /// Say what a module's delivery turned out to be on `tree`: closing the node it arrived on, or as a node of its own where it was carried and nothing was waited for.
 ///
-/// What the provider's `answers` table may name as an export is read by compiling the module — which `curios-package` cannot do and this can, since the runtime is here. A module that will not compile reports why instead, and that is the more useful half of the answer. Bytes with no magic are not put to it: the delivery's line answers already, and wasmtime would answer again by printing both magic numbers byte by byte.
+/// What the provider's `answers` table may name as an export is read off the module, validated as the engine that will run it validates one and not compiled — which `curios-package` cannot do and this can, since the runtime is here. Bytes the engine admits no module in report why instead, and that is the more useful half of the answer. Bytes with no magic are not put to it: the delivery's line answers already, and wasmtime would answer again by printing both magic numbers byte by byte.
 fn described(tree: &mut Tree, probe: &Probe) {
     let read = |at| {
         let engine = curios_native::shared_engine().map_err(|stop| stop.to_string())?;
@@ -150,7 +149,7 @@ fn described(tree: &mut Tree, probe: &Probe) {
         Some(Ok(exports)) => vec![Piece::from(format!("exports: {}", exports.join(", ")))],
         // Onto one line, because a report is one fact per line and an engine's diagnostics are written for a terminal of their own.
         Some(Err(error)) => vec![Piece::from(format!(
-            "will not compile: {}",
+            "not a valid module: {}",
             error.split_whitespace().collect::<Vec<_>>().join(" ")
         ))],
     };

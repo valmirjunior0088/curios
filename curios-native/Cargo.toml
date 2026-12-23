@@ -26,7 +26,14 @@ curios-archive = { workspace = true }
 # The digest a bundle's archive is checked against before it is read, on the workspace's row: the launcher takes `curios-common`'s digest no more than anything else of the compiler's.
 sha2 = { workspace = true }
 # The engine without a backend, on the workspace's one row for Wasmtime: `curios-cranelift` takes the same row for the compiler, so the version that precompiles a `.cwasm` and the version this crate deserializes it with cannot drift.
-wasmtime = { workspace = true, features = ["runtime", "gc", "gc-copying", "std"] }
+# `reexport-wasmparser` names the parser the engine validates with, for the export section of a module nothing compiles: it adds no crate, and the parser is the engine's own at every version.
+wasmtime = { workspace = true, features = [
+    "runtime",
+    "gc",
+    "gc-copying",
+    "std",
+    "reexport-wasmparser",
+] }
 log = { version = "0.4.33", optional = true }
 getrandom = { version = "0.4.3" }
 socket2 = { version = "0.6.4" }

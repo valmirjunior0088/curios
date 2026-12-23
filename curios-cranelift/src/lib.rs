@@ -1,6 +1,6 @@
 //! Everything that needs a compiler behind the engine.
 //!
-//! Every operation here runs on the engine its caller hands it, [`shared_engine`](curios_native::shared_engine)'s, the one configuration a module is later instantiated under: [`precompile`] and [`serialize`] answer bytes, [`compile`] a [`MachineCode`], [`module_exports`] the names a module exports, and [`engine_compatibility`] describes the engine. Why this is a crate beside `curios-native` rather than a feature of it, and what crosses between the two, are `README.md`'s decisions; why `validate` stays with the engine is `curios-native`'s.
+//! Every operation here runs on the engine its caller hands it, [`shared_engine`](curios_native::shared_engine)'s, the one configuration a module is later instantiated under: [`precompile`] and [`serialize`] answer bytes, [`compile`] a [`MachineCode`], and [`engine_compatibility`] describes the engine. Why this is a crate beside `curios-native` rather than a feature of it, and what crosses between the two, are `README.md`'s decisions; why `validate` stays with the engine is `curios-native`'s.
 
 use {
     curios_native::MachineCode,
@@ -33,20 +33,6 @@ pub fn serialize(code: &MachineCode) -> Vec<u8> {
     code.module()
         .serialize()
         .expect("the engine writes out a module it compiled")
-}
-
-/// The names `bytes` exports, for a caller describing a module it is about to pin.
-///
-/// **Compiling is what reads them, and compiling is the stronger statement.** A module's leading magic says only what it claims to be; that this engine accepted and compiled it says the bytes are a module this toolchain can actually link. So the failure is as much of the answer as the list: a fetch that saved an error page reports what is wrong with it rather than an empty export list.
-///
-/// Here rather than in `curios-package`, which owns the row being written: reading a module needs a WebAssembly implementation, and the engine's two crates are the only ones in the workspace that have one.
-pub fn module_exports(engine: &Engine, bytes: &[u8]) -> Result<Vec<String>, String> {
-    let module = Module::new(engine, bytes).map_err(|error| format!("{error:#}"))?;
-
-    Ok(module
-        .exports()
-        .map(|export| export.name().to_string())
-        .collect())
 }
 
 /// Fold what decides whether a `.cwasm` produced here deserializes elsewhere into `hasher`: the target triple, the ISA flags Cranelift compiled for, this engine's tunables and wasm feature set, and wasmtime's own version.

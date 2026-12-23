@@ -92,6 +92,6 @@ The runtime-only Curios engine: deserialize a precompiled `.cwasm` module and ru
 
 ### Validation stays with the engine
 
-**Decision.** `validate`, which decides whether a module's bytes are one the engine's configuration admits, is this crate's; everything that compiles is `curios-cranelift`'s.
+**Decision.** `validate`, which decides whether a module's bytes are one the engine's configuration admits, is this crate's, and so is `module_exports`, which reads the names such a module exports with the parser the engine validates with; everything that compiles is `curios-cranelift`'s.
 
-**Rationale.** Validation is a wasmparser pass over bytes rather than a compilation, so a build with no backend can decide it, and the split follows Wasmtime's own: what needs a compiler is the backend's, and what needs only the engine's configuration is the engine's.
+**Rationale.** Validation is a wasmparser pass over bytes rather than a compilation, so a build with no backend can decide it, and the split follows Wasmtime's own: what needs a compiler is the backend's, and what needs only the engine's configuration is the engine's. A module is described before anything vouches for it, so it is read and not compiled: both take a time that follows what the bytes declare and not their size, and compiling them takes by far the longer. What validation cannot say, that the backend makes code of the module, is said where a program that reaches it is run, tested or built, and refused there at the row that names it.

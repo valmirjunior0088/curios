@@ -20,6 +20,7 @@ use {
         AnyRef, ArrayRefPre, ArrayType, Caller, Collector, Config, Engine, FieldType, FuncType,
         GcHeapOutOfMemory, HeapType, Linker, Module, Mutability, RefType, Rooted, StorageType,
         Store, StoreLimits, StoreLimitsBuilder, Trap, Val, ValType, WasmFeatures,
+        wasmparser::{Parser, Payload},
     },
 };
 
@@ -36,6 +37,24 @@ use turns::*;
 /// Returns the failure as a `String`; callers are free to treat a refusal as fatal, and `curios` does.
 pub fn validate(engine: &Engine, bytes: &[u8]) -> Result<(), String> {
     Module::validate(engine, bytes).map_err(|error| error.to_string())
+}
+
+/// The names `bytes` exports, for a caller describing a module it is about to pin, or why `engine` admits no such module.
+///
+/// **Validated and read, never compiled.** A module's leading magic says only what it claims to be; that it validates says it is one, so a fetch that saved something else reports what is wrong with it rather than an empty list. Compiling would say one thing more, that the backend makes code of it, at many times the cost of validating it, and what runs the module compiles it and refuses it then.
+pub fn module_exports(engine: &Engine, bytes: &[u8]) -> Result<Vec<String>, String> {
+    validate(engine, bytes)?;
+
+    let mut names = Vec::new();
+    for payload in Parser::new(0).parse_all(bytes) {
+        if let Payload::ExportSection(exports) = payload.map_err(|error| error.to_string())? {
+            for export in exports {
+                names.push(export.map_err(|error| error.to_string())?.name.to_string());
+            }
+        }
+    }
+
+    Ok(names)
 }
 
 /// The stack a module's calls nest on, in bytes.

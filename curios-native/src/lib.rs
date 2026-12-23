@@ -6,7 +6,7 @@
 //!
 //! **Runtime-only is a property of the crate, and it is checked.** No feature here reaches a compiler, so the isolated `cargo build -p curios-native` that `cargo xtask compiler launcher` runs cannot reach one, and every check builds the one configuration the launcher ships in. What holds it is `README.md`'s "The launcher is slim by exclusion": the guards in `curios/src/bundle/tests.rs` scan the launcher image that ships.
 //!
-//! [`validate`] is here and everything that compiles is `curios-cranelift`'s, as `README.md`'s "Validation stays with the engine" decides. A module compiled there arrives as a [`MachineCode`], which only an engine makes; bytes are read back through [`MachineCode::deserialize`] alone, the one door whose caller vouches for what it hands over. Binaryen is named nowhere here and never will be — optimization belongs to the native product.
+//! [`validate`] and [`module_exports`] are here and everything that compiles is `curios-cranelift`'s, as `README.md`'s "Validation stays with the engine" decides. A module compiled there arrives as a [`MachineCode`], which only an engine makes; bytes are read back through [`MachineCode::deserialize`] alone, the one door whose caller vouches for what it hands over. Binaryen is named nowhere here and never will be — optimization belongs to the native product.
 
 mod bundle;
 pub use bundle::{
@@ -55,7 +55,7 @@ mod engine;
 use engine::*;
 pub use engine::{
     Compiled, ForeignBindings, Guest, GuestMap, HOST_ANSWER, HOST_CALL, HOST_LIFT, HOST_LOWER,
-    MachineCode, Returned, TestEnd, shared_engine, start_engine, validate,
+    MachineCode, Returned, TestEnd, module_exports, shared_engine, start_engine, validate,
 };
 
 // Deliberately a namespace rather than flattened into the root, as every crate's `test_support` is, and not for ambiguity: `curios_native::test_support::GuestInstance` says at its use site that the caller reached for scaffolding rather than product API, which a flat `curios_native::GuestInstance` beside `Compiled` would not. The path is the warning label.
