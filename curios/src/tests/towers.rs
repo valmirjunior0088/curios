@@ -105,6 +105,33 @@ fn a_sixty_line_doubled_value_is_measured() {
     assert!(compiles(&bytes((65 << 60) + 1)).is_err());
 }
 
+/// Two values that each hold the line before them twice, sixty lines built apart, are compared in the lines' own number: by `Bytes/eql`, and by conversion where only their last bytes part them.
+#[test]
+fn a_sixty_line_doubled_value_is_compared() {
+    let program = |claim: &str| {
+        let run = vec!["0x07"; 65].join(", ");
+        let mut source = String::from("use /std/{Bytes, Eq}\n\n");
+        for name in ["b", "c"] {
+            source.push_str(&format!("pub let {name}0: Bytes = 0x[{run}];\n"));
+            for below in 0..60 {
+                source.push_str(&format!(
+                    "pub let {name}{}: Bytes = 0x[..{name}{below}, ..{name}{below}];\n",
+                    below + 1
+                ));
+            }
+        }
+        source.push_str(&format!("{claim}\n\n/std/print(\"ok\")\n"));
+        compiles(&source)
+    };
+
+    assert_eq!(
+        program("let same: Eq()(Bytes/eql(b60, c60), true) = Eq/refl();"),
+        Ok(())
+    );
+    assert!(program("let same: Eq()(Bytes/eql(b60, c59), true) = Eq/refl();").is_err());
+    assert!(program("let same: Eq()(0x[..b60, 0x01], 0x[..c60, 0x02]) = Eq/refl();").is_err());
+}
+
 /// A closed call whose value shares its parts is compiled in its size. The optimizer asks of each value that it would write out whether a description stands in it, and a tree of sixty-four levels that each hold the one below twice has 2⁶⁴ paths to ask along and sixty-four parts: built by a recursion and matched once, and written a line a level and handed to a recursion beside a value the program reads as it runs.
 #[test]
 fn a_closed_value_of_shared_parts_compiles_in_its_size() {

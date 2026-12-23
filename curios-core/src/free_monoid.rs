@@ -109,6 +109,11 @@ fn is_empty_bytes(term: &Term) -> bool {
     matches!(&**term, Subterm::Intrinsic(Intrinsic::Bytes( bytes)) if bytes.is_empty())
 }
 
+/// Whether `part` is a value of one symbolic byte.
+fn symbolic_byte(part: &Subterm) -> bool {
+    matches!(part, Subterm::Intrinsic(Intrinsic::BytesAppend { bytes, .. }) if is_empty_bytes(bytes))
+}
+
 /// One node of a measured spine: a literal run of that many generators, or a concatenation's operands to walk into.
 enum Spine<'a> {
     Run(usize),
@@ -510,12 +515,8 @@ impl Sequence {
 
     /// How many generators an already-reduced `value` opens with, and what follows them: `length`'s own steps taken together, `length([h, ..t])` being `length(t) + 1`. `None` where it opens with none. A part read to its end is counted in one go, and once however many paths lead to it ([`Lengths`]); only a concatenation that is not is entered.
     pub fn counted(&self, value: &Term) -> Option<(Natural, Term)> {
-        let mut lengths = Lengths::crediting(self.carrier(), |part| match part {
-            Subterm::Intrinsic(Intrinsic::BytesAppend { bytes, .. }) if is_empty_bytes(bytes) => {
-                Some(1)
-            }
-            _ => None,
-        });
+        let mut lengths =
+            Lengths::crediting(self.carrier(), |part| symbolic_byte(part).then_some(1));
         let mut count = Natural::zero();
         let mut reading = Reading::before(value);
         while let Some(part) = reading.following() {
@@ -697,6 +698,21 @@ impl<'a> Reading<'a> {
 
     /// Reads `count` generators of the stretch in hand, no more than it holds, and stands at what follows where that ends it.
     fn skip(&mut self, count: usize) {
+        self.pass(count);
+        self.stand();
+    }
+
+    /// Stands a reading that is between two parts at what follows.
+    fn stand(&mut self) {
+        if self.ended()
+            && let Some(next) = self.following()
+        {
+            self.enter(next);
+        }
+    }
+
+    /// Reads `count` generators of the stretch in hand, no more than it holds, and is between two parts where that ends it.
+    fn pass(&mut self, count: usize) {
         let ended = match &mut self.stretch {
             Some(Stretch::Bytes(run, at)) => {
                 *at += count;
@@ -711,9 +727,6 @@ impl<'a> Reading<'a> {
         };
         if ended {
             self.stretch = None;
-            if let Some(next) = self.following() {
-                self.enter(next);
-            }
         }
     }
 
@@ -801,6 +814,42 @@ impl<'a> Reading<'a> {
     }
 }
 
+/// Stands two readings at their next generators, and answers whether it passed over any: where both are between parts, a concatenation both hold next as one term is passed over whole where it is read to its end, since a value that names one part twice at every level has a path for each generator. Two that are two terms are entered a level at a time, so the parts they share are met.
+fn abreast<'a>(this: &mut Reading<'a>, that: &mut Reading<'a>, lengths: &mut Lengths<'a>) -> bool {
+    let mut passed = false;
+    while this.ended() && that.ended() {
+        let (one, other) = match (this.following(), that.following()) {
+            (Some(one), Some(other)) => (one, other),
+            (one, other) => {
+                one.into_iter().for_each(|part| this.enter(part));
+                other.into_iter().for_each(|part| that.enter(part));
+                break;
+            }
+        };
+        let (Some(Spine::Operands(here)), Some(Spine::Operands(there))) =
+            (lengths.carrier.spine(one), lengths.carrier.spine(other))
+        else {
+            this.enter(one);
+            that.enter(other);
+            continue;
+        };
+        // The length before the equality, which walks two equal terms built apart: a part of no known length would be walked again at every level.
+        if one.structural_hash() == other.structural_hash()
+            && let Some(length) = lengths.of(one)
+            && one == other
+        {
+            passed |= !length.is_zero();
+            continue;
+        }
+        this.levels.push(here);
+        that.levels.push(there);
+    }
+    this.stand();
+    that.stand();
+
+    passed
+}
+
 /// The generators two stretches share where they start, and whether the first past those is a byte against a different one. Two literal bytes are compared as values; any other two generators are one only as written where `symbols` says so, and otherwise shared by none.
 fn shared(this: &Stretch<'_>, that: &Stretch<'_>, symbols: bool) -> (usize, bool) {
     match (this, that) {
@@ -849,12 +898,20 @@ pub enum Fronts {
 
 /// Two reduced values of `sequence` read together from their fronts: a free monoid's generators are constructors, so `[a, ..u]` and `[b, ..v]` are one exactly where `a` and `b` are and `u` and `v` are, a generator and the end are apart, and two ends are one.
 ///
-/// `symbols` says whether two generators that are terms are held one where they are one term, as conversion holds them; without it only two literal bytes are compared, which is all a fold that decides may read.
+/// `symbols` says whether two generators that are terms are held one where they are one term, as conversion holds them; without it only two literal bytes are compared, which is all a fold that decides may read. Only `Bytes` is read without it.
 ///
 /// What is handed back is smaller than what was read wherever anything is: a `Rest` lost a generator at least, a `Heads` splits one generator off each side, and an `Operands` splits one operand off each, so a reader that carries on with them ends.
 pub fn fronts(sequence: &Sequence, left: &Term, right: &Term, symbols: bool) -> Fronts {
-    let (mut this, mut that) = (Reading::of(left), Reading::of(right));
-    let mut read = false;
+    let (mut this, mut that) = (Reading::before(left), Reading::before(right));
+    // A symbolic byte is one with itself only where the comparison reads symbols.
+    let mut lengths = Lengths::crediting(
+        sequence.carrier(),
+        match symbols {
+            true => |part| symbolic_byte(part).then_some(1),
+            false => |_| None,
+        },
+    );
+    let mut read = abreast(&mut this, &mut that, &mut lengths);
     while let (Some(one), Some(other)) = (&this.stretch, &that.stretch) {
         let (count, apart) = shared(one, other, symbols);
         if apart {
@@ -863,8 +920,9 @@ pub fn fronts(sequence: &Sequence, left: &Term, right: &Term, symbols: bool) -> 
         if count == 0 {
             break;
         }
-        this.skip(count);
-        that.skip(count);
+        this.pass(count);
+        that.pass(count);
+        abreast(&mut this, &mut that, &mut lengths);
         read = true;
     }
 

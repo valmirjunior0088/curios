@@ -268,10 +268,17 @@ fn every_walk_answers_a_doubling_term_in_its_own_size() {
     };
 
     // A run no concatenation fuses, under sixty that each hold the one below twice: `65 · 2⁶⁰` bytes, more than a machine word counts, and a list of `2⁶⁰` elements.
-    let bytes = (0..60).fold(
-        Term::intrinsic(Intrinsic::Bytes(Binary::from_bytes(vec![7; 65]))),
-        |below, _| Term::intrinsic(Intrinsic::bytes_concat([below.clone(), below])),
-    );
+    let run = |bytes| Term::intrinsic(Intrinsic::Bytes(Binary::from_bytes(bytes)));
+    let tower = || {
+        (0..60).fold(run(vec![7; 65]), |below, _| {
+            Term::intrinsic(Intrinsic::bytes_concat([below.clone(), below]))
+        })
+    };
+    let (bytes, twin) = (tower(), tower());
+    let ending = |value: &Term, last| {
+        Term::intrinsic(Intrinsic::bytes_concat([value.clone(), run(vec![last])]))
+    };
+    let elements = Sequence::List(Term::intrinsic(Intrinsic::NatType));
     let list = (0..60).fold(
         Term::intrinsic(Intrinsic::List {
             element: Term::intrinsic(Intrinsic::NatType),
@@ -418,6 +425,29 @@ fn every_walk_answers_a_doubling_term_in_its_own_size() {
         (
             "whether a value is read to its end",
             FreeMonoid::Bytes.whole(&bytes),
+        ),
+        (
+            "two values built apart, read together",
+            matches!(
+                fronts(&Sequence::Bytes, &bytes, &twin, false),
+                Fronts::Equal
+            ),
+        ),
+        (
+            "two values apart past what they share",
+            matches!(
+                fronts(
+                    &Sequence::Bytes,
+                    &ending(&bytes, 1),
+                    &ending(&twin, 2),
+                    true
+                ),
+                Fronts::Apart
+            ),
+        ),
+        (
+            "two lists read together",
+            matches!(fronts(&elements, &list, &list, true), Fronts::Equal),
         ),
     ];
 
