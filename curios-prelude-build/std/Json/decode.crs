@@ -9,10 +9,6 @@ let true_value() -> Parse(Str, Json) =>
 let false_value() -> Parse(Str, Json) =>
     Parse/map(Parse/str/literal("false"), (()) => Json/bool(false));
 
---- The number a run of decimal digits spells, `0` for an empty one.
-let digits_value(run: Str) -> Nat =>
-    Str/fold(run, 0, (c, n) => n * 10 + (Char/to_nat(c) - '0'));
-
 --- A nonempty run of decimal digits, owed once the character before it has been read.
 let digits1() -> Parse(Str, Str) =>
     let run = Parse/str/take_while(Char/is_ascii_digit)!;
@@ -45,7 +41,7 @@ let frac_part() -> Parse(Str, Str) =>
 let exp_fields() -> Parse(Str, Int) =>
     let sign = Parse/optional(Parse/str/char_if((c) => c == '+' || c == '-'))!;
     let run = digits1()!;
-    -- The zeros that open an exponent say nothing, and what is left is read as a number up to 4,300 digits, the bound `Json/Number/try_to_int` has.
+    -- The zeros that open an exponent say nothing, and a number is read where what is left holds up to 4,300 digits, the bound `Json/Number/try_to_int` has.
     let opened =
         match Str/find_index(run, (c) => c != '0')
         | some(at) => Str/after(run, at)
@@ -54,12 +50,16 @@ let exp_fields() -> Parse(Str, Int) =>
     match Str/length(opened) > 4300
     | true => Parse/fail("exponent past 4,300 digits")
     | false =>
-        let magnitude = Int/of_nat(digits_value(opened));
-        Parse/pure(
-            match sign
-            | some(c), c == '-' => +0 - magnitude
-            | _ => magnitude
-            end)
+        match Nat/try_of_str(run)
+        | none() => Parse/fail("expected digit")
+        | some(read) =>
+            let magnitude = Int/of_nat(read);
+            Parse/pure(
+                match sign
+                | some(c), c == '-' => +0 - magnitude
+                | _ => magnitude
+                end)
+        end
     end;
 
 --- The exponent: what follows an `e` of either case, or zero where none is written. An `e` owes a digit.

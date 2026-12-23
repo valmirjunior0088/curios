@@ -4,10 +4,6 @@ use /std/Flt/internal/{Dyadic}
 use /std/Flt/digits/{pow2, div_mod}
 use /std/Bool/{Holds}
 
---- The number a run of decimal digits spells, `0` for an empty one.
-pub let decimal_value(run: Str) -> Nat =>
-    Str/fold(run, 0, (c, n) => n * 10 + (Char/to_nat(c) - '0'));
-
 --- What a value of `negative`'s sign beyond the overflow threshold rounds to in `r`, or one below half the least subnormal when `below`. The decimal and hex readers answer with it rather than build so large or so small a number.
 pub let clamped(r: Rounding, negative: Bool, below: Bool) -> Flt =>
     match below
@@ -95,10 +91,10 @@ pub let exponent_after(lower: Char, upper: Char) -> Parse(Str, Int) =>
     | some(_) =>
         let negative = sign()!;
         let run = decimal_run()!;
-        match Str/is_empty(run)
-        | true => Parse/fail("expected an exponent")
-        | false =>
-            let magnitude = Int/of_nat(decimal_value(run));
+        match Nat/try_of_str(run)
+        | none() => Parse/fail("expected an exponent")
+        | some(read) =>
+            let magnitude = Int/of_nat(read);
             Parse/pure(
                 match negative | true => +0 - magnitude | false => magnitude end)
         end
@@ -178,17 +174,11 @@ pub let hexadecimal(r: Rounding, negative: Bool) -> Parse(Str, Flt) =>
 pub let decimal(r: Rounding, negative: Bool) -> Parse(Str, Flt) =>
     let whole = decimal_run()!;
     let fraction = fraction_of(decimal_run())!;
-    match Str/is_empty(whole) && Str/is_empty(fraction)
-    | true => Parse/fail("expected a digit")
-    | false =>
+    match Nat/try_of_str(Str/concat(whole, fraction))
+    | none() => Parse/fail("expected a digit")
+    | some(digits) =>
         let exponent = exponent_after('e', 'E')!;
-        let spelled = Str/concat(whole, fraction);
-        Parse/pure(
-            of_decimal_in(
-                r,
-                negative,
-                decimal_value(spelled),
-                exponent - Int/of_nat(Str/length(fraction))))
+        Parse/pure(of_decimal_in(r, negative, digits, exponent - Int/of_nat(Str/length(fraction))))
     end;
 
 --- A whole number text, read to its end: a sign, then a special name, hex text, or — where `decimals` — decimal text.

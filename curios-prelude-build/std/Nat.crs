@@ -115,7 +115,7 @@ pub use Scale/{let Scale}
 --- The laws a proof the elaborator writes from the facts in scope cites at `Nat`: a `pub` inside it reaches all of `Nat` and no further.
 mod linear
 
-use /std/{Str, Option, Char, Bool, Show, Spell, Hash, Eq}
+use /std/{Str, Option, Char, Bool, Show, Spell, Hash, Eq, Byte, Bytes}
 use /std/ops/{Eql, Add, Sub, Mul, Div, Rem}
 use /std/Bool/{True, Holds}
 
@@ -191,18 +191,25 @@ pub let to_str(n: Nat) -> Str =>
 
 --- The number a nonempty run of decimal digits spells, or `none` for any other text.
 pub let try_of_str(s: Str) -> Option(Nat) =>
+    -- Nine digits a step: `part` holds those read since the last, and `scale` ten to how many they are, so the whole number is multiplied a ninth as often. A digit is one byte, and a byte of a longer character is none.
+    let go(b: Bytes, whole: Nat, part: Nat, scale: Nat) -> Option(Nat) =>
+        match b
+        | 0x[] => Option/some(whole * scale + part)
+        | 0x[h, ..t] =>
+            let c = Byte/to_nat(h);
+            match in_range(c, '0', '9')
+            | true =>
+                let next = part * 10 + (c - '0');
+                match scale == 100000000
+                | true => go(t, whole * 1000000000 + next, 0, 1)
+                | false => go(t, whole, next, scale * 10)
+                end
+            | false => Option/none()
+            end
+        end;
     match Str/is_empty(s)
     | true => Option/none()
-    | false =>
-        Str/fold(
-            s,
-            Option/some(0),
-            (cp, acc) =>
-                let n = acc!;
-                match Char/is_ascii_digit(cp)
-                | true => Option/some(n * 10 + (Char/to_nat(cp) - '0'))
-                | false => Option/none()
-                end)
+    | false => go(Str/to_bytes(s), 0, 0, 1)
     end;
 
 --- `a - 1`, and `0` at zero.

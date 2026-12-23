@@ -173,7 +173,7 @@ pub fn string_walk_ladder_measurements() {
         for name in envs
             .iter()
             .filter_map(|line| line.split("struct.new ").nth(1))
-            .filter(|name| name.contains("/Str/") || name.contains("/Nat/try_of_str"))
+            .filter(|name| name.contains("/Str/") || name.contains("/read"))
         {
             *walk.entry(name).or_default() += 1;
         }
