@@ -444,7 +444,7 @@ pub fn parse_line_str<'a>(state: ParserState<'a>) -> Parsed<'a, StrLit> {
 enum BlockPiece<'a> {
     Within(LinePiece<'a>),
     Newline,
-    /// A backslash before a newline: the line joins the next.
+    /// A backslash before a newline, with nothing but blanks between, which are stripped as any line's last ones are: the line joins the next.
     Join,
 }
 
@@ -465,8 +465,11 @@ fn parse_block_piece<'a>(state: ParserState<'a>) -> Parsed<'a, BlockPiece<'a>> {
             false => pure(BlockPiece::Within(LinePiece::Text(run))).boxed(),
         })
         .or(take_exact("\n").map(|()| BlockPiece::Newline))
-        // Tried before the general escape, where a backslash before a newline would stand beside it.
-        .or(take_exact("\\\n").map(|()| BlockPiece::Join))
+        // Tried before the general escape, where the backslash would stand for itself beside the newline or the first of the blanks.
+        .or(take_exact("\\")
+            .and_drop(take_while(|char| char == ' ' || char == '\t'))
+            .and_drop(take_exact("\n"))
+            .map(|()| BlockPiece::Join))
         .or(take_exact("\\").and_keep(
             parse_escape_tail.map(|escaped| BlockPiece::Within(LinePiece::Escape(escaped))),
         ))

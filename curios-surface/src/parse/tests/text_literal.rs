@@ -348,3 +348,43 @@ fn a_block_string_prints_as_a_block_that_reads_back() {
         assert_eq!(printed.parse::<Term>().unwrap(), block(value), "{printed}");
     }
 }
+
+/// A backslash joins two lines past the blanks after it, a line's last blanks being stripped before its escapes are read. One that another escapes joins nothing, and one before a blank within a line stands for itself.
+#[test]
+fn a_backslash_joins_two_lines_past_the_blanks_after_it() {
+    for (line, expected) in [
+        ("a\\", "ab"),
+        ("a\\ ", "ab"),
+        ("a\\\t ", "ab"),
+        ("a \\ ", "a b"),
+        ("\\ ", "b"),
+        ("a\\\\ ", "a\\\nb"),
+        ("a\\ c", "a\\ c\nb"),
+    ] {
+        let source = format!("\"\"\"\n    {line}\n    b\n    \"\"\"");
+        let read = source.parse::<Term>().unwrap();
+        let printed = read.printed(&SYNTAX).to_string();
+
+        assert_eq!(read, block(expected), "{source}");
+        assert_eq!(printed.parse::<Term>().unwrap(), read, "{printed}");
+    }
+}
+
+/// A character no reader sees prints as its escape, and a backslash that stood for itself before it as its own, so the string reads back as it was.
+#[test]
+fn a_backslash_before_an_unseen_character_prints_as_its_own_escape() {
+    for (source, printed) in [
+        ("\"\\\ta\"", "\"\\\\\\ta\""),
+        ("\"\\\ra\"", "\"\\\\\\ra\""),
+        ("\"\\\u{200B}a\"", "\"\\\\\\u{200B}a\""),
+        // Two backslashes are one escaped already, and a tab with none before it takes its escape alone.
+        ("\"\\\\\ta\"", "\"\\\\\\ta\""),
+        ("\"a\ta\"", "\"a\\ta\""),
+        ("\"\"\"\n\\\ta\n\"\"\"", "\"\"\"\n\\\\\\ta\n\"\"\""),
+    ] {
+        let read = source.parse::<Term>().unwrap();
+
+        assert_eq!(read.printed(&SYNTAX).to_string(), printed, "{source:?}");
+        assert_eq!(printed.parse::<Term>().unwrap(), read, "{printed}");
+    }
+}

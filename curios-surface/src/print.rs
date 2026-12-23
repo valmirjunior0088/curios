@@ -687,17 +687,34 @@ fn print_char_literal(literal: CharLit) -> Printer {
     pure(format!("'{escaped}'"))
 }
 
-/// A literal's text as it was written, but for a character no reader sees, which takes its escape — a tab and a carriage return their named ones, any other its braced one: the formatter keeps the spelling an author chose, an escape among it, and never leaves a character that prints as nothing where the reader cannot see it.
+/// A literal's text as it was written, but for a character no reader sees, which takes its escape — a tab and a carriage return their named ones, any other its braced one: the formatter keeps the spelling an author chose, an escape among it, and never leaves a character that prints as nothing where the reader cannot see it. A backslash that stood for itself before such a character is written as its escape, or it would take the one that follows it.
 fn visible(written: &str) -> String {
-    written
-        .chars()
-        .map(|character| match character {
-            '\t' => "\\t".to_string(),
-            '\r' => "\\r".to_string(),
-            hidden if unseen(hidden) => braced_escape(hidden),
-            character => character.to_string(),
-        })
-        .collect()
+    let mut spelled = String::with_capacity(written.len());
+    // Whether the last character is a backslash that no other escapes.
+    let mut open = false;
+    for character in written.chars() {
+        let escape = match character {
+            '\t' => Some("\\t".to_string()),
+            '\r' => Some("\\r".to_string()),
+            hidden if unseen(hidden) => Some(braced_escape(hidden)),
+            _ => None,
+        };
+        match escape {
+            Some(escape) => {
+                if open {
+                    spelled.push('\\');
+                }
+                spelled.push_str(&escape);
+                open = false;
+            }
+            None => {
+                spelled.push(character);
+                open = character == '\\' && !open;
+            }
+        }
+    }
+
+    spelled
 }
 
 /// A scalar as `\u{…}`, for a character a literal cannot show — what [`unseen`] reads as printing as nothing, a control, a format character such as a zero-width joiner or a direction override, white space other than a blank: written verbatim it is a byte no reader sees, and the escape is the only spelling of it that survives a reading.
