@@ -37,7 +37,7 @@ pub struct Governing {
     pub members: BTreeMap<String, PathBuf>,
     /// The governing root: the umbrella's directory when one governs, and the package's otherwise. `.curios/` sits beside it.
     pub root: PathBuf,
-    /// The cabinet the invocation files what it keeps for reuse in: the one whoever ran it named, or the root's own.
+    /// The cabinet the invocation files what it keeps for reuse in: the one whoever ran it named, the one that delivered the root where it is a delivered tree, or the root's own.
     pub cabinet: Cabinet,
 }
 

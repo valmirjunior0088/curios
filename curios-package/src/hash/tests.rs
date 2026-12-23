@@ -184,6 +184,23 @@ fn a_special_file_in_a_delivered_tree_is_refused() {
     assert!(refusal.ends_with("/s"), "{refusal}");
 }
 
+/// A tree that holds a `.curios` is refused as it lies on the disk, wherever in it that stands. The control's name holds it within a longer one.
+#[test]
+fn products_in_a_delivered_tree_are_refused() {
+    TreeHash::of(&tree("no-products", &[(".curios-notes/x", "")])).expect("a tree of sources");
+
+    for (name, place) in [("at-the-root", ".curios"), ("beneath", "base/.curios")] {
+        let root = tree(name, &[("lib.crs", ""), (&format!("{place}/x"), "")]);
+
+        let refusal = TreeHash::of(&root)
+            .map(|_| ())
+            .expect_err("a delivered tree may hold no `.curios`")
+            .render();
+        assert!(refusal.starts_with("products in a tree\n"), "{refusal}");
+        assert!(refusal.ends_with(&format!("/{place}")), "{refusal}");
+    }
+}
+
 /// A tree that holds a repository is refused as it lies on the disk, so one filed before a delivery refused it is held by nobody. The control holds the same names apart.
 #[test]
 fn a_repository_in_a_delivered_tree_is_refused() {

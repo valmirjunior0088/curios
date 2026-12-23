@@ -188,6 +188,29 @@ fn a_filed_tree_that_holds_a_repository_names_curate() {
     assert!(refusal.contains("try; curios curate"), "{refusal}");
 }
 
+/// A delivered tree, and any package beneath it, files into the cabinet that delivered it, so nothing kept of one is written into it; a cabinet named for the run stands in for that one too. The controls stand beside a tree's place and are none.
+#[test]
+fn a_delivered_tree_files_into_the_cabinet_that_delivered_it() {
+    let own = Cabinet::of(Path::new("/w/u"), None);
+    let digest = "d".repeat(64);
+    let tree = own.source(&TreeHash::parse(&format!("c1:{digest}")).unwrap());
+
+    for project in [tree.clone(), tree.join("packages/base")] {
+        assert_eq!(Cabinet::of(&project, None), own);
+        assert_eq!(
+            Cabinet::of(&project, Some(Path::new("/shared"))).directory(),
+            Path::new("/shared")
+        );
+    }
+    for beside in [
+        own.directory().join("sources/c1"),
+        own.directory().join("sources/c1/short"),
+        own.directory().join("foreign/c1").join(&digest),
+    ] {
+        assert_eq!(Cabinet::holding(&beside), None, "{}", beside.display());
+    }
+}
+
 /// A project's own cabinet is refused where a link stands at `.curios/`, at the cabinet, or at a place in it a command lists or makes a file in; the control holds a directory there. One the caller named is not asked of.
 #[test]
 fn a_link_in_the_way_of_a_projects_own_cabinet_is_refused() {

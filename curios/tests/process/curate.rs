@@ -291,3 +291,66 @@ fn a_pin_says_the_key_it_removes() {
             .contains("url")
     );
 }
+
+/// A command run inside a delivered tree writes nothing there, so the project that pinned the tree still holds it: what is kept goes to the cabinet that delivered it, and what would be emitted within the tree is refused, by default or named, before anything is compiled. The control puts it outside.
+#[test]
+fn a_command_inside_a_delivered_tree_leaves_it_as_it_was_fetched() {
+    let root = Temporary::new("cli-curate", "inside");
+    let configuration = root.join("gitconfig");
+    write(&root, "gitconfig", "");
+    let url = origin(
+        &root,
+        &configuration,
+        "dep",
+        &[
+            ("lib.crs", "pub let said : /std/Nat = 1;\n"),
+            ("exe.crs", "/std/print(\"\")\n"),
+        ],
+    );
+    let app = app(&root);
+    write(&app, "lib.crs", "pub let same : /std/Nat = /dep/said;\n");
+    let pinned = curios(
+        &app,
+        &configuration,
+        &["pin", "dependency", "dep", "--git", &url, "--rev", "HEAD"],
+    );
+    assert!(pinned.status.success(), "{pinned:?}");
+    let delivered = fs::read_dir(app.join(".curios/cabinet/sources/c1"))
+        .unwrap()
+        .next()
+        .expect("the tree the pin delivered")
+        .unwrap()
+        .path();
+    let held = || {
+        let held = curios(&app, &configuration, &["check"]);
+        assert!(held.status.success(), "{held:?}");
+    };
+    held();
+
+    for arguments in [["check"], ["run"]] {
+        let ran = curios(&delivered, &configuration, &arguments);
+        assert!(ran.status.success(), "{arguments:?}: {ran:?}");
+        held();
+    }
+    for arguments in [
+        &["compile"][..],
+        &["compile", "--output", "dep"],
+        &["document"],
+        &["document", "--output", "made/for/it"],
+        &["document", "--std", "site"],
+    ] {
+        let refused = curios(&delivered, &configuration, arguments);
+        assert!(!refused.status.success(), "{arguments:?}: {refused:?}");
+        let said = String::from_utf8(refused.stderr).unwrap();
+        assert!(
+            said.contains("output in a delivered tree"),
+            "{arguments:?}: {said}"
+        );
+    }
+    let site = root.join("site").display().to_string();
+    let elsewhere = curios(&delivered, &configuration, &["document", "--output", &site]);
+    assert!(elsewhere.status.success(), "{elsewhere:?}");
+
+    assert!(!delivered.join(".curios").exists());
+    held();
+}

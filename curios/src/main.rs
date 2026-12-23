@@ -637,10 +637,12 @@ fn dispatch() -> Result<(), Failure> {
             let (record, output, mut tree) = match std {
                 // The standard library has no package to file its pages under, so the flag names where they go rather than a directory being guessed. Nothing is compiled for it, so its tree is its subject's alone.
                 Some(directory) => {
+                    let output = contract
+                        .outside(Output::Named(directory), || "--std ~/site".to_string())?;
                     let record = std_documentation();
                     let tree = Tree::of(&Subject::Mounted(record.prefix), None);
 
-                    (record, Output::Named(directory), tree)
+                    (record, output, tree)
                 }
                 None => {
                     let library =

@@ -49,16 +49,37 @@ pub struct Cabinet {
 }
 
 impl Cabinet {
-    /// The cabinet the project at `project` files into: the directory `named` names, where whoever ran the command named one for every project it sees, and the project's own otherwise.
+    /// The cabinet the project at `project` files into: the directory `named` names, where whoever ran the command named one for every project it sees; the cabinet that delivered it, where the project is a delivered tree or stands in one ([`holding`](Self::holding)); and the project's own otherwise.
     ///
-    /// Named by the caller and never looked for: what names it is the command line's to read, so no cabinet a suite opens is any but the one it names.
+    /// Named by the caller and never looked for: what names one is the command line's to read, so no cabinet a suite opens is any but the one it names.
     pub fn of(project: &Path, named: Option<&Path>) -> Self {
-        Self {
-            directory: named.map_or_else(|| project.join(PRODUCTS).join(OWN), Path::to_path_buf),
+        match named {
+            Some(directory) => Self {
+                directory: directory.to_path_buf(),
+            },
+            None => Self::holding(project).unwrap_or_else(|| Self {
+                directory: project.join(PRODUCTS).join(OWN),
+            }),
         }
     }
 
-    /// The cabinet [`of`](Self::of) names, for a command that files into it or collects it: a project's own is refused where a link stands in its way ([`refuse_links`]). One the caller named is where they placed it, links and all.
+    /// The cabinet that holds the delivered tree `directory` is, or stands in, read off the path as [`source`](Self::source) lays one out. `None` where no directory at or above it is a tree's place.
+    ///
+    /// **Nothing is written into a delivered tree**, since it is held only while it hashes to its name: what a command keeps of one goes where the tree came from, whose keys say nothing of which project asked, and what a command emits has no place there.
+    pub fn holding(directory: &Path) -> Option<Self> {
+        directory.ancestors().find_map(|tree| {
+            let digest = tree.file_name()?.to_str()?;
+            let scheme = tree.parent()?.file_name()?.to_str()?;
+            let hash = TreeHash::parse(&format!("{scheme}:{digest}")).ok()?;
+            let cabinet = Self {
+                directory: tree.ancestors().nth(3)?.to_path_buf(),
+            };
+
+            (cabinet.source(&hash) == tree).then_some(cabinet)
+        })
+    }
+
+    /// The cabinet [`of`](Self::of) names, for a command that files into it or collects it: a project's own, or the one that delivered it, is refused where a link stands in its way (`refuse_links`). One the caller named is where they placed it, links and all.
     ///
     /// **Asked of each directory a command makes a file in or lists**, so an entry of a family is asked itself and not listed. A delivered tree's hash refuses a link wherever it is read, and an object holds files alone, each renamed into its place, which replaces a link and writes through none. A delivery's staging is asked itself too: the delivery made it, what `git` put in it may hold links, and a refusal would keep the collection from ever taking away one that was interrupted.
     pub fn opened(project: &Path, named: Option<&Path>) -> Result<Self, Box<Report>> {

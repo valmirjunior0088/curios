@@ -632,7 +632,7 @@ impl Contract {
         Ok(program)
     }
 
-    /// Where what `program` is built into for `target` is written: the path `output` names, or the place the package that declares it files it — refused for a program no package declares, which has none.
+    /// Where what `program` is built into for `target` is written: the path `output` names, or the place the package that declares it files it — refused for a program no package declares, which has none, and within a delivered tree ([`Contract::outside`]).
     pub fn output(
         &self,
         program: &Program,
@@ -641,26 +641,64 @@ impl Contract {
     ) -> Result<Output, Box<Report>> {
         assert_eq!(self.product, Product::Executable, "{}", self.command);
 
-        match (output, program.home()) {
-            (Some(output), _) => Ok(Output::Named(output.to_path_buf())),
-            (None, Some(home)) => Ok(Output::Filed {
+        let output = match (output, program.home()) {
+            (Some(output), _) => Output::Named(output.to_path_buf()),
+            (None, Some(home)) => Output::Filed {
                 root: home.root.clone(),
                 path: home.built(target)?,
-            }),
-            (None, None) => Err(homeless(self.command, program.entry())),
-        }
+            },
+            (None, None) => return Err(homeless(self.command, program.entry())),
+        };
+
+        self.outside(output, || {
+            let built = match target {
+                Target::Native => String::new(),
+                Target::Browser => format!("--target {} ", target.spelled()),
+            };
+            match (program.home(), program.entry()) {
+                (Some(home), _) => format!("{0} {built}--output ~/{0}", home.executable),
+                (None, Entry::File(path)) => {
+                    format!("{} {built}--output ~/program", path.display())
+                }
+                (None, Entry::Stdin(_)) => format!("- {built}--output ~/program"),
+            }
+        })
     }
 
-    /// Where the pages of `library` are written: the directory `output` names, or its package's place among its project's products.
+    /// Where the pages of `library` are written: the directory `output` names, or its package's place among its project's products, refused within a delivered tree ([`Contract::outside`]).
     pub fn pages(&self, library: &Library, output: Option<PathBuf>) -> Result<Output, Box<Report>> {
         assert_eq!(self.product, Product::Pages, "{}", self.command);
 
-        match output {
-            Some(output) => Ok(Output::Named(output)),
-            None => Ok(Output::Filed {
+        let output = match output {
+            Some(output) => Output::Named(output),
+            None => Output::Filed {
                 root: library.root.clone(),
                 path: Products::opened(library.root.clone())?.documentation(&library.package),
-            }),
+            },
+        };
+
+        self.outside(output, || "--output ~/site".to_string())
+    }
+
+    /// `output`, refused where it is within a delivered tree, which is held only as it was fetched; `tried` spells the arguments that put it elsewhere. Asked of the nearest directory at or over its path that stands, since what is built may be written in directories yet to be made.
+    pub fn outside(
+        &self,
+        output: Output,
+        tried: impl FnOnce() -> String,
+    ) -> Result<Output, Box<Report>> {
+        let place = here()?.join(output.path());
+        let standing = place.ancestors().find_map(|at| at.canonicalize().ok());
+
+        match standing.is_some_and(|at| Cabinet::holding(&at).is_some()) {
+            false => Ok(output),
+            true => Err(Refused::of("output in a delivered tree")
+                .stating(format_args!(
+                    "`{}` would write what it builds here",
+                    self.command
+                ))
+                .stating("a delivered tree is held only as it was fetched")
+                .trying(format!("curios {} {}", self.command, tried()))
+                .about_path(&place)),
         }
     }
 

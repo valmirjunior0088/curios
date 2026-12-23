@@ -21,8 +21,13 @@ use {
     },
 };
 
-/// Take away from the own cabinet of the project at `root`, and from its `.curios/`, everything the project does not reach, a staging only once it is a day old at `now` (`STALE`): nothing where what it reaches cannot be read whole ([`Reach::of`]), nor where a link stands in the cabinet's way ([`Cabinet::opened`]).
+/// Take away from the own cabinet of the project at `root`, and from its `.curios/`, everything the project does not reach, a staging only once it is a day old at `now` (`STALE`): nothing where what it reaches cannot be read whole ([`Reach::of`]), nor where a link stands in the cabinet's way ([`Cabinet::opened`]), and nothing for a delivered tree ([`Cabinet::holding`]).
 pub fn collect_project(root: &Path, now: SystemTime) {
+    // A delivered tree files into the cabinet that delivered it, which is another project's to collect: by this one's reach, that project's own would go.
+    if Cabinet::holding(root).is_some() {
+        return;
+    }
+
     let Ok(reach) = Reach::of(root) else {
         return;
     };

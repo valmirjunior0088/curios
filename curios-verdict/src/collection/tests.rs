@@ -249,6 +249,29 @@ fn a_tree_stays_while_a_manifest_pins_it() {
     assert!(!module.exists());
 }
 
+/// A delivered tree collects nothing: it files into the cabinet that delivered it, whose own project reaches what this one does not.
+#[test]
+fn a_delivered_tree_collects_nothing_of_the_cabinet_that_delivered_it() {
+    let root = umbrella("delivered");
+    file(&root, "app", Compiled::Built);
+    let filed = objects(&root);
+    let hash = TreeHash::parse(&format!("c1:{}", "d".repeat(64))).unwrap();
+    let delivered = Cabinet::of(&root, None).source(&hash);
+    put(
+        &delivered.join("curios.toml"),
+        &format!(
+            "compiler = \"{}\"\nname = \"dep\"\n",
+            env!("CARGO_PKG_VERSION")
+        ),
+    );
+    put(&delivered.join("lib.crs"), "");
+
+    collect_project(&delivered, SystemTime::now());
+
+    assert_eq!(objects(&root), filed);
+    assert!(delivered.is_dir());
+}
+
 /// Nothing is taken from what a link in the cabinet's way leads to: not where `.curios/` is one, nor where a family of the cabinet is.
 #[test]
 fn nothing_is_taken_through_a_link() {
