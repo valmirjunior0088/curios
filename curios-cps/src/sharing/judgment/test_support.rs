@@ -212,16 +212,8 @@ impl Forged {
             .iter()
             .map(|name| self.value(name))
             .collect::<Vec<_>>();
-        self.module.define_continuation(
-            target,
-            Continuation {
-                lineage: None,
-                debug_name: None,
-                params: params.clone(),
-                body,
-                terminates: false,
-            },
-        );
+        self.module
+            .define_continuation(target, continuation_of(params.clone(), body));
         (target, params.into_iter().map(Atom::Value).collect())
     }
 
@@ -485,7 +477,17 @@ fn value_of(atom: &Atom) -> ValueId {
     }
 }
 
-fn function_of(
+pub fn continuation_of(params: Vec<ValueId>, body: NodeId) -> Continuation {
+    Continuation {
+        lineage: None,
+        debug_name: None,
+        params,
+        body,
+        terminates: false,
+    }
+}
+
+pub fn function_of(
     name: &str,
     params: Vec<ValueId>,
     return_cont: ContinuationId,

@@ -2,7 +2,7 @@
 
 **What breaks today.** A value nothing else holds is copied where a plain reading of the program says it may be written: two entries of [the findings](000-findings.md) name programs that pay it. The analysis that looks for writes has one rule for each case somebody met. Six times a case nobody had met made it wrong, and a pure program printed a wrong number with no error. The judgment now refuses such a write, so a seventh would cost a copy; but the analysis that has to be right case by case is still there, beside the rule that has no cases.
 
-**Its next step is stage 3**, a delivery: stages 1 and 2 have landed, so the judgment stands over today's analysis, and a write it refuses is a copy. **Restated on 2026-12-23**, after a prototype: the search takes the place of today's analysis in the same effort, since the judgment refused no write that was right, and the search found every write today's analysis finds in the library and the programs. The rule gained the sentences the prototype showed missing.
+**Its next step is stage 4**, a delivery: stages 1 to 3 have landed, so the judgment stands over today's analysis, held by its written modules and by modules drawn at random, and a write it refuses is a copy. **Restated on 2026-12-23**, after a prototype: the search takes the place of today's analysis in the same effort, since the judgment refused no write that was right, and the search found every write today's analysis finds in the library and the programs. The rule gained the sentences the prototype showed missing.
 
 ## In short
 
@@ -34,7 +34,7 @@ It printed 138002, and 290002 is right. Nothing names `r` after the inner `match
 | A program | A copy, wherever the judgment refuses a write that was right. The prototype lost none of today's 173 in the library's tests or 65 in 32 programs, and in small modules drawn at random 3 of 1,173 with nothing gained in exchange |
 | Every compile | More time in this pass: 1.8 s against 0.8 s on `programs/toml_round_trip.crs`, by an untuned prototype on a busy machine. Stage 4 brings it down, and the user decides on the figure |
 | The compiler | 1,500 to 2,000 lines come, a guess, and 1,260 to 1,600 or more of the 3,713 lines of `sharing.rs` go |
-| The tests | One generator and one small interpreter written by hand, about 550 lines, accepted by the user |
+| The tests | One generator and one small interpreter written by hand, about 1,100 lines. A closure stands in them for a box and a cell, which the judgment shares alike |
 
 ## What is wrong today
 
@@ -479,8 +479,6 @@ The refusals are kept by the CPS module, by function, as it keeps its heap twins
 
 The branch leaves the compiler whole after each stage, and lands once, after the fifth.
 
-3. **Small modules drawn at random.** `drawn.rs`, among the judgment's tests, draws small CPS modules, and runs each twice in a small interpreter, once writing in place and once copying: the two answer alike. It draws tuples, closures, cells, calls, loops, recursive functions, constant lists and every list operation. A fixed set runs in the suite. Check: it finds a wrong answer with each of three faults put in the judgment by hand; and a written module holds the fault that takes thousands of draws. [A property is tested one way](../301-a-property-is-tested-one-way.md) would later gather it. It does not replace the modules above: a draw seldom reaches several of the 24.
-
 4. **The search takes the analysis's place.** It proposes the writes; then it chooses the copies; then its second run starts from the statements of the first; then what it lets go is deleted. Check:
    - As many writes as before in every program and in the library, or each one lost is named and accepted by the user.
    - The findings "Keeping a number read out of a part counts as holding the part" and "Reading a value through a recursive function before it is rebuilt copies it", each by its own check; their entries go.
@@ -505,7 +503,6 @@ What is bought is not size: a fault of this kind costs a copy, and no longer an 
 
 | Fails at | What is left |
 | --- | --- |
-| Stage 3 | The judgment over today's analysis, held by its written modules |
 | Stage 4 | The judgment over today's analysis: a fault costs a copy, and never an answer |
 
 ## Open

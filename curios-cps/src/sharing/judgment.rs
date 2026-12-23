@@ -1356,6 +1356,9 @@ impl<'a> Judge<'a> {
 }
 
 #[cfg(test)]
+mod drawn_tests;
+
+#[cfg(test)]
 mod fault_tests;
 
 #[cfg(test)]
