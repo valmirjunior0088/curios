@@ -309,7 +309,7 @@ pub fn parse_string_chunk<'a>(state: ParserState<'a>) -> Parsed<'a, String> {
         .parse(state)
 }
 
-/// What follows a backslash, in either string spelling: the five one-letter escapes and the braced Unicode scalar translated, and any other character standing beside its backslash — an unrecognized escape is not an error, so e.g. `\%` in source yields the two literal characters `\` and `%`. `\u` alone is one of them; only `\u{` is reserved, below.
+/// What follows a backslash, in either string spelling: the five one-letter escapes and the braced Unicode scalar translated, and any other character standing beside its backslash but a newline, which ends the line of a one-line string and joins a block's — an unrecognized escape is not an error, so e.g. `\%` in source yields the two literal characters `\` and `%`. `\u` alone is one of them; only `\u{` is reserved, below.
 fn parse_escape_tail<'a>(state: ParserState<'a>) -> Parsed<'a, String> {
     take_exact("n")
         .map(|_| "\n".to_string())
@@ -318,13 +318,15 @@ fn parse_escape_tail<'a>(state: ParserState<'a>) -> Parsed<'a, String> {
         .or(take_exact("\\").map(|()| "\\".to_string()))
         .or(take_exact("\"").map(|()| "\"".to_string()))
         .or(parse_unicode_escape.map(|char| char.to_string()))
-        .or(take_n(1).map(|char| format!("\\{char}")))
+        .or(not_ahead("\n")
+            .and_keep(take_n(1))
+            .map(|char| format!("\\{char}")))
         .parse(state)
 }
 
-/// A raw newline inside a one-line string literal, refused by name: the block form is the spelling for text that spans lines, and accepting the newline here would give one value two spellings for the formatter to choose between.
+/// A raw newline inside a one-line string literal, a backslash before it or none, refused by name: the block form is the spelling for text that spans lines, and accepting the newline here would give one value two spellings for the formatter to choose between.
 fn refuse_line_break_in_string<'a>(state: ParserState<'a>) -> Parsed<'a, ()> {
-    mark().and_drop(take_exact("\n")).flat_map(|start| {
+    mark().and_drop(take_exact("\n").or(take_exact("\\\n"))).flat_map(|start| {
         commit(fail_from(
             &start,
             &["a string literal ends before its line does", "close it with `\"`", "or spell text that spans lines as a block string literal: `\"\"\"`, a newline, the lines, a newline and `\"\"\"`"],
@@ -536,7 +538,7 @@ pub fn parse_block_str<'a>(state: ParserState<'a>) -> Parsed<'a, StrLit> {
         .parse(state)
 }
 
-/// How far the string or character literal `text` opens with runs, whatever its value: as far as its reader takes one whose value it accepts. One that nothing closes hides as little as it can: a one-line string the rest of its line, past which a backslash carries it; a block string its opener's line; and a character its opener alone. `None` where `text` opens with none.
+/// How far the string or character literal `text` opens with runs, whatever its value: as far as its reader takes one whose value it accepts. One that nothing closes hides as little as it can: a one-line string the rest of its line; a block string its opener's line; and a character its opener alone. `None` where `text` opens with none.
 pub fn literal_extent(text: &str) -> Option<usize> {
     if let Some(body) = text.strip_prefix("\"\"\"") {
         let closer = unescaped(body, |rest| rest.starts_with("\"\"\""));
@@ -544,7 +546,7 @@ pub fn literal_extent(text: &str) -> Option<usize> {
     }
     if let Some(body) = text.strip_prefix('"') {
         return Some(
-            match unescaped(body, |rest| rest.starts_with(['"', '\n'])) {
+            match unescaped(body, |rest| rest.starts_with('"') || ends_its_line(rest)) {
                 Some(at) if body[at..].starts_with('"') => 1 + at + 1,
                 Some(at) => 1 + at,
                 None => text.len(),
@@ -552,15 +554,17 @@ pub fn literal_extent(text: &str) -> Option<usize> {
         );
     }
 
-    // No backslash carries a character past its line.
     let body = text.strip_prefix('\'')?;
-    let end = unescaped(body, |rest| {
-        rest.starts_with(['\'', '\n']) || rest.starts_with("\\\n")
-    });
+    let end = unescaped(body, |rest| rest.starts_with('\'') || ends_its_line(rest));
     Some(match end {
         Some(at) if body[at..].starts_with('\'') => 1 + at + 1,
         Some(_) | None => 1,
     })
+}
+
+/// Whether the line a one-line string or a character stands on ends at `rest`: no backslash carries either past it.
+fn ends_its_line(rest: &str) -> bool {
+    rest.starts_with('\n') || rest.starts_with("\\\n")
 }
 
 /// The first place in a literal's `body` where `ends` holds of the text left, no backslash standing before it.

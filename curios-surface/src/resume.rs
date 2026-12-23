@@ -22,7 +22,7 @@ pub fn places_in_module(broken: Breakage<'_>) -> impl Iterator<Item = usize> {
 
 /// Where the first item shares its line with what stands before it, no line can be told to stand where it does: there is no margin, and no line is a place.
 ///
-/// **On the broken item's own line a place needs no margin.** Past a `;` that stands in none of that line's brackets, a word that begins a declaration and never a term ([`DECLARATION_HEADS`]) begins an item, since no body goes on with one: `pub let x : Nat = ; pub let y : Nat = 2;` loses `x` alone. A `let` there is a body's own and is no place. The brackets are counted from the broken item's head to the first newline outside a string or comment, so a string carried over a newline, or a block string, carries the count to the line it ends on and no further; a closer that closes nothing the count opened ends it, where a depth would be made up.
+/// **On the broken item's own line a place needs no margin.** Past a `;` that stands in none of that line's brackets, a word that begins a declaration and never a term ([`DECLARATION_HEADS`]) begins an item, since no body goes on with one: `pub let x : Nat = ; pub let y : Nat = 2;` loses `x` alone. A `let` there is a body's own and is no place. The brackets are counted from the broken item's head to the first newline outside a string or comment, so a block string carries the count to the line it ends on and no further; a closer that closes nothing the count opened ends it, where a depth would be made up.
 fn places(
     Breakage { text, first, began }: Breakage<'_>,
     inline: bool,

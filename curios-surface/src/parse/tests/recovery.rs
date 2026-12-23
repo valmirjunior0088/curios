@@ -106,8 +106,8 @@ fn a_broken_item_costs_itself_alone() {
             "pub let x : Str = \"\"\"\nlet y : Nat = 2;\nlet z : Nat = 3;\n",
         ),
         (
-            "a string carried over a newline",
-            "pub let x : Str = cat(, \"a\\\nlet inner : Nat = 1;\");\nlet y : Nat = 2;\nlet z : Nat = 3;\n",
+            "a string whose line a backslash ends",
+            "pub let x : Str = \"a\\\nlet y : Nat = 2;\nlet z : Nat = 3;\n",
         ),
         (
             "a malformed escape",

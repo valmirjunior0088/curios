@@ -317,6 +317,8 @@ fn a_string_that_spans_lines_is_a_block_or_is_refused() {
         ("\"\"\"\n    a\"\"\"", "closes with a newline"),
         ("\"\"\"a\n\"\"\"", "opens with `\"\"\"` and a newline"),
         ("\"a\nb\"", "ends before its line does"),
+        ("\"a\\\nb\"", "ends before its line does"),
+        ("\"a\\\r\nb\"", "ends before its line does"),
         ("\"\"\"\ra\n\"\"\"", "opens with `\"\"\"` and a newline"),
     ] {
         let report = source.parse::<Term>().unwrap_err().format();
