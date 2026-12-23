@@ -475,16 +475,25 @@ impl<'s> Frames<'s> {
         self.refined_standing().chain(self.refined_aside())
     }
 
-    /// The frames above the base as they stand, shared: what a parked problem takes where it parks and a metavariable where it is born, and a judgment standing on held frames takes them with the frame it runs in. The base frame is the elaboration's and is never held, so what waits with no local frame standing holds none. Taking them is taking the innermost.
+    /// The frames above the base as they stand, shared: what a parked problem takes where it parks and a metavariable where it is born, and a judgment standing on held frames takes them with the frame it runs in. The base frame is the elaboration's and is never held, so what waits with no local frame standing holds none. Taking them is taking the innermost. Never inside a view: what is judged later on the frames held reads every equation they register, those a view withheld among them.
     pub fn hold(&self) -> HeldFrames {
+        assert!(
+            !self.in_a_view(),
+            "frames are held where no view withholds what they register, since what holds them keeps no view"
+        );
         self.read_scope();
         HeldFrames::of(self.top.as_ref())
     }
 
-    /// Whether `held`, the frames a metavariable was born under, are where a lookup reads now: they still stand, outermost first, the frames that stand register no refinement they do not, and no settlement withholds any. The live context is then the birth's with binders and definitions added, and what is judged of the metavariable names none of them.
+    /// Whether a view is in force, a settlement's or the filter's, which withholds from a lookup some of what the frames register. A bound on equations and an equation withheld alone are set beside a frame withheld from, so two fields answer for the four.
+    fn in_a_view(&self) -> bool {
+        self.withhold_refinements_from.is_some() || self.equations_withheld
+    }
+
+    /// Whether `held`, the frames a metavariable was born under, are where a lookup reads now: they still stand, outermost first, the frames that stand register no refinement they do not, and no view withholds any. The live context is then the birth's with binders and definitions added, and what is judged of the metavariable names none of them.
     pub fn stands_on(&self, held: &HeldFrames) -> bool {
         self.read_scope();
-        self.withhold_refinements_from.is_none()
+        !self.in_a_view()
             && stand(self.top.as_ref(), held.innermost())
             && self.reads_the_refinements_of(held)
     }

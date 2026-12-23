@@ -216,6 +216,31 @@ fn a_judgment_on_held_frames_reads_their_equations_from_within_the_filters_view(
     });
 }
 
+/// What holds the frames keeps nothing of the view they are read in, so taking them inside one is a defect, told where it is made.
+#[test]
+#[should_panic(expected = "frames are held where no view withholds what they register")]
+fn frames_are_not_held_inside_the_filters_view() {
+    context().with_every_equation_withheld(|context| context.hold_frames());
+}
+
+/// A judgment of a metavariable asked for inside the filter's view reads the equations its birth registers, though the birth's frames still stand: the view is the filter's, and none of the birth's.
+#[test]
+fn a_judgment_of_a_birth_reads_its_equations_from_within_the_filters_view() {
+    let mut context = context();
+    let guard = guard(&mut context, 0);
+    let in_view = |context: &mut Context| context.visible_scrutinee_entries().count();
+
+    context.with_frame(|context| {
+        context.refine_scrutinee_spellings(vec![(guard.clone(), guard.clone(), false)], &truth());
+        let born = context.hold_frames();
+
+        let seen = context.with_every_equation_withheld(|context| {
+            [in_view(context), context.at_birth(&born, in_view)]
+        });
+        assert_eq!(seen, [0, 1]);
+    });
+}
+
 /// A key's head is refined where a frame that registers the key stands, in the frames inside it, and where a judgment standing on held frames has set it aside, and no longer once the frame has left; one the base frame registers is everywhere. A projection is told by its slot. A head of no key is refined nowhere.
 #[test]
 fn a_head_is_refined_wherever_a_frame_that_registers_a_key_of_it_is_in_force() {
