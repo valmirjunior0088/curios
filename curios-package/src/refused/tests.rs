@@ -1,4 +1,8 @@
-use {super::*, crate::Manifest, std::path::PathBuf};
+use {
+    super::*,
+    crate::{Manifest, manifest::test_support::*},
+    std::path::PathBuf,
+};
 
 /// The report of what `text`, a manifest at `app/curios.toml`, is refused for.
 fn reported(text: &str) -> Report {
@@ -84,6 +88,15 @@ fn the_readers_own_refusal_keeps_its_place_and_a_whole_manifest_its_file() {
         empty.about,
         Some(About::Path(PathBuf::from("app/curios.toml")))
     );
+}
+
+/// A manifest nested nearly as deep as TOML is read is refused at its key on a test thread's stack, which its read alone would run past, and placing the refusal too.
+#[test]
+fn a_manifest_nested_nearly_as_deep_as_toml_is_read_is_refused_and_not_overflowed() {
+    let report = reported(&["name = \"app\"\n", nested().as_str()].concat());
+
+    assert_eq!(report.headline, "unknown field");
+    assert_eq!(placed(&report).1, (2, 1));
 }
 
 /// A way out that is a command is carried to the report.

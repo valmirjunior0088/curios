@@ -2,6 +2,7 @@
 
 use {
     super::*,
+    crate::manifest::test_support::*,
     curios_common::{fill, test_support::*},
     std::{collections::BTreeMap, fs, os::unix, process::Command},
 };
@@ -84,6 +85,40 @@ fn a_carried_module_is_pinned_to_the_hash_of_its_bytes() {
             .as_ref()
             .map(|native| &native.module),
         Some(&crate::Module::Filed("foreign/probe.wasm".into()))
+    );
+}
+
+/// A manifest nested nearly as deep as TOML is read is edited on a test thread's stack: the row is set, and what the pin would leave is refused for the key no manifest takes, with nothing written.
+#[test]
+fn a_row_pinned_into_a_manifest_nested_nearly_as_deep_as_toml_is_read_is_refused_and_not_overflowed()
+ {
+    let manifest = [
+        concat!(
+            "compiler = \"",
+            env!("CARGO_PKG_VERSION"),
+            "\"\nname = \"app\"\n"
+        ),
+        nested().as_str(),
+    ]
+    .concat();
+    let (root, governing) = governed("nested", &manifest);
+    carried(&root, "foreign/probe.wasm", b"\0asm\x01\0\0\0");
+
+    let refusal = pin(
+        &governing,
+        Subject::Foreign(Target::Native),
+        "probe",
+        &Repoint::Carried("foreign/probe.wasm".into()),
+        false,
+        |_| {},
+    )
+    .expect_err("no manifest takes the key")
+    .render();
+
+    assert!(refusal.contains("unknown field"), "{refusal}");
+    assert_eq!(
+        fs::read_to_string(&governing.manifest).expect("read it back"),
+        manifest
     );
 }
 

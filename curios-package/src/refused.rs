@@ -6,7 +6,7 @@
 mod tests;
 
 use {
-    curios_common::{About, Report, Said, Source, Span},
+    curios_common::{About, Report, Said, Source, Span, grown},
     std::{
         fmt,
         ops::Range,
@@ -199,17 +199,21 @@ fn found(text: &str, at: &At) -> Option<Range<usize>> {
         At::Entry(steps) => (steps, true),
         At::Value(steps) => (steps, false),
     };
-    let document = Document::parse(text).ok()?;
-    let mut node = Node::Table(document.as_table());
-    let mut key = None;
-    for step in steps {
-        (key, node) = node.stepped(step)?;
-    }
 
-    match (keyed, key) {
-        (true, Some(key)) => Some(key),
-        _ => node.span(),
-    }
+    // Inside `grown`, as the manifest's read is and for its reason.
+    grown(|| {
+        let document = Document::parse(text).ok()?;
+        let mut node = Node::Table(document.as_table());
+        let mut key = None;
+        for step in steps {
+            (key, node) = node.stepped(step)?;
+        }
+
+        match (keyed, key) {
+            (true, Some(key)) => Some(key),
+            _ => node.span(),
+        }
+    })
 }
 
 /// What a step into a manifest's text arrives at.

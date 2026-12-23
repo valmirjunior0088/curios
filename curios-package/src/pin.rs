@@ -13,7 +13,7 @@ use {
         Step, Target, deliver_module, deliver_tree, misshapen, nearest_manifest, plain,
         umbrella_over,
     },
-    curios_common::{Code, DEFECT_LINE, OsError, Report, Source, identity, rewrite_whole},
+    curios_common::{Code, DEFECT_LINE, OsError, Report, Source, grown, identity, rewrite_whole},
     std::{
         fs::{self, File},
         io,
@@ -211,6 +211,19 @@ impl Change {
 ///
 /// **What is held to the manifest's rules is the manifest as the pin leaves it**, read before it is written: a pin repairs a row the manifest could not be read with — a `hash` it lacks, a table it names no file in — and never writes one that no command could read.
 pub fn pin(
+    pinning: &Pinning,
+    subject: Subject,
+    name: &str,
+    repoint: &Repoint,
+    check: bool,
+    told: impl FnMut(Delivering<'_>),
+) -> Result<Pinned, Box<Report>> {
+    // The document is held from its read to its write, and toml_edit parses, copies, writes and drops one by native recursion, as deep as a manifest's own read (`Manifest::from_str`).
+    grown(|| pin_within(pinning, subject, name, repoint, check, told))
+}
+
+/// [`pin`], with room for the deepest document toml_edit reads.
+fn pin_within(
     pinning: &Pinning,
     subject: Subject,
     name: &str,

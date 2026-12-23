@@ -5,7 +5,7 @@
 //! There is no code escape and there never will be one by accident: the document is data, and a computed configuration would be a new decision rather than a latent capability. There is also no privilege field in either mode — a mounted package is `RootKind::Ordinary` because the loader hands `insert_root` that argument, and this parser has no path to it.
 
 #[cfg(test)]
-mod test_support;
+pub mod test_support;
 
 #[cfg(test)]
 mod dependency_tests;
@@ -19,7 +19,9 @@ use {
         Cabinet, CompilerVersion, FileHash, FormatSettings, PRODUCTS, Refused, Row, Step, Subject,
         TreeHash, decode, misshapen,
     },
-    curios_common::{About, Code, OsError, Report, Said, Source, is_identifier, is_reserved},
+    curios_common::{
+        About, Code, OsError, Report, Said, Source, grown, is_identifier, is_reserved,
+    },
     serde::Deserialize,
     std::{
         collections::BTreeMap,
@@ -90,17 +92,21 @@ impl FromStr for Manifest {
     type Err = Refused;
 
     // Parsed by toml, which refuses text that is no TOML where it stopped, then read into its shape by `decode`, which refuses a table of the wrong shape as this crate words and places every refusal of a manifest.
+    //
+    // Inside `grown`, whatever thread reads it: toml builds, reads and drops its tree by native recursion with no bracket of its own, and bounds how deep brackets nest and how long a dotted key is, each at eighty, but not the two together, some six thousand tables one inside another.
     fn from_str(source: &str) -> Result<Self, Self::Err> {
-        let table = toml::from_str::<toml::Table>(source).map_err(|error| {
-            let refused = Refused::of("syntax error").stating(error.message());
+        grown(|| {
+            let table = toml::from_str::<toml::Table>(source).map_err(|error| {
+                let refused = Refused::of("syntax error").stating(error.message());
 
-            match error.span() {
-                Some(range) => refused.range(range),
-                None => refused,
-            }
-        })?;
+                match error.span() {
+                    Some(range) => refused.range(range),
+                    None => refused,
+                }
+            })?;
 
-        decode::<Document>(table)?.classify()
+            decode::<Document>(table)?.classify()
+        })
     }
 }
 

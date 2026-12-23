@@ -2,6 +2,18 @@
 
 use super::*;
 
+/// A line no manifest takes, nested nearly as deep as TOML is read: seventy-eight inline tables, each under a key of seventy-nine dotted segments, each segment a table of its own.
+pub fn nested() -> String {
+    let key = ["a"; 79].join(".");
+
+    [
+        [key.as_str(), " = { "].concat().repeat(78),
+        "b = 1".to_string(),
+        " }".repeat(78),
+    ]
+    .concat()
+}
+
 /// The manifest `source` states, or the panic of it having been refused.
 pub fn parse(source: &str) -> Manifest {
     source
