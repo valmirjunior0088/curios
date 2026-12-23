@@ -4,6 +4,7 @@ use {
     crate::{
         EntryTail, Judging, Refused, test_support::examine_with_prelude, tests::test_support::*,
     },
+    curios_common::fill,
     curios_module::RootSource,
 };
 
@@ -104,6 +105,88 @@ fn an_intrinsic_keeps_the_proof_its_reader_cannot_prove_again() {
                 .contains("`Byte/of_nat(g(m), @h(m))` and `0x07` differ, with `narrow` unfolded"),
         "unexpected report: {narrowed}"
     );
+}
+
+/// One call a report holds at two places is written at each by the facts there: under a binder or a `let` that states its bound the proof is left out, and beside it, where nothing proves the bound again, it is stated, whichever place is written first.
+#[test]
+fn a_call_held_at_two_places_states_its_proof_where_nothing_proves_it() {
+    for (pair, zeros, shown) in [
+        (
+            "((p: Nat/NonZero(g(m))) => t, t)",
+            "((p: Nat/NonZero(g(m))) => 0, 0)",
+            ["=> w(quot(n, g(m))), ", ", w(quot(n, g(m), @h(m))))"],
+        ),
+        (
+            "(t, (p: Nat/NonZero(g(m))) => t)",
+            "(0, (p: Nat/NonZero(g(m))) => 0)",
+            ["(w(quot(n, g(m), @h(m))), ", "=> w(quot(n, g(m))))"],
+        ),
+        (
+            "((q: Nat) => let p: Nat/NonZero(g(m)) = h(m); t, t)",
+            "((q: Nat) => 0, 0)",
+            ["w(quot(n, g(m)))", ", w(quot(n, g(m), @h(m))))"],
+        ),
+    ] {
+        let report = refused(&fill!(
+            r#"
+            use /std/{Nat, Eq, Io}
+
+            pub let quot(n: Nat, d: Nat, @ok: Nat/NonZero(d)) -> Nat =>
+                n / d;
+
+            pub let f(g: (Nat) -> Nat, h: (m: Nat) -> Nat/NonZero(g(m)), w: (Nat) -> Nat, n: Nat, m: Nat) -> Nat =>
+                let same: Eq()(((t: Nat) => ${pair})(w(quot(n, g(m), @h(m)))), ${zeros}) = Eq/refl();
+                0;
+
+            Io/pure(())
+        "#,
+            pair,
+            zeros,
+        ));
+        assert!(
+            shown.iter().all(|shown| report.contains(shown)),
+            "unexpected report of `{pair}`: {report}"
+        );
+    }
+}
+
+/// What a record held by a `let` states is read through its value, so two of one type that hold different values state different facts: a proof one of them gives is stated under the other.
+#[test]
+fn a_call_under_two_records_of_one_type_states_the_proof_their_values_do_not_give() {
+    let three = "let v: {k: Nat, ok: Holds(k < g(m))} = (k = 3, ok = h(m)); ";
+    let zero = "let v: {k: Nat, ok: Holds(k < g(m))} = (k = 0, ok = h0(m)); ";
+    let both = "let v: {k: Nat, ok: Holds(k < g(m))} = (k = 0, ok = h0(m)); let u: {k: Nat, ok: Holds(k < g(m))} = (k = 3, ok = h(m)); ";
+
+    for (first, second, stated) in [
+        (three, zero, [false, true]),
+        (zero, three, [true, false]),
+        (three, three, [false, false]),
+        (zero, both, [true, false]),
+    ] {
+        let report = refused(&fill!(
+            r#"
+            use /std/{Nat, Eq, Io}
+            use /std/Bool/{Holds}
+
+            pub let less(a: Nat, b: Nat, @ok: Holds(a < b)) -> Nat =>
+                b - a;
+
+            pub let f(g: (Nat) -> Nat, h: (m: Nat) -> Holds(3 < g(m)), h0: (m: Nat) -> Holds(0 < g(m)), w: (Nat) -> Nat, m: Nat) -> Nat =>
+                let same: Eq()(((t: Nat) => ((q: Nat) => ${first}t, (q: Nat) => ${second}t))(w(less(3, g(m), @h(m)))), ((q: Nat) => 0, (q: Nat) => 0)) = Eq/refl();
+                0;
+
+            Io/pure(())
+        "#,
+            first,
+            second,
+        ));
+        let calls = report
+            .match_indices("w(less(3, g(m)")
+            .take(2)
+            .map(|(at, call)| report[at + call.len()..].starts_with(", @h(m)"))
+            .collect::<Vec<_>>();
+        assert_eq!(calls, stated, "`{first}` beside `{second}`: {report}");
+    }
 }
 
 /// Where the bound is a fact in the reader's scope, elaboration proves it again there, so the report writes the division by its operator and the narrowing by its bare call, as a program does.

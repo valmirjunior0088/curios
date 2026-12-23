@@ -512,7 +512,7 @@ impl<'a> Reader<'a> {
         Ok(self.read)
     }
 
-    /// A proposition `proof` inhabits: the facts it states, if it states any — read as a bound is, through the decision its `Holds` is stuck on, or as an equation.
+    /// A proposition `proof` inhabits: the facts it states, if it states any — read as a bound is, through the decision its `Holds` is stuck on, or as an equation. A type read here as a fact is one [`states_a_fact`](super::states_a_fact) answers for, which a report's writer keeps its tables by.
     fn proposition(
         &mut self,
         context: &mut Context,

@@ -2,7 +2,7 @@
 //!
 //! **What a report leaves out for elaboration to fill is settled by the procedure that fills it, where the reader stands.** A witness has no spelling, so a report leaves one out exactly where resolution, run where the reader stands, answers with a dictionary that converts with it, and declines the term elsewhere. The answer is resolution's own ([`resolve_witness`]), under the binders the term opens, the equations of the arms it enters, and the definitions as they elaborated: a model of it beside the printer would be a second statement held to the first by nothing. A proof has a spelling, but not always one that reads back: the procedure that proves a bound writes its proof over the bound's reduct, the definitions it opened included. So a hidden member whose type is a proposition is left out exactly where what fills an omitted one, run where the reader stands, proves it ([`Writing::filled_again`]); the proof it gives converts with the term's, a proposition being proof-irrelevant. Why is `documentation/design/tooling/a-diagnostic-spells-what-its-reader-can-write.md`.
 //!
-//! **The term is walked closed**, as `curios-core`'s marking walk walks one: no scope is opened and closed again, the variables standing for the binders entered are kept, and what is asked is instantiated at them. What a term with no loose index is written as is kept for the witness scope it was written in, so what is written shares as the term does. A binder is entered into the context at its type, under its mark, so a `use` one joins the witness scope; an arm is entered with the equations elaboration typed it under; a local `let` is entered at its definition. A scope the walk crosses with no type for its binders leaves a question about them unanswered, and an arm whose equations it could not install leaves every witness under it as it stands.
+//! **The term is walked closed**, as `curios-core`'s marking walk walks one: no scope is opened and closed again, the variables standing for the binders entered are kept, and what is asked is instantiated at them. What a term with no loose index is written as is kept: wherever the walk stands under the same `use` binders where writing it asked nothing, and otherwise for the scope whose `use` binders and equations it was written under and for the facts in scope there. So what is written shares as the term does wherever the same questions are answered alike. A binder is entered into the context at its type, under its mark, so a `use` one joins the witness scope; an arm is entered with the equations elaboration typed it under; a local `let` is entered at its definition. A scope the walk crosses with no type for its binders leaves a question about them unanswered, and an arm whose equations it could not install leaves every witness under it as it stands.
 //!
 //! **A question leaves the elaborator as it found it**: it runs as an oracle, so nothing parks, and every solution it lands is rolled back. What it needs of an unfinished declaration and what it asks of the declarations around it are set aside by [`written`]'s callers ([`Context::reporting`]).
 
@@ -10,10 +10,10 @@ use {
     crate::{
         Binders, Context, Entailed, InductCase, Occurrence, Opened, Outcome, Resolution, Trivial,
         convert_outcome, entail, enter_induct_case, is_prop, method_type, reduce_with, reference,
-        refine_case, resolve_witness, sort_of, subsume_outcome, synth_neutral, trivially_inhabited,
-        zonk_solved_term_metas,
+        refine_case, resolve_witness, sort_of, states_a_fact, subsume_outcome, synth_neutral,
+        trivially_inhabited, zonk_solved_term_metas,
     },
-    curios_common::{InfixOp, Plicity, recurse},
+    curios_common::{InfixOp, Keyed, Plicity, recurse},
     curios_core::{
         Apply, Argument, Arity, Atom, Bound, Build, CalleeId, Carrier, Cases, Entry, Field, Free,
         Func, FuncType, Global, InductArm, InductType, Instance, Intrinsic, Let, LetBinding, Match,
@@ -39,7 +39,7 @@ pub fn written(context: &mut Context, term: &Term) -> Lowered {
     Writing {
         entered: Vec::new(),
         unasked: HashMap::new(),
-        layers: vec![HashMap::new()],
+        layers: vec![Layer::default()],
         asked: false,
         unrefined: 0,
     }
@@ -63,15 +63,72 @@ impl Hash for Addressed {
     }
 }
 
+/// What a name in scope states a fact by: its type, and the term it stands for where it stands for one, as a `let`'s does, which the search reads a record's fields through.
+type Stated = (Term, Option<Term>);
+
+/// What the walk wrote in one witness scope: each term with no loose index as it was written, by node, in a table for each list of facts it was written among, since a proof is left out where the facts in scope prove it again. Two scopes that state the same facts share a table, so a term held under both is written once.
+struct Layer {
+    /// What states a fact ([`states_a_fact`]) among what was entered in this scope, outermost first, each once.
+    facts: Vec<Stated>,
+    /// The place in `written` of the table of each list of facts met but the empty one's, which is the first.
+    tables: HashMap<Keyed<Vec<Stated>>, usize>,
+    written: Vec<HashMap<Addressed, Lowered>>,
+    /// The place in `written` of the table of the facts in scope now.
+    at: usize,
+}
+
+impl Default for Layer {
+    fn default() -> Self {
+        Self {
+            facts: Vec::new(),
+            tables: HashMap::new(),
+            written: vec![HashMap::new()],
+            at: 0,
+        }
+    }
+}
+
+impl Layer {
+    fn get(&self, term: &Term) -> Option<Lowered> {
+        self.written[self.at].get(&Addressed(term.clone())).cloned()
+    }
+
+    fn insert(&mut self, term: &Term, written: Lowered) {
+        self.written[self.at].insert(Addressed(term.clone()), written);
+    }
+
+    fn enter(&mut self, fact: Stated) {
+        self.facts.push(fact);
+        let next = self.written.len();
+        self.at = *self
+            .tables
+            .entry(Keyed::new(self.facts.clone()))
+            .or_insert(next);
+        if self.at == next {
+            self.written.push(HashMap::new());
+        }
+    }
+
+    /// Where the scope's facts stand, for [`Layer::leave`] to go back to.
+    fn standing(&self) -> (usize, usize) {
+        (self.facts.len(), self.at)
+    }
+
+    fn leave(&mut self, (facts, at): (usize, usize)) {
+        self.facts.truncate(facts);
+        self.at = at;
+    }
+}
+
 /// The walk's state beside the context it enters binders into.
 struct Writing {
     /// The terms standing for the binders entered, outermost first: a loose index `k` names the `k`th from the end.
     entered: Vec<Term>,
     /// What a term with no loose index was written as where writing it asked the context nothing, by node: the same wherever the walk stands under the same `use` binders, so a term every arm of a match holds is written once. A `use` binder is a function's or a tuple's alone, a constructor's payload taking none.
     unasked: HashMap<Addressed, Lowered>,
-    /// What any other term with no loose index was written as, by node: one table for each witness scope the walk stands in, since a `use` binder or an arm's equation changes what resolution answers and nothing else the walk enters does.
-    layers: Vec<HashMap<Addressed, Lowered>>,
-    /// Whether what is being written has asked the context a question a witness scope may answer otherwise. A question is marked before a walk that holds no equation of its arm leaves it unasked: there too the term is written otherwise than elsewhere.
+    /// What any other term with no loose index was written as in each witness scope the walk stands in, innermost last: a `use` binder or an arm opens one. Resolution reads the `use` binders, the search for a proof reads the facts, resolution asks that search for a witness's own bound, and both read an arm's equations.
+    layers: Vec<Layer>,
+    /// Whether what is being written has asked the context a question a witness scope, or the facts in scope, may answer otherwise. A question is marked before a walk that holds no equation of its arm leaves it unasked: there too the term is written otherwise than elsewhere.
     asked: bool,
     /// How many arms the walk stands in whose equations it could not install: a witness under one is left as it stands.
     unrefined: usize,
@@ -92,27 +149,44 @@ impl Writing {
         if let Some(written) = self.unasked.get(&node) {
             return written.clone();
         }
-        if let Some(written) = self.layer_mut().get(&node).cloned() {
+        if let Some(written) = self.layer().get(term) {
             self.asked = true;
             return written;
         }
 
         let before = mem::replace(&mut self.asked, false);
         let written = recurse(|| self.node(context, term));
-        let kept = match self.asked {
-            true => self.layer_mut(),
-            false => &mut self.unasked,
-        };
-        kept.insert(node, written.clone());
+        match self.asked {
+            true => self.layer_mut().insert(term, written.clone()),
+            false => {
+                self.unasked.insert(node, written.clone());
+            }
+        }
         self.asked |= before;
 
         written
     }
 
-    fn layer_mut(&mut self) -> &mut HashMap<Addressed, Lowered> {
+    fn layer(&self) -> &Layer {
+        self.layers
+            .last()
+            .expect("the walk stands in a witness scope")
+    }
+
+    fn layer_mut(&mut self) -> &mut Layer {
         self.layers
             .last_mut()
             .expect("the walk stands in a witness scope")
+    }
+
+    /// Put what the name `name`, entered at `type_`, states among the facts in scope where it states one ([`states_a_fact`]) and is not there yet. One that cannot be read is taken to: a table more is filled, and no answer moves.
+    fn enter_fact(&mut self, context: &mut Context, name: &Free, type_: &Term) {
+        let fact = (type_.clone(), context.var_reduct(name).cloned());
+        if !self.layer().facts.contains(&fact)
+            && context.asking(|context| states_a_fact(context, name, type_).unwrap_or(true))
+        {
+            self.layer_mut().enter(fact);
+        }
     }
 
     fn node(&mut self, context: &mut Context, term: &Term) -> Lowered {
@@ -702,15 +776,23 @@ impl Writing {
                     context.enter(&binder, &opened, mark);
                     self.entered.push(Term::free_var(&binder));
                     // A premise is answered ahead of a declaration's witness, so an operator under one is written otherwise though nothing was asked of it outside.
-                    let outside = (mark == Plicity::Witness).then(|| {
-                        self.layers.push(HashMap::new());
-                        mem::take(&mut self.unasked)
-                    });
+                    let facts = self.layer().standing();
+                    let outside = match mark {
+                        Plicity::Witness => {
+                            self.layers.push(Layer::default());
+                            Some(mem::take(&mut self.unasked))
+                        }
+                        Plicity::Explicit | Plicity::Implicit => {
+                            self.enter_fact(context, &binder, &opened);
+                            None
+                        }
+                    };
                     let rest = rest.map_body(|inner| self.telescope(context, inner, payload));
                     if let Some(outside) = outside {
                         self.layers.pop();
                         self.unasked = outside;
                     }
+                    self.layer_mut().leave(facts);
                     self.entered.pop();
                     rest
                 });
@@ -724,6 +806,7 @@ impl Writing {
     fn let_(&mut self, context: &mut Context, term: &Term, block: &Let) -> Lowered {
         let (bindings, tail) = (block.bindings(), block.tail());
         let before = self.entered.len();
+        let facts = self.layer().standing();
 
         context.with_frame(|context| {
             let mut binders: Vec<Term> = Vec::with_capacity(bindings.len());
@@ -738,6 +821,7 @@ impl Writing {
 
                 let binder = context.fresh(tail.hint(index));
                 context.define_assuming(&binder, &opened_type, &opened_value);
+                self.enter_fact(context, &binder, &opened_type);
                 binders.push(Term::free_var(&binder));
                 walked.push(LetBinding::new(type_, value));
             }
@@ -745,6 +829,7 @@ impl Writing {
             self.entered.extend(binders.iter().rev().cloned());
             let tail = tail.map_body(|body| self.term(context, body));
             self.entered.truncate(before);
+            self.layer_mut().leave(facts);
 
             rebuilt(term, Subterm::Let(Let::new(walked, tail)))
         })
@@ -800,7 +885,7 @@ impl Writing {
                 unreachable!("the body of a function of an equation is the match on it");
             };
 
-            self.layers.push(HashMap::new());
+            self.layers.push(Layer::default());
             let written = self.matched(context, term, head, matched);
             self.layers.pop();
 
@@ -886,7 +971,7 @@ impl Writing {
     fn case(&mut self, context: &mut Context, head: &Term, value: &Term, body: &Term) -> Lowered {
         context.with_frame(|context| match enter_case(context, head, value) {
             true => {
-                self.layers.push(HashMap::new());
+                self.layers.push(Layer::default());
                 let written = self.term(context, body);
                 self.layers.pop();
                 written
@@ -903,7 +988,7 @@ impl Writing {
     /// `walk` run under an arm whose equations were not installed, in a witness scope of its own: what is written there is not what is written outside it.
     fn unrefined<R>(&mut self, walk: impl FnOnce(&mut Self) -> R) -> R {
         self.unrefined += 1;
-        self.layers.push(HashMap::new());
+        self.layers.push(Layer::default());
         let written = walk(self);
         self.layers.pop();
         self.unrefined -= 1;
@@ -933,7 +1018,7 @@ impl Writing {
             self.entered.extend(vars.iter().rev().cloned());
             let body = match refined {
                 true => {
-                    self.layers.push(HashMap::new());
+                    self.layers.push(Layer::default());
                     let body = arm.body().map_body(|body| self.term(context, body));
                     self.layers.pop();
                     body
@@ -1085,7 +1170,7 @@ impl Writing {
         let refined = enter_case(context, head, value);
         let arm = match refined {
             true => {
-                self.layers.push(HashMap::new());
+                self.layers.push(Layer::default());
                 let arm = arm.map_body(|body| self.term(context, body));
                 self.layers.pop();
                 arm

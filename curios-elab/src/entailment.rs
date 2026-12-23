@@ -51,7 +51,8 @@ use {
     curios_analysis::Classes,
     curios_common::{EqlSyntax, InfixOp, Plicity, Said, SyntaxName},
     curios_core::{
-        Apply, Build, Cases, Exhaustion, Field, Global, Match, Names, Probe, Proj, Subterm, Term,
+        Apply, Build, Cases, Exhaustion, Field, Free, Global, Match, Names, Probe, Proj, Subterm,
+        Term,
     },
     curios_surface::{Lowered, embed},
     curios_tracing::{profile, sample},
@@ -214,6 +215,21 @@ pub fn facts_in_scope(context: &mut Context) -> Result<Vec<(Origin, Reported)>, 
             (from, statement)
         })
         .collect())
+}
+
+/// Whether the local `name`, assumed at `type_`, may give a search a fact: something it states ([`statements`]) is a proposition, which may be the bound itself, or at any sort a decision or an empty family, which the search reads.
+pub fn states_a_fact(context: &mut Context, name: &Free, type_: &Term) -> Result<bool, Error> {
+    for Statement { stated, .. } in statements(context, name, type_)? {
+        if is_prop(context, &stated)? {
+            return Ok(true);
+        }
+        let reduced = reduce_with(context, &stated)?;
+        if goal_of(context, &reduced)?.is_some() {
+            return Ok(true);
+        }
+    }
+
+    Ok(false)
 }
 
 /// What the fact that states `bound` outright makes of it, its proof where that checks: the first hypothesis, proof field one level down, or conjunct of a conjunction either states, in scope order, and then the first conjunct a live guard's true arm decides ([`conjuncts`], [`guard_conjuncts`]), whose statement converts with the bound and checks against it.

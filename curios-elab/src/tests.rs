@@ -52,6 +52,16 @@ fn doubled_redex(context: &mut Context, called: bool) -> Term {
     })
 }
 
+/// `n` under sixty levels that each hold the one below in two lambdas over a proof of `fact`.
+fn doubled_under_a_fact(context: &mut Context, fact: &Term) -> Term {
+    let [v, n, p] = ["v", "n", "p"].map(|name| context.fresh(Some(name)));
+
+    (0..60).fold(Term::free_var(&n), |below, _| {
+        let under = || Term::func([(p, fact.clone())], below.clone());
+        Term::apply(Term::free_var(&v), [under(), under()])
+    })
+}
+
 /// `term` as a report built where it is reported shows it.
 fn displayed(context: &mut Context, term: &Term) -> Term {
     let raised = pending(context, [term], |reporting, [term]| {
@@ -119,6 +129,8 @@ fn every_walk_answers_a_doubling_term_in_its_own_size() {
 
     let redex = doubled_redex(&mut context, true);
     let bare = doubled_redex(&mut context, false);
+    let fact = context.fresh(Some("P"));
+    let stated = doubled_under_a_fact(&mut context, &Term::free_var(&fact));
 
     let rows: Vec<(&str, bool)> = vec![
         ("the second door's alignment", served_across),
@@ -186,6 +198,14 @@ fn every_walk_answers_a_doubling_term_in_its_own_size() {
                 ),
                 Node::Core(Subterm::TupleType(_)),
             ),
+        ),
+        // A binder that states a fact changes which proofs a report leaves out, so what is written under one is kept for the facts in scope there, and each level states the same.
+        (
+            "the written form under a fact",
+            context.with_frame(|context| {
+                context.assume(&fact, &Term::prop());
+                matches!(&*written(context, &stated), Node::Core(Subterm::Apply(_)))
+            }),
         ),
     ];
 
