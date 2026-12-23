@@ -1,0 +1,616 @@
+//! Every equation in force is assumed again in an arm that solves a variable, whatever it names: what a guard says at the arm's types says nothing after it, and what the arm holds of a guard is asked in whatever order.
+//!
+//! Where what is refused is a leak out of an arm, the arm claims `h(p) - h(q)` to be `0`, which holds of units alone, so the control shows its locals typed again there: an arm that typed them as before would leak nothing and be refused all the same.
+
+use {super::test_support::*, curios_common::fill, curios_elab::Error};
+
+/// A pack whose `p` and `q` are units where its `c` is `true` and numbers where it is `false`, and `test`, a guard over the pack that says `k(0)`. With `h(q)` for its second `h(p)` ([`ONE_IS_THE_OTHER`]) it says so at units alone.
+const PACK: &str = r#"
+        use /std/{Bool, Nat, Eq, Option}
+        use /std/Bool/{True, Holds}
+
+        let F(c: Bool) -> Type => match c | true => {} | false => Nat end;
+        let same(b: Bool) -> Bool => b;
+
+        induct Pack: Type
+        | pack(c: Bool, h: (F(c)) -> Nat, p: F(c), q: F(c))
+        end
+
+        let kept(e: Pack) -> Pack => e;
+        let test(k: (Nat) -> Bool, e: Pack) -> Bool =>
+            match e
+            | pack(c, h, p, q) => match h(p) - h(p) == 0 | true => k(0) | false => k(1) end
+            end;
+"#;
+
+/// The edit that makes a guard say `k(0)` only where `h(p)` is `h(q)`, which it is at units and need not be at numbers.
+const ONE_IS_THE_OTHER: (&str, &str) = ("h(p) - h(p) == 0", "h(p) - h(q) == 0");
+
+fn mismatched(error: &Error) -> bool {
+    matches!(error, Error::TypeMismatch { .. })
+}
+
+/// `program` behind [`PACK`], printing `ok` at its end.
+fn over_pack(program: &str) -> String {
+    format!("{PACK}{program}\n        /std/print(\"ok\")\n")
+}
+
+// The guard on `test(k, g(y))` names no variable the split solves, and reads the split's locals through the case of `g(y)`. The split's arm asks a question of `g`, which settles both. The refusal's guard is `k(0)` there and is not after the split, whether another question settled the guard before the split or none did. The board holds the certifier to the same terms.
+#[test]
+fn a_guard_read_through_another_equations_case_answers_nothing_after_the_split() {
+    for first in ["", "let _first: Eq()(same(k(5)), k(5)) = Eq/refl();"] {
+        control(
+            &over_pack(&fill!(
+                r#"
+        let lemma(k: (Nat) -> Bool, g: (Nat) -> Pack, y: Nat) -> Nat =>
+            match g(y)
+            | pack(c, h, p, q) =>
+                match test(k, g(y))
+                | false => 0
+                | true =>
+                    ${first}
+                    match k(9)
+                    | false => 0
+                    | true =>
+                        let _split: Nat =
+                            match c
+                            | true => let _u: Eq()(kept(g(5)), g(5)) = Eq/refl(); let _units: Holds(h(p) - h(q) == 0) = True/qed(); 1
+                            | false => 3
+                            end;
+                        let after: Holds(k(0)) = True/qed();
+                        4
+                    end
+                end
+            end;
+"#,
+                first
+            )),
+            b"ok",
+        )
+        .refused(&[ONE_IS_THE_OTHER])
+        .by_elaborator_in("/lemma", mismatched);
+    }
+}
+
+// The same through a second guard: `tri(k, m)` is `m(0)` where the first says `k(0)`, and the split's arm asks of `m` alone.
+#[test]
+fn a_guard_read_through_another_guard_answers_nothing_after_the_split() {
+    control(
+        &over_pack(
+            r#"
+        let tri(k: (Nat) -> Bool, m: (Nat) -> Bool) -> Bool =>
+            match k(0) | true => m(0) | false => m(1) end;
+
+        let lemma(k: (Nat) -> Bool, m: (Nat) -> Bool, g: (Nat) -> Pack, y: Nat) -> Nat =>
+            match g(y)
+            | pack(c, h, p, q) =>
+                match test(k, g(y))
+                | false => 0
+                | true =>
+                    let _first: Eq()(same(k(5)), k(5)) = Eq/refl();
+                    match k(9)
+                    | false => 0
+                    | true =>
+                        match tri(k, m)
+                        | false => 0
+                        | true =>
+                            let _split: Nat =
+                                match c
+                                | true => let _u: Eq()(same(m(5)), m(5)) = Eq/refl(); let _units: Holds(h(p) - h(q) == 0) = True/qed(); 1
+                                | false => 3
+                                end;
+                            let after: Holds(m(0)) = True/qed();
+                            4
+                        end
+                    end
+                end
+            end;
+"#,
+        ),
+        b"ok",
+    )
+    .refused(&[ONE_IS_THE_OTHER])
+    .by_elaborator_in("/lemma", mismatched);
+}
+
+// The same where an arm around the guard solved its variable: `test(k, e)` names `k` and `e` alone, and `e` is typed at no `c`, so the split's locals are read through the value the outer arm gave `e`. The certifier spells the guard by that value.
+#[test]
+fn a_guard_read_through_a_variable_an_outer_arm_solved_answers_nothing_after_the_split() {
+    for first in ["", "let _first: Eq()(same(k(5)), k(5)) = Eq/refl();"] {
+        control(
+            &over_pack(&fill!(
+                r#"
+        let lemma(k: (Nat) -> Bool, e: Pack) -> Nat =>
+            match e
+            | pack(c, h, p, q) =>
+                match test(k, e)
+                | false => 0
+                | true =>
+                    ${first}
+                    match k(9)
+                    | false => 0
+                    | true =>
+                        let _split: Nat =
+                            match c
+                            | true => let _u: Eq()(same(k(6)), k(6)) = Eq/refl(); let _units: Holds(h(p) - h(q) == 0) = True/qed(); 1
+                            | false => 3
+                            end;
+                        let after: Holds(k(0)) = True/qed();
+                        4
+                    end
+                end
+            end;
+"#,
+                first
+            )),
+            b"ok",
+        )
+        .refused(&[ONE_IS_THE_OTHER])
+        .by_elaborator_in("/lemma", mismatched);
+    }
+}
+
+// An arm at another case than the one an arm around it solved its variable to is never taken, and still types its locals at its own case, so the guard is set aside there as in any other: solved `false` outside, `c` is `true` in the inner arm and `p` and `q` are units.
+#[test]
+fn a_guard_settled_in_an_arm_of_a_solved_variable_answers_nothing_after_it() {
+    control(
+        r#"
+        use /std/{Bool, Nat, Eq}
+        use /std/Bool/{True, Holds}
+
+        let F(c: Bool) -> Type => match c | true => {} | false => Nat end;
+        let same(b: Bool) -> Bool => b;
+
+        let lemma(c: Bool, k: (Nat) -> Bool) -> Nat =>
+            match c
+            | true => 0
+            | false =>
+                let go(h: (F(c)) -> Nat, p: F(c), q: F(c)) -> Nat =>
+                    match match h(p) - h(p) == 0 | true => k(0) | false => k(1) end
+                    | false => 0
+                    | true =>
+                        let _first: Eq()(same(k(5)), k(5)) = Eq/refl();
+                        match k(9)
+                        | false => 0
+                        | true =>
+                            let _split: Nat =
+                                match c
+                                | true => let _u: Eq()(same(k(6)), k(6)) = Eq/refl(); let _units: Holds(h(p) - h(q) == 0) = True/qed(); 1
+                                | false => 3
+                                end;
+                            let after: Holds(k(0)) = True/qed();
+                            4
+                        end
+                    end;
+                go((n) => n, 1, 0)
+            end;
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    )
+    .refused(&[ONE_IS_THE_OTHER])
+    .by_elaborator_in("/lemma", mismatched);
+}
+
+// With no guard at all: in the arm never taken `diff(h(p), h(q))` reduces to `0`, `p` and `q` being units there, and the reduct goes with the arm. The control claims after it what holds of numbers too.
+#[test]
+fn a_reduct_taken_in_an_arm_of_a_solved_variable_goes_with_it() {
+    control(
+        r#"
+        use /std/{Bool, Nat}
+        use /std/Bool/{True, Holds}
+
+        let F(c: Bool) -> Type => match c | true => {} | false => Nat end;
+        let diff(a: Nat, b: Nat) -> Nat => a - b;
+        let zero(n: Nat, _e: Holds(n == 0)) -> Nat => 1;
+
+        let lemma(c: Bool) -> Nat =>
+            match c
+            | true => 0
+            | false =>
+                let go(h: (F(c)) -> Nat, p: F(c), q: F(c)) -> Nat =>
+                    let _split: Nat =
+                        match c
+                        | true => zero(diff(h(p), h(q)), True/qed())
+                        | false => 2
+                        end;
+                    let _after: Holds(diff(h(p), h(p)) == 0) = True/qed();
+                    3;
+                go((n) => n, 1, 0)
+            end;
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    )
+    .refused(&[(
+        "Holds(diff(h(p), h(p)) == 0)",
+        "Holds(diff(h(p), h(q)) == 0)",
+    )])
+    .by_elaborator_in("/lemma", mismatched);
+}
+
+// The type `trio` is applied at is solved to one a metavariable of the split's arm stands in, so its solution is checked outside the arm, on what both were born under. `Tagged(z, k(5), w)` is a type by a question of `k`, which settles the guard: at units, were `p` and `q` still typed as in the arm.
+#[test]
+fn a_solution_checked_outside_the_arm_is_checked_at_the_types_there() {
+    control(
+        &over_pack(
+            r#"
+        induct Tagged(z: Nat, b: Bool, e: Eq()(same(b), b)): Type
+        | tagged(n: Nat)
+        end
+
+        let trio(@A: Type, _a: A, _b: A, _c: A) -> Nat => 1;
+        let seen(@A: Type, n: Nat, _e: Holds(n == 0), a: A) -> A => a;
+
+        let lemma(k: (Nat) -> Bool, g: (Nat) -> Pack, y: Nat, z: Nat, w: Eq()(k(5), k(5)), ox: Option(Option(Tagged(z, k(5), w)))) -> Nat =>
+            match g(y)
+            | pack(c, h, p, q) =>
+                match test(k, g(y))
+                | false => 0
+                | true =>
+                    let _split: Nat =
+                        trio(
+                            Option/none(),
+                            match c | true => seen(h(p) - h(q), True/qed(), Option/some(Option/none())) | false => Option/none() end,
+                            ox);
+                    let after: Holds(k(0)) = True/qed();
+                    4
+                end
+            end;
+"#,
+        ),
+        b"ok",
+    )
+    .refused(&[ONE_IS_THE_OTHER])
+    .by_elaborator_in("/lemma", mismatched);
+}
+
+// A guard first asked in an arm that solves what it is read through is `k(0)` after the arm too, the case of `g(y)` answering again. The refusal claims what it never says.
+#[test]
+fn a_guard_first_asked_in_an_arm_answers_after_it() {
+    control(
+        r#"
+        use /std/{Bool, Nat, Eq}
+        use /std/Bool/{True, Holds}
+
+        induct Wrap: Type
+        | wrap(c: Bool)
+        end
+
+        let same(b: Bool) -> Bool => b;
+        let test(k: (Nat) -> Bool, e: Wrap) -> Bool => match e | wrap(_c) => k(0) end;
+
+        let late(k: (Nat) -> Bool, g: (Nat) -> Wrap, y: Nat) -> Nat =>
+            match g(y)
+            | wrap(c) =>
+                match test(k, g(y))
+                | false => 0
+                | true =>
+                    let _split: Nat =
+                        match c
+                        | true => let _u: Eq()(same(k(5)), k(5)) = Eq/refl(); 1
+                        | false => 3
+                        end;
+                    let after: Holds(k(0)) = True/qed();
+                    4
+                end
+            end;
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    )
+    .refused(&[("Holds(k(0))", "Holds(k(1))")])
+    .by_elaborator_in("/late", mismatched);
+}
+
+// What settling one guard remembers is for the frames that read its locals at the types it did. `pick(same(k(z)), m)` is settled through the guard on `same(k(z))`, outside an arm that types `z` again or inside it, and each arm then reads its own guard: with `z` typed again, with nothing typed again, and with the arm first. The refusal of each claims in its last arm what that arm's guard does not say.
+#[test]
+fn a_guard_is_read_in_an_arm_whatever_was_settled_beside_it() {
+    let program = |argument: &str, at: &str, body: &str| {
+        fill!(
+            r#"
+        use /std/{Bool, Nat}
+        use /std/Bool/{True, Holds}
+
+        induct Tag(c: Bool): Type
+        | tag(n: Nat)
+        end
+
+        let same(b: Bool) -> Bool => b;
+        let pick(a: Bool, m: (Nat) -> Bool) -> Bool => match a | true => m(5) | false => m(6) end;
+
+        let warm(c: Bool, k: (${argument}) -> Bool, z: ${argument}, m: (Nat) -> Bool) -> Nat =>
+            match same(k(${at}))
+            | false => 0
+            | true => ${body}
+            end;
+
+        /std/print("ok")
+        "#,
+            argument,
+            at,
+            body
+        )
+    };
+    let settled_first = |at: &str| {
+        fill!(
+            "
+                let _warm: Nat =
+                    match pick(same(k(${at})), m)
+                    | true => let _p: Holds(m(5)) = True/qed(); 1
+                    | false => 2
+                    end;
+                match c | true => let _q: Holds(k(${at})) = True/qed(); 3 | false => 4 end",
+            at
+        )
+    };
+    let settled_after = "
+                let _split: Nat = match c | true => let _q: Holds(k(0)) = True/qed(); 3 | false => 4 end;
+                match pick(same(k(0)), m)
+                | true => let _p: Holds(m(5)) = True/qed(); 1
+                | false => 2
+                end";
+
+    for (source, last, unsaid) in [
+        (
+            program("Tag(c)", "z", &settled_first("z")),
+            "_q: Holds(k(z))",
+            "_q: Holds(m(5))",
+        ),
+        (
+            program("Nat", "0", &settled_first("0")),
+            "_q: Holds(k(0))",
+            "_q: Holds(m(5))",
+        ),
+        (
+            program("Nat", "0", settled_after),
+            "_p: Holds(m(5))",
+            "_p: Holds(m(6))",
+        ),
+    ] {
+        control(&source, b"ok")
+            .refused(&[(last, unsaid)])
+            .by_elaborator_in("/warm", mismatched);
+    }
+}
+
+// A guard that reads an equation an arm moves answers in that arm and after it, whatever was asked of it first. The arm on `x` or `n` moves an equation the guard over `pick` reads and does not name: the one on `g(y)`, whose case names `x`, or the one on `h(n)`, whose scrutinee names `n`; in the third, a second guard is read through the one over `pick`. Each is asked nothing first, and first a question that settles the guard. The refusal claims another number of the same guard.
+#[test]
+fn a_guard_that_reads_an_equation_an_arm_moves_answers_whatever_was_asked_first() {
+    let program = |definitions: &str, body: &str| {
+        fill!(
+            r#"
+        use /std/{Bool, Nat, Option, Eq}
+        use /std/Bool/{True, Holds}
+
+        let same(b: Bool) -> Bool => b;
+        ${definitions}
+
+        let f(g: (Nat) -> Option(Nat), h: (Nat) -> Bool, k: (Nat) -> Bool, s: (Nat) -> Bool, y: Nat) -> Nat =>
+            ${body};
+
+        /std/print(Nat/to_str(f((n) => Option/some(n), (_) => true, (_) => true, (_) => true, 0)))
+        "#,
+            definitions,
+            body
+        )
+    };
+    let after = |asked: &str| {
+        program(
+            "let pick(o: Option(Nat), b: Bool) -> Bool => match o | some(_) => b | none() => false end;",
+            &fill!(
+                "match g(y) | none() => 0 | some(x) =>
+                match pick(g(y), k(0)) | false => 0 | true =>
+                    let w: Nat = match x | 0 => ${asked} 1 | _ + 1 => 2 end;
+                    let _: Holds(k(0)) = True/qed();
+                    w
+                end
+            end",
+                asked
+            ),
+        )
+    };
+    let inside = |asked: &str| {
+        program(
+            "let pick(o: Option(Nat), k: (Nat) -> Bool) -> Bool => match o | some(n) => k(n) | none() => false end;",
+            &fill!(
+                "match g(y) | none() => 0 | some(x) =>
+                match pick(g(y), k) | false => 0 | true =>
+                    ${asked}
+                    match x | 0 => let _: Holds(k(0)) = True/qed(); 1 | _ + 1 => 2 end
+                end
+            end",
+                asked
+            ),
+        )
+    };
+    let through_another = |asked: &str| {
+        program(
+            "let pick(o: Option(Nat), b: Bool) -> Bool => match o | some(_) => b | none() => false end;
+        let both(a: Bool, b: Bool) -> Bool => match a | true => b | false => false end;",
+            &fill!(
+                "match pick(g(y), k(0)) | false => 0 | true =>
+                match g(y) | none() => 0 | some(x) =>
+                    match both(k(0), s(0)) | false => 0 | true =>
+                        ${asked}
+                        match x | 0 => let _: Holds(s(0)) = True/qed(); 1 | _ + 1 => 2 end
+                    end
+                end
+            end",
+                asked
+            ),
+        )
+    };
+    let on_a_scrutinee = |asked: &str| {
+        program(
+            "let pick(o: Option(Nat), h: (Nat) -> Bool, b: Bool) -> Bool =>
+            match o | some(n) => match h(n) | true => b | false => false end | none() => false end;",
+            &fill!(
+                "match g(y) | none() => 0 | some(n) =>
+                match h(n) | false => 0 | true =>
+                    match pick(g(y), h, k(0)) | false => 0 | true =>
+                        let w: Nat = match n | 0 => ${asked} 1 | _ + 1 => 2 end;
+                        let _: Holds(k(0)) = True/qed();
+                        w
+                    end
+                end
+            end",
+                asked
+            ),
+        )
+    };
+
+    let unanswered = "let _: Eq()(same(k(5)), k(5)) = Eq/refl();";
+    let on_k = ("Holds(k(0))", "Holds(k(1))");
+    let on_s = ("| 0 => let _: Holds(s(0))", "| 0 => let _: Holds(s(1))");
+    for (source, claim) in [
+        (after(""), on_k),
+        (after(unanswered), on_k),
+        (inside(""), on_k),
+        (inside("let _: Holds(k(x)) = True/qed();"), on_k),
+        (through_another(""), on_s),
+        (through_another("let _: Holds(s(0)) = True/qed();"), on_s),
+        (on_a_scrutinee(""), on_k),
+        (on_a_scrutinee(unanswered), on_k),
+    ] {
+        control(&source, b"1")
+            .refused(&[claim])
+            .by_elaborator_in("/f", mismatched);
+    }
+}
+
+// A guard proves the same bound in every arm written inside it: where the guards stand, in an arm that solves a variable none of them names, and in one that solves a variable of theirs, by a case, by an equation or by the index of a value that is no variable. An arm that solves a variable holds every guard in its own frame, so each row but the first, which reads one guard alone, is a guard that says what it says only beside the ones before it: through one, through two, bound to a name, as the function one picks, written out after ones that decide it, and between two that are one. Each refusal asks for what no guard says, and is refused at every place.
+#[test]
+fn a_guard_proves_the_same_bound_in_every_arm_inside_it() {
+    let places = [
+        ("direct", "needs(q, m)"),
+        ("unrelated", "match k | 0 => needs(q, m) | _ + 1 => 1 end"),
+        ("own_n", "match n | 0 => 1 | _ + 1 => needs(q, m) end"),
+        ("own_m", "match m | 0 => 1 | _ + 1 => needs(q, m) end"),
+        ("joined_m", "match f | refl() => needs(q, m) end"),
+        ("indexed_n", "match h(m) | refl() => needs(q, m) end"),
+    ];
+    let below = ["Holds(m < 4)", "Holds(m < 2)"];
+    let rows: [(&[&str], [&str; 2]); 7] = [
+        (&["match m < 3"], below),
+        (&["match small(n)", "match said(n, m)"], below),
+        (
+            &[
+                "match small(n)",
+                "match held(q, n, m)",
+                "match last(q, n, m)",
+            ],
+            below,
+        ),
+        (&["match small(n)", "let t = said(n, m); match t"], below),
+        (
+            &["match small(n)", "match said(n, m)", "match small(n)"],
+            below,
+        ),
+        (
+            &["match small(n)", "match picked(q, n)(m)"],
+            ["Holds(q(m))", "Holds(q(m + 1))"],
+        ),
+        (
+            &[
+                "match small(n)",
+                "match again(n)",
+                "match hidden(q, n, m)",
+                "match q(m) && m < 3",
+            ],
+            below,
+        ),
+    ];
+
+    for (guards, [bound, unsaid]) in rows {
+        let lemmas = places
+            .map(|(place, inside)| {
+                let body = guards.iter().rev().fold(inside.to_string(), |body, guard| {
+                    format!("{guard} | true => {body} | false => 0 end")
+                });
+                fill!(
+                    "
+        let ${place}(q: (Nat) -> Bool, n: Nat, m: Nat, k: Nat, j: Nat, f: Eq()(j, m), h: (Nat) -> Eq()(n, 3)) -> Nat =>
+            ${body};",
+                    place,
+                    body
+                )
+            })
+            .concat();
+        let refusals = control(
+            &fill!(
+                r#"
+        use /std/{Bool, Eq, Nat}
+        use /std/Bool/{Holds}
+
+        let small(n: Nat) -> Bool => n < 5;
+        let again(n: Nat) -> Bool => small(n);
+        let said(n: Nat, m: Nat) -> Bool => match small(n) | true => m < 3 | false => false end;
+        let held(q: (Nat) -> Bool, n: Nat, m: Nat) -> Bool => match small(n) | true => q(m) | false => false end;
+        let last(q: (Nat) -> Bool, n: Nat, m: Nat) -> Bool => match held(q, n, m) | true => m < 3 | false => false end;
+        let hidden(q: (Nat) -> Bool, n: Nat, m: Nat) -> Bool => match small(n) | true => q(m) && m < 3 | false => false end;
+        let picked(q: (Nat) -> Bool, n: Nat) -> (Nat) -> Bool =>
+            match small(n) | true => (m) => q(m) && m < 3 | false => (_) => false end;
+        let needs(q: (Nat) -> Bool, m: Nat, @_: ${bound}) -> Nat => m;
+        ${lemmas}
+
+        /std/print("ok")
+        "#,
+                bound,
+                lemmas
+            ),
+            b"ok",
+        )
+        .refused(&[(bound, unsaid)]);
+
+        for (place, _) in places {
+            refusals.by_elaborator_in(&format!("/{place}"), |error| {
+                matches!(error, Error::UndischargedBound { .. })
+            });
+        }
+    }
+}
+
+// A guard written between two matches on one scrutinee reads the first alone: `small(g(y))` says `x < 5` and nothing of `z`. The arm on `k` holds both matches in its own frame under one key, and `_asked` settles every guard there before the claim is put to one. The elaborator refuses what the guard does not say, so the refusal is not left to the certifier.
+#[test]
+fn a_guard_between_two_matches_on_one_scrutinee_reads_the_first() {
+    control(
+        r#"
+        use /std/{Nat, Bool, Option, Eq}
+        use /std/Option/{some, none}
+        use /std/Bool/{True, Holds}
+
+        let small(o: Option(Nat)) -> Bool => match o | some(n) => n < 5 | none() => false end;
+        let same(o: Option(Nat)) -> Option(Nat) => o;
+
+        let f(g: (Nat) -> Option(Nat), y: Nat, k: Nat) -> Nat =>
+            match g(y)
+            | none() => 0
+            | some(x) =>
+                match small(g(y))
+                | false => 0
+                | true =>
+                    match g(y)
+                    | none() => 0
+                    | some(z) =>
+                        match k
+                        | 0 =>
+                            let _asked: Eq()(same(g(5)), g(5)) = Eq/refl();
+                            let _: Holds(x < 5) = True/qed();
+                            1
+                        | _ + 1 => 1
+                        end
+                    end
+                end
+            end;
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    )
+    .refused(&[("Holds(x < 5)", "Holds(z < 5)")])
+    .by_elaborator_in("/f", mismatched);
+}

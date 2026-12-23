@@ -237,11 +237,6 @@ impl<'s> Context<'s> {
         self.typing.frames.added_alone(height)
     }
 
-    /// Whether an arm in view withholds or restates an entry registered outside it ([`Frames::sets_entries_aside`](super::Frames::sets_entries_aside)).
-    pub(crate) fn sets_entries_aside(&self) -> bool {
-        self.typing.frames.sets_entries_aside()
-    }
-
     /// The own reduced spelling of the scrutinee entry `entry`, whatever the height in view: `None` if no probe has asked for it yet, `Some(None)` if reducing it refused. [`Frame::scrutinee_spellings`](super::Frame::scrutinee_spellings) carries how long one stands.
     pub(crate) fn settled_own_key(&self, entry: &EntryName) -> Option<Option<Settled>> {
         let spelling = self

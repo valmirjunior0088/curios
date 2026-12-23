@@ -34,6 +34,7 @@ mod positivity_occurrence;
 mod positivity_recursion;
 mod proposition;
 mod proposition_elimination;
+mod restatement;
 mod sequence;
 mod spine;
 mod subsumption;

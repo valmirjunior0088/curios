@@ -720,28 +720,30 @@ impl<'a> Reader<'a> {
 
     /// The guards live now — the arm's at insertion, the birth's at a retry, since the caller installed those.
     ///
-    /// **A guard's fact is proved at the spelling reduction gives the guard.** `qed` checks against a guard wherever the arm's equation answers the statement it is given, and an equation answers every term conversion holds equal to its key (`reduce`'s `refined_reduct`), so the fact is written over the guard's reduct, taken with the guard's own refinement withheld so that the arm does not answer `true` for it: `i < m` written through `Ord` is read as the `Nat/lt` comparison it reduces to. A conjunction in its true arm is the guard read from its written spelling, opened by its heads alone ([`opened`]) — `Char/is_ascii_upper(c)` through the `in_range` call it makes to the conjunction that defines it — because its conjuncts are proved from the conjunction as it is stated, and from no reduct. A range check in its false arm is read by its reduct like any other guard: a comparison where the check is from zero, its lower bound folding away.
+    /// **A guard's fact is proved at the spelling reduction gives the guard.** `qed` checks against a guard wherever the arm's equation answers the statement it is given, and an equation answers every term conversion holds equal to its key (`reduce`'s `refined_reduct`), so the fact is written over the guard's reduct, taken in the view the guard's own spelling is settled in ([`Context::settling`]), so that the arm does not answer `true` for it and the guards assumed before it do answer: `i < m` written through `Ord` is read as the `Nat/lt` comparison it reduces to. A conjunction in its true arm is the guard read from its written spelling, opened by its heads alone ([`opened`]) — `Char/is_ascii_upper(c)` through the `in_range` call it makes to the conjunction that defines it — because its conjuncts are proved from the conjunction as it is stated, and from no reduct. A range check in its false arm is read by its reduct like any other guard: a comparison where the check is from zero, its lower bound folding away.
     ///
     /// A guard written through a concept is recorded as written and as the dispatch resolves, two spellings of one fact, and is read once.
     fn guards(&mut self, context: &mut Context) -> Result<(), Error> {
         let entries = context
             .visible_scrutinee_entries()
-            .map(|(name, entry)| (name.depth(), entry.original.clone(), entry.value.clone()))
+            .map(|(name, entry)| (name, entry.original.clone(), entry.value.clone()))
             .collect::<Vec<_>>();
 
-        let mut read = Vec::<(usize, Term)>::new();
-        for (frame, written, value) in entries {
+        let mut read = Vec::<(usize, usize, Term)>::new();
+        for (name, written, value) in entries {
             let Subterm::Intrinsic(Intrinsic::Bool(case)) = &*value else {
                 continue;
             };
             let case = *case;
-            let (opened, spelled) = context.with_refinements_withheld_from(frame, |context| {
+            let own = context.own_bound(&name);
+            let (opened, spelled) = context.settling(&name, own, |context| {
                 Ok::<_, Error>((opened(context, &written)?, reduce_with(context, &written)?))
             })?;
-            if read.contains(&(frame, spelled.clone())) {
+            let spelling = (name.depth(), name.equation(), spelled.clone());
+            if read.contains(&spelling) {
                 continue;
             }
-            read.push((frame, spelled.clone()));
+            read.push(spelling);
             let origin = Origin::Guard {
                 written: written.clone().into(),
                 case,
@@ -1629,20 +1631,21 @@ pub fn conjuncts(context: &mut Context, statement: &Statement) -> Result<Vec<Sta
     Ok(found)
 }
 
-/// The conjuncts the live guards' true arms state, as [`conjuncts`] reads a statement's: each guard a conjunction opens to is stated as one, `Holds(first && second)` elaborated as a program writes it, over the guard's `qed`, which checks wherever the arm's key answers it. A guard is opened with its own refinement withheld, as [`Reader::guards`] opens one, so its spelling is the key's.
+/// The conjuncts the live guards' true arms state, as [`conjuncts`] reads a statement's: each guard a conjunction opens to is stated as one, `Holds(first && second)` elaborated as a program writes it, over the guard's `qed`, which checks wherever the arm's key answers it. A guard is opened in the view its own spelling is settled in, as [`Reader::guards`] opens one, so its spelling is the key's.
 pub fn guard_conjuncts(context: &mut Context) -> Result<Vec<Statement>, Error> {
     let holds = context.syntax().proof.holds;
     let entries = context
         .visible_scrutinee_entries()
-        .map(|(name, entry)| (name.depth(), entry.original.clone(), entry.value.clone()))
+        .map(|(name, entry)| (name, entry.original.clone(), entry.value.clone()))
         .collect::<Vec<_>>();
     let mut found = Vec::new();
-    for (frame, written, value) in entries {
+    for (name, written, value) in entries {
         if !matches!(&*value, Subterm::Intrinsic(Intrinsic::Bool(true))) {
             continue;
         }
+        let own = context.own_bound(&name);
         let Some(Opened::Conjunction(first, second)) =
-            context.with_refinements_withheld_from(frame, |context| opened(context, &written))?
+            context.settling(&name, own, |context| opened(context, &written))?
         else {
             continue;
         };

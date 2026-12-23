@@ -352,6 +352,7 @@ impl ByValue<'_, '_> {
                 );
                 return Ok(());
             };
+            profile!("whnf::settle");
             self.certifier.scope.begin_probes();
             let reduct = self.settling(index, height, |certifier| {
                 certifier
@@ -397,6 +398,7 @@ impl ByValue<'_, '_> {
 
     /// Settle the own spelling of the equation at `index`: `key` reduced with that equation and every equation inside it withheld. What it asks of the equations is recorded for no spelling again, which records its own, so a settlement again that pays for this one reads none of it.
     fn settle_own(&mut self, index: usize, key: Term) -> Result<(), ReduceError> {
+        profile!("whnf::settle");
         self.certifier.scope.begin_probes();
         // The reduced spelling is held operand-canonical, the form `refined_reduct` brings a probed value to before comparing — see `canonical_operands`.
         let reduct = self.settling(index, index, |certifier| {

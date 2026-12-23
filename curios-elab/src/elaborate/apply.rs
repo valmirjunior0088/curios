@@ -369,7 +369,7 @@ pub fn attempt_discharge(
     Ok(scope_waits)
 }
 
-/// Record on `slot`, a bound given up, why the arm it was born in is never taken, where a guard says so: each arm around the call is asked what an error leaving it is asked, innermost first: whether its own guard is always another case, with what the arm refines withheld ([`refuted_guard`]), and whether it contradicts a guard around it ([`contradicted_guard`]), both under the frames as far as the arm's own, as if none stood inside it ([`Context::standing_alone_on`]): a guard set aside stands as it is spelled and computes to nothing, the arm's own under the frames around it alone, and one a match inside the arm registers, which the arm's guard may compute through. The bound is reported once its arm has closed, by a walk that cannot reduce a guard, so the reason is found here and kept ([`MetaEntry::dead_arm`](crate::MetaEntry)). An arm its scrutinee's indices rule out says so already, by the frames the slot was born under.
+/// Record on `slot`, a bound given up, why the arm it was born in is never taken, where a guard says so: each arm around the call is asked what an error leaving it is asked, innermost first. Whether its own guard is always another case is asked on the frames beneath the arm ([`refuted_guard`]): the arm restates every equation around it in its own frame, so with that frame withheld none would answer. Whether it contradicts a guard around it is asked on the frames as far as its own ([`contradicted_guard`]). Both are asked as if no other frame stood ([`Context::standing_alone_on`]), since a guard set aside stands as it is spelled and computes to nothing. The bound is reported once its arm has closed, by a walk that cannot reduce a guard, so the reason is found here and kept ([`MetaEntry::dead_arm`](crate::MetaEntry)). An arm its scrutinee's indices rule out says so already, by the frames the slot was born under.
 fn note_dead_guard(context: &mut Context, slot: MetavarId) {
     let Some(entry) = context.metavar_entry(slot) else {
         return;
@@ -378,14 +378,14 @@ fn note_dead_guard(context: &mut Context, slot: MetavarId) {
         return;
     }
 
-    for (frames, guard, case) in entry.frames().arms() {
-        let dead = context.standing_alone_on(&frames, |context| {
-            context
-                .with_refinements_withheld_from(frames.depth(), |context| {
-                    refuted_guard(context, &guard, &case)
-                })
-                .or_else(|| contradicted_guard(context, &frames))
-        });
+    for (arm, guard, case) in entry.frames().arms() {
+        let dead = context
+            .standing_alone_on(&arm.outside(), |context| {
+                refuted_guard(context, &guard, &case)
+            })
+            .or_else(|| {
+                context.standing_alone_on(&arm, |context| contradicted_guard(context, &arm))
+            });
         if let Some(dead) = dead {
             context.note_dead_arm(slot, dead);
             return;

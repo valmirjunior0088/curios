@@ -1366,17 +1366,22 @@ impl<'s> Certifier<'s> {
         outcome
     }
 
-    /// Restate the equations in force under an arm's solution, answering the restated ones ([`Scope::restate`](scope::Scope)). Which equations answer has changed where any was restated, so the local-bearing reducts remembered before it go.
+    /// Restate every equation in force under an arm's solution, answering those the solution changed ([`Scope::restate`](scope::Scope)). Which equations answer has changed where any was restated, so the local-bearing reducts remembered before it go.
     pub(crate) fn restate_refinements(&mut self, solutions: &[(Free, Term)]) -> Vec<(Term, Term)> {
-        let calls = &self.calls;
-        let restated = self
-            .scope
-            .restate(solutions, |name| calls.member_value(name));
-        if !restated.is_empty() {
+        let moved = !solutions.is_empty() && self.scope.has_refinements();
+        let restated = self.scope.restate(solutions);
+        if moved {
             self.memos.begin_equations();
         }
 
         restated
+    }
+
+    /// Settle anew the equations an arm restated, its solution now bound ([`Scope::settle_anew`](scope::Scope)).
+    pub(crate) fn settle_anew(&mut self) {
+        if self.scope.settle_anew() {
+            self.memos.begin_equations();
+        }
     }
 
     /// The case value `term` is refined to under the written spelling, innermost arm first.

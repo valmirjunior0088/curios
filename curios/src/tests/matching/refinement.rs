@@ -575,6 +575,51 @@ fn the_inner_of_two_equations_a_case_makes_one_answers_in_both_checkers() {
     }
 }
 
+/// Two equations are made one by a case that solves a variable only one of them names, and the inner answers here too: with `f(x)` at `j + 1` and `f(0)` at `k + 1`, whichever stands inside, the arm where `x` is `0` reads `f(0)` as the inner match's case and no longer as the outer's. The outer's is met there through a proof made before that arm.
+#[test]
+fn the_inner_of_two_equations_answers_where_a_case_moves_one_of_them() {
+    for (outer, inner) in [("f(x)", "f(0)"), ("f(0)", "f(x)")] {
+        let program = |before: &str, claim: &str, proof: &str| {
+            fill!(
+                r#"
+                use /std/{Nat, Eq}
+                let test(f: (Nat) -> Nat, x: Nat) -> Nat =>
+                    match ${outer}
+                    | 0 => 0
+                    | j + 1 =>
+                        match ${inner}
+                        | 0 => 0
+                        | k + 1 =>
+                            ${before}
+                            match x
+                            | 0 => let _claimed: Eq()(f(0), ${claim}) = ${proof}; 1
+                            | _ + 1 => 2
+                            end
+                        end
+                    end;
+                /std/print(Nat/to_str(test((_) => 3, 0)))
+                "#,
+                outer,
+                inner,
+                before,
+                claim,
+                proof
+            )
+        };
+        let kept = fill!("let kept: Eq()(${outer}, j + 1) = Eq/refl();", outer);
+
+        for (before, claim, proof) in [("", "k + 1", "Eq/refl()"), (&*kept, "j + 1", "kept")] {
+            let program = program(before, claim, proof);
+            assert_eq!(run(&program), b"1", "{program}");
+        }
+        for claim in ["j + 1", "k + 2"] {
+            let program = program("", claim, "Eq/refl()");
+            let error = error(&program);
+            assert!(error.contains("type mismatch"), "{program}\n{error}");
+        }
+    }
+}
+
 /// A match on a local solves it with the variables its indices name, so of two equations its case makes one the inner answers in both checkers here too: under `w` at `x`, `y` and `s` `true` and, inside it, at one of the variables twice and `u`, a case already, `false`, the arm on `s`, or on a `let` of it, reads both as `false`, whichever variable the inner names. No run takes that arm. `u` stands at a case by a match of its own, since a constructor written in the program is a call of its function, another spelling than the case's.
 #[test]
 fn a_local_a_match_takes_apart_is_solved_with_the_variables_of_its_indices() {

@@ -295,3 +295,38 @@ fn arm_refinement_does_not_taint_a_committed_solution() {
         Some(&Term::free_var(&n))
     );
 }
+
+/// A stand-in's binder is typed as the frames both births share bind it, and not as the arm its metavariable was born in bound it again: `?1`, born where `p` is a `Bool`, is restricted to one born where `p` is a `Nat`.
+#[test]
+fn a_restriction_types_a_binder_as_the_shared_frames_bind_it() {
+    let mut context = context();
+    let b = context.fresh(Some("b"));
+    let p = context.fresh(Some("p"));
+    let x = context.fresh(Some("x"));
+    let bool_type = Term::intrinsic(Intrinsic::BoolType);
+    context.with_frame(|context| {
+        context.assume(&b, &bool_type);
+        context.assume(&p, &nat_type());
+        let outer = context.fresh_hole_metavar(Term::type_ground(), None);
+        let inner = context.with_frame(|context| {
+            context.refine(&b, &Term::intrinsic(Intrinsic::Bool(true)));
+            context.assume(&p, &bool_type);
+            context.fresh_hole_metavar(Term::type_ground(), None)
+        });
+        let Subterm::Metavar(born) = &*inner else {
+            panic!("a hole is a metavariable");
+        };
+        let born = born.id;
+
+        let candidate = Term::func_type([(x, inner.clone())], nat_type());
+        assert_eq!(conv(context, &outer, &candidate), Ok(true));
+        let Some(Subterm::Metavar(narrowed)) =
+            context.metavar_solution(born).map(|solution| &**solution)
+        else {
+            panic!("the embedded metavariable is solved to its restriction");
+        };
+        let entry = context.metavar_entry(narrowed.id).expect("it was born");
+        let bound = entry.telescope().iter().find(|(name, _)| *name == p);
+        assert_eq!(bound.map(|(_, type_)| type_.clone()), Some(nat_type()));
+    });
+}

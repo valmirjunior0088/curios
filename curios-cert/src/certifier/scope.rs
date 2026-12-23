@@ -5,8 +5,8 @@
 //! `mark` and `retract` are `pub(super)` and the certifier's bracket is their only caller anywhere, opened by `Certifier::scoped` and by a reading's `ByValue::scoped` — that is what makes the bracket the one way to open a binder scope, and the reason this component exposes no other way to shrink a stack.
 
 use {
-    curios_analysis::{Threshold, Thresholds, reads_one_of, records_case_equation},
-    curios_core::{Free, Term},
+    curios_analysis::{Threshold, Thresholds, records_case_equation},
+    curios_core::{Free, Names, Term},
     std::{
         collections::{BTreeMap, HashMap, HashSet},
         rc::Rc,
@@ -52,6 +52,10 @@ struct Refinement {
     again: BTreeMap<usize, [Option<Again>; 2]>,
     /// Whether an arm restated this equation under its solution, which answers in its place until the arm closes. See [`Scope::restate`].
     aside: bool,
+    /// How many binders had been opened when it was recorded: a local opened by then is older than the equation, which may read it ([`Scope::open`]).
+    recorded: u64,
+    /// Whether the arm that restated it has still to bind its solution ([`Scope::settle_anew`]).
+    restating: bool,
 }
 
 /// The equations a settlement, or a question asked in a settlement's view, withholds.
@@ -205,7 +209,7 @@ pub struct Scope {
     hidden: Option<Withheld>,
     /// What each settlement of a spelling again in progress has put to the equations, innermost last: settlements nest, a probe inside one settling another, and each records its own ([`Scope::record_written`], [`Scope::record_stuck`]).
     probing: Vec<Probes>,
-    /// The positions of the recorded equations an arm's restatement has set aside, in the order it did: a stack, which a [`Mark`] checkpoints and [`Scope::retract`] truncates as it does the other two ([`Scope::restate`]). While one is, the equations in force at a height are not the ones it held when a spelling there was settled, and no spelling is kept past a height.
+    /// The positions of the recorded equations an arm's restatement has set aside, in the order it did: a stack, which a [`Mark`] checkpoints and [`Scope::retract`] truncates as it does the other two ([`Scope::restate`]).
     aside: Vec<usize>,
     /// How many binders this walk has opened, closed ones included.
     openings: u64,
@@ -260,6 +264,9 @@ impl Scope {
     ) -> bool {
         let type_ = self.by_value(type_);
         let shadowed = self.innermost.insert(*name, self.locals.len());
+        if let Some(at) = shadowed {
+            self.step_aside_from(self.locals[at].opening);
+        }
         let partial = partial || shadowed.is_some_and(|at| self.locals[at].partial);
         let partial_in_proof =
             partial_in_proof || shadowed.is_some_and(|at| self.locals[at].partial_in_proof);
@@ -278,6 +285,16 @@ impl Scope {
         });
 
         shadowed.is_some()
+    }
+
+    /// Set aside every equation younger than the local opened at `opening`, which is being bound again: it may read that local, so what it settled to while the new binding stands would not hold past it. One the arm now binding its solution restated goes on answering ([`Scope::restate`]), and every arm restates before it binds, so this finds none; it holds that order.
+    fn step_aside_from(&mut self, opening: u64) {
+        for (index, entry) in self.refinements.iter_mut().enumerate() {
+            if !entry.aside && !entry.restating && entry.recorded >= opening {
+                entry.aside = true;
+                self.aside.push(index);
+            }
+        }
     }
 
     /// The innermost binder called `name`.
@@ -463,64 +480,51 @@ impl Scope {
                 reducts: [Reduct::Unasked, Reduct::Unasked],
                 again: BTreeMap::new(),
                 aside: false,
+                recorded: self.openings,
+                restating: false,
             });
         }
 
         recorded
     }
 
-    /// Restate the equations in force under an arm's solution, answering each as it was restated, its scrutinee and the case it assumes: each that names a solved variable — in its key, its resolved spelling or its value — is assumed again with the solution substituted through all three, and stops answering until the arm retracts.
+    /// Restate the equations in force under an arm's solution, every one: each is assumed again with the solution substituted through its key, its resolved spelling and its value, and stops answering until the arm retracts. Answers those the solution changed, each its scrutinee and the case it assumes.
     ///
     /// **An arm is checked under its solution, and so are the equations it was opened under.** The certifier binds each variable a case solves to its solution, re-types the locals that name it, and reads the arm by value: to every reader in the arm a solved variable is spelled as its value. An equation recorded outside still names the variable, so its key is a term no reader in the arm is handed, and a guard's fact would be lost at the first match on a variable the guard names. The restated equation is the recorded one at the instance the arm is checked at — what holds of the scrutinee at every value of the variable holds at the one the case fixes — so it is the same hypothesis, read where the arm reads everything else.
     ///
-    /// **The recorded equation steps aside rather than standing beside its instance.** Nothing a reader in the arm is handed names a solved variable, so the recorded spelling answers nothing there; left in force, it would be restated again by every arm inside, and an equation naming the variables of `n` nested matches would stand `2^n` times. Stepping aside, each equation stands once however deep the arms go.
+    /// **Every one, and not those that would read the solution.** The arm re-types locals, and what an equation settles to may read any of them: through its key, a type, a definition, or the value another equation answers it with. Settled in the arm and kept past it, such a spelling is false outside. So no equation recorded outside is settled there.
     ///
-    /// **An equation whose settlement would read the solution is restated too**, though it names no solved variable: one that names a local whose type, or whose value where a `let` bound it or `member_value` knows it as a member of a group being checked, names one, read through to the end ([`reads_one_of`]). Binding a solved variable re-types the first kind of local and binds the second again (`Certifier::bind`), and a settlement reads all three, a `let` by its value, a member known to terminate by its selection and every local at its type, so a spelling settled under the arm would rest on what the arm assumes while the equation outlives the arm. Restated, the spelling is settled in the arm and goes with it, and the recorded equation is settled where the arm does not stand.
+    /// **The recorded equation steps aside rather than standing beside its instance.** One the solution moves answers nothing there, since nothing a reader in the arm is handed names a solved variable, and one it does not move would be settled there. Left in force, either would be restated again by every arm inside, and stand `2^n` times under `n` arms that each solve a variable. Stepping aside, each equation stands once however deep the arms go.
     ///
-    /// **An arm on an expression restates nothing.** It solves no variable, so every reader in it is handed each equation as it was recorded, and what its own equation moves of one is that equation's spelling there, which the equation settles again where it is asked ([`Scope::height`]).
+    /// **An arm that solves nothing restates nothing**: it re-types no local, and what its own equation moves of another is settled again where it is asked ([`Scope::height`]).
     ///
     /// A restated equation goes through [`Scope::refine`] like any other, so one the solution leaves with no local is not recorded, for the reason no local-free equation is. It is pushed inside the arm's bracket, and [`Scope::retract`] both drops it and lets the recorded one answer again. It is answered whether or not it was recorded: the arm assumes it either way, and an arm refused under one that computes to another case is one no reduction takes.
-    pub fn restate(
-        &mut self,
-        solutions: &[(Free, Term)],
-        member_value: impl Fn(&Free) -> Option<Term>,
-    ) -> Vec<(Term, Term)> {
+    pub fn restate(&mut self, solutions: &[(Free, Term)]) -> Vec<(Term, Term)> {
         assert!(
             self.hidden.is_none(),
             "an arm's solution restated while an equation's reduced spelling was being settled"
         );
-
-        // A local's type is held by value, and so is a `let`'s value, so neither names a `let` the reading would have to follow further; a member's selection names the locals its group's bodies captured.
-        let reads = |name: &Free| {
-            let local = self.innermost.get(name).map(|&at| &self.locals[at]);
-            local
-                .map(|local| local.type_.clone())
-                .into_iter()
-                .chain(local.and_then(|local| local.value.as_ref().map(|value| value.term.clone())))
-                .chain(member_value(name))
-                .collect::<Vec<_>>()
-        };
-        let solved_names = solutions.iter().map(|(name, _)| *name).collect::<Vec<_>>();
-        let solved = |term: &Term| reads_one_of(term, &solved_names, &reads);
-        let restating = self
-            .refinements
-            .iter()
-            .enumerate()
-            .filter(|(_, entry)| {
-                !entry.aside
-                    && (solved(&entry.key)
-                        || solved(&entry.value)
-                        || entry.resolved.as_ref().is_some_and(solved))
-            })
-            .map(|(index, _)| index)
-            .collect::<Vec<_>>();
+        if solutions.is_empty() {
+            return Vec::new();
+        }
 
         // Set aside on a stack of its own, so a bracket opened from here on marks past it, whatever it opens, and only the arm's own closing, or an outer one's, revives the equation. Another stack's depth would not do: a bracket opened before the arm binds its solution, as typing one that is a function opens, marks the locals where they stood, and one opened after a restatement naming no local, which is not recorded, marks the equations where they stood.
+        let solved = Names::new(solutions.iter().map(|(name, _)| *name));
         let mut restated = Vec::new();
-        for index in restating {
-            let entry = &mut self.refinements[index];
+        for (index, entry) in self.refinements.iter_mut().enumerate() {
+            if entry.aside {
+                continue;
+            }
             entry.aside = true;
             self.aside.push(index);
+            let moved = [
+                Some(&entry.key),
+                entry.resolved.as_ref(),
+                Some(&entry.value),
+            ]
+            .into_iter()
+            .flatten()
+            .any(|term| term.mentions_any(&solved));
             restated.push((
                 entry.key.substitute(solutions),
                 entry
@@ -528,17 +532,38 @@ impl Scope {
                     .as_ref()
                     .map(|resolved| resolved.substitute(solutions)),
                 entry.value.substitute(solutions),
+                moved,
             ));
         }
 
-        restated
-            .into_iter()
-            .map(|(key, resolved, value)| {
-                self.refine(key.clone(), resolved, value.clone());
+        let mut answered = Vec::new();
+        for (key, resolved, value, moved) in restated {
+            if self.refine(key.clone(), resolved, value.clone())
+                && let Some(instance) = self.refinements.last_mut()
+            {
+                instance.restating = true;
+            }
+            if moved {
+                answered.push((key, value));
+            }
+        }
 
-                (key, value)
-            })
-            .collect()
+        answered
+    }
+
+    /// Forget what the equations an arm restated settled to while it bound its solution, answering whether there was one. Typing a solution may settle one before the locals it reads stand at the arm's types: true, and weaker than the arm is owed.
+    pub fn settle_anew(&mut self) -> bool {
+        let mut any = false;
+        for entry in &mut self.refinements {
+            if entry.restating && !entry.aside {
+                entry.restating = false;
+                entry.reducts = [Reduct::Unasked, Reduct::Unasked];
+                entry.again.clear();
+                any = true;
+            }
+        }
+
+        any
     }
 
     /// The case value the term `term` is refined to under the *written* spelling or its resolved one, innermost arm first.
@@ -610,11 +635,6 @@ impl Scope {
     pub fn equation(&self, index: usize) -> (&Term, Option<&Term>, &Term) {
         let entry = &self.refinements[index];
         (&entry.key, entry.resolved.as_ref(), &entry.value)
-    }
-
-    /// Whether an arm's restatement has set a recorded equation aside, so that the equations in force at a height are not the ones they were ([`Scope::restate`]).
-    pub fn sets_aside(&self) -> bool {
-        !self.aside.is_empty()
     }
 
     /// The equations in force a stuck form may be put to, innermost first, as their positions and their keys: each no arm has restated. What [`could_answer`](curios_analysis::could_answer) is asked of, once a probe, to admit the positions its scan reads and settles.
@@ -703,7 +723,7 @@ impl Scope {
 
     /// Withhold the equation at `index` and every equation inside it, handing back what was withheld before for [`Scope::show_refinements`].
     ///
-    /// **This is what makes an equation's own spelling rest only on equations outside it.** Those retract no earlier than it does, so a reduct computed under them stays true for exactly as long as the entry holding it. An eager reduction, run before the equation is pushed and while the stack below it is frozen, would have that guarantee for free; computing the same reduct later has to reconstruct the same view, and withholding is how.
+    /// **This is what makes an equation's own spelling rest only on equations outside it.** Those retract no earlier than it does, and an equation is settled only where every local stands as it did when the equation was recorded, an arm that re-types one having set it aside ([`Scope::restate`]); so the reduct stays true for as long as the entry holding it. An eager reduction, run before the equation is pushed and while the stack below it is frozen, would have that guarantee for free; computing the same reduct later has to reconstruct the same view, and withholding is how.
     ///
     /// Withholding the entry itself is the other half: without it, reducing `key` meets `key` at the reducer's own first probe and answers the case value, so the equation would settle its reduced spelling to whatever it was assuming.
     pub fn hide_refinements_from(&mut self, index: usize) -> Option<Withheld> {

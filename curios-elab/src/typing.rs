@@ -17,8 +17,8 @@ use {
         sort_of_in, tuple_literal,
     },
     curios_analysis::{
-        Invert, RESOLVED_SPELLING_LAYERS, another_case, records_case_equation, solve_indices,
-        unfold_kept_call,
+        Invert, RESOLVED_SPELLING_LAYERS, another_case, records_case_equation, scrutinee_solution,
+        solve_indices, unfold_kept_call,
     },
     curios_core::{
         Advance, ArgumentSite, Atom, Bound, Build, CalleeId, Enter, Entry, Extent, Free, Func,
@@ -1495,12 +1495,8 @@ pub fn refine_head(context: &mut Context, head: &Term, value: &Term) -> Result<(
 
     match &**head {
         Subterm::Var(var) => {
-            let Some(name) = var.as_free() else {
-                return Ok(());
-            };
-            context.refine(name, value);
-            if let Some(definition) = context.definition_body(name).cloned() {
-                refine_head(context, &definition, value)?;
+            if var.as_free().is_some() {
+                refine_case(context, head, value, &[])?;
             }
         }
         _ => {
@@ -1531,28 +1527,30 @@ pub fn refine_head(context: &mut Context, head: &Term, value: &Term) -> Result<(
     Ok(())
 }
 
-/// Refine a match's scrutinee to its case ([`refine_head`]) and the variables the case's index equations solve, as one solution: a scrutinee that is a local, and what it stands for where it is a `let`, is solved with them, to the case read through what they solve, and an equation naming both is restated once ([`Context::refine_solved`]), as the certifier restates it. A scrutinee that is no local is assumed first, so the solution restates its equation with the others.
+/// Refine a match's scrutinee to its case ([`refine_head`]) and the variables the case's index equations solve, as one solution: a scrutinee that is a local, and what it stands for where it is a `let`, is solved with them, to the case read through what they solve, and every equation in force is restated once ([`Context::solve`]), as the certifier restates it. A scrutinee that is no local is assumed first, so the solution restates its equation with the others.
 pub fn refine_case(
     context: &mut Context,
     head: &Term,
     value: &Term,
     solutions: &[(Free, Term)],
 ) -> Result<(), Error> {
-    let mut whole = solutions.to_vec();
     let case = value.substitute(solutions);
+    let mut refined = solutions.to_vec();
+    let mut moving = solutions.to_vec();
+    moving.extend(scrutinee_solution(&*context, head, &case));
     let mut scrutinee = head.clone();
     // A local and, where it is a `let`, what it stands for in turn: the certifier reads the scrutinee by value, so each is solved with the rest.
     while let Some(name) = solved_local(context, &scrutinee) {
-        whole.push((name, case.clone()));
+        refined.push((name, case.clone()));
         let Some(definition) = context.definition_body(&name).cloned() else {
-            context.refine_solved(&whole);
+            context.solve(&refined, &moving);
 
             return Ok(());
         };
         scrutinee = definition;
     }
     refine_head(context, &scrutinee, value)?;
-    context.refine_solved(&whole);
+    context.solve(&refined, &moving);
 
     Ok(())
 }
@@ -1649,7 +1647,7 @@ pub fn enter_induct_case(
     Ok((targets, value))
 }
 
-/// Why the arm at `value` of a match on `head` is never taken, where its own guard says so: the guard is always a case other than `value`, and an error its body raises is reported as one in a dead arm — which is where a proof resting on the guard fails, since no equation is recorded under a spelling that mentions no local ([`records_case_equation`]). `None` where the guard is the arm's own case, or no literal or constructor at all — a guard its locals decide stays stuck. Asked where the arm's own equation answers nothing, once its frame has closed or with its refinements withheld: under it the guard is the arm's case, whatever it computes to.
+/// Why the arm at `value` of a match on `head` is never taken, where its own guard says so: the guard is always a case other than `value`, and an error its body raises is reported as one in a dead arm — which is where a proof resting on the guard fails, since no equation is recorded under a spelling that mentions no local ([`records_case_equation`]). `None` where the guard is the arm's own case, or no literal or constructor at all — a guard its locals decide stays stuck. Asked where the arm's own equation answers nothing, once its frame has closed or on the frames beneath it: under it the guard is the arm's case, whatever it computes to.
 pub fn refuted_guard(context: &mut Context, head: &Term, value: &Term) -> Option<DeadArm> {
     let spelled = context.by_value(head);
     let case = reduce_with(context, &spelled).ok()?;
@@ -1661,7 +1659,7 @@ pub fn refuted_guard(context: &mut Context, head: &Term, value: &Term) -> Option
         })
 }
 
-/// Why the arm whose frame is the innermost of `arm` is never taken, where a guard around it says so, with the case that guard always is there: an equation the arm withholds, since what the arm solved leaves its scrutinee naming no local, and which computes to another case than the one its own arm assumed. A proof resting on that guard fails in the arm, since the equation answers nothing there ([`Context::certifier_spelling`], and the withholding `Context::refine` does). Asked with the frames of `arm` in force.
+/// Why the arm whose frame is the innermost of `arm` is never taken, where a guard around it says so, with the case that guard always is there: an equation the arm withholds, since what the arm solved leaves its scrutinee naming no local, and which computes to another case than the one its own arm assumed. A proof resting on that guard fails in the arm, since the equation answers nothing there ([`Context::certifier_spelling`], and the withholding `Context::solve` does). Asked with the frames of `arm` in force.
 pub fn contradicted_guard(context: &mut Context, arm: &HeldFrames) -> Option<DeadArm> {
     for entry in arm.withheld() {
         let spelled = context.certifier_spelling(&entry.original);

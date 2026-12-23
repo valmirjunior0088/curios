@@ -1,4 +1,4 @@
--- `tri(k, m)` is `m(0)` or `m(1)` by `k(0)`, and is first asked inside the `true` arm of the split on `c`. There the guard `test(k, g(y))` settles, at `p` and `q` read as units, as `k(0)`, so `tri(k, m)` settles as `m(0)`, and an equation's own spelling is kept as long as the equation, past the arm. At `c = false` the guard is `k(1)`, `true`, `k(0)` is `false`, and what `lemma` proves is `Holds(m(0))`, `Holds(0 < 0)`.
+-- `tri(k, m)` is `m(0)` or `m(1)` by `k(0)`, and was first asked inside the `true` arm of the split on `c`. There the guard `test(k, g(y))` settled, at `p` and `q` read as units, as `k(0)`, so `tri(k, m)` settled as `m(0)`, and an equation's own spelling was kept as long as the equation, past the arm. At `c = false` the guard is `k(1)`, `true`, `k(0)` is `false`, and what `lemma` proves is `Holds(m(0))`, `Holds(0 < 0)`. An arm that solves a variable now assumes every equation in force again, so none recorded outside it is settled there, and the elaborator refuses `after`.
 use /std/{Bool, Nat, Eq}
 use /std/Bool/{True, False, Holds}
 

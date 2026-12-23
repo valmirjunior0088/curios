@@ -1251,3 +1251,92 @@ fn a_settlement_settles_only_itself_and_the_newest_at_the_height_in_view() {
         );
     });
 }
+
+/// An arm that solves a variable restates an equation that names nothing of it: under `f(m)` assumed `3`, an arm that solves `n` holds an instance of its own in the recorded one's place, and the recorded one again once it closes.
+#[test]
+fn an_arm_that_solves_a_variable_restates_an_equation_that_names_nothing_of_it() {
+    let mut certifier = certifier();
+    let (locals, [apart]) = hypotheses(
+        &mut certifier,
+        "n: #NatType, m: #NatType, f: (x: #NatType) -> #NatType",
+        "f(m),",
+    );
+    let positions = |certifier: &Certifier| {
+        let keys = certifier.scope.keys_in_force();
+        keys.into_iter().map(|(at, _)| at).collect::<Vec<_>>()
+    };
+
+    certifier.scoped(|certifier| {
+        certifier
+            .refine(apart.clone(), term("3"))
+            .expect("the equation records");
+        certifier.scoped(|certifier| {
+            assert!(
+                certifier
+                    .restate_refinements(&[(locals[0], term("0"))])
+                    .is_empty(),
+                "the solution changed none"
+            );
+            assert_eq!(positions(certifier), vec![1]);
+            assert_eq!(certifier.refinement_of(&apart), Some(term("3")));
+        });
+        assert_eq!(positions(certifier), vec![0]);
+    });
+}
+
+/// A local bound again under an equation that may read it sets the equation aside while the binding stands. The control opens a new local, which moves nothing.
+#[test]
+fn an_equation_answers_nothing_while_a_local_older_than_it_is_bound_again() {
+    let mut certifier = certifier();
+    let (locals, [apart]) = hypotheses(
+        &mut certifier,
+        "m: #NatType, f: (x: #NatType) -> #NatType",
+        "f(m),",
+    );
+    let fresh = certifier.fresh(Some("z"));
+
+    certifier.scoped(|certifier| {
+        certifier
+            .refine(apart.clone(), term("3"))
+            .expect("the equation records");
+        for (name, answer) in [(fresh, Some(term("3"))), (locals[0], None)] {
+            certifier.scoped(|certifier| {
+                certifier.assume(&name, &term("#BoolType"));
+                assert_eq!(certifier.refinement_of(&apart), answer);
+            });
+        }
+        assert_eq!(certifier.refinement_of(&apart), Some(term("3")));
+    });
+}
+
+/// What conversion classed under an arm's binding goes with it, and what it classed outside goes where the binding opens: the classes a stuck product keeps for the fold above it rest on the types its atoms' locals stand at, as its reduct does. The memo is asked itself, since a product reduced again classes its atoms again.
+#[test]
+fn a_remembered_classification_does_not_outlive_the_types_a_binding_re_assumed_its_locals_at() {
+    let mut certifier = certifier();
+    let (locals, [product]) = hypotheses(
+        &mut certifier,
+        &fill!(
+            "b: #BoolType, f: (z: ${shaped}) -> #NatType, p: ${shaped}, q: ${shaped}",
+            shaped = "#{goal = Type} match b | false => #NatType | true => {} end"
+        ),
+        "#NatMul(f(p), f(q)),",
+    );
+    let classed = |certifier: &Certifier| {
+        certifier
+            .classification(&product)
+            .map(|classification| classification.classed())
+    };
+
+    assert_eq!(certifier.reduce(product.clone()), Ok(product.clone()));
+    assert_eq!(classed(&certifier), Some(true), "`p` is asked against `q`");
+
+    certifier.scoped(|certifier| {
+        certifier.bind(&locals[0], &term("#BoolType"), &term("true"), false);
+        assert_eq!(classed(certifier), None, "taken outside the arm");
+
+        assert_eq!(certifier.reduce(product.clone()), Ok(product.clone()));
+        assert_eq!(classed(certifier), Some(true));
+    });
+
+    assert_eq!(classed(&certifier), None, "taken in the arm");
+}

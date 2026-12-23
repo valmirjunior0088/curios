@@ -49,7 +49,6 @@ use {
     },
     curios_tracing::{profile, sample},
     std::{
-        cmp::Reverse,
         collections::{BTreeSet, HashMap},
         rc::Rc,
         slice,
@@ -792,7 +791,7 @@ fn refined_reduct(context: &mut Context, value: &Term) -> Result<Option<Term>, R
         return Ok(None);
     }
     let recording = context.records_probes();
-    if !recording && context.visible_scrutinee_entries().next().is_none() {
+    if !recording && !context.shows_an_equation() {
         return Ok(None);
     }
     profile!(REDUCE_REFINED_REDUCT);
@@ -854,22 +853,14 @@ struct InView {
 
 /// The entries in view in the order a probe's scan reads them, the certifier's: the innermost frame's first and, within a frame, the newest equation's first, the spellings of one equation as they were registered. Read newest first, the equation a height adds, whose own spelling [`kept_spelling`] may settle, has had its turn wherever the filter admits it.
 fn entries_in_view(context: &Context) -> Vec<InView> {
-    let mut entries = context
+    context
         .visible_scrutinee_entries()
-        .map(|(name, entry)| {
-            let position = (name.depth(), name.equation());
-            let in_view = InView {
-                name,
-                original: entry.original.clone(),
-                value: entry.value.clone(),
-            };
-            (position, in_view)
+        .map(|(name, entry)| InView {
+            name,
+            original: entry.original.clone(),
+            value: entry.value.clone(),
         })
-        .collect::<Vec<_>>();
-    // Stable, so one equation's spellings keep their order.
-    entries.sort_by_key(|(position, _)| Reverse(*position));
-
-    entries.into_iter().map(|(_, in_view)| in_view).collect()
+        .collect()
 }
 
 /// The scan [`refined_reduct`] puts the stuck form `form` to, `in_view` being the entries in view ([`entries_in_view`]) and `admitted` the places among them of those the filter admitted for it: the settled spellings first, newest first, then each unsettled admitted entry as it is settled, newest first, until one answers or none is left.
@@ -1035,7 +1026,7 @@ fn admitted_among(
     proofs: &[Free],
     originals: Vec<Term>,
 ) -> Result<Vec<usize>, ReduceError> {
-    if context.visible_scrutinee_entries().next().is_none() {
+    if !context.shows_an_equation() {
         return Ok(Vec::new());
     }
     let keys = originals
@@ -1298,14 +1289,14 @@ fn spelled_below(context: &Context, entry: &EntryName, height: Height) -> Option
 
 /// The spelling of `entry` at `height`, past its own, where it is its spelling one equation short of it: kept, with nothing reduced. The certifier's `kept_spelling`, at the elaborator's heights. `None` where it is not, and where no probe has asked for the spelling one equation short, which leaves it to be settled as before: kept only from what a probe has asked, a kept spelling stands where a settlement would have been paid, and keeping reduces nothing a settlement would not.
 ///
-/// **One height up, a settlement again is the same reduction where the equation the height adds answers none of the forms it asks and every entry it reads stands as it did**: the spelling at `height` is the entry's own spelling reduced on with every equation shown at `height` but its own in view, each read one equation short, and the one a height down is the same reduction without the equation `height` adds, each read a further equation short. A height that adds anything beside one equation — a frame shown whole that refines a variable besides — is settled, and so is the first height past the entry's own, and every height while an arm withholds or restates an entry registered outside it, since the entries in force at a height are then not the ones a spelling there was settled with.
+/// **One height up, a settlement again is the same reduction where the equation the height adds answers none of the forms it asks and every entry it reads stands as it did**: the spelling at `height` is the entry's own spelling reduced on with every equation shown at `height` but its own in view, each read one equation short, and the one a height down is the same reduction without the equation `height` adds, each read a further equation short. A height that adds anything beside one equation — a frame shown whole that refines a variable besides — is settled, and so is the first height past the entry's own.
 fn kept_spelling(
     context: &mut Context,
     entry: &EntryName,
     height: Height,
 ) -> Result<Option<SpelledAgain>, ReduceError> {
     let below = context.height_below(height);
-    if below <= context.own_bound(entry) || context.sets_entries_aside() {
+    if below <= context.own_bound(entry) {
         return Ok(None);
     }
     let Some(added) = context.added_alone(height) else {

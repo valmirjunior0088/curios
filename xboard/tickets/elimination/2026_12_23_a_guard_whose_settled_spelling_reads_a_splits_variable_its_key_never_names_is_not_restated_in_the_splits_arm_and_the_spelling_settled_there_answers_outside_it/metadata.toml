@@ -1,5 +1,5 @@
 title = "A guard whose settled spelling reads a split's variable its key never names is not restated in the split's arm, and the spelling settled there answers outside it"
-status = "open"
+status = "fixed"
 
 [[witness]]
 what = "a guard on a function of a call taken apart, whose settled spelling reads the payloads the call's equation brought in, settled in the arm that splits one of them and answered after the split"

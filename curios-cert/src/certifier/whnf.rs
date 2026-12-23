@@ -429,13 +429,13 @@ fn admitted(
 ///
 /// **One height up, a settlement again is the same reduction where the equation the height adds answers none of the forms it asks and every equation it reads stands as it did.** The spelling at `height` is the equation's own spelling reduced on with every equation before `height` but itself in view, each read one height down, and the one a height down is the same reduction without the equation at `height - 1`, each read a height further down. So where that equation answers none of the forms the spelling one height down put to the equations ([`Probes`]), at either point reduction asks, and every equation its scan read at its stuck forms is spelled at `height - 1` as at `height - 2`, every probe is answered as it was and the reduction takes each step it took.
 ///
-/// **Kept only from what a probe has asked.** The spelling one height down, and each spelling its scan read one height down from that, are ones a probe has asked for there; where one has not, the spelling is settled as it would be with nothing kept. So a kept spelling stands where a settlement would have been paid, one for one, and keeping reduces nothing a settlement would not: a probe asked only far up a frame settles once from the equation's own spelling, as before. **The first height past its own is settled**: a spelling again records what it asks, and the equation's own spelling was settled from its key, whose reduction asked other things. **And nothing is kept while an arm's restatement sets an equation aside**, since the equations in force at a height are then not the ones a spelling there was settled with.
+/// **Kept only from what a probe has asked.** The spelling one height down, and each spelling its scan read one height down from that, are ones a probe has asked for there; where one has not, the spelling is settled as it would be with nothing kept. So a kept spelling stands where a settlement would have been paid, one for one, and keeping reduces nothing a settlement would not: a probe asked only far up a frame settles once from the equation's own spelling, as before. **The first height past its own is settled**: a spelling again records what it asks, and the equation's own spelling was settled from its key, whose reduction asked other things.
 pub fn kept_spelling(
     certifier: &mut ByValue,
     index: usize,
     height: usize,
 ) -> Result<Option<Again>, ReduceError> {
-    if height <= index + 2 || certifier.scope.sets_aside() {
+    if height <= index + 2 {
         return Ok(None);
     }
     // The height one down, which is also the position of the equation the step up to `height` adds.

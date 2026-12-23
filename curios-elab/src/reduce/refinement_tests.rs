@@ -174,9 +174,40 @@ fn a_hit_passes_over_a_candidate_at_another_ground_instance() {
     });
 }
 
-/// A key registered again where the frame holds one it is one with now takes that key's place, one entry under two spellings; a key the solver keeps apart from every one held takes a place of its own, and registering it joins no levels: an identity read off a commitment would join levels no program asked to join.
+/// A probe whose level is open is answered by the nearest guard, in an arm that solves a variable as outside it: such an arm holds every guard in its own frame, and the nearest is the newest there.
 #[test]
-fn a_key_registered_again_takes_the_place_of_one_it_is_one_with_now() {
+fn an_open_probe_meets_the_nearest_guard_in_an_arm_that_solves_a_variable() {
+    let mut context = context();
+    let classify = nominal("classify");
+    let x = context.fresh(Some("x"));
+    let n = natural(&mut context, "n");
+    let at =
+        |level: Level| Term::apply(Term::instance(classify, vec![level]), [Term::free_var(&x)]);
+    let one = Level::zero().succ().expect("level zero has a successor");
+    let (open, _) = fresh_instances(&mut context);
+
+    context.with_frame(|context| {
+        let outer = at(Level::zero());
+        let key = key_spelling(context, &outer);
+        context.refine_scrutinee_spellings(vec![(key, outer, false)], &nat(1));
+
+        context.with_frame(|context| {
+            let inner = at(one);
+            let key = key_spelling(context, &inner);
+            context.refine_scrutinee_spellings(vec![(key, inner, false)], &nat(2));
+
+            context.with_frame(|context| {
+                context.refine(&n, &nat(5));
+
+                assert_eq!(reduce(context, at(Level::meta(open))), Ok(nat(2)));
+            });
+        });
+    });
+}
+
+/// Two spellings of one equation that are one now are one entry; one the solver keeps apart takes a place of its own, and registering it joins no levels: an identity read off a commitment would join levels no program asked to join. Another equation under the same key is another entry, and the newest.
+#[test]
+fn two_spellings_of_one_equation_that_are_one_now_are_one_entry() {
     let mut context = context();
     let classify = nominal("classify");
     let x = context.fresh(Some("x"));
@@ -197,22 +228,25 @@ fn a_key_registered_again_takes_the_place_of_one_it_is_one_with_now() {
         )
         .expect("two open levels join");
 
-    context.with_frame(|context| {
-        for level in [first, apart, joined] {
-            let guard = at(level);
-            context.refine_scrutinee_spellings(
-                vec![(key_spelling(context, &guard), guard, false)],
-                &nat(1),
-            );
-        }
+    let keys = |context: &Context| {
+        context
+            .visible_scrutinee_entries()
+            .map(|(_, entry)| entry.key.clone())
+            .collect::<Vec<_>>()
+    };
 
-        assert_eq!(
-            context
-                .visible_scrutinee_entries()
-                .map(|(_, entry)| entry.key.clone())
-                .collect::<Vec<_>>(),
-            [at(first), at(apart)]
-        );
+    context.with_frame(|context| {
+        let spellings = [first, apart, joined].map(|level| {
+            let guard = at(level);
+            (key_spelling(context, &guard), guard, false)
+        });
+        context.refine_scrutinee_spellings(spellings.to_vec(), &nat(1));
+        assert_eq!(keys(context), [at(first), at(apart)]);
+
+        let again = at(joined);
+        let key = key_spelling(context, &again);
+        context.refine_scrutinee_spellings(vec![(key, again, false)], &nat(1));
+        assert_eq!(keys(context), [at(joined), at(first), at(apart)]);
         assert_ne!(instance(context, first), instance(context, apart));
     });
 }

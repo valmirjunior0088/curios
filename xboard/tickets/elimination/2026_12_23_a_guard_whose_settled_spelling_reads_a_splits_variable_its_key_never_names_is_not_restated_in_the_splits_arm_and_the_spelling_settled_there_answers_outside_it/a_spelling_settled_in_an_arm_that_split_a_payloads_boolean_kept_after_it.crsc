@@ -1,4 +1,4 @@
--- As the program beside it, as a term.
+-- As the program beside it, as a term. The certifier refuses `after`.
 let /F: (c: #BoolType) -> Type =
     (c: #BoolType) =>
         #{goal = Type} match c | false => #NatType | true => {} end;

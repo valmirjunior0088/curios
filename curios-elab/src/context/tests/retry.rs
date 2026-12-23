@@ -52,9 +52,9 @@ fn a_retry_does_not_see_a_refinement_of_the_context_it_runs_in() {
     });
 }
 
-/// A frame's guards are read back in the order they were recorded, by the context and by a judgment standing on the frame alike. A proof the elaborator writes admits its guards as it meets them, so their order is the proof's; a hash map's own order differs from one run to the next, and eight keys agreeing with it by chance is one run in forty thousand.
+/// A frame's guards are read back newest first, by the context and by a judgment standing on the frame alike. A proof the elaborator writes admits its guards as it meets them, so their order is the proof's; a hash map's own order differs from one run to the next, and eight keys agreeing with it by chance is one run in forty thousand.
 #[test]
-fn a_frames_guards_are_read_back_in_the_order_they_were_recorded() {
+fn a_frames_guards_are_read_back_newest_first() {
     let mut context = context();
     let f = context.fresh(Some("f"));
     let truth = Term::intrinsic(Intrinsic::Bool(true));
@@ -73,19 +73,20 @@ fn a_frames_guards_are_read_back_in_the_order_they_were_recorded() {
             .collect::<Vec<_>>()
     };
 
+    let newest_first = guards.iter().rev().cloned().collect::<Vec<_>>();
     context.with_frame(|context| {
         for guard in &guards {
             context.refine_scrutinee_spellings(vec![(guard.clone(), guard.clone(), false)], &truth);
         }
-        assert_eq!(recorded(context), guards);
+        assert_eq!(recorded(context), newest_first);
 
         let held = context.hold_frames();
         let stood = context.standing_on(&held, |context| recorded(context));
-        assert_eq!(stood, guards);
+        assert_eq!(stood, newest_first);
     });
 }
 
-/// A frame's definitions are read back in the order they were defined, as its guards are: a report names an unfolded `rec` group by the first definition of its structure it finds, and what holds the frame reads them in that order too. Eight names agreeing with a hash map's own order by chance is one run in forty thousand.
+/// A frame's definitions are read back in the order they were defined: a report names an unfolded `rec` group by the first definition of its structure it finds, and what holds the frame reads them in that order too. Eight names agreeing with a hash map's own order by chance is one run in forty thousand.
 #[test]
 fn a_frames_definitions_are_read_back_in_the_order_they_were_defined() {
     let mut context = context();
@@ -260,7 +261,7 @@ fn an_equation_a_refinement_closes_is_withheld_for_the_arm() {
     });
 }
 
-/// An equation whose settlement would read an arm's refinement, though its scrutinee does not name the variable, is restated under its own key in the arm's frame, and the entry there stands in for the recorded one while the arm stands: one equation is in view under the key, the arm's, and the recorded one again once the arm is left.
+/// An equation that names nothing an arm solves is restated under its own key in the arm's frame, and the entry there stands in for the recorded one while the arm stands: one equation is in view under the key, the arm's, and the recorded one again once the arm is left.
 #[test]
 fn an_equation_an_arm_restates_under_its_own_key_stands_in_for_the_recorded_one() {
     let mut context = context();
@@ -292,7 +293,6 @@ fn an_equation_an_arm_restates_under_its_own_key_stands_in_for_the_recorded_one(
                 vec![(guard.clone(), true)],
                 "the arm's entry alone, standing in for the recorded one"
             );
-            assert!(context.sets_entries_aside());
             assert_eq!(context.scrutinee_reduct(&guard), Some(truth.clone()));
         });
 
@@ -302,34 +302,6 @@ fn an_equation_an_arm_restates_under_its_own_key_stands_in_for_the_recorded_one(
             "and the recorded one again once the arm is left"
         );
     });
-}
-
-/// An arm that withholds an equation sets it aside as one that restates it under its own key does, whether its refinement closes the equation or keys its instance otherwise, so no spelling is kept across a height while the arm stands (`reduce`'s `kept_spelling`), as the certifier keeps none while an arm's restatement has set an equation aside. Outside the arm nothing is set aside.
-#[test]
-fn an_arm_that_withholds_an_equation_sets_it_aside() {
-    let mut context = context();
-    let n = context.fresh(Some("n"));
-    let m = context.fresh(Some("m"));
-    let literal = |value: usize| Term::intrinsic(Intrinsic::Nat(Nat::new(value)));
-    let truth = Term::intrinsic(Intrinsic::Bool(true));
-    let closing = Term::intrinsic(Intrinsic::nat_lt(Term::free_var(&n), literal(3)));
-    let open = Term::intrinsic(Intrinsic::nat_lt(Term::free_var(&n), Term::free_var(&m)));
-
-    for guard in [closing, open] {
-        context.with_frame(|context| {
-            context.assume(&n, &nat());
-            context.assume(&m, &nat());
-            context.refine_scrutinee_spellings(vec![(guard.clone(), guard.clone(), false)], &truth);
-            assert!(!context.sets_entries_aside());
-
-            context.with_frame(|context| {
-                context.refine(&n, &literal(5));
-                assert!(context.sets_entries_aside(), "{guard:?}");
-            });
-
-            assert!(!context.sets_entries_aside());
-        });
-    }
 }
 
 /// An arm that withholds the equation a key holds outside it and then records an equation of its own under that key keeps the recorded one aside: the arm's alone is in view, and the recorded one again once the arm is left.
@@ -368,7 +340,7 @@ fn an_arm_that_records_under_a_key_it_withheld_keeps_it_aside() {
     });
 }
 
-/// Two equations one solution spells alike leave one in view, the arm's: over `bound < 3`, which reads `n` through the type of `bound` alone and is restated under its own key, and `bound < n` inside it, whose instance at `3` is that same key, the arm that refines `n` to `3` keeps the first aside though the second is recorded under its key.
+/// Two equations one solution spells alike leave two in view, both the arm's: over `bound <= 3`, which reads `n` through the type of `bound` alone and is restated under its own key, and `bound <= n` inside it, whose instance at `3` is that same key, the arm that refines `n` to `3` keeps the first aside though the second is recorded under its key.
 #[test]
 fn an_instance_spelled_as_a_restated_equation_leaves_that_one_aside() {
     let mut context = context();
@@ -377,11 +349,9 @@ fn an_instance_spelled_as_a_restated_equation_leaves_that_one_aside() {
     let literal = |value: usize| Term::intrinsic(Intrinsic::Nat(Nat::new(value)));
     let truth = Term::intrinsic(Intrinsic::Bool(true));
     let bounded = Term::intrinsic(Intrinsic::nat_lt(Term::free_var(&n), literal(9)));
-    let outer = Term::intrinsic(Intrinsic::nat_lt(Term::free_var(&bound), literal(3)));
-    let inner = Term::intrinsic(Intrinsic::nat_lt(
-        Term::free_var(&bound),
-        Term::free_var(&n),
-    ));
+    let outer = Term::intrinsic(Intrinsic::NatLe(Term::free_var(&bound), literal(3)));
+    let inner = Term::intrinsic(Intrinsic::NatLe(Term::free_var(&bound), Term::free_var(&n)));
+    assert_eq!(inner.substitute(&[(n, literal(3))]), outer);
     let depths = |context: &Context| {
         context
             .visible_scrutinee_entries()
@@ -404,8 +374,11 @@ fn an_instance_spelled_as_a_restated_equation_leaves_that_one_aside() {
                 context.refine(&n, &literal(3));
 
                 let in_view = depths(context);
-                assert_eq!(in_view.len(), 1, "{in_view:?}");
-                assert!(in_view[0] > recorded[0], "{in_view:?}");
+                assert_eq!(in_view.len(), 2, "{in_view:?}");
+                assert!(
+                    in_view.iter().all(|depth| *depth > recorded[0]),
+                    "{in_view:?}"
+                );
             });
         });
 
@@ -554,4 +527,37 @@ fn a_refused_bound_waits_on_what_its_scopes_metavariables_were_solved_to() {
 
     assert!(!context.any_unsolved(scope.terms()));
     assert_eq!(context.wake_parked().len(), 1);
+}
+
+/// An equation answers nothing in a frame that binds a local of a frame outside it again at another type, nor further in: what it settled to there would rest on that type and outlive the frame. One registered in that frame answers, as does every equation where the local is bound again at its own type, and the outer one answers again once the frame is left.
+#[test]
+fn an_equation_answers_nothing_where_a_local_is_bound_again_at_another_type() {
+    let mut context = context();
+    let f = context.fresh(Some("f"));
+    let p = context.fresh(Some("p"));
+    let truth = Term::intrinsic(Intrinsic::Bool(true));
+    let applied = |argument: Term| Term::apply(Term::free_var(&f), [argument]);
+    let guard = applied(Term::free_var(&p));
+    let own = applied(applied(Term::free_var(&p)));
+
+    context.with_frame(|context| {
+        context.assume(&p, &nat());
+        context.refine_scrutinee_spellings(vec![(guard.clone(), guard.clone(), false)], &truth);
+
+        for (type_, answered) in [(nat(), Some(truth.clone())), (bool_type(), None)] {
+            context.with_frame(|context| {
+                context.assume(&p, &type_);
+                context.refine_scrutinee_spellings(vec![(own.clone(), own.clone(), false)], &truth);
+                assert_eq!(context.scrutinee_reduct(&guard), answered);
+                assert_eq!(context.scrutinee_reduct(&own), Some(truth.clone()));
+
+                context.with_frame(|context| {
+                    assert_eq!(context.scrutinee_reduct(&guard), answered, "further in");
+                    assert_eq!(context.scrutinee_reduct(&own), Some(truth.clone()));
+                });
+            });
+
+            assert_eq!(context.scrutinee_reduct(&guard), Some(truth.clone()));
+        }
+    });
 }

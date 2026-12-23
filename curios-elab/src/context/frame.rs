@@ -21,7 +21,7 @@ use {
     curios_core::{DefinitionKind, Free, HeadTag, MetavarSpine, Subterm, Term},
     std::{
         cell::RefCell,
-        collections::{HashMap, HashSet},
+        collections::{BTreeSet, HashMap, HashSet},
         fmt,
         hash::Hash,
         rc::Rc,
@@ -133,13 +133,13 @@ impl DefEntry {
 /// One stuck-application refinement: the key it is held under, the scrutinee as *written*, and the arm's value.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ScrutineeEntry {
-    /// The spelling the entry is held under (`reduce`'s `key_spelling`), its levels and sorts as written: its own spelling's where it was registered, the spelling of the entry it sets aside where it withholds or restates one outside ([`Frame`]'s `entries_aside`), and where the frame held an entry under a key it was one with then, that one's ([`Equations`]).
+    /// The spelling the entry is held under (`reduce`'s `key_spelling`), its levels and sorts as written: its own spelling's where it was registered, the spelling of the entry it sets aside where it withholds or restates one outside ([`Frame`]'s `entries_aside`), and where the frame held another spelling of its equation under a key it was one with then, that one's ([`Equations`]).
     pub key: Term,
     pub original: Term,
     pub value: Term,
     /// Whether this spelling is an alias of an equation recorded under another: the certifier's spelling of a guard written over local definitions, which an occurrence reached by unfolding a definition presents exactly. The exact lookup reads it; settlement skips it, which leaves a reduct over the definitions' values unanswered — `typing`'s registration states the case.
     pub alias: bool,
-    /// Whether this entry withholds the equation its key holds in a frame outside, rather than recording one: an arm that refines a variable leaves it under every equation whose scrutinee, as the certifier spells it under the arm's solution, names no local. `Context::withhold_closed_equations` states the rule. It keeps the equation's spelling and value, which a report on the arm names.
+    /// Whether this entry withholds an equation rather than recording one: an arm that solves a variable leaves it under the key of every equation outside whose instance is spelled otherwise, and in place of each its own frame recorded and has restated or left naming no local (`Context::restate_equations`, `Context::withhold_closed_equations`). It keeps the equation's spelling and value, which a report on the arm names.
     pub withheld: bool,
     /// Whether this entry stands in for the equation its key holds in a frame outside: an arm restated that equation at its solution and the spelling came out as it was, so the recorded entry answers nothing, and is settled nothing, while this frame stands (`Context::restate_equations`). Its spelling is settled in this frame and goes with it.
     pub restates: bool,
@@ -220,7 +220,7 @@ impl Spelling {
 
 /// A scrutinee entry as the lookup that found it names it: the frame that registers it, by its depth and by the number it took where it was entered; the equation it spells, numbered among those its frame registers ([`ScrutineeEntry::equation`]); and the place it holds among the frame's entries ([`Equations`]).
 ///
-/// **A depth and a place do not name an entry.** A frame's depth is taken again once the frame has left, where its number never is, and a key registered again in one frame is another entry at the place the key held, of a later equation. So a name is made where an entry is found and handed on whole, and nothing that reads an entry's spelling finds the entry again by where it stood.
+/// **A depth and a place do not name an entry.** A frame's depth is taken again once the frame has left, where its number never is, and a key registered again in one frame is another entry, of a later equation. So a name is made where an entry is found and handed on whole, and nothing that reads an entry's spelling finds the entry again by where it stood.
 ///
 /// **Named by its place and never by its key.** A key is a spelling its levels are open in, and two keys apart in them alone are two entries or one as the solver stands where they were registered, which is the frame's to say, once; a name holds what the frame said.
 ///
@@ -507,7 +507,7 @@ impl<K: Eq + Hash + Clone, V: Clone> Recorded<K, V> {
 ///
 /// **A key is found up to its levels and held as it is spelled.** Every occurrence of a polymorphic scrutinee mints universe metavariables of its own, so a probe and the key it is a spelling of are apart in their levels until something holds them one, and the index is blind to them: the entries under one hash are the candidates a spelling may be one with, and whether it is one is asked of each where it is read — a hit's by holding the two at one instance, a registration's by whether they are one now — never answered by the index. Two keys apart in no more than their levels are two entries unless they were one where the second was registered.
 ///
-/// **An entry is named by its place** ([`EntryName`]), which a key registered again keeps.
+/// **An entry is named by its place** ([`EntryName`]), which another spelling of its equation under the same key keeps.
 #[derive(Clone)]
 pub struct Equations {
     /// The places of the entries under each level-blind hash, in the order they were taken.
@@ -560,14 +560,19 @@ impl Equations {
             .filter_map(|place| Some((*place, self.entries.get(*place)?)))
     }
 
-    /// Hold `entry` under its key, at the place an entry under that very key holds where one does, and at a place of its own otherwise; the place it takes.
+    /// Hold `entry` under its key, at the place an entry in force of its equation holds under that very key where one does, and at a place of its own otherwise; the place it takes.
+    ///
+    /// **One key is one entry within one equation alone.** Two equations spelled alike are two, as the certifier holds them: the later reads the earlier, and one written between them is settled with the earlier in view. An alias under its equation's own spelling adds nothing, and leaves that one standing.
     fn insert(&mut self, entry: ScrutineeEntry) -> i64 {
         let held = self
             .candidates(&entry.key)
-            .find(|(_, held)| held.key == entry.key)
-            .map(|(place, _)| place);
+            .find(|(_, held)| {
+                !held.withheld && held.equation == entry.equation && held.key == entry.key
+            })
+            .map(|(place, held)| (place, held.alias));
         let place = match held {
-            Some(place) => place,
+            Some((place, false)) if entry.alias && !entry.withheld => return place,
+            Some((place, _)) => place,
             None => {
                 let place = self.next;
                 self.next += 1;
@@ -634,7 +639,7 @@ pub struct Frame {
     refined_beneath: Option<Rc<Frame>>,
     /// How many scrutinee entries the frames beneath register, together.
     scrutinees_beneath: usize,
-    /// The keys this frame and the frames beneath it set aside, each with the depth of the innermost frame that does: a frame sets a key aside where the entry it registers under it withholds or restates the equation the key holds outside ([`ScrutineeEntry::withheld`], [`ScrutineeEntry::restates`]). Shared with the frame beneath as the scope is, so whether an arm standing inside a frame set one of its entries aside is one lookup, and none where no arm set any. Where a frame that stands sets one aside, the entries in force at a height are not the ones they were where a spelling there was settled, and none is kept past one (`reduce`'s `kept_spelling`).
+    /// The keys this frame and the frames beneath it set aside, each with the depth of the innermost frame that does: a frame sets a key aside where the entry it registers under it withholds or restates the equation the key holds outside ([`ScrutineeEntry::withheld`], [`ScrutineeEntry::restates`]). Shared with the frame beneath as the scope is, so whether an arm standing inside a frame set one of its entries aside is one lookup, and none where no arm set any.
     ///
     /// **Held as spelled.** An entry that sets one outside aside is held under that entry's own key ([`ScrutineeEntry::key`]), the very term, so this names the entries it sets aside and compares no two spellings.
     entries_aside: Persistent<Term, usize>,
@@ -662,6 +667,8 @@ pub struct Frame {
     spine: MetavarSpine,
     /// How many times the local frames through this one bound a name again or replaced its type: two frames over one chain that count alike bind every name the frame beneath both binds as it does ([`Frames::binds_as`](super::Frames::binds_as)).
     rebound: usize,
+    /// The depth of the innermost frame, of this one and those beneath, that binds a local of a frame outside it again at another type. No equation registered outside that frame answers while it stands ([`Frames::withheld_inside`](super::Frames)): what it settled to there would rest on the frame's types and outlive them.
+    retyped_at: Option<usize>,
     /// The `use`-plicity binders among the locals, in binding order: resolution's search space, scanned innermost first.
     witnesses: Ordered<(Free, Term)>,
     next_witness: i64,
@@ -730,6 +737,7 @@ impl Frame {
                 next_local: 0,
                 first_local: 0,
                 rebound: 0,
+                retyped_at: None,
                 telescope: BirthTelescope::default(),
                 spine: MetavarSpine::new(),
                 witnesses: Ordered::new(),
@@ -774,6 +782,7 @@ impl Frame {
             next_local: beneath.next_local,
             first_local: beneath.next_local,
             rebound: beneath.rebound,
+            retyped_at: beneath.retyped_at,
             telescope: beneath.telescope.clone(),
             spine: beneath.spine.clone(),
             witnesses: beneath.witnesses.clone(),
@@ -883,7 +892,11 @@ impl Frame {
     fn place(&mut self, name: Free, type_: &Term) -> bool {
         let place = self.next_local;
         self.next_local += 1;
-        let again = self.assumptions.contains_key(&name);
+        let held = self.assumptions.get(&name);
+        let again = held.is_some();
+        if held.is_some_and(|held| held.depth < self.depth && held.type_ != *type_) {
+            self.retyped_at = Some(self.depth);
+        }
         self.rebound += usize::from(again);
         self.locals.insert(place, (name, type_.clone()));
         self.assumptions.insert(
@@ -896,6 +909,11 @@ impl Frame {
         );
 
         again
+    }
+
+    /// Whether this frame binds a local of a frame outside it again at another type.
+    pub fn retypes(&self) -> bool {
+        self.retyped_at == Some(self.depth)
     }
 
     /// The telescope and the spine stated again from the locals, each name at its innermost binding: where a name is bound again or its type replaced, which only an arm retyping its locals does, and which reads the scope as the retyping did.
@@ -1137,6 +1155,38 @@ impl HeldFrames {
             .is_some_and(|frame| frame.assumptions.contains_key(name))
     }
 
+    /// `telescope` with each binder a frame held binds at the type it is bound at there. A stand-in is judged on the frames two births share, so a type an arm past them gave a local is not its own: a solution that rests on it would leave the arm.
+    ///
+    /// `None` where a type so taken names a binder these frames bind and `telescope` lacks: the arm's `F(true)` names nothing where `F(c)` names `c`, which a telescope narrowed to what a stand-in may take can have left out.
+    pub(super) fn typed_as_bound(&self, telescope: &BirthTelescope) -> Option<BirthTelescope> {
+        let kept = telescope
+            .iter()
+            .map(|(name, _)| name)
+            .collect::<BTreeSet<_>>();
+        let binders = telescope
+            .iter()
+            .map(|(name, type_)| {
+                let bound = self
+                    .0
+                    .as_ref()
+                    .and_then(|frame| frame.assumptions.get(name))
+                    .map(|bound| &bound.type_)
+                    .filter(|bound| *bound != type_);
+                let Some(bound) = bound else {
+                    return Some((*name, type_.clone()));
+                };
+                let spelled = bound
+                    .mentions()
+                    .locals()
+                    .all(|named| kept.contains(named) || !self.binds_locally(named));
+
+                spelled.then(|| (*name, bound.clone()))
+            })
+            .collect::<Option<Vec<_>>>()?;
+
+        Some(binders.into())
+    }
+
     /// Whether no frame is held: what waits where no local frame stood.
     pub fn is_empty(&self) -> bool {
         self.0.is_none()
@@ -1194,9 +1244,9 @@ impl HeldFrames {
         self.0.as_ref()?.dead_arm.as_ref()
     }
 
-    /// The depth of the innermost frame held, or the base frame's, nought, where none is.
-    pub fn depth(&self) -> usize {
-        self.0.as_ref().map_or(0, |frame| frame.depth)
+    /// The frames the innermost one held was entered over: for an arm's, those outside the arm.
+    pub fn outside(&self) -> Self {
+        Self(self.0.as_ref().and_then(|frame| frame.beneath.clone()))
     }
 
     /// The equations the innermost frame held withholds, aliases left out: for an arm's, those of the guards around it that what it solved restates or leaves naming no local.
@@ -1209,7 +1259,7 @@ impl HeldFrames {
             .collect()
     }
 
-    /// The arms among the frames that refine a scrutinee to a case, innermost first: each with its guard and its case, and the frames as far as its own, under which a guard around it is read, and its own with the arm's refinements withheld ([`HeldFrames::depth`]).
+    /// The arms among the frames that refine a scrutinee to a case, innermost first: each with its guard and its case, and the frames as far as its own, under which a guard around it is read, and its own on those outside ([`HeldFrames::outside`]).
     pub fn arms(&self) -> Vec<(HeldFrames, Term, Term)> {
         armed_through(self.0.as_ref())
             .filter_map(|frame| {

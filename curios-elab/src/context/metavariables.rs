@@ -108,7 +108,7 @@ impl<'s> Context<'s> {
             .birth(id, telescope, scoped, frames, result, kind);
     }
 
-    /// Bring the telescope a metavariable was born over into scope, where a judgment of it stands on the frames it was born under ([`Context::at_birth`]): nothing where the telescope was taken with those frames and no binder was bound again in view since, the frames binding it as they did, and every binder again otherwise. Assuming it every time would cost each judgment the scope the metavariable was born in.
+    /// Bring the telescope a metavariable was born over into scope, where a judgment of it stands on the frames it was born under ([`Context::at_birth`]): nothing where the telescope was taken with those frames and no binder was bound again in view since, the frames binding it as they did, and otherwise every binder again that stands at another type now, since binding one again at its own would change nothing. Assuming it every time would cost each judgment the scope the metavariable was born in.
     pub(crate) fn assume_birth_scope(
         &mut self,
         telescope: &BirthTelescope,
@@ -119,7 +119,9 @@ impl<'s> Context<'s> {
             return;
         }
         for (name, type_) in telescope.iter() {
-            self.assume(name, type_);
+            if self.assumption(name) != Some(type_) {
+                self.assume(name, type_);
+            }
         }
     }
 
@@ -343,7 +345,7 @@ impl<'s> Context<'s> {
         }
     }
 
-    /// Whether `inner`'s birth context is contained in `outer`'s: every binder name of `inner`'s birth telescope is a binder name of `outer`'s. Binder names are entropy-fresh, so name identity is context identity, and the type at a shared name is the one both frames recorded. `solve`'s embedded-metavariable guard asks this to tell a candidate metavariable that could smuggle a name past `outer`'s scope from one that provably cannot.
+    /// Whether `inner`'s birth context is contained in `outer`'s: every binder name of `inner`'s birth telescope is a binder name of `outer`'s. Binder names are entropy-fresh, so name identity is context identity. The type at a shared name is the one both frames recorded, but in an arm on a variable an arm around it already solved, which re-types locals and registers no refinement. Where that arm meets `outer` in its goal or in a local's type, the arm's case stands in the variable's place, and the inversion's round trip refuses a candidate that embeds `inner`, whose spine names the variable. `solve`'s embedded-metavariable guard asks this to tell a candidate metavariable that could smuggle a name past `outer`'s scope from one that provably cannot.
     pub(crate) fn metavar_context_contained(&self, inner: MetavarId, outer: MetavarId) -> bool {
         let (Some(inner_entry), Some(outer_entry)) =
             (self.metavar_entry(inner), self.metavar_entry(outer))
@@ -436,15 +438,17 @@ impl<'s> Context<'s> {
         };
 
         if self.metavar_names_contained(inner, outer.id) {
+            let shared = frames();
+
             return Some(Restriction {
                 arguments: inner_entry
                     .telescope()
                     .iter()
                     .map(|(name, _)| Term::free_var(name))
                     .collect(),
-                telescope: inner_entry.telescope().clone(),
+                telescope: shared.typed_as_bound(inner_entry.telescope())?,
                 result: inner_entry.result().clone(),
-                frames: frames(),
+                frames: shared,
             });
         }
 
@@ -539,11 +543,13 @@ impl<'s> Context<'s> {
             .capture(&mentioned)
             .instantiate(&binder_refs);
 
+        let shared = frames();
+
         Some(Restriction {
-            telescope: telescope.into(),
+            telescope: shared.typed_as_bound(&telescope.into())?,
             arguments,
             result,
-            frames: frames(),
+            frames: shared,
         })
     }
 

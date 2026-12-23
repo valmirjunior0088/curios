@@ -10,7 +10,7 @@ use {
     crate::{
         Binders, Context, Entailed, InductCase, Occurrence, Opened, Outcome, Resolution, Trivial,
         convert_outcome, entail, enter_induct_case, is_prop, method_type, reduce_with, reference,
-        refine_head, resolve_witness, sort_of, subsume_outcome, synth_neutral, trivially_inhabited,
+        refine_case, resolve_witness, sort_of, subsume_outcome, synth_neutral, trivially_inhabited,
         zonk_solved_term_metas,
     },
     curios_common::{InfixOp, Plicity, recurse},
@@ -1542,7 +1542,7 @@ fn mark(marks: &[Plicity], slot: usize) -> Plicity {
 fn enter_case(context: &mut Context, head: &Term, value: &Term) -> bool {
     context.open_arm(head, value);
 
-    refine_head(context, head, value).is_ok()
+    refine_case(context, head, value, &[]).is_ok()
 }
 
 /// Enter the arm of `tag` of a match on `head` as elaboration typed it ([`enter_induct_case`]), the family read off the scrutinee's type: whether it was entered, which it is not where that type is no inductive the walk can read.

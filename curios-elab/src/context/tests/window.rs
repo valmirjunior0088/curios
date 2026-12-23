@@ -222,3 +222,59 @@ fn a_fresh_definition_forgets_what_the_filter_read_stuck_on_it() {
         });
     }
 }
+
+/// A reduct filed in a frame that binds a local again at another type goes with the frame: a question put to conversion on the way to it read that type. One filed where the local is bound again at its own type stays.
+#[test]
+fn a_reduct_goes_with_the_frame_that_bound_a_local_again_at_another_type() {
+    let mut context = context();
+    let x = context.fresh(Some("x"));
+    let named = Term::free_var(&x);
+
+    context.with_frame(|context| {
+        context.assume(&x, &nat_type());
+
+        for (type_, kept) in [(nat_type(), Some(two())), (Term::type_ground(), None)] {
+            context.with_frame(|context| {
+                context.assume(&x, &type_);
+                context.reduce(named.clone(), &two());
+            });
+            assert_eq!(context.cached_reduced(&named), kept);
+        }
+    });
+}
+
+/// A settlement of an equation whose frame binds a local again at another type starts from nothing the settlements before it kept, and keeps nothing for the ones after: each would answer at the other's types. The settlements on either side of it, whose frames bind the local at its own type, hand on what they remembered.
+#[test]
+fn a_settlement_where_a_local_is_bound_again_at_another_type_takes_and_leaves_nothing() {
+    let mut context = context();
+    let x = context.fresh(Some("x"));
+    let named = Term::free_var(&x);
+    // What a settlement of a guard starts from in a frame that binds `x` at `type_`, which then files `reduct` for `x`.
+    let settled = |context: &mut Context, type_: &Term, reduct: usize| {
+        context.with_frame(|context| {
+            context.assume(&x, type_);
+            register_a_guard(context);
+            let entry = context
+                .visible_scrutinee_entries()
+                .next()
+                .map(|(entry, _)| entry)
+                .expect("the guard registers");
+            let height = context.typing.frames.own_bound(&entry);
+
+            context.settling(&entry, height, |context| {
+                let found = context.cached_reduced(&named);
+                context.reduce(named.clone(), &number(reduct));
+                found
+            })
+        })
+    };
+
+    context.with_frame(|context| {
+        context.assume(&x, &nat_type());
+
+        let first = settled(context, &nat_type(), 1);
+        let apart = settled(context, &Term::type_ground(), 2);
+        let last = settled(context, &nat_type(), 3);
+        assert_eq!([first, apart, last], [None, None, Some(number(1))]);
+    });
+}

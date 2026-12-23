@@ -843,17 +843,17 @@ impl Caches {
         self.clear_sorts();
     }
 
-    /// An assumption's type was replaced in place (`reassume`): an entry elaborated between a `rec` group's lowered `assume` and this upgrade could embed the lowered signature, so the elaboration cache clears; reducts never read assumption types, so the reduction cache survives. Stamped.
+    /// An assumption's type was replaced in place (`reassume`), or an arm bound its locals again at the types its case gives them (`assume_all`): an entry elaborated before could embed the type that stood, a `rec` group's lowered signature among them, so the elaboration cache clears. A reduct can rest on such a type too, through a question it put to conversion, and none goes here: an arm clears them as it opens (`Context::solve`) and as it closes ([`Caches::invalidate_frame_exit`]), and `reassume` puts in place the type that stood, elaborated. Stamped.
     pub fn invalidate_for_reassumption(&mut self) {
         self.note_write();
         self.clear_elaborations();
     }
 
-    /// A local frame was dropped. A dropped refinement can have influenced any entry that may read the scope, so the scoped reducts and the elaborations clear; a dropped frame *definition* clears only the scoped reducts — `reduce_let` defines under written binder labels a reduct can fold in, while elaboration-position terms name only `/`-qualified globals and `#`-minted locals, so no elaboration entry can reference a written frame label. A lasting reduct names no local, so neither reaches it. No stamp: the frame's own writes were stamped when they landed.
-    pub fn invalidate_frame_exit(&mut self, dropped_refinements: bool, dropped_definitions: bool) {
+    /// A local frame was dropped. A refinement dropped with it, or a local it bound again at another type, can have influenced any entry that may read the scope, a type through a question reduction put to conversion, so the scoped reducts and the elaborations clear; a dropped frame *definition* clears only the scoped reducts — `reduce_let` defines under written binder labels a reduct can fold in, while elaboration-position terms name only `/`-qualified globals and `#`-minted locals, so no elaboration entry can reference a written frame label. A lasting reduct names no local, so neither reaches it. No stamp: the frame's own writes were stamped when they landed.
+    pub fn invalidate_frame_exit(&mut self, refined_or_retyped: bool, dropped_definitions: bool) {
         // The frame's binders go with it, and a sort is read off a binder's type: the write that opened one was stamped, and nothing stamps its closing.
         self.clear_sorts();
-        if dropped_refinements {
+        if refined_or_retyped {
             self.clear_scoped_reductions();
             self.clear_elaborations();
         } else if dropped_definitions {

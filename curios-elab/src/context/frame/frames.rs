@@ -26,6 +26,7 @@ use {
     curios_core::{Free, Global, Mention, RecGroup, Term, UniverseContext, Universes},
     std::{
         cell::RefCell,
+        cmp::Reverse,
         collections::{BTreeMap, HashMap},
         mem,
         rc::Rc,
@@ -310,7 +311,7 @@ impl<'s> Frames<'s> {
 
     /// The frame that registers `entry`: the one at its depth, which bears its number and holds an entry of its equation at its place. The one lookup from a name to what it is of.
     ///
-    /// **A miss is refused, where an answer would be made up.** A name is made of an entry in view and read while the frame that registers it stands as it stood. Another frame at the depth, or the key held at another equation, is a name whose entry has left, and a reader that went on would answer for an entry that is not there: a spelling nobody asked for, a bound taken off the frame's first equation, a frame withheld whole. It is no `ReduceError`, which a report takes for no answer and would keep quiet; and no position among the entries, as the certifier's is, since frames are set aside and stood on again whole.
+    /// **A miss is refused, where an answer would be made up.** A name is made of an entry in view and read while the frame that registers it stands as it stood. Another frame at the depth, or an entry the frame has set aside since, is a name whose entry has left, and a reader that went on would answer for an entry that is not there: a spelling nobody asked for, a bound taken off the frame's first equation, a frame withheld whole. It is no `ReduceError`, which a report takes for no answer and would keep quiet; and no position among the entries, as the certifier's is, since frames are set aside and stood on again whole.
     fn registering(&self, entry: &EntryName) -> &Frame {
         self.frame_at(entry.depth)
             .filter(|frame| {
@@ -318,7 +319,7 @@ impl<'s> Frames<'s> {
                     && frame
                         .refinement_scrutinees
                         .at(entry.place)
-                        .is_some_and(|held| held.equation == entry.equation)
+                        .is_some_and(|held| held.equation == entry.equation && !held.withheld)
             })
             .expect("an entry is read while the frame that registers it holds it as it was named")
     }
@@ -335,12 +336,12 @@ impl<'s> Frames<'s> {
         self.top = Some(Rc::new(frame));
     }
 
-    /// Pop one frame, reporting `(dropped_refinements, dropped_definitions)` so the façade can run the matching cache protocol.
+    /// Pop one frame, reporting whether it refined anything or bound a local of a frame outside it again at another type, and whether it defined anything, so the façade can run the matching cache protocol.
     pub fn leave(&mut self) -> (bool, bool) {
         let frame = self.top.take().expect("a local frame stands to leave");
         self.top = at(&frame, frame.depth - 1).cloned();
 
-        (frame.refined(), frame.defines)
+        (frame.refined() || frame.retypes(), frame.defines)
     }
 
     /// Say that the frame being elaborated is an arm that is never taken, for `dead`. The reason leaves with the frame.
@@ -799,17 +800,10 @@ impl<'s> Frames<'s> {
     pub fn refine_scrutinee(&mut self, entry: ScrutineeEntry) {
         let frame = self.innermost();
         let place = register(frame, entry);
-        // A key registered again is another entry, and what the one before it settled to is not its spelling.
+        // Another spelling of its equation may have held the place, and what that one settled to is not its spelling.
         for spellings in frame.scrutinee_spellings.get_mut() {
             spellings.remove(&place);
         }
-    }
-
-    /// Whether an entry in a frame that stands withholds or restates an equation registered outside it ([`Frame`]'s `entries_aside`): where one does, the entries in force at a height are not the ones they were where a spelling there was settled. The certifier's `Scope::sets_aside`, which counts every equation an arm's restatement set aside, whatever its instance came to.
-    pub fn sets_entries_aside(&self) -> bool {
-        self.top
-            .as_ref()
-            .is_some_and(|top| !top.entries_aside.is_empty())
     }
 
     /// The entries of the one equation the step from one equation short of `height` up to it brings into view, each by its name beside what it holds: `None` where the step brings more, a frame shown whole that refines a variable besides, or none ([`Frames::one_short`]).
@@ -1002,13 +996,13 @@ impl<'s> Frames<'s> {
                 .any(|top| top.heads.get(&head).is_some())
     }
 
-    /// The entries in force a probe keyed `key` may hit, each as the scrutinee it was registered on beside its arm's value: those held under a key of `key`'s hash up to its levels ([`Equations::candidates`](super::Equations::candidates)), from the frames no settlement withholds, innermost frame first, an entry that withholds one outside or that an arm inside sets aside passed over.
+    /// The entries in force a probe keyed `key` may hit, each as the scrutinee it was registered on beside its arm's value: those held under a key of `key`'s hash up to its levels ([`Equations::candidates`](super::Equations::candidates)), from the frames no settlement withholds, innermost frame first and, within a frame, newest equation first, an entry that withholds one outside or that an arm inside sets aside passed over.
     ///
     /// Candidates and never an answer: the hash is blind to the levels and sorts a hit turns on, so [`Context::scrutinee_reduct`](crate::Context) holds each candidate's spelling and the probe's to one instance in turn, and takes the first that can be.
     pub fn scrutinee_candidates(&self, key: &Term) -> Vec<(Term, Term)> {
         self.scrutinee_frames_in_view()
             .flat_map(|frame| {
-                frame
+                let mut entries = frame
                     .refinement_scrutinees
                     .candidates(key)
                     .filter(|(_, entry)| {
@@ -1016,30 +1010,50 @@ impl<'s> Frames<'s> {
                             && !self.withholds(frame.depth, entry)
                             && !self.withheld_inside(frame.depth, &entry.key)
                     })
-                    .map(|(_, entry)| {
-                        self.mark(frame.number);
-                        (entry.original.clone(), entry.value.clone())
-                    })
+                    .collect::<Vec<_>>();
+                entries.sort_by_key(|(_, entry)| Reverse(entry.equation));
+
+                entries.into_iter().map(|(_, entry)| {
+                    self.mark(frame.number);
+                    (entry.original.clone(), entry.value.clone())
+                })
             })
             .collect()
     }
 
-    /// Every scrutinee entry the window leaves visible, by its name, innermost frame first — what a stuck reduct is compared against once its written spelling missed, and the frame each must be settled from. Borrowed rather than collected: `reduce::refined_reduct` walks this at every stuck form under a live guard, and a copy per walk was most of what that cost.
+    /// Every scrutinee entry the window leaves visible, by its name, innermost frame first and, within a frame, newest equation first, since an arm that solves a variable holds every equation in force in its own — what a stuck reduct is compared against once its written spelling missed, and the frame each must be settled from. Each entry is borrowed and none copied: `reduce::refined_reduct` walks this at every stuck form under a live guard, and a copy per walk was most of what that cost.
     pub fn visible_scrutinee_entries(&self) -> impl Iterator<Item = (EntryName, &ScrutineeEntry)> {
         self.scrutinee_frames_in_view().flat_map(move |frame| {
-            frame
-                .refinement_scrutinees
-                .iter()
-                .filter(move |(_, entry)| {
-                    !entry.alias
-                        && !entry.withheld
-                        && !self.withholds(frame.depth, entry)
-                        && !self.withheld_inside(frame.depth, &entry.key)
-                })
-                .map(move |(place, entry)| {
-                    self.mark(frame.number);
-                    (EntryName::of(frame, place, entry), entry)
-                })
+            let mut entries = self.shown(frame).collect::<Vec<_>>();
+            // Stable, so one equation's spellings keep the order they were registered in.
+            entries.sort_by_key(|(_, entry)| Reverse(entry.equation));
+
+            entries.into_iter().map(move |(place, entry)| {
+                self.mark(frame.number);
+                (EntryName::of(frame, place, entry), entry)
+            })
+        })
+    }
+
+    /// The entries of `frame` a scan reads, in the order they were registered: no alias, and none withheld or set aside.
+    fn shown<'a>(&'a self, frame: &'a Frame) -> impl Iterator<Item = (i64, &'a ScrutineeEntry)> {
+        frame.refinement_scrutinees.iter().filter(|(_, entry)| {
+            !entry.alias
+                && !entry.withheld
+                && !self.withholds(frame.depth, entry)
+                && !self.withheld_inside(frame.depth, &entry.key)
+        })
+    }
+
+    /// Whether [`Frames::visible_scrutinee_entries`] lists any entry, with none put in order: asked at every stuck form under a live guard.
+    pub fn shows_an_equation(&self) -> bool {
+        self.scrutinee_frames_in_view().any(|frame| {
+            let shows = self.shown(frame).next().is_some();
+            if shows {
+                self.mark(frame.number);
+            }
+
+            shows
         })
     }
 
@@ -1061,7 +1075,7 @@ impl<'s> Frames<'s> {
             .collect()
     }
 
-    /// Withhold, for as long as the current frame stands, the equation `entry` holds in a frame outside, under its own key. The façade clears the caches first.
+    /// Withhold, for as long as the current frame stands, the equation `entry` holds, under its own key: one a frame outside registers, or one the current frame does, which steps aside at the place it held. The façade clears the caches first.
     pub fn withhold_scrutinee(&mut self, entry: ScrutineeEntry) {
         let frame = self.innermost();
         let entry = ScrutineeEntry {
@@ -1078,8 +1092,8 @@ impl<'s> Frames<'s> {
     /// **Asked of no frame.** The innermost frame carries the keys the frames that stand set aside, each with the depth of the innermost that does ([`Frame`]'s `entries_aside`), so a pass over the entries in view asks one lookup an entry, and none where no arm set any aside: a walk of the frames inside each entry cost a pass its entries times its frames.
     fn withheld_inside(&self, frame: usize, key: &Term) -> bool {
         self.top.as_ref().is_some_and(|top| {
-            !top.entries_aside.is_empty()
-                && top
+            top.retyped_at.is_some_and(|at| frame < at)
+                || top
                     .entries_aside
                     .get(key)
                     .is_some_and(|inside| frame < *inside)
@@ -1326,12 +1340,29 @@ impl<'s> Frames<'s> {
             .any(|(_, held)| !held.withheld && held.equation < entry.equation())
     }
 
-    /// The keys the innermost frame holds an entry under that a spelling of `key` may be one with ([`Equations::candidates`](super::Equations::candidates)): what a key registered there is identified among.
-    pub fn innermost_keys(&self, key: &Term) -> impl Iterator<Item = &Term> {
+    /// Whether the frame that registers `entry` reads what stands outside it otherwise than the frames outside do: it sets one of their equations aside, or binds one of their locals again at another type. What a settlement of its entries remembers is then no table's that a frame outside keeps.
+    pub fn stands_apart(&self, entry: &EntryName) -> bool {
+        let frame = self.registering(entry);
+
+        frame.retypes()
+            || frame
+                .entries_aside
+                .iter()
+                .any(|(_, depth)| *depth == frame.depth)
+    }
+
+    /// The keys the innermost frame holds an entry in force of the equation numbered `equation` under that a spelling of `key` may be one with ([`Equations::candidates`](super::Equations::candidates)): what a key registered there is identified among.
+    pub fn innermost_keys(&self, key: &Term, equation: usize) -> impl Iterator<Item = &Term> {
         self.innermost_frame()
             .refinement_scrutinees
             .candidates(key)
+            .filter(move |(_, entry)| !entry.withheld && entry.equation == equation)
             .map(|(_, entry)| &entry.key)
+    }
+
+    /// The depth of the innermost frame: what tells an equation it registers from one a frame outside does.
+    pub fn innermost_depth(&self) -> usize {
+        self.innermost_frame().depth
     }
 
     /// The number the next equation the innermost frame registers takes ([`ScrutineeEntry::equation`]): one past the greatest it holds.

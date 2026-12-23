@@ -130,7 +130,7 @@ fn a_guard_settled_in_a_lambda_inside_a_split_answers_nothing_after_the_split() 
     )));
 }
 
-/// The same guard settled under an arm nested in the split, on a second variable the guard does not read: the nested arm restates nothing, and what the split re-typed is read there as in the split itself.
+/// The same guard settled under an arm nested in the split, on a second variable the guard does not read: the nested arm restates the guard again, and what the split re-typed is read there as in the split itself.
 #[test]
 fn a_guard_settled_under_an_arm_nested_in_a_split_answers_nothing_after_the_split() {
     let nested = split(&fill!(

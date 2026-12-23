@@ -283,12 +283,9 @@ fn a_name_read_in_another_frame_at_its_depth_is_refused() {
     });
 }
 
-// A key registered again in one frame is another entry, of a later equation: the name of the first is refused once the frame holds the key at the second.
+// A key registered again in one frame is another entry, of a later equation: the first stands beside it, and its name reads its own spelling still.
 #[test]
-#[should_panic(
-    expected = "an entry is read while the frame that registers it holds it as it was named"
-)]
-fn a_name_read_after_its_key_is_registered_again_is_refused() {
+fn a_name_is_its_entrys_still_where_its_key_is_registered_again() {
     let Guarded {
         mut context,
         small,
@@ -301,6 +298,26 @@ fn a_name_read_after_its_key_is_registered_again_is_refused() {
         refine_head(context, &guard, &Term::intrinsic(Intrinsic::Bool(false)))
             .expect("the arm's equation registers");
         assert_ne!(entry(context).equation(), at.equation());
+        assert!(settled(context, &at));
+    });
+}
+
+// An equation the frame restates steps aside at the place it held, and the name made of it before is refused.
+#[test]
+#[should_panic(
+    expected = "an entry is read while the frame that registers it holds it as it was named"
+)]
+fn a_name_read_after_its_equation_is_restated_in_its_frame_is_refused() {
+    let Guarded {
+        mut context,
+        small,
+        n,
+    } = guarded();
+    let guard = Term::apply(Term::free_var(&small), [Term::free_var(&n)]);
+
+    context.with_frame(|context| {
+        let at = settle(context, &guard, carrier(Term::free_var(&n)));
+        context.refine(&n, &nat(5));
         settled(context, &at);
     });
 }

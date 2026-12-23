@@ -14,7 +14,7 @@ use {
         resolved_for_display, same_uncommitted, solve_case_indices, stuck_on_metavar,
         zonk_solved_term_metas,
     },
-    curios_analysis::{Invert, catch_all_tests, retyped, scrutinee_solution, wholly_pinned},
+    curios_analysis::{Invert, catch_all_tests, scrutinee_solution, wholly_pinned},
     curios_common::Plicity,
     curios_core::{
         Advance, Atom, Build, Carrier, Cases, Entry, Exhaustion, Free, Global, InductArm,
@@ -221,16 +221,15 @@ fn split_arm(
             context.assume(binder, type_);
         }
         open_arm(context, head, value)?;
-        retype_locals(context, head, value, Vec::new());
         body(context, goal_at(goal, head, &[], &[], value))
     })
 }
 
-/// Open the arm at `value` of a match on `head` in the frame being elaborated: the frame is told what arm it is ([`Context::open_arm`]), and the scrutinee is refined to the case ([`refine_head`]).
+/// Open the arm at `value` of a match on `head` in the frame being elaborated: the frame is told what arm it is ([`Context::open_arm`]), and the scrutinee is refined to the case with the locals its solution re-types ([`refine_case`]), in an arm on a variable an arm around it already solved too, which re-types the locals and refines nothing.
 fn open_arm(context: &mut Context, head: &Term, value: &Term) -> Result<(), Error> {
     context.open_arm(head, value);
 
-    refine_head(context, head, value)
+    refine_case(context, head, value, &[])
 }
 
 /// The arm at `value` of a match on `head`, in a frame of its own: `body` opens it and answers it, and says in the reason it is handed where the scrutinee's indices rule the arm out. An error is reported as one in a dead arm where something says the arm is never taken. The arm's own guard is asked once the frame has closed, since the arm's equation answers for the guard inside it ([`refuted_guard`]); a guard around the arm is asked before, since what contradicts that one is what the arm solved ([`contradicted_guard`]).
@@ -1459,7 +1458,12 @@ impl NominalSplit {
                     context.open_arm(&head, &ctor_val);
                     refine_case(context, &head, &ctor_val, &solutions)?;
                 }
-                Some(_) => context.refine_solved(&solutions),
+                Some(_) => {
+                    let mut moving = solutions.clone();
+                    let value = ctor_val.substitute(&solutions);
+                    moving.extend(scrutinee_solution(&*context, &head, &value));
+                    context.solve(&solutions, &moving);
+                }
             }
             // The type the case's value has: the family at the case's targets.
             let case = Term::induct_type_at(
@@ -1468,6 +1472,15 @@ impl NominalSplit {
                 self.params.clone(),
                 ix_c.clone(),
             );
+            // The scrutinee, where it is a local, is typed in its own arm as its case is, at the case's targets under the solution, which is the type the certifier binds it at. An index equation the unifier leaves standing keeps that type apart from the one the scrutinee was declared at, so an occurrence typed at the declared one is a term the certifier refuses; what the declared type states is read through a second name ([`NominalSplit::second_name`]). A family with no index has one type for both, and nothing is assumed.
+            let cased = match actual_indices.is_empty() {
+                true => None,
+                false => scrutinee_solution(&*context, &head, &ctor_val)
+                    .map(|(name, _)| (name, case.substitute(&solutions))),
+            };
+            if let Some((name, type_)) = cased {
+                context.assume(&name, &type_);
+            }
             if clash {
                 let scrutinee = Term::induct_type_at(
                     self.name,
@@ -1490,17 +1503,6 @@ impl NominalSplit {
                 .filter(|(name, _)| labels.contains(name))
                 .cloned()
                 .collect::<Vec<_>>();
-            // The scrutinee, where it is a local, is typed in its own arm as its case is, at the case's targets under the solution, which is the type the certifier binds it at. An index equation the unifier leaves standing keeps that type apart from the one the scrutinee was declared at, so an occurrence typed at the declared one is a term the certifier refuses; what the declared type states is read through a second name ([`NominalSplit::second_name`]). A family with no index has one type for both, and nothing is assumed.
-            let cased = match actual_indices.is_empty() {
-                true => None,
-                false => scrutinee_solution(&*context, &head, &ctor_val)
-                    .map(|(name, _)| (name, case.substitute(&solutions))),
-            };
-            retype_locals(context, &head, &ctor_val, solutions);
-            if let Some((name, type_)) = cased {
-                context.assume(&name, &type_);
-            }
-
             body(context, expected).map(|body| (body, held))
         })?;
 
@@ -1783,32 +1785,6 @@ pub fn open_payload(
     let targets = cursor.body().expect("a cursor past every entry");
 
     (labels, targets)
-}
-
-/// Re-assume every local a case's solution re-types, at its specialized type: `curios_analysis::retyped` over `solutions` joined by the scrutinee's own (`curios_analysis::scrutinee_solution`), which is the list and the rule the certifier's arm applies. The arm's refinements make such a type *reduce* at the case, which is enough for the body's own conversions, but not for a metavariable born in the arm: it keeps the types of its birth context and checks its solution against them, retried outside the frame — `z : Sizes(s)` used as `(z).0` under `s := node(a, b)` has to be a tuple there, which the re-typed entry states outright.
-fn retype_locals(
-    context: &mut Context,
-    head: &Term,
-    value: &Term,
-    mut solutions: Vec<(Free, Term)>,
-) {
-    let value = value.substitute(&solutions);
-    if let Some(solution) = scrutinee_solution(&*context, head, &value) {
-        solutions.push(solution);
-    }
-    // An arm that solves nothing re-types nothing, and the scope is not read to learn so.
-    if solutions.is_empty() {
-        return;
-    }
-
-    // The binders past the base frame alone: a declaration's type is closed, so no solution of an arm's locals retypes one, and reading them all would cost every arm the program's size. Each type is read with its committed solutions substituted: a local `let`'s type stays as written, a solved metavariable whose spine names every local before it, which is no mention of the variable the case solves.
-    let locals = context.local_binders().cloned().collect::<Vec<_>>();
-    let locals = locals
-        .into_iter()
-        .map(|(name, type_)| (name, zonk_solved_term_metas(&*context, &type_)))
-        .collect::<Vec<_>>();
-    let retyped = retyped(&*context, &locals, &solutions);
-    context.assume_all(retyped);
 }
 
 /// `constructor` of `family` as a pattern writes it: one placeholder per plain payload, a hidden one left out.

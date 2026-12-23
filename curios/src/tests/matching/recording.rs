@@ -475,3 +475,47 @@ fn a_guard_an_inner_case_agrees_with_holds_there_by_reduction() {
 
     assert_eq!(output, b"7");
 }
+
+/// A guard that is always another case by what the guard around it says is told so whether or not its arm solves a variable: an arm that solves one restates every equation around it in its own frame, and the guard is asked outside that frame.
+#[test]
+fn a_guard_ruled_out_by_the_guard_around_it_says_so_where_its_arm_solves_a_variable() {
+    for (matched, guard) in [
+        ("let x = picked(n); match x", "x"),
+        ("match picked(n)", "picked(n)"),
+    ] {
+        for (body, refusal) in [
+            (WRONG, "type mismatch"),
+            ("unproved(n)", "undischarged bound"),
+        ] {
+            let report = error(&fill!(
+                r#"
+                use /std/{Nat, Bool, print}
+                use /std/Bool/{True, Holds}
+
+                let flag: Bool = false;
+                let unproved(n: Nat, @_: Holds(flag)) -> Nat => n;
+                let small(n: Nat) -> Bool => n < 5;
+                let picked(n: Nat) -> Nat => match small(n) | true => 3 | false => 0 end;
+
+                let dead(n: Nat) -> Nat =>
+                    match small(n)
+                    | true => ${matched} | 0 => ${body} | _ + 1 => 1 end
+                    | false => 0
+                    end;
+
+                print("unreachable")
+                "#,
+                matched,
+                body
+            ));
+
+            assert!(
+                report.contains(refusal)
+                    && report.contains(&format!(
+                        "this arm is never taken\n│  its guard `{guard}` is always `3`"
+                    )),
+                "expected the report to say the arm of `{guard}` is dead, got: {report}"
+            );
+        }
+    }
+}

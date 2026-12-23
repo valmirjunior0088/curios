@@ -244,9 +244,9 @@ pub fn never_taken(
 ///
 /// Appends to `solutions` rather than replacing them, so [`check_arm`] can hand over the index equations it has already solved; `value` is substituted through those first, since a case value built from the constructor's payload may mention a binder they pinned. Must be called inside the arm's [`Certifier::scoped`] bracket — that bracket is what scopes the refinement to the arm.
 ///
-/// **The solution reaches the equations already in force.** Every reader in the arm reads it by value, the solution substituted, so an equation an outer arm recorded over a variable this case solves would be keyed on a term no reader in the arm is handed; [`Certifier::restate_refinements`] assumes each such equation again at the solution, for the arm and no longer. **The arm's own equation restates none**, where the scrutinee is no variable: an equation settled outside the arm read none of it, and what it moves of one is that equation's spelling, which is settled again where a probe in the arm asks for it (`Scope::height`).
+/// **The solution reaches the equations already in force.** Every reader in the arm reads it by value, the solution substituted, so an equation an outer arm recorded over a variable this case solves would be keyed on a term no reader in the arm is handed; [`Certifier::restate_refinements`] assumes every equation in force again at the solution, whatever it names, for the arm and no longer. **The arm's own equation restates none**, where the scrutinee is no variable: an equation settled outside the arm read none of it, and what it moves of one is that equation's spelling, which is settled again where a probe in the arm asks for it (`Scope::height`).
 ///
-/// **Answers every equation the arm assumes**, each as its scrutinee and the case it states: its own, where the scrutinee is no variable, and those restated under its solution, recorded or not. They are what [`unless_never_taken`] puts to reduction where the arm is refused.
+/// **Answers every equation the arm assumes**, each as its scrutinee and the case it states: its own, where the scrutinee is no variable, and those its solution changed, recorded or not. They are what [`unless_never_taken`] puts to reduction where the arm is refused.
 pub fn assume_case_value(
     certifier: &mut Certifier,
     scrutinee: &Term,
@@ -287,6 +287,10 @@ pub fn bind_solutions(certifier: &mut Certifier, solutions: &[(Free, Term)]) -> 
     for (name, solution) in solutions {
         let type_ = certifier.unrecorded(|certifier| super::infer(certifier, solution))?;
         certifier.bind_solved(name, &type_, solution);
+    }
+    // Asked by the arm that restated alone: typing a solution may enter an arm that solves nothing, and the equations restated outside it are still to be bound under.
+    if !solutions.is_empty() {
+        certifier.settle_anew();
     }
 
     Ok(())

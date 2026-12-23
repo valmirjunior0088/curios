@@ -1228,8 +1228,8 @@ fn every_fact_of_a_filled_row_is_needed() {
     assert!(found.is_empty(), "{}", found.join("\n\n"));
 }
 
-/// `List/get(xs, i)` under `within: Holds(i <= List/length(xs))` and the guard it needs, `i != List/length(xs)`, written innermost or outermost of `unrelated` disequality guards over other variables.
-fn guarded(unrelated: usize, innermost: bool) -> String {
+/// `read`, which reads `List/get(xs, i)`, under `within: Holds(i <= List/length(xs))` and the guard it needs, `i != List/length(xs)`, written innermost or outermost of `unrelated` disequality guards over other variables.
+fn guarded(unrelated: usize, innermost: bool, read: &str) -> String {
     let binders = (0..unrelated)
         .map(|at| format!(", x{at}: Nat, y{at}: Nat"))
         .collect::<String>();
@@ -1241,29 +1241,59 @@ fn guarded(unrelated: usize, innermost: bool) -> String {
         true => guards.push(needed),
         false => guards.insert(0, needed),
     }
-    let body = guards
-        .iter()
-        .rev()
-        .fold("List/get(xs, i)".to_string(), |body, guard| {
-            format!("match {guard} | true => {body} | false => 0 end")
-        });
+    let body = guards.iter().rev().fold(read.to_string(), |body, guard| {
+        format!("match {guard} | true => {body} | false => 0 end")
+    });
     format!(
-        "{HEADER}\nlet row(xs: List(Nat), i: Nat, within: Holds(i <= List/length(xs)){binders}) -> Nat => {body};\nIo/pure(())"
+        "{HEADER}\nlet row(xs: List(Nat), i: Nat, k: Nat, within: Holds(i <= List/length(xs)){binders}) -> Nat => {body};\nIo/pure(())"
     )
 }
 
 #[test]
 fn a_split_opens_nearest_guard_first_and_the_cap_bounds_the_rest() {
     // The split a bound needs is the first opened where its guard is the nearest, so the guards around it cost nothing.
-    assert_eq!(typecheck(&guarded(12, true)), Ok(()));
+    let read = "List/get(xs, i)";
+    assert_eq!(typecheck(&guarded(12, true, read)), Ok(()));
+
+    // An arm inside that solves a variable holds every guard in its own frame, and the nearest is still the first opened.
+    let solving = "match k | 0 => List/get(xs, i) | _ + 1 => 0 end";
+    assert_eq!(typecheck(&guarded(12, true, solving)), Ok(()));
 
     // Where it is the outermost, every guard inside it is opened first, in both its cases: eight are 256 cases and the bound is filled, and ten are refused, for the cap and for nothing else.
-    assert_eq!(typecheck(&guarded(8, false)), Ok(()));
-    let refused = typecheck(&guarded(10, false)).expect_err("the cap is reached");
+    assert_eq!(typecheck(&guarded(8, false, read)), Ok(()));
+    let refused = typecheck(&guarded(10, false, read)).expect_err("the cap is reached");
     assert!(
         refused.contains("ran out of its bound of 4096 derived rows"),
         "{refused}"
     );
+}
+
+/// A case a match leaves out is refuted from the guards nearest first too, though the arm that rules it out has solved the variable matched and holds every guard in its own frame: at `[]` the facts are `i <= j`, `j <= i` and the guard, which reduction puts in no order, so its split is what refutes them.
+#[test]
+fn a_case_left_out_is_refuted_by_the_nearest_guards_split() {
+    let left_out = |needed: bool| {
+        let binders = (0..14)
+            .map(|at| format!(", x{at}: Nat, y{at}: Nat"))
+            .collect::<String>();
+        let guards = (0..14)
+            .map(|at| format!("x{at} != y{at}"))
+            .chain(needed.then(|| "i != List/length(xs) + j".to_string()))
+            .collect::<Vec<_>>();
+        let body = guards
+            .iter()
+            .rev()
+            .fold("match xs | [h, ..t] => h end".to_string(), |body, guard| {
+                format!("match {guard} | true => {body} | false => 0 end")
+            });
+
+        typecheck(&format!(
+            "{HEADER}\nlet row(xs: List(Nat), i: Nat, j: Nat, most: Holds(i <= List/length(xs) + j), least: Holds(j <= i){binders}) -> Nat => {body};\nIo/pure(())"
+        ))
+    };
+
+    assert_eq!(left_out(true), Ok(()));
+    let refused = left_out(false).expect_err("nothing refutes the case");
+    assert!(refused.contains("no arm matches `[]`"), "{refused}");
 }
 
 /// A disequality of a term with itself refutes whatever it is read beside. Neither case of its split can stand, so the split is opened before every other, and the ten disequalities beside it, whose cases are past the cap, open none of theirs.

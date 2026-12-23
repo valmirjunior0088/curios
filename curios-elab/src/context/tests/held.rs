@@ -5,7 +5,7 @@
 use {
     crate::*,
     curios_common::test_support::*,
-    curios_core::{Build, Intrinsic, Nat, Term, looks},
+    curios_core::{Build, Free, Intrinsic, Nat, Term, looks},
 };
 
 fn context() -> Context<'static> {
@@ -318,4 +318,29 @@ fn telling_a_birth_from_where_a_judgment_stands_reads_the_case_in_force() {
 
     assert!(context.typing.frames.stands_on(&born));
     assert!(context.typing.frames.read_any(&watched));
+}
+
+/// A telescope read at the types the frames held bind its binders at is none where such a type names a binder the telescope lacks. A binder already at its type there is left as it stands, whatever that type names.
+#[test]
+fn a_telescope_takes_no_type_that_names_a_binder_it_lacks() {
+    let mut context = context();
+    let c = context.fresh(Some("c"));
+    let p = context.fresh(Some("p"));
+    let named = Term::free_var(&c);
+
+    context.with_frame(|context| {
+        context.assume(&c, &Term::type_ground());
+        context.assume(&p, &named);
+        let held = context.typing.frames.hold();
+        let typed = |binders: &[(Free, Term)]| {
+            held.typed_as_bound(&binders.to_vec().into())
+                .map(|telescope| telescope.iter().cloned().collect::<Vec<_>>())
+        };
+
+        let whole = [(c, Term::type_ground()), (p, named.clone())];
+        let retyped = [(c, Term::type_ground()), (p, nat_type())];
+        assert_eq!(typed(&retyped), Some(whole.to_vec()));
+        assert_eq!(typed(&retyped[1..]), None);
+        assert_eq!(typed(&whole[1..]), Some(whole[1..].to_vec()));
+    });
 }

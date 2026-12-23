@@ -67,35 +67,3 @@ fn a_local_typed_through_a_let_is_retyped_with_the_let_inlined() {
         vec![(z, over_seven.clone()), (w, over_seven)]
     );
 }
-
-/// A term reads one of a set of locals where it names one, where a local it names is typed over one, and where a local definition it names is defined over one, through any chain of either. Controls: a local typed and defined over none of them, a top-level name, whose type no arm moves, and an empty set.
-#[test]
-fn a_term_reads_a_local_through_the_types_and_definitions_of_its_locals() {
-    let c = Free::local(1, Some("c"));
-    let typed = Free::local(2, Some("p"));
-    let defined = Free::local(3, Some("y"));
-    let chained = Free::local(4, Some("q"));
-    let apart = Free::local(5, Some("n"));
-    let top = Free::local(6, Some("top"));
-    let locals = [c];
-
-    let reads = |name: &Free| match name {
-        name if *name == typed => vec![over(&c)],
-        name if *name == defined => vec![Term::intrinsic(Intrinsic::NatType), over(&c)],
-        name if *name == chained => vec![over(&typed)],
-        name if *name == apart => vec![Term::intrinsic(Intrinsic::NatType)],
-        _ => Vec::new(),
-    };
-
-    for (term, expected) in [
-        (over(&c), true),
-        (over(&typed), true),
-        (over(&defined), true),
-        (over(&chained), true),
-        (over(&apart), false),
-        (over(&top), false),
-    ] {
-        assert_eq!(reads_one_of(&term, &locals, reads), expected, "{term:?}");
-    }
-    assert!(!reads_one_of(&over(&c), &[], reads));
-}
