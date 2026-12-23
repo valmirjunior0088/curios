@@ -20,7 +20,7 @@ use {
         Anchors, DisplayNames, FaithfulUniverse, Hiding, Islands, Lowered, Minted, ReaderNames,
         ReaderPosition, Rename, Spellable, Spelled, Spelling, Spellings, build_rename, embed,
     },
-    std::{cell::OnceCell, fmt, rc::Rc},
+    std::{cell::OnceCell, fmt, mem, rc::Rc},
 };
 
 /// A term a report shows: the term as elaboration holds it, and what it is written as where the report's reader stands, once the report is settled (`Error::settled`). A report that is not settled shows the term as it is held.
@@ -657,6 +657,8 @@ enum Part<'e, E, T, R> {
     Member(E),
     /// A term its message prints.
     Term(T),
+    /// A type its message states, which was read for a shape it did not have, or which a mismatch sets against another: a term its message prints as well, and one that may stand on a definition kept folded ([`Error::stated_types`]).
+    Stated(T),
     /// What the procedure that proves a bound said, whose terms its message prints.
     Refusal(R),
     /// A callee its message names.
@@ -748,11 +750,19 @@ macro_rules! parts {
                 declined: _,
                 parted,
                 unfilled: _,
-                terms: _,
+                terms,
                 type_given: _,
             } => {
-                $visit(Part::Term(inferred));
-                $visit(Part::Term(expected));
+                match *terms {
+                    true => {
+                        $visit(Part::Term(inferred));
+                        $visit(Part::Term(expected));
+                    }
+                    false => {
+                        $visit(Part::Stated(inferred));
+                        $visit(Part::Stated(expected));
+                    }
+                }
                 if let Some(parted) = parted {
                     for term in parted.$terms() {
                         $visit(Part::Term(term));
@@ -802,9 +812,9 @@ macro_rules! parts {
                 $visit(Part::Term(expected));
             }
             Self::NotAFunction { head_type, reduced } => {
-                $visit(Part::Term(head_type));
+                $visit(Part::Stated(head_type));
                 if let Some(reduced) = reduced {
-                    $visit(Part::Term(reduced));
+                    $visit(Part::Stated(reduced));
                 }
             }
             Self::NotAFunctionType {
@@ -812,8 +822,8 @@ macro_rules! parts {
                 reduced,
                 function_typed,
             } => {
-                $visit(Part::Term(expected));
-                $visit(Part::Term(reduced));
+                $visit(Part::Stated(expected));
+                $visit(Part::Stated(reduced));
                 if let Some(hint) = function_typed {
                     $visit(Part::Site(&hint.callee));
                 }
@@ -854,27 +864,31 @@ macro_rules! parts {
                 reduced,
                 instead: _,
             } => {
-                $visit(Part::Term(read));
-                $visit(Part::Term(reduced));
+                $visit(Part::Stated(read));
+                $visit(Part::Stated(reduced));
             }
-            Self::NotASlotOf {
-                named: _,
-                head_type: shown,
-            }
-            | Self::NotAStructType { found: shown }
-            | Self::BangRegionNotAMonad { region: shown }
+            Self::NotAStructType { found: read }
+            | Self::BangRegionNotAMonad { region: read }
             | Self::UnknownSuperclass {
                 concept: _,
-                target: shown,
+                target: read,
             }
             | Self::SpreadBaseTypeMismatch {
                 name: _,
-                found: shown,
+                found: read,
             }
-            | Self::WitnessNotAConcept { found: shown }
+            | Self::WitnessNotAConcept { found: read }
             | Self::UseParameterNotAConcept {
-                found: shown,
+                found: read,
                 proposition: _,
+            }
+            | Self::InvalidWitnessHead {
+                position: _,
+                head: read,
+            } => $visit(Part::Stated(read)),
+            Self::NotASlotOf {
+                named: _,
+                head_type: shown,
             }
             | Self::ImplicitConceptMemberUnfillable { found: shown }
             | Self::InformativePropStruct {
@@ -905,10 +919,6 @@ macro_rules! parts {
                 reason: _,
             }
             | Self::PremiseWrittenAfter { premise: shown }
-            | Self::InvalidWitnessHead {
-                position: _,
-                head: shown,
-            }
             | Self::NonRegularWitnessPremise { premise: shown }
             | Self::UnweighedWitnessPremise { premise: shown } => $visit(Part::Term(shown)),
             Self::SuperclassOfPremise {
@@ -2141,6 +2151,29 @@ impl Error {
     ) {
         parts!(self, visit, terms_mut);
     }
+
+    /// The types this error's own message states, whatever it holds beneath: those read for a shape they did not have, and a mismatch's two sides where they are types.
+    pub(crate) fn stated_types(&self) -> Vec<&Term> {
+        let mut stated = Vec::new();
+        self.each_part(&mut |part| {
+            if let Part::Stated(type_) = part {
+                stated.push(type_.held());
+            }
+        });
+
+        stated
+    }
+
+    /// Make every error this one holds what `build` makes of it: the one it says more of, a candidate's refusal, and each member of a batch.
+    pub(crate) fn rebuild_held(&mut self, build: &mut dyn FnMut(Error) -> Error) {
+        self.each_part_mut(&mut |part| {
+            if let Part::Context(error) | Part::Candidate(error) | Part::Member(error) = part {
+                // Moved out for the length of the call: nothing reads the place until what is built stands there.
+                let held = mem::replace(error, Error::Unfinished);
+                *error = build(held);
+            }
+        });
+    }
 }
 
 impl Error {
@@ -3252,6 +3285,7 @@ impl Error {
                 error.show_refusals(context);
             }
             Part::Term(_)
+            | Part::Stated(_)
             | Part::Callee(_)
             | Part::Site(_)
             | Part::Watched(_)
@@ -3279,7 +3313,7 @@ impl Error {
                 }
             }
             error => error.each_part_mut(&mut |part| match part {
-                Part::Term(term) => term.write(|held| written(context, held)),
+                Part::Term(term) | Part::Stated(term) => term.write(|held| written(context, held)),
                 Part::Refusal(refusal) => {
                     for term in refusal.terms_mut() {
                         term.write(|held| written(context, held));
@@ -3601,7 +3635,7 @@ impl Error {
     /// Every term this error's message prints, in order and through every error it holds, gathered so [`format`] can pretty-print their names consistently.
     fn collect_terms<'a>(&'a self, out: &mut Vec<&'a Reported>) {
         self.each_part(&mut |part| match part {
-            Part::Term(term) => out.push(term),
+            Part::Term(term) | Part::Stated(term) => out.push(term),
             Part::Refusal(refusal) => out.extend(refusal.terms()),
             Part::Context(error) | Part::Candidate(error) | Part::Member(error) => {
                 error.collect_terms(out);
@@ -3622,7 +3656,7 @@ impl Error {
             Part::Context(error) | Part::Candidate(error) | Part::Member(error) => {
                 error.visit_variables(visit);
             }
-            Part::Term(_) | Part::Refusal(_) => {}
+            Part::Term(_) | Part::Stated(_) | Part::Refusal(_) => {}
         });
     }
 }

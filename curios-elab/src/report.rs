@@ -519,73 +519,32 @@ fn held_beside(context: &Context, beside: Option<Beside>) -> Option<Beside> {
 impl Error {
     /// This error with every report it holds built, each standing on the frames it was raised on: the reports a refusal shows, made where the refusal stands and before what its attempt wrote is undone, and settled for their reader after ([`Error::settled`]).
     pub(crate) fn shown(self, context: &mut Context) -> Self {
-        match self {
+        let mut error = match self {
             Self::Pending(pending) => {
                 let Pending { frames, build } = *pending;
-                context
+                return context
                     .standing_on(&frames, |context| build(&mut Reporting(context)))
-                    .shown(context)
+                    .shown(context);
             }
-            Self::Located { extent, error } => Self::Located {
-                extent,
-                error: Box::new(error.shown(context)),
-            },
-            Self::InDeclaration { names, error } => Self::InDeclaration {
-                names,
-                error: Box::new(error.shown(context)),
-            },
-            Self::InDeadArm { dead, error } => {
-                let error = error.shown(context);
-                // A guard or a scrutinee that is always another case changes no column's type, so it says nothing of a pattern written in a shape its column does not have, which a row written after the arm meets inside it too, where the row joins the arm's case.
-                if let DeadArm::Guard { .. } | DeadArm::Written { .. } = *dead
-                    && error.is_a_pattern_shape()
-                {
-                    error
-                } else {
-                    Self::InDeadArm {
-                        dead,
-                        error: Box::new(error),
-                    }
-                }
+            // Made below, of a refusal built already: read again, it would say twice what it stands on.
+            Self::KeptFolded { .. } => return self,
+            error => error,
+        };
+        error.rebuild_held(&mut |held| held.shown(context));
+
+        match error {
+            // A guard or a scrutinee that is always another case changes no column's type, so it says nothing of a pattern written in a shape its column does not have, which a row written after the arm meets inside it too, where the row joins the arm's case.
+            Self::InDeadArm { dead, error }
+                if matches!(*dead, DeadArm::Guard { .. } | DeadArm::Written { .. })
+                    && error.is_a_pattern_shape() =>
+            {
+                *error
             }
-            Self::InAlternative { written, error } => Self::InAlternative {
-                written,
-                error: Box::new(error.shown(context)),
-            },
-            Self::BeingDeclared { member, error } => Self::BeingDeclared {
-                member,
-                error: Box::new(error.shown(context)),
-            },
-            Self::CheckedAs { site, error } => Self::CheckedAs {
-                site,
-                error: Box::new(error.shown(context)),
-            },
-            Self::Undecided { error: Some(error) } => Self::Undecided {
-                error: Some(Box::new(error.shown(context))),
-            },
-            Self::InScope { scope, error } => Self::InScope {
-                scope,
-                error: Box::new(error.shown(context)),
-            },
-            Self::RejectedCandidate {
-                watched,
-                candidate,
-                error,
-            } => Self::RejectedCandidate {
-                watched,
-                candidate,
-                error: Box::new(error.shown(context)),
-            },
-            Self::Batch(errors) => Self::Batch(
-                errors
-                    .into_iter()
-                    .map(|error| error.shown(context))
-                    .collect(),
-            ),
-            // A refusal is made ready once, so a type it states that stands on a definition kept folded is named here whatever refused it.
+            // A refusal is made ready once, so a type it states that stands on a definition kept folded is named here whatever refused it. What says more of another error states no type of its own.
             error => {
                 let reporting = Reporting(context);
-                let folded = stated_types(&error)
+                let folded = error
+                    .stated_types()
                     .into_iter()
                     .find_map(|stated| kept_folded(&reporting, stated));
                 match folded {
@@ -831,41 +790,6 @@ fn display_mismatch(
     }
 
     Error::type_mismatch(this, that)
-}
-
-/// The types `error` states and expected to reduce to a shape they did not: a mismatch's two sides where they are types, the type a call's head, a projection, a match's scrutinee or a literal was read at, a struct's, and the type a lambda or a tuple was checked against.
-fn stated_types(error: &Error) -> Vec<&Term> {
-    match error {
-        Error::TypeMismatch {
-            inferred,
-            expected,
-            terms: false,
-            ..
-        } => vec![inferred.held(), expected.held()],
-        Error::NotAFunction { head_type, reduced } => [head_type.held()]
-            .into_iter()
-            .chain(reduced.as_deref().map(Reported::held))
-            .collect(),
-        Error::NotATuple {
-            head_type, reduced, ..
-        }
-        | Error::NotListType { head_type, reduced }
-        | Error::NotAInductType {
-            head_type, reduced, ..
-        }
-        | Error::NotAFunctionType {
-            expected: head_type,
-            reduced,
-            ..
-        }
-        | Error::NotATupleType {
-            expected: head_type,
-            reduced,
-            ..
-        } => vec![head_type.held(), reduced.held()],
-        Error::NotAStructType { found } => vec![found.held()],
-        _ => Vec::new(),
-    }
 }
 
 /// The definition kept folded that `side` stands on: the first it names whose record files it `Unfounded`, which no checker unfolds, and short of one the first that the first definition not known to terminate it names reaches, through the bodies of the definitions not known to terminate, each read once. Shown as a mismatch's side is, a name stands in it as written or where its unfolding stalled, so such a name is one the side stands on, and the reason a reader looking for what the side reduces to is told.

@@ -72,3 +72,72 @@ fn a_monadic_type_computation_that_does_not_descend_stays_folded() {
         "{error}"
     );
 }
+
+// A refusal that reads a type for a shape names the definition kept folded the type stands on, whatever asked for the shape. The control, a type that merely has another shape, stands on none.
+#[test]
+fn a_type_read_for_a_shape_names_what_keeps_it_folded() {
+    for (declaration, refusal, other) in [
+        (
+            "let read(x: ${at}) -> Nat => match x | 0 => 1 | _ => 2 end;",
+            "no literal pattern",
+            "Str",
+        ),
+        (
+            "let read(x: ${at}) -> Nat => match x | (_, _) => 1 end;",
+            "pattern mismatch",
+            "Str",
+        ),
+        (
+            "let moved(x: ${at}) -> Pair => Pair { ..x, fst = 1 };",
+            "base of a `Pair` literal",
+            "Str",
+        ),
+        (
+            "let sequenced() -> ${at} => let a = Option/some(1)!; a;",
+            "not a monad",
+            "Str",
+        ),
+        (
+            "satisfy ${at} { }",
+            "this witness witnesses no concept",
+            "Str",
+        ),
+        (
+            "let asked(use ${at}) -> Nat => 1;",
+            "the type of a `use` parameter",
+            "Str",
+        ),
+        (
+            "concept Over: pub Type { use ${at}, over: Nat }",
+            "is no concept application",
+            "Str",
+        ),
+        (
+            "satisfy Show(${at}) { show(_x) => \"\" }",
+            "unkeyed witness",
+            "(Nat) -> Nat",
+        ),
+    ] {
+        for (at, folded) in [("Option/unwrap_or(chosen(0), Nat)", true), (other, false)] {
+            let declaration = fill!(declaration, at);
+            let report = error(&fill!(
+                r#"
+                use /std/{Nat, Option, Show, Str}
+                let chosen(n: Nat) -> Option(Type) =>
+                    let T = Option/some(Nat)!;
+                    chosen(n);
+                struct Pair: pub Type { fst: Nat, snd: Nat }
+                ${declaration}
+                /std/print("")
+                "#,
+                declaration
+            ));
+            assert!(report.contains(refusal), "{declaration}\n{report}");
+            assert_eq!(
+                report.contains("`chosen` is kept folded"),
+                folded,
+                "{declaration}\n{report}"
+            );
+        }
+    }
+}
