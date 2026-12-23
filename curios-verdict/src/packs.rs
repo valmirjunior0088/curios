@@ -18,9 +18,9 @@
 mod tests;
 
 use {
-    crate::{STAGING, sweep},
+    crate::sweep,
     curios_archive::Bytes,
-    curios_common::{Blob, Digest},
+    curios_common::{Blob, Digest, write_whole},
     curios_unit::{Pack, pack_name, pack_names, packed, repacked},
     std::{
         cell::RefCell,
@@ -195,13 +195,7 @@ impl Packs {
         let name = pack_name(&bytes);
         let path = self.path(&name);
         if !path.exists() {
-            let staged =
-                path.with_extension(format!("{EXTENSION}.{}.{STAGING}", std::process::id()));
-            fs::write(&staged, &bytes).map_err(at)?;
-            fs::rename(&staged, &path).map_err(|error| {
-                let _ = fs::remove_file(&staged);
-                at(error)
-            })?;
+            write_whole(&path, &bytes).map_err(at)?;
         }
         let pack = Pack::read(Bytes::from(bytes)).map(Rc::new);
         self.read.borrow_mut().insert(name.clone(), pack);

@@ -109,3 +109,16 @@ fn an_executable_running_is_written_again_whole() {
     );
     let _ = fs::remove_dir_all(&directory);
 }
+
+/// A link that stands under a file's staging name goes, and what it leads to keeps its bytes.
+#[test]
+fn a_link_under_the_staging_name_is_not_written_through() {
+    let (directory, source) = holding("staging", 0o644);
+    let path = directory.join("written");
+    unix::fs::symlink("kept/source", staging(&path)).expect("the link");
+
+    write_whole(&path, b"new").expect("a file staged where nothing stands");
+
+    assert_eq!(fs::read(&path).expect("the file"), b"new");
+    assert_eq!(fs::read(&source).expect("what the link led to"), b"old");
+}

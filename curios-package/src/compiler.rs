@@ -19,7 +19,7 @@ mod tests;
 
 use {
     crate::Cabinet,
-    curios_common::Fingerprint,
+    curios_common::{Fingerprint, write_whole},
     std::{
         fs::{self, File},
         hash::Hasher,
@@ -91,12 +91,7 @@ fn identity(running: &Running, cabinet: &Cabinet) -> Option<String> {
     if let Some(parent) = record.parent() {
         let _ = fs::create_dir_all(parent);
     }
-    let staged = record.with_extension(std::process::id().to_string());
-    if fs::write(&staged, format!("{stamp} {digest}")).is_ok()
-        && fs::rename(&staged, &record).is_err()
-    {
-        let _ = fs::remove_file(&staged);
-    }
+    let _ = write_whole(&record, format!("{stamp} {digest}").as_bytes());
 
     Some(digest)
 }

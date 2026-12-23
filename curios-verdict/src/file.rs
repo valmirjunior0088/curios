@@ -9,6 +9,7 @@
 //! **What a filer stopped short of is swept where it was staged** ([`sweep`]): a staging file is never renamed by anyone but the process that wrote it, so one that process left is taken away once it is older than any filing takes — a unit's file's and a pack's by the collection of the object's directory they stand in, a payload's by the filing that lands a payload beside it.
 
 use {
+    curios_common::{STAGING, write_whole},
     curios_unit::{PREAMBLE, framed, record_length},
     std::{
         collections::BTreeSet,
@@ -18,9 +19,6 @@ use {
         time::{Duration, SystemTime},
     },
 };
-
-/// What a staging file's name ends with: a file written whole beside the name it is renamed onto, which nothing reads under this one.
-pub const STAGING: &str = "part";
 
 /// How long a staging file stands before a filing beside it takes it away ([`sweep`]): longer than any filing takes, so a filer still writing one keeps it. The one time the cabinet keeps, and a crash's: no blob, record or object is kept or dropped by age.
 pub const STALE: Duration = Duration::from_secs(24 * 60 * 60);
@@ -80,14 +78,7 @@ pub fn replace(path: &Path, record: &[u8], artifact: &[u8]) -> io::Result<()> {
         .map_err(at)?;
     fs::create_dir_all(family).map_err(at)?;
 
-    let staged = path.with_extension(format!("{}.{STAGING}", std::process::id()));
-    fs::write(&staged, framed(record, artifact)).map_err(at)?;
-
-    fs::rename(&staged, path).map_err(|error| {
-        // Best effort, as the whole write is: what matters is that nothing bearing the file's name is half of anything.
-        let _ = fs::remove_file(&staged);
-        at(error)
-    })
+    write_whole(path, &framed(record, artifact)).map_err(at)
 }
 
 /// Keep the file at `path` under `aside` as well, before a filing replaces it: linked under a staging name and renamed onto `aside`, so the bytes it holds stay whole under the second name while the first takes another file, and a reader of `aside` sees the old file or this one. Nothing where no file is at `path`.

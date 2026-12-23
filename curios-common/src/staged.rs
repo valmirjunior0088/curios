@@ -11,6 +11,9 @@ use std::{
     path::{Path, PathBuf},
 };
 
+/// What a staging file's name ends with: a file written whole beside the name it is renamed onto, which nothing reads under this one.
+pub const STAGING: &str = "part";
+
 /// Write `bytes` to `path` whole: to a staging name beside it, then renamed into its place.
 pub fn write_whole(path: &Path, bytes: &[u8]) -> io::Result<()> {
     write_whole_prepared(path, bytes, |_| Ok(()))
@@ -37,7 +40,13 @@ pub fn write_whole_prepared(
     prepare: impl FnOnce(&Path) -> io::Result<()>,
 ) -> io::Result<()> {
     let staged = staging(path);
-    let written = fs::File::create(&staged)
+    // Taken away first and made where nothing stands: a link of this name would be written through, and what a stopped write left under it is no use.
+    if let Err(error) = fs::remove_file(&staged)
+        && error.kind() != io::ErrorKind::NotFound
+    {
+        return Err(error);
+    }
+    let written = fs::File::create_new(&staged)
         .and_then(|mut file| {
             prepare(&staged)?;
             file.write_all(bytes)
@@ -50,10 +59,10 @@ pub fn write_whole_prepared(
     written
 }
 
-/// The name `path`'s bytes are staged under: its own, beside it, with this process's id and `part` after it.
+/// The name `path`'s bytes are staged under: its own, beside it, with this process's id and [`STAGING`] after it.
 fn staging(path: &Path) -> PathBuf {
     let mut name = path.file_name().unwrap_or_default().to_os_string();
-    name.push(format!(".{}.part", std::process::id()));
+    name.push(format!(".{}.{STAGING}", std::process::id()));
 
     path.with_file_name(name)
 }
