@@ -248,6 +248,24 @@ fn a_broken_item_names_what_its_head_declared() {
     assert!(broken(&by_nothing[0]).declares.is_none());
 }
 
+/// A witness declares no name, so one that breaks within a `let` of its body says none, in the first witness of its group and in a later one, and the item after it is read as its own.
+#[test]
+fn a_broken_witness_names_nothing_its_body_declared() {
+    for broken in [
+        r#"satisfy Show(One) { show(x) => let f() -> Str => "a" and g() -> Str => ; f() }
+"#,
+        r#"satisfy Show(One) { show(x) => "a" }
+and Show(Two) { show(x) => let f() -> Str => "a" and g() -> Str => ; f() }
+"#,
+    ] {
+        assert_eq!(
+            declared(&format!("{broken}let g(n: Nat) -> Nat => n;\n")),
+            ["broken", "g"],
+            "{broken}"
+        );
+    }
+}
+
 /// The `}` that ends a module is told from one of a string and one of an item, and is found though the broken item had read past it, or had left a `{` open before it.
 #[test]
 fn a_broken_item_ends_no_later_than_its_module() {

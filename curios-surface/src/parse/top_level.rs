@@ -1203,28 +1203,32 @@ pub fn parse_top_witness<'a>(
     word: Span,
 ) -> impl Parser<'a, TopItem> {
     move |state: ParserState<'a>| {
-        (match vis_pub {
-            true => fail(WITNESS_NEVER_PUB).boxed(),
-            false => pure(()).boxed(),
-        }
-        .and_keep(parse_witness_member(doc.clone()))
-        .map(|first| TopWitness {
-            word: WordAt::at(word.clone()),
-            ..first
-        })
-        .and(many0(|| {
-            parse_and_head::<Program>.flat_map(|head| match head.vis_pub {
+        // The item declares no name, so a failure anywhere in it is named for none, whatever a `let` within a body said of its own.
+        tagging(
+            None,
+            match vis_pub {
                 true => fail(WITNESS_NEVER_PUB).boxed(),
-                false => parse_witness_member(head.doc)
-                    .map(move |member| TopWitness {
-                        word: WordAt::at(head.word.clone()),
-                        ..member
-                    })
-                    .boxed(),
+                false => pure(()).boxed(),
+            }
+            .and_keep(parse_witness_member(doc.clone()))
+            .map(|first| TopWitness {
+                word: WordAt::at(word.clone()),
+                ..first
             })
-        }))
-        .map(|(first, rest)| iter::once(first).chain(rest).collect())
-        .map(TopItem::Witness))
+            .and(many0(|| {
+                parse_and_head::<Program>.flat_map(|head| match head.vis_pub {
+                    true => fail(WITNESS_NEVER_PUB).boxed(),
+                    false => parse_witness_member(head.doc)
+                        .map(move |member| TopWitness {
+                            word: WordAt::at(head.word.clone()),
+                            ..member
+                        })
+                        .boxed(),
+                })
+            }))
+            .map(|(first, rest)| iter::once(first).chain(rest).collect())
+            .map(TopItem::Witness),
+        )
         .parse(state)
     }
 }

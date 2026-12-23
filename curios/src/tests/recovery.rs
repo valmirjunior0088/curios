@@ -2,7 +2,7 @@
 
 use {
     crate::test_support::*,
-    curios_common::{Qualifier, RootKind, Source, SourceName},
+    curios_common::{Qualifier, RootKind, Source, SourceName, fill},
     curios_module::{RootSource, supply_entrypoint},
     curios_native::{ForeignBindings, TestEnd, test_support::*},
     curios_pipeline::{CompileError, Fold, Judging, TestProgram},
@@ -242,6 +242,35 @@ fn a_dependent_of_a_broken_declaration_reports_nothing_of_its_own() {
     assert!(report.contains("expected: a term"), "{report}");
     assert!(!report.contains("_b"), "{report}");
     assert!(!report.contains("unbound"), "{report}");
+}
+
+/// A witness the parser could not read declares nothing, so a name its body bound is free for a declaration after it, and is not in scope where none declares it.
+#[test]
+fn a_broken_witness_declares_no_name_its_body_bound() {
+    let below = |rest: &str| {
+        supplied_error(&fill!(
+            r#"
+use /std/{Nat, Str, Show}
+
+pub struct One: pub Type { value: Nat }
+
+satisfy Show(One) { show(x) => let f() -> Str => "a" and g() -> Str => ; f() }
+
+${rest}
+
+/std/print("")
+"#,
+            rest
+        ))
+    };
+
+    let declared = below("let g(n: Nat) -> Nat => n;");
+    assert!(declared.contains("expected: a term"), "{declared}");
+    assert!(!declared.contains("duplicate declaration"), "{declared}");
+
+    let absent = below("let _t: Nat = g;");
+    assert!(absent.contains("expected: a term"), "{absent}");
+    assert!(absent.contains("`g` is not in scope"), "{absent}");
 }
 
 #[test]

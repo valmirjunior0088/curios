@@ -325,7 +325,7 @@ pub struct TopBroken {
     pub span: Span,
     /// Why the text is no item, what a reading that keeps none refuses with.
     pub error: ParserError,
-    /// `None` when the head did not parse as far as a name, and for a `mod`, which declares a scope rather than a binding.
+    /// `None` when the head did not parse as far as a name, for a `mod`, which declares a scope rather than a binding, and for a `satisfy`, which declares no name.
     pub declares: Option<Label>,
 }
 
