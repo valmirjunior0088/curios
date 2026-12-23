@@ -24,7 +24,7 @@ mod memo_tests;
 
 use {
     super::{ByValue, Certifier, Counted, Error, infer_type},
-    curios_analysis::unfold_rec,
+    curios_analysis::{expose_rec_tail, unfold_rec},
     curios_common::recurse,
     curios_core::{
         Advance, Bound, Build, Entry, Field, Free, FuncType, Instance, Intrinsic, Level, Match,
@@ -514,9 +514,13 @@ impl ByValue<'_, '_> {
             // An operation stuck on its operands is a neutral of the type they state, which is its signature's, as typing read it.
             Subterm::Intrinsic(intrinsic) => Ok(intrinsic.stated_type(&self.syntax())),
 
-            // A group that is no projection of itself, its tail stuck, has its tail's type, the tail opened over the members as [`Sort::of`] opens it.
+            // A group that is no projection of itself has its tail's type, the tail opened over the members. It is read as written first, so a proof its declaration types is not run to be typed, and as reduced where it is no neutral as written: a `let`, or a function applied where it stands.
             Subterm::Rec(rec) => {
                 let tail = unfold_rec(self, rec.clone())?;
+                if let Some(type_) = recurse(|| self.synth_neutral(&tail))? {
+                    return Ok(Some(type_));
+                }
+                let tail = expose_rec_tail(self, term.clone())?;
 
                 recurse(|| self.synth_neutral(&tail))
             }

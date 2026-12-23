@@ -708,7 +708,7 @@ fn a_struct_parameter_at_a_proposition_is_not_read() {
 /// The control is the same pair over a relevant family, where the two binders stay apart.
 #[test]
 fn an_elimination_of_a_local_groups_stuck_call_opens_its_binders_at_their_types() {
-    let judged = |sort: &str| {
+    let judged = |sort: &str, tail: &str| {
         let mut certifier = certifier();
         let held = declare(&mut certifier, "F", sort);
         declared(
@@ -718,11 +718,12 @@ fn an_elimination_of_a_local_groups_stuck_call_opens_its_binders_at_their_types(
                 held
             ),
         );
-        // `match (let f(k) -> Pair => match k | 0 => t | pred + 1 => f(pred) end; f(n)) | two(a, b) => (<chosen>, 1) end`.
+        // `match (let f(k) -> Pair => match k | 0 => t | pred + 1 => f(pred) end; <tail>) | two(a, b) => (<chosen>, 1) end`.
         let handing_on = |chosen: &str| {
             fill!(
-                "#{goal = {x: ${held}, y: #NatType}, cases = {family = /Pair}} match (#{node = Rec, descends = true} (let f: (k: #NatType) -> #{node = InductType} /Pair() = (k: #NatType) => #{goal = #{node = InductType} /Pair()} match k | 0 => t | pred + 1 => f(pred) end; f(n))) | two(a, b) => (${chosen}, 1) end",
+                "#{goal = {x: ${held}, y: #NatType}, cases = {family = /Pair}} match (#{node = Rec, descends = true} (let f: (k: #NatType) -> #{node = InductType} /Pair() = (k: #NatType) => #{goal = #{node = InductType} /Pair()} match k | 0 => t | pred + 1 => f(pred) end; ${tail})) | two(a, b) => (${chosen}, 1) end",
                 held,
+                tail,
                 chosen
             )
         };
@@ -735,7 +736,27 @@ fn an_elimination_of_a_local_groups_stuck_call_opens_its_binders_at_their_types(
         convert_by(&mut certifier, &By::Lookup, &first, &second)
     };
 
-    assert_eq!([judged("Prop"), judged("Type")], [Ok(true), Ok(false)]);
+    let stuck = |on: &str| {
+        fill!(
+            "#{goal = #{node = InductType} /Pair()} match ${on} | 0 => t | pred + 1 => f(pred) end",
+            on
+        )
+    };
+    // The tail a call, the stuck form itself, and that form behind a `let` and behind a function applied where it stands.
+    let tails = [
+        "f(n)".to_string(),
+        stuck("n"),
+        fill!("(let m: #NatType = n; ${body})", body = stuck("m")),
+        fill!("((m: #NatType) => ${body})(n)", body = stuck("m")),
+    ];
+
+    for tail in &tails {
+        assert_eq!(
+            [judged("Prop", tail), judged("Type", tail)],
+            [Ok(true), Ok(false)],
+            "{tail}"
+        );
+    }
 }
 
 /// `match c | false => Nat | true => Type end`, over a `Bool` `c`: a universe by a case equation alone.

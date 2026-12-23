@@ -7,7 +7,7 @@ mod tests;
 
 use {
     crate::{Context, ElaborationStamp, EveryPosition, Structural, reduce_forced},
-    curios_analysis::{held_pairs, unfold_rec},
+    curios_analysis::{expose_rec_tail, held_pairs, unfold_rec},
     curios_common::recurse,
     curios_core::{
         Argument, Families, Field, Free, FuncType, Instance, Level, Match, Proj, Quality,
@@ -613,9 +613,14 @@ pub fn synth_neutral(
         Subterm::Metavar(metavar) => Ok(context.metavar_type_at(metavar)),
         // An operation stuck on its operands is a neutral of the type they state, which is its signature's, as typing read it.
         Subterm::Intrinsic(intrinsic) => Ok(intrinsic.stated_type(&context.syntax())),
-        // A group that is no projection of itself, its tail stuck, has its tail's type, the tail opened over the members, as the certifier's lookup reads it.
+        // A group that is no projection of itself has its tail's type, read as written and then as reduced, as the certifier's lookup reads it.
         Subterm::Rec(rec) => {
             let tail = unfold_rec(context, rec.clone())?;
+            if let Some(type_) = recurse(|| synth_neutral(context, binders, opened, &tail))? {
+                return Ok(Some(type_));
+            }
+            let tail = expose_rec_tail(context, term.clone())?;
+
             recurse(|| synth_neutral(context, binders, opened, &tail))
         }
         _ => Ok(None),

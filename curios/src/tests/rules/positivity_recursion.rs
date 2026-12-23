@@ -393,3 +393,18 @@ fn a_type_computed_past_a_let_inside_a_local_recursion_is_classified() {
         "#;
     assert_eq!(run(source), b"ok");
 }
+
+// The elaborator reads the same type's sort where a list literal's element stands at it, through the same `let`.
+#[test]
+fn a_list_literal_at_a_type_computed_past_a_let_is_classified() {
+    let source = r#"
+        use /std/{List, Nat}
+        let T(n: Nat) -> Type =>
+            let below(j: Nat) -> Type => match j | 0 => Nat | s + 1 => below(s) end;
+            let m = n;
+            match m | 0 => Nat | _ => below(m) end;
+        let one(n: Nat, t: T(n)) -> List(T(n)) => [t];
+        /std/print("ok")
+        "#;
+    assert_eq!(run(source), b"ok");
+}

@@ -591,6 +591,45 @@ fn a_local_recursions_stuck_call_types_the_arms_of_its_elimination() {
     });
 }
 
+// **A `let` between the local recursion and the `match` that sticks hides no type.** The group's tail is a `let` as written, which no lookup types, and the stuck `match` once reduced.
+#[test]
+fn a_local_recursions_stuck_call_past_a_let_types_the_arms_of_its_elimination() {
+    control(
+        r#"
+        use /std/{Eq, Nat}
+        use /std/Bool/{Holds}
+
+        induct Pair: Type
+        | two(a: Holds(0 < 1), b: Holds(0 < 1))
+        end
+
+        let last(t: Pair, n: Nat) -> Pair =>
+            let f(k: Nat) -> Pair => match k | 0 => t | j + 1 => f(j) end;
+            let m = n;
+            match m | 0 => t | j + 1 => f(j) end;
+
+        let handed(t: Pair, n: Nat)
+            -> Eq(@({Holds(0 < 1), Nat}))(
+                match last(t, n) | two(a, b) => (a, 1) end,
+                match last(t, n) | two(a, b) => (b, 1) end)
+            => Eq/refl();
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    )
+    .refused(&[
+        (
+            "two(a: Holds(0 < 1), b: Holds(0 < 1))",
+            "two(a: Nat, b: Nat)",
+        ),
+        ("Eq(@({Holds(0 < 1), Nat}))", "Eq(@({Nat, Nat}))"),
+    ])
+    .by_elaborator_in("/handed", |error| {
+        matches!(error, Error::TypeMismatch { .. })
+    });
+}
+
 // **Conversion is transitive at a struct whose fields guards fix.** Two neutrals at a struct the checker has judged are projected, as two at a record are, so where guards fix `a`'s and `b`'s fields at one value each meets the literal of that value and each meets the other. Compared by their heads, two neutrals at `P` met the literal and were apart, in both checkers; and `S`, which holds itself through an `Option`, was the same, as a guard drawn by whether a struct names itself would have kept it. Each refusal beside the control drops one guard, so that a field of `b` is no longer fixed and the two are apart.
 #[test]
 fn a_chain_through_a_struct_whose_fields_guards_fix_converts() {
