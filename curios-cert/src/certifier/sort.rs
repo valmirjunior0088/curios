@@ -75,7 +75,7 @@ impl ByValue<'_, '_> {
     ///
     /// Distinct from [`ByValue::sort_of`], which classifies an arbitrary type: `as_sort(Prop u)` is `Prop u`, whereas `Sort::of(Prop u)` is `Type (u + 1)`, since the universe `Prop u` is itself `Type`-sorted.
     pub(crate) fn as_sort(&mut self, universe: &Term) -> Result<Sort, Error> {
-        let reduced = self.whnf(universe.clone())?;
+        let reduced = self.reduce_forced(universe.clone())?;
 
         match &*reduced {
             Subterm::Sort(curios_core::Sort {
@@ -214,7 +214,7 @@ pub fn declared_into_prop(certifier: &mut ByValue, type_: &Term) -> Result<Optio
         return Ok(None);
     };
 
-    Ok(match &*certifier.whnf(declared)? {
+    Ok(match &*certifier.reduce_forced(declared)? {
         Subterm::Sort(curios_core::Sort {
             quality: Quality::Prop,
             level,
@@ -462,7 +462,7 @@ impl ByValue<'_, '_> {
                 };
 
                 let supplied = apply.arguments.len();
-                match &*self.whnf(head_type)? {
+                match &*self.reduce_forced(head_type)? {
                     Subterm::FuncType(FuncType { telescope, .. })
                         if telescope.len() == supplied =>
                     {
@@ -485,7 +485,7 @@ impl ByValue<'_, '_> {
                     return Ok(None);
                 };
 
-                match (&*self.whnf(head_type)?, field) {
+                match (&*self.reduce_forced(head_type)?, field) {
                     (Subterm::TupleType(TupleType { telescope }), Field::Tuple(_)) => {
                         Ok(telescope.field_type_from(head, field))
                     }

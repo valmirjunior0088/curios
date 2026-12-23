@@ -379,6 +379,57 @@ fn a_loop_written_in_a_type_argument_is_refused() {
     });
 }
 
+// The same argument at a universe a recursive call comes to: a type position to both checkers, so the loop is the elaborator's to report and not the certifier's alone.
+#[test]
+fn a_loop_written_in_a_type_argument_at_a_computed_universe_is_refused() {
+    control(
+        r#"
+        use /std/{Nat}
+
+        induct F : pub Type
+        | stop()
+        | more(rest : F)
+        end
+
+        let tower(n : Nat) -> Type => match n | 0 => Type | m + 1 => tower(m) end;
+
+        let Shape(f : F) -> tower(1) =>
+            match f
+            | stop() => Nat
+            | more(rest) => Shape(rest)
+            end;
+
+        let ignore(A : tower(1), x : Nat) -> Nat => x;
+
+        let _ = ignore(Shape(F/stop()), 5);
+        /std/Io/pure(())
+        "#,
+        b"",
+    )
+    .refused(&[(
+        "ignore(Shape(F/stop()), 5)",
+        "ignore(Shape(((u : {}) => let l : F = F/more(l); l)(())), 5)",
+    )])
+    .by_elaborator_in("entry", |error| {
+        matches!(
+            error,
+            curios_elab::Error::PartialInErasedPosition {
+                erased: Erased::Type,
+                ..
+            }
+        )
+    })
+    .by_certifier_in("entry", |error| {
+        matches!(
+            error,
+            curios_cert::Error::NotTotal {
+                erased: Erased::Type,
+                ..
+            }
+        )
+    });
+}
+
 // The four fixtures below probe the *erasure premise*: that everything erasure deletes lies within a term one of the obligations covers.
 //
 // Erasure deletes more than types and proofs. Each of these sites drops a whole construct, arguments included, and those arguments are ordinary values — neither a type nor a proof, so nothing seeds them directly. What makes that safe is containment rather than coverage: the *enclosing* term is a proof position, and the reachability closure walks into it. Each fixture therefore hides a partial `Nat` computation inside one deleted construct, and each must be rejected for reaching it.

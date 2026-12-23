@@ -260,6 +260,42 @@ fn a_pair_that_is_no_sort_and_no_function_type_is_the_equation_it_was() {
     assert_eq!(run(source), b"ok");
 }
 
+// **What a recursive function computes for a type's universe is read as the universe it comes to.** `tower(1)` and `tower(2)` are `Type`: a variable at one is a list's element type and a definition at one a parameter's. Read in weak-head form, the call stays folded and is no universe.
+#[test]
+fn a_type_at_a_universe_a_recursive_call_comes_to_is_a_type() {
+    let source = r#"
+        use /std/{List, Nat}
+
+        let tower(n: Nat) -> Type => match n | 0 => Type | m + 1 => tower(m) end;
+
+        let one(A: tower(1), x: A) -> List(A) => [x];
+
+        let held: tower(2) = Nat;
+        let f(x: held) -> Nat => x;
+
+        /std/print(Nat/to_str(f(3)))
+        "#;
+
+    assert_eq!(run(source), b"3");
+}
+
+// **A member's type may be a sibling's call, and the member is a type where the call comes to a universe.** `K(0)` is `Type`, so `D` types `held` as it does where `Type` is written.
+#[test]
+fn a_member_whose_type_is_a_siblings_call_to_a_universe_is_a_type() {
+    let source = r#"
+        use /std/{Nat}
+
+        let K(n: Nat) -> Type => match n | 0 => Type | m + 1 => D end
+        and D: K(0) = {held: Nat, tag: Nat};
+
+        let held: D = (held = 3, tag = 0);
+
+        /std/print(Nat/to_str(held.held))
+        "#;
+
+    assert_eq!(run(source), b"3");
+}
+
 // A sort an implicit is left to is no first argument's: `S` is a level of its own over both, in either order, in a call, a list literal and a match's arms.
 #[test]
 fn a_sort_left_to_an_implicit_is_held_by_no_argument() {

@@ -1207,14 +1207,11 @@ impl Convert {
         by: &By,
     ) -> Result<(Vec<Term>, Term, By), ReduceError> {
         let (ys, body) = self.open_telescope(context, telescope)?;
-        let output = match by {
-            By::Type(type_) => match &*reduce(context, type_.clone())? {
-                Subterm::FuncType(FuncType { telescope, .. }) => {
-                    By::Type(telescope.open(&ys.iter().collect::<Vec<_>>()))
-                }
-                _ => By::Lookup,
-            },
-            By::Lookup | By::Structure => By::Lookup,
+        let output = match by.type_().map(|type_| &**type_) {
+            Some(Subterm::FuncType(FuncType { telescope, .. })) => {
+                By::Type(telescope.open(&ys.iter().collect::<Vec<_>>()))
+            }
+            _ => By::Lookup,
         };
         Ok((ys, body, output))
     }
@@ -1696,26 +1693,17 @@ impl Convert {
         Ok(true)
     }
 
-    fn compare_tuple(
-        &mut self,
-        context: &mut Context,
-        this: Tuple,
-        that: Tuple,
-        by: By,
-    ) -> Result<bool, ReduceError> {
+    fn compare_tuple(&mut self, this: Tuple, that: Tuple, by: By) -> Result<bool, ReduceError> {
         let n = this.fields.len();
         if n != that.fields.len() {
             return Ok(false);
         }
 
-        let cur = match by {
-            By::Type(type_) => match Term::unwrap_or_clone(reduce(context, type_)?) {
-                Subterm::TupleType(TupleType { telescope, .. }) if telescope.len() == n => {
-                    Some(telescope)
-                }
-                _ => None,
-            },
-            By::Lookup | By::Structure => None,
+        let cur = match by.type_().map(|type_| &**type_) {
+            Some(Subterm::TupleType(TupleType { telescope, .. })) if telescope.len() == n => {
+                Some(telescope.clone())
+            }
+            _ => None,
         };
 
         self.enqueue_fields(this.fields, that.fields, cur);
@@ -2305,7 +2293,7 @@ impl Convert {
         let Some(type_) = by.type_() else {
             return Ok(false);
         };
-        match Term::unwrap_or_clone(reduce(context, type_.clone())?) {
+        match Term::unwrap_or_clone(type_.clone()) {
             Subterm::FuncType(FuncType { telescope, .. }) => {
                 let (ys, output_type) = self.open_telescope(context, &telescope)?;
                 self.enqueue(
@@ -2735,7 +2723,7 @@ impl Convert {
         let Some(type_) = context.metavar_type_at(metavar) else {
             return Ok(None);
         };
-        let result = reduce(context, type_)?;
+        let result = reduce_forced(context, type_)?;
         let Subterm::FuncType(func_type) = &*result else {
             return Ok(None);
         };
@@ -3457,7 +3445,7 @@ impl Convert {
         let this = reduce(context, this)?;
         let that = reduce(context, that)?;
         self.note_reduced(&this, &that);
-        // Forced, as the certifier reads a goal's type: weak-head form leaves a member of a declaration group folded, and no rule keyed on the type's shape sees through it.
+        // Forced, as the certifier reads a goal's type: weak-head form leaves a member of a declaration group folded, and no rule keyed on the type's shape sees through it. The eta rules below read this form as it stands.
         let by = match by {
             By::Type(type_) => By::Type(reduce_forced(context, type_)?),
             By::Lookup | By::Structure => by,
@@ -3965,7 +3953,7 @@ impl Convert {
                 self.compare_tuple_type(context, this, that)?
             }
             (Subterm::Tuple(this), Subterm::Tuple(that)) => {
-                self.compare_tuple(context, this, that, by.clone())?
+                self.compare_tuple(this, that, by.clone())?
             }
             (Subterm::Tuple(tuple), other) if opens_literal => {
                 self.eta_expand_tuple(tuple, other.into(), by.clone())?

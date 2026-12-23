@@ -780,3 +780,23 @@ fn a_pair_at_a_type_whose_sort_is_not_read_is_compared() {
     assert_eq!(convert_by(&mut certifier, &by, &x, &y), Ok(false));
     assert_eq!(convert_by(&mut certifier, &by, &x, &read), Ok(true));
 }
+
+/// A type at a universe a recursive member's call comes to is a proposition where the call answers `Prop`, and none where it answers `Type`: two variables at it are one in the first case and stay apart in the second.
+#[test]
+fn a_pair_at_a_computed_universe_is_decided_by_the_universe_the_call_comes_to() {
+    let judged = |universe: &str| {
+        let mut certifier = certifier();
+        let [t, x, y] = under(
+            &mut certifier,
+            &fill!(
+                "t: (#{node = Rec, descends = true} (let L: (n: #NatType) -> #{level = 1} Type = (n: #NatType) => #{goal = #{level = 1} Type} match n | 0 => ${universe} | pred + 1 => L(pred) end; L))(1), x: t, y: t",
+                universe
+            ),
+            "t, x, y",
+        );
+
+        convert_by(&mut certifier, &By::Type(t), &x, &y)
+    };
+
+    assert_eq!([judged("Prop"), judged("Type")], [Ok(true), Ok(false)]);
+}

@@ -4,7 +4,7 @@
 mod tests;
 
 use {
-    crate::{Binders, Context, Opened, SortReader, reduce, reduce_forced, synth_neutral},
+    crate::{Binders, Context, Opened, SortReader, reduce_forced, synth_neutral},
     curios_common::recurse,
     curios_core::{
         Bound, Build, FuncType, InductType, Instance, Intrinsic, Level, Mention, Produced, Quality,
@@ -287,7 +287,7 @@ fn classify_under(
             | Intrinsic::NatXor(..) => {
                 // An operation stuck on its operands is a neutral of the type its signature produces, so one producing a sort — a read of a list of types, a fold whose result is a type — is a type at that sort, as the certifier's lookup reads it. One producing anything else is no type, and takes the fallback.
                 let produced = match intrinsic.signature(&context.syntax()).produced {
-                    Produced::Fixed(produced) => Some(reduce(context, produced)?),
+                    Produced::Fixed(produced) => Some(reduce_forced(context, produced)?),
                     Produced::Sort => None,
                 };
                 match produced.as_deref() {
@@ -338,7 +338,7 @@ fn classify_under(
         // An unsolved metavariable is classified by the sort its own type states, which no solution changes: one whose type is `Prop` is a proposition before it is solved, so `@P: Prop, @p: P` makes `p` a bound before `P` is known, and one whose type's quality is open has that quality, for a reader that decides it or takes its own safe answer. A solved one never reaches here, since reduction substitutes its solution. Its type is read at the occurrence, since it may come to a sort only through what the spine gives a binder, as `F(b)` does at `true`. Its level is the one that sort states: the solution is held under it where it is committed, so a former over the metavariable is sized by a level that follows what the metavariable comes to. Read as zero, a list of an open element is small whatever the element is, and a level the list is handed to never learns the element's.
         Subterm::Metavar(metavar) => {
             let stated = match context.metavar_type_at(metavar) {
-                Some(type_) => match &*reduce(context, type_)? {
+                Some(type_) => match &*reduce_forced(context, type_)? {
                     Subterm::Sort(Sort { quality, level }) => {
                         Some((context.universes().quality(*quality), level.clone()))
                     }
@@ -397,7 +397,7 @@ fn declared_sort(
     }
 
     Ok(match synth_neutral(context, binders, opened, type_)? {
-        Some(declared) => match &*reduce(context, declared)? {
+        Some(declared) => match &*reduce_forced(context, declared)? {
             Subterm::Sort(Sort { quality, level }) => {
                 Some((context.universes().quality(*quality), level.clone()))
             }
@@ -438,7 +438,7 @@ pub fn published_sort(context: &mut Context, type_: &Term) -> Result<Option<Sort
 ///
 /// A type only an arm's equation reveals is stuck where that equation is not in force, and gives what stands at it no sort.
 fn sort_from_universe(context: &mut Context, universe: &Term) -> Result<Sort, NoSort> {
-    let reduced = reduce(context, universe.clone())?;
+    let reduced = reduce_forced(context, universe.clone())?;
     Ok(match &*reduced {
         Subterm::Sort(Sort { quality, level }) => Sort {
             quality: context.universes().quality(*quality),

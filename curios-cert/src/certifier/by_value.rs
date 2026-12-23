@@ -15,7 +15,7 @@ use {
     super::{Again, Certifier, Converted, Error, Settled, Sort, kept_spelling, proof_parts},
     curios_analysis::{
         By, Classification, Driver, Erased, HeldHeads, ReadsProofs, Threshold, Thresholds,
-        canonical_operands, equation_threshold, resolved_spelling, unfold_kept_call,
+        equation_threshold, resolved_spelling, unfold_kept_call,
     },
     curios_common::{SyntaxRegistry, recurse},
     curios_core::{
@@ -210,7 +210,7 @@ impl Reducer for Certifier<'_> {
     }
 
     fn reduce(&mut self, term: Term) -> Result<Term, ReduceError> {
-        self.read_by_value([&term], |certifier, [term]| certifier.whnf(term))
+        self.read_by_value([&term], |certifier, [term]| certifier.reduce(term))
     }
 
     fn reduce_forced(&mut self, term: Term) -> Result<Term, ReduceError> {
@@ -356,8 +356,7 @@ impl ByValue<'_, '_> {
             self.certifier.scope.begin_probes();
             let reduct = self.settling(index, height, |certifier| {
                 certifier
-                    .whnf(own)
-                    .and_then(|reduct| canonical_operands(certifier, &reduct))
+                    .key_reduct(own)
                     .and_then(|reduct| thresholded(certifier, reduct))
             });
             let probes = Rc::new(self.certifier.scope.end_probes());
@@ -400,11 +399,9 @@ impl ByValue<'_, '_> {
     fn settle_own(&mut self, index: usize, key: Term) -> Result<(), ReduceError> {
         profile!("whnf::settle");
         self.certifier.scope.begin_probes();
-        // The reduced spelling is held operand-canonical, the form `refined_reduct` brings a probed value to before comparing — see `canonical_operands`.
         let reduct = self.settling(index, index, |certifier| {
             certifier
-                .whnf(key)
-                .and_then(|reduct| canonical_operands(certifier, &reduct))
+                .key_reduct(key)
                 .and_then(|reduct| thresholded(certifier, reduct))
         });
         self.certifier.scope.end_probes();

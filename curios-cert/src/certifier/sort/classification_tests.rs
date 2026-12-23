@@ -212,6 +212,35 @@ fn a_hypothesis_takes_the_sort_of_the_type_it_was_opened_at() {
     assert_eq!(sort, Ok(Sort::Prop(Level::zero())));
 }
 
+/// A slot of a record and an application of a function, each at a type a recursive member's call comes to, are typed as typing reads them, the call forced to the former it unfolds to: weak-head form keeps such a call folded, and neither would have a type. The elaborator's twin, in `curios-elab`'s `convert/neutral/tests.rs`, shares the name.
+#[test]
+fn a_slot_of_a_recursive_members_call_is_typed() {
+    let mut certifier = certifier();
+    // `F(1)`, over `F(n) = match n | 0 => ${former} | pred + 1 => F(pred) end`.
+    let called = |former: &str| {
+        fill!(
+            "(#{node = Rec, descends = true} (let F: (n: #NatType) -> Type = (n: #NatType) => #{goal = Type} match n | 0 => ${former} | pred + 1 => F(pred) end; F))(1)",
+            former
+        )
+    };
+    let [slot, applied] = under(
+        &mut certifier,
+        &fill!(
+            "r: ${record}, f: ${function}",
+            record = called("{a: #NatType, b: {}}"),
+            function = called("(x: #NatType) -> #NatType")
+        ),
+        "r.0, f(0)",
+    );
+
+    for neutral in [slot, applied] {
+        assert_eq!(
+            synth_neutral(&mut certifier, &neutral),
+            Ok(Some(term("#NatType"))),
+        );
+    }
+}
+
 /// Refusing beats guessing: an unregistered nominal type has no sort the certifier can determine, and inventing one is the unsound direction.
 #[test]
 fn an_unregistered_nominal_type_is_refused_rather_than_guessed() {
@@ -317,6 +346,26 @@ fn an_application_of_a_declaration_into_prop_is_a_proposition_unreduced() {
     assert_eq!(
         erased_half(&mut certifier, &applied),
         Ok(Some(Erased::Proof))
+    );
+}
+
+/// The universe a declaration answers is read forced, so an application of one declared into `Prop` through a recursive call is a proposition unreduced as well: its argument is one the budget cannot reduce, and the question is answered.
+#[test]
+fn an_application_of_a_declaration_into_a_computed_prop_is_a_proposition_unreduced() {
+    let mut certifier = certifier();
+    declared(&mut certifier, BASES);
+    let computed = "(#{node = Rec, descends = true} (let L: (n: #NatType) -> #{level = 1} Type = (n: #NatType) => #{goal = #{level = 1} Type} match n | 0 => Prop | pred + 1 => L(pred) end; L))(1)";
+    declared(
+        &mut certifier,
+        &fill!(FAMILY, sort = computed, body = "#{node = InductType} /P()"),
+    );
+
+    assert_eq!(
+        Sort::of(
+            &mut certifier,
+            &term(&fill!("/F(${UNAFFORDABLE})", UNAFFORDABLE))
+        ),
+        Ok(Sort::Prop(Level::zero()))
     );
 }
 

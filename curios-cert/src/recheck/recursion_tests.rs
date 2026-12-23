@@ -1,6 +1,10 @@
 //! A recursive member is certified only with its group.
 
-use {super::test_support::*, crate::*, curios_common::fill};
+use {
+    super::test_support::*,
+    crate::{test_support::*, *},
+    curios_common::fill,
+};
 
 /// `Absurd`, an empty proposition, and `bad : Absurd` the member selection of `rec x : Absurd = ${body}`, closing with `bad`.
 const SELECTION: &str = r#"
@@ -1233,4 +1237,32 @@ fn a_refused_groups_members_stand_with_no_value() {
 
     let control = text_refusals(&fill!(A_GROUP_THEN_A_READER, bad = "6"));
     assert_eq!(control, Vec::new());
+}
+
+/// `/K`, which answers `${universe}` at `0`, and its sibling `/D: /K(0) = ${member}`, a type where that is a universe; and `/held`, at `/D`.
+const A_TYPE_TYPED_AT_A_SIBLING: &str = r#"
+#{descends = true}
+let /K: (n: #NatType) -> #{level = 1} Type =
+    (n: #NatType) => #{goal = #{level = 1} Type} match n | 0 => ${universe} | pred + 1 => /K(pred) end
+and /D: /K(0) = ${member};
+let /held: /D = 3;
+"#;
+
+/// A member whose type is a sibling's call is a type where the call comes to a universe, and none where it comes to anything else: outside the group its type is that call, which weak-head form keeps folded, so the definition typed at it is held to what the call comes to.
+#[test]
+fn a_definition_typed_at_a_member_is_held_to_the_universe_its_siblings_call_comes_to() {
+    let judged = |universe: &str, member: &str| {
+        text_refusals(&fill!(A_TYPE_TYPED_AT_A_SIBLING, universe, member))
+    };
+
+    assert_eq!(judged("Type", "#NatType"), Vec::new());
+
+    let verdicts = judged("#NatType", "0");
+    assert!(
+        refuses(&verdicts, Some("held"), |error| matches!(
+            error,
+            Error::NotASort(reduced) if *reduced == term("#NatType")
+        )),
+        "{verdicts:?}"
+    );
 }

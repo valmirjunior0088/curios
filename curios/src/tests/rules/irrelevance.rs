@@ -66,3 +66,62 @@ fn still_compares_a_records_relevant_component() {
 fn a_proof_field_does_not_distinguish_two_literals() {
     assert_eq!(run(A_PROOF_FIELD_DOES_NOT_DISTINGUISH_TWO_LITERALS), b"1");
 }
+
+// **An argument whose type a recursive call makes the unit parts no two calls.** `x.1` takes a `{}` once `Cell(1)` is read as the record it comes to, so `x.0` and `y.0` are one. The certifier read no type for `x.1` and refused what the elaborator accepted. The refusal beside it takes a number.
+#[test]
+fn a_type_with_one_inhabitant_by_a_recursive_call_does_not_part_two_calls() {
+    control(
+        r#"
+        use /std/{Eq, Nat}
+
+        let Cell(n: Nat) -> Type => match n | 0 => {{}, ({}) -> Nat} | m + 1 => Cell(m) end;
+
+        let same(x: Cell(1), y: Cell(1)) -> Eq()(x.1(x.0), x.1(y.0)) => Eq/refl();
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    )
+    .refused(&[("{{}, ({}) -> Nat}", "{Nat, (Nat) -> Nat}")])
+    .by_elaborator_in("/same", |error| matches!(error, Error::TypeMismatch { .. }));
+}
+
+// **A proposition is one whether its universe is written or computed, and a type is none either way.** `level(1)` comes to `Prop`, so two proofs at a hypothesis of it are one, as are two at a definition declared at it. Where it comes to `Type` the two values stay apart, which is what holds the reading to the universe the call comes to.
+#[test]
+fn a_proposition_by_a_recursive_call_is_irrelevant_and_a_type_by_one_is_not() {
+    control(
+        r#"
+        use /std/{Nat}
+
+        let level(n: Nat) -> Type => match n | 0 => Prop | m + 1 => level(m) end;
+
+        let moved(P: level(1), p: P, q: P, F: (P) -> Type, x: F(p)) -> F(q) => x;
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    )
+    .refused(&[("| 0 => Prop", "| 0 => Type")])
+    .by_elaborator_in("/moved", |error| {
+        matches!(error, Error::TypeMismatch { .. })
+    });
+
+    control(
+        r#"
+        use /std/{Nat}
+        use /std/Bool/{Holds}
+
+        let level(n: Nat) -> Type => match n | 0 => Prop | m + 1 => level(m) end;
+        let P(n: Nat) -> level(1) => match n | 0 => Holds(0 < 1) | m + 1 => P(m) end;
+
+        let moved(n: Nat, p: P(n), q: P(n), F: (P(n)) -> Type, x: F(p)) -> F(q) => x;
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    )
+    .refused(&[("| 0 => Prop", "| 0 => Type"), ("Holds(0 < 1)", "Nat")])
+    .by_elaborator_in("/moved", |error| {
+        matches!(error, Error::TypeMismatch { .. })
+    });
+}

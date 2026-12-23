@@ -408,3 +408,21 @@ fn a_list_literal_at_a_type_computed_past_a_let_is_classified() {
         "#;
     assert_eq!(run(source), b"ok");
 }
+
+// A field's type read off a parameter whose own type a recursive call comes to, a function into types applied and a record holding a type projected, is classified as where that type is written out. Erasure is the first to classify a declared field's type, so left unread it stopped the compile.
+#[test]
+fn a_type_read_off_a_recursive_calls_function_or_record_is_classified() {
+    let source = r#"
+        use /std/{Nat}
+        let Fam(n: Nat) -> Type => match n | 0 => (Nat) -> Type | m + 1 => Fam(m) end;
+        struct Applied(F: Fam(1)): Type { n: Nat, held: F(0) }
+        let applied(h: Applied((_) => Nat)) -> Nat => let x: Nat = h.held; x + h.n;
+        let Row(n: Nat) -> Type => match n | 0 => {Type, Nat} | m + 1 => Row(m) end;
+        struct Projected(r: Row(1)): Type { n: Nat, held: r.0 }
+        let projected(h: Projected((Nat, 0))) -> Nat => let x: Nat = h.held; x + h.n;
+        let a: Applied((_) => Nat) = Applied { n = 1, held = 2 };
+        let b: Projected((Nat, 0)) = Projected { n = 10, held = 20 };
+        /std/print(Nat/to_str(applied(a) + projected(b)))
+        "#;
+    assert_eq!(run(source), b"33");
+}

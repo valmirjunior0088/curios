@@ -13,7 +13,7 @@ mod tests;
 use {
     super::{
         Binders, Cause, Context, ErasedSite, Error, Followed, Hop, Opened, SettledPlace, ZonkPass,
-        declared_quality, pending, proof_position, reduce, zonk_solved_term_metas,
+        declared_quality, pending, proof_position, reduce_forced, zonk_solved_term_metas,
     },
     curios_analysis::{
         Erased, Undescended, blocker, group_totality, reached_as_reduced, undescended,
@@ -576,7 +576,7 @@ fn reduces_to_a_sort(
         .map_err(spent)?
         == Some(Some(Quality::Prop));
     let sort = !proposition
-        && reduce(context, type_.clone())
+        && reduce_forced(context, type_.clone())
             .probed()
             .map_err(spent)?
             .is_some_and(|reduced| matches!(&*reduced, Subterm::Sort(_)));

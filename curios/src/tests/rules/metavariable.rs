@@ -107,3 +107,20 @@ fn a_solved_metavariable_still_reaches_every_zonked_position() {
         b"0"
     );
 }
+
+// An implicit is solved by abstraction at the function type its own type comes to, a recursive call's as one written out.
+#[test]
+fn an_implicit_at_a_function_type_a_recursive_call_comes_to_is_solved() {
+    let source = r#"
+        use /std/{Eq, Nat}
+
+        let Op(n: Nat) -> Type => match n | 0 => (Nat) -> Nat | m + 1 => Op(m) end;
+
+        let at(@g: Op(1), e: (n: Nat) -> Eq()(g(n), n + 1)) -> Nat => g(0);
+        let step(n: Nat) -> Eq()(n + 1, n + 1) => Eq/refl();
+
+        /std/print(Nat/to_str(at(step)))
+        "#;
+
+    assert_eq!(run(source), b"1");
+}
