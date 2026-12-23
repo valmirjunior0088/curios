@@ -1,6 +1,6 @@
 //! The `--footprint` view: what the compiled program holds of each function of one declaration's text, and what it weighs there.
 //!
-//! It answers *which cliff am I on* — whether an optimization fired on the code a reader wrote — and needs no execution. It is read off the compilation the way a lint is read off name resolution: the driver already observes each rung, and every function and continuation carries its [`Lineage`], so reading what each rung holds of the declaration's lineages is the whole measurement, and no pass is instrumented to produce it. The erased program says what of the declaration was linked, the CPS graphs either side of the optimizer what the optimizer did to each function (`curios-cps`'s survey), and the emitted module what each weighs: its bodies, found by the names the emitter gives a function and never by reading one, as the writer measures them.
+//! It answers *which cliff am I on* — whether an optimization fired on the code a reader wrote — and needs no execution. It is read off the compilation the way a lint is read off name resolution: the driver already observes each rung, and every function and continuation carries its [`Lineage`], so reading what each rung holds of the declaration's lineages is the whole measurement, and no pass is instrumented to produce it. A write in place that was refused is the one thing read that no graph shows, and the pass that judges the writes keeps it on the module. The erased program says what of the declaration was linked, the CPS graphs either side of the optimizer what the optimizer did to each function (`curios-cps`'s survey), and the emitted module what each weighs: its bodies, found by the names the emitter gives a function and never by reading one, as the writer measures them.
 //!
 //! **Nothing here judges.** A row states what became of a function and stops; whether an absorbed helper or a threefold copy is good news is the author's to decide, and a rule that decided it for them would be the heuristic the lint decision spent a paragraph refusing.
 //!
@@ -16,7 +16,7 @@ use {
     },
     curios_common::Lineage,
     curios_core::Global,
-    curios_cps::{held, rebuilds},
+    curios_cps::{RefusedWrite, held, rebuilds, refused_writes},
     curios_emit::emitted_functions,
     curios_module::Overlay,
     curios_pipeline::{Cache, Fold, Judging, Progress, Stage},
@@ -49,6 +49,8 @@ pub struct Row {
     pub bytes: Option<usize>,
     /// The values its own bodies rebuild in place, a list's update written into the list among them, where it has bodies of its own.
     pub rebuilds: Option<usize>,
+    /// The constructions and list updates of its own bodies that had a value to be written into and stayed copies, each beside the hint of the function it stands in, where it has bodies of its own.
+    pub refused: Option<Vec<(Option<String>, RefusedWrite)>>,
 }
 
 /// What became of a function of the declaration's text.
@@ -222,6 +224,7 @@ struct Emitted {
     hint: Option<String>,
     names: [FuncName; 3],
     rebuilds: usize,
+    refused: Vec<RefusedWrite>,
 }
 
 impl Seen {
@@ -268,6 +271,7 @@ impl Seen {
                     hint: hint(id),
                     names: emitted_functions(module, id),
                     rebuilds: rebuilds(module, id),
+                    refused: refused_writes(module, id),
                 };
                 for (lineage, held) in held(module) {
                     let Some(own) = self.own(lineage) else {
@@ -312,6 +316,7 @@ impl Seen {
                 fate: Fate::NotLinked,
                 bytes: None,
                 rebuilds: None,
+                refused: None,
             }];
         }
         let mut rows = Vec::new();
@@ -322,6 +327,7 @@ impl Seen {
                     fate: Fate::PrunedBeforeCps,
                     bytes: None,
                     rebuilds: None,
+                    refused: None,
                 });
                 continue;
             };
@@ -348,12 +354,14 @@ impl Seen {
                     fate: Fate::InlinedInto(optimized.standing_in.clone()),
                     bytes: None,
                     rebuilds: None,
+                    refused: None,
                 }),
                 _ => rows.push(Row {
                     label,
                     fate: Fate::Absorbed,
                     bytes: None,
                     rebuilds: None,
+                    refused: None,
                 }),
             }
         }
@@ -369,12 +377,20 @@ impl Seen {
             .filter_map(|name| self.sizes.get(name))
             .sum();
         let rebuilds = functions.iter().map(|function| function.rebuilds).sum();
+        let refused = functions
+            .iter()
+            .flat_map(|function| {
+                let refused = function.refused.iter().cloned();
+                refused.map(|refused| (function.hint.clone(), refused))
+            })
+            .collect();
 
         Row {
             label,
             fate,
             bytes: Some(bytes),
             rebuilds: Some(rebuilds),
+            refused: Some(refused),
         }
     }
 }

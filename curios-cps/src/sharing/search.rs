@@ -198,6 +198,7 @@ pub fn writes(believed: &Believed<'_>, start: Stated) -> InPlace {
     let base = Stated {
         rows: rows(believed),
         lists: lists(believed),
+        refused: BTreeMap::new(),
         ..start
     };
     let versions = Versions {
@@ -262,6 +263,7 @@ fn merged(stated: impl Iterator<Item = Stated>, slots: BTreeSet<SlotKey>) -> Sta
         all.shared.extend(one.shared);
         all.rows.extend(one.rows);
         all.lists.extend(one.lists);
+        all.refused.extend(one.refused);
     }
     all
 }

@@ -7,10 +7,10 @@
 use {
     crate::{
         Answer, Classed, Declaration, DeclaredTest, Described, Diagnosed, Diagnosis, Exported,
-        Fact, Origin, PartRefusal, Referent, Refusal, Rendering, Row, Severity, Stands, Subject,
-        Unanswered, Unfooted, UnitPartRefusal, Unput, checked, classed, core_text_unit_stage,
-        declared_tests, described, diagnostics, exposing, falsified, footprint, named_part,
-        named_unit_stage, placed, referent, stage, unit_stage,
+        Fact, Fate, Origin, PartRefusal, Referent, Refusal, Rendering, Row, Severity, Stands,
+        Subject, Unanswered, Unfooted, UnitPartRefusal, Unput, checked, classed,
+        core_text_unit_stage, declared_tests, described, diagnostics, exposing, falsified,
+        footprint, named_part, named_unit_stage, placed, referent, stage, unit_stage,
     },
     curios_common::{
         About, Kind, MAX_LINE_WIDTH, OsError, Qualifier, Report, STDIN_NAME, Said, Style,
@@ -1328,7 +1328,7 @@ fn entry_file(entry: &Entry) -> PathBuf {
     }
 }
 
-/// `wonder --name PATH --footprint [SUBJECT]`: what the program holds of each function of the text of the declaration `path` names, to stdout — the block `--name` answers with, without the source it holds there, then a row for each function in the order the declaration writes them, each heap twin under its function: its hint (`-` for none), what became of it, the bytes its bodies weigh in the emitted module and the values they rebuild in place, `-` for a function with no body of its own ([`Row`]). Four tab-separated fields a row, so `awk -F'\t' '$2 == "absorbed"'` is a whole question and a diff of two runs a diff of two files. A path that names nothing in scope is refused, as a subject written as a module is, which has no program. `telling` is told as [`check()`](crate::check())'s is.
+/// `wonder --name PATH --footprint [SUBJECT]`: what the program holds of each function of the text of the declaration `path` names, to stdout — the block `--name` answers with, without the source it holds there, then a row for each function in the order the declaration writes them, each heap twin under its function: its hint (`-` for none), what became of it, the bytes its bodies weigh in the emitted module, the values they rebuild in place and the ones they could have and did not, `-` for a function with no body of its own ([`Row`]). Five tab-separated fields a row, so `awk -F'\t' '$2 == "absorbed"'` is a whole question and a diff of two runs a diff of two files. Then, past a blank line, a line of three fields for each value they did not: the function, the construction and the value it would have been written into as `--stage cps-optm` names them, and what refused it. A path that names nothing in scope is refused, as a subject written as a module is, which has no program. `telling` is told as [`check()`](crate::check())'s is.
 pub fn wonder_footprint(
     judging: &Judging,
     program: Program,
@@ -1348,13 +1348,33 @@ pub fn wonder_footprint(
                 block(&described, None).rendered(Kind::Declaration, &reader)
             ));
             let field = |field: Option<usize>| field.map_or("-".to_string(), |n| n.to_string());
-            for row in rows {
+            for row in &rows {
                 answer(format_args!(
-                    "{}\t{}\t{}\t{}\n",
+                    "{}\t{}\t{}\t{}\t{}\n",
                     row.label.as_deref().unwrap_or("-"),
                     row.fate,
                     field(row.bytes),
-                    field(row.rebuilds)
+                    field(row.rebuilds),
+                    field(row.refused.as_ref().map(Vec::len))
+                ));
+            }
+            // A heap twin's are its function's own, said once.
+            let mut refused = rows
+                .iter()
+                .filter(|row| row.fate != Fate::HeapTwin)
+                .flat_map(|row| &row.refused)
+                .flatten()
+                .peekable();
+            if refused.peek().is_some() {
+                answer(format_args!("\n"));
+            }
+            for (function, write) in refused {
+                answer(format_args!(
+                    "{}\t{} into {}\t{}\n",
+                    function.as_deref().unwrap_or("-"),
+                    write.built,
+                    write.into,
+                    write.because
                 ));
             }
             Ok(())

@@ -26,7 +26,7 @@ pub fn rebuild_in_place(module: &mut Module) {
     write_in_place(module, written);
 }
 
-/// Make each of the writes `written` names.
+/// Make each of the writes `written` names, and keep what refused each it was refused.
 pub fn write_in_place(module: &mut Module, written: InPlace) {
     // A rebuild writes its value as a row some flow reaching the value builds, which is what the verifier holds it to; one that no flow builds the row for stands in an arm no run takes, behind a row test that flow rules out.
     let flow = module.value_flow();
@@ -43,6 +43,13 @@ pub fn write_in_place(module: &mut Module, written: InPlace) {
                 row: rebuild.row,
                 slots: rebuild.slots,
             };
+        }
+    }
+    for (node, refused) in written.refused {
+        if let Some(Node::LetValue { result, .. } | Node::LetIntrinsic { result, .. }) =
+            module.node(node)
+        {
+            module.record_refused_write(*result, refused);
         }
     }
     for node in written.lists {

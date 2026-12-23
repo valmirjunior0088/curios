@@ -50,6 +50,7 @@ use sharing::*;
 
 mod print;
 pub use print::Part;
+use print::*;
 
 mod rebuild;
 pub use rebuild::rebuild_in_place;
@@ -61,7 +62,7 @@ use represent::wire_repr;
 pub use represent::{Representation, Storage, representation};
 
 mod survey;
-pub use survey::{Held, Twin, held, rebuilds};
+pub use survey::{Held, RefusedWrite, Twin, held, rebuilds, refused_writes};
 
 mod value_flow;
 pub use value_flow::{Ids, MayBe, ValueFlow};

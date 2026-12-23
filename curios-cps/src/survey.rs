@@ -2,12 +2,17 @@
 //!
 //! A function carries the function of a declaration's text it was made of — its [`Lineage`] — and so does every continuation explication made of its body, kept by every copy and moved with the code a pass moves. So what a module holds of one is read off the module: the functions of its lineage, the heap twin of each, and the functions of another lineage a continuation of its lineage stands in, where a pass put its code in another's body. What became of it under the optimizer is the difference between what the graphs either side of it hold.
 //!
-//! **Nothing here instruments a pass.** No rewrite records what it did, and none has to: `curios-pipeline` already observes the graph before and after optimization, so a caller that reads both sides learns what became of each function without the optimizer knowing it is being watched. That is what keeps the measured program the shipped program — the failure GHC's `-fprof-late` exists to undo, avoided by not annotating rather than by annotating late.
+//! **Nothing here instruments a rewrite.** None records what it did, and none has to: `curios-pipeline` already observes the graph before and after optimization, so a caller that reads both sides learns what became of each function without the optimizer knowing it is being watched. That is what keeps the measured program the shipped program — the failure GHC's `-fprof-late` exists to undo, avoided by not annotating rather than by annotating late.
+//!
+//! **What was not done is recorded.** A write in place that was refused is a construction like any other in the graph, so the judgment that refused it keeps what for, by the construction ([`refused_writes`]).
 //!
 //! **What a graph cannot tell apart:** straight-line code inlined into a caller leaves no continuation of its lineage behind, so a function inlined whole is held by nothing, as one pruned is; telling them apart needs the passes to say which.
 
 use {
-    crate::{FunctionId, Intrinsic, Module, Node, ValueExpr, function_nodes},
+    crate::{
+        FunctionId, Intrinsic, Module, Node, Reason, Refused, ValueExpr, ValueId, function_nodes,
+        spelled,
+    },
     curios_common::Lineage,
     std::collections::{BTreeMap, BTreeSet},
 };
@@ -123,6 +128,54 @@ pub fn rebuilds(module: &Module, function: FunctionId) -> usize {
             )
         })
         .count()
+}
+
+/// A construction or an update of a list that had a value to be written into and stays a copy, its values as the printed module names them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RefusedWrite {
+    pub built: String,
+    pub into: String,
+    /// What refused it, as a sentence with no stop.
+    pub because: String,
+}
+
+/// The writes in place refused in `function`'s own body, in the order a walk meets them, a nested function's aside.
+pub fn refused_writes(module: &Module, function: FunctionId) -> Vec<RefusedWrite> {
+    function_nodes(module, function)
+        .into_iter()
+        .filter_map(|node| match module.node(node) {
+            Some(Node::LetValue { result, .. } | Node::LetIntrinsic { result, .. }) => {
+                Some((*result, module.refused_write(*result)?))
+            }
+            _ => None,
+        })
+        .map(|(built, refused)| RefusedWrite {
+            built: spelled(module, built),
+            into: spelled(module, refused.into),
+            because: because(module, refused),
+        })
+        .collect()
+}
+
+fn because(module: &Module, refused: &Refused) -> String {
+    let named = |value: ValueId| spelled(module, value);
+    let into = named(refused.into);
+    let of = refused.of.map_or("a value handed on".to_string(), named);
+    let itself = refused.of == Some(refused.into);
+    match refused.reason {
+        Reason::Lost if itself => format!("{into} is read after"),
+        Reason::Lost => format!("{of} may be {into}, and is read after"),
+        Reason::NotWhole if itself => format!("a part of {into} was taken out of it before"),
+        Reason::NotWhole => format!("{of} still holds {into}, and is read after"),
+        Reason::Lent => format!("the function was only lent {of}"),
+        Reason::Held => format!("something else may hold {of}"),
+        Reason::Unsure => format!("{of} may be one of several values"),
+        Reason::Twice => format!("{of} is used by it twice"),
+        Reason::PartHeld => format!("something else may hold a part of {of}"),
+        Reason::Constant => format!("{of} may be a constant"),
+        Reason::NotKept => format!("{into} may not hold what it would keep"),
+        Reason::NotRead => format!("{of} may not be read where it is said to be"),
+    }
 }
 
 #[cfg(test)]

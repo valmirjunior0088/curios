@@ -4,6 +4,7 @@ use {
     super::test_support::*,
     crate::standard_library,
     curios::CABINET,
+    curios_common::fill,
     std::{
         fs,
         io::Write,
@@ -1088,9 +1089,9 @@ fn a_library_checked_with_its_tests_is_narrated_as_that() {
     );
 }
 
-/// `--footprint` answers the block `--name` answers with, without the source it holds there, then, a blank line before, a row a function of four tab-separated fields: here the one row of a declaration the program never reaches.
+/// `--footprint` answers the block `--name` answers with, without the source it holds there, then, a blank line before, a row a function of five tab-separated fields: here the one row of a declaration the program never reaches.
 #[test]
-fn a_footprint_is_the_block_then_a_row_of_four_fields_a_function() {
+fn a_footprint_is_the_block_then_a_row_of_five_fields_a_function() {
     let root = temporary("footprint");
     fs::create_dir_all(&root).unwrap();
     let program = "let helper(x : /std/Nat) -> /std/Nat => x + 1;\n/std/print(\"hello\\n\")\n";
@@ -1114,7 +1115,86 @@ fn a_footprint_is_the_block_then_a_row_of_four_fields_a_function() {
         block, "/helper\n│  total\n└─ [declaration] <stdin>:1:5",
         "{stdout}"
     );
-    assert_eq!(rows, "/helper\tnot linked\t-\t-\n");
+    assert_eq!(rows, "/helper\tnot linked\t-\t-\t-\n");
+}
+
+/// Past the rows and a blank line, `--footprint` gives each write in place that was refused a line of the function, the construction and the value, and what refused it, once for a function and its heap twin, whose rows each count it. A tree read again after `bump` rebuilt it refuses the one write that a tree read no more allows, and then nothing stands past the rows.
+#[test]
+fn a_footprint_ends_with_a_line_for_each_write_in_place_that_was_refused() {
+    let root = temporary("footprint-refused");
+    fs::create_dir_all(&root).unwrap();
+    let rows_past_the_block = |after: &str| {
+        let program = fill!(
+            "use /std/{Str, Nat, List, Option, Result, Try, Io, Proc, Fmt}
+
+induct Tree: Type | leaf(Nat) | node(Tree, Tree) end
+
+let build(d: Nat, v: Nat) -> Tree =>
+    match d | 0 => Tree/leaf(v) | e + 1 => Tree/node(build(e, v * 2), build(e, v + 1)) end;
+
+let bump(t: Tree) -> Tree =>
+    match t | leaf(a) => Tree/leaf(a + 1) | node(l, r) => Tree/node(bump(l), bump(r)) end;
+
+let sum(t: Tree) -> Nat =>
+    match t | leaf(a) => a | node(l, r) => sum(l) + 2 * sum(r) end;
+
+let execute() -> Try(Io, Str, {}) =>
+    let arguments = Proc/args()!;
+    let t = build(List/length(arguments), 1);
+    let () = Fmt/print(\"% %\\n\")(sum(bump(t)))(${after})!;
+    Try/pure(());
+
+execute()
+",
+            after
+        );
+        let answered = curios(
+            &root,
+            &["wonder", "--name", "/bump", "--footprint", "-"],
+            &program,
+        );
+        assert_eq!(
+            answered.status.code(),
+            Some(0),
+            "{}",
+            String::from_utf8_lossy(&answered.stderr)
+        );
+        let stdout = String::from_utf8_lossy(&answered.stdout).into_owned();
+        let (_, rows) = stdout
+            .split_once("\n\n")
+            .expect("a blank line parts the block from the rows");
+        rows.to_string()
+    };
+    let counts = |rows: &str| {
+        rows.lines()
+            .map(|row| {
+                let fields = row.split('\t').collect::<Vec<_>>();
+                let [_, fate, _, rebuilds, refused] = fields[..] else {
+                    panic!("{row}");
+                };
+                format!("{fate} {rebuilds} {refused}")
+            })
+            .collect::<Vec<_>>()
+    };
+
+    let shared = rows_past_the_block("sum(t)");
+    let (rows, refused) = shared
+        .split_once("\n\n")
+        .expect("a blank line parts the rows from the lines");
+    assert_eq!(counts(rows), ["kept 0 1", "heap twin 0 1"], "{shared}");
+    let fields = refused.trim_end().split('\t').collect::<Vec<_>>();
+    let [function, write, because] = fields[..] else {
+        panic!("{shared}");
+    };
+    assert_eq!(function, "/bump");
+    let (_, into) = write
+        .split_once(" into ")
+        .expect("a construction into a value");
+    assert!(into.ends_with("$t"), "{shared}");
+    assert_eq!(because, format!("the function was only lent {into}"));
+
+    let unread = rows_past_the_block("0");
+    assert_eq!(counts(&unread), ["kept 1 0", "heap twin 1 0"], "{unread}");
 }
 
 /// `--stage` beside `--name` answers the block, without the source it holds for `--name` alone, then, a blank line before, the declaration's part of the rung, closed on a line of its own: at `text`, its text reprinted, and nothing of its neighbours.

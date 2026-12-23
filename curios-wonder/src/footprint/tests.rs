@@ -1,7 +1,7 @@
 use {
     super::*,
     crate::{test_support::*, *},
-    curios_common::Qualifier,
+    curios_common::{Qualifier, fill},
     curios_module::Overlay,
     curios_pipeline::Judging,
     curios_surface::WrittenIn,
@@ -55,6 +55,7 @@ fn a_declaration_the_program_never_reaches_is_not_linked() {
             fate: Fate::NotLinked,
             bytes: None,
             rebuilds: None,
+            refused: None,
         }])
     );
 }
@@ -134,6 +135,81 @@ fn a_function_inlined_whole_is_absorbed() {
             fate: Fate::Absorbed,
             bytes: None,
             rebuilds: None,
+            refused: None,
         }]
     );
+}
+
+/// A program that finishes with the right child of a tree and builds a leaf beside it: `probe`, called twice and so kept, then sums `again`, the whole tree or its left child alone.
+fn leaf_beside_a_child(again: &str) -> String {
+    fill!(
+        "use /std/{Str, Nat, List, Option, Result, Try, Io, Proc, Fmt}
+
+induct Tree: Type
+| leaf(Nat, Nat)
+| node(Nat, Tree, Nat, Tree)
+end
+
+let build(d: Nat, v: Nat) -> Tree =>
+    match d
+    | 0 => Tree/leaf(v, v)
+    | e + 1 => Tree/node(v, build(e, v * 2), v, build(e, v * 2 + 1))
+    end;
+
+let sum(t: Tree) -> Nat =>
+    match t | leaf(a, b) => a + b | node(a, l, b, r) => a + sum(l) + b + sum(r) end;
+
+let pick(@T: Type, n: Nat, a: T, b: T) -> T =>
+    match n | 0 => a | m + 1 => pick(m, b, a) end;
+
+let probe(n: Nat) -> Nat =>
+    let u = build(n, 1);
+    match u
+    | leaf(_, _) => 0
+    | node(_, l, _, r) =>
+        match r
+        | leaf(_, _) => 0
+        | node(k, _, _, _) =>
+            let fresh = pick(n, Tree/leaf(n, k), Tree/leaf(k, n));
+            sum(${again}) * 1000 + sum(fresh)
+        end
+    end;
+
+let execute() -> Try(Io, Str, {}) =>
+    let arguments = Proc/args()!;
+    let bytes = Option/to_result(List/first(arguments), \"no input\")!;
+    let s = Result/map_failure(Str/try_of_bytes(bytes), (_) => \"invalid utf-8\")!;
+    let n = Option/to_result(Nat/try_of_str(Str/trim(s)), \"bad input\")!;
+    let () = Fmt/print(\"%\\n\")(probe(n) + probe(n + 1))!;
+    Try/pure(());
+
+execute()
+",
+        again
+    )
+}
+
+/// A construction beside a value it could have been written into, which something read afterwards still holds, is counted beside the rebuilds and says what refused it; where nothing reads the holder again, it is a rebuild and nothing was refused.
+#[test]
+fn a_write_the_holder_of_its_value_refuses_is_counted_and_says_so() {
+    for (again, rebuilds, refused) in [("u", 0, 1), ("l", 1, 0)] {
+        let rows = rows_of(&leaf_beside_a_child(again), "probe").expect("`/probe` is declared");
+
+        let [row] = rows.as_slice() else {
+            panic!("{rows:?}");
+        };
+        assert_eq!(row.fate, Fate::Kept);
+        assert_eq!(row.rebuilds, Some(rebuilds), "{rows:?}");
+        let writes = row.refused.as_ref().expect("a kept function has a body");
+        assert_eq!(writes.len(), refused, "{rows:?}");
+        for (function, write) in writes {
+            assert_eq!(function.as_deref(), Some("/probe"));
+            assert!(write.into.ends_with("$r"), "{write:?}");
+            assert!(
+                write.because.contains("$u still holds ")
+                    && write.because.ends_with("$r, and is read after"),
+                "{write:?}"
+            );
+        }
+    }
 }

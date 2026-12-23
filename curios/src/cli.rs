@@ -623,7 +623,7 @@ impl Args for Query {
             .arg(Self::view(flag(
                 "footprint",
                 FOOTPRINT.query_help(
-                    "Beside `--name`, what the program holds of each function of the declaration's text, one row each: its hint, what became of it, the bytes its bodies weigh in the emitted module and the values they rebuild in place",
+                    "Beside `--name`, what the program holds of each function of the declaration's text, one row each: its hint, what became of it, the bytes its bodies weigh in the emitted module, the values they rebuild in place and the ones they copied where a value stood to be written into, each of those then on a line of its own with what refused it",
                 ),
             )))
             .arg(

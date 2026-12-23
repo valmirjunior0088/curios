@@ -11,6 +11,7 @@ use handling::*;
 
 mod judgment;
 use judgment::*;
+pub use judgment::{Reason, Refused};
 
 mod places;
 use places::*;
@@ -45,6 +46,8 @@ pub struct Rebuild {
 pub struct InPlace {
     pub rows: Vec<Rebuild>,
     pub lists: Vec<NodeId>,
+    /// The constructions and the updates that had a value to be written into and stay copies, with what refused it.
+    pub refused: BTreeMap<NodeId, Refused>,
 }
 
 /// Judge both versions of every function that takes a value apart, before any is copied: which are worth a copy, which calls reach one, and what stands of each.

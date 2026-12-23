@@ -12,8 +12,8 @@ use {
     super::{
         Atom, Callee, Continuation, ContinuationId, ContinuationIntroduction, Droppable, Edge,
         Function, FunctionId, FunctionIntroduction, Intrinsic, IntrinsicBinding, KnownCall,
-        Literal, MemberId, Node, NodeId, Repr, RowId, Switch, Transfer, UseTarget, ValueDef,
-        ValueExpr, ValueId, atoms, nodes_from, visit_atoms_mut,
+        Literal, MemberId, Node, NodeId, Refused, Repr, RowId, Switch, Transfer, UseTarget,
+        ValueDef, ValueExpr, ValueId, atoms, nodes_from, visit_atoms_mut,
     },
     curios_common::{Arena, ArenaId},
     curios_num::{Floating, Natural},
@@ -77,6 +77,8 @@ struct Graph {
     out_of_line: BTreeSet<FunctionId>,
     /// Each function [`bound_frames`](crate::bound_frames) wrote a twin for, with the twin: what a closure of the function enters where [`IntrinsicCall::HeapApply`](crate::IntrinsicCall::HeapApply) calls it.
     twins: BTreeMap<FunctionId, FunctionId>,
+    /// Each construction and list update that had a value to be written into and stays a copy, by its result, which a heap twin of its function shares, with what refused the write.
+    refused: BTreeMap<ValueId, Refused>,
     entry: Option<FunctionId>,
 }
 
@@ -153,6 +155,16 @@ impl Module {
     /// Record `twin` as the function that runs `original` on the heap.
     pub(crate) fn record_twin(&mut self, original: FunctionId, twin: FunctionId) {
         self.graph.write().twins.insert(original, twin);
+    }
+
+    /// Record that what builds `result` stays a copy, and what refused it the value it would have been written into.
+    pub(crate) fn record_refused_write(&mut self, result: ValueId, refused: Refused) {
+        self.graph.write().refused.insert(result, refused);
+    }
+
+    /// What refused the write of what builds `result`, where one was refused.
+    pub(crate) fn refused_write(&self, result: ValueId) -> Option<&Refused> {
+        self.graph.refused.get(&result)
     }
 
     /// Forget each twin whose function or twin is not among `live`.

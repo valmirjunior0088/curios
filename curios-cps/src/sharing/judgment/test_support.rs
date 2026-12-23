@@ -512,6 +512,7 @@ impl Forged {
                 .map(|rebuild| (rebuild.node, vec![rebuild.clone()]))
                 .collect(),
             lists: self.lists.clone(),
+            refused: BTreeMap::new(),
         }
     }
 }

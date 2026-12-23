@@ -74,6 +74,8 @@ pub struct Stated {
     /// What each construction may be written into, the first being what is stated and the others what is next proposed.
     pub rows: BTreeMap<NodeId, Vec<Rebuild>>,
     pub lists: BTreeSet<NodeId>,
+    /// What refused each construction the value first proposed for it, and each update its list.
+    pub refused: BTreeMap<NodeId, Refused>,
 }
 
 /// What asked for an object of its own, and so what a refusal weakens. A result is weakened before the parameters it may be read out of, which weaken it too.
@@ -95,7 +97,10 @@ pub type Asks = BTreeSet<Ask>;
 impl Stated {
     /// The writes stated.
     pub fn writes(self) -> InPlace {
+        let mut refused = self.refused;
+        refused.retain(|node, _| !self.rows.contains_key(node));
         InPlace {
+            refused,
             rows: self
                 .rows
                 .into_values()
@@ -132,6 +137,22 @@ impl Stated {
             shared: self.shared.iter().map(value).collect(),
             ..Stated::default()
         }
+    }
+
+    /// Keep why the write at `node` is refused, where nothing refused it before.
+    fn keep(&mut self, module: &Module, node: NodeId, refusal: &Refusal) {
+        let into = match self.rows.get(&node) {
+            Some(into) => into[0].of,
+            None => match &module[node] {
+                Node::LetIntrinsic { args, .. } if let Atom::Value(list) = args[0] => list,
+                other => panic!("{other:?} at {node} was stated as no write"),
+            },
+        };
+        self.refused.entry(node).or_insert(Refused {
+            into,
+            reason: refusal.reason,
+            of: refusal.of,
+        });
     }
 
     /// Weaken what `ask` names by one step.
@@ -219,8 +240,14 @@ impl Versions {
                     "{node} is refused a reuse version it does not reach"
                 );
             }
-            (World::Base, _) => self.base.weaken(ask),
-            (World::Reuse, _) => self.reuse.weaken(ask),
+            (world, _) => self.of_mut(world).weaken(ask),
+        }
+    }
+
+    fn of_mut(&mut self, world: World) -> &mut Stated {
+        match world {
+            World::Base => &mut self.base,
+            World::Reuse => &mut self.reuse,
         }
     }
 
@@ -286,6 +313,14 @@ pub enum Reason {
     NotKept,
     /// It is not bound by the read its result is stated to be.
     NotRead,
+}
+
+/// Why a write was refused: the value it would have been into, and the reason, of the value refused where that has a name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Refused {
+    pub into: ValueId,
+    pub reason: Reason,
+    pub of: Option<ValueId>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -533,19 +568,32 @@ pub fn settle(believed: &Believed<'_>, mut versions: Versions) -> Versions {
     let mut judged = versions.reached(believed);
     let mut work = judged.clone();
     while !work.is_empty() {
-        let asks = mem::take(&mut work)
+        let refusals = mem::take(&mut work)
             .into_iter()
             .flat_map(|(function, world)| {
                 let refused = believed.judge(&versions, function, world);
-                refused.into_iter().flat_map(move |refusal| {
-                    refusal.asks.into_iter().map(move |ask| match ask {
-                        Ask::Callee(met, callee, index) => {
-                            (met, Ask::Param(Receiver::Param(callee, index)))
-                        }
-                        // Both versions read one slot, and share it as one.
-                        Ask::Slot(_) => (World::Base, ask),
-                        ask => (world, ask),
-                    })
+                refused.into_iter().map(move |refusal| (world, refusal))
+            })
+            .collect::<Vec<_>>();
+        for (world, refusal) in &refusals {
+            for ask in &refusal.asks {
+                if let Ask::Write(node) = ask {
+                    versions
+                        .of_mut(*world)
+                        .keep(believed.module, *node, refusal);
+                }
+            }
+        }
+        let asks = refusals
+            .into_iter()
+            .flat_map(|(world, refusal)| {
+                refusal.asks.into_iter().map(move |ask| match ask {
+                    Ask::Callee(met, callee, index) => {
+                        (met, Ask::Param(Receiver::Param(callee, index)))
+                    }
+                    // Both versions read one slot, and share it as one.
+                    Ask::Slot(_) => (World::Base, ask),
+                    ask => (world, ask),
                 })
             })
             .collect::<BTreeSet<_>>();

@@ -786,10 +786,7 @@ impl Printer<'_, '_, '_, '_> {
     }
 
     fn value(&self, id: ValueId) -> String {
-        match self.module.value(id) {
-            Some(definition) => format!("{id}{}", hint(&definition.debug_name)),
-            None => format!("{id}"),
-        }
+        spelled(self.module, id)
     }
 
     fn function(&self, id: FunctionId) -> String {
@@ -917,6 +914,14 @@ impl Printer<'_, '_, '_, '_> {
 }
 
 // === Names ===================================================================
+
+/// A value as a node names it: its identity, and its hint where it has one.
+pub fn spelled(module: &Module, id: ValueId) -> String {
+    match module.value(id) {
+        Some(definition) => format!("{id}{}", hint(&definition.debug_name)),
+        None => format!("{id}"),
+    }
+}
 
 fn hint(name: &Option<String>) -> String {
     match name {
