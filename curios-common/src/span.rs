@@ -135,7 +135,7 @@ impl Source {
         Arc::new(Self::of(Some(name), None, text))
     }
 
-    /// Text standing in for the file at `file` — an editor's unsaved buffer, consulted where the file would have been read. Diagnostics name the file exactly as they would had it been read, because to everything downstream it was.
+    /// Text standing in for the file at `file` — an editor's unsaved buffer, consulted where the file would have been read, or what a path that is no file gave. Diagnostics name the file exactly as they would had it been read, because to everything downstream it was.
     pub fn held(file: impl Into<PathBuf>, text: impl Into<String>) -> Arc<Self> {
         Self::new(file, text)
     }

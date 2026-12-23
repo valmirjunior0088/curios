@@ -2,6 +2,7 @@
 
 use {
     crate::{server::*, *},
+    curios_common::{Source, SourceName},
     curios_module::Overlay,
     curios_pipeline::Judging,
     lsp_types::Uri,
@@ -86,7 +87,7 @@ pub fn diagnosed(program: &str) -> Diagnosed {
         Subject::Entry {
             units: Vec::new(),
             origin: Origin::Text {
-                text: program.to_string(),
+                source: Source::named(SourceName::stdin(), program),
                 written: WrittenIn::Program,
             },
             declares: None,

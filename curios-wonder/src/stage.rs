@@ -8,7 +8,7 @@ use {
         described_core_text, described_entry, described_in_text, described_unit, of_error, open,
         overlaid,
     },
-    curios_common::{MAX_LINE_WIDTH, Qualifier, Source, SourceName},
+    curios_common::{MAX_LINE_WIDTH, Qualifier},
     curios_core::{Build, Definitions, Global, Item},
     curios_cps::held,
     curios_emit::emitted_functions,
@@ -136,7 +136,7 @@ pub fn stage(
 
 /// The rung `rung` of `scoped`'s unit — a library or a loose module, compiled after its scope and the prelude — asked through `through`, as its rendering. A unit has the rungs [`UnitRung`] names and no other: every rung from `anf` on is rooted at a program's entry.
 ///
-/// **Each rung reprints what the unit holds of it, and none prints an entry.** `text` is the parse of the text asked through — a file, read through `overlay`, or what standard input held — since a unit is several files and the rung's printer reprints one. `core` is the unit's lowering, made over the units before it as a question about a place makes one, and the unit checked nowhere (`Fold::lowered_unit`). `core-elab` is its elaborated module as it stands, compiled over `cache` as a build compiles it.
+/// **Each rung reprints what the unit holds of it, and none prints an entry.** `text` is the parse of the text asked through — a file, read through `overlay`, or the text read where it was admitted — since a unit is several files and the rung's printer reprints one. `core` is the unit's lowering, made over the units before it as a question about a place makes one, and the unit checked nowhere (`Fold::lowered_unit`). `core-elab` is its elaborated module as it stands, compiled over `cache` as a build compiles it.
 pub fn unit_stage(
     judging: &Judging,
     scoped: ScopedUnit,
@@ -156,9 +156,8 @@ pub fn unit_stage(
                     Some(text) => Module::overlaid(file, text).map_err(|error| error.report()),
                     None => read_module(file).map_err(|error| error.report()),
                 },
-                Origin::Text { text, .. } => {
-                    Module::parse(&Source::named(SourceName::stdin(), text.as_str()))
-                        .map_err(|error| error.report())
+                Origin::Text { source, .. } => {
+                    Module::parse(source).map_err(|error| error.report())
                 }
             };
 

@@ -3,7 +3,7 @@
 use {
     super::test_support::*,
     crate::*,
-    curios_common::Source,
+    curios_common::{Source, SourceName},
     curios_core::{Declared, Totality},
     curios_module::{Overlay, RootSource, ScopedUnit},
     curios_pipeline::Judging,
@@ -374,7 +374,7 @@ fn a_place_answers_the_declaration_its_name_names() {
         Subject::Entry {
             units: Vec::new(),
             origin: Origin::Text {
-                text: PROGRAM.to_string(),
+                source: Source::named(SourceName::stdin(), PROGRAM),
                 written: WrittenIn::Program,
             },
             declares: None,

@@ -16,7 +16,7 @@ use {
         Cabinet, EXECUTABLE, Executable, Governing, LIBRARY, Package, Products, Refused, Target,
         anything_at, module_below, module_of, order, reachable,
     },
-    curios_common::{Qualifier, Report, RootKind, Source, SourceName, identity},
+    curios_common::{Qualifier, Report, RootKind, STDIN_NAME, Source, SourceName, identity},
     curios_module::{
         Overlay, PackageRoot, RootSource, ScopedUnit, module_entrypoint, open_entrypoint,
         overlay_entrypoint, supply_entrypoint,
@@ -89,7 +89,7 @@ impl Selection {
         }
     }
 
-    /// What `sought` selects, under the manifest `manifest` names or the one nearest `directory`, reading `overlay`'s text before the disk for every header a file's placement walks, and filing into the cabinet `cabinet` names or the governing root's own. Standard input is no part of this: whoever reads the command line drains it where `-` asks for it, and selects what it held by [`Selection::stdin`].
+    /// What `sought` selects, under the manifest `manifest` names or the one nearest `directory`, reading `overlay`'s text before the disk for every header a file's placement walks, and filing into the cabinet `cabinet` names or the governing root's own. Standard input is no part of this: whoever reads the command line drains it where `-` asks for it, and selects what it held by [`Selection::supplied`].
     pub fn of(
         sought: Sought,
         manifest: Option<&Path>,
@@ -113,13 +113,13 @@ impl Selection {
         })
     }
 
-    /// What standard input held, selected loose: a program compiled against the prelude alone where a term closes its declarations, and a module of its own otherwise. No manifest governs it, and nothing places it.
-    pub fn stdin(supplied: Supplied, overlay: &Overlay) -> Result<Self, Box<Report>> {
-        loose(Entry::Stdin(supplied), overlay)
+    /// A text the command was handed whole, selected loose: a program compiled against the prelude alone where a term closes its declarations, and a module of its own otherwise. No manifest governs it, and nothing places it.
+    pub fn supplied(supplied: Supplied, overlay: &Overlay) -> Result<Self, Box<Report>> {
+        loose(Entry::Supplied(supplied), overlay)
     }
 }
 
-/// What a selection is sought by on disk: a file, an executable's name, or the governing package entire. Standard input is no place on disk, and is selected loose ([`Selection::stdin`]).
+/// What a selection is sought by on disk: a file, an executable's name, or the governing package entire. A text the command was handed whole is no place on disk, and is selected loose ([`Selection::supplied`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Sought {
     /// A file, placed by what declares it.
@@ -214,17 +214,55 @@ impl Library {
 /// Where a program's text comes from.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Entry {
-    /// Standard input, as it was drained where its subject was selected — anonymous, so it has no entry path.
-    Stdin(Supplied),
+    /// A text read once, where its subject was selected: what standard input held, or what a path that is no file gave.
+    Supplied(Supplied),
     /// A file on disk.
     File(PathBuf),
 }
 
-/// What standard input held, drained to end where `-` asked for it, and what it is written in, which the command line says, having no name to say it by. Drained once: the program's own standard input is gone once the compiler has read the source out of it.
+/// A text the command was handed whole, read to its end where it was admitted, and what it is written in: standard input's, which the command line says, having no name to say it by, or that of a path no file stands at, a pipe a shell names. Read once, since neither answers a second read.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Supplied {
     pub text: String,
     pub written: WrittenIn,
+    /// The path that gave it; `None` for standard input.
+    pub path: Option<PathBuf>,
+}
+
+impl Supplied {
+    /// The text as a source, named as a report closes on it: by its path, or as standard input.
+    pub fn source(&self) -> Arc<Source> {
+        match &self.path {
+            Some(path) => Source::held(path, self.text.as_str()),
+            None => Source::named(SourceName::stdin(), self.text.as_str()),
+        }
+    }
+
+    /// The text, as a report names it.
+    pub fn named(&self) -> Named {
+        match &self.path {
+            Some(path) => Named::File(path.clone()),
+            None => Named::Stdin,
+        }
+    }
+
+    /// What asked for it on the command line, which a program is passed as its own name.
+    pub fn invoked(&self) -> &Path {
+        self.path.as_deref().unwrap_or(Path::new(Spelling::STDIN))
+    }
+}
+
+impl Entry {
+    /// `refused`, as the report of a refusal of this text.
+    pub fn about(&self, refused: Refused) -> Box<Report> {
+        match self {
+            Self::File(path)
+            | Self::Supplied(Supplied {
+                path: Some(path), ..
+            }) => refused.about_path(path),
+            Self::Supplied(Supplied { path: None, .. }) => refused.about_named(STDIN_NAME),
+        }
+    }
 }
 
 /// Which subject a program or a library is, as a report names it: what was asked for, never the file it resolved to.
@@ -319,7 +357,7 @@ impl Program {
         match (self.entry(), self.home()) {
             (_, Some(home)) => Named::Executable(home.executable.clone()),
             (Entry::File(path), None) => Named::File(path.clone()),
-            (Entry::Stdin(_), None) => Named::Stdin,
+            (Entry::Supplied(supplied), None) => supplied.named(),
         }
     }
 
@@ -331,15 +369,15 @@ impl Program {
         }
     }
 
-    /// The entry opened, as every command that compiles the program opens it: its text parsed, the loader its own modules resolve through, declaring the prefixes its manifest declares ([`Program::declares`]), and the source it was read from — a file read for its package where one declares it, or what standard input held.
+    /// The entry opened, as every command that compiles the program opens it: its text parsed, the loader its own modules resolve through, declaring the prefixes its manifest declares ([`Program::declares`]), and the source it was read from — a file read for its package where one declares it, or a text the command was handed whole.
     pub fn opened(&self) -> Result<(Entrypoint, RootSource, Arc<Source>), Vec<Report>> {
         let (entrypoint, loader, source) = match &self.entry {
             Entry::File(path) => {
                 let package = self.home().map(Home::package_root);
                 open_entrypoint(path, package.as_ref()).map_err(|error| error.reports())?
             }
-            Entry::Stdin(stdin) => {
-                supply_entrypoint(&stdin.text).map_err(|unread| unread.reports())?
+            Entry::Supplied(supplied) => {
+                supply_entrypoint(supplied.source()).map_err(|unread| unread.reports())?
             }
         };
         let loader = match self.declares() {
@@ -562,10 +600,7 @@ fn loose(entry: Entry, overlay: &Overlay) -> Result<Selection, Box<Report>> {
 
             (Source::held(path, text), WrittenIn::of(path))
         }
-        Entry::Stdin(stdin) => (
-            Source::named(SourceName::stdin(), stdin.text.as_str()),
-            stdin.written,
-        ),
+        Entry::Supplied(supplied) => (supplied.source(), supplied.written),
     };
     if Form::of(&source, written) == Form::Program {
         return Ok(Selection::Program(Program::loose(entry)));
@@ -589,17 +624,15 @@ impl LooseModule {
     pub fn named(&self) -> Named {
         match &self.entry {
             Entry::File(path) => Named::File(path.clone()),
-            Entry::Stdin(_) => Named::Stdin,
+            Entry::Supplied(supplied) => supplied.named(),
         }
     }
 
-    /// The unit it is, at the compilation root: a file read as every unit's files are, and standard input's text supplied. Curios/Core is read by its own reader.
+    /// The unit it is, at the compilation root: a file read as every unit's files are, and a text the command was handed whole supplied. Curios/Core is read by its own reader.
     pub fn unit(&self) -> RootSource {
         match &self.entry {
             Entry::File(path) => RootSource::root(path),
-            Entry::Stdin(stdin) => {
-                RootSource::supplied_root(Source::named(SourceName::stdin(), stdin.text.as_str()))
-            }
+            Entry::Supplied(supplied) => RootSource::supplied_root(supplied.source()),
         }
     }
 

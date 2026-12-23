@@ -167,7 +167,7 @@ impl Asked {
         })
     }
 
-    /// A program, asked about as its entry: a file, or what standard input held where the program was admitted — of Curios/Core, read by Curios/Core's own door, a `.crsc` being loose wherever it sits.
+    /// A program, asked about as its entry: a file, or the text read where it was admitted — of Curios/Core, read by Curios/Core's own door, a `.crsc` being loose wherever it sits.
     fn about_program(program: Program) -> Result<Self, Box<Report>> {
         let origin = origin_of(program.entry());
         let verdicts = program.home().map(|home| {
@@ -771,7 +771,7 @@ fn library_stage(
     answered_rung(rung, reached, telling)
 }
 
-/// [`wonder_stage`] for a loose module: its unit's rung, reprinted, to stdout, as a library's is — its own text the one the `text` rung reprints, a file's or what standard input held — and a module of Curios/Core's at `core-elab`, the one rung it has. No cabinet files a loose module, so nothing is read from one.
+/// [`wonder_stage`] for a loose module: its unit's rung, reprinted, to stdout, as a library's is — its own text the one the `text` rung reprints, a file's or the text read where it was admitted — and a module of Curios/Core's at `core-elab`, the one rung it has. No cabinet files a loose module, so nothing is read from one.
 fn module_stage(
     judging: &Judging,
     rung: UnitRung,
@@ -1306,11 +1306,14 @@ fn asked_about(staged: Staged) -> Result<(Asked, PathBuf), CompileError> {
     }
 }
 
-/// The file a question about `entry`'s text names it by: its path, or `<stdin>` for what standard input held.
+/// The file a question about `entry`'s text names it by: the path it was given by, or `<stdin>` for what standard input held.
 fn entry_file(entry: &Entry) -> PathBuf {
     match entry {
         Entry::File(path) => path.clone(),
-        Entry::Stdin(_) => PathBuf::from(STDIN_NAME),
+        Entry::Supplied(supplied) => supplied
+            .path
+            .clone()
+            .unwrap_or_else(|| PathBuf::from(STDIN_NAME)),
     }
 }
 
@@ -1405,12 +1408,12 @@ pub fn file_subject(path: PathBuf) -> Result<PathBuf, Box<Report>> {
     }
 }
 
-/// Where the text of `entry` comes from, as the engine reads it: a file, or what standard input held where its subject was admitted.
+/// Where the text of `entry` comes from, as the engine reads it: a file, or the text read where its subject was admitted.
 fn origin_of(entry: &Entry) -> Origin {
     match entry {
-        Entry::Stdin(stdin) => Origin::Text {
-            text: stdin.text.clone(),
-            written: stdin.written,
+        Entry::Supplied(supplied) => Origin::Text {
+            source: supplied.source(),
+            written: supplied.written,
         },
         Entry::File(path) => Origin::File(path.clone()),
     }
@@ -1418,14 +1421,14 @@ fn origin_of(entry: &Entry) -> Origin {
 
 /// What a command that needs a program says of `entry` written as a module: it has no final term, so there is no program to compile.
 pub fn not_a_program(entry: &Entry) -> Box<Report> {
-    let refused = |text: &str| {
-        Refused::of("not a program")
-            .stating(format_args!("this {text} is written as a module"))
-            .stating("it has no final term to compile a program from")
+    let text = match entry {
+        Entry::File(_) => "file",
+        Entry::Supplied(_) => "text",
     };
 
-    match entry {
-        Entry::File(path) => refused("file").about_path(path),
-        Entry::Stdin(_) => refused("text").about_named(STDIN_NAME),
-    }
+    entry.about(
+        Refused::of("not a program")
+            .stating(format_args!("this {text} is written as a module"))
+            .stating("it has no final term to compile a program from"),
+    )
 }

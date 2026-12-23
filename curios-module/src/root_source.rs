@@ -70,7 +70,7 @@ enum Base {
     },
     /// Supplied already parsed, by canonical qualifier, the mount's own header filed under the prefix itself.
     Supplied(BTreeMap<Qualifier, Module>),
-    /// A text no file holds, the root's own: standard input written as a module. It sits in no directory, so a file-backed `mod` in it is unfound.
+    /// A text no file holds, the root's own: standard input, or a pipe a path names, written as a module. It sits in no directory, so a file-backed `mod` in it is unfound.
     Text(Arc<Source>),
 }
 
@@ -168,7 +168,7 @@ impl RootSource {
         )])
     }
 
-    /// [`root`](Self::root) for a module that arrived as text rather than as a file, on standard input. Text sits in no directory, so a file-backed `mod` in it is unfound, as it is in a program supplied the same way.
+    /// [`root`](Self::root) for a module that arrived as text rather than as a file. Text sits in no directory, so a file-backed `mod` in it is unfound, as it is in a program supplied the same way.
     pub fn supplied_root(source: Arc<Source>) -> Self {
         Self::over(vec![(root_mount(), Base::Text(source))])
     }

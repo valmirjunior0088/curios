@@ -1,7 +1,11 @@
 //! What `wonder --classes` and the server's semantic tokens answer: each span of a file the compiler classes, as what stands there, read off the check of its subject.
 
 use {
-    crate::*, curios_module::Overlay, curios_pipeline::Judging, curios_surface::WrittenIn,
+    crate::*,
+    curios_common::{Source, SourceName},
+    curios_module::Overlay,
+    curios_pipeline::Judging,
+    curios_surface::WrittenIn,
     std::path::Path,
 };
 
@@ -15,7 +19,7 @@ fn classes(program: &str) -> Result<Vec<Row>, Vec<Diagnosis>> {
         Subject::Entry {
             units: Vec::new(),
             origin: Origin::Text {
-                text: program.to_string(),
+                source: Source::named(SourceName::stdin(), program),
                 written: WrittenIn::Program,
             },
             declares: None,

@@ -3,6 +3,7 @@
 use {
     crate::{Measure, phase, read},
     curios::{TALLIES, test_support::*},
+    curios_common::{Source, SourceName},
     curios_elab::{LINT_ALLOWANCE, SITES_CLASSIFY, SITES_COLUMN},
     curios_module::{Overlay, ScopedUnit},
     curios_pipeline::Judging,
@@ -37,7 +38,7 @@ pub fn classification_allowance_measurements() {
             .map(|(_, text)| Subject::Entry {
                 units: Vec::new(),
                 origin: Origin::Text {
-                    text,
+                    source: Source::named(SourceName::stdin(), text),
                     written: WrittenIn::Program,
                 },
                 declares: None,

@@ -672,3 +672,34 @@ fn a_project_whose_products_are_a_link_leaves_what_it_leads_to() {
         assert!(home.join("other/.git/objects/aa/blob").is_file(), "{place}");
     }
 }
+
+/// A text given by a path that answers one read alone, as a shell's `<(…)` gives one, is the text that is checked, run and formatted. The control is the same text in a file, and on standard input for `format`.
+#[test]
+fn a_text_given_once_is_the_text_that_is_read() {
+    let root = temporary("given-once");
+    let refused = "let x: /std/Nat = \"a\";\n";
+    write(&root, "refused.crs", refused);
+    for (subject, held) in [("refused.crs", ""), ("/dev/stdin", refused)] {
+        let checked = curios(&root, &["check", subject], held);
+        let said = stdout(&checked);
+        assert_eq!(checked.status.code(), Some(1), "{subject}: {said}");
+        assert!(said.contains(&format!("{subject}:1:")), "{subject}: {said}");
+    }
+
+    let program = "/std/print(\"read\")\n";
+    write(&root, "program.crs", program);
+    for (subject, held) in [("program.crs", ""), ("/dev/stdin", program)] {
+        let ran = curios(&root, &["run", subject], held);
+        assert_eq!(ran.status.code(), Some(0), "{subject}: {ran:?}");
+        assert_eq!(stdout(&ran), "read", "{subject}");
+    }
+
+    let loose = "pub let   x : /std/Nat = 1;\n";
+    let formatted = curios(&root, &["format", "/dev/stdin"], loose);
+    assert_eq!(formatted.status.code(), Some(0), "{formatted:?}");
+    assert_eq!(
+        stdout(&formatted),
+        stdout(&curios(&root, &["format", "-"], loose))
+    );
+    assert_ne!(stdout(&formatted), loose);
+}

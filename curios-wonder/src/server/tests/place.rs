@@ -3,7 +3,7 @@
 use {
     super::test_support::*,
     crate::{server::*, *},
-    curios_common::{Report, SourceName},
+    curios_common::{Report, Source, SourceName},
     curios_module::Overlay,
     curios_pipeline::Judging,
     lsp_types::Position,
@@ -72,7 +72,7 @@ fn a_place_answers_alike_through_both_transports() {
                 Subject::Entry {
                     units: Vec::new(),
                     origin: Origin::Text {
-                        text: PROGRAM.to_string(),
+                        source: Source::named(SourceName::stdin(), PROGRAM),
                         written: WrittenIn::Program,
                     },
                     declares: None,
@@ -134,7 +134,7 @@ print(\"\")
             Subject::Entry {
                 units: Vec::new(),
                 origin: Origin::Text {
-                    text: PROGRAM.to_string(),
+                    source: Source::named(SourceName::stdin(), PROGRAM),
                     written: WrittenIn::Program,
                 },
                 declares: None,
@@ -184,7 +184,7 @@ let picked: Colour = Colour/red();
             Subject::Entry {
                 units: Vec::new(),
                 origin: Origin::Text {
-                    text: PROGRAM.to_string(),
+                    source: Source::named(SourceName::stdin(), PROGRAM),
                     written: WrittenIn::Program,
                 },
                 declares: None,

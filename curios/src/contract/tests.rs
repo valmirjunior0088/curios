@@ -130,6 +130,7 @@ const ROWS: &[(&str, Option<&str>)] = &[
     ("work/app", Some("proof.crsc")),
     ("work/app", Some("nested/lib.crs")),
     ("work/app", Some("<root>/scratch.crs")),
+    ("work/app", Some("/dev/null")),
     ("work/app", Some("missing.crs")),
     ("work", None),
     ("work", Some("serve")),
@@ -276,7 +277,7 @@ impl Standing<'_> {
                 home.executable,
                 self.through(program.through())
             ),
-            (None, Entry::Stdin(_)) => "loose -".to_string(),
+            (None, Entry::Supplied(supplied)) => format!("loose {}", supplied.invoked().display()),
             (None, Entry::File(path)) => format!("loose {}", self.path(path)),
         }
     }
@@ -284,7 +285,7 @@ impl Standing<'_> {
     /// A loose module as a row writes it, by its file or `-`.
     fn module(&self, module: &LooseModule) -> String {
         match module.entry() {
-            Entry::Stdin(_) => "module -".to_string(),
+            Entry::Supplied(supplied) => format!("module {}", supplied.invoked().display()),
             Entry::File(path) => format!("module {}", self.path(path)),
         }
     }
@@ -308,15 +309,16 @@ impl Standing<'_> {
                     .join(" "),
                 within.line_width.columns()
             ),
-            Rewritten::Stdin(within, stdin) => {
-                let read = match stdin.written {
+            Rewritten::Supplied(within, supplied) => {
+                let read = match supplied.written {
                     WrittenIn::Program => "",
                     WrittenIn::CoreText => " as Curios/Core",
                 };
-                format!(
-                    "standard input within {}{read}",
-                    within.line_width.columns()
-                )
+                let from = match &supplied.path {
+                    Some(path) => format!("the text of {}", self.path(path)),
+                    None => "standard input".to_string(),
+                };
+                format!("{from} within {}{read}", within.line_width.columns())
             }
         }
     }
@@ -471,6 +473,7 @@ const EXPECTED: &str = r#"run SUBJECT — Program (its own file), cabinet Write,
   work/app: proof.crsc → refused: not read here: `run` reads no Curios/Core · a `.crsc` file is Curios/Core, which `check` checks and `format` formats · try; curios check <root>/work/app/proof.crsc → <root>/work/app/proof.crsc
   work/app: nested/lib.crs → refused: not a program: `run` takes a program · this file belongs to the library of `/nested` · name an executable or a program file → <root>/work/app/nested/lib.crs
   work/app: <root>/scratch.crs → refused: not a program: this file is written as a module · it has no final term to compile a program from → <root>/scratch.crs
+  work/app: /dev/null → refused: not a program: this text is written as a module · it has no final term to compile a program from → /dev/null
   work/app: missing.crs → refused: unreadable file: no such file or directory → <root>/work/app/missing.crs
   work: (none) → refused: not a package: this manifest declares an umbrella · an umbrella compiles nothing of its own · work in one of its members → <root>/work/curios.toml
   work: serve → refused: not a package: this manifest declares an umbrella · an umbrella compiles nothing of its own · work in one of its members → <root>/work/curios.toml
@@ -492,6 +495,7 @@ compile SUBJECT — Program (its own file), cabinet Write, leaves Executable, op
   work/app: proof.crsc → refused: not read here: `compile` reads no Curios/Core · a `.crsc` file is Curios/Core, which `check` checks and `format` formats · try; curios check <root>/work/app/proof.crsc → <root>/work/app/proof.crsc
   work/app: nested/lib.crs → refused: not a program: `compile` takes a program · this file belongs to the library of `/nested` · name an executable or a program file → <root>/work/app/nested/lib.crs
   work/app: <root>/scratch.crs → refused: not a program: this file is written as a module · it has no final term to compile a program from → <root>/scratch.crs
+  work/app: /dev/null → refused: not a program: this text is written as a module · it has no final term to compile a program from → /dev/null
   work/app: missing.crs → refused: unreadable file: no such file or directory → <root>/work/app/missing.crs
   work: (none) → refused: not a package: this manifest declares an umbrella · an umbrella compiles nothing of its own · work in one of its members → <root>/work/curios.toml
   work: serve → refused: not a package: this manifest declares an umbrella · an umbrella compiles nothing of its own · work in one of its members → <root>/work/curios.toml
@@ -513,6 +517,7 @@ compile SUBJECT --output out — Program (its own file), cabinet Write, leaves E
   work/app: proof.crsc → refused: not read here: `compile` reads no Curios/Core · a `.crsc` file is Curios/Core, which `check` checks and `format` formats · try; curios check <root>/work/app/proof.crsc → <root>/work/app/proof.crsc
   work/app: nested/lib.crs → refused: not a program: `compile` takes a program · this file belongs to the library of `/nested` · name an executable or a program file → <root>/work/app/nested/lib.crs
   work/app: <root>/scratch.crs → refused: not a program: this file is written as a module · it has no final term to compile a program from → <root>/scratch.crs
+  work/app: /dev/null → refused: not a program: this text is written as a module · it has no final term to compile a program from → /dev/null
   work/app: missing.crs → refused: unreadable file: no such file or directory → <root>/work/app/missing.crs
   work: (none) → refused: not a package: this manifest declares an umbrella · an umbrella compiles nothing of its own · work in one of its members → <root>/work/curios.toml
   work: serve → refused: not a package: this manifest declares an umbrella · an umbrella compiles nothing of its own · work in one of its members → <root>/work/curios.toml
@@ -534,6 +539,7 @@ document SUBJECT — Library, cabinet Write, leaves Pages, options --std --outpu
   work/app: proof.crsc → refused: not read here: `document` reads no Curios/Core · a `.crsc` file is Curios/Core, which `check` checks and `format` formats · try; curios check <root>/work/app/proof.crsc → <root>/work/app/proof.crsc
   work/app: nested/lib.crs → library nested through nested/lib.crs
   work/app: <root>/scratch.crs → refused: not a library: `document` takes a library · this file is a module no package declares · a `mod` line in a package's `lib.crs` puts it in that library → <root>/scratch.crs
+  work/app: /dev/null → refused: not a library: `document` takes a library · this text is a module no package declares → /dev/null
   work/app: missing.crs → refused: unreadable file: no such file or directory → <root>/work/app/missing.crs
   work: (none) → refused: not a package: this manifest declares an umbrella · an umbrella compiles nothing of its own · work in one of its members → <root>/work/curios.toml
   work: serve → refused: not a package: this manifest declares an umbrella · an umbrella compiles nothing of its own · work in one of its members → <root>/work/curios.toml
@@ -557,6 +563,7 @@ test SUBJECT — Any, cabinet Write, leaves Nothing, options --target --port --f
   work/app: proof.crsc → refused: not read here: `test` reads no Curios/Core · a `.crsc` file is Curios/Core, which `check` checks and `format` formats · try; curios check <root>/work/app/proof.crsc → <root>/work/app/proof.crsc
   work/app: nested/lib.crs → library nested through nested/lib.crs
   work/app: <root>/scratch.crs → module <root>/scratch.crs
+  work/app: /dev/null → module /dev/null
   work/app: missing.crs → refused: unreadable file: no such file or directory → <root>/work/app/missing.crs
   work: (none) → refused: not a package: this manifest declares an umbrella · an umbrella compiles nothing of its own · work in one of its members → <root>/work/curios.toml
   work: serve → refused: not a package: this manifest declares an umbrella · an umbrella compiles nothing of its own · work in one of its members → <root>/work/curios.toml
@@ -600,6 +607,7 @@ check SUBJECT — Any, cabinet Write, leaves Nothing, options --core --budget --
   work/app: proof.crsc → loose proof.crsc
   work/app: nested/lib.crs → library nested through nested/lib.crs
   work/app: <root>/scratch.crs → module <root>/scratch.crs
+  work/app: /dev/null → module /dev/null
   work/app: missing.crs → refused: unreadable file: no such file or directory → <root>/work/app/missing.crs
   work: (none) → refused: not a package: this manifest declares an umbrella · an umbrella compiles nothing of its own · work in one of its members → <root>/work/curios.toml
   work: serve → refused: not a package: this manifest declares an umbrella · an umbrella compiles nothing of its own · work in one of its members → <root>/work/curios.toml
@@ -621,6 +629,7 @@ format SUBJECT — Files, cabinet None, leaves Rewritten, options --check --line
   work/app: proof.crsc → files proof.crsc within 100
   work/app: nested/lib.crs → files nested/lib.crs within 100
   work/app: <root>/scratch.crs → files <root>/scratch.crs within 100
+  work/app: /dev/null → the text of /dev/null within 100
   work/app: missing.crs → refused: unreadable file: no such file or directory → <root>/work/app/missing.crs
   work: (none) → refused: not a package: this manifest declares an umbrella · an umbrella compiles nothing of its own · work in one of its members → <root>/work/curios.toml
   work: serve → refused: not a package: this manifest declares an umbrella · an umbrella compiles nothing of its own · work in one of its members → <root>/work/curios.toml
@@ -642,6 +651,7 @@ format --core SUBJECT — Files, cabinet None, leaves Rewritten, options --check
   work/app: proof.crsc → refused: surplus flag: `--core` says the text on standard input is Curios/Core · a file says what it is written in by its name: a `.crsc` is Curios/Core → --core
   work/app: nested/lib.crs → refused: surplus flag: `--core` says the text on standard input is Curios/Core · a file says what it is written in by its name: a `.crsc` is Curios/Core → --core
   work/app: <root>/scratch.crs → refused: surplus flag: `--core` says the text on standard input is Curios/Core · a file says what it is written in by its name: a `.crsc` is Curios/Core → --core
+  work/app: /dev/null → refused: surplus flag: `--core` says the text on standard input is Curios/Core · a file says what it is written in by its name: a `.crsc` is Curios/Core → --core
   work/app: missing.crs → refused: surplus flag: `--core` says the text on standard input is Curios/Core · a file says what it is written in by its name: a `.crsc` is Curios/Core → --core
   work: (none) → refused: surplus flag: `--core` says the text on standard input is Curios/Core · with no subject nothing reads standard input; `-` does → --core
   work: serve → refused: surplus flag: `--core` says the text on standard input is Curios/Core · `serve` names an executable, a program → --core
@@ -663,6 +673,7 @@ wonder --tests SUBJECT — Any, cabinet Write, leaves Nothing, options --tests -
   work/app: proof.crsc → loose proof.crsc
   work/app: nested/lib.crs → library nested through nested/lib.crs
   work/app: <root>/scratch.crs → module <root>/scratch.crs
+  work/app: /dev/null → module /dev/null
   work/app: missing.crs → refused: unreadable file: no such file or directory → <root>/work/app/missing.crs
   work: (none) → refused: not a package: this manifest declares an umbrella · an umbrella compiles nothing of its own · work in one of its members → <root>/work/curios.toml
   work: serve → refused: not a package: this manifest declares an umbrella · an umbrella compiles nothing of its own · work in one of its members → <root>/work/curios.toml
@@ -684,6 +695,7 @@ wonder --stage core SUBJECT — ProgramOrLibrary, cabinet Write, leaves Nothing,
   work/app: proof.crsc → loose proof.crsc
   work/app: nested/lib.crs → library nested through nested/lib.crs
   work/app: <root>/scratch.crs → module <root>/scratch.crs
+  work/app: /dev/null → module /dev/null
   work/app: missing.crs → refused: unreadable file: no such file or directory → <root>/work/app/missing.crs
   work: (none) → refused: not a package: this manifest declares an umbrella · an umbrella compiles nothing of its own · work in one of its members → <root>/work/curios.toml
   work: serve → refused: not a package: this manifest declares an umbrella · an umbrella compiles nothing of its own · work in one of its members → <root>/work/curios.toml
@@ -705,6 +717,7 @@ wonder --stage anf SUBJECT — Program, cabinet Write, leaves Nothing, options -
   work/app: proof.crsc → loose proof.crsc
   work/app: nested/lib.crs → refused: not a program: `wonder --stage` takes a program · this file belongs to the library of `/nested` · name an executable or a program file → <root>/work/app/nested/lib.crs
   work/app: <root>/scratch.crs → refused: not a program: this file is written as a module · it has no final term to compile a program from → <root>/scratch.crs
+  work/app: /dev/null → refused: not a program: this text is written as a module · it has no final term to compile a program from → /dev/null
   work/app: missing.crs → refused: unreadable file: no such file or directory → <root>/work/app/missing.crs
   work: (none) → refused: not a package: this manifest declares an umbrella · an umbrella compiles nothing of its own · work in one of its members → <root>/work/curios.toml
   work: serve → refused: not a package: this manifest declares an umbrella · an umbrella compiles nothing of its own · work in one of its members → <root>/work/curios.toml
@@ -725,6 +738,7 @@ wonder --at SUBJECT:1:1 — ProgramOrLibrary, cabinet Write, leaves Nothing, opt
   work/app: proof.crsc → refused: not read here: `wonder --at` reads no Curios/Core · a `.crsc` file is Curios/Core, which `check` checks and `format` formats · try; curios check <root>/work/app/proof.crsc → <root>/work/app/proof.crsc
   work/app: nested/lib.crs → library nested through nested/lib.crs
   work/app: <root>/scratch.crs → module <root>/scratch.crs
+  work/app: /dev/null → module /dev/null
   work/app: missing.crs → refused: unreadable file: no such file or directory → <root>/work/app/missing.crs
   work: serve → refused: not a package: this manifest declares an umbrella · an umbrella compiles nothing of its own · work in one of its members → <root>/work/curios.toml
   work/app/helper: bench → program bench
@@ -742,6 +756,7 @@ wonder --classes SUBJECT — ProgramOrLibrary, cabinet Write, leaves Nothing, op
   work/app: proof.crsc → refused: not read here: `wonder --classes` reads no Curios/Core · a `.crsc` file is Curios/Core, which `check` checks and `format` formats · try; curios check <root>/work/app/proof.crsc → <root>/work/app/proof.crsc
   work/app: nested/lib.crs → library nested through nested/lib.crs
   work/app: <root>/scratch.crs → module <root>/scratch.crs
+  work/app: /dev/null → module /dev/null
   work/app: missing.crs → refused: unreadable file: no such file or directory → <root>/work/app/missing.crs
   work: (none) → refused: not a package: this manifest declares an umbrella · an umbrella compiles nothing of its own · work in one of its members → <root>/work/curios.toml
   work: serve → refused: not a package: this manifest declares an umbrella · an umbrella compiles nothing of its own · work in one of its members → <root>/work/curios.toml
@@ -763,6 +778,7 @@ wonder --name /std/Bool/not SUBJECT — Scope, cabinet Write, leaves Nothing, op
   work/app: proof.crsc → loose proof.crsc
   work/app: nested/lib.crs → library nested through nested/lib.crs
   work/app: <root>/scratch.crs → module <root>/scratch.crs
+  work/app: /dev/null → module /dev/null
   work/app: missing.crs → refused: unreadable file: no such file or directory → <root>/work/app/missing.crs
   work: (none) → refused: not a package: this manifest declares an umbrella · an umbrella compiles nothing of its own · work in one of its members → <root>/work/curios.toml
   work: serve → refused: not a package: this manifest declares an umbrella · an umbrella compiles nothing of its own · work in one of its members → <root>/work/curios.toml
@@ -784,6 +800,7 @@ wonder --name /std/Show --witnesses SUBJECT — Scope, cabinet Write, leaves Not
   work/app: proof.crsc → loose proof.crsc
   work/app: nested/lib.crs → library nested through nested/lib.crs
   work/app: <root>/scratch.crs → module <root>/scratch.crs
+  work/app: /dev/null → module /dev/null
   work/app: missing.crs → refused: unreadable file: no such file or directory → <root>/work/app/missing.crs
   work: (none) → refused: not a package: this manifest declares an umbrella · an umbrella compiles nothing of its own · work in one of its members → <root>/work/curios.toml
   work: serve → refused: not a package: this manifest declares an umbrella · an umbrella compiles nothing of its own · work in one of its members → <root>/work/curios.toml
@@ -805,6 +822,7 @@ wonder --name /std/Bool/not --footprint SUBJECT — Program, cabinet Write, leav
   work/app: proof.crsc → loose proof.crsc
   work/app: nested/lib.crs → refused: not a program: `wonder --name --footprint` takes a program · this file belongs to the library of `/nested` · name an executable or a program file → <root>/work/app/nested/lib.crs
   work/app: <root>/scratch.crs → refused: not a program: this file is written as a module · it has no final term to compile a program from → <root>/scratch.crs
+  work/app: /dev/null → refused: not a program: this text is written as a module · it has no final term to compile a program from → /dev/null
   work/app: missing.crs → refused: unreadable file: no such file or directory → <root>/work/app/missing.crs
   work: (none) → refused: not a package: this manifest declares an umbrella · an umbrella compiles nothing of its own · work in one of its members → <root>/work/curios.toml
   work: serve → refused: not a package: this manifest declares an umbrella · an umbrella compiles nothing of its own · work in one of its members → <root>/work/curios.toml
@@ -826,6 +844,7 @@ wonder --false SUBJECT — Program, cabinet Write, leaves Nothing, options --tes
   work/app: proof.crsc → loose proof.crsc
   work/app: nested/lib.crs → refused: not a program: `wonder --false` takes a program · this file belongs to the library of `/nested` · name an executable or a program file → <root>/work/app/nested/lib.crs
   work/app: <root>/scratch.crs → refused: not a program: this file is written as a module · it has no final term to compile a program from → <root>/scratch.crs
+  work/app: /dev/null → refused: not a program: this text is written as a module · it has no final term to compile a program from → /dev/null
   work/app: missing.crs → refused: unreadable file: no such file or directory → <root>/work/app/missing.crs
   work: (none) → refused: not a package: this manifest declares an umbrella · an umbrella compiles nothing of its own · work in one of its members → <root>/work/curios.toml
   work: serve → refused: not a package: this manifest declares an umbrella · an umbrella compiles nothing of its own · work in one of its members → <root>/work/curios.toml
@@ -847,6 +866,7 @@ wonder --name /std/Bool/not --stage core SUBJECT — Scope, cabinet Write, leave
   work/app: proof.crsc → loose proof.crsc
   work/app: nested/lib.crs → library nested through nested/lib.crs
   work/app: <root>/scratch.crs → module <root>/scratch.crs
+  work/app: /dev/null → module /dev/null
   work/app: missing.crs → refused: unreadable file: no such file or directory → <root>/work/app/missing.crs
   work: (none) → refused: not a package: this manifest declares an umbrella · an umbrella compiles nothing of its own · work in one of its members → <root>/work/curios.toml
   work: serve → refused: not a package: this manifest declares an umbrella · an umbrella compiles nothing of its own · work in one of its members → <root>/work/curios.toml
@@ -868,6 +888,7 @@ wonder --name /std/Bool/not --stage anf SUBJECT — Program, cabinet Write, leav
   work/app: proof.crsc → loose proof.crsc
   work/app: nested/lib.crs → refused: not a program: `wonder --name --stage` takes a program · this file belongs to the library of `/nested` · name an executable or a program file → <root>/work/app/nested/lib.crs
   work/app: <root>/scratch.crs → refused: not a program: this file is written as a module · it has no final term to compile a program from → <root>/scratch.crs
+  work/app: /dev/null → refused: not a program: this text is written as a module · it has no final term to compile a program from → /dev/null
   work/app: missing.crs → refused: unreadable file: no such file or directory → <root>/work/app/missing.crs
   work: (none) → refused: not a package: this manifest declares an umbrella · an umbrella compiles nothing of its own · work in one of its members → <root>/work/curios.toml
   work: serve → refused: not a package: this manifest declares an umbrella · an umbrella compiles nothing of its own · work in one of its members → <root>/work/curios.toml
@@ -928,6 +949,18 @@ wonder --false SUBJECT: refused: not a program: this text is written as a module
 wonder --name /std/Bool/not --stage core SUBJECT: module -
 wonder --name /std/Bool/not --stage anf SUBJECT: refused: not a program: this text is written as a module · it has no final term to compile a program from → <stdin>
 "#;
+
+/// A path no file stands at gives a text no manifest governs, so `--manifest` is refused beside one, as it is beside `-`. The control names no manifest.
+#[test]
+fn a_manifest_is_refused_beside_a_path_that_is_no_file() {
+    let given = |manifest| given_once(Path::new("/dev/null"), manifest);
+
+    assert!(matches!(given(None), Ok(Some(_))));
+    assert_eq!(
+        spelled(&given(Some(Path::new("curios.toml"))).expect_err("refused")),
+        "surplus flag: `/dev/null` is no file, which no manifest governs · drop `--manifest curios.toml` → --manifest"
+    );
+}
 
 /// `--core` speaks of standard input alone: beside a file, an executable's name or no subject it is refused, and beside `-` it says the text is Curios/Core.
 #[test]

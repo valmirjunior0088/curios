@@ -3,7 +3,7 @@
 use {
     super::test_support::*,
     crate::{test_support::*, *},
-    curios_common::{Qualifier, Source, Span},
+    curios_common::{Qualifier, Source, SourceName, Span},
     curios_core::{Declared, Global, Missing, Sought, Totality, Unresolved},
     curios_module::{Overlay, RootSource, ScopedUnit},
     curios_pipeline::Judging,
@@ -18,7 +18,7 @@ fn described(program: &str, path: &str) -> Option<Described> {
         Subject::Entry {
             units: Vec::new(),
             origin: Origin::Text {
-                text: program.to_string(),
+                source: Source::named(SourceName::stdin(), program),
                 written: WrittenIn::Program,
             },
             declares: None,
@@ -592,7 +592,7 @@ fn a_miss_under_a_dependencys_mount_is_told_whichever_unit_is_refused() {
             Subject::Entry {
                 units: vec![library("alpha", alpha), library("beta", beta)],
                 origin: Origin::Text {
-                    text: LIBRARY_USE.to_string(),
+                    source: Source::named(SourceName::stdin(), LIBRARY_USE),
                     written: WrittenIn::Program,
                 },
                 declares: None,

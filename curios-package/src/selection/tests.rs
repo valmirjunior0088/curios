@@ -25,6 +25,7 @@ fn supplied() -> Supplied {
     Supplied {
         text: STDIN.to_string(),
         written: WrittenIn::Program,
+        path: None,
     }
 }
 
@@ -32,7 +33,7 @@ fn supplied() -> Supplied {
 fn selection(argument: Option<&str>, directory: &Path) -> Result<Selection, String> {
     let sought = match Spelling::of(argument) {
         Spelling::Stdin => {
-            return Selection::stdin(supplied(), &Overlay::default())
+            return Selection::supplied(supplied(), &Overlay::default())
                 .map_err(|report| report.render());
         }
         Spelling::Sought(Sought::File(path)) => Sought::File(directory.join(path)),
@@ -65,7 +66,7 @@ fn loose(argument: Option<&str>, directory: &Path) -> bool {
 /// The entry file `argument` resolves to inside `directory`, or the refusal it earns.
 fn entry(argument: Option<&str>, directory: &Path) -> Result<PathBuf, String> {
     match selected(argument, directory)?.entry() {
-        Entry::Stdin(_) => panic!("standard input has no entry file"),
+        Entry::Supplied(_) => panic!("standard input has no entry file"),
         Entry::File(path) => Ok(path.clone()),
     }
 }
@@ -304,7 +305,7 @@ fn a_dash_is_standard_input_everywhere() {
     for directory in [&*root, Path::new(".")] {
         let program = selected(Some("-"), directory).expect("standard input needs no project");
         assert!(
-            matches!(program.entry(), Entry::Stdin(_)) && program.home().is_none(),
+            matches!(program.entry(), Entry::Supplied(_)) && program.home().is_none(),
             "`-` should dispatch as standard input in {}",
             directory.display()
         );
@@ -316,7 +317,28 @@ fn a_dash_is_standard_input_everywhere() {
 fn standard_input_is_drained_where_it_is_selected() {
     let program = selected(Some("-"), Path::new(".")).expect("standard input");
 
-    assert_eq!(program.entry(), &Entry::Stdin(supplied()));
+    assert_eq!(program.entry(), &Entry::Supplied(supplied()));
+}
+
+/// A text given once is opened as the text that was selected, whatever stands at its path by then.
+#[test]
+fn a_text_given_once_is_opened_as_it_was_selected() {
+    let root = tree("given-once", &[("given.crs", "another text (")]);
+    let path = root.join("given.crs");
+    let given = Supplied {
+        path: Some(path.clone()),
+        ..supplied()
+    };
+
+    let Ok(Selection::Program(program)) = Selection::supplied(given, &Overlay::default()) else {
+        panic!("a term closes the text");
+    };
+    let Ok((_, _, source)) = program.opened() else {
+        panic!("the text selected parses");
+    };
+
+    assert_eq!(source.text(), STDIN);
+    assert_eq!(program.named(), Named::File(path));
 }
 
 /// A package of nothing but programs compiles them against its dependencies alone — there is no library of its own to put last.
@@ -808,10 +830,11 @@ fn a_loose_text_is_selected_as_what_it_is_written_as() {
         ],
     );
     let stdin = |text: &str| {
-        Selection::stdin(
+        Selection::supplied(
             Supplied {
                 text: text.to_string(),
                 written: WrittenIn::Program,
+                path: None,
             },
             &Overlay::default(),
         )

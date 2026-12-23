@@ -62,7 +62,7 @@ Every command that takes a subject takes it one of four ways:
 | --- | --- |
 | *(none)* | the governing package, narrowed to what the command needs |
 | an identifier | the executable declared under that name |
-| a name ending in `.crs` or `.crsc`, or holding a path separator | that file, placed by what declares it |
+| a name ending in `.crs` or `.crsc`, or holding a path separator | that file, placed by what declares it, or, where the path is no file, the text it gives, loose |
 | `-` | the text on [standard input](#standard-input), loose |
 
 The dispatch is lexical: an executable's name is one identifier, so `curios run scratch.crs` is the file even where an executable is named `scratch`.
@@ -529,7 +529,7 @@ curios format --line-width 80 - # standard input, within 80 columns
 
 Each subject names files, and what several subjects name is rewritten once: no subject is every file the governing package declares — its library's header and the modules its `mod` lines reach, then each executable's entry and the modules the entry reaches — an executable's name is its own, a file is itself whatever declares it, and `-` is standard input, written back to standard output, read as a program or, under `--core`, as Curios/Core. A file nothing declares is formatted only when it is named, and a `.crsc` is formatted as the Curios/Core it holds, read and not checked, so a file its reader refuses is formatted all the same. A file saved while it was being formatted is left as it was saved, and refused.
 
-There is one canonical style, and four settings: `line-width`, the width a line is written within, 50, 80 or 100 columns counted in characters, and 100 where nothing states another; `indent-width`, the columns a level of nesting indents a line by, written as spaces, 2 or 4, and 4 where nothing states another; and `flat-match-width` and `flat-match-arms`, the most columns a match's line runs to its `end`, counted from where the line's text begins past its indentation, and the most arms a match keeps on one line — the columns 0 through the line width, 70 where nothing states another or the line width where that is narrower, and the arms 1 through 10, 3 where nothing states another. A file takes its settings from one place. Where a package governs it — the package whose manifest is nearest above the file, or the one `--manifest` names — that is the package's [`[format]`](#the-manifest) table, or its umbrella's, and a flag given for such a file is refused before anything is written. Standard input and a file no package governs take the flags, so `curios format --line-width 80 - < file.crs` shows a package's file at another width without rewriting it. The rules and what they rejected are [A file is formatted as one place states](design/tooling/a-file-is-formatted-as-one-place-states.md)'s.
+There is one canonical style, and four settings: `line-width`, the width a line is written within, 50, 80 or 100 columns counted in characters, and 100 where nothing states another; `indent-width`, the columns a level of nesting indents a line by, written as spaces, 2 or 4, and 4 where nothing states another; and `flat-match-width` and `flat-match-arms`, the most columns a match's line runs to its `end`, counted from where the line's text begins past its indentation, and the most arms a match keeps on one line — the columns 0 through the line width, 70 where nothing states another or the line width where that is narrower, and the arms 1 through 10, 3 where nothing states another. A file takes its settings from one place. Where a package governs it — the package whose manifest is nearest above the file, or the one `--manifest` names — that is the package's [`[format]`](#the-manifest) table, or its umbrella's, and a flag given for such a file is refused before anything is written. Standard input, a path that is no file, and a file no package governs take the flags, so `curios format --line-width 80 - < file.crs` shows a package's file at another width without rewriting it. The rules and what they rejected are [A file is formatted as one place states](design/tooling/a-file-is-formatted-as-one-place-states.md)'s.
 
 The canonical form writes no byte-order mark, and writes a character that prints as nothing or as a blank inside a literal by its escape, `\u{200D}`.
 
@@ -547,7 +547,7 @@ shapes.crs
 2 rewritten, 5 unchanged
 ```
 
-A file that cannot be formatted closes as `format; refused`, why following, and nothing after it is formatted. Standard input formatted onto standard output is an answer, of which nothing is said; under `--check` it is a subject as a file is, `<stdin>`.
+A file that cannot be formatted closes as `format; refused`, why following, and nothing after it is formatted. Standard input formatted onto standard output is an answer, of which nothing is said; under `--check` it is a subject as a file is, `<stdin>`, or the path that gave the text.
 
 ## `wonder`
 
@@ -573,7 +573,7 @@ No subject at all is the governing package entire for `--tests`, and the sole or
 
 A declaration of the library the compiler was built with holds its source's name and no file, whichever checkout the compiler was built in, so the block `--at` and `--name` answer with closes on its path; its head, prose and whole text are read off the text the compiler holds of it. A package named `std` stands in for that library, its declarations placed in the package's files.
 
-`--stage` reprints a unit too — a library, selected through one of its files, or a loose module — at the three rungs a unit has: `text` is the parse of the file asked through, or of what standard input held, `core` the unit's lowered declarations, in Curios/Core but for the forms only lowering writes, which Curios/Core does not spell and which are printed in the program's spelling, and `core-elab` its elaborated ones. From `anf` on a program's entry roots what is printed, and a unit is refused as it is by any command that takes a program.
+`--stage` reprints a unit too — a library, selected through one of its files, or a loose module — at the three rungs a unit has: `text` is the parse of the file asked through, or of the text the command was handed, `core` the unit's lowered declarations, in Curios/Core but for the forms only lowering writes, which Curios/Core does not spell and which are printed in the program's spelling, and `core-elab` its elaborated ones. From `anf` on a program's entry roots what is printed, and a unit is refused as it is by any command that takes a program.
 
 A file a package holds that no `mod` reaches is in no unit, so it is checked on its own — as a program when a final term follows its items, and as a module of its own otherwise, as a file no manifest above it claims is. A text is told one from the other as it is compiled, past each declaration that does not parse, and one whose last declaration does not parse is a program: the text that declaration lost is where a final term would stand. A module of the standard library is [the package named `std`](#what-a-package-is-made-of)'s: a question about `curios-prelude-build/std/List.crs` is answered against the prelude it is part of, and costs the closure of the edit.
 
@@ -772,7 +772,7 @@ Diagnostics name it `<stdin>` where they would name a file, keeping line and col
 └─ [error] <stdin>:1:19
 ```
 
-The program's own standard input is spent on reading the source, so a read of it reports the end of the input. A program that reads its input wants a file, or a path the shell mints for it — `curios run <(your_generator)` is an ordinary file argument, and leaves standard input alone.
+The program's own standard input is spent on reading the source, so a read of it reports the end of the input. A program that reads its input wants a file, or a path the shell mints for it: `curios run <(your_generator)` leaves standard input alone. Such a path is no file, so its text is read once, as standard input's is, and like it is loose, resolves no file-backed modules, takes no `--manifest`, and is formatted onto standard output. Reports name it by its path.
 
 ## Where things go
 

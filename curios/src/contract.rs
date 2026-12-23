@@ -10,7 +10,7 @@ mod tests;
 use {
     crate::{Elaboration, ManifestFlag, Mode, Pinned, Query, View},
     curios_common::{OsError, Report, STDIN_NAME},
-    curios_module::Overlay,
+    curios_module::{LoadError, Overlay},
     curios_package::{
         Cabinet, Entire, Entry, FormatSettings, Governing, Library, Products, Program, Refused,
         Selection, Sought, Spelling, Supplied, Target, nearest_manifest,
@@ -21,6 +21,8 @@ use {
     curios_wonder::{Scope, Staged, file_subject, not_a_program},
     std::{
         env,
+        fmt::Display,
+        fs,
         path::{Path, PathBuf},
         time::SystemTime,
     },
@@ -460,8 +462,8 @@ impl Mode {
 pub enum Rewritten {
     /// Files on disk, rewritten in place: the files of one subject, which one package governs or none does, so one format serves them all.
     Files(Vec<PathBuf>, Format),
-    /// What standard input held, written back to standard output, in the format the command line states, since no manifest governs it.
-    Stdin(Format, Supplied),
+    /// A text no file holds, written back to standard output, in the format the command line states, since no manifest governs it.
+    Supplied(Format, Supplied),
 }
 
 impl Contract {
@@ -522,21 +524,24 @@ impl Contract {
             // Answered before anything looks for a manifest, which is also why no manifest can govern it, and refused before standard input is drained.
             Spelling::Stdin => {
                 if let Some(manifest) = manifest {
-                    return Err(Refused::of("surplus flag")
-                        .stating("`-` is standard input, which no manifest governs")
-                        .stating(format_args!("drop `--manifest {}`", manifest.display()))
-                        .about_named("--manifest"));
+                    return Err(ungoverned("`-` is standard input", manifest));
                 }
                 let supplied = Supplied {
                     text: (stdin.read)()?,
                     written,
+                    path: None,
                 };
 
-                return Selection::stdin(supplied, &Overlay::default());
+                return Selection::supplied(supplied, &Overlay::default());
             }
             // A file is placed by what declares it, which starts from a file the disk holds: a path it does not hold is refused here, in the words the read would have failed with.
             Spelling::Sought(Sought::File(path)) => {
-                Sought::File(self.read_here(file_subject(path)?)?)
+                let path = self.read_here(file_subject(path)?)?;
+                if let Some(supplied) = given_once(&path, manifest)? {
+                    return Selection::supplied(supplied, &Overlay::default());
+                }
+
+                Sought::File(path)
             }
             Spelling::Sought(sought) => sought,
         };
@@ -660,7 +665,9 @@ impl Contract {
                 (None, Entry::File(path)) => {
                     format!("{} {built}--output ~/program", path.display())
                 }
-                (None, Entry::Stdin(_)) => format!("- {built}--output ~/program"),
+                (None, Entry::Supplied(supplied)) => {
+                    format!("{} {built}--output ~/program", supplied.invoked().display())
+                }
             }
         })
     }
@@ -778,24 +785,22 @@ impl Contract {
                     ))
                     .about_path(&entire.governing.manifest)
             }),
-            Selection::Program(program) => {
-                let refused = refused.stating("a program is not one");
+            Selection::Program(program) => Err(program
+                .entry()
+                .about(refused.stating("a program is not one"))),
+            // A module no package declares is a unit with no package to document it under: a `mod` line in a library's header makes it one of that library's modules, which a text no file holds can never be.
+            Selection::Module(module) => {
+                let refused = match module.entry() {
+                    Entry::File(_) => refused
+                        .stating("this file is a module no package declares")
+                        .stating("a `mod` line in a package's `lib.crs` puts it in that library"),
+                    Entry::Supplied(_) => {
+                        refused.stating("this text is a module no package declares")
+                    }
+                };
 
-                Err(match program.entry() {
-                    Entry::File(path) => refused.about_path(path),
-                    Entry::Stdin(_) => refused.about_named(STDIN_NAME),
-                })
+                Err(module.entry().about(refused))
             }
-            // A module no package declares is a unit with no package to document it under: a `mod` line in a library's header makes it one of that library's modules, which standard input's text can never be.
-            Selection::Module(module) => Err(match module.entry() {
-                Entry::File(path) => refused
-                    .stating("this file is a module no package declares")
-                    .stating("a `mod` line in a package's `lib.crs` puts it in that library")
-                    .about_path(path),
-                Entry::Stdin(_) => refused
-                    .stating("this text is a module no package declares")
-                    .about_named(STDIN_NAME),
-            }),
         }
     }
 
@@ -866,12 +871,17 @@ impl Contract {
             Spelling::Sought(Sought::File(path)) => {
                 Self::stdin_written_in(stdin.core, subject)?;
                 let path = file_subject(path)?;
+                if let Some(supplied) = given_once(&path, manifest)? {
+                    return Ok(Rewritten::Supplied(settings.format_under(None)?, supplied));
+                }
                 let format = settings.format_of_file(&path, manifest, cabinet)?;
                 Rewritten::Files(vec![path], format)
             }
             _ => match self.selection(subject, manifest, directory, cabinet, stdin)? {
-                Selection::Program(ref program) if let Entry::Stdin(supplied) = program.entry() => {
-                    Rewritten::Stdin(settings.format_under(None)?, supplied.clone())
+                Selection::Program(ref program)
+                    if let Entry::Supplied(supplied) = program.entry() =>
+                {
+                    Rewritten::Supplied(settings.format_under(None)?, supplied.clone())
                 }
                 Selection::Entire(entire) => {
                     let format = settings.format_under(Some(&entire.governing))?;
@@ -890,8 +900,8 @@ impl Contract {
                 }
                 // A loose module declares no file but its own, formatted as the file it is.
                 Selection::Module(module) => match module.entry() {
-                    Entry::Stdin(supplied) => {
-                        Rewritten::Stdin(settings.format_under(None)?, supplied.clone())
+                    Entry::Supplied(supplied) => {
+                        Rewritten::Supplied(settings.format_under(None)?, supplied.clone())
                     }
                     Entry::File(path) => Rewritten::Files(
                         vec![path.clone()],
@@ -901,6 +911,44 @@ impl Contract {
             },
         })
     }
+}
+
+/// What `path` gives, read to its end, where no file stands there to be read again: a pipe a shell names, as `<(…)` does, or a device. `None` where a file does, which each stage reads by its path.
+///
+/// A file is read to say what its text is and again to compile it. A pipe answers the second read with nothing: a program is refused for a text it does not hold, and a module is checked as an empty one, which passes.
+fn given_once(path: &Path, manifest: Option<&Path>) -> Result<Option<Supplied>, Box<Report>> {
+    let unread = |error| {
+        Box::new(
+            LoadError::Read {
+                path: path.to_path_buf(),
+                error,
+            }
+            .report(),
+        )
+    };
+    if fs::metadata(path).map_err(unread)?.is_file() {
+        return Ok(None);
+    }
+    if let Some(manifest) = manifest {
+        return Err(ungoverned(
+            format_args!("`{}` is no file", path.display()),
+            manifest,
+        ));
+    }
+
+    Ok(Some(Supplied {
+        text: fs::read_to_string(path).map_err(unread)?,
+        written: WrittenIn::of(path),
+        path: Some(path.to_path_buf()),
+    }))
+}
+
+/// Refuse `--manifest`, naming `manifest`, beside `what`, a text no manifest governs.
+fn ungoverned(what: impl Display, manifest: &Path) -> Box<Report> {
+    Refused::of("surplus flag")
+        .stating(format_args!("{what}, which no manifest governs"))
+        .stating(format_args!("drop `--manifest {}`", manifest.display()))
+        .about_named("--manifest")
 }
 
 /// What a command that builds says about a program no package declares and nothing said where to put: that it has nowhere, and the command line that gives it somewhere.
@@ -914,9 +962,15 @@ fn homeless(command: &str, entry: &Entry) -> Box<Report> {
     };
 
     match entry {
-        Entry::Stdin(_) => refused("standard input")
+        Entry::Supplied(Supplied { path: None, .. }) => refused("standard input")
             .trying(format!("curios {command} - --output program"))
             .about_named(STDIN_NAME),
+        // A shell's `<(…)` is gone with the command it was handed to, so no command line is offered.
+        Entry::Supplied(Supplied {
+            path: Some(path), ..
+        }) => refused("this text")
+            .stating("`--output` names a place for it")
+            .about_path(path),
         Entry::File(path) => {
             let named = path
                 .file_stem()

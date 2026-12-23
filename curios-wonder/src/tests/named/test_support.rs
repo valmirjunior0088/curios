@@ -1,8 +1,13 @@
 //! What the suites of `named` share: the question a program is asked at a place, and the rows its answers are read as.
 
 use {
-    crate::*, curios_core::Declared, curios_module::Overlay, curios_pipeline::Judging,
-    curios_surface::WrittenIn, std::path::Path,
+    crate::*,
+    curios_common::{Source, SourceName},
+    curios_core::Declared,
+    curios_module::Overlay,
+    curios_pipeline::Judging,
+    curios_surface::WrittenIn,
+    std::path::Path,
 };
 
 /// What a check of `program` leaves of it, read as the editor's check reads a document, of standard input, through `overlay`.
@@ -12,7 +17,7 @@ pub fn asked(program: &str, overlay: &Overlay) -> Placed {
         Subject::Entry {
             units: Vec::new(),
             origin: Origin::Text {
-                text: program.to_string(),
+                source: Source::named(SourceName::stdin(), program),
                 written: WrittenIn::Program,
             },
             declares: None,

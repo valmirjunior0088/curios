@@ -28,14 +28,14 @@ use test_runner::*;
 use {
     curios::{CABINET, TALLIES, bindings_of, emit_exe, engine_refused},
     curios_abi::RunAs,
-    curios_common::{Code, Kind, OsError, Report, Source, SourceName, Style, rewrite_whole},
+    curios_common::{Code, Kind, OsError, Report, Style, rewrite_whole},
     curios_cranelift::module_exports,
     curios_document::write_documentation,
     curios_module::SYNTAX,
     curios_native::{Bundle, Compiled, GuestMap, OsHost, Stop, start_engine},
     curios_package::{
-        Delivering, Entry, Fetch, Pinning, Probe, Refused, Repoint, Spelling, Target, curate,
-        note_running, pin, scaffold,
+        Delivering, Entry, Fetch, Pinning, Probe, Refused, Repoint, Target, curate, note_running,
+        pin, scaffold,
     },
     curios_pipeline::{CompileError, Judgments, Rung},
     curios_profile::{CountingAllocator, Destination, Perfetto, Recorded, install},
@@ -361,7 +361,9 @@ fn dispatch() -> Result<(), Failure> {
 
             // argv[0] is how the program was invoked, so a program on standard input passes on the `-` that invoked it rather than the name the compiler reports it by. Each crosses as the bytes the OS holds, since `/std/Proc/program` and `/std/Proc/args` promise opaque byte strings and a path or an argument need not be UTF-8.
             let entry = match program.entry() {
-                Entry::Stdin(_) => Spelling::STDIN.as_bytes().to_vec(),
+                Entry::Supplied(supplied) => {
+                    supplied.invoked().as_os_str().as_encoded_bytes().to_vec()
+                }
                 Entry::File(path) => path.as_os_str().as_encoded_bytes().to_vec(),
             };
             let verdicts = program.home().and_then(|home| {
@@ -838,10 +840,10 @@ fn dispatch() -> Result<(), Failure> {
             };
             for admitted in admitted {
                 match admitted {
-                    // Standard input is answered on standard output, whole, so a pipe gets the canonical text whether or not anything moved.
-                    Rewritten::Stdin(format, supplied) => {
+                    // A text no file holds is answered on standard output, whole, so a pipe gets the canonical text whether or not anything moved.
+                    Rewritten::Supplied(format, supplied) => {
                         let formatted = Formatted::from_source(
-                            &Source::named(SourceName::stdin(), supplied.text.as_str()),
+                            &supplied.source(),
                             supplied.written,
                             format,
                             &SYNTAX,
@@ -849,7 +851,7 @@ fn dispatch() -> Result<(), Failure> {
 
                         match (check, formatted) {
                             (true, Formatted::Changed(_)) => {
-                                let mut tree = Tree::of(&Subject::Stdin, None);
+                                let mut tree = Tree::of(&Subject::of(&supplied.named()), None);
                                 tree.stood(Step::Format, true, becomes, Vec::new());
                                 changed += 1;
                                 counted = true;

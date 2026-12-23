@@ -14,9 +14,7 @@ use {
     curios_common::{Location, Qualifier, Report, SourceName},
     curios_module::{PackageRoot, RootSource, ScopedUnit},
     curios_native::{Compiled, Stop, TestEnd},
-    curios_package::{
-        Cabinet, Entry, LIBRARY, Named, Runs, Selection, Spelling, Target, tests_filed_as,
-    },
+    curios_package::{Cabinet, Entry, LIBRARY, Named, Runs, Selection, Target, tests_filed_as},
     curios_pipeline::{
         Cache, CompileError, Fold, Judging, Progress, ScheduledTest, Stage, TestModule,
         fold_sources,
@@ -71,7 +69,7 @@ pub struct TestSubject {
 fn invoked(entry: &Entry) -> PathBuf {
     match entry {
         Entry::File(path) => path.clone(),
-        Entry::Stdin(_) => PathBuf::from(Spelling::STDIN),
+        Entry::Supplied(supplied) => supplied.invoked().to_path_buf(),
     }
 }
 

@@ -2,7 +2,7 @@
 
 use {
     crate::{Diagnosis, Placed, Reading, Severity},
-    curios_common::{About, OsError, Qualifier, Report, Said, Source, SourceName},
+    curios_common::{About, OsError, Qualifier, Report, Said, Source},
     curios_module::{
         Overlay, PackageRoot, PreparedText, RootSource, ScopedUnit, UnitSource, open_entrypoint,
         overlay_entrypoint, supply_entrypoint,
@@ -63,20 +63,20 @@ impl Subject {
     }
 }
 
-/// Where the program a question is about comes from: a file, or the text read from standard input, which is named [`SourceName::stdin`] where a diagnostic closes on its place.
+/// Where the program a question is about comes from: a file, or a text the command was handed whole, which a diagnostic names as its source does.
 ///
 /// A file an editor holds unsaved is not text — it is [`Origin::File`] with its path in the overlay, so its `mod` declarations still resolve where the saved file's would.
 pub enum Origin {
     File(PathBuf),
-    /// The text standard input held, written in what the command line said it is.
+    /// A text read once, where the command line was, and what it is written in.
     Text {
-        text: String,
+        source: Arc<Source>,
         written: WrittenIn,
     },
 }
 
 impl Origin {
-    /// What the text is written in: a file's name says it, and standard input's text was told it.
+    /// What the text is written in: a file's name says it, and a text handed over whole comes with it.
     pub fn written(&self) -> WrittenIn {
         match self {
             Origin::File(path) => WrittenIn::of(path),
@@ -103,7 +103,7 @@ impl Origin {
 
                 Ok(Source::held(path, text))
             }
-            Origin::Text { text, .. } => Ok(Source::named(SourceName::stdin(), text.as_str())),
+            Origin::Text { source, .. } => Ok(Arc::clone(source)),
         }
     }
 }
@@ -297,7 +297,7 @@ pub fn open(
             }
             None => open_entrypoint(&path, package).map_err(|error| error.reports()),
         },
-        Origin::Text { text, .. } => supply_entrypoint(&text).map_err(|unread| unread.reports()),
+        Origin::Text { source, .. } => supply_entrypoint(source).map_err(|unread| unread.reports()),
     };
 
     match opened {

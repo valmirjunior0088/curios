@@ -2,8 +2,7 @@
 
 use {
     crate::*,
-    curios_common::Qualifier,
-    curios_common::Source,
+    curios_common::{Qualifier, Source, SourceName},
     curios_core::Global,
     curios_module::{Overlay, RootSource, ScopedUnit},
     curios_pipeline::{Judging, PartRung, Rung, UnitRung},
@@ -19,7 +18,7 @@ fn rung(asked: Rung, text: &str) -> Result<(String, crate::Rendering), crate::Re
         Subject::Entry {
             units: Vec::new(),
             origin: Origin::Text {
-                text: text.to_string(),
+                source: Source::named(SourceName::stdin(), text),
                 written: WrittenIn::Program,
             },
             declares: None,
@@ -142,7 +141,7 @@ fn subject(program: &str) -> Subject {
     Subject::Entry {
         units: Vec::new(),
         origin: Origin::Text {
-            text: program.to_string(),
+            source: Source::named(SourceName::stdin(), program),
             written: WrittenIn::Program,
         },
         declares: None,

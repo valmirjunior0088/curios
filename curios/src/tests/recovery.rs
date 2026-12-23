@@ -2,7 +2,7 @@
 
 use {
     crate::test_support::*,
-    curios_common::{Qualifier, RootKind},
+    curios_common::{Qualifier, RootKind, Source, SourceName},
     curios_module::{RootSource, supply_entrypoint},
     curios_native::{ForeignBindings, TestEnd, test_support::*},
     curios_pipeline::{CompileError, Fold, Judging, TestProgram},
@@ -11,8 +11,8 @@ use {
 
 /// Run `source` as standard input is run — the reading that recovers past a broken item — expecting a refusal, and return its report.
 fn supplied_error(source: &str) -> String {
-    let (entrypoint, loader, _) =
-        supply_entrypoint(source).expect("the program parses, holes and all");
+    let (entrypoint, loader, _) = supply_entrypoint(Source::named(SourceName::stdin(), source))
+        .expect("the program parses, holes and all");
     let (system, _io) = MockHost::builder().build();
     run_entrypoint(&entrypoint, &loader, system).expect_err("the fixture is refused")
 }
@@ -343,9 +343,10 @@ fn a_broken_declaration_is_reported_beside_a_refusal_of_the_lowering() {
 /// A program whose final term a broken declaration took is refused, where a run reads it, by each broken declaration it read: the text never became a program, so the refusal is the reading's own, the one that took the term and each before it.
 #[test]
 fn a_program_that_lost_its_final_term_is_refused_by_each_broken_declaration() {
-    let Err(refused) = supply_entrypoint(
+    let Err(refused) = supply_entrypoint(Source::named(
+        SourceName::stdin(),
         "use /std/{Nat}\n\nlet _a : Nat = (1 +;\nlet _b : Nat = 2;\nlet _c : Nat = );\n/std/print(\"\")\n",
-    )
+    ))
     .map_err(|unread| CompileError::Failure(unread.reports())) else {
         panic!("the final term was taken");
     };
