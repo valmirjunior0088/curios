@@ -883,6 +883,42 @@ fn a_partial_inhabitant_of_an_impossible_index_proves_nothing() {
     });
 }
 
+/// A recursion not shown to end is accepted where the scope around it gives a value of what it answers, and that says nothing of the same text written where no value stands: the certifier looks again, whichever of the two is written first. The control's loops each stand beside a value.
+#[test]
+fn a_value_beside_a_loop_admits_no_other_writing_of_it() {
+    let beside = control(
+        r#"
+        use /std/{Nat}
+        use /std/Bool/{Holds}
+
+        struct Never: Type { n: Nat, ok: Holds(n < 0) }
+
+        let both(n: Nat) -> Nat =>
+            let _beside(_x: Never) -> (Nat) -> Never =>
+                let spin(k: Nat) -> Never => spin(k);
+                spin;
+            let _again(_x: Never) -> (Nat) -> Never =>
+                let spin(k: Nat) -> Never => spin(k);
+                spin;
+            n;
+
+        /std/print(Nat/to_str(both(1)))
+        "#,
+        b"1",
+    );
+
+    for written in ["_again", "_beside"] {
+        beside
+            .refused(&[(
+                &format!("{written}(_x: Never)"),
+                &format!("{written}(_m: Nat)"),
+            )])
+            .by_certifier_in("/both", |error| {
+                matches!(error, curios_cert::Error::NoValue { .. })
+            });
+    }
+}
+
 // A call whose argument is a variable the arm's index inversion solved is graded as written: `i` is `v` in `mk(v)`'s arm only by a conversion that proof irrelevance satisfies, so reading `h(i)` as `h(v)` is a reading of `s`'s payload and no descent of `i`. What refuses the loop is that `h(base)`, whose case hands `g` `S/mk(w)`, is nothing below `w`. The control's `W` has no base and `g` hands `h` its index directly.
 #[test]
 fn a_call_at_a_variable_an_index_inversion_solved_starts_no_descending_thread() {

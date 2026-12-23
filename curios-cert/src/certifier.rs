@@ -826,7 +826,7 @@ impl<'s> Certifier<'s> {
     ///
     /// **Nothing minted**, as no hit mints: [`Spend`]'s module documentation states why, and what it gives up.
     ///
-    /// **Read off the scope where it is.** A term naming a local is typed off the binders in scope, and a term typed while a case equation is in force is filed as one that may rest on it — the machine stands aside under an equation for that reason. Such a type is filed beside the binders it was inferred under and taken only while they stand, in a table cleared wherever an equation moves or a local is re-typed; [`Memos`] states the two lives.
+    /// **Read off the scope where it is.** A term naming a local is typed off the binders in scope, and a term typed while a case equation is in force is filed as one that may rest on it — the machine stands aside under an equation for that reason. A term whose typing closed a group that does not descend is filed so whatever it names, the value that group stands on having been looked for in the scope. Such a type is filed beside the binders it was inferred under and taken only while they stand, in a table cleared wherever an equation moves or a local is re-typed; [`Memos`] states the two lives.
     ///
     /// **Never a term naming a member of a group whose body is being checked.** A recursive call is an application of that local, recorded where it is typed and graded against the member whose body states it. A hit types nothing, so a term that can hold a call is typed at every occurrence: one body stated by two members holds a call from each.
     ///
