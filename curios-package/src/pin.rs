@@ -73,7 +73,7 @@ impl Pinning {
         Ok(Self {
             manifest,
             directory,
-            cabinet: Cabinet::of(&root, cabinet),
+            cabinet: Cabinet::opened(&root, cabinet)?,
         })
     }
 }

@@ -272,7 +272,9 @@ fn a_declared_executable_builds_beside_its_governing_root() {
     let home = program
         .home()
         .expect("an enumerated member is a declared executable");
-    let built = home.built(Target::Native);
+    let built = home
+        .built(Target::Native)
+        .unwrap_or_else(|refusal| panic!("{}", refusal.render()));
     assert!(
         built.ends_with(".curios/native/json/serve"),
         "{}",

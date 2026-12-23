@@ -278,9 +278,11 @@ pub struct Home {
 }
 
 impl Home {
-    /// Where a build of the executable for `target` is written, under the governing root's `.curios/`.
-    pub fn built(&self, target: Target) -> PathBuf {
-        Products::at(self.root.clone()).built(target, &self.package, &self.executable)
+    /// Where a build of the executable for `target` is written, under the governing root's `.curios/`: refused where a link stands in its way ([`Products::opened`]).
+    pub fn built(&self, target: Target) -> Result<PathBuf, Box<Report>> {
+        let products = Products::opened(self.root.clone())?;
+
+        Ok(products.built(target, &self.package, &self.executable))
     }
 
     /// The package the program's files are read for.

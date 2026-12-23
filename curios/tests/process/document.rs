@@ -7,6 +7,7 @@ use {
     curios_common::test_support::*,
     std::{
         fs,
+        os::unix,
         path::Path,
         process::{Command, Output},
     },
@@ -211,4 +212,26 @@ fn a_package_without_a_library_is_refused_by_name() {
         "{stderr}"
     );
     assert!(!root.join(".curios/documentation").exists());
+}
+
+/// Pages are not written through a link the project holds in their place; a place `--output` names takes them.
+#[test]
+fn pages_are_not_written_through_a_link() {
+    let root = project("linked");
+    write(&root, "elsewhere/index.html", "mine");
+    fs::create_dir_all(root.join(".curios/documentation")).unwrap();
+    unix::fs::symlink("../../elsewhere", root.join(".curios/documentation/shapes")).unwrap();
+
+    let refused = curios(&root, &["document"]);
+    let said = String::from_utf8_lossy(&refused.stderr);
+    assert!(!refused.status.success(), "{said}");
+    assert!(
+        said.contains("symbolic link") && said.contains("`--output`"),
+        "{said}"
+    );
+    let elsewhere = fs::read_to_string(root.join("elsewhere/index.html")).unwrap();
+    assert_eq!(elsewhere, "mine");
+
+    let named = curios(&root, &["document", "--output", "site"]);
+    assert!(named.status.success(), "{named:?}");
 }

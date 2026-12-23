@@ -6,10 +6,11 @@ use {
     curios_common::{fill, test_support::*},
     curios_package::Cabinet,
     std::{
+        collections::BTreeSet,
         fs,
         io::Write,
         os::unix,
-        path::Path,
+        path::{Path, PathBuf},
         process::{Command, Output, Stdio},
     },
 };
@@ -604,4 +605,70 @@ fn a_program_that_lost_its_final_term_is_refused_with_each_broken_item() {
         String::from_utf8_lossy(&checked.stderr),
         "0 lints, 2 errors\n"
     );
+}
+
+/// Every path beneath `directory`, no link followed.
+fn beneath(directory: &Path) -> BTreeSet<PathBuf> {
+    let mut found = BTreeSet::new();
+    let mut left = vec![directory.to_path_buf()];
+    while let Some(at) = left.pop() {
+        for entry in fs::read_dir(at).expect("a directory that stands") {
+            let entry = entry.expect("an entry that stands");
+            if entry.file_type().expect("an entry's kind").is_dir() {
+                left.push(entry.path());
+            }
+            found.insert(entry.path());
+        }
+    }
+
+    found
+}
+
+/// A project that brings a link in the place of its `.curios`, or of a directory in it, is refused before anything is written or taken away, so what the link leads to stands as it was. The control holds no link.
+#[test]
+fn a_project_whose_products_are_a_link_leaves_what_it_leads_to() {
+    let root = temporary("linked");
+    for (index, (place, target)) in [
+        (".curios", ".."),
+        (".curios/cabinet", "../../other/.git"),
+        (".curios/cabinet/objects", "../../../other/.git/objects"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let home = root.join(index.to_string());
+        write(&home, "keepsakes/letter", "mine");
+        write(&home, "other/.git/objects/aa/blob", "mine");
+        write(
+            &home,
+            "app/curios.toml",
+            concat!(
+                "compiler = \"",
+                env!("CARGO_PKG_VERSION"),
+                "\"\nname = \"app\"\n"
+            ),
+        );
+        write(&home, "app/lib.crs", "pub let one : /std/Nat = 1;\n");
+        let app = home.join("app");
+        let link = app.join(place);
+        fs::create_dir_all(link.parent().unwrap()).unwrap();
+        unix::fs::symlink(target, &link).unwrap();
+        let before = beneath(&home);
+
+        let refused = curios(&app, &["check"], "");
+        let said = format!(
+            "{}{}",
+            stdout(&refused),
+            String::from_utf8_lossy(&refused.stderr)
+        );
+        assert_eq!(refused.status.code(), Some(1), "{place}: {said}");
+        assert!(said.contains("symbolic link"), "{place}: {said}");
+        assert_eq!(beneath(&home), before, "{place}");
+
+        fs::remove_file(&link).unwrap();
+        let checked = curios(&app, &["check"], "");
+        assert!(checked.status.success(), "{place}: {checked:?}");
+        assert!(home.join("keepsakes/letter").is_file(), "{place}");
+        assert!(home.join("other/.git/objects/aa/blob").is_file(), "{place}");
+    }
 }

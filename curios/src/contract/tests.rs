@@ -6,7 +6,7 @@ use {
     clap::CommandFactory,
     curios_common::{About, Report, STDIN_NAME, Style, test_support::*},
     curios_package::LooseModule,
-    std::{collections::BTreeSet, fmt::Write, fs, iter},
+    std::{collections::BTreeSet, fmt::Write, fs, iter, os::unix},
 };
 
 /// Where a command line spells its subject.
@@ -1108,4 +1108,25 @@ fn standard_input_is_governed_by_no_manifest() {
     };
     let refusal = refusal.render();
     assert!(refusal.contains("no manifest governs"), "{refusal}");
+}
+
+/// Where a package files what it builds is asked for links again as it is written, since a checkout may put one there while the command compiles; a path the command line names is the user's, links and all.
+#[test]
+fn a_products_place_is_asked_for_links_again_as_it_is_written() {
+    let root = Temporary::new("contract", "standing");
+    let path = root.join(".curios/native/app/app");
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::create_dir_all(root.join("elsewhere")).unwrap();
+    let filed = Output::Filed {
+        root: root.to_path_buf(),
+        path: path.clone(),
+    };
+    assert!(filed.standing().is_ok());
+
+    fs::remove_dir(root.join(".curios/native/app")).unwrap();
+    unix::fs::symlink("../../elsewhere", root.join(".curios/native/app")).unwrap();
+
+    let refusal = filed.standing().expect_err("a link in the way").render();
+    assert!(refusal.starts_with("symbolic link\n"), "{refusal}");
+    assert!(Output::Named(path).standing().is_ok());
 }

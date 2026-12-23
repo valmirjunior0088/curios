@@ -12,8 +12,8 @@ use {
     curios_common::{OsError, Report, STDIN_NAME},
     curios_module::Overlay,
     curios_package::{
-        Cabinet, Entire, Entry, FormatSettings, Governing, Library, Program, Refused, Selection,
-        Sought, Spelling, Supplied, Target, nearest_manifest,
+        Cabinet, Entire, Entry, FormatSettings, Governing, Library, Products, Program, Refused,
+        Selection, Sought, Spelling, Supplied, Target, nearest_manifest,
     },
     curios_pipeline::Rung,
     curios_surface::{Format, WrittenIn},
@@ -92,20 +92,29 @@ pub enum Product {
     Manifest,
 }
 
-/// Where what a program is built into is written.
+/// Where what a command emits is written.
 pub enum Output {
-    /// The path `--output` names.
+    /// The path the command line names.
     Named(PathBuf),
-    /// The place the package that declares the program files what it builds, which the build owns whole.
-    Filed(PathBuf),
+    /// The place of the package it is emitted for among the products of the project at `root`, which a build owns whole.
+    Filed { root: PathBuf, path: PathBuf },
 }
 
 impl Output {
     /// The path written.
     pub fn path(&self) -> &Path {
         match self {
-            Output::Named(path) | Output::Filed(path) => path,
+            Output::Named(path) | Output::Filed { path, .. } => path,
         }
+    }
+
+    /// The path, asked for links again as it is written ([`Products::opened`]): a checkout may put one over an ignored `.curios/` while the command compiles. One the command line names is the user's, links and all.
+    pub fn standing(&self) -> Result<&Path, Box<Report>> {
+        if let Output::Filed { root, .. } = self {
+            Products::opened(root.clone())?;
+        }
+
+        Ok(self.path())
     }
 }
 
@@ -634,8 +643,24 @@ impl Contract {
 
         match (output, program.home()) {
             (Some(output), _) => Ok(Output::Named(output.to_path_buf())),
-            (None, Some(home)) => Ok(Output::Filed(home.built(target))),
+            (None, Some(home)) => Ok(Output::Filed {
+                root: home.root.clone(),
+                path: home.built(target)?,
+            }),
             (None, None) => Err(homeless(self.command, program.entry())),
+        }
+    }
+
+    /// Where the pages of `library` are written: the directory `output` names, or its package's place among its project's products.
+    pub fn pages(&self, library: &Library, output: Option<PathBuf>) -> Result<Output, Box<Report>> {
+        assert_eq!(self.product, Product::Pages, "{}", self.command);
+
+        match output {
+            Some(output) => Ok(Output::Named(output)),
+            None => Ok(Output::Filed {
+                root: library.root.clone(),
+                path: Products::opened(library.root.clone())?.documentation(&library.package),
+            }),
         }
     }
 

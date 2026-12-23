@@ -186,7 +186,7 @@ impl Governing {
                 manifest,
                 members: members(&root, &umbrella)?,
                 umbrella: Some(umbrella),
-                cabinet: Cabinet::of(&root, cabinet),
+                cabinet: Cabinet::opened(&root, cabinet)?,
                 root,
             },
             None => Self {
@@ -194,7 +194,7 @@ impl Governing {
                 manifest,
                 umbrella: None,
                 members: BTreeMap::new(),
-                cabinet: Cabinet::of(&at, cabinet),
+                cabinet: Cabinet::opened(&at, cabinet)?,
                 root: at.clone(),
                 directory: at,
             },

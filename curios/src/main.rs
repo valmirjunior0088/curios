@@ -34,8 +34,8 @@ use {
     curios_module::SYNTAX,
     curios_native::{Bundle, Compiled, GuestMap, OsHost, Stop, start_engine},
     curios_package::{
-        Delivering, Entry, Fetch, Pinning, Probe, Products, Refused, Repoint, Spelling, Target,
-        curate, note_running, pin, scaffold,
+        Delivering, Entry, Fetch, Pinning, Probe, Refused, Repoint, Spelling, Target, curate,
+        note_running, pin, scaffold,
     },
     curios_pipeline::{CompileError, Judgments, Rung},
     curios_profile::{CountingAllocator, Destination, Perfetto, Recorded, install},
@@ -590,14 +590,12 @@ fn dispatch() -> Result<(), Failure> {
 
                     tree.open(Step::Write, true);
 
-                    let written = emit_exe(
-                        &Bundle {
-                            program: payload,
-                            foreigns,
-                            plugins,
-                        },
-                        output.path(),
-                    );
+                    let bundle = Bundle {
+                        program: payload,
+                        foreigns,
+                        plugins,
+                    };
+                    let written = output.standing().and_then(|path| emit_exe(&bundle, path));
 
                     (written, tree)
                 }
@@ -613,10 +611,12 @@ fn dispatch() -> Result<(), Failure> {
 
                     tree.open(Step::Write, true);
 
-                    (
-                        emit_page(output.path(), &files, matches!(output, Output::Filed(_))),
-                        tree,
-                    )
+                    let owned = matches!(output, Output::Filed { .. });
+                    let written = output
+                        .standing()
+                        .and_then(|path| emit_page(path, &files, owned));
+
+                    (written, tree)
                 }
             };
 
@@ -634,17 +634,18 @@ fn dispatch() -> Result<(), Failure> {
             elaboration,
             ..
         } => {
-            let (record, directory, mut tree) = match std {
+            let (record, output, mut tree) = match std {
                 // The standard library has no package to file its pages under, so the flag names where they go rather than a directory being guessed. Nothing is compiled for it, so its tree is its subject's alone.
                 Some(directory) => {
                     let record = std_documentation();
                     let tree = Tree::of(&Subject::Mounted(record.prefix), None);
 
-                    (record, directory, tree)
+                    (record, Output::Named(directory), tree)
                 }
                 None => {
                     let library =
                         contract.admit_library(subject, manifest, &here()?, cabinet, &stdin)?;
+                    let output = contract.pages(&library, output_path)?;
                     let verdicts = contract.access.filed(&library.cabinet);
                     let documented = documentation_of(
                         &elaboration.judging(judgments.as_ref()),
@@ -654,24 +655,23 @@ fn dispatch() -> Result<(), Failure> {
                     );
                     contract.access.collect(Some(&library.root), cabinet);
                     let (record, tree) = documented?;
-                    let directory = output_path.unwrap_or_else(|| {
-                        Products::at(library.root).documentation(&library.package)
-                    });
-                    (record, directory, tree)
+
+                    (record, output, tree)
                 }
             };
 
             tree.open(Step::Write, true);
 
-            // Where the pages landed, as `compile` ends on where its executable did: by default that is under `.curios/`, where nobody would look, and the landing page is the one file a reader opens.
-            tree.stands(
-                write_documentation(&record, &directory).map_err(|error| {
+            let written = output.standing().and_then(|directory| {
+                write_documentation(&record, directory).map_err(|error| {
                     Refused::of("unwritable directory")
                         .stating(OsError(&error))
-                        .about_path(&directory)
-                }),
-                from_here(&directory.join("index.html")),
-            )?;
+                        .about_path(directory)
+                })
+            });
+
+            // Where the pages landed, as `compile` ends on where its executable did: by default that is under `.curios/`, where nobody would look, and the landing page is the one file a reader opens.
+            tree.stands(written, from_here(&output.path().join("index.html")))?;
         }
         Mode::New { directory } => {
             let written = scaffold(&directory)?;

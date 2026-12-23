@@ -29,7 +29,15 @@
 #[cfg(test)]
 mod tests;
 
-use {crate::Target, std::path::PathBuf};
+use {
+    crate::{Refused, Target},
+    curios_common::{OsError, Report},
+    std::{
+        fs::{self, FileType},
+        io,
+        path::{Path, PathBuf},
+    },
+};
 
 /// The generated directory itself.
 pub const PRODUCTS: &str = ".curios";
@@ -49,6 +57,19 @@ impl Products {
     /// The products of the project at `project`.
     pub fn at(project: PathBuf) -> Self {
         Self { project }
+    }
+
+    /// The products of the project at `project`, for a command that emits one: refused where a link stands in the way of any (`refuse_links`).
+    pub fn opened(project: PathBuf) -> Result<Self, Box<Report>> {
+        let products = Self::at(project);
+        let elsewhere = "`--output` names another place for what a command emits";
+
+        refuse_links(&products.directory(), |_| true, elsewhere)?;
+        for family in products.families() {
+            refuse_links(&family, |_| false, elsewhere)?;
+        }
+
+        Ok(products)
     }
 
     /// Where a build of an executable for `target` is written: a native executable's file, or a browser page's directory, nested under the package that declares it, beside the project.
@@ -79,4 +100,66 @@ impl Products {
             .chain([self.directory().join(DOCUMENTATION)])
             .collect()
     }
+}
+
+/// Refuse a link at `directory` or anywhere beneath it, `elsewhere` saying how what stands there is put in another place; a directory `passed` answers for is asked itself, and not listed.
+///
+/// **What this toolchain writes or takes away in a project stands in that project.** `git` checks out the links a commit holds, so a project may bring a `.curios/` that leads to its reader's own files, and what is filed would be written over them and what is collected taken from them. A link is refused whatever it leads to, since one to nothing leads to a directory as soon as somebody makes it.
+///
+/// Asked as a project is opened, again before its cabinet is collected, and again before what was built is written: a checkout puts a link over an ignored `.curios/` without asking.
+pub fn refuse_links(
+    directory: &Path,
+    passed: impl Fn(&Path) -> bool,
+    elsewhere: &str,
+) -> Result<(), Box<Report>> {
+    let unread = |at: &Path, error: &io::Error| {
+        Refused::of("unreadable directory")
+            .stating(OsError(error))
+            .about_path(at)
+    };
+    // The directory to list at `at`, where it is one.
+    let asked = |at: PathBuf, kind: io::Result<FileType>| match kind {
+        Ok(kind) if kind.is_symlink() => Err(linked(&at, elsewhere)),
+        Ok(kind) => Ok((kind.is_dir() && !passed(&at)).then_some(at)),
+        Err(error) if out_of_reach(&error) => Ok(None),
+        Err(error) => Err(unread(&at, &error)),
+    };
+
+    let kind = fs::symlink_metadata(directory).map(|metadata| metadata.file_type());
+    let mut left = asked(directory.to_path_buf(), kind)?
+        .into_iter()
+        .collect::<Vec<_>>();
+    while let Some(at) = left.pop() {
+        let entries = match fs::read_dir(&at) {
+            Ok(entries) => entries,
+            // One that may be entered and not listed is refused: what stands in it is written through unseen.
+            Err(error) => match fs::symlink_metadata(at.join(".")) {
+                Err(entered) if out_of_reach(&entered) => continue,
+                _ => return Err(unread(&at, &error)),
+            },
+        };
+        for entry in entries {
+            let entry = entry.map_err(|error| unread(&at, &error))?;
+            left.extend(asked(entry.path(), entry.file_type())?);
+        }
+    }
+
+    Ok(())
+}
+
+/// The refusal of the link at `at`, `elsewhere` saying how what stands there is put in another place.
+fn linked(at: &Path, elsewhere: &str) -> Box<Report> {
+    Refused::of("symbolic link")
+        .stating("a command writes here and removes what it wrote, and a link leads both elsewhere")
+        .stating("it may have come with the project: `git` checks out the links a commit holds")
+        .stating(elsewhere)
+        .about_path(at)
+}
+
+/// Whether `error` says no command writes or removes anything at a path: nothing stands there, a file stands over it, or a directory over it may not be entered, as one a `sudo` left.
+fn out_of_reach(error: &io::Error) -> bool {
+    matches!(
+        error.kind(),
+        io::ErrorKind::NotFound | io::ErrorKind::NotADirectory | io::ErrorKind::PermissionDenied
+    )
 }

@@ -4,7 +4,7 @@
 mod tests;
 
 use {
-    crate::{FileHash, Governing, MANIFEST, Manifest, TreeHash, order, pins, reachable},
+    crate::{Cabinet, FileHash, Governing, MANIFEST, Manifest, TreeHash, order, pins, reachable},
     curios_common::{Qualifier, Report},
     curios_module::RootSource,
     std::{collections::BTreeSet, path::Path},
@@ -48,8 +48,10 @@ impl Reach {
             trees: BTreeSet::new(),
             modules: BTreeSet::new(),
         };
+        // The one cabinet of them all, handed on by its directory, so it is not asked for links again at each: whoever takes away by this reach asks once it is read.
+        let cabinet = Cabinet::of(root, None);
         for directory in directories {
-            let governing = Governing::at(&directory.join(MANIFEST), None)?;
+            let governing = Governing::at(&directory.join(MANIFEST), Some(cabinet.directory()))?;
             let pinned = pins(&governing)?;
             reach.trees.extend(pinned.trees);
             reach.modules.extend(pinned.modules);

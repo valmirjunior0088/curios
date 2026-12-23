@@ -10,6 +10,7 @@ use {
     curios_package::{Cabinet, Target},
     std::{
         fs,
+        os::unix,
         path::Path,
         process::{Command, Output},
     },
@@ -653,4 +654,30 @@ fn a_run_filing_into_a_named_cabinet_collects_nothing() {
     assert_eq!(objects.len(), 3, "the library, and each entry");
     assert_eq!(cabinet.addresses(), objects);
     assert!(left.exists(), "and the project's own cabinet stands");
+}
+
+/// A build goes through no link the project holds in its place, and what the link leads to stands. The control holds no link.
+#[test]
+fn a_build_is_not_written_through_a_link() {
+    for (target, name, keepsake) in [
+        ("native", "linked-native", "elsewhere/app"),
+        ("browser", "linked-browser", "elsewhere/app/keep"),
+    ] {
+        let root = project(name);
+        write(&root, keepsake, "mine");
+        let family = root.join(".curios").join(target);
+        fs::create_dir_all(&family).unwrap();
+        unix::fs::symlink("../../elsewhere", family.join("app")).unwrap();
+
+        let refused = curios(&root, &["compile", "--target", target]);
+        let said = String::from_utf8_lossy(&refused.stderr);
+        assert!(!refused.status.success(), "{target}: {said}");
+        assert!(said.contains("symbolic link"), "{target}: {said}");
+        assert_eq!(fs::read_to_string(root.join(keepsake)).unwrap(), "mine");
+
+        fs::remove_file(family.join("app")).unwrap();
+        let built = curios(&root, &["compile", "--target", target]);
+        assert!(built.status.success(), "{target}: {built:?}");
+        assert!(family.join("app/app").exists(), "{target}");
+    }
 }

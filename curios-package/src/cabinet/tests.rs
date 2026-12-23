@@ -1,4 +1,9 @@
-use {super::*, crate::Products, curios_common::test_support::*};
+use {
+    super::*,
+    crate::Products,
+    curios_common::test_support::*,
+    std::os::{unix, unix::fs::PermissionsExt},
+};
 
 /// A hash's scheme is a directory of its own, which is what lets a successor sit beside `c1` rather than replace it.
 #[test]
@@ -158,4 +163,81 @@ fn an_entry_is_held_while_it_hashes_to_its_name() {
         Err(Unheld::Altered(found)) => assert_eq!(found, FileHash::of_bytes(b"edited")),
         held => panic!("an edited module: {held:?}"),
     }
+}
+
+/// A project's own cabinet is refused where a link stands at `.curios/`, at the cabinet, or at a place in it a command lists or makes a file in; the control holds a directory there. One the caller named is not asked of.
+#[test]
+fn a_link_in_the_way_of_a_projects_own_cabinet_is_refused() {
+    let root = Temporary::new("cabinet", "linked");
+    let elsewhere = root.join("elsewhere");
+    fs::create_dir_all(&elsewhere).unwrap();
+
+    for (index, place) in [
+        ".curios",
+        ".curios/cabinet",
+        ".curios/cabinet/compiler",
+        ".curios/cabinet/staging.1.0",
+        ".curios/cabinet/objects",
+        ".curios/cabinet/objects/compiler",
+        ".curios/cabinet/objects/compiler/address",
+        ".curios/cabinet/sources/c1/digest",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let project = root.join(index.to_string());
+        let standing = project.join(place);
+        fs::create_dir_all(&standing).unwrap();
+        Cabinet::opened(&project, None)
+            .unwrap_or_else(|refusal| panic!("{place} is a directory: {}", refusal.render()));
+
+        fs::remove_dir(&standing).unwrap();
+        unix::fs::symlink(&elsewhere, &standing).unwrap();
+        let refusal = Cabinet::opened(&project, None)
+            .expect_err("a link leads what is filed elsewhere")
+            .render();
+
+        assert!(refusal.starts_with("symbolic link\n"), "{place}: {refusal}");
+        assert!(refusal.contains("`CURIOS_CABINET`"), "{place}: {refusal}");
+        assert!(
+            Cabinet::opened(&project, Some(&elsewhere)).is_ok(),
+            "{place}"
+        );
+    }
+}
+
+/// A link no command writes through stops nothing: one in what an interrupted delivery left, which `git` may have put there, and one in the place of an object's file, which a filing renames over.
+#[test]
+fn a_link_nothing_is_written_through_stops_nothing() {
+    for place in [
+        ".curios/cabinet/staging.1.0/repository/hooks/kept",
+        ".curios/cabinet/objects/compiler/address/unit",
+    ] {
+        let project = Temporary::new("cabinet", "passed");
+        let link = project.join(place);
+        fs::create_dir_all(link.parent().unwrap()).unwrap();
+        unix::fs::symlink("nowhere", &link).unwrap();
+
+        Cabinet::opened(&project, None)
+            .unwrap_or_else(|refusal| panic!("{place}: {}", refusal.render()));
+    }
+}
+
+/// A directory closed to the user whole, as a `sudo` may leave one, stops nothing, since nothing is written in it; one they may enter and not list is refused, since a link in it is followed unseen.
+#[test]
+fn a_directory_closed_whole_stops_nothing_and_one_only_unlisted_is_refused() {
+    let project = Temporary::new("cabinet", "closed");
+    let objects = Cabinet::of(&project, None).families().objects;
+    fs::create_dir_all(&objects).unwrap();
+    let opened = |mode: u32| {
+        fs::set_permissions(&objects, fs::Permissions::from_mode(mode)).unwrap();
+        let opened = Cabinet::opened(&project, None);
+        fs::set_permissions(&objects, fs::Permissions::from_mode(0o700)).unwrap();
+
+        opened
+    };
+
+    assert!(opened(0o000).is_ok());
+    unix::fs::symlink("nowhere", objects.join("compiler")).unwrap();
+    assert!(opened(0o300).is_err());
 }

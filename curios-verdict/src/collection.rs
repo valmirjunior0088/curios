@@ -21,12 +21,15 @@ use {
     },
 };
 
-/// Take away from the own cabinet of the project at `root`, and from its `.curios/`, everything the project does not reach, a staging only once it is a day old at `now` (`STALE`): nothing where what it reaches cannot be read whole ([`Reach::of`]).
+/// Take away from the own cabinet of the project at `root`, and from its `.curios/`, everything the project does not reach, a staging only once it is a day old at `now` (`STALE`): nothing where what it reaches cannot be read whole ([`Reach::of`]), nor where a link stands in the cabinet's way ([`Cabinet::opened`]).
 pub fn collect_project(root: &Path, now: SystemTime) {
     let Ok(reach) = Reach::of(root) else {
         return;
     };
-    let cabinet = Cabinet::of(root, None);
+    // Asked once the reach is read, so last before anything is taken away.
+    let Ok(cabinet) = Cabinet::opened(root, None) else {
+        return;
+    };
     let products = Products::at(root.to_path_buf());
     let families = cabinet.families();
 

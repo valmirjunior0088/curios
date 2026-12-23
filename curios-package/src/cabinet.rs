@@ -7,7 +7,7 @@ mod tests;
 mod test_support;
 
 use {
-    crate::{FileHash, PRODUCTS, Refused, Row, Target, TreeHash},
+    crate::{FileHash, PRODUCTS, Refused, Row, Target, TreeHash, refuse_links},
     curios_common::{Code, OsError, Report},
     std::{
         fmt, fs, io,
@@ -36,6 +36,9 @@ const REPLACED: &str = "replaced";
 /// The file of this machine's memo of its compiler's digest.
 const COMPILER: &str = "compiler";
 
+/// What a delivery's staging is named by, ahead of the one claim ([`Cabinet::staging`]).
+const STAGED: &str = "staging.";
+
 /// What a project keeps for reuse: three families and its compiler's memo, in a directory it shares with every project that names the same one.
 ///
 /// **The cabinet is not arbitrary, and it follows from the keys.** A materialized tree is named by its `c1:` hash, a fetched foreign module by its `f1:` hash, a judged unit's object by an address over its mounts, what it declared and its kind, the blobs it names by that address and their own digests, and a precompiled payload by an address over the executable's identity — none of them says anything about *which* project asked, so each names the same thing wherever it is computed and all of them are shareable. A unit's address says nothing about *which source*, either, which is why opening its object verifies the files it was compiled from and refuses any that the asking compilation could not itself have read; a payload is opened the same way. A built executable and a package's documentation are named by the package that declared them and belong to the project that built them, so they are [`Products`](crate::Products) and stay local. Content-derived keys are what make a shared cabinet possible at all; a path-keyed one could only ever have been local.
@@ -55,6 +58,35 @@ impl Cabinet {
         }
     }
 
+    /// The cabinet [`of`](Self::of) names, for a command that files into it or collects it: a project's own is refused where a link stands in its way ([`refuse_links`]). One the caller named is where they placed it, links and all.
+    ///
+    /// **Asked of each directory a command makes a file in or lists**, so an entry of a family is asked itself and not listed. A delivered tree's hash refuses a link wherever it is read, and an object holds files alone, each renamed into its place, which replaces a link and writes through none. A delivery's staging is asked itself too: the delivery made it, what `git` put in it may hold links, and a refusal would keep the collection from ever taking away one that was interrupted.
+    pub fn opened(project: &Path, named: Option<&Path>) -> Result<Self, Box<Report>> {
+        let cabinet = Self::of(project, named);
+        if named.is_none() {
+            let elsewhere = "`CURIOS_CABINET` names another directory for what is kept for reuse";
+            let families = cabinet.families();
+            let kinds = [families.sources, families.foreign, families.objects];
+            let passed = |at: &Path| {
+                let staging = at.parent() == Some(cabinet.directory.as_path())
+                    && at
+                        .file_name()
+                        .is_some_and(|name| name.as_encoded_bytes().starts_with(STAGED.as_bytes()));
+
+                staging
+                    || at
+                        .ancestors()
+                        .nth(2)
+                        .is_some_and(|over| kinds.iter().any(|kind| kind == over))
+            };
+
+            refuse_links(&project.join(PRODUCTS), |_| true, elsewhere)?;
+            refuse_links(&cabinet.directory, passed, elsewhere)?;
+        }
+
+        Ok(cabinet)
+    }
+
     /// The directory the families stand in: what names this cabinet again where a governing root is opened anew, as a program's graph is walked again to link it.
     pub fn directory(&self) -> &Path {
         &self.directory
@@ -66,7 +98,7 @@ impl Cabinet {
     ///
     /// In the cabinet beside the families, so the rename onto a digest is within one filesystem wherever the cabinet stands. What it brings is filed rather than hashed and thrown away, save what `curate` refuses by its pin, which goes with the staging: the bytes that were just fetched are the bytes the next command wants, and filing them is sound because the digest is computed *from* the delivery, so the entry it is renamed onto holds bytes that hash to its own name by construction. A tree and a module are hashed again wherever they are read ([`Cabinet::tree`], [`Cabinet::module`]), since an entry may be edited after it is filed.
     pub fn staging(&self, what: &str) -> PathBuf {
-        self.directory.join(format!("staging.{what}"))
+        self.directory.join(format!("{STAGED}{what}"))
     }
 
     /// Where a materialized source tree is placed, keyed by the hash it was accepted against.

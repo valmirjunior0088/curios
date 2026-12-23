@@ -5,7 +5,7 @@ use {
     curios_module::open_entrypoint,
     curios_package::{FileHash, Governing, TreeHash, order},
     curios_pipeline::{Fold, Judging},
-    std::fs,
+    std::{fs, os::unix},
 };
 
 /// Write `contents` at `path`, the directories above it made.
@@ -247,4 +247,26 @@ fn a_tree_stays_while_a_manifest_pins_it() {
     assert!(!unpinned.exists());
     assert!(!elsewhere.exists(), "nor a scheme no pinned tree is under");
     assert!(!module.exists());
+}
+
+/// Nothing is taken from what a link in the cabinet's way leads to: not where `.curios/` is one, nor where a family of the cabinet is.
+#[test]
+fn nothing_is_taken_through_a_link() {
+    for (name, place) in [
+        ("linked-products", ".curios"),
+        ("linked-objects", ".curios/cabinet/objects"),
+    ] {
+        let root = umbrella(name);
+        let elsewhere = Temporary::new("collection", "elsewhere");
+        put(&elsewhere.join("keepsakes/letter"), "mine");
+        put(&elsewhere.join("notes"), "mine");
+        let link = root.join(place);
+        fs::create_dir_all(link.parent().unwrap()).unwrap();
+        unix::fs::symlink(&*elsewhere, &link).unwrap();
+
+        collect_project(&root, SystemTime::now());
+
+        assert!(elsewhere.join("keepsakes/letter").is_file(), "{place}");
+        assert!(elsewhere.join("notes").is_file(), "{place}");
+    }
 }
