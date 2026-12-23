@@ -805,14 +805,14 @@ pub fn resolve_witness(
         false => context.witness(&concept_name, &key),
     };
     let Some(witness) = found else {
-        if context.is_poisoned_witness(&concept_name, &key) {
-            return Ok(Resolution::Poisoned);
+        // No entry is no answer while a witness the unit declares is spelled at the key: the attempt needs it, and what it would conclude without it is void. Asked before the poison, which a refused witness leaves at a key another may still register at.
+        if context.witness_unfinished(&concept_name, &key) {
+            return Err(Error::Unfinished);
         }
-        // No entry is no answer while a witness the unit declares is spelled at the key: the attempt needs it, and what it would conclude without it is void.
-        return match context.witness_unfinished(&concept_name, &key) {
-            true => Err(Error::Unfinished),
-            false => Ok(Resolution::NoMatch),
-        };
+        return Ok(match context.is_poisoned_witness(&concept_name, &key) {
+            true => Resolution::Poisoned,
+            false => Resolution::NoMatch,
+        });
     };
 
     instantiate(context, &witness, &goal_whnf, origin)

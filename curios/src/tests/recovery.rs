@@ -123,6 +123,85 @@ fn a_user_of_a_refused_witness_reports_nothing_of_its_own() {
     assert!(!report.contains("no witness"), "{report}");
 }
 
+/// A refused witness says nothing of a sound one still to come at its key: what is written between them waits for the sound one, and is told its own mismatch as it is below both.
+#[test]
+fn a_user_between_a_refused_witness_and_a_sound_one_is_judged() {
+    let user = "let _user: Nat = let _shown: Str = Show/show(One { value = 1 }); true;";
+    let sound = "satisfy Show(One) { show(x) => \"one\" }";
+
+    for (second, third) in [(sound, user), (user, sound)] {
+        let report = error(&fill!(
+            r#"
+            use /std/{Nat, Str, Show}
+
+            struct One: pub Type { value: Nat }
+
+            satisfy Show(One) { show(x) => 3 }
+            ${second}
+            ${third}
+
+            /std/print("unreachable")
+            "#,
+            second,
+            third
+        ));
+
+        assert!(report.contains("show(x) => 3"), "{report}");
+        assert!(report.contains("let _user"), "{report}");
+    }
+}
+
+/// Where the witness still to come is refused as well, the key has none, and what is written between them is their dependent.
+#[test]
+fn a_user_between_two_refused_witnesses_reports_nothing_of_its_own() {
+    let report = error(
+        r#"
+        use /std/{Nat, Str, Show}
+
+        struct One: pub Type { value: Nat }
+
+        satisfy Show(One) { show(x) => 3 }
+        let _user: Nat = let _shown: Str = Show/show(One { value = 1 }); true;
+        satisfy Show(One) { show(x) => 4 }
+
+        /std/print("unreachable")
+        "#,
+    );
+
+    assert!(report.contains("show(x) => 3"), "{report}");
+    assert!(report.contains("show(x) => 4"), "{report}");
+    assert!(!report.contains("_user"), "{report}");
+    assert!(!report.contains("no witness"), "{report}");
+}
+
+/// A witness still to come that reads what stands between it and a refused one closes a cycle with it, and the cycle is told, as it is where the refused one is not written.
+#[test]
+fn a_witness_that_reads_its_user_beside_a_refused_one_is_told_their_cycle() {
+    let between = r#"
+        let spelled(o: One) -> Str => Show/show(o);
+        satisfy Show(One) { show(x) => spelled(x) }
+        "#;
+
+    for refused in ["", "satisfy Show(One) { show(x) => 3 }"] {
+        let report = error(&fill!(
+            r#"
+            use /std/{Nat, Str, Show}
+
+            struct One: pub Type { value: Nat }
+
+            ${refused}
+            ${between}
+
+            /std/print("unreachable")
+            "#,
+            refused,
+            between
+        ));
+
+        assert!(report.contains("declaration cycle"), "{report}");
+    }
+}
+
 /// The limit of that silence: a witness refused in its signature never reached the table, so nothing records the key it would have held, and its user reports the miss it can see.
 #[test]
 fn a_witness_refused_before_it_registered_leaves_its_user_reporting_no_witness() {
