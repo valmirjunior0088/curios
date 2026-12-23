@@ -282,6 +282,48 @@ fn a_cut_write_to_standard_output_reaches_its_reader_at_the_programs_end() {
     assert!(status.success(), "{status:?}");
 }
 
+/// The code `source` ends with, and what it says on standard error after "cut", where the reader of its standard output goes once its last write was cut.
+fn left_by_its_reader(source: &str) -> (Option<i32>, String) {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_curios"))
+        .env_remove(CABINET)
+        .args(["run", "-"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("the command starts");
+    child
+        .stdin
+        .take()
+        .expect("standard input is piped")
+        .write_all(source.as_bytes())
+        .expect("the command takes the program");
+    let mut said = BufReader::new(child.stderr.take().expect("standard error is piped"))
+        .lines()
+        .map(|line| line.expect("standard error is text"));
+    assert!(said.any(|line| line == "cut"), "the write was not cut");
+    drop(child.stdout.take());
+    let after = said.collect::<Vec<_>>().join("\n");
+    let status = child.wait().expect("the command ends");
+
+    (status.code(), after)
+}
+
+// A last write that was cut, and whose reader then goes, is lost once the program has returned: the run ends with 141, as a `print` whose reader has gone, and says nothing. A code the program exits with stands, 0 as any other.
+#[test]
+fn a_cut_write_whose_reader_goes_ends_a_returning_program_with_141() {
+    for (ending, code) in [
+        ("Io/pure(());", 141),
+        ("Proc/exit(@{}, 0);", 0),
+        ("Proc/exit(@{}, 3);", 3),
+    ] {
+        let (ended, after) = left_by_its_reader(&CUT_LAST.replace("Io/pure(());", ending));
+
+        assert_eq!(ended, Some(code), "{ending} {after}");
+        assert!(!after.contains("could not be written"), "{ending} {after}");
+    }
+}
+
 const FAILED_WRITE: &str = r#"
 use /std/{Show, Str, Try, Result, Io, Proc}
 let said(r: Result(Io/Error, {})) -> Str => match r | success(()) => "ok" | failure(e) => Show/show(e) end;

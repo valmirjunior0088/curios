@@ -927,7 +927,7 @@ impl OsHost {
         Ok(())
     }
 
-    /// Hand on what is still held of standard output's and standard error's writes, waiting on each stream's reader as a process's exit waits on it: what a write a `select` or `timeout` cut left held is written once nothing else will. A stream that fails drops the rest, nothing being left to answer it.
+    /// Hand on what is still held of standard output's and standard error's writes, waiting on each stream's reader as a process's exit waits on it: what a write a `select` or `timeout` cut left held is written once nothing else will. A stream that fails drops the rest and nothing says so: a program that returned has had its streams flushed by `Compiled::run` and its loss told there, and what is left here is an exit's, a trap's, a test's, or the stream after the one that was lost.
     fn hand_on_standard_at_end(&self) {
         for stream in 0..2 {
             let Some(owner) = self.standard_stream(stream + 1) else {
@@ -1035,7 +1035,7 @@ pub fn standard_error_size() -> Option<(u16, u16)> {
         .map(|size| (size.ws_col, size.ws_row))
 }
 
-/// Hand on what the host still holds of the standard streams' writes, then give back every terminal still taken. `instantiate` drops the host after a trap is classified and before the process exits, so a program's end, by its answer, a trap or an `exit`, leaves no message it wrote to standard output or standard error unwritten, and each terminal as the program found it, whether or not the program's own scope ran.
+/// Hand on what the host still holds of the standard streams' writes, then give back every terminal still taken. A run drops the host after a trap is classified and before the process exits, so a program's end, by its answer, a trap or an `exit`, leaves no message it wrote to standard output or standard error unwritten that its reader would still take, and each terminal as the program found it, whether or not the program's own scope ran.
 impl Drop for OsHost {
     fn drop(&mut self) {
         self.hand_on_standard_at_end();

@@ -29,7 +29,7 @@ use {
     super::*,
     curios_abi::HostOps,
     log::{LevelFilter, Log, Metadata, Record, set_logger, set_max_level},
-    std::sync::{Arc, Mutex, Once},
+    std::sync::{Mutex, Once},
     wasmtime::{Engine, Instance, Linker, Memory, Store, Val},
 };
 
@@ -275,12 +275,5 @@ pub fn run_within_heap<H: HostOps + Send + Sync + 'static>(
     host: H,
     heap: usize,
 ) -> Result<u8, Stop> {
-    let host = Arc::new(host);
-
-    compiled.run_in(
-        heap,
-        ForeignBindings::empty(),
-        host_rows(Arc::clone(&host)),
-        host,
-    )
+    compiled.run_to_code(heap, host, ForeignBindings::empty())
 }

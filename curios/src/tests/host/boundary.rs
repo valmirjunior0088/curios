@@ -67,6 +67,32 @@ fn a_status_no_failure_is_named_by_is_carried_as_its_number() {
     );
 }
 
+/// The runtime spells a failure as the library shows it: each a program can be answered, as the program prints it. `WouldBlock` is waited on, and is no error of the library's.
+#[test]
+fn a_failure_reads_alike_from_the_runtime_and_from_the_library() {
+    let program = compile(OPEN).expect("the program compiles");
+    let failures = Failure::NAMED
+        .iter()
+        .copied()
+        .filter(|failure| *failure != Failure::WouldBlock)
+        .chain([Failure::Other(28)]);
+
+    for failure in failures {
+        let (host, io) = MockHost::builder().build();
+        program
+            .run(
+                Failing {
+                    behind: host,
+                    row: HostOp::FileOpen,
+                    failure,
+                },
+                ForeignBindings::empty(),
+            )
+            .expect("the program runs");
+        assert_eq!(String::from_utf8_lossy(&io.output()), failure.to_string());
+    }
+}
+
 /// A write the host answers would block took the whole of its message and still holds some of it, so the library waits on a flush of the handle and never sends the write again: the write succeeds once the flush drains.
 #[test]
 fn a_write_the_host_answers_would_block_is_handed_on_by_a_flush() {

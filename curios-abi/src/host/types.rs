@@ -98,6 +98,29 @@ pub enum Failure {
     Other(u32),
 }
 
+impl fmt::Display for Failure {
+    /// The name `/std/Show` gives the `/std/Io/Error` it decodes into, so a line the runtime says of a failure reads as one the library says. `WouldBlock` decodes into no error, being what is waited on, and is named as its status is.
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
+        formatter.write_str(match self {
+            Failure::NotFound => "not_found",
+            Failure::PermissionDenied => "permission_denied",
+            Failure::AlreadyExists => "already_exists",
+            Failure::ConnectionRefused => "connection_refused",
+            Failure::WouldBlock => "would_block",
+            Failure::TlsError => "tls",
+            Failure::NotEmpty => "not_empty",
+            Failure::IsDirectory => "is_directory",
+            Failure::NotDirectory => "not_directory",
+            Failure::ConnectionReset => "connection_reset",
+            Failure::BrokenPipe => "broken_pipe",
+            Failure::Closed => "closed",
+            Failure::WroteNothing => "wrote_nothing",
+            Failure::Unnumbered => "unnumbered",
+            Failure::Other(errno) => return write!(formatter, "other({errno})"),
+        })
+    }
+}
+
 /// Why a host cannot answer a row that has no failure lane — memory it cannot find, entropy it cannot draw, a poll the system refuses. The call is refused, naming this, rather than answered with a value the host does not have; a row whose failures a guest handles has [`Failure`] instead.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Refusal(pub String);

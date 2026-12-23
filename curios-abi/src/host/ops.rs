@@ -213,7 +213,7 @@ macro_rules! declare_host_rows {
         pub trait HostOps {
             $($(#[doc = $doc])* fn $name(&self, $($p: $t),*) -> $r;)*
 
-            /// Wait until a handle of `on` is ready, as `handle_ready` would report it — at once where one already is, and never before: a sleep the system ends early is slept again. No program calls it: a program suspends on `on`, and the host's loop waits here before advancing it, so the rest it advances finds what it waited for. A system that refuses the wait refuses the run, naming why. `on` is never empty, which is a program waiting on nothing the host holds, and the loop's to report.
+            /// Wait until a handle of `on` is ready, as `handle_ready` would report it — at once where one already is, and never before: a sleep the system ends early is slept again. No program calls it: a program suspends on `on`, and the host's loop waits here before advancing it, so the rest it advances finds what it waited for; once a program has returned, its run waits here for a standard stream to take what is still held of its writes. A system that refuses the wait refuses the run, naming why. `on` is never empty, which is a program waiting on nothing the host holds, and the loop's to report.
             fn wait(&self, on: Vec<Handle>) -> Result<(), Refusal>;
 
             /// File `answer`, a reply that comes later, polled once here: what it settled with where that is at once, or else the handle it is filed under, which is ready once it has settled. No program calls it, nor [`settled`](HostOps::settled): the run's adapter for a row files what the row's answerer hands it, the call suspends on the handle, and the call that asks again reads the reply back. `handle_close` drops a filed answer, and its future with it.

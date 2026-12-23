@@ -4,7 +4,7 @@ use {
     super::test_support::*,
     crate::test_support::*,
     curios_abi::{ChildExit, Failure, Handle, HostFront, HostOp, HostOps, Later},
-    curios_native::{ForeignBindings, test_support::*},
+    curios_native::{Compiled, ForeignBindings, test_support::*},
     std::{
         future,
         sync::atomic::{AtomicBool, AtomicUsize, Ordering},
@@ -531,4 +531,79 @@ fn a_bytes_payload_arrives_whole() {
         .expect("the program runs");
 
     assert_eq!(io.output(), b"/work");
+}
+
+/// What `program` ends with and says on standard error where the call to `row` after its first `honest` fails with `failure`.
+fn ended(program: &Compiled, row: HostOp, honest: usize, failure: Failure) -> (u8, String) {
+    let (host, io) = MockHost::builder().build();
+    let lying = Lying::after(host, row, honest, Err::<(), Failure>(failure));
+    let code = program
+        .run(lying, ForeignBindings::empty())
+        .expect("the program runs to its end");
+
+    (code, String::from_utf8_lossy(&io.errors()).into_owned())
+}
+
+/// A program whose entry is `body`.
+fn entered(body: &str) -> Compiled {
+    compile(&format!("let entry() -> /std/Io({{}}) => {body};\nentry()"))
+        .expect("the program compiles")
+}
+
+/// A program that returns with its last output lost ends as a `print` that met the same failure: 141 and nothing said where the reader has gone, and otherwise 1 and a line saying which stream and why.
+#[test]
+fn a_last_output_lost_ends_a_returning_program_as_a_failing_print_does() {
+    let printing = entered(r#"/std/print("x")"#);
+    let returning = entered("/std/Io/pure(())");
+
+    for (failure, code, said) in [
+        (Failure::BrokenPipe, 141, ""),
+        (
+            Failure::PermissionDenied,
+            1,
+            "standard output could not be written: permission_denied\n",
+        ),
+        (
+            Failure::Other(28),
+            1,
+            "standard output could not be written: other(28)\n",
+        ),
+    ] {
+        let expected = (code, said.to_string());
+        assert_eq!(ended(&printing, HostOp::HandleWrite, 0, failure), expected);
+        assert_eq!(ended(&returning, HostOp::HandleFlush, 0, failure), expected);
+    }
+    assert_eq!(
+        ended(&returning, HostOp::HandleFlush, 1, Failure::Other(28)),
+        (
+            1,
+            "standard error could not be written: other(28)\n".to_string()
+        )
+    );
+}
+
+/// A stream the program closed, or that its host does not have, holds nothing to lose.
+#[test]
+fn a_stream_that_is_not_there_loses_no_output() {
+    let returning = entered("/std/Io/pure(())");
+
+    for failure in [Failure::Closed, Failure::NotFound] {
+        assert_eq!(
+            ended(&returning, HostOp::HandleFlush, 0, failure),
+            (0, String::new())
+        );
+    }
+}
+
+/// A code the program chose stands over a last output lost, `0` as any other.
+#[test]
+fn a_code_a_program_chose_stands_over_a_last_output_lost() {
+    for code in [0, 3] {
+        let exiting = entered(&format!("/std/Proc/exit(@{{}}, {code})"));
+
+        assert_eq!(
+            ended(&exiting, HostOp::HandleFlush, 0, Failure::Other(28)),
+            (code, String::new())
+        );
+    }
 }

@@ -4,8 +4,8 @@ use {
         bool_of, filled, raised, raised_defect,
     },
     curios_abi::{
-        Answer, Answered, Carrier, ENTRY, ForeignFunction, ForeignStore, Handle, HostOp, HostOps,
-        LANE_IN, Mode, Namespace, PANIC, Refusal, RowReply, RunAs, SerialFlow, SerialOp,
+        Answer, Answered, Carrier, ENTRY, Failure, ForeignFunction, ForeignStore, Handle, HostOp,
+        HostOps, LANE_IN, Mode, Namespace, PANIC, Refusal, RowReply, RunAs, SerialFlow, SerialOp,
         SerialParity, Settled, StdioMode, TEST_REPORT, WireReturn, WireType, for_each_host_op,
     },
     curios_tracing::profile,
@@ -904,26 +904,6 @@ impl fmt::Display for PanicTrap {
 
 impl Error for PanicTrap {}
 
-/// What a run answers of how a program ended: one reading where its entry returned, of the result it handed back, and one where it ended with a code, of the code: an exit it asked, a deadlock, or a row its embedder answered by ending it. A trap is neither, and is every run's error alike.
-pub trait Ended: Sized + Send {
-    /// The entry returned `result`, read while the store it lives in is open.
-    fn returned(store: &mut Store<Guest>, result: Option<Rooted<AnyRef>>) -> Result<Self, Stop>;
-
-    /// The run ended with `code`.
-    fn exited(code: u8) -> Self;
-}
-
-/// A program's exit code: the code it exited with, and `0` where its entry returned. What the entry hands back there is the unit every program's description yields, which says nothing and is not read.
-impl Ended for u8 {
-    fn returned(_: &mut Store<Guest>, _: Option<Rooted<AnyRef>>) -> Result<Self, Stop> {
-        Ok(0)
-    }
-
-    fn exited(code: u8) -> Self {
-        code
-    }
-}
-
 /// How a test program's run ended: returned, beside what its test reported through [`TEST_REPORT`] — each check that failed, one record a report, none where the test held — or by an exit, which reports nothing whatever its code, so no code is ever read as an outcome.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TestEnd {
@@ -933,20 +913,10 @@ pub enum TestEnd {
     Exited(u8),
 }
 
-/// How a run ended where what its entry yields is read by nothing and a return is told from an exit: what a test run reads of its end before it hands back what its test reported.
-enum Finished {
+/// How a program's run ended: its entry returned, or the run ended with a code: an exit it asked, a deadlock, or a row its embedder answered by ending it. What the entry hands back is the unit every program's description yields, which says nothing and is not read. A trap is neither, and is every run's error alike.
+pub enum Finished {
     Returned,
     Exited(u8),
-}
-
-impl Ended for Finished {
-    fn returned(_: &mut Store<Guest>, _: Option<Rooted<AnyRef>>) -> Result<Self, Stop> {
-        Ok(Finished::Returned)
-    }
-
-    fn exited(code: u8) -> Self {
-        Finished::Exited(code)
-    }
 }
 
 /// A module's machine code as this engine holds it: what a program is run from and what a declared module is linked from.
@@ -1014,14 +984,14 @@ impl Compiled {
             .map_err(|error| format!("failed to load wasm module: {error}"))
     }
 
-    /// Run the program in a store whose heap grows to `heap` bytes, `bindings` answering its rows ahead of `host`'s and `waiter` waiting between its turns: what [`Compiled::run`] and [`Compiled::run_test`] do at the bound every program has, and a test does at the one it asks for.
-    pub(crate) fn run_in<E: Ended>(
+    /// Run the program in a store whose heap grows to `heap` bytes, `bindings` answering its rows ahead of `host`'s and `waiter` waiting between its turns: what [`Compiled::run_to_code`] and [`Compiled::run_test`] run a program by.
+    fn run_in(
         &self,
         heap: usize,
         bindings: ForeignBindings,
         host: Answers,
         waiter: Arc<dyn HostOps + Send + Sync>,
-    ) -> Result<E, Stop> {
+    ) -> Result<Finished, Stop> {
         instantiate(
             self.module.engine(),
             heap,
@@ -1033,15 +1003,30 @@ impl Compiled {
         )
     }
 
-    /// Run the program under `host`, returning the process exit code: `0` when `main` returns normally, otherwise the code the run ended with: the first an exit asked, `1` for a deadlock, or what an embedder's row ended it with. `bindings` answers rows ahead of the host, a program's own `foreign` declarations among them (pass [`ForeignBindings::empty`] where the host answers every row the program reaches).
+    /// Run the program under `host`, returning the process exit code. Where the run ended with a code, that code: the first an exit asked, `0` included, `1` for a deadlock, or what an embedder's row ended it with. Where `main` returned, `0` once `host` has handed on what it still held of the writes to standard output and standard error, and what a `/std/print` that failed there ends with where it could not. `bindings` answers rows ahead of the host, a program's own `foreign` declarations among them (pass [`ForeignBindings::empty`] where the host answers every row the program reaches).
     pub fn run<H: HostOps + Send + Sync + 'static>(
         &self,
         host: H,
         bindings: ForeignBindings,
     ) -> Result<u8, Stop> {
-        let host = Arc::new(host);
+        self.run_to_code(GUEST_HEAP, host, bindings)
+    }
 
-        self.run_in(GUEST_HEAP, bindings, host_rows(Arc::clone(&host)), host)
+    /// [`Compiled::run`] in a store whose heap grows to `heap` bytes: a test asks for a bound of its own.
+    pub(crate) fn run_to_code<H: HostOps + Send + Sync + 'static>(
+        &self,
+        heap: usize,
+        host: H,
+        bindings: ForeignBindings,
+    ) -> Result<u8, Stop> {
+        let host = Arc::new(host);
+        let rows = host_rows(Arc::clone(&host));
+        let host: Arc<dyn HostOps + Send + Sync> = host;
+
+        match self.run_in(heap, bindings, rows, Arc::clone(&host))? {
+            Finished::Exited(code) => Ok(code),
+            Finished::Returned => last_output(&*host),
+        }
     }
 
     /// [`Compiled::run`] for a program compiled as a test program, which answers [`TEST_REPORT`] itself beside the host's rows, into what this one run keeps, and returns how the run ended: returned with what its test reported, or exited.
@@ -1066,8 +1051,51 @@ impl Compiled {
     }
 }
 
-/// Instantiate `module` against `engine` in a store whose heap grows to `heap` bytes, wire up the host imports, and run its entrypoint, returning what the run asking reads of how it ended. `foreigns` holds the rows the module's `ffi` imports are declared as, `bindings` the answers a module or an embedder gives, `host` the ones the host gives itself, and `waiter` the host that waits between a suspending program's turns and files what a row answers later.
-pub fn instantiate<E: Ended>(
+/// What a shell reports for a process `SIGPIPE` ended, and what `/std/print` ends a program with where its reader has gone.
+const READER_GONE: u8 = 141;
+
+/// The code a program that returned ends with, once `host` has handed on what it still holds of the writes to standard output and then to standard error: `0`, or, at the first that is lost, what a `/std/print` that failed there ends with, [`READER_GONE`] and nothing said, or `1` once standard error is told which stream failed and why, a failure there discarded. A stream the program closed, or that `host` does not have, holds nothing.
+fn last_output(host: &(dyn HostOps + Send + Sync)) -> Result<u8, Stop> {
+    for (stream, name) in [
+        (Handle::Stdout, "standard output"),
+        (Handle::Stderr, "standard error"),
+    ] {
+        match flushed(host, &stream)? {
+            Ok(()) | Err(Failure::Closed | Failure::NotFound) => {}
+            Err(Failure::BrokenPipe) => return Ok(READER_GONE),
+            Err(failure) => {
+                let line = format!("{name} could not be written: {failure}\n");
+                let _ = host.handle_write(Handle::Stderr, line.into_bytes().into());
+                let _ = flushed(host, &Handle::Stderr)?;
+
+                return Ok(1);
+            }
+        }
+    }
+
+    Ok(0)
+}
+
+/// What `host` answers a flush of `stream` once it no longer waits on the stream's reader. A system that refuses the wait refuses the run, as it does between turns.
+fn flushed(
+    host: &(dyn HostOps + Send + Sync),
+    stream: &Handle,
+) -> Result<Result<(), Failure>, Stop> {
+    loop {
+        match host.handle_flush(stream.clone()) {
+            Err(Failure::WouldBlock) => {
+                let watch = host.handle_watch(stream.clone(), false, true);
+                let waited = host.wait(vec![watch.clone()]);
+                host.handle_close(watch);
+                waited.map_err(|refusal| Stop::of("host failure", refusal.0))?;
+            }
+            answered => return Ok(answered),
+        }
+    }
+}
+
+/// Instantiate `module` against `engine` in a store whose heap grows to `heap` bytes, wire up the host imports, and run its entrypoint, returning how it ended. `foreigns` holds the rows the module's `ffi` imports are declared as, `bindings` the answers a module or an embedder gives, `host` the ones the host gives itself, and `waiter` the host that waits between a suspending program's turns and files what a row answers later.
+pub fn instantiate(
     engine: &Engine,
     heap: usize,
     module: &Module,
@@ -1075,12 +1103,12 @@ pub fn instantiate<E: Ended>(
     bindings: ForeignBindings,
     host: Answers,
     waiter: Arc<dyn HostOps + Send + Sync>,
-) -> Result<E, Stop> {
+) -> Result<Finished, Stop> {
     on_guest_stack(move || entered(engine, heap, module, foreigns, bindings, host, waiter))?
 }
 
 /// [`instantiate`], on the thread it is called on.
-fn entered<E: Ended>(
+fn entered(
     engine: &Engine,
     heap: usize,
     module: &Module,
@@ -1088,7 +1116,7 @@ fn entered<E: Ended>(
     bindings: ForeignBindings,
     host: Answers,
     waiter: Arc<dyn HostOps + Send + Sync>,
-) -> Result<E, Stop> {
+) -> Result<Finished, Stop> {
     let mut store = guest_store(engine, heap);
 
     // A module is instantiated into the program's own store, ahead of the program, and answers its rows there beside an embedder's.
@@ -1187,12 +1215,12 @@ fn entered<E: Ended>(
     };
 
     match ended {
-        Ok(result) => match store.data().exit_asked() {
-            Some(code) => Ok(E::exited(code)),
-            None => E::returned(&mut store, result),
-        },
+        Ok(_) => Ok(match store.data().exit_asked() {
+            Some(code) => Finished::Exited(code),
+            None => Finished::Returned,
+        }),
         Err(error) => match error.downcast_ref::<ExitTrap>() {
-            Some(ExitTrap(code)) => Ok(E::exited(*code)),
+            Some(ExitTrap(code)) => Ok(Finished::Exited(*code)),
             None => Err(stopped(&error)),
         },
     }
