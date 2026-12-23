@@ -3,7 +3,7 @@
 use {
     super::test_support::*,
     crate::*,
-    curios_anf::{Analysis, Rhs, Statement, test_support::*},
+    curios_anf::{Analysis, Atom, Rhs, Statement, test_support::*},
     curios_module::RootSource,
     curios_wasm::{Names, to_bytes},
 };
@@ -226,4 +226,91 @@ fn a_program_links_no_value_of_its_scope_it_does_not_reach() {
             "`{computes}` is linked though nothing names it:\n{anf}"
         );
     }
+}
+
+/// How often a program that reads `body`, over a natural `n` known as it runs, writes a call of its own `f`, declared by `declared`: read off what it erases to, before any optimizer.
+fn calls_of_f(declared: &str, body: &str) -> usize {
+    let module = erase_to_anf(&format!(
+        r#"
+        use /std/{{Nat, Str, Char, List}}
+        {declared}
+        let read(n: Nat) -> Nat => {body};
+        let entry() -> /std/Io({{}}) =>
+            let given = List/length(/std/Proc/args()!);
+            /std/print(Nat/to_str(read(given)));
+        entry()
+        "#
+    ));
+
+    module
+        .statements()
+        .iter()
+        .flatten()
+        .filter(|statement| {
+            matches!(
+                statement,
+                Statement::Let { rhs: Rhs::Apply { callee: Atom::Function(callee), .. }, .. }
+                    if module
+                        .function(*callee)
+                        .is_some_and(|function| function.debug_name.as_deref() == Some("/f"))
+            )
+        })
+        .count()
+}
+
+/// A scrutinee that computes is computed once, whatever its arms read of it: a name for the whole beside a case or under a guard, a field, a string, a guard's own pattern. The first two rows read it once with no `let` of the compiler's.
+#[test]
+fn a_scrutinee_that_computes_is_computed_once_whatever_its_arms_read() {
+    let number = "let f(n: Nat) -> Nat => n + 1;";
+    let pair = "let f(n: Nat) -> {Nat, Nat} => (n, n + 1);";
+    let text = "let f(n: Nat) -> Str => Nat/to_str(n);";
+    let unit = "let f(n: Nat) -> {} => match n | 0 => () | _ => () end;";
+    let character = "let f(n: Nat) -> Char => match n | 0 => 'a' | _ => 'b' end;";
+    let structure = "struct P: Type { a: Nat, b: Nat }
+        let f(n: Nat) -> P => P { a = n, b = n + 1 };";
+    let wrapped = "induct Wrap: Type | wrap(k: Nat) end
+        let f(n: Nat) -> Wrap => Wrap/wrap(n);";
+
+    for (declared, body) in [
+        (number, "match f(n) | 0 => 1 | k + 1 => k end"),
+        (number, "match f(n) | m => m * m end"),
+        (number, "match f(n) | 0 => 1 | m => m + 1 end"),
+        (number, "match f(n) | m, m * m > 9 => m | m => m + 1 end"),
+        (
+            number,
+            "match f(n) | 0 => 1 | m, m > 5 => m | m => m + 1 end",
+        ),
+        (pair, "match f(n) | (a, b) => a + b end"),
+        (pair, "match f(n) | (0, b) => b | (a, b) => a + b end"),
+        (pair, "match f(n).0 | 0 => 1 | m => m + 1 end"),
+        (pair, "match | let (0, b) = f(n) => b | _ => 1 end"),
+        (pair, "match f(n) | (_, _) => 1 end"),
+        (structure, "match f(n) | P { a, b } => a + b end"),
+        (unit, "match f(n) | _ => 1 end"),
+        (unit, "match f(n) | () => 1 end"),
+        (structure, "match f(n) | P {} => 1 end"),
+        (character, "match f(n) | 'a' => 1 | c => Char/to_nat(c) end"),
+        (wrapped, "let wrap(k) = f(n); k * k"),
+        (
+            text,
+            r#"Str/length(match f(n) | "a" => "c" | other => other end)"#,
+        ),
+    ] {
+        assert_eq!(calls_of_f(declared, body), 1, "{body}");
+    }
+}
+
+/// An arm's goal and its facts are read off the scrutinee as it is written, where a name in another arm has it computed ahead of the match.
+#[test]
+fn a_goal_that_names_a_computed_scrutinee_is_read_at_each_case() {
+    let source = r#"
+        use /std/{Nat, Eq, prove}
+        use /std/Bool/{False, Holds}
+        let f(n: Nat) -> Nat => match n | 0 => 1 | k + 1 => k end;
+        let nought(n: Nat, below: Holds(f(n) < 1)) -> Eq()(f(n), 0) =>
+            match f(n) | 0 => Eq/refl() | m => match prove(@False) end end;
+        /std/print("ok")
+        "#;
+
+    typecheck(source).unwrap();
 }

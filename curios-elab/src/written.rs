@@ -9,9 +9,9 @@
 use {
     crate::{
         Binders, Context, Entailed, InductCase, Occurrence, Opened, Outcome, Resolution, Trivial,
-        convert_outcome, entail, enter_induct_case, is_prop, method_type, reduce_with, reference,
-        refine_case, resolve_witness, sort_of, states_a_fact, subsume_outcome, synth_neutral,
-        trivially_inhabited, zonk_solved_term_metas,
+        convert_outcome, entail, enter_induct_case, is_prop, method_type, read_through_unnamed,
+        reduce_with, reference, refine_case, resolve_witness, sort_of, states_a_fact,
+        subsume_outcome, synth_neutral, trivially_inhabited, zonk_solved_term_metas,
     },
     curios_common::{InfixOp, Keyed, Plicity, recurse},
     curios_core::{
@@ -34,8 +34,9 @@ use {
     },
 };
 
-/// `term` as a program writes it for a reader standing in the frames the context stands in: see the module documentation. Infallible: a question that cannot be answered leaves its witness as it stands.
+/// `term` as a program writes it for a reader standing in the frames the context stands in: see the module documentation. A local nobody named that stands for a term is written as that term ([`read_through_unnamed`]). Infallible: a question that cannot be answered leaves its witness as it stands.
 pub fn written(context: &mut Context, term: &Term) -> Lowered {
+    let term = read_through_unnamed(context, term);
     Writing {
         entered: Vec::new(),
         unasked: HashMap::new(),
@@ -43,7 +44,7 @@ pub fn written(context: &mut Context, term: &Term) -> Lowered {
         asked: false,
         unrefined: 0,
     }
-    .term(context, term)
+    .term(context, &term)
 }
 
 /// A node the walk wrote, told apart by its address and holding the node, so the address is the node's for as long as the memo keys by it: the walk opens binders and drops what it made, and a node met later could take a freed one's address and be answered with what another was written as.

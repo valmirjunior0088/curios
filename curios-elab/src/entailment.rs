@@ -232,7 +232,7 @@ pub fn states_a_fact(context: &mut Context, name: &Free, type_: &Term) -> Result
     Ok(false)
 }
 
-/// What the fact that states `bound` outright makes of it, its proof where that checks: the first hypothesis, proof field one level down, or conjunct of a conjunction either states, in scope order, and then the first conjunct a live guard's true arm decides ([`conjuncts`], [`guard_conjuncts`]), whose statement converts with the bound and checks against it.
+/// What the fact that states `bound` outright makes of it, its proof where that checks: the first hypothesis, proof field one level down, or conjunct of a conjunction either states, in the order [`binders`] hands them, and then the first conjunct a live guard's true arm decides ([`conjuncts`], [`guard_conjuncts`]), whose statement converts with the bound and checks against it.
 ///
 /// **Conversion alone, and nothing solved.** A statement is put to the bound only where the two convert with no metavariable assigned and no universe constrained, so the step makes no solving choice: a bound still waiting on its subject is stated by no fact yet, and is asked again once the subject is known. Congruence and a fact's consequences are no part of it — within its fragment they are the linear half's, and past it the author's — but a conjunct is no consequence: a conjunction its heads open to, or its reduct is, states each conjunct as its own statement, at any type, as the linear half reads it for its comparisons. The reducts are read by an asking of their own ([`StatedBy`]), which leaves out the statements the first compared whole.
 ///

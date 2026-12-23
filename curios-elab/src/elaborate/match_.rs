@@ -10,9 +10,9 @@ use {
     crate::{
         BinderSite, Context, DeadArm, Error, ParkedMark, SolutionMark, SortReader, check_as,
         check_is_sort, contradicted_guard, decided_sort_of, expect, hold_prop, is_prop, mismatch,
-        pending, quality_of, reduce_with, refine_case, refine_head, refuted_guard,
-        resolved_for_display, same_uncommitted, solve_case_indices, stuck_on_metavar,
-        zonk_solved_term_metas,
+        pending, quality_of, read_through_unnamed, reduce_with, refine_case, refine_head,
+        refuted_guard, resolved_for_display, same_uncommitted, solve_case_indices,
+        stuck_on_metavar, zonk_solved_term_metas,
     },
     curios_analysis::{Invert, catch_all_tests, scrutinee_solution, wholly_pinned},
     curios_common::Plicity,
@@ -32,6 +32,8 @@ use {
 /// A match's scrutinee, elaborated once before any arm is: rebuilt, beside its type as it was inferred, which a refusal states, and that type reduced — what every eliminator reads its carrier off.
 pub struct Scrutinee {
     term: Term,
+    /// What the rebuilt match stands over: the term, or the local a match computed it to ahead of its arms.
+    stands: Term,
     written: Term,
     type_: Term,
 }
@@ -42,10 +44,17 @@ impl Scrutinee {
         let (head, head_type) = elaborate(context, head, Mode::Infer)?;
 
         // The scrutinee is read with its solved metavariables substituted, and so is the goal an arm is checked at: an arm's goal takes the case where the scrutinee occurs in it (`goal_at`), found by identity, and an operator reaches its concept through a witness metavariable of its own, solved and not yet spliced, so two spellings of one comparison are two terms until both are substituted.
+        //
+        // A local nobody named is read as what it was bound to, in a guard's condition as in the scrutinee, so an arm's equation, its goal and a report are the expression's, as they are where the match stands over it.
+        let stands = zonk_solved_term_metas(context, &head);
+        let term = read_through_unnamed(context, &stands);
+        let written = read_through_unnamed(context, &head_type);
+
         Ok(Self {
-            term: zonk_solved_term_metas(context, &head),
-            type_: reduce_with(context, &head_type)?,
-            written: head_type,
+            term,
+            stands,
+            type_: reduce_with(context, &written)?,
+            written,
         })
     }
 
@@ -96,12 +105,10 @@ impl Scrutinee {
     /// The character as its code point, the field its literal is built with: a dispatch on a `Char`'s literals is a natural's, as a byte's is, so Core and the certifier hold nothing new for it.
     pub fn of_char(self, context: &Context) -> Self {
         let code = Term::intrinsic(Intrinsic::NatType);
+        let character = Global::Authored(context.syntax().character.character.qualifier());
         Self {
-            term: Term::proj_struct(
-                self.term,
-                Global::Authored(context.syntax().character.character.qualifier()),
-                0,
-            ),
+            term: Term::proj_struct(self.term, character, 0),
+            stands: Term::proj_struct(self.stands, character, 0),
             written: code.clone(),
             type_: code,
         }
@@ -118,6 +125,7 @@ impl Scrutinee {
         let bytes = Term::intrinsic(Intrinsic::BytesType);
         Ok(Self {
             term: Term::proj_struct(self.term, string, 0),
+            stands: Term::proj_struct(self.stands, string, 0),
             written: bytes.clone(),
             type_: bytes,
         })
@@ -143,6 +151,7 @@ impl Scrutinee {
             term: head,
             written,
             type_,
+            ..
         } = self;
         let carrier: Term = Subterm::Intrinsic(match expected {
             IntrinsicHead::Nat => Intrinsic::NatType,
@@ -363,6 +372,7 @@ fn guarded_out(context: &mut Context, head: &Term, value: &Term) -> Result<bool,
 /// A `Nat` case split with its scrutinee and its result resolved: `0` and `predecessor + 1`.
 pub struct NatSplit {
     head: Term,
+    stands: Term,
     goal: Term,
 }
 
@@ -373,11 +383,12 @@ impl NatSplit {
         goal: &Lowered,
         mode: &Mode,
     ) -> Result<Self, Error> {
+        let stands = scrutinee.stands.clone();
         let (head, _) = scrutinee.of_intrinsic(context, IntrinsicHead::Nat)?;
 
         let goal = resolve_goal(context, goal, mode)?;
 
-        Ok(Self { head, goal })
+        Ok(Self { head, stands, goal })
     }
 
     /// The value of the case `0`.
@@ -434,7 +445,7 @@ impl NatSplit {
     pub fn rebuild(&self, zero: Term, predecessor: &Free, successor: Term) -> (Term, Term) {
         let result_type = self.goal.clone();
         let rebuilt = Subterm::Match(Match {
-            head: self.head.clone(),
+            head: self.stands.clone(),
             goal: self.goal.clone(),
             // `Nat` is the free monoid on one payload-less generator: its cons arm binds just the predecessor, so the carrier is `Nat` and the head is absent.
             cases: Cases::FreeMonoid {
@@ -506,6 +517,7 @@ enum Atoms {
 /// A case split of a list or a packed sequence with its scrutinee and its result resolved: the empty case, and an atom ahead of a tail.
 pub struct SequenceSplit {
     head: Term,
+    stands: Term,
     head_type: Term,
     atoms: Atoms,
     goal: Term,
@@ -519,6 +531,7 @@ impl SequenceSplit {
         goal: &Lowered,
         mode: &Mode,
     ) -> Result<Self, Error> {
+        let stands = scrutinee.stands.clone();
         let (head, head_type, atoms) = match sequence {
             // `List` carries an element type the eliminator must read off the scrutinee (unlike `Nat`, whose carrier is parameterless) — its type must be `List(elem)`.
             Sequence::List => {
@@ -526,6 +539,7 @@ impl SequenceSplit {
                     term: head,
                     written,
                     type_: head_type,
+                    ..
                 } = scrutinee;
                 // A type nothing has decided yet is held to a list, as [`Scrutinee::of_intrinsic`] holds one to its carrier, of an element type left to what pins it.
                 let head_type = match stuck_on_metavar(context, &head_type) {
@@ -563,6 +577,7 @@ impl SequenceSplit {
 
         Ok(Self {
             head,
+            stands,
             head_type,
             atoms,
             goal,
@@ -669,7 +684,7 @@ impl SequenceSplit {
             },
         };
         let rebuilt = Subterm::Match(Match {
-            head: self.head.clone(),
+            head: self.stands.clone(),
             goal: self.goal.clone(),
             cases: Cases::FreeMonoid { carrier },
         })
@@ -755,6 +770,7 @@ fn elaborate_sequence_match(
 /// A dispatch with its scrutinee and its result resolved: a case for each literal written, and the default any other value takes.
 pub struct SwitchSplit {
     head: Term,
+    stands: Term,
     goal: Term,
     carrier: IntrinsicHead,
 }
@@ -768,12 +784,14 @@ impl SwitchSplit {
         goal: &Lowered,
         mode: &Mode,
     ) -> Result<Self, Error> {
+        let stands = scrutinee.stands.clone();
         let (head, _) = scrutinee.of_intrinsic(context, carrier)?;
 
         let goal = resolve_goal(context, goal, mode)?;
 
         Ok(Self {
             head,
+            stands,
             goal,
             carrier,
         })
@@ -828,7 +846,7 @@ impl SwitchSplit {
     pub fn rebuild(&self, keys: Keys, default: Term) -> (Term, Term) {
         let result_type = self.goal.clone();
         let rebuilt = Subterm::Match(Match {
-            head: self.head.clone(),
+            head: self.stands.clone(),
             goal: self.goal.clone(),
             cases: Cases::Switch { keys, default },
         })
@@ -977,6 +995,7 @@ struct InductMatchInput<'a> {
 /// A `Bool` elimination with its scrutinee and its result resolved: the two cases.
 pub struct BoolSplit {
     head: Term,
+    stands: Term,
     goal: Term,
 }
 
@@ -987,11 +1006,12 @@ impl BoolSplit {
         goal: &Lowered,
         mode: &Mode,
     ) -> Result<Self, Error> {
+        let stands = scrutinee.stands.clone();
         let (head, _) = scrutinee.of_intrinsic(context, IntrinsicHead::Bool)?;
 
         let goal = resolve_goal(context, goal, mode)?;
 
-        Ok(Self { head, goal })
+        Ok(Self { head, stands, goal })
     }
 
     /// The case at `value`: `body` is handed the type the arm is typed at, in the frame it is typed in, and answers the arm.
@@ -1015,7 +1035,7 @@ impl BoolSplit {
     pub fn rebuild(&self, false_case: Term, true_case: Term) -> (Term, Term) {
         let result_type = self.goal.clone();
         let rebuilt = Subterm::Match(Match {
-            head: self.head.clone(),
+            head: self.stands.clone(),
             goal: self.goal.clone(),
             cases: Cases::Bool {
                 false_case,
@@ -1111,6 +1131,8 @@ pub struct SecondName {
 
 pub struct NominalSplit {
     head: Term,
+    /// What the rebuilt match stands over ([`Scrutinee`]).
+    stands: Term,
     head_type: Term,
     name: Global,
     universes: Universes,
@@ -1138,6 +1160,7 @@ impl NominalSplit {
     ) -> Result<Self, Error> {
         let Scrutinee {
             term: head,
+            stands,
             written,
             type_: head_type,
         } = scrutinee;
@@ -1185,6 +1208,7 @@ impl NominalSplit {
 
         Ok(Self {
             head,
+            stands,
             head_type,
             name,
             universes,
@@ -1542,7 +1566,7 @@ impl NominalSplit {
 
         // A match with one arm over a proposition whose indices pin its payload states the instance it eliminates: reduction fires it on that instance and reads no binder's type, so what it is moves with the term and with nothing else.
         let (head, head_type, goal) = match &self.convoy {
-            None => (self.head.clone(), &self.head_type, &self.goal),
+            None => (self.stands.clone(), &self.head_type, &self.goal),
             Some(convoy) => (convoy.head(), convoy.head_type(), convoy.goal()),
         };
         let stated =
@@ -1719,6 +1743,7 @@ pub fn absurd(
         context,
         InductMatchInput {
             scrutinee: Scrutinee {
+                stands: proof.clone(),
                 term: proof,
                 written: empty.clone(),
                 type_: empty,

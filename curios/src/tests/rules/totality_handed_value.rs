@@ -110,6 +110,37 @@ fn a_function_a_retained_let_binds_reads_a_computed_local_by_name() {
     );
 }
 
+// A proof an arm takes of a scrutinee that computes is a field of a value computed ahead of the arm, so it reaches nothing, as through a `let`. Read off the call where the proof stands, it reaches the recursion.
+#[test]
+fn a_proof_an_arm_takes_of_a_computed_scrutinee_is_read_by_name() {
+    let program = control(
+        r#"
+    use /std/{Nat, Str, print}
+    use /std/Bool/{Holds}
+
+    let low(k : Nat) -> {e : Nat, Holds(e < 10)} => low(k);
+
+    let shown(e : Nat, p : Holds(e < 10)) -> Str => Nat/to_str(e);
+
+    let read(n : Nat) -> Str =>
+        match n
+        | 0 => "computed first"
+        | _ => match low(n) | (e, p) => shown(e, p) end
+        end;
+
+    print(read(0))
+    "#,
+        b"computed first",
+    );
+    refused_as_reaching_loop(
+        &program.refused(&[(
+            "match low(n) | (e, p) => shown(e, p) end",
+            "shown(low(n).e, low(n).1)",
+        )]),
+        "/read",
+    );
+}
+
 // A lemma is erased whole, so nothing computes a `let` in its body: the lemma reads the binding by value, and reaches `loop`.
 #[test]
 fn a_let_in_a_lemmas_body_is_read_by_value() {

@@ -1,6 +1,11 @@
 //! The lints elaboration decides as it files a declaration's record: `unused-binder` and `unused-let` once it has credited them — a binder only a proof the elaborator writes reads is used wherever that proof is written, `_` among them, and a credit names the declaration whose binder was read and no other — and `unused-case`, a match of one arm whose body reads nothing its case states.
 
-use {super::test_support::*, crate::*, curios_common::About, curios_surface::LintKind};
+use {
+    super::test_support::*,
+    crate::*,
+    curios_common::{About, fill},
+    curios_surface::LintKind,
+};
 
 /// The bound of `/` in the result type is discharged from `ok`, which nothing names: the proof is written while the type elaborates, under the type's own binder.
 #[test]
@@ -222,6 +227,30 @@ pub let bounded(t: Bytes) -> Holds(Bytes/to_nat(t) < Nat/pow(256, Bytes/length(t
     );
 
     assert_eq!(lints_of(&unit), Vec::<String>::new());
+}
+
+/// A pattern's name for a proof the value it takes apart holds is used where `prove` reads that proof: the value is held under a local of its own, ahead of the pattern's names, and the proof is read by the name someone wrote. A `let` that names the value stands ahead of the pattern's names and is read in their place.
+#[test]
+fn a_pattern_s_name_for_a_proof_is_used_by_the_proof_that_reads_it() {
+    let over = |matched: &str| {
+        unused_binders(&unit_of(&fill!(
+            "use /std/{Nat, prove}
+use /std/Bool/{Holds}
+
+pub let kept(f: (Nat) -> {value: Nat, below: Holds(value < 3)}, n: Nat) -> {value: Nat, below: Holds(value < 3)} =>
+    ${matched}
+    | (k, p) => (value = k, below = prove())
+    end;
+",
+            matched
+        )))
+    };
+
+    assert_eq!(over("match f(n)"), Vec::<String>::new());
+    assert_eq!(
+        over("let q = f(n);\n    match q"),
+        ["unused binder\n  `p` is never used\n  write `_` in its name's place"]
+    );
 }
 
 /// An action bound to `_` and never run is a description nothing performs: the `let` does nothing, and running it is as likely the way out as deleting it.

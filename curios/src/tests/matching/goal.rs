@@ -387,6 +387,42 @@ fn a_goal_in_an_arm_on_an_equation_is_asked_at_the_side_kept() {
     );
 }
 
+// A scrutinee computed ahead of its match is bound under no name: a goal in an arm has no line for it, and a field's type names the expression.
+#[test]
+fn a_goal_names_a_computed_scrutinee_as_it_is_written() {
+    let report = error(
+        r#"
+        use /std/{Nat, prove}
+        use /std/Bool/{Holds}
+        let f(n: Nat) -> {k: Nat, Holds(k < 10)} =>
+            match n | 0 => (k = 1, prove()) | _ => (k = 2, prove()) end;
+        let a(n: Nat) -> Nat => match f(n) | (k, p) => ? end;
+        /std/print("")
+        "#,
+    );
+
+    assert!(
+        report.contains("│  n : Nat\n│  k : Nat\n│  p : Holds(f(n).k < 10)\n│  ? ≈ n"),
+        "{report}"
+    );
+}
+
+// A pattern inside a `let`'s pattern is read through each local the lowering bound on the way, so the goal takes the case where it names the expression.
+#[test]
+fn a_goal_under_a_nested_let_pattern_takes_the_case_of_the_expression() {
+    let report = error(
+        r#"
+        use /std/{Nat}
+        induct Wrap: Type | wrap(k: Nat) end
+        let f(n: Nat) -> {Wrap, Nat} => (Wrap/wrap(n), n);
+        let q(n: Nat, F: (Wrap) -> Type) -> F(f(n).0) => let (wrap(k), _) = f(n); ?;
+        /std/print("")
+        "#,
+    );
+
+    assert!(report.contains("`F(Wrap/wrap(k))` expected"), "{report}");
+}
+
 // A binder no source names is no candidate fit, from the facts in scope as from the scope itself: a fit is a paste, and nothing can be written for it. Where nothing else the report shows mentions it, its scope line is `_`.
 #[test]
 fn an_unnamed_binder_is_offered_as_no_fit() {

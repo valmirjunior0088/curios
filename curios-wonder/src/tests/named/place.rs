@@ -569,3 +569,20 @@ fn a_use_and_a_mod_lines_names_answer_what_they_name() {
         ("/Shapes/Colour", Declared::Inductive, false, Some((2, 16)))
     );
 }
+
+const TAKEN_APART: &str = "use /std/{Nat, prove}\nuse /std/Bool/{Holds}\nlet f(n: Nat) -> {k: Nat, Holds(k < 10)} =>\n    match n | 0 => (k = 1, prove()) | _ => (k = 2, prove()) end;\nlet keep(@m: Nat, x: Holds(m < 10)) -> Nat => m;\nlet a(n: Nat) -> Nat => match f(n) | (k, taken) => keep(taken) end;\n/std/print(\"\")";
+
+/// A binder of a pattern whose scrutinee is computed ahead of the match answers its type over the expression the program writes, where it is bound and where it is read alike.
+#[test]
+fn a_type_over_a_computed_scrutinee_names_the_expression() {
+    for nth in [0, 1] {
+        let Some(Stands::Local {
+            type_: Some(type_), ..
+        }) = at(TAKEN_APART, "taken", nth, 0).map(|answer| answer.stands)
+        else {
+            panic!("no local stands there");
+        };
+
+        assert!(type_.contains("f(n)"), "{type_}");
+    }
+}

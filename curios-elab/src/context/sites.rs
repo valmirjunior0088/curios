@@ -11,7 +11,7 @@ use {
         recorded, reduce_with, site_lints, zonk_solved_term_metas,
     },
     curios_core::{
-        Bound, Definitions, Extent, Global, HeadKey, Subterm, Term, WitnessKey, WrittenBinder,
+        Bound, Definitions, Extent, Free, Global, HeadKey, Subterm, Term, WitnessKey, WrittenBinder,
     },
     curios_surface::{FieldLabel, Lint, Lowered, SiteClass, WrittenAt},
     curios_tracing::sample,
@@ -245,6 +245,18 @@ impl Context<'_> {
             .into_iter()
             .filter_map(|((declaration, place), class)| Some((declaration?, place, class)))
             .collect()
+    }
+
+    /// Read each local of `values` as what it stands for in the type of every site opened and not yet taken: a local nobody named has no spelling the site's reader knows ([`Context::unnamed_labels`]).
+    pub(crate) fn read_sites_through(&mut self, values: &[(Free, Term)]) {
+        if values.is_empty() {
+            return;
+        }
+        let mut opened = std::mem::take(&mut self.underway.sites.opened);
+        for site in &mut opened {
+            site.type_ = zonk_solved_term_metas(self, &site.type_).substitute(values);
+        }
+        self.underway.sites.opened = opened;
     }
 
     /// The binder lints of the declaration declaring `names`, decided as its record is filed: the sites its lowering found no written name reads ([`curios_surface::Mints::unread`]), less every binder a proof it wrote read, worded by the class each site's openings decide now; and beside them the lints its lowering decided ([`curios_surface::Mints::lints`]), which nothing elaboration writes moves. Asked before the declaration's trace is taken, since what deciding a class reads is the declaration's too.

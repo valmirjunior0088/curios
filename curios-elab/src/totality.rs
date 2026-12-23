@@ -524,6 +524,9 @@ fn checked_proof_positions(
     cache: &mut Zonked,
 ) -> Result<Vec<Position>, Error> {
     let labels = context.checked_labels(mark, Erased::Proof);
+    // Read before the labels go with the terms: what hover answers of a place, and of a written binder, names no local its reader has no name for.
+    let unnamed = context.unnamed_labels(mark);
+    context.read_sites_through(&unnamed);
     let checked = context.split_checked(mark);
     // What each written place settled at, kept for the declaration's record: the last recorded at a place, which is the term as it stands in what holds it. Every place is one of its own text: what it reads of another declaration is read under no position, of its own unit (`Context::publish`) as of a unit in scope (`Established::published`).
     let mut settled = Vec::<SettledPlace>::new();
@@ -545,7 +548,10 @@ fn checked_proof_positions(
             };
             let entry = SettledPlace {
                 at,
-                type_: type_.clone(),
+                type_: match unnamed.is_empty() {
+                    true => type_.clone(),
+                    false => by_value(&type_, &unnamed),
+                },
                 local,
             };
             match placed.get(&at) {

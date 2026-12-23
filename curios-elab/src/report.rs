@@ -13,9 +13,10 @@ use {
     super::{
         Beside, Context, CycleMember, DeadArm, Error, Escaping, Folded, HeldFrames, Parted,
         Rejected, Relation, Reported, TypeGiven, applied_head, callee, circuit_through,
-        contracted_redexes, decided_sort_of, differ, is_monad, monad_shape, normalize,
-        numeral_default, parted, quality_of, reduce_forced, settle_qualities, stuck_on_metavar,
-        watched, writes_operation, written, zonk_solved_term_metas,
+        contracted_redexes, decided_sort_of, differ, is_monad, locals_outside_spines, monad_shape,
+        normalize, numeral_default, parted, quality_of, read_outside_spines, reduce_forced,
+        settle_qualities, stuck_on_metavar, watched, writes_operation, written,
+        zonk_solved_term_metas,
     },
     curios_analysis::{By, blocker, stopped_at},
     curios_core::{
@@ -576,7 +577,25 @@ pub fn obligation_shown(context: &mut Context, this: &Term, that: &Term) -> (Ter
 fn held(context: &Context, term: &Term) -> Term {
     let term = &numerals_at_their_default(context, term);
 
-    settle_qualities(context, &zonk_solved_term_metas(context, term))
+    settle_qualities(context, &read_through_unnamed(context, term))
+}
+
+/// `term` with the solutions that have landed substituted and each local nobody named that stands for a term, a scrutinee computed ahead of its match, read as that term, until it names none: the one spelling its author has for the local.
+///
+/// It comes to an end since a value names only what was bound ahead of it. A member of a recursive group is read by its own name: what it is defined as while its group is checked is its slot, which is filled with that name.
+pub fn read_through_unnamed(context: &Context, term: &Term) -> Term {
+    let mut read = zonk_solved_term_metas(context, term);
+    loop {
+        let values = locals_outside_spines(&read)
+            .into_iter()
+            .filter(|name| !name.nameable() && !context.is_recursive_member(name))
+            .filter_map(|name| Some((name, context.definition_body(&name)?.clone())))
+            .collect::<Vec<_>>();
+        if values.is_empty() {
+            return read;
+        }
+        read = zonk_solved_term_metas(context, &read_outside_spines(&read, &values));
+    }
 }
 
 /// `term` as a report shows it to its reader: as it is held ([`held`]), with every redex that unfolds no name contracted ([`contracted_redexes`]) and each text or character the compiler built written as the literal its value is ([`spelled_texts`]), where the reader writes that ([`reader_writes`]); and evaluated where they do not ([`evaluated`]). A type nobody wrote reads as its reader can write it, a format's built a character at a time, through its texts.

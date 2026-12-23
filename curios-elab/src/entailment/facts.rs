@@ -1589,9 +1589,16 @@ pub fn solved(context: &mut Context, term: &Term) -> Result<Term, Error> {
     Ok(zonk_solved_term_metas(context, &reduced))
 }
 
-/// The hole's own binders, in scope order, each at its innermost binding: the frames past the base, read as a metavariable born here is. An arm assumes again each local its case re-types, at the case's statement, which is the outer one with the case's solution substituted, so the outer binding states no fact the inner one does not.
+/// The hole's own binders, each at its innermost binding: the frames past the base, read as a metavariable born here is. They are in scope order, those someone wrote ahead of those nobody did, so a fact both a matched value's own local and the pattern's binder state is read by the name in the program, which is then a name something reads. An arm assumes again each local its case re-types, at the case's statement, which is the outer one with the case's solution substituted, so the outer binding states no fact the inner one does not.
 pub fn binders(context: &Context) -> Vec<(Free, Term)> {
-    context.birth_telescope().iter().cloned().collect()
+    let (mut written, unwritten) = context
+        .birth_telescope()
+        .iter()
+        .cloned()
+        .partition::<Vec<_>, _>(|(name, _)| context.written_of(name).is_some());
+    written.extend(unwritten);
+
+    written
 }
 
 /// What a hypothesis states, each statement beside the proof that inhabits it and where it came from: the hypothesis itself, or the fields of a tuple or a structure, one level down and in their order.

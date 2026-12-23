@@ -4,7 +4,7 @@ mod tests;
 use {
     super::{
         BirthTelescope, Context, Error, GoalReport, ReaderScope, Suggestions, callee, goal_shown,
-        reduces_to_false, settle_qualities, suggest_candidates, written,
+        read_through_unnamed, reduces_to_false, settle_qualities, suggest_candidates, written,
     },
     crate::Reported,
     curios_common::recurse,
@@ -1045,6 +1045,31 @@ pub fn report_goals(
             .filter(|obligation| obligation.goals.contains(id))
             .map(|obligation| (obligation.this.clone(), obligation.that.clone()))
             .collect::<Vec<_>>();
+        // A local nobody named that stands for a term is read as the term where the goal stands. One the program computes has no line in its scope, and a proof keeps its own, since a bound is proved from it.
+        let (telescope, result, solution, held_up) = context.reporting(|context| {
+            context.standing_on(&frames, |context| {
+                let context = &*context;
+                let read = |term: &Term| read_through_unnamed(context, term);
+
+                (
+                    telescope
+                        .iter()
+                        .filter(|(name, _)| {
+                            name.nameable()
+                                || context.definition_body(name).is_none()
+                                || context.recorded(&Term::free_var(name)) != Term::free_var(name)
+                        })
+                        .map(|(name, type_)| (*name, read(type_)))
+                        .collect::<Vec<_>>(),
+                    read(&result),
+                    context.metavar_solution(*id).map(read),
+                    held_up
+                        .iter()
+                        .map(|(this, that)| (read(this), read(that)))
+                        .collect::<Vec<_>>(),
+                )
+            })
+        });
         // Each term is shown as a report shows it, a solution being a reduct that may hold what no reader could write back; then written as a program writes it where the goal stands, standing on the frames it was born under — a `use` argument resolution puts back there left out, a method called as a program calls it — its universe instances left to the printer to leave out (Curios cannot even spell `.{…}`, so a report never shows one — solved or unsolved).
         let (mut scope, mut goal, mut solution, mut obligations) = context.reporting(|context| {
             let scope = telescope
@@ -1057,10 +1082,7 @@ pub fn report_goals(
                 })
                 .collect::<Vec<_>>();
             let goal = Reported::from(goal_shown(context, &result));
-            let solution = context
-                .metavar_solution(*id)
-                .cloned()
-                .map(|solution| Reported::from(goal_shown(context, &solution)));
+            let solution = solution.map(|solution| Reported::from(goal_shown(context, &solution)));
             // The drain's surrendered conversions this goal holds up, already in display form, shown again as every other term is.
             let obligations = held_up
                 .iter()

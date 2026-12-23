@@ -32,13 +32,13 @@ use {
     curios_common::{Plicity, SyntaxRegistry, recurse},
     curios_core::{
         Atom, Bound, Build, Free, Global, InductArm, Intrinsic, IntrinsicHead, Keyed, Keys, Label,
-        Many, Mention, Nat, Scope, StructType, Subterm, Telescope, Term, TupleType,
+        Many, Mention, Nat, Proj, Scope, StructType, Subterm, Telescope, Term, TupleType,
     },
     curios_num::{Integer, Natural},
     curios_surface::{
         Arm, Ending, EntryLabel, FieldLabel, Lowered, LoweredElements, LoweredGuard, LoweredNumLit,
-        LoweredPattern, LoweredSlot, Matrix, Numeral, Row, Subpattern, WrittenAt, WrittenPlace,
-        written_pattern,
+        LoweredPattern, LoweredSlot, Matrix, Node, Numeral, Row, Subpattern, Transient, WrittenAt,
+        WrittenPlace, WrittenProj, written_pattern,
     },
     std::{
         collections::{BTreeMap, BTreeSet},
@@ -55,7 +55,64 @@ pub fn elaborate_matrix(
     term: &Lowered,
     mode: Mode,
 ) -> Result<(Term, Term), Error> {
+    if let Some(bound) = computed_once(context, matrix, term) {
+        return elaborate(context, &bound, mode);
+    }
+
     Compiler::over(context, matrix, term, mode.clone()).whole(context, mode)
+}
+
+/// The match `term` holds, over its scrutinee computed ahead of it: a `let` of no name around the match on what it binds. A column is a term, which the dispatch, each name and each field read of it write again, so a scrutinee that computes is bound where an arm names it or takes it apart into its fields, none among them. `None` where nothing reads it a second time, where it is a read already ([`is_read`]), and where it is a tuple written in place, whose values are columns of their own, each read where the cases before it stand.
+fn computed_once(context: &mut Context, matrix: &Matrix, term: &Lowered) -> Option<Lowered> {
+    let rows = matrix.rows().collect::<Vec<_>>();
+    let read_again = match rows.as_slice() {
+        // A lone name is the one `let` the match comes to.
+        [row] if row.guards().is_empty() => takes_its_fields(row.pattern()),
+        rows => rows.iter().any(|row| {
+            matches!(Shape::of(row.pattern()), Shape::Binder) || takes_its_fields(row.pattern())
+        }),
+    };
+    let head = &matrix.head;
+    if !read_again || is_read(head) || tuple_literal(head).is_some() {
+        return None;
+    }
+
+    let placed = |bound: Lowered, written: &Lowered| match written.extent() {
+        Some(extent) => bound.with_extent(extent),
+        None => bound,
+    };
+    let name = context.fresh_written(None);
+    let over = Matrix {
+        head: placed(Lowered::free_var(&name.0), head),
+        arms: matrix.arms.clone(),
+    };
+    let hole = Lowered::hole(context.mint_metavar());
+    let bound = Lowered::let_(
+        &name,
+        hole,
+        head.clone(),
+        placed(Lowered::matrix(over), term),
+    );
+
+    Some(placed(bound, term))
+}
+
+/// Whether `pattern` takes the value it matches apart into its fields: a tuple or a structure, one of no fields among them, whose value is computed as any other's is.
+fn takes_its_fields(pattern: &LoweredPattern) -> bool {
+    matches!(Shape::of(pattern), Shape::Apart(Apart::Fields(_)))
+}
+
+/// Whether `term` computes nothing: a local, a declaration, whose value is computed once, or a field read of one.
+fn is_read(mut term: &Lowered) -> bool {
+    loop {
+        term = match &**term {
+            Node::Core(Subterm::Proj(Proj { head, .. }))
+            | Node::Transient(Transient::Proj(WrittenProj { head, .. })) => head,
+            Node::Core(Subterm::Var(_) | Subterm::Instance(_))
+            | Node::Transient(Transient::Name(_)) => return true,
+            _ => return false,
+        };
+    }
 }
 
 /// What a row writes at one column beside the place of the first binder it writes there among its row's, or nothing where the compiler put the column under a pattern another row wrote, which the row reads as a binder that binds nothing.

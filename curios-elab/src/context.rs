@@ -337,6 +337,23 @@ impl<'s> Context<'s> {
         read
     }
 
+    /// What each local nobody named, bound by a block that ended since `mark`, stands for, as a type reads it ([`Context::checked_labels`]): what a type told to its reader reads the local as, since the reader has no name for it. Nothing is read where every local has one.
+    pub(crate) fn unnamed_labels(&self, mark: usize) -> Vec<(Free, Term)> {
+        let unnamed = self
+            .underway
+            .checked
+            .labels_since(mark, Erased::Type)
+            .any(|(label, _)| !label.nameable());
+        if !unnamed {
+            return Vec::new();
+        }
+
+        self.checked_labels(mark, Erased::Type)
+            .into_iter()
+            .filter(|(label, _)| !label.nameable())
+            .collect()
+    }
+
     /// Begin a unit's items: the declarations they make, which place each of its names, and the names of those its walk is to decide, none finished yet; every other declaration of the unit is a baseline's, and finished. No lemma of the unit is on offer until its walk says so ([`Context::offer_lemmas`]).
     pub(crate) fn begin_unit(&mut self, declarations: Declarations, unfinished: BTreeSet<Global>) {
         self.underway.declarations = declarations;

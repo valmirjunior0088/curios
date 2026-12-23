@@ -92,7 +92,7 @@ impl Convoy {
                 split.params.clone(),
                 vec![left.clone(), Term::free_var(&side.binder)],
             ),
-            argument: split.head.clone(),
+            argument: split.stands.clone(),
         };
 
         // What the goal and each proof's type are read through: a proof ahead of the side, which it holds.

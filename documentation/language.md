@@ -847,7 +847,7 @@ Alternatives stand at the top of an arm, and no pattern holds them: `some('a' | 
 
 ### Guards
 
-An arm may write guards after its patterns, each after a comma: a `Bool` term, which passes where it is `true`, or `let pattern = term`, which passes where the term's value matches the pattern. An arm is taken by a value its pattern matches where every guard passes. Its guards run from the left, each only where the ones before it passed, and the names a bind guard binds are in scope in the guards after it and in the body.
+An arm may write guards after its patterns, each after a comma: a `Bool` term, which passes where it is `true`, or `let pattern = term`, which passes where the term's value matches the pattern. An arm is taken by a value its pattern matches where every guard passes. Its guards run from the left, each only where the ones before it passed, and the names a bind guard binds are in scope in the guards after it and in the body. The value matched is computed before any guard runs, a tuple written in place apart, each of whose values is computed where an arm reads it.
 
 ```crs
 use /std/{Nat, Option}
