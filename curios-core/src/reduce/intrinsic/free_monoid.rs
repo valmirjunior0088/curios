@@ -70,6 +70,11 @@ fn charge_fused(reducer: &mut impl Reducer, bytes: u64) -> Result<(), ReduceErro
     reducer.spend(Cost::packed_bytes(bytes).saturating_mul(2))
 }
 
+/// Charges for the `count` elements a list opens with, before they are gathered: a value that names one part twice at every level holds one for each path. A count past the word is charged as the longest the word holds, which no budget affords.
+pub fn charge_items(reducer: &mut impl Reducer, count: &Natural) -> Result<(), ReduceError> {
+    reducer.spend(Cost::collection(u64::try_from(count).unwrap_or(u64::MAX)))
+}
+
 /// The generator a located index names, read straight out of the literal run holding it: a `Byte`, read here and nowhere else.
 pub fn element_of_run(run: &Binary, local: usize) -> Option<Subterm> {
     run.byte(local)

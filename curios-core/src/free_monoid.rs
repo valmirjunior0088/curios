@@ -542,8 +542,8 @@ impl Sequence {
         }
     }
 
-    /// The elements an already-reduced list opens with, and what follows them. `None` where it opens with none.
-    pub fn items(&self, value: &Term) -> Option<(Vec<Term>, Term)> {
+    /// The elements an already-reduced list opens with, one for each path to it: as many as [`Sequence::counted`] says, which a caller charges first.
+    pub fn items(value: &Term) -> Vec<Term> {
         let mut reading = Reading::of(value);
         let mut items = Vec::new();
         while let Some(Stretch::Items(run, at)) = &reading.stretch {
@@ -552,7 +552,7 @@ impl Sequence {
             reading.skip(length);
         }
 
-        (!items.is_empty()).then(|| (items, reading.rest(self)))
+        items
     }
 
     /// What an already-reduced value certainly holds: the generators it opens with that are terms, whether it opens with any, and what follows them where anything does.

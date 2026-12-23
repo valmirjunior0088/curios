@@ -1491,10 +1491,11 @@ pub fn reduce_intrinsic(
                     .reduce(image(items.to_vec()))
                     .map(Term::unwrap_or_clone);
             }
-            match Sequence::List(a.clone()).items(&list) {
-                Some((items, rest)) => {
+            match Sequence::List(a.clone()).counted(&list) {
+                Some((count, rest)) => {
                     // The image of the elements read, one term each beside the node that holds them.
-                    reducer.spend(Cost::collection(items.len() as u64))?;
+                    charge_items(reducer, &count)?;
+                    let items = Sequence::items(&list);
                     let rest =
                         Term::intrinsic(Intrinsic::list_map(a.clone(), b.clone(), rest, f.clone()));
                     reducer
@@ -1529,10 +1530,12 @@ pub fn reduce_intrinsic(
                     .fold(init, |acc, item| step(item, acc));
                 return reducer.reduce(folded).map(Term::unwrap_or_clone);
             }
-            match Sequence::List(element.clone()).items(&list) {
-                Some((items, rest)) => {
-                    reducer.spend(Cost::collection(items.len() as u64))?;
-                    let folded = items.into_iter().fold(init, |acc, item| step(item, acc));
+            match Sequence::List(element.clone()).counted(&list) {
+                Some((count, rest)) => {
+                    charge_items(reducer, &count)?;
+                    let folded = Sequence::items(&list)
+                        .into_iter()
+                        .fold(init, |acc, item| step(item, acc));
                     reducer
                         .reduce(Term::intrinsic(Intrinsic::list_fold(
                             element.clone(),

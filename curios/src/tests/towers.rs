@@ -132,6 +132,23 @@ fn a_sixty_line_doubled_value_is_compared() {
     assert!(program("let same: Eq()(0x[..b60, 0x01], 0x[..c60, 0x02]) = Eq/refl();").is_err());
 }
 
+/// A fold over a list that holds the line before it twice, sixty lines, has a step for each element, and is refused for its budget before they are gathered.
+#[test]
+fn a_fold_over_a_sixty_line_doubled_list_is_refused_for_its_budget() {
+    let run = vec!["7"; 65].join(", ");
+    let mut source = format!("use /std/{{Eq, List, Nat}}\n\npub let l0: List(Nat) = [{run}];\n");
+    for below in 0..60 {
+        source.push_str(&format!(
+            "pub let l{}: List(Nat) = [..l{below}, ..l{below}];\n",
+            below + 1
+        ));
+    }
+    source.push_str("let folded: Eq()(List/fold(l60, 0, (_: Nat, n: Nat) => n), 0) = Eq/refl();\n\n/std/print(\"ok\")\n");
+
+    let refusal = compiles(&source).expect_err("a fold takes a step an element");
+    assert!(refusal.contains("budget spent"), "{refusal}");
+}
+
 /// A closed call whose value shares its parts is compiled in its size. The optimizer asks of each value that it would write out whether a description stands in it, and a tree of sixty-four levels that each hold the one below twice has 2⁶⁴ paths to ask along and sixty-four parts: built by a recursion and matched once, and written a line a level and handed to a recursion beside a value the program reads as it runs.
 #[test]
 fn a_closed_value_of_shared_parts_compiles_in_its_size() {
