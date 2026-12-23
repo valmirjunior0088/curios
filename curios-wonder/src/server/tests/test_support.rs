@@ -75,7 +75,7 @@ pub fn scratch() -> PathBuf {
 pub fn overlay(text: &str) -> Documents {
     let address = Uri::from_str("file:///scratch.crs").expect("a plain address");
     let mut documents = Documents::default();
-    documents.open(address, text.to_string());
+    documents.open(address, 1, text.to_string());
 
     documents
 }

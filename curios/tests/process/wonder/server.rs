@@ -176,7 +176,7 @@ fn closed(uri: &str) -> String {
     )
 }
 
-/// The server publishes the record the query would have rendered — the goal at its own occurrence, as information — from the buffer the editor holds, and clears it once the edit removes it.
+/// The server publishes the record the query would have rendered — the goal at its own occurrence, as information — from the buffer the editor holds, and clears it once the edit removes it, each list by the version it was checked from.
 #[test]
 fn the_server_publishes_from_the_buffer_and_clears() {
     let root = temporary("server");
@@ -202,6 +202,7 @@ fn the_server_publishes_from_the_buffer_and_clears() {
         "{published}"
     );
     assert!(published.contains(r#""severity":3"#), "{published}");
+    assert!(published.contains(r#""version":1"#), "{published}");
     assert!(
         published.contains(r#""start":{"character":19,"line":0}"#),
         "{published}"
@@ -210,6 +211,7 @@ fn the_server_publishes_from_the_buffer_and_clears() {
     editor.send(&fill!(r#"{"jsonrpc":"2.0","method":"textDocument/didChange","params":{"textDocument":{"uri":"${uri}","version":2},"contentChanges":[{"text":"/std/print(\"\")\n"}]}}"#, uri));
     let cleared = editor.receive();
     assert!(cleared.contains(r#""diagnostics":[]"#), "{cleared}");
+    assert!(cleared.contains(r#""version":2"#), "{cleared}");
 
     let output = editor.finish();
     assert!(

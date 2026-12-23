@@ -9,11 +9,12 @@ use {
     },
 };
 
-/// A document the editor holds: the address it opened it at, the file that address came to last, and its text.
+/// A document the editor holds: the address it opened it at, the file that address came to last, and the version and text it holds.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Document {
     pub address: Uri,
     pub path: PathBuf,
+    pub version: i32,
     pub text: String,
 }
 
@@ -36,12 +37,13 @@ pub struct Documents(Vec<Document>);
 
 impl Documents {
     /// Hold `text` at `address`, as the document opened last, and answer its path. `None` for an address that names no local file, which is not held.
-    pub fn open(&mut self, address: Uri, text: String) -> Option<PathBuf> {
+    pub fn open(&mut self, address: Uri, version: i32, text: String) -> Option<PathBuf> {
         let path = path_of(&address)?;
         self.close(&address);
         self.0.push(Document {
             address,
             path: path.clone(),
+            version,
             text,
         });
 
@@ -49,11 +51,12 @@ impl Documents {
     }
 
     /// Leave the document at `address` reading `text`, as the one edited last, and answer its path. `None` where nothing is open there.
-    pub fn edit(&mut self, address: &Uri, text: String) -> Option<PathBuf> {
+    pub fn edit(&mut self, address: &Uri, version: i32, text: String) -> Option<PathBuf> {
         let document = self.close(address)?;
         let path = document.settled();
         self.0.push(Document {
             path: path.clone(),
+            version,
             text,
             ..document
         });
@@ -79,6 +82,14 @@ impl Documents {
     /// The document a check reads the file at `path` from: of those open on it, the one opened or edited last.
     pub fn read_at(&self, path: &Path) -> Option<&Document> {
         self.0.iter().rev().find(|document| document.path == path)
+    }
+
+    /// The version of the document at `address` that a check read. `None` where nothing is open there, and where the file was read from a document at another address that holds another text.
+    pub fn version(&self, address: &Uri) -> Option<i32> {
+        let document = self.at(address)?;
+        let read = self.read_at(&document.path)?;
+
+        (read.text == document.text).then_some(document.version)
     }
 
     /// Every address open on the file at `path`.

@@ -557,9 +557,12 @@ impl Server {
                     return Ok(());
                 };
                 let TextDocumentItem {
-                    uri: address, text, ..
+                    uri: address,
+                    version,
+                    text,
+                    ..
                 } = params.text_document;
-                if let Some(path) = self.documents.open(address, text) {
+                if let Some(path) = self.documents.open(address, version, text) {
                     self.check(vec![path], Raised::Document)?;
                 }
             }
@@ -571,7 +574,11 @@ impl Server {
                 };
                 // Nothing is open at the address of a document no local file holds, an unsaved buffer's for one.
                 if let Some(change) = params.content_changes.into_iter().last()
-                    && let Some(path) = self.documents.edit(&params.text_document.uri, change.text)
+                    && let Some(path) = self.documents.edit(
+                        &params.text_document.uri,
+                        params.text_document.version,
+                        change.text,
+                    )
                 {
                     self.check(vec![path], Raised::Document)?;
                 }
@@ -1430,7 +1437,7 @@ impl Analyst {
             }
 
             for at in self.shown.forget() {
-                publish(self.sender.as_ref(), at, Vec::new())?;
+                self.publish(at, Vec::new())?;
             }
 
             // What the next burst is weighed against. A batch that checked nothing measures nothing: a save with no document open names none.
@@ -1577,7 +1584,7 @@ impl Analyst {
             })
             .collect();
         for (at, diagnostics) in self.shown.check(document, subject, said) {
-            publish(self.sender.as_ref(), at, diagnostics)?;
+            self.publish(at, diagnostics)?;
         }
 
         // Left for the protocol thread to answer a place from (see [`Answers`]), after the publish, so what a check says waits on nothing a request may ask later. A document whose subject has nothing to read leaves none, which answers every place of it with nothing.
@@ -1605,10 +1612,24 @@ impl Analyst {
 
         let at = self.addresses(document);
         for (at, diagnostics) in self.shown.stopped(document, at, stopped.diagnostic()) {
-            publish(self.sender.as_ref(), at, diagnostics)?;
+            self.publish(at, diagnostics)?;
         }
 
         Ok(())
+    }
+
+    /// Send the editor what is said of the file at `uri`, by the version of it that was checked, which is how an editor that has moved on since places the list.
+    fn publish(&self, uri: Uri, diagnostics: Vec<Diagnostic>) -> Result<(), String> {
+        let version = self.opened.version(&uri);
+
+        (self.sender)(Message::Notification(lsp_server::Notification::new(
+            PublishDiagnostics::METHOD.to_string(),
+            PublishDiagnosticsParams {
+                uri,
+                diagnostics,
+                version,
+            },
+        )))
     }
 
     /// Every address the editor is sent what is said of the file at `path`: each it is open at, or the one its folder leads to where it is open at none.
@@ -1813,23 +1834,6 @@ fn offset_of(text: &str, position: Position) -> usize {
     }
 
     start + within
-}
-
-fn publish(
-    sender: &dyn Fn(Message) -> Result<(), String>,
-    uri: Uri,
-    diagnostics: Vec<Diagnostic>,
-) -> Result<(), String> {
-    let params = PublishDiagnosticsParams {
-        uri,
-        diagnostics,
-        version: None,
-    };
-
-    sender(Message::Notification(lsp_server::Notification::new(
-        PublishDiagnostics::METHOD.to_string(),
-        params,
-    )))
 }
 
 fn reply_unhandled(connection: &Connection, id: RequestId, method: &str) -> Result<(), String> {
