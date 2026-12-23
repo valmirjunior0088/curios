@@ -30,6 +30,12 @@ struct Editor {
     reader: BufReader<ChildStdout>,
 }
 
+/// What a server that ended left: what it wrote after the last message read, and how it ended.
+struct Left {
+    after: String,
+    output: Output,
+}
+
 impl Editor {
     fn launch(root: &Path) -> Self {
         let mut child = Command::new(env!("CARGO_BIN_EXE_curios"))
@@ -129,15 +135,23 @@ impl Editor {
     fn finish(mut self) -> Output {
         self.send(r#"{"jsonrpc":"2.0","id":9,"method":"shutdown","params":null}"#);
         // Looked for rather than assumed to be next: the analyst answers on its own thread, so a publish a test had no reason to read can still be ahead of the response.
-        while !self.receive().contains(r#""id":9"#) {}
+        self.response(9);
+
+        self.exit().output
+    }
+
+    /// Send `exit`, and read on to the server's end.
+    fn exit(mut self) -> Left {
         self.send(r#"{"jsonrpc":"2.0","method":"exit","params":null}"#);
         // Read to the end rather than closing the pipe under the writer. A publish arriving after the read end is gone is a broken pipe, which the server reports as the session having failed — so dropping the reader here would make every test that left one in flight fail on the way out, for a reason that is the test's and not the server's.
-        let mut rest = String::new();
-        self.reader.read_to_string(&mut rest).ok();
-
-        self.child
+        let mut after = String::new();
+        self.reader.read_to_string(&mut after).ok();
+        let output = self
+            .child
             .wait_with_output()
-            .expect("the command is waited on")
+            .expect("the command is waited on");
+
+        Left { after, output }
     }
 }
 
@@ -1406,4 +1420,81 @@ fn a_loose_file_and_standard_input_leave_nothing_generated() {
         !root.join(".curios").exists(),
         "a question with no project wrote beside its file"
     );
+}
+
+/// A session ends as the protocol has it: with 1 where `exit` comes with no `shutdown`, and with 0 behind one, though an answer to a request of the server's and a request come between the two, the request refused as invalid.
+#[test]
+fn a_session_ends_by_whether_it_was_asked_to_shut_down() {
+    let root = temporary("ended");
+    fs::create_dir_all(&root).unwrap();
+    let launched = || {
+        let mut editor = Editor::launch(&root);
+        editor
+            .send(r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{}}}"#);
+        editor.receive();
+        editor.send(r#"{"jsonrpc":"2.0","method":"initialized","params":{}}"#);
+        editor
+    };
+
+    assert_eq!(launched().exit().output.status.code(), Some(1));
+
+    let mut editor = launched();
+    editor.send(r#"{"jsonrpc":"2.0","id":2,"method":"shutdown","params":null}"#);
+    editor.response(2);
+    editor.send(r#"{"jsonrpc":"2.0","id":"client/registerCapability","result":null}"#);
+    editor.send(r#"{"jsonrpc":"2.0","id":3,"method":"textDocument/hover","params":{}}"#);
+    let refused = editor.response(3);
+    assert!(refused.contains("-32600"), "{refused}");
+    assert_eq!(editor.exit().output.status.code(), Some(0));
+}
+
+/// An `exit` waits for no check: a document whose check outlasts the goodbye is never answered.
+#[test]
+fn an_exit_leaves_the_check_in_hand() {
+    let root = temporary("left");
+    fs::create_dir_all(&root).unwrap();
+    let uri = format!("file://{}", root.join("scratch.crs").display());
+    let text = (0..1_000)
+        .map(|index| format!("let v{index}: /std/Nat = {index};\n"))
+        .collect::<String>()
+        + "/std/print(\"\")\n";
+
+    let mut editor = Editor::launch(&root);
+    editor.send(r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{}}}"#);
+    editor.receive();
+    editor.send(r#"{"jsonrpc":"2.0","method":"initialized","params":{}}"#);
+    editor.send(&opened(&uri, &text));
+    editor.send(r#"{"jsonrpc":"2.0","id":2,"method":"shutdown","params":null}"#);
+    let left = editor.exit();
+
+    assert_eq!(left.output.status.code(), Some(0));
+    assert!(left.after.contains(r#""id":2"#), "{}", left.after);
+    assert!(!left.after.contains("publishDiagnostics"), "{}", left.after);
+}
+
+/// A stream closed with no `exit` is answered to its end: a document opened before it closed is still checked, and told.
+#[test]
+fn a_closed_stream_is_answered_to_its_end() {
+    let root = temporary("closed-stream");
+    fs::create_dir_all(&root).unwrap();
+    let uri = format!("file://{}", root.join("scratch.crs").display());
+
+    let mut editor = Editor::launch(&root);
+    editor.send(r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{}}}"#);
+    editor.receive();
+    editor.send(r#"{"jsonrpc":"2.0","method":"initialized","params":{}}"#);
+    editor.send(&opened(&uri, "let m: /std/Str = 1;\n/std/print(\"\")\n"));
+    drop(editor.child.stdin.take());
+
+    let mut told = String::new();
+    editor
+        .reader
+        .read_to_string(&mut told)
+        .expect("the stream is read");
+    let output = editor
+        .child
+        .wait_with_output()
+        .expect("the command is waited on");
+    assert!(told.contains("type mismatch"), "{told}");
+    assert!(output.status.success());
 }

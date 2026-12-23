@@ -69,7 +69,7 @@ use {
             DocumentLinkRequest, DocumentSymbolRequest, FoldingRangeRequest, Formatting,
             GotoDefinition, GotoImplementation, GotoImplementationParams, HoverRequest,
             InlayHintRefreshRequest, InlayHintRequest, RegisterCapability, Request,
-            SelectionRangeRequest, SemanticTokensFullRequest, SemanticTokensRefresh,
+            SelectionRangeRequest, SemanticTokensFullRequest, SemanticTokensRefresh, Shutdown,
             WorkDoneProgressCreate,
         },
     },
@@ -97,7 +97,9 @@ pub const SETTLE: Duration = Duration::from_millis(150);
 /// The invariant this states is the whole design: **never wait more than a tenth of what the work it might save would cost.** A burst then costs at most a tenth of a check to coalesce, and an isolated edit is delayed by at most that — so the wait is worth having where a check is expensive and disappears where it is not, with no figure to tune per project.
 const SETTLE_SHARE: u32 = 10;
 
-/// Serve until the editor says shutdown, filing into the cabinet `cabinet` names or each project's own, over the streams the editor speaks the protocol on, handed in: the process's standard input and output, which the command line hands it, or a caller's own, as the bench runs a server in its process.
+/// Serve until the editor ends the session, by `exit` or by closing its stream, filing into the cabinet `cabinet` names or each project's own, over the streams the editor speaks the protocol on, handed in: the process's standard input and output, which the command line hands it, or a caller's own, as the bench runs a server in its process.
+///
+/// A check in hand at an `exit` is left to end with the process the editor asked to end, so a caller that goes on after the session closes the stream instead, which is answered to its end.
 pub fn serve(
     judging: &Judging,
     manifest: Option<&Path>,
@@ -153,6 +155,8 @@ pub fn serve(
 
     let (jobs, inbox) = mpsc::channel();
     let answers = Answers::default();
+    // Held here and lent to the analyst, so the end of the session takes it back whatever the analyst is doing.
+    let sending = Arc::new(connection.sender.clone());
     let analyst = {
         let mut analyst = Analyst {
             answers: Arc::clone(&answers),
@@ -168,8 +172,14 @@ pub fn serve(
             refreshed: 0,
             // A closure rather than the channel's own type, so this file names no channel crate: `lsp-server` re-exports none, and what the analyst needs is only a way to send.
             sender: {
-                let sender = connection.sender.clone();
-                Box::new(move |message| sender.send(message).map_err(|error| error.to_string()))
+                let sending = Arc::downgrade(&sending);
+                Box::new(move |message| {
+                    let sender = sending
+                        .upgrade()
+                        .ok_or_else(|| "the session has ended".to_string())?;
+
+                    sender.send(message).map_err(|error| error.to_string())
+                })
             },
         };
         thread::spawn(curios_tracing::heard(move || analyst.run(&inbox)))
@@ -189,26 +199,65 @@ pub fn serve(
         server.check(vec![root], Raised::Warming)?;
     }
 
-    let served = (|| {
-        for message in &connection.receiver {
-            if shutting_down(&connection, &message)? {
-                return Ok(());
-            }
-            server.handle(&connection, message)?;
-        }
-        Ok::<(), String>(())
-    })();
+    let ended = conversed(&connection, &mut server);
 
-    // The analyst ends when its channel does; the writer thread ends when the last sender is dropped, and both the connection and the analyst hold one — so everything is dropped before anything is joined, or the join waits forever.
+    // The analyst's channel closes, so it ends once it has answered what it was handed.
     drop(server);
-    let analysed = analyst
-        .join()
-        .unwrap_or_else(|_| Err("the analyst panicked".to_string()));
+    let analysed = match &ended {
+        // Nothing waits for a check the editor asked to end with the process: what it files is staged and renamed. An analyst that has ended is still heard, since one that failed left what came after it unanswered.
+        Ok(Ending::Exit) | Err(_) if !analyst.is_finished() => Ok(()),
+        _ => analyst
+            .join()
+            .unwrap_or_else(|_| Err("the analyst panicked".to_string())),
+    };
+    // The analyst's way back to the editor goes with the connection's own sender, so the writer thread ends once it has written what was sent: every sender is dropped before it is joined, or the join waits forever.
+    drop(sending);
     drop(connection);
     // The session's own error first: dropping the connection closes the reader's channel, so the reader fails on whatever the editor had already written, and reporting that would name a channel where the session ended on something else.
     let joined = io.join();
 
-    served.and(analysed).and(joined)
+    ended.and(analysed).and(joined)
+}
+
+/// How the editor ended the session.
+enum Ending {
+    /// By `exit`, which asks the process to end.
+    Exit,
+    /// By closing its stream, which asks nothing of the process.
+    Closed,
+}
+
+/// Answer the editor until it ends the session. An `exit` with no `shutdown` before it is a failure, as the protocol has it.
+///
+/// Between the two a request is refused as invalid, and anything else is passed over: an answer to a request of the server's was on its way when the editor asked for the shutdown.
+fn conversed(connection: &Connection, server: &mut Server) -> Result<Ending, String> {
+    let mut shut = false;
+    for message in &connection.receiver {
+        match message {
+            Message::Notification(notification) if notification.method == Exit::METHOD => {
+                return match shut {
+                    true => Ok(Ending::Exit),
+                    false => Err("the editor sent `exit` with no `shutdown` before it".to_string()),
+                };
+            }
+            Message::Request(request) if shut => reply(
+                connection,
+                Response::new_err(
+                    request.id,
+                    lsp_server::ErrorCode::InvalidRequest as i32,
+                    format!("{} is asked after `shutdown`", request.method),
+                ),
+            )?,
+            Message::Request(request) if request.method == Shutdown::METHOD => {
+                shut = true;
+                reply(connection, Response::new_ok(request.id, ()))?;
+            }
+            _ if shut => {}
+            message => server.handle(connection, message)?,
+        }
+    }
+
+    Ok(Ending::Closed)
 }
 
 /// The two threads carrying the protocol between the streams a session is handed and its connection.
@@ -263,16 +312,6 @@ fn carried(
     });
 
     (session, Carriers { reader, writer })
-}
-
-/// Whether `message` is the shutdown request — answered here, and followed by waiting for the `exit` that ends the session.
-fn shutting_down(connection: &Connection, message: &Message) -> Result<bool, String> {
-    match message {
-        Message::Request(request) => connection
-            .handle_shutdown(request)
-            .map_err(|error| error.to_string()),
-        _ => Ok(false),
-    }
 }
 
 /// Whether the client takes progress the server begins, which is what a check's narration is sent as.
@@ -866,6 +905,11 @@ fn respond(
         }
     };
 
+    reply(connection, response)
+}
+
+/// Send the editor `response`.
+fn reply(connection: &Connection, response: Response) -> Result<(), String> {
     connection
         .sender
         .send(Message::Response(response))
@@ -1846,14 +1890,14 @@ fn offset_of(text: &str, position: Position) -> usize {
 }
 
 fn reply_unhandled(connection: &Connection, id: RequestId, method: &str) -> Result<(), String> {
-    connection
-        .sender
-        .send(Message::Response(Response::new_err(
+    reply(
+        connection,
+        Response::new_err(
             id,
             lsp_server::ErrorCode::MethodNotFound as i32,
             format!("{method} is not served"),
-        )))
-        .map_err(|error| error.to_string())
+        ),
+    )
 }
 
 mod address;

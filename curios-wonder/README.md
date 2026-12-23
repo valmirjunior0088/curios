@@ -68,6 +68,14 @@ What the compiler knows about a program, handed out as records: the `wonder` eng
 
 **Rejected.** A process per check, as Lean's server runs a worker per file, which also outlives a stack overflow and an exhausted memory: a place is answered from memory the analyst shares with the protocol thread, and a process apart would need a protocol between the two. Publishing nothing for a check that stopped, as rust-analyzer does for a file whose analysis panicked: the editor then shows the file clean.
 
+### An `exit` ends the process, whatever check is in hand
+
+**Decision.** At `exit` the server writes what it had answered and returns, and a check still running ends with the process (`serve`, `src/server.rs`). A stream closed with no `exit` is answered to its end.
+
+**Rationale.** Nobody reads the answer of a check the editor has left, and one check may take many seconds. A process may be ended at any moment, so whatever a check files is staged and renamed already, and what the check in hand had not filed is compiled again by the next session. An editor's client ends a server that stays in any case. A caller that closes the stream still reads what it asked, and one that goes on after it, as the bench does, is left no thread running.
+
+**Rejected.** Stopping between two documents alone, which leaves the longest wait, one document's check, as it was. A stop asked inside a unit, which puts a question about the editor in the loops of both checkers.
+
 ## Measuring a question's latency
 
 The bench takes the figures its records hold, `reopen_measurements` and `keystroke_measurements` (`xbench/src/measurements/reopen.rs`), each session a server in the bench's process over a pipe each way. A session by hand speaks the same protocol to the binary:
