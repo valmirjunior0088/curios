@@ -843,12 +843,18 @@ impl Floating {
         // Widened so the clamps cannot overflow: the lexer admits any exponent an `i32` holds, and a sum at its ceiling is exactly what the overflow clamp exists to answer, not to panic on.
         let magnitude = places + i64::from(exponent);
 
-        // The value is under `10^magnitude` and at least `10^(magnitude - 1)`. `10^-324 < 2^-1075`, half the least subnormal; `10^309 > 2^1024`, past the rounding threshold above the largest finite value, so a magnitude of 310 is past it.
+        // The value is under `10^magnitude` and at least `10^(magnitude - 1)`. `10^-324 < 2^-1075`, half the least subnormal; `10^309 > 2^1024`, past the rounding threshold above the largest finite value, so a magnitude of 310 is past it. A value past an end stands in for the numeral, and [`round`] answers it.
         if magnitude <= -324 {
-            return Self::zero(negative);
+            return round(
+                negative,
+                &Natural::one(),
+                -1200,
+                false,
+                Rounding::TiesToEven,
+            );
         }
         if magnitude >= 310 {
-            return Self::infinite(negative);
+            return round(negative, &Natural::one(), 1100, false, Rounding::TiesToEven);
         }
 
         let ten = Natural::from(10u32);
