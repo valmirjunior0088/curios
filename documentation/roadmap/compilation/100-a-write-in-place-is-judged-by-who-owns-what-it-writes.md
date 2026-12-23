@@ -1,8 +1,8 @@
 # A write in place is judged by who owns what it writes
 
-**What breaks today.** A value nothing else holds is copied where a plain reading of the program says it may be written: two entries of [the findings](000-findings.md) name programs that pay it. The analysis that looks for writes has one rule for each case somebody met. Six times a case nobody had met made it wrong, and a pure program printed a wrong number with no error. The judgment now refuses such a write, so a seventh would cost a copy; but the analysis that has to be right case by case is still there, beside the rule that has no cases.
+**What breaks today.** A write in place that was not made is said nowhere. The judgment refuses a write it cannot show right, and the program copies there: whoever reads `wonder --footprint` sees how many values a function rebuilds, and not that another was refused, nor what still held it.
 
-**Its next step is stage 4**, a delivery: stages 1 to 3 have landed, so the judgment stands over today's analysis, held by its written modules and by modules drawn at random, and a write it refuses is a copy. **Restated on 2026-12-23**, after a prototype: the search takes the place of today's analysis in the same effort, since the judgment refused no write that was right, and the search found every write today's analysis finds in the library and the programs. The rule gained the sentences the prototype showed missing.
+**Its next step is stage 5**, a delivery: stages 1 to 4 have landed. The judgment decides every write, the search proposes them and chooses the functions to copy, and the analysis that was believed before is gone.
 
 ## In short
 
@@ -25,20 +25,20 @@ It printed 138002, and 290002 is right. Nothing names `r` after the inner `match
 
 **The rule, in one sentence.** A value may be written into only where the compiler can say the one place it stands, and nothing else holds it there or will read it afterwards.
 
-**What changes.** Today one analysis both looks for writes and is believed. Under this work the judgment is what is believed, and the search looks for writes by asking it: it assumes the most, and gives up whatever the judgment refuses. A write not accepted is not made: the program copies, answers rightly, and the report says so.
+**What changes.** One analysis both looked for writes and was believed. Now the judgment is what is believed, and the search looks for writes by asking it: it assumes the most, and gives up whatever the judgment refuses. A write not accepted is not made: the program copies, answers rightly, and, with stage 5, the report says so.
 
 **What it costs.**
 
 | Who | What |
 | --- | --- |
-| A program | A copy, wherever the judgment refuses a write that was right. The prototype lost none of today's 173 in the library's tests or 65 in 32 programs, and in small modules drawn at random 3 of 1,173 with nothing gained in exchange |
-| Every compile | More time in this pass: 1.8 s against 0.8 s on `programs/toml_round_trip.crs`, by an untuned prototype on a busy machine. Stage 4 brings it down, and the user decides on the figure |
-| The compiler | 1,500 to 2,000 lines come, a guess, and 1,260 to 1,600 or more of the 3,713 lines of `sharing.rs` go |
+| A program | A copy, wherever the judgment refuses a write that was right. None of those the analysis before it made was lost in 32 programs or in the library's tests. The programs had 57 rebuilt rows, 8 lists and 34 copied functions, and have 60, 8 and 33; the library had 171 rows and has 173 |
+| Every compile | More work in this pass: 5,430 million instructions against 3,060 on `programs/toml_round_trip.crs`, the largest program, or 1.8 times. The count before is without the judgment, which came with stage 2 |
+| The compiler | `sharing.rs` goes from 3,713 lines to about 1,700, beside about 2,300 of the judgment and the search |
 | The tests | One generator and one small interpreter written by hand, about 1,100 lines. A closure stands in them for a box and a cell, which the judgment shares alike |
 
-## What is wrong today
+## What was wrong
 
-The proof is `curios-cps/src/sharing.rs`. It decides which constructions write into a dying value, and it is believed: `verify_rebuilds` (`curios-cps/src/verify.rs`) holds a write to no later read of the value's own name, and leaves the rest to tests. Each of these was a way to reach a value that the proof did not list:
+The proof was `curios-cps/src/sharing.rs`. It decided which constructions write into a dying value, and it was believed: `verify_rebuilds` (`curios-cps/src/verify.rs`) holds a write to no later read of the value's own name, and leaves the rest to tests. Each of these was a way to reach a value that the proof did not list:
 
 | Commit | The way not listed |
 | --- | --- |
@@ -49,7 +49,7 @@ The proof is `curios-cps/src/sharing.rs`. It decides which constructions write i
 | `453f3d654` | a part's name is dead, and its holder is read or handed on: the program above |
 | `453f3d654` | an element's name is dead, and a second read names it: 2002 printed for 28002 |
 
-The proof asks about names, and a write happens to an object. So "may anything else reach this object?" is asked once for each way a name arises: `read_again`, `held_until`, `part_kept_after`, `outlived_by_a_part`, `handed_beside_an_owner`, `consumed_under`, `rebuilt_under` and `reached_from_its_holder` each answer for some.
+The proof asked about names, and a write happens to an object. So "may anything else reach this object?" was asked once for each way a name arises, by eight functions that each answered for some.
 
 ## The goal
 
@@ -166,7 +166,7 @@ A list operation that lifts a list loses every name that may be that list at onc
 
 ### Constants, and constructors not known
 
-- **A constant is one object everybody shares.** It may be handed anywhere, an owned parameter included, and is never written into. So a write asks that no constant may be its value there: `clear_of_constants`, over `constant_tags`, as today. A name that may be a constant has no place for it, which is why a kept slot is shown by its read and not by where its value stands.
+- **A constant is one object everybody shares.** It may be handed anywhere, an owned parameter included, and is never written into. So a write asks that no constant may be its value there: `clear_of_constants`, over `constant_tags`. A constant is followed by its row and its tag. One of another row is no value of the row written: each row is a final type of its own in the emitted module, and a write casts to it. A name that may be a constant has no place for it, which is why a kept slot is shown by its read and not by where its value stands.
 - **An update of a constant list may be owned**, since an unplaced `ListSet` answers a fresh leaf and a constant's elements are constants. `Map`'s wedge is one: the first update of its sixteen empty nodes copies them, and the second writes into the copy.
 - **A slot whose constructor is not known is shared if it is shared under any.** What a construction with a computed tag stores there is shared, and its place is marked unless it is shared under all. A read under no tag test marks nothing: it answers a name that may be something shared and may stand at the slot, or something shared alone where it is shared under all. A mark made by a read would end with the function that read, and its caller would never hear of it.
 
@@ -454,7 +454,7 @@ What asks for a lift is a write, or what is stated owned: the parameter an argum
 
 ### How the search chooses which functions to copy
 
-A function some calls hand a value nothing else holds, and others a shared one, is copied, one version for each. The search decides which. Before any copy is made it keeps one set of statements for each version of every function, and every call starts at the reusing version. A refusal that would weaken a parameter of that version for a call's sake sends that call to the base version instead. The functions reached both ways are copied, within the limits of today. The statements then carry over to the copies, and the search for writes starts from them, so a module is not searched twice from the beginning.
+A function some calls hand a value nothing else holds, and others a shared one, is copied, one version for each. The search decides which. Before any copy is made it keeps one set of statements for each version of every function, and every call starts at the reusing version. A refusal that would weaken a parameter that version takes apart, for a call's sake, sends that call to the base version instead. Over any other parameter it weakens the parameter: a key an insertion stores says nothing of whether its map may be written into. A version no call reaches is not judged: what it would refuse says nothing of any run, and a slot shared on its account would be shared for the versions that do run. The functions reached both ways are copied, within the limits of today. The statements then carry over to the copies, and the search for writes starts from them, so a module is not searched twice from the beginning.
 
 ### What a reader is told
 
@@ -479,36 +479,11 @@ The refusals are kept by the CPS module, by function, as it keeps its heap twins
 
 The branch leaves the compiler whole after each stage, and lands once, after the fifth.
 
-4. **The search takes the analysis's place.** It proposes the writes; then it chooses the copies; then its second run starts from the statements of the first; then what it lets go is deleted. Check:
-   - As many writes as before in every program and in the library, or each one lost is named and accepted by the user.
-   - The findings "Keeping a number read out of a part counts as holding the part" and "Reading a value through a recursive function before it is rebuilt copies it", each by its own check; their entries go.
-   - `a_shared_payload_shares_its_slot_and_a_shared_child_its_construction` passes as it is written. Five tests of `rebuild` that expect a copy where a write is safe are restated, each shown to the user.
-   - The pass takes at most twice the time it took before on `programs/toml_round_trip.crs`, or the user decides on the figure.
-
 5. **[What a reader is told](#what-a-reader-is-told).** Check: a test of `--footprint` over a module with one write refused reads its count and its line; beside it, one with none reads 0 and no line.
-
-## What it lets go
-
-What is bought is not size: a fault of this kind costs a copy, and no longer an answer. With stage 4 these go:
-
-- **The ways a name arises**: `read_again`, `held_until`, `may_read_one_slot`, `part_kept_after`, `reached_from_its_holder`, `holder`, `outlived_by_a_part`, `parts`, `held_past`, `may_keep`, `reads_where_handed`, `writable_fields`, `with_fields`, `handed_beside_an_owner`, `consumed_under`, `rebuilt_under`, `named_with`, `transfers`, `overwrites`.
-- **Touching and reaching**: `Touches`, `Touched`, `Past`, `touches`, `reaches` and its three kin, `point_reaches` and its kin, `reached`, `home`, `may_bind_again_to_itself`, `returns_without_rebinding`.
-- **Sharing as a fixpoint**: `Shared`, `Key`, `Facts::solve`, `sources`, `handed_dead`, `arg_dead`, `stored_values`, `shared_by`, `held_lists`.
-- **Borrowing**: `borrowed`, `must_own`, `consumed`, `consumes`, `read_values`, `rows_built_by_region` and the two that list receivers.
-- **Choosing the copies**: `routes`, `route`, and the solving of both versions together.
-
-**What stays**: `aggregates`, `constant_tags`, `guard`, `clear_of_constants` and `written`, which the judgment reads; and `payload_slots`, the accessors, `Facts::rebuilds` and `Facts::writes`, which only choose what to propose or to weaken, their conditions on sharing gone.
-
-**What a failure costs:**
-
-| Fails at | What is left |
-| --- | --- |
-| Stage 4 | The judgment over today's analysis: a fault costs a copy, and never an answer |
 
 ## Open
 
 - **An index handed on by a jump.** `[i]` read before a jump and written at `[i']` after it do not match, though they are one number. This refuses, and writes nothing wrong. `Map/insert` hands none on, and no program met needs it: a refusal that names it asks for steps to follow a jump as names do.
-- **What it costs to compile.** The state is a function's names by their places, joined at each continuation, and the depth of the cut moves it. Settled by stage 4's figures.
 
 ## Left as they are
 
@@ -523,21 +498,21 @@ What is bought is not size: a fault of this kind costs a copy, and no longer an 
 - **Futhark** recomputes aliases and checks consumption over its core language after each pass, by default, and calls a failure a compiler bug ([Pipeline.hs](https://github.com/diku-dk/futhark/blob/master/src/Futhark/Pipeline.hs), [TypeCheck.hs](https://github.com/diku-dk/futhark/blob/master/src/Futhark/IR/TypeCheck.hs)).
 - **Swift** gives each value of its intermediate language an ownership kind, and its verifier holds every use to it ([Ownership.md](https://github.com/swiftlang/swift/blob/main/docs/SIL/Ownership.md)).
 - **Rust's Polonius** follows which loans a name may hold, and refuses what invalidates a live one ([its rules](https://rust-lang.github.io/polonius/rules/loans.html)). A lent parameter's set of places is that.
-- **MLIR** decides bufferization in place by one analysis that is believed ([its documentation](https://mlir.llvm.org/docs/Bufferization/)), as Curios does today.
+- **MLIR** decides bufferization in place by one analysis that is believed ([its documentation](https://mlir.llvm.org/docs/Bufferization/)), as Curios did.
 - **Borrow inference** is the search's nearest kin. Lean 4 starts every parameter borrowed and marks owned what must be, to a fixpoint ([InferBorrow.lean](https://github.com/leanprover/lean4/blob/master/src/Lean/Compiler/LCNF/InferBorrow.lean)). "Fully-Automatic Type Inference for Borrows with Lifetimes" (OOPSLA 2026, [doi 10.1145/3798221](https://doi.org/10.1145/3798221); only its abstract was read) puts a reference count in where inference fails. Curios keeps no count, so it copies.
 
 ## Rejected
 
-- **A shorter cut for a lent parameter**, `t` becoming `t…` as soon as the parameter gains a place below `t`. A loop then settles in fewer rounds, and a name keeps fewer places. It refuses writes that are right: a loop that walks down one child, then a write into the other child, then a read of where the walk stopped. If stage 4 finds the places too many, a lower depth is tried first.
+- **A shorter cut for a lent parameter**, `t` becoming `t…` as soon as the parameter gains a place below `t`. A loop then settles in fewer rounds, and a name keeps fewer places. It refuses writes that are right: a loop that walks down one child, then a write into the other child, then a read of where the walk stopped. Were the places found too many, a lower depth is tried first.
 - **A cut at one step.** It refuses writes that are right: over small modules drawn at random, 27 verdicts were refused by it alone and none accepted by it alone, against a cut at three.
 - **`dup` and `drop`**, as Perceus and Lean place them. They keep a count, and Curios keeps none, so a `dup` could only mean "shared from here on", which a statement says without a node.
 - **A count at run time.** [A value costs when it is kept, not when it is named](../../design/compilation/a-value-costs-when-it-is-kept-not-when-it-is-named.md) rejects it: on a collected heap a count frees nothing, and one too low corrupts a shared value.
 - **A check at run time alone**, a written value marked dead and a read of it stopping the run. It says what one run did. `a_program_answers_alike_rebuilding_in_place_or_not` already runs the corpus both ways, and it passed while the faults above stood.
 - **Starting the search with continuations' parameters owned.** It lost 16 of the 65 writes of the 32 programs.
 - **Starting a slot as shared because its constructor is not known where it is built.** It refused 124 of the library's 173 writes, all of them right.
-- **Keeping today's analysis beside the search**, to choose the copies. It keeps most of the code this work deletes, and leaves the 32 programs 67 writes where the search's choice gives 82.
+- **Keeping the analysis before beside the search**, to choose the copies. It keeps most of the code this work deletes, and gains nothing: when the two were compared, the 32 programs had 67 writes by either choice, with one copied function more by the analysis's.
 - **One more rule for each way found.** Six were, and the next is a wrong answer again.
 
 ## Verification and retirement
 
-The judgment's modules, the faults and the modules drawn at random stay as tests. `curios-cps`'s decision "A construction beside a dying value of its row is rebuilt in place" is rewritten to state the rule as stage 4 lands, and `verify_rebuilds`' sentence on what the tests hold is corrected with stage 2. This file is then deleted.
+The judgment's modules, the faults and the modules drawn at random stay as tests. `curios-cps`'s decision "A construction beside a dying value of its row is rebuilt in place" states the rule. This file is deleted once stage 5 lands.

@@ -1,4 +1,4 @@
-//! Small modules drawn at random, each run twice: copying everywhere, and writing where the judgment lets stand what was stated of it at random. The two answer alike.
+//! Small modules drawn at random, each run twice: copying everywhere, and writing where the judgment lets stand what was stated of it at random. The two read the same numbers, one after another, whether or not what they answer comes of them.
 //!
 //! What the judgment shares alike is drawn once: a closure stands for a box, a cell and a host too, each handing on and answering what something else holds.
 //!
@@ -6,7 +6,7 @@
 
 use {
     super::{
-        test_support::{continuation_of, function_of, nat},
+        test_support::{continuation_of, function_of, nat, settled},
         *,
     },
     crate::{Edge, sharing::*, test_support::halt, *},
@@ -23,8 +23,12 @@ enum Shaped {
     Fork,
     /// A tuple of a fork and a list of two.
     Pair,
+    /// `(word, numbers, number)`, a row of one constructor, whose word is no tag.
+    Flagged,
     /// A list of so many leaves.
     List(usize),
+    /// A list of two numbers, which nothing takes apart.
+    Numbers,
     /// A closure from a leaf to a leaf.
     Closure,
 }
@@ -65,6 +69,8 @@ struct Callable {
 struct Scope {
     values: Vec<(ValueId, Shaped)>,
     functions: Vec<Callable>,
+    /// The row whose first slot chose the block, until it is read there.
+    tested: Option<(Atom, Shaped)>,
     steps: Vec<Box<dyn FnOnce(NodeId) -> Node>>,
 }
 
@@ -74,6 +80,7 @@ impl Scope {
         Scope {
             values: self.values.clone(),
             functions: self.functions.clone(),
+            tested: self.tested.clone(),
             steps: Vec::new(),
         }
     }
@@ -96,6 +103,7 @@ struct Drawing {
     rng: Rng,
     leaf: RowId,
     fork: RowId,
+    flagged: RowId,
     /// How many more choices, loops, calls and functions may be drawn.
     fuel: usize,
     /// For each value built, those of its kind named where it is.
@@ -193,7 +201,8 @@ impl Drawing {
         match kind {
             Leaf => (self.leaf, &[Number, Number, Number]),
             Fork => (self.fork, &[Number, Leaf, Leaf, Number]),
-            Number | Pair | List(_) | Closure => panic!("{kind:?} is no row"),
+            Flagged => (self.flagged, &[Number, Numbers, Number]),
+            Number | Pair | List(_) | Numbers | Closure => panic!("{kind:?} is no row"),
         }
     }
 
@@ -220,9 +229,10 @@ impl Drawing {
                     false => self.operation(scope, Number, Intrinsic::NatAdd, args),
                 };
             }
-            Leaf | Fork => self.row(kind).1.to_vec(),
+            Leaf | Fork | Flagged => self.row(kind).1.to_vec(),
             Pair => vec![Fork, List(2)],
             List(length) => vec![Leaf; length],
+            Numbers => vec![Number; 2],
             Closure => panic!("a closure is made by a node that ends a block"),
         };
         let mut parts = Vec::new();
@@ -233,7 +243,7 @@ impl Drawing {
             });
         }
         let value = match kind {
-            Leaf | Fork => {
+            Leaf | Fork | Flagged => {
                 parts[0] = match constant {
                     true => literal(self.rng.below(2)),
                     false => self.below(scope, 2),
@@ -241,7 +251,7 @@ impl Drawing {
                 ValueExpr::Row(self.row(kind).0, parts)
             }
             Pair => ValueExpr::Tuple(parts),
-            Number | List(_) | Closure => ValueExpr::List(parts),
+            Number | List(_) | Numbers | Closure => ValueExpr::List(parts),
         };
         self.made(scope, kind, value)
     }
@@ -262,21 +272,21 @@ impl Drawing {
     }
 
     fn step(&mut self, scope: &mut Scope) {
-        match self.rng.below(14) {
+        match self.rng.below(20) {
             0 => {
-                let kind = self.rng.of(&[Leaf, Fork, Pair, List(2)]);
+                let kind = self.rng.of(&[Leaf, Fork, Pair, Flagged, List(2)]);
                 let constant = self.rng.one_in(6);
                 self.build(scope, kind, constant);
             }
             1..=3 => {
-                let kind = self.rng.of(&[Leaf, Fork, Fork, Pair]);
+                let kind = self.rng.of(&[Leaf, Fork, Fork, Pair, Flagged]);
                 let of = self.pick(scope, kind);
                 let (op, part) = self.rng.of(&self.parts(kind));
                 self.operation(scope, part, op, vec![of]);
             }
             // A row taken apart and one built of what it held, which is what a write is for.
             4..=7 => {
-                let kind = self.rng.of(&[Leaf, Fork]);
+                let kind = self.rng.of(&[Leaf, Fork, Flagged]);
                 let of = self.pick(scope, kind);
                 let mut atoms = Vec::new();
                 for (index, (op, part)) in self.parts(kind).into_iter().enumerate() {
@@ -286,7 +296,7 @@ impl Drawing {
                         _ => self.operation(scope, part, op, vec![of.clone()]),
                     });
                 }
-                if self.rng.one_in(4) {
+                if kind != Flagged && self.rng.one_in(4) {
                     atoms.swap(1, 2);
                 }
                 let row = self.row(kind).0;
@@ -302,7 +312,39 @@ impl Drawing {
                 let args = vec![list, self.below(scope, length), self.pick(scope, Leaf)];
                 self.operation(scope, List(length), Intrinsic::ListSet, args);
             }
-            _ => self.whole_list(scope),
+            12 | 13 => self.whole_list(scope),
+            14..=16 => {
+                let objects = scope.named(|of| !matches!(of, Number | Closure));
+                if !objects.is_empty() {
+                    let (value, kind) = self.rng.of(&objects);
+                    self.observed(scope, Atom::Value(value), kind, literal(0));
+                }
+            }
+            // Out of a row more often than not, where its slot may be one something else holds.
+            _ => {
+                let of = self.pick(scope, Flagged);
+                let read = Intrinsic::RowGet(self.flagged, 1);
+                let list = match self.rng.one_in(4) {
+                    true => self.pick(scope, Numbers),
+                    false => self.operation(scope, Numbers, read, vec![of]),
+                };
+                self.update(scope, list);
+            }
+        }
+    }
+
+    /// An update of a list of numbers.
+    fn update(&mut self, scope: &mut Scope, list: Atom) {
+        let args = vec![list, self.below(scope, 2), self.pick(scope, Number)];
+        self.operation(scope, Numbers, Intrinsic::ListSet, args);
+    }
+
+    /// What an arm begins with: a read of the row the choice was by, and an update of what it read where that is a list.
+    fn arm(&mut self, scope: &mut Scope, of: Atom, kind: Shaped) {
+        let (op, part) = self.rng.of(&self.parts(kind)[1..]);
+        let read = self.operation(scope, part, op, vec![of]);
+        if part == Numbers {
+            self.update(scope, read);
         }
     }
 
@@ -347,7 +389,10 @@ impl Drawing {
             List(length) => (0..length)
                 .map(|index| (Intrinsic::ListGet, Leaf, vec![of.clone(), literal(index)]))
                 .collect::<Vec<_>>(),
-            Leaf | Fork | Pair | Closure => {
+            Numbers => (0..2)
+                .map(|index| (Intrinsic::ListGet, Number, vec![of.clone(), literal(index)]))
+                .collect(),
+            Leaf | Fork | Pair | Flagged | Closure => {
                 let parts = self.parts(kind).into_iter();
                 parts
                     .map(|(op, part)| (op, part, vec![of.clone()]))
@@ -362,7 +407,10 @@ impl Drawing {
 
     fn kinds(&mut self) -> Vec<Shaped> {
         (0..1 + self.rng.below(2))
-            .map(|_| self.rng.of(&[Leaf, Fork, Fork, Pair, List(1), List(2)]))
+            .map(|_| {
+                let kinds = [Leaf, Fork, Fork, Pair, Flagged, Numbers, List(1), List(2)];
+                self.rng.of(&kinds)
+            })
             .collect()
     }
 
@@ -423,6 +471,9 @@ impl Drawing {
     }
 
     fn block(&mut self, mut scope: Scope, then: &Then) -> NodeId {
+        if let Some((of, kind)) = scope.tested.take() {
+            self.arm(&mut scope, of, kind);
+        }
         for _ in 0..1 + self.rng.below(4) {
             self.step(&mut scope);
         }
@@ -449,7 +500,7 @@ impl Drawing {
             Then::Halt => {
                 let objects = scope.named(|of| !matches!(of, Number | Closure));
                 let mut sum = literal(1);
-                for _ in 0..1 + self.rng.below(4) {
+                for _ in 0..1 + self.rng.below(8) {
                     if !objects.is_empty() {
                         let (value, kind) = self.rng.of(&objects);
                         sum = self.observed(&mut scope, Atom::Value(value), kind, sum);
@@ -462,22 +513,23 @@ impl Drawing {
         self.finish(scope, last)
     }
 
-    /// A choice, by a number or by a row's tag, whose arms meet again.
+    /// A choice, by a number, by a row's tag or by the word of one that has none, whose arms meet again.
     fn choice(&mut self, mut scope: Scope, then: &Then) -> NodeId {
         let kinds = self.kinds();
+        let join = self.goes_on(&scope, &kinds, then);
         let scrutinee = match self.rng.one_in(2) {
             true => {
-                let of = self.pick(&mut scope, Fork);
-                self.operation(
-                    &mut scope,
-                    Number,
-                    Intrinsic::RowGet(self.fork, 0),
-                    vec![of],
-                )
+                let kind = self.rng.of(&[Fork, Flagged]);
+                let of = match self.rng.one_in(2) {
+                    true => self.pick(&mut scope, kind),
+                    false => self.build(&mut scope, kind, false),
+                };
+                let first = Intrinsic::RowGet(self.row(kind).0, 0);
+                scope.tested = Some((of.clone(), kind));
+                self.operation(&mut scope, Number, first, vec![of])
             }
             false => self.remainder(&mut scope, 2),
         };
-        let join = self.goes_on(&scope, &kinds, then);
         let meet = Then::Jump(join, Vec::new(), kinds.clone());
         let arm = self.goes_on(&scope, &[], &meet);
         let mut continuations = vec![arm, join];
@@ -651,14 +703,7 @@ impl Drawing {
     /// Statements drawn for the module, more of them generous than not.
     fn stated(&mut self, shape: &Shape, aggregates: &BTreeSet<ValueId>) -> Stated {
         let (module, rng) = (&self.module, &mut self.rng);
-        let mut stated = Stated {
-            params: BTreeMap::new(),
-            results: BTreeMap::new(),
-            shared: BTreeSet::new(),
-            slots: BTreeSet::new(),
-            rows: BTreeMap::new(),
-            lists: BTreeSet::new(),
-        };
+        let mut stated = Stated::default();
         for value in aggregates {
             let receiver = match shape.defs.get(value) {
                 Some(Def::Param(function, index)) => Receiver::Param(*function, *index),
@@ -694,7 +739,7 @@ impl Drawing {
                         && !rng.one_in(8)
                     {
                         let of = rng.of(&self.into[result]);
-                        let tag = guard(module, shape, of, *node);
+                        let tag = guard(module, shape, *row, of, *node);
                         let mut slots = written(module, shape, of, *row, atoms, tag);
                         // Now and then one left out, which is then kept and not shown to be.
                         if !slots.is_empty() && rng.one_in(16) {
@@ -706,7 +751,7 @@ impl Drawing {
                             row: *row,
                             slots,
                         };
-                        stated.rows.insert(*node, rebuild);
+                        stated.rows.insert(*node, vec![rebuild]);
                     }
                 }
                 Node::LetIntrinsic { result, op, .. } => {
@@ -728,20 +773,22 @@ impl Drawing {
 
 fn drawn(seed: u64) -> Drawing {
     let mut module = Module::new();
-    let mut row = |name: &str, width: usize| {
+    let mut row = |name: &str, first: Slot, width: usize| {
         let mut slots = vec![Slot::Opaque; width];
-        slots[0] = Slot::Tag;
+        slots[0] = first;
         module.add_row(Row {
             debug_name: Some(name.into()),
             slots,
         })
     };
-    let (leaf, fork) = (row("Leaf", 3), row("Fork", 4));
+    let (leaf, fork) = (row("Leaf", Slot::Tag, 3), row("Fork", Slot::Tag, 4));
+    let flagged = row("Flagged", Slot::Nat, 3);
     let mut drawing = Drawing {
         module,
         rng: Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1),
         leaf,
         fork,
+        flagged,
         fuel: 0,
         into: BTreeMap::new(),
     };
@@ -840,17 +887,17 @@ impl Names {
     }
 }
 
-/// One run of a module, writing where `rows` and `lists` say. An operation that may answer the storage it was handed always does.
+/// One run of a module, writing where it says. An operation that may answer the storage it was handed always does.
 struct Run<'a> {
     module: &'a Module,
-    constant: &'a BTreeSet<ValueId>,
-    rows: &'a BTreeMap<NodeId, Rebuild>,
-    lists: &'a BTreeSet<NodeId>,
+    constant: BTreeSet<ValueId>,
     heap: Vec<Vec<Datum>>,
     /// What was named where each function was made.
     made: Vec<Names>,
     /// Each constant met, which is built once.
     constants: BTreeMap<NodeId, Datum>,
+    /// Each number read out of an object.
+    read: Vec<u64>,
     steps: usize,
 }
 
@@ -883,7 +930,15 @@ impl Run<'_> {
         Datum::Window(store, start, length)
     }
 
-    fn operation(&mut self, node: NodeId, op: Intrinsic, args: &[Datum]) -> Datum {
+    fn operation(&mut self, op: Intrinsic, args: &[Datum]) -> Datum {
+        let answer = self.answered(op, args);
+        if let (Handling::Part, Datum::Number(number)) = (Handling::of(op), answer) {
+            self.read.push(number);
+        }
+        answer
+    }
+
+    fn answered(&mut self, op: Intrinsic, args: &[Datum]) -> Datum {
         match op {
             Intrinsic::NatAdd => Datum::Number(args[0].number().wrapping_add(args[1].number())),
             Intrinsic::NatMul => Datum::Number(args[0].number().wrapping_mul(args[1].number())),
@@ -893,8 +948,8 @@ impl Run<'_> {
                 self.heap[args[0].object()][index]
             }
             Intrinsic::ListGet => self.elements(args[0])[args[1].index()],
-            Intrinsic::ListSet => {
-                let list = match self.lists.contains(&node) {
+            Intrinsic::ListSet | Intrinsic::ListOverwrite => {
+                let list = match op == Intrinsic::ListOverwrite {
                     true => args[0],
                     false => self.list(self.elements(args[0])),
                 };
@@ -920,13 +975,6 @@ impl Run<'_> {
     }
 
     fn built(&mut self, node: NodeId, result: ValueId, value: &ValueExpr, names: &Names) -> Datum {
-        if let Some(rebuild) = self.rows.get(&node) {
-            let into = names.values[&rebuild.of];
-            for (slot, atom) in &rebuild.slots {
-                self.heap[into.object()][*slot] = names.held(atom);
-            }
-            return into;
-        }
         if let Some(constant) = self.constants.get(&node) {
             return *constant;
         }
@@ -935,6 +983,13 @@ impl Run<'_> {
                 Datum::Object(self.object(names.all(atoms)))
             }
             ValueExpr::List(atoms) => self.list(names.all(atoms)),
+            ValueExpr::Rebuilt { of, slots, .. } => {
+                let into = names.held(of);
+                for (slot, atom) in slots {
+                    self.heap[into.object()][*slot] = names.held(atom);
+                }
+                into
+            }
             other => panic!("no {other:?} is drawn"),
         };
         if self.constant.contains(&result) {
@@ -974,7 +1029,7 @@ impl Run<'_> {
                     args,
                     next,
                 } => {
-                    let answer = self.operation(at, *op, &names.all(args));
+                    let answer = self.operation(*op, &names.all(args));
                     names.values.insert(*result, answer);
                     at = *next;
                     continue;
@@ -1040,53 +1095,80 @@ impl Run<'_> {
     }
 }
 
-fn answer(
-    module: &Module,
-    constant: &BTreeSet<ValueId>,
-    rows: &BTreeMap<NodeId, Rebuild>,
-    lists: &BTreeSet<NodeId>,
-) -> u64 {
+/// Every number a run of `module` reads, and what it answers last.
+fn answer(module: &Module) -> Vec<u64> {
     let entry = module.entry().expect("a drawn module has an entry");
     let mut run = Run {
         module,
-        constant,
-        rows,
-        lists,
+        constant: Shape::of(module).constant,
         heap: Vec::new(),
         made: vec![Names::default()],
         constants: BTreeMap::new(),
+        read: Vec::new(),
         steps: 0,
     };
-    run.call(Datum::Function(entry, 0), Vec::new())[0].number()
+    let last = run.call(Datum::Function(entry, 0), Vec::new())[0].number();
+    run.read.push(last);
+    run.read
 }
 
-/// Draw a module for each seed and hold the two runs of each to one answer: how many writes stood.
-fn drawn_alike(seeds: Range<u64>) -> usize {
-    let mut writes = 0;
+/// The writes `module` makes.
+fn writes(module: &Module) -> usize {
+    let writing = module.live_nodes().filter(|(_, node)| match node {
+        Node::LetValue { value, .. } => matches!(value, ValueExpr::Rebuilt { .. }),
+        Node::LetIntrinsic { op, .. } => *op == Intrinsic::ListOverwrite,
+        _ => false,
+    });
+    writing.count()
+}
+
+/// Draw a module for each seed, write in it by `write`, and hold it to the answer it gave before: how many writes were made.
+fn drawn_alike(seeds: Range<u64>, write: impl Fn(&mut Drawing)) -> usize {
+    let mut written = 0;
     for seed in seeds {
         let mut drawing = drawn(seed);
-        if let Err(error) = drawing.module.verify() {
-            panic!("seed {seed}: {error:?}\n{}", drawing.module);
-        }
         let module = drawing.module.clone();
-        let shape = Shape::of(&module);
-        let (tags, aggregates) = (constant_tags(&module, &shape), aggregates(&module, &shape));
-        let stated = drawing.stated(&shape, &aggregates);
-        let stands = settle(&Believed::of(&module, &shape, &aggregates, &tags), stated);
-        writes += stands.rows.len() + stands.lists.len();
-        let copied = answer(&module, &shape.constant, &BTreeMap::new(), &BTreeSet::new());
-        let written = answer(&module, &shape.constant, &stands.rows, &stands.lists);
+        module
+            .verify()
+            .unwrap_or_else(|error| panic!("seed {seed}: {error}\n{module}"));
+        write(&mut drawing);
+        let writing = &drawing.module;
         assert_eq!(
-            copied, written,
-            "seed {seed}, writing at {:?} and {:?}\n{module}",
-            stands.rows, stands.lists
+            answer(&module),
+            answer(writing),
+            "seed {seed}\n{module}\n{writing}"
         );
+        written += writes(writing);
     }
-    writes
+    written
+}
+
+/// Write what stands of statements drawn at random.
+fn state_at_random(drawing: &mut Drawing) {
+    let module = drawing.module.clone();
+    let shape = Shape::of(&module);
+    let (tags, aggregates) = (constant_tags(&module, &shape), aggregates(&module, &shape));
+    let versions = Versions {
+        base: drawing.stated(&shape, &aggregates),
+        ..Versions::default()
+    };
+    let believed = Believed::of(&module, &shape, &aggregates, &tags);
+    let stands = settled(&believed, versions);
+    write_in_place(&mut drawing.module, stands.base.writes());
+}
+
+/// Whatever is stated, right or wrong. In a function nothing calls a write may stand that [`Module::verify`] refuses, of a list read after it: no list reaches it.
+#[test]
+fn what_stands_answers_as_a_copy_does() {
+    let writes = drawn_alike(1..1_001, state_at_random);
+    assert!(writes > 500, "only {writes} writes stood");
 }
 
 #[test]
-fn what_stands_answers_as_a_copy_does() {
-    let writes = drawn_alike(1..1_001);
-    assert!(writes > 500, "only {writes} writes stood");
+fn what_the_search_finds_answers_as_a_copy_does() {
+    let writes = drawn_alike(1..1_001, |drawing| {
+        rebuild_in_place(&mut drawing.module);
+        drawing.module.verify().unwrap();
+    });
+    assert!(writes > 500, "only {writes} writes were found");
 }

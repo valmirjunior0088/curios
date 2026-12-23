@@ -10,13 +10,13 @@
 
 use {
     super::{
-        Block, Constructor, Def, Handling, Index, Known, Name, Place, Rebuild, Receiver, Root,
-        Shape, SlotKey, State, Step, Tags, clear_of_constants, guard, slot_read, written,
-        written_constructor,
+        Block, Constants, Constructor, Def, Handling, InPlace, Index, Known, Name, Place, Rebuild,
+        Receiver, Root, Shape, SlotKey, State, Step, World, clear_of_constants, guard, slot_read,
+        tagged, written, written_constructor,
     },
     crate::{
-        Atom, Callee, ContinuationId, Edge, FunctionId, Intrinsic, Module, Node, NodeId,
-        ReturnArities, RowId, Slot, ValueExpr, ValueId,
+        Atom, Callee, ContinuationId, Copies, Edge, FunctionId, Intrinsic, Module, Node, NodeId,
+        ReturnArities, RowId, ValueExpr, ValueId,
     },
     curios_common::strongly_connected,
     std::{
@@ -62,7 +62,7 @@ pub enum HandedBack {
 }
 
 /// What is stated of a module, and only checked here.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct Stated {
     /// How each parameter that may be handed an object takes it, a function's and a continuation's.
     pub params: BTreeMap<Receiver, Takes>,
@@ -71,7 +71,8 @@ pub struct Stated {
     pub shared: BTreeSet<ValueId>,
     /// The slots, each under one constructor, whose objects something else may hold.
     pub slots: BTreeSet<SlotKey>,
-    pub rows: BTreeMap<NodeId, Rebuild>,
+    /// What each construction may be written into, the first being what is stated and the others what is next proposed.
+    pub rows: BTreeMap<NodeId, Vec<Rebuild>>,
     pub lists: BTreeSet<NodeId>,
 }
 
@@ -83,11 +84,56 @@ pub enum Ask {
     Made(ValueId),
     Slot(SlotKey),
     Write(NodeId),
+    /// The parameter of a version, by a call of it.
+    Callee(World, FunctionId, usize),
+    /// The call, which reaches a reuse version.
+    Route(NodeId),
 }
 
 pub type Asks = BTreeSet<Ask>;
 
 impl Stated {
+    /// The writes stated.
+    pub fn writes(self) -> InPlace {
+        InPlace {
+            rows: self
+                .rows
+                .into_values()
+                .map(|mut into| into.remove(0))
+                .collect(),
+            lists: self.lists.into_iter().collect(),
+        }
+    }
+
+    /// This of the copies `copies` made of what it is stated of. What was not copied goes by its own name, and the slots, which no copy changes, are left out.
+    pub fn renamed(&self, copies: &Copies) -> Stated {
+        let function =
+            |function: &FunctionId| copies.functions.get(function).copied().unwrap_or(*function);
+        let value = |value: &ValueId| copies.values.get(value).copied().unwrap_or(*value);
+        Stated {
+            params: self
+                .params
+                .iter()
+                .map(|(receiver, takes)| {
+                    let copy = match receiver {
+                        Receiver::Param(of, index) => Receiver::Param(function(of), *index),
+                        Receiver::ContParam(of, index) => {
+                            Receiver::ContParam(copies.continuations[of], *index)
+                        }
+                    };
+                    (copy, *takes)
+                })
+                .collect(),
+            results: self
+                .results
+                .iter()
+                .map(|((of, index), result)| ((function(of), *index), result.clone()))
+                .collect(),
+            shared: self.shared.iter().map(value).collect(),
+            ..Stated::default()
+        }
+    }
+
     /// Weaken what `ask` names by one step.
     fn weaken(&mut self, ask: Ask) {
         let weakened = match ask {
@@ -121,9 +167,99 @@ impl Stated {
             }
             Ask::Made(value) => self.shared.insert(value),
             Ask::Slot(slot) => self.slots.insert(slot),
-            Ask::Write(node) => self.rows.remove(&node).is_some() || self.lists.remove(&node),
+            Ask::Write(node) => {
+                if let Some(mut into) = self.rows.remove(&node) {
+                    into.remove(0);
+                    if !into.is_empty() {
+                        let stated = self.rows.values().map(|into| into[0].of);
+                        let taken = stated.collect::<BTreeSet<_>>();
+                        into.retain(|rebuild| !taken.contains(&rebuild.of));
+                    }
+                    if !into.is_empty() {
+                        self.rows.insert(node, into);
+                    }
+                    true
+                } else {
+                    self.lists.remove(&node)
+                }
+            }
+            Ask::Callee(..) | Ask::Route(_) => panic!("{ask:?} is weakened where the versions are"),
         };
         assert!(weakened, "{ask:?} was refused at its last step");
+    }
+}
+
+/// What is stated of both versions of every function.
+#[derive(Debug, Clone, Default)]
+pub struct Versions {
+    pub base: Stated,
+    pub reuse: Stated,
+    /// The calls that reach a reuse version, each in the version of the function it stands in.
+    pub reused: BTreeSet<(NodeId, World)>,
+}
+
+impl Versions {
+    pub fn of(&self, world: World) -> &Stated {
+        match world {
+            World::Base => &self.base,
+            World::Reuse => &self.reuse,
+        }
+    }
+
+    fn weaken(&mut self, world: World, ask: Ask) {
+        match (world, ask) {
+            (_, Ask::Slot(_)) => {
+                self.base.weaken(ask);
+                self.reuse.weaken(ask);
+            }
+            (_, Ask::Route(node)) => {
+                let reached = self.reused.remove(&(node, world));
+                assert!(
+                    reached,
+                    "{node} is refused a reuse version it does not reach"
+                );
+            }
+            (World::Base, _) => self.base.weaken(ask),
+            (World::Reuse, _) => self.reuse.weaken(ask),
+        }
+    }
+
+    /// The versions a run may enter: what is called from outside the module's sight, and the version each call of a reached one reaches. A cycle of functions nothing else calls is entered at its first.
+    pub fn reached(&self, believed: &Believed<'_>) -> BTreeSet<(FunctionId, World)> {
+        let functions = || {
+            believed
+                .module
+                .live_functions()
+                .map(|(function, _)| function)
+        };
+        let called = |function: &FunctionId| {
+            !believed.shape.open.contains(function) && believed.callers.contains_key(function)
+        };
+        let mut reached = BTreeSet::new();
+        for root in functions()
+            .filter(|function| !called(function))
+            .chain(functions())
+        {
+            if [World::Base, World::Reuse]
+                .iter()
+                .any(|world| reached.contains(&(root, *world)))
+            {
+                continue;
+            }
+            let mut work = vec![(root, World::Base)];
+            while let Some((function, world)) = work.pop() {
+                if reached.insert((function, world)) {
+                    let calls = believed.calls.get(&function).into_iter().flatten();
+                    work.extend(calls.map(|(node, callee)| {
+                        match self.reused.contains(&(*node, world)) {
+                            true => (*callee, World::Reuse),
+                            false => (*callee, World::Base),
+                        }
+                    }));
+                }
+            }
+        }
+        reached
     }
 }
 
@@ -163,23 +299,25 @@ pub struct Refusal {
 
 /// What the judgment believes of a module, read once.
 pub struct Believed<'a> {
-    module: &'a Module,
-    shape: &'a Shape,
-    aggregates: &'a BTreeSet<ValueId>,
-    tags: &'a BTreeMap<ValueId, Tags>,
-    arities: ReturnArities,
+    pub module: &'a Module,
+    pub shape: &'a Shape,
+    pub aggregates: &'a BTreeSet<ValueId>,
+    pub tags: &'a BTreeMap<ValueId, Constants>,
+    pub arities: ReturnArities,
     /// The values some element is read or written at.
-    indexes: BTreeSet<ValueId>,
+    pub indexes: BTreeSet<ValueId>,
     /// The constructors each row is known by: those a literal tag writes, and those a test around a read names.
-    constructors: BTreeMap<RowId, BTreeSet<u32>>,
+    pub constructors: BTreeMap<RowId, BTreeSet<u32>>,
     /// The functions that call each function.
-    callers: BTreeMap<FunctionId, BTreeSet<FunctionId>>,
-    /// The functions that build each row or read a slot of it.
-    handlers: BTreeMap<RowId, BTreeSet<FunctionId>>,
+    pub callers: BTreeMap<FunctionId, BTreeSet<FunctionId>>,
+    /// The calls of a known function each function makes.
+    pub calls: BTreeMap<FunctionId, Vec<(NodeId, FunctionId)>>,
+    /// The functions that build each row or read a slot of it, by themselves or by a call of an accessor.
+    pub handlers: BTreeMap<RowId, BTreeSet<FunctionId>>,
     /// Each function's blocks in the order a run first meets them, every block before those it leads to but for the ways back of a loop.
-    order: BTreeMap<Block, usize>,
+    pub order: BTreeMap<Block, usize>,
     /// The blocks a run may come back to.
-    rounds: BTreeSet<Block>,
+    pub rounds: BTreeSet<Block>,
 }
 
 impl<'a> Believed<'a> {
@@ -187,7 +325,7 @@ impl<'a> Believed<'a> {
         module: &'a Module,
         shape: &'a Shape,
         aggregates: &'a BTreeSet<ValueId>,
-        tags: &'a BTreeMap<ValueId, Tags>,
+        tags: &'a BTreeMap<ValueId, Constants>,
     ) -> Self {
         let mut believed = Believed {
             module,
@@ -198,6 +336,7 @@ impl<'a> Believed<'a> {
             indexes: BTreeSet::new(),
             constructors: BTreeMap::new(),
             callers: BTreeMap::new(),
+            calls: BTreeMap::new(),
             handlers: BTreeMap::new(),
             order: BTreeMap::new(),
             rounds: BTreeSet::new(),
@@ -239,6 +378,12 @@ impl<'a> Believed<'a> {
                         .entry(*callee)
                         .or_default()
                         .insert(function);
+                    let calls = believed.calls.entry(function).or_default();
+                    calls.push((*node, *callee));
+                    let read = shape.accessors.range((*callee, 0)..=(*callee, usize::MAX));
+                    for (row, _, _) in read.flat_map(|(_, (_, slots))| slots) {
+                        believed.handlers.entry(*row).or_default().insert(function);
+                    }
                 }
                 _ => {}
             }
@@ -274,7 +419,7 @@ impl<'a> Believed<'a> {
                 Step::Field(_) | Step::At(_) => None,
             })
             .flat_map(|(row, index)| {
-                let tags = match self.tagged(row) {
+                let tags = match tagged(self.module, row) {
                     true => self
                         .constructors
                         .get(&row)
@@ -290,18 +435,49 @@ impl<'a> Believed<'a> {
             .map(Ask::Slot)
     }
 
-    fn tagged(&self, row: RowId) -> bool {
-        self.module.row(row).slots.first() == Some(&Slot::Tag)
+    /// What of `stated` is of each function itself, but for the slots, which are of no function.
+    pub fn by_function(&self, stated: &Stated) -> BTreeMap<FunctionId, Stated> {
+        let (module, shape) = (self.module, self.shape);
+        let mut of = module
+            .live_functions()
+            .map(|(function, _)| (function, Stated::default()))
+            .collect::<BTreeMap<_, _>>();
+        let node_of = |node: &NodeId| shape.owner[&shape.place[node].0];
+        for (receiver, takes) in &stated.params {
+            let function = match receiver {
+                Receiver::Param(function, _) => *function,
+                Receiver::ContParam(continuation, _) => shape.owner[&Block::Cont(*continuation)],
+            };
+            own(&mut of, function).params.insert(*receiver, *takes);
+        }
+        for (result, handed) in &stated.results {
+            own(&mut of, result.0)
+                .results
+                .insert(*result, handed.clone());
+        }
+        for value in &stated.shared {
+            own(&mut of, shape.home[value]).shared.insert(*value);
+        }
+        for (node, into) in &stated.rows {
+            own(&mut of, node_of(node)).rows.insert(*node, into.clone());
+        }
+        for node in &stated.lists {
+            own(&mut of, node_of(node)).lists.insert(*node);
+        }
+        of
     }
 
-    /// Judge `function` once, as `stated` has it.
-    pub fn judge(&self, stated: &Stated, function: FunctionId) -> Vec<Refusal> {
+    /// Judge one version of `function` once, as `versions` has it.
+    pub fn judge(&self, versions: &Versions, function: FunctionId, world: World) -> Vec<Refusal> {
+        let stated = versions.of(world);
         let rows = self.shape.writes.get(&function).into_iter().flatten();
         let written = rows
-            .filter_map(|node| Some(stated.rows.get(node)?.of))
+            .filter_map(|node| Some(stated.rows.get(node)?[0].of))
             .collect();
         let mut judge = Judge {
             believed: self,
+            versions,
+            world,
             stated,
             written,
             function,
@@ -313,6 +489,12 @@ impl<'a> Believed<'a> {
         judge.function();
         judge.refusals
     }
+}
+
+/// What is stated of `function` itself, among what is of each.
+fn own(of: &mut BTreeMap<FunctionId, Stated>, function: FunctionId) -> &mut Stated {
+    of.get_mut(&function)
+        .expect("what is stated is of a live function")
 }
 
 /// The blocks of `function` in reverse postorder.
@@ -339,46 +521,74 @@ fn blocks_in_order(shape: &Shape, function: FunctionId) -> Vec<Block> {
     left
 }
 
-/// What of `stated` stands: judge every function, weaken what is refused, and judge again what reads it, until nothing is refused.
-pub fn settle(believed: &Believed<'_>, mut stated: Stated) -> Stated {
+/// What of `versions` stands: judge each version some call reaches, weaken what is refused, and judge again what reads it, until nothing is refused. Nothing is judged of a version no call reached, whose statements stand for nothing.
+pub fn settle(believed: &Believed<'_>, mut versions: Versions) -> Versions {
     let shape = believed.shape;
     // What a closure's caller hands it is followed by nothing.
-    for (receiver, takes) in &mut stated.params {
+    for (receiver, takes) in &mut versions.base.params {
         if matches!(receiver, Receiver::Param(function, _) if shape.open.contains(function)) {
             *takes = Takes::Shared;
         }
     }
-    let mut work = believed
-        .module
-        .live_functions()
-        .map(|(function, _)| function)
-        .collect::<BTreeSet<_>>();
+    let mut judged = versions.reached(believed);
+    let mut work = judged.clone();
     while !work.is_empty() {
         let asks = mem::take(&mut work)
             .into_iter()
-            .flat_map(|function| believed.judge(&stated, function))
-            .flat_map(|refusal| refusal.asks)
-            .collect::<Asks>();
-        for ask in asks {
-            stated.weaken(ask);
-            let callers = |function: FunctionId| {
-                let callers = believed.callers.get(&function).into_iter().flatten();
-                callers.copied().chain([function]).collect::<Vec<_>>()
+            .flat_map(|(function, world)| {
+                let refused = believed.judge(&versions, function, world);
+                refused.into_iter().flat_map(move |refusal| {
+                    refusal.asks.into_iter().map(move |ask| match ask {
+                        Ask::Callee(met, callee, index) => {
+                            (met, Ask::Param(Receiver::Param(callee, index)))
+                        }
+                        // Both versions read one slot, and share it as one.
+                        Ask::Slot(_) => (World::Base, ask),
+                        ask => (world, ask),
+                    })
+                })
+            })
+            .collect::<BTreeSet<_>>();
+        let reused = versions.reused.len();
+        for (world, ask) in asks {
+            versions.weaken(world, ask);
+            let everywhere = |functions: &BTreeSet<FunctionId>| {
+                let both =
+                    |function: &FunctionId| [(*function, World::Base), (*function, World::Reuse)];
+                functions
+                    .iter()
+                    .flat_map(both)
+                    .filter(|version| judged.contains(version))
+                    .collect::<Vec<_>>()
             };
             work.extend(match ask {
                 Ask::Param(Receiver::Param(function, _)) | Ask::Result(function, _) => {
-                    callers(function)
+                    let callers = believed.callers.get(&function).map(everywhere);
+                    callers
+                        .into_iter()
+                        .flatten()
+                        .chain([(function, world)])
+                        .collect()
                 }
                 Ask::Param(Receiver::ContParam(continuation, _)) => {
-                    vec![shape.owner[&Block::Cont(continuation)]]
+                    vec![(shape.owner[&Block::Cont(continuation)], world)]
                 }
-                Ask::Made(value) => vec![shape.home[&value]],
-                Ask::Slot((row, _, _)) => believed.handlers[&row].iter().copied().collect(),
-                Ask::Write(node) => vec![shape.owner[&shape.place[&node].0]],
+                Ask::Made(value) => vec![(shape.home[&value], world)],
+                Ask::Slot((row, _, _)) => everywhere(&believed.handlers[&row]),
+                Ask::Write(node) | Ask::Route(node) => {
+                    vec![(shape.owner[&shape.place[&node].0], world)]
+                }
+                Ask::Callee(..) => panic!("a call's ask is of the version it reaches"),
             });
         }
+        // A call sent to a base version may be the first to reach it.
+        if versions.reused.len() < reused {
+            let reached = versions.reached(believed);
+            work.extend(reached.difference(&judged));
+            judged.extend(reached);
+        }
     }
-    stated
+    versions
 }
 
 /// How a slot is stated, as far as its constructor is known.
@@ -392,6 +602,9 @@ enum Held {
 
 struct Judge<'a> {
     believed: &'a Believed<'a>,
+    versions: &'a Versions,
+    world: World,
+    /// What is stated of the version being judged.
     stated: &'a Stated,
     /// What some write is made into, whose name is carried while the write may be ahead, though nothing reads it.
     written: BTreeSet<ValueId>,
@@ -469,7 +682,10 @@ impl<'a> Judge<'a> {
     /// The places of `name`, which is whole; nothing where it was refused.
     fn lend(&mut self, state: &State, name: Name) -> BTreeSet<Place> {
         let (_, places) = self.used(state, name);
-        let asks = state.holes_where(|hole| places.iter().any(|place| place.overlaps(hole)));
+        let asks = places
+            .iter()
+            .flat_map(|place| state.holes_where(place.root, |hole| place.overlaps(hole)))
+            .collect::<Asks>();
         if asks.is_empty() {
             return places;
         }
@@ -551,7 +767,7 @@ impl<'a> Judge<'a> {
             self.refuse(Reason::Twice, name, Asks::from([ask]));
             return None;
         }
-        if state.marks.iter().any(|mark| place.under(mark)) {
+        if state.marks_under(place.root).any(|mark| place.under(mark)) {
             self.refuse(Reason::Held, name, Asks::from([ask]));
             return None;
         }
@@ -582,14 +798,12 @@ impl<'a> Judge<'a> {
                 false => slots,
             }
         };
-        let holes = state.holes_where(|hole| hole.root == root);
+        let holes = state.holes_where(root, |_| true);
         if !holes.is_empty() {
             self.refuse(Reason::NotWhole, name, holes);
         }
         let marks = state
-            .marks
-            .iter()
-            .filter(|mark| mark.root == root)
+            .marks_under(root)
             .flat_map(|mark| slots_or_ask(&mark.steps))
             .collect::<Asks>();
         if !marks.is_empty() {
@@ -629,10 +843,12 @@ impl<'a> Judge<'a> {
             state.set_down(root, &Place::of(made));
         }
         // Refused as one nothing else holds, it is judged shared from here on, which its next judgment will state.
-        let refused = self
+        let mut here = self
             .refusals
             .iter()
-            .any(|refusal| refusal.node == self.node && refusal.asks.contains(&Ask::Made(result)));
+            .rev()
+            .take_while(|refusal| refusal.node == self.node);
+        let refused = here.any(|refusal| refusal.asks.contains(&Ask::Made(result)));
         let known = match refused {
             true => Known::shared(),
             false => Known::at(made),
@@ -646,17 +862,32 @@ impl<'a> Judge<'a> {
         state.names.insert(Name::Of(result), Known::shared());
     }
 
-    /// How the slot `index` of `row` is stated under `tag`, or, where none is known, under every constructor of the row.
+    /// How the slot `index` of `row` is stated under `tag`, or, where none is known, under every constructor of the row. A constructor only a computed tag writes has no statement of its own, and holds what one stored that knew none.
+    ///
+    /// It is the one place where what is stated of a slot decides an answer, so a function that asks is one [`settle`] judges again when that changes.
     fn held(&self, row: RowId, tag: Option<u32>, index: usize) -> Held {
+        let handlers = self.believed.handlers.get(&row);
+        assert!(
+            handlers.is_some_and(|handlers| handlers.contains(&self.function)),
+            "{} reads how {row} is stated, and is not judged again with it",
+            self.function
+        );
         let shared = |tag: Option<u32>| self.stated.slots.contains(&(row, tag, index));
         let of = |shared: bool| match shared {
             true => Held::Shared,
             false => Held::Owned,
         };
-        if tag.is_some() || !self.believed.tagged(row) {
-            return of(shared(tag));
+        if !tagged(self.believed.module, row) {
+            assert_eq!(tag, None, "{row} has one constructor, which no tag names");
+            return of(shared(None));
         }
-        let tags = self.believed.constructors.get(&row).into_iter().flatten();
+        let known = self.believed.constructors.get(&row);
+        if let Some(tag) = tag
+            && known.is_some_and(|known| known.contains(&tag))
+        {
+            return of(shared(Some(tag)));
+        }
+        let tags = known.into_iter().flatten();
         let stated = tags.map(|tag| shared(Some(*tag))).collect::<BTreeSet<_>>();
         match (stated.contains(&true), stated.contains(&false)) {
             (true, true) => Held::Either,
@@ -676,7 +907,10 @@ impl<'a> Judge<'a> {
             .iter()
             .map(|place| place.then(step))
             .collect::<BTreeSet<_>>();
-        let lifters = state.holes_where(|hole| read.iter().any(|place| place.under(hole)));
+        let lifters = read
+            .iter()
+            .flat_map(|place| state.holes_where(place.root, |hole| place.under(hole)))
+            .collect::<Asks>();
         if !lifters.is_empty() {
             let slots = self
                 .believed
@@ -705,7 +939,7 @@ impl<'a> Judge<'a> {
         } = *self.believed;
         let node = self.node;
         let shared = self.stated.shared.contains(&result);
-        let write = self.stated.rows.get(&node);
+        let write = self.stated.rows.get(&node).map(|into| &into[0]);
         if shared && write.is_none() {
             return self.all_shared(state, result, atoms);
         }
@@ -719,10 +953,10 @@ impl<'a> Judge<'a> {
         let mut was = None;
         if let Some(rebuild) = write {
             let (of, ask) = (Name::Of(rebuild.of), Asks::from([Ask::Write(node)]));
-            if !clear_of_constants(module, shape, tags, rebuild.of, node) {
+            if !clear_of_constants(module, shape, tags, rebuild.of, Some(row), node) {
                 self.refuse(Reason::Constant, of, ask.clone());
             }
-            was = guard(module, shape, rebuild.of, node);
+            was = guard(module, shape, row, rebuild.of, node);
             kept.extend(0..atoms.len());
             for (slot, _) in &rebuild.slots {
                 kept.remove(slot);
@@ -849,7 +1083,7 @@ impl<'a> Judge<'a> {
         match op {
             Intrinsic::ListSet => {
                 if let (true, Atom::Value(list)) = (write, &args[0])
-                    && !clear_of_constants(module, shape, tags, *list, node)
+                    && !clear_of_constants(module, shape, tags, *list, None, node)
                 {
                     self.refuse(Reason::Constant, Name::Of(*list), Asks::from([ask]));
                 }
@@ -895,17 +1129,17 @@ impl<'a> Judge<'a> {
                     .filter_map(|atom| self.lift_list(state, atom, ask))
                     .collect::<BTreeSet<_>>();
                 self.born(state, result, None);
-                state.every(|place| {
-                    lists.contains(&place.root).then(|| {
+                for list in lists {
+                    state.every_under(list, |place| {
                         let below = place.steps.iter().skip(1).copied();
                         let element = place.steps.first().map(|_| Step::At(Index::Any));
-                        vec![Place {
+                        Some(vec![Place {
                             root: made.root,
                             steps: element.into_iter().chain(below).collect(),
                             deep: place.deep,
-                        }]
-                    })
-                });
+                        }])
+                    });
+                }
             }
             other => panic!(
                 "{other:?} at {node} is no operation that answers a list before writes are placed"
@@ -922,8 +1156,8 @@ impl<'a> Judge<'a> {
         if self.again {
             state.set_aside(out);
         }
-        state.every(|place| {
-            if place.root != root || place.steps.is_empty() && !place.deep {
+        state.every_under(root, |place| {
+            if place.steps.is_empty() && !place.deep {
                 return None;
             }
             let dropped = Place {
@@ -944,8 +1178,7 @@ impl<'a> Judge<'a> {
     }
 
     /// Enter `target` with `args`, one for each of its parameters and nothing for what is no value.
-    fn jump(&mut self, state: &State, target: ContinuationId, args: &[Option<Name>]) -> State {
-        let mut state = state.clone();
+    fn jump(&mut self, mut state: State, target: ContinuationId, args: &[Option<Name>]) -> State {
         let params = &self.believed.module[target].params;
         let taken = |index: usize| {
             self.stated
@@ -995,22 +1228,18 @@ impl<'a> Judge<'a> {
 
         let live = &self.believed.shape.live_in[&Block::Cont(target)];
         let names = mem::take(&mut state.names);
-        state.names = names
-            .into_iter()
-            .filter_map(|(name, known)| match name {
-                Name::Of(value) => ((live.contains(&value) || self.written.contains(&value))
-                    && !params.contains(&value))
-                .then_some((name, known)),
-                Name::Handed(index) => Some((Name::Of(params[index]), known)),
-                Name::Answer(_) => None,
-            })
-            .collect();
+        state.names = names.renamed(|name| match name {
+            Name::Of(value) => ((live.contains(&value) || self.written.contains(&value))
+                && !params.contains(&value))
+            .then_some(name),
+            Name::Handed(index) => Some(Name::Of(params[index])),
+            Name::Answer(_) => None,
+        });
         state.entered()
     }
 
     /// Hand `args` back to the function's caller.
-    fn hand_back(&mut self, state: &State, args: &[Option<Name>]) {
-        let mut state = state.clone();
+    fn hand_back(&mut self, mut state: State, args: &[Option<Name>]) {
         let named = args
             .iter()
             .enumerate()
@@ -1049,7 +1278,7 @@ impl<'a> Judge<'a> {
 
     fn transfer(
         &mut self,
-        state: &State,
+        state: State,
         target: ContinuationId,
         args: &[Option<Name>],
         out: &mut Out,
@@ -1081,7 +1310,7 @@ impl<'a> Judge<'a> {
                 Some(Name::Answer(index))
             })
             .collect::<Vec<_>>();
-        self.transfer(state, return_to, &names, out);
+        self.transfer(mem::take(state), return_to, &names, out);
     }
 
     /// A node that hands `args` where nothing follows them, and is answered from there.
@@ -1106,21 +1335,29 @@ impl<'a> Judge<'a> {
         return_to: ContinuationId,
         out: &mut Out,
     ) {
+        let node = self.node;
+        let world = match self.versions.reused.contains(&(node, self.world)) {
+            true => World::Reuse,
+            false => World::Base,
+        };
+        let met = self.versions.of(world);
+        let params = &self.believed.module[callee].params;
         let taken = args
             .iter()
             .enumerate()
             .filter_map(|(index, atom)| {
-                let receiver = Receiver::Param(callee, index);
-                Some((
-                    Name::of(atom)?,
-                    receiver,
-                    *self.stated.params.get(&receiver)?,
-                ))
+                // A reuse version is for the parameters it takes apart: one of those not to be had sends the call to the base version, and any other is the version's to do without.
+                let ask = match world == World::Reuse && self.believed.shape.apart(params[index]) {
+                    true => Ask::Route(node),
+                    false => Ask::Callee(world, callee, index),
+                };
+                let takes = met.params.get(&Receiver::Param(callee, index))?;
+                Some((Name::of(atom)?, ask, *takes))
             })
             .collect::<Vec<_>>();
         // What the callee is given it may write into, so it is given before what the callee only reads is looked at.
-        for (name, receiver, _) in taken.iter().filter(|(_, _, taken)| *taken == Takes::Owned) {
-            self.give(state, *name, Ask::Param(*receiver));
+        for (name, ask, _) in taken.iter().filter(|(_, _, taken)| *taken == Takes::Owned) {
+            self.give(state, *name, *ask);
         }
         for (name, _, _) in taken.iter().filter(|(_, _, taken)| *taken == Takes::Shared) {
             self.share(state, *name);
@@ -1130,11 +1367,10 @@ impl<'a> Judge<'a> {
                 self.lend(state, *name);
             }
         }
-        let node = self.node;
         self.resume(
             state,
             return_to,
-            |judge, state, index| match &judge.stated.results[&(callee, index)] {
+            |judge, state, index| match &met.results[&(callee, index)] {
                 HandedBack::Owned => {
                     let root = Root::Answered(node, index);
                     if judge.again {
@@ -1254,7 +1490,7 @@ impl<'a> Judge<'a> {
                     return out;
                 }
                 Node::ApplyCont(edge) => {
-                    self.edge(state, edge, &mut out);
+                    self.edge(mem::take(state), edge, &mut out);
                     return out;
                 }
                 Node::Switch {
@@ -1264,7 +1500,7 @@ impl<'a> Judge<'a> {
                 } => {
                     self.uses(state, slice::from_ref(scrutinee));
                     for edge in cases.values().chain(default) {
-                        self.edge(state, edge, &mut out);
+                        self.edge(state.clone(), edge, &mut out);
                     }
                     return out;
                 }
@@ -1279,7 +1515,7 @@ impl<'a> Judge<'a> {
         }
     }
 
-    fn edge(&mut self, state: &State, edge: &Edge, out: &mut Out) {
+    fn edge(&mut self, state: State, edge: &Edge, out: &mut Out) {
         let args = edge.args.iter().map(Name::of).collect::<Vec<_>>();
         self.transfer(state, edge.target, &args, out);
     }
@@ -1293,9 +1529,13 @@ impl<'a> Judge<'a> {
         let (step, held) = match op {
             Intrinsic::RowGet(row, index) => {
                 let tag = match name {
-                    Name::Of(value) => {
-                        guard(self.believed.module, self.believed.shape, value, self.node)
-                    }
+                    Name::Of(value) => guard(
+                        self.believed.module,
+                        self.believed.shape,
+                        row,
+                        value,
+                        self.node,
+                    ),
                     Name::Answer(_) | Name::Handed(_) => None,
                 };
                 (Step::Slot(row, index), self.held(row, tag, index))
@@ -1363,6 +1603,9 @@ mod fault_tests;
 
 #[cfg(test)]
 mod rule_tests;
+
+#[cfg(test)]
+mod search_tests;
 
 #[cfg(test)]
 mod test_support;

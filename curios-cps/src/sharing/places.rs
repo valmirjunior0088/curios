@@ -5,10 +5,7 @@
 use {
     super::Asks,
     crate::{Atom, ContinuationId, Literal, NodeId, RowId, ValueId},
-    std::{
-        collections::{BTreeMap, BTreeSet, btree_map},
-        mem,
-    },
+    std::collections::{BTreeMap, BTreeSet, btree_map},
 };
 
 /// How many steps a place keeps where a continuation is entered. Any number is sound, a place cut short standing for all below it too, and a cut is what keeps a loop's places finite.
@@ -200,6 +197,15 @@ impl Known {
         }
     }
 
+    fn places(&self) -> impl Iterator<Item = &Place> {
+        match self {
+            Known::At { places, .. } => Some(places),
+            Known::Lost(_) => None,
+        }
+        .into_iter()
+        .flatten()
+    }
+
     /// Join `other` in, and whether anything was gained. A name lost on one path is lost.
     pub fn join(&mut self, other: Known) -> bool {
         match (&mut *self, other) {
@@ -219,10 +225,12 @@ impl Known {
                     places: more,
                 },
             ) => {
-                let known = (*shared, places.len());
-                *shared |= also;
-                places.extend(more);
-                known != (*shared, places.len())
+                let gained = also && !*shared || !more.is_subset(places);
+                if gained {
+                    *shared |= also;
+                    places.extend(more);
+                }
+                gained
             }
         }
     }
@@ -231,14 +239,17 @@ impl Known {
 /// What a place is known by.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Name {
-    Of(ValueId),
     /// What a call or a node outside the module answers, on its way to a continuation's parameter.
     Answer(usize),
     /// What a jump hands a parameter, on its way there.
     Handed(usize),
+    Of(ValueId),
 }
 
 impl Name {
+    /// The least of them.
+    const FIRST: Self = Name::Answer(0);
+
     pub fn of(atom: &Atom) -> Option<Self> {
         match atom {
             Atom::Value(value) => Some(Name::Of(*value)),
@@ -247,10 +258,97 @@ impl Name {
     }
 }
 
+/// What is known of each name. What moves one object reads the names of no other, by an index a block's first move makes: a state that is only handed on or joined has none.
+#[derive(Debug, Clone, Default)]
+pub struct Names {
+    known: BTreeMap<Name, Known>,
+    /// Each root beside each name with a place under it.
+    under: Option<BTreeSet<(Root, Name)>>,
+}
+
+impl Names {
+    pub fn get(&self, name: &Name) -> Option<&Known> {
+        self.known.get(name)
+    }
+
+    pub fn insert(&mut self, name: Name, known: Known) {
+        if let Some(under) = &mut self.under {
+            let before = self.known.get(&name).into_iter().flat_map(Known::places);
+            for place in before {
+                under.remove(&(place.root, name));
+            }
+            under.extend(known.places().map(|place| (place.root, name)));
+        }
+        self.known.insert(name, known);
+    }
+
+    /// Each name with a place under `root` becomes what `to` answers for whether it may be shared and its places, and stays where it answers nothing.
+    fn change(&mut self, root: Root, to: impl Fn(bool, &BTreeSet<Place>) -> Option<Known>) {
+        let known = &self.known;
+        let under = self.under.get_or_insert_with(|| {
+            let mut under = Vec::new();
+            for (name, known) in known {
+                under.extend(known.places().map(|place| (place.root, *name)));
+            }
+            under.into_iter().collect()
+        });
+        let changed = under
+            .range((root, Name::FIRST)..)
+            .take_while(|(of, _)| *of == root)
+            .filter_map(|(_, name)| {
+                let Known::At { shared, places } = &known[name] else {
+                    panic!("{name:?} is lost, and stands under {root:?}");
+                };
+                Some((*name, to(*shared, places)?))
+            });
+        for (name, known) in changed.collect::<Vec<_>>() {
+            self.insert(name, known);
+        }
+    }
+
+    /// The places of every name become what `to` answers for each, which stays where it answers none.
+    fn every(&mut self, to: impl Fn(&Place) -> Option<Vec<Place>>) {
+        self.under = None;
+        for known in self.known.values_mut() {
+            if let Known::At { places, .. } = known
+                && let Some(moved) = moved_places(places, &to)
+            {
+                *places = moved;
+            }
+        }
+    }
+
+    /// Each name by the one `to` answers for it, and those it answers none for left out.
+    pub fn renamed(self, to: impl Fn(Name) -> Option<Name>) -> Self {
+        let named = self.known.into_iter();
+        Names {
+            known: named
+                .filter_map(|(name, known)| Some((to(name)?, known)))
+                .collect(),
+            under: None,
+        }
+    }
+
+    fn join(&mut self, other: Names) -> bool {
+        self.under = None;
+        let mut gained = false;
+        for (name, known) in other.known {
+            match self.known.entry(name) {
+                btree_map::Entry::Occupied(mut own) => gained |= own.get_mut().join(known),
+                btree_map::Entry::Vacant(own) => {
+                    own.insert(known);
+                    gained = true;
+                }
+            }
+        }
+        gained
+    }
+}
+
 /// What is known at one point of a function.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default)]
 pub struct State {
-    pub names: BTreeMap<Name, Known>,
+    pub names: Names,
     /// The places whose object was lifted out, by the lifts that asked.
     pub holes: BTreeMap<Place, Asks>,
     /// The places whose object something else shares.
@@ -260,103 +358,129 @@ pub struct State {
 impl State {
     /// Every place becomes the places `to` answers for it, and stays where it answers none.
     pub fn every(&mut self, to: impl Fn(&Place) -> Option<Vec<Place>>) {
-        self.every_name(&to);
-        self.every_fact(to);
+        self.names.every(&to);
+        let (holes, marks) = (self.holes.keys().cloned(), self.marks.iter().cloned());
+        let (holes, marks) = (holes.collect::<Vec<_>>(), marks.collect::<Vec<_>>());
+        self.move_facts(holes, marks, to);
     }
 
-    fn every_name(&mut self, to: impl Fn(&Place) -> Option<Vec<Place>>) {
-        for known in self.names.values_mut() {
-            if let Known::At { places, .. } = known
-                && let Some(moved) = moved_places(places, &to)
+    /// Every place under `root` becomes the places `to` answers for it, and stays where it answers none. A name's places under another root stay.
+    pub fn every_under(&mut self, root: Root, to: impl Fn(&Place) -> Option<Vec<Place>>) {
+        self.every_name_under(root, &to);
+        self.every_fact_under(root, to);
+    }
+
+    fn every_name_under(&mut self, root: Root, to: impl Fn(&Place) -> Option<Vec<Place>>) {
+        let to = |place: &Place| (place.root == root).then(|| to(place)).flatten();
+        self.names.change(root, |shared, places| {
+            let places = moved_places(places, to)?;
+            Some(Known::At { shared, places })
+        });
+    }
+
+    fn every_fact_under(&mut self, root: Root, to: impl Fn(&Place) -> Option<Vec<Place>>) {
+        let holes = self.holes_under(root).map(|(hole, _)| hole.clone());
+        let holes = holes.collect();
+        let marks = self.marks_under(root).cloned().collect();
+        self.move_facts(holes, marks, to);
+    }
+
+    /// Those of `holes` and `marks` that `to` moves are taken out before any is put where it goes.
+    fn move_facts(
+        &mut self,
+        holes: Vec<Place>,
+        marks: Vec<Place>,
+        to: impl Fn(&Place) -> Option<Vec<Place>>,
+    ) {
+        let mut moved = Vec::new();
+        for hole in holes {
+            if let Some(places) = to(&hole)
+                && let Some(asks) = self.holes.remove(&hole)
             {
-                *places = moved;
+                moved.push((places, asks));
             }
         }
+        for (places, asks) in moved {
+            for place in places {
+                let hole = self.holes.entry(place).or_default();
+                hole.extend(asks.iter().copied());
+            }
+        }
+        let mut moved = Vec::new();
+        for mark in marks {
+            if let Some(places) = to(&mark) {
+                self.marks.remove(&mark);
+                moved.extend(places);
+            }
+        }
+        self.marks.extend(moved);
     }
 
-    fn every_fact(&mut self, to: impl Fn(&Place) -> Option<Vec<Place>>) {
-        if self.holes.keys().any(|hole| to(hole).is_some()) {
-            for (hole, asks) in mem::take(&mut self.holes) {
-                for place in to(&hole).unwrap_or_else(|| vec![hole]) {
-                    self.holes
-                        .entry(place)
-                        .or_default()
-                        .extend(asks.iter().copied());
-                }
-            }
-        }
-        if let Some(moved) = moved_places(&self.marks, &to) {
-            self.marks = moved;
-        }
+    fn holes_under(&self, root: Root) -> impl Iterator<Item = (&Place, &Asks)> {
+        // A root by itself is the first of its places.
+        self.holes
+            .range(Place::of(root)..)
+            .take_while(move |(hole, _)| hole.root == root)
+    }
+
+    pub fn marks_under(&self, root: Root) -> impl Iterator<Item = &Place> {
+        self.marks
+            .range(Place::of(root)..)
+            .take_while(move |mark| mark.root == root)
     }
 
     /// What stood under `root` stands under an earlier round's.
     pub fn set_aside(&mut self, root: Root) {
-        let (from, to) = (Place::of(root), Place::of(Root::Earlier));
-        self.every(|place| (place.root == root).then(|| vec![place.moved(&from, &to)]));
+        self.set_down(root, &Place::of(Root::Earlier));
     }
 
     /// What stands under `root` is set down at `to`.
     pub fn set_down(&mut self, root: Root, to: &Place) {
         let from = Place::of(root);
-        self.every(|place| (place.root == root).then(|| vec![place.moved(&from, to)]));
+        self.every_under(root, |place| Some(vec![place.moved(&from, to)]));
     }
 
     /// The object at `at` is lifted out, to stand by itself under `root`: the names at it and below it go along, and the holes and the marks below it.
     pub fn lift(&mut self, at: &Place, root: Root) {
         let to = Place::of(root);
-        self.every_name(|place| place.carried(at, &to));
+        self.every_name_under(at.root, |place| place.carried(at, &to));
         // One at `at` itself, which no lift is let past, or at another index, which a sure name is not at, is of the slot and stays there; a deep one above may be of something below.
-        self.every_fact(|place| {
+        self.every_fact_under(at.root, |place| {
             (place.deep || place.steps.len() > at.steps.len())
                 .then(|| place.carried(at, &to))
                 .flatten()
         });
     }
 
-    /// The object at `at` is written over: what stood there stands by itself, under `root`, and the slot is filled.
+    /// The object at `at` is written over: what stood there stands by itself, under `root`, and a hole that was there goes along, the slot being filled.
     pub fn put_out(&mut self, at: &Place, root: Root) {
         let to = Place::of(root);
         self.set_aside(root);
-        self.holes.remove(at);
-        self.every(|place| place.carried(at, &to));
+        self.every_under(at.root, |place| place.carried(at, &to));
     }
 
     /// Every name that may be the object at `root` itself is lost.
     pub fn lose(&mut self, root: Root, asks: &Asks) {
         let itself = Place::of(root);
-        for known in self.names.values_mut() {
-            if let Known::At { places, .. } = known
-                && places.iter().any(|place| itself.under(place))
-            {
-                *known = Known::Lost(asks.clone());
-            }
-        }
+        self.names.change(root, |_, places| {
+            let may_be = places.iter().any(|place| itself.under(place));
+            may_be.then(|| Known::Lost(asks.clone()))
+        });
     }
 
     /// Every name at `root` or below it is lost, by what `asks` answers for the steps to it, and nothing is left there.
     pub fn lose_whole(&mut self, root: Root, asks: impl Fn(&[Step]) -> Asks) {
-        for known in self.names.values_mut() {
-            if let Known::At { places, .. } = known
-                && places.iter().any(|place| place.root == root)
-            {
-                *known = Known::Lost(
-                    places
-                        .iter()
-                        .filter(|place| place.root == root)
-                        .flat_map(|place| asks(&place.steps))
-                        .collect(),
-                );
-            }
-        }
-        self.holes.retain(|hole, _| hole.root != root);
-        self.marks.retain(|mark| mark.root != root);
+        self.names.change(root, |_, places| {
+            let there = places.iter().filter(|place| place.root == root);
+            let asks = there.flat_map(|place| asks(&place.steps));
+            Some(Known::Lost(asks.collect()))
+        });
+        self.every_fact_under(root, |_| Some(Vec::new()));
     }
 
-    /// The lifts that left a hole `at` tells of, by a test of each hole.
-    pub fn holes_where(&self, at: impl Fn(&Place) -> bool) -> Asks {
-        self.holes
-            .iter()
+    /// The lifts that left a hole under `root` that `at` tells of, by a test of each.
+    pub fn holes_where(&self, root: Root, at: impl Fn(&Place) -> bool) -> Asks {
+        self.holes_under(root)
             .filter(|(hole, _)| at(hole))
             .flat_map(|(_, asks)| asks.iter().copied())
             .collect()
@@ -365,39 +489,31 @@ impl State {
     /// This as a continuation is entered with it: its places cut, and no hole or mark kept under a root no name stands under.
     pub fn entered(mut self) -> Self {
         self.every(Place::cut);
-        let roots = self
-            .names
-            .values()
-            .flat_map(|known| match known {
-                Known::At { places, .. } => Some(places),
-                Known::Lost(_) => None,
-            })
-            .flatten()
-            .map(|place| place.root)
-            .collect::<BTreeSet<_>>();
-        self.holes.retain(|hole, _| roots.contains(&hole.root));
-        self.marks.retain(|mark| roots.contains(&mark.root));
+        let told = self.holes.keys().chain(&self.marks);
+        let mut unnamed = told.map(|place| place.root).collect::<BTreeSet<_>>();
+        for place in self.names.known.values().flat_map(Known::places) {
+            if unnamed.is_empty() {
+                break;
+            }
+            unnamed.remove(&place.root);
+        }
+        if !unnamed.is_empty() {
+            self.holes.retain(|hole, _| !unnamed.contains(&hole.root));
+            self.marks.retain(|mark| !unnamed.contains(&mark.root));
+        }
         self
     }
 
     /// Join `other` in, and whether anything was gained.
     pub fn join(&mut self, other: State) -> bool {
-        let mut gained = false;
-        for (name, known) in other.names {
-            match self.names.entry(name) {
-                btree_map::Entry::Occupied(mut own) => gained |= own.get_mut().join(known),
-                btree_map::Entry::Vacant(own) => {
-                    own.insert(known);
-                    gained = true;
-                }
-            }
-        }
+        let mut gained = self.names.join(other.names);
         for (hole, asks) in other.holes {
             gained |= !self.holes.contains_key(&hole);
             self.holes.entry(hole).or_default().extend(asks);
         }
-        for mark in other.marks {
-            gained |= self.marks.insert(mark);
+        if !other.marks.is_subset(&self.marks) {
+            self.marks.extend(other.marks);
+            gained = true;
         }
         gained
     }

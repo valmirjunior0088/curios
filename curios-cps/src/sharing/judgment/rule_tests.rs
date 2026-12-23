@@ -1,6 +1,12 @@
 //! One module for each sentence of the rule: it would answer wrong, or never settle, were the sentence left out, and beside it is a control the judgment accepts. A write is proposed at every `into`.
 
-use super::{test_support::*, *};
+use {
+    super::{test_support::*, *},
+    crate::{Literal, test_support::halt},
+    curios_abi::{ForeignFunction, WireLeaf, WireReturn, WireSignature, WireType},
+    curios_num::Natural,
+    std::sync::Arc,
+};
 
 #[test]
 fn what_is_known_below_an_object_goes_where_it_goes() {
@@ -267,6 +273,27 @@ fn a_slot_shared_under_one_constructor_is_so_where_none_is_known() {
         "c",
         read_out_of_a_slot(false, false),
     );
+}
+
+/// The list stands in a row that holds a word first and no tag, and is read back out of it where that word is 0.
+#[test]
+fn a_test_of_a_word_says_nothing_of_a_constructor() {
+    let module = |shared: bool| {
+        let mut m = Forged::new();
+        let (first, word) = (m.number(1), m.number(0));
+        let list = m.list("list", vec![first]);
+        let (row, u) = m.untagged("u", word, list.clone(), shared);
+        let word = m.op("word", Intrinsic::RowGet(row, 0), vec![u.clone()]);
+        let written = |m: &mut Forged| {
+            let read = m.op("read", Intrinsic::RowGet(row, 1), vec![u.clone()]);
+            let set = m.set_in_place("set", &read, nat(0), nat(2));
+            let last = m.element("last", if shared { &list } else { &set }, nat(0));
+            m.end(halt(vec![last]));
+        };
+        m.choose(&word, |m| m.end(halt(vec![nat(0)])), written);
+        m
+    };
+    refused(module(true), Reason::Held, "read", module(false));
 }
 
 #[test]
@@ -583,6 +610,366 @@ fn an_index_a_round_binds_again_is_no_longer_the_one_it_was() {
     refused(module(true), Reason::Unsure, "p", module(false));
 }
 
+/// `t2`'s constructor is one only its computed tag knows, and something else holds the first slot of an `A`: the test that finds a `B` in it does not show that slot owned.
+#[test]
+fn what_a_computed_constructor_stores_is_shared_whichever_one_a_test_finds() {
+    let module = |stored: bool| {
+        let (mut m, t1) = with_t1();
+        m.shares_slot(A, 0);
+        m.b("other", NONE, 9);
+        let tag = m.number(B);
+        let t2 = m.row("t2", tag, if stored { t1.clone() } else { NONE }, NONE, 12);
+        m.is(
+            &t2,
+            B,
+            |m| {
+                let c = m.slot("c", &t2, 0);
+                m.a_into("n", NONE, NONE, 13, &c);
+                m.end_reading(&t1);
+            },
+            |m| m.end_reading(&t1),
+        );
+        m
+    };
+    refused(module(true), Reason::Held, "c", module(false));
+}
+
+/// `r` holds `t1` first and `t2` second, by each operation that moves an element from the index it was at.
+#[test]
+fn an_element_an_operation_moved_is_at_no_index_known() {
+    for op in [
+        Intrinsic::ListAppend,
+        Intrinsic::ListRest,
+        Intrinsic::ListConcat(2),
+    ] {
+        let module = |read_after: bool| {
+            let (mut m, t1) = with_t1();
+            let t2 = m.a("t2", NONE, NONE, 12);
+            let (r, at) = match op {
+                Intrinsic::ListAppend => {
+                    let l = m.list("l", vec![t1]);
+                    (m.op("r", op, vec![l, t2.clone()]), 1)
+                }
+                Intrinsic::ListRest => {
+                    let l = m.list("l", vec![t1, t2.clone()]);
+                    (m.op("r", op, vec![l, nat(1)]), 0)
+                }
+                _ => {
+                    let (first, second) = (
+                        m.list("first", vec![t1]),
+                        m.list("second", vec![t2.clone()]),
+                    );
+                    (m.op("r", op, vec![first, second]), 1)
+                }
+            };
+            let x = m.element("x", &r, nat(at));
+            let n = m.a_into("n", NONE, NONE, 13, &x);
+            m.end_reading(if read_after { &t2 } else { &n });
+            m
+        };
+        refused(module(true), Reason::Lost, "t2", module(false));
+    }
+}
+
+/// What `t2` is written into is then held by something else, and with it the element the write stores and the one it leaves.
+#[test]
+fn what_a_shared_write_makes_shares_all_it_holds() {
+    for (left, listed) in [(false, true), (true, true), (true, false)] {
+        let module = |held: bool| {
+            let (mut m, t1) = with_t1();
+            let t2 = m.a("t2", NONE, NONE, 12);
+            let into = if left { &t1 } else { &t2 }.clone();
+            let made = match listed {
+                true => {
+                    let l = m.list("l", vec![t1, nat(0)]);
+                    m.set_in_place("made", &l, nat(1), t2)
+                }
+                false => {
+                    let t3 = m.a("t3", t1, NONE, 13);
+                    let c = m.slot("c", &t3, 0);
+                    let number = m.number(14);
+                    m.write("made", [nat(A), c, NONE, number], &t3, &[1])
+                }
+            };
+            if held {
+                m.shares(&made);
+            }
+            let n = m.a_into("n", NONE, NONE, 15, &into);
+            if held {
+                m.end_reading(&into);
+            } else {
+                m.end_reading(&n);
+            }
+            m
+        };
+        refused(
+            module(true),
+            Reason::Held,
+            if left { "t1" } else { "t2" },
+            module(false),
+        );
+    }
+}
+
+#[test]
+fn what_a_shared_parameter_is_handed_is_shared() {
+    let module = |handed: bool| {
+        let (mut m, t1) = with_t1();
+        let k = m.with(["p"], |m, _, [p]| {
+            m.takes(&p, Takes::Shared);
+            m.a_into("n", NONE, NONE, 12, &t1);
+            m.end_reading(&p);
+        });
+        m.jump(k, vec![if handed { t1.clone() } else { NONE }]);
+        m
+    };
+    refused(module(true), Reason::Held, "t1", module(false));
+}
+
+#[test]
+fn what_is_lent_to_a_function_is_whole() {
+    let module = |whole: bool| {
+        let (mut m, t1) = with_t1();
+        let f = m.function("f", ["p"], |m, _, [p]| {
+            m.takes(&p, Takes::Lent);
+            let c = m.slot("c", &p, 0);
+            let number = m.number_of(&c);
+            m.hand_back(number);
+        });
+        let t2 = m.a("t2", if whole { NONE } else { t1.clone() }, NONE, 12);
+        m.a_into("n", NONE, NONE, 13, &t1);
+        let answer = m.call("answer", f, vec![t2]);
+        m.end(halt(vec![answer]));
+        m
+    };
+    refused(module(false), Reason::NotWhole, "t2", module(true));
+}
+
+/// What a box answers has no name yet where it is refused.
+#[test]
+fn what_is_answered_from_outside_is_shared() {
+    let module = |owned: bool| {
+        let (mut m, t1) = with_t1();
+        let held = m.boxed(t1.clone());
+        let got = m.unboxed("got", &held);
+        if owned {
+            m.takes(&got, Takes::Owned);
+            m.a_into("n", NONE, NONE, 12, &got);
+        }
+        m.end_reading(&t1);
+        m
+    };
+    refused(module(true), Reason::Held, "", module(false));
+}
+
+#[test]
+fn an_index_a_round_is_handed_again_is_no_longer_the_one_it_was() {
+    // As above, the index a parameter of the loop itself.
+    let module = |handed: bool| {
+        let (mut m, t1) = with_t1();
+        let (outer, b) = (m.number(0), m.number(0));
+        let k = m.with(["p", "q", "i"], |m, k, [p, q, i]| {
+            m.takes(&p, Takes::Lent);
+            let at = if handed { i } else { outer.clone() };
+            m.choose(
+                &b,
+                |m| {
+                    let x = m.element("x", &q, at.clone());
+                    let next = m.number(1);
+                    m.jump(k, vec![x, q.clone(), next]);
+                },
+                |m| {
+                    let filler = m.a("filler", NONE, NONE, 13);
+                    let set = m.set("set", &q, at.clone(), filler);
+                    m.a_into("n", NONE, NONE, 14, &p);
+                    let read = m.element("read", &set, nat(0));
+                    m.end_reading(&read);
+                },
+            );
+        });
+        let l = m.list("l", vec![t1]);
+        m.jump(k, vec![NONE, l, nat(0)]);
+        m
+    };
+    refused(module(true), Reason::Unsure, "p", module(false));
+}
+
+/// Whichever way it is held by, the first or the second to come to the join.
+#[test]
+fn what_something_else_holds_by_one_way_it_holds_where_they_join() {
+    for first in [true, false] {
+        let module = |stored: bool| {
+            let (mut m, t1) = with_t1();
+            let b = m.number(1);
+            let held = m.boxed(nat(0));
+            let k = m.with([], |m, _, []| {
+                let got = m.unboxed("got", &held);
+                m.a_into("n", NONE, NONE, 12, &t1);
+                m.end_reading(&got);
+            });
+            let holds = |m: &mut Forged| {
+                m.put(&held, if stored { t1.clone() } else { nat(0) });
+                m.jump(k, vec![]);
+            };
+            let holds_not = |m: &mut Forged| {
+                m.put(&held, nat(0));
+                m.jump(k, vec![]);
+            };
+            match first {
+                true => m.choose(&b, holds, holds_not),
+                false => m.choose(&b, holds_not, holds),
+            }
+            m
+        };
+        refused(module(true), Reason::Held, "t1", module(false));
+    }
+}
+
+/// `p` is what a box answers by one way and `t1` by the other, whichever comes to the join first.
+#[test]
+fn a_name_shared_by_one_way_is_shared_where_they_join() {
+    for first in [true, false] {
+        let module = |shared: bool| {
+            let (mut m, t1) = with_t1();
+            let b = m.number(1);
+            let other = m.a("other", NONE, NONE, 12);
+            let held = m.boxed(other);
+            let got = m.unboxed("got", &held);
+            let k = m.with(["p"], |m, _, [p]| {
+                m.takes(&p, Takes::Lent);
+                let n = m.a_into("n", NONE, NONE, 13, &p);
+                m.end_reading(&n);
+            });
+            let hands_got = |m: &mut Forged| m.jump(k, vec![if shared { got } else { NONE }]);
+            let hands_t1 = |m: &mut Forged| m.jump(k, vec![t1]);
+            match first {
+                true => m.choose(&b, hands_got, hands_t1),
+                false => m.choose(&b, hands_t1, hands_got),
+            }
+            m
+        };
+        refused(module(true), Reason::Held, "p", module(false));
+    }
+}
+
+/// A row that does not return may take a list, and reads it as it ends.
+#[test]
+fn what_the_end_is_handed_is_not_lost() {
+    let module = |lost: bool| {
+        let mut m = Forged::new();
+        let first = m.number(1);
+        let l = m.list("l", vec![first]);
+        let set = m.set_in_place("set", &l, nat(0), nat(2));
+        m.end(Node::Halt {
+            function: Arc::new(ForeignFunction {
+                name: "/gone".to_string(),
+                signature: WireSignature {
+                    params: vec![WireType::List(WireLeaf::Nat)],
+                    returns: WireReturn::Never,
+                },
+            }),
+            args: vec![if lost { l } else { set }],
+        });
+        m
+    };
+    refused(module(true), Reason::Lost, "l", module(false));
+}
+
+/// A literal past a machine word is an index too, and says of no element that it is the one written over.
+#[test]
+fn an_update_at_no_index_known_surely_puts_out_none() {
+    let module = |known: bool| {
+        let (mut m, t1) = with_t1();
+        let (l, at) = match known {
+            true => (m.list("l", vec![t1.clone()]), nat(0)),
+            false => {
+                let (first, second) = (m.list("first", vec![t1.clone()]), m.list("second", vec![]));
+                let past = Atom::Literal(Literal::Nat(Natural::from(1_u64 << 32)));
+                (
+                    m.op("l", Intrinsic::ListConcat(2), vec![first, second]),
+                    past,
+                )
+            }
+        };
+        let set = m.set("set", &l, at, nat(0));
+        m.a_into("n", NONE, NONE, 12, &t1);
+        let read = m.element("read", &set, nat(0));
+        m.end_reading(&read);
+        m
+    };
+    refused(module(false), Reason::Unsure, "t1", module(true));
+}
+
+/// A list of literals alone is made once for every run, and an update writes into none.
+#[test]
+fn a_list_every_run_shares_is_written_into_by_none() {
+    let module = |constant: bool| {
+        let mut m = Forged::new();
+        let first = if constant { nat(1) } else { m.number(1) };
+        let l = m.list("l", vec![first]);
+        let set = m.set_in_place("set", &l, nat(0), nat(2));
+        let last = m.element("last", &set, nat(0));
+        m.end(halt(vec![last]));
+        m
+    };
+    refused(module(true), Reason::Constant, "l", module(false));
+}
+
+#[test]
+fn what_a_function_finds_in_another_is_shared() {
+    let module = |captured: bool| {
+        let (mut m, t1) = with_t1();
+        let f = m.function("f", [], |m, _, []| {
+            let own = m.a("own", NONE, NONE, 12);
+            let n = m.a_into("n", NONE, NONE, 13, if captured { &t1 } else { &own });
+            m.hand_back(n);
+        });
+        m.call("once", f, vec![]);
+        m.end_reading(&t1);
+        m
+    };
+    refused(module(true), Reason::Held, "t1", module(false));
+}
+
+#[test]
+fn an_element_at_no_index_known_is_no_one_object() {
+    let module = |joined: bool| {
+        let (mut m, t1) = with_t1();
+        let t2 = m.a("t2", NONE, NONE, 12);
+        let r = match joined {
+            true => {
+                let first = m.list("first", vec![t1.clone()]);
+                let second = m.list("second", vec![t2]);
+                m.op("r", Intrinsic::ListConcat(2), vec![first, second])
+            }
+            false => m.list("r", vec![t1.clone(), t2]),
+        };
+        m.a_into("n", NONE, NONE, 13, &t1);
+        let read = m.element("read", &r, nat(1));
+        m.end_reading(&read);
+        m
+    };
+    refused(module(true), Reason::Unsure, "t1", module(false));
+}
+
+#[test]
+fn what_stands_below_where_a_place_is_cut_is_no_one_object() {
+    let module = |deep: usize| {
+        let (mut m, t1) = with_t1();
+        let mut holder = t1.clone();
+        for _ in 0..deep {
+            holder = m.a("holder", holder, NONE, 12);
+        }
+        let k = m.with([], |m, _, []| {
+            m.a_into("n", NONE, NONE, 13, &t1);
+            m.end_reading(&holder);
+        });
+        m.jump(k, vec![]);
+        m
+    };
+    refused(module(4), Reason::Unsure, "t1", module(1));
+}
+
 #[test]
 fn a_name_cut_short_is_lost_with_anything_below_where_it_is_cut() {
     let module = |after: bool| {
@@ -634,23 +1021,48 @@ fn what_is_handed_on_has_no_part_something_else_holds() {
     refused(module(true), Reason::PartHeld, "t2", module(false));
 }
 
+/// By each way a round comes to an object nothing else holds: it makes one, is handed one, is answered one, or drops one off a list.
 #[test]
-fn what_a_node_makes_again_is_not_what_it_made_the_round_before() {
-    let mut m = Forged::new();
-    let b = m.number(0);
-    let k = m.with(["p"], |m, k, [p]| {
-        m.takes(&p, Takes::Lent);
-        let made = m.a("made", NONE, NONE, 11);
-        m.choose(
-            &b,
-            |m| m.jump(k, vec![made.clone()]),
-            |m| {
-                m.a_into("n", NONE, NONE, 12, &made);
-                m.end_reading(&p);
-            },
-        );
-    });
-    let first = m.a("first", NONE, NONE, 13);
-    m.jump(k, vec![first]);
-    accepted(m);
+fn what_a_round_comes_to_again_is_not_what_it_came_to_the_round_before() {
+    for way in ["made", "handed", "answered", "dropped"] {
+        let mut m = Forged::new();
+        let b = m.number(0);
+        let make = m.function("make", [], |m, _, []| {
+            let answer = m.a("answer", NONE, NONE, 10);
+            m.hand_back(answer);
+        });
+        let k = m.with(["q", "p"], |m, k, [q, p]| {
+            m.takes(&p, Takes::Lent);
+            let now = match way {
+                "made" => m.a("now", NONE, NONE, 11),
+                "handed" => q,
+                "answered" => {
+                    let now = m.call("now", make, vec![]);
+                    m.takes(&now, Takes::Lent);
+                    now
+                }
+                _ => {
+                    let dropped = m.a("dropped", NONE, NONE, 11);
+                    let l = m.list("l", vec![dropped]);
+                    let now = m.element("now", &l, nat(0));
+                    m.op("rest", Intrinsic::ListRest, vec![l, nat(1)]);
+                    now
+                }
+            };
+            m.choose(
+                &b,
+                |m| {
+                    let next = m.a("next", NONE, NONE, 14);
+                    m.jump(k, vec![next, now.clone()]);
+                },
+                |m| {
+                    m.a_into("n", NONE, NONE, 12, &now);
+                    m.end_reading(&p);
+                },
+            );
+        });
+        let (first, before) = (m.a("first", NONE, NONE, 13), m.a("before", NONE, NONE, 15));
+        m.jump(k, vec![first, before]);
+        accepted(m);
+    }
 }

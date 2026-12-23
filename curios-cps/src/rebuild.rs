@@ -2,21 +2,34 @@
 
 use {
     super::{
-        Atom, Callee, CopyBudget, CopyPlan, FunctionId, Intrinsic, Module, Node, NodeId,
-        REBUILD_CLONE_WEIGHT_LIMIT, REBUILD_COPY_WEIGHT_LIMIT, ValueExpr, World, copy_bodies,
-        function_nodes, in_place, routes,
+        Atom, Callee, Copies, CopyBudget, CopyPlan, FunctionId, InPlace, Intrinsic, Module, Node,
+        NodeId, Plan, REBUILD_CLONE_WEIGHT_LIMIT, REBUILD_COPY_WEIGHT_LIMIT, ValueExpr, World,
+        copy_bodies, function_nodes, in_place, planned,
     },
     curios_tracing::profile,
     std::collections::{BTreeMap, BTreeSet},
 };
 
-/// Copy the reuse versions `routes` finds within their allowance, then rewrite every construction of a row `rebuilds` admits as a rebuild of the value it admits — after the optimizer and before the representation is decided, so no pass that copies, moves or merges a computation meets one. Which calls reach a copy only decides what the proof can find: the proof itself is made over the module as the copies leave it.
+/// Copy the functions worth a reuse version within their allowance, then make the writes that stand — after the optimizer and before the representation is decided, so no pass that copies, moves or merges a computation meets one.
 pub fn rebuild_in_place(module: &mut Module) {
     profile!("rebuild_in_place");
-    copy_reuse_versions(module, CopyBudget::new(REBUILD_COPY_WEIGHT_LIMIT));
+    let plan = planned(module);
+    // A copy the allowance leaves out moves its calls to the function as it is, so the module is judged again as the copies leave it, from what stood of both versions.
+    let written = match plan.copied().is_empty() {
+        true => plan.writes(),
+        false => {
+            let copies =
+                copy_reuse_versions(module, &plan, CopyBudget::new(REBUILD_COPY_WEIGHT_LIMIT));
+            in_place(module, plan, &copies)
+        }
+    };
+    write_in_place(module, written);
+}
+
+/// Make each of the writes `written` names.
+pub fn write_in_place(module: &mut Module, written: InPlace) {
     // A rebuild writes its value as a row some flow reaching the value builds, which is what the verifier holds it to; one that no flow builds the row for stands in an arm no run takes, behind a row test that flow rules out.
     let flow = module.value_flow();
-    let written = in_place(module);
     for rebuild in written.rows {
         if !flow
             .rows(rebuild.of)
@@ -39,20 +52,19 @@ pub fn rebuild_in_place(module: &mut Module) {
     }
 }
 
-/// One reuse version made: the copy, each copied node's copy, the nodes of the original's own body, and the functions the copy holds a copy of.
+/// One reuse version made: the copy, all that was copied for it, and the nodes of the original's own body.
 struct Version {
     copy: FunctionId,
-    nodes: BTreeMap<NodeId, NodeId>,
+    copies: Copies,
     own: BTreeSet<NodeId>,
-    nested: BTreeMap<FunctionId, FunctionId>,
 }
 
 /// Copy each function whose reuse version some call reaches beside its base one, bind the copy where the original is bound, and point every call at the version it reaches: a call in a copy is judged in the reuse version where the copied function makes it and in the base one where a function defined within it does. A call a copy makes to a function defined within the copied body keeps the copy of that function the copy holds, which no other copy is in scope of.
-fn copy_reuse_versions(module: &mut Module, mut budget: CopyBudget) {
-    let routes = routes(module);
-    if routes.copied.is_empty() {
-        return;
-    }
+fn copy_reuse_versions(
+    module: &mut Module,
+    plan: &Plan,
+    mut budget: CopyBudget,
+) -> BTreeMap<FunctionId, Copies> {
     let calls = module
         .live_nodes()
         .filter_map(|(node, definition)| match definition {
@@ -64,22 +76,22 @@ fn copy_reuse_versions(module: &mut Module, mut budget: CopyBudget) {
         })
         .collect::<Vec<_>>();
     let mut versions = BTreeMap::<FunctionId, Version>::new();
-    for function in routes.copied {
-        let Some(plan) = CopyPlan::functions_with_limit(
+    for function in plan.copied().iter().copied() {
+        let Some(extent) = CopyPlan::functions_with_limit(
             module,
             BTreeSet::from([function]),
             REBUILD_CLONE_WEIGHT_LIMIT,
         ) else {
             continue;
         };
-        let weight = plan.weight();
+        let weight = extent.weight();
         if !budget.admits(weight) {
             continue;
         }
         let own = function_nodes(module, function)
             .into_iter()
             .collect::<BTreeSet<_>>();
-        let copied = copy_bodies(module, plan);
+        let copied = copy_bodies(module, extent);
         let copy = copied.functions[&function];
         let binder = module
             .live_nodes()
@@ -97,9 +109,8 @@ fn copy_reuse_versions(module: &mut Module, mut budget: CopyBudget) {
             function,
             Version {
                 copy,
-                nodes: copied.nodes,
+                copies: copied,
                 own,
-                nested: copied.functions,
             },
         );
     }
@@ -109,21 +120,21 @@ fn copy_reuse_versions(module: &mut Module, mut budget: CopyBudget) {
     };
     let mut retargets = Vec::new();
     for (call, callee) in calls {
-        if routes.reuse.contains(&(call, World::Base)) {
+        if plan.reuses(call, World::Base) {
             retargets.push((call, target(callee, true)));
         }
         for (original, version) in &versions {
-            let Some(copied) = version.nodes.get(&call) else {
+            let Some(copied) = version.copies.nodes.get(&call) else {
                 continue;
             };
             let world = match version.own.contains(&call) {
                 true => World::Reuse,
                 false => World::Base,
             };
-            let reuse = routes.reuse.contains(&(call, world));
+            let reuse = plan.reuses(call, world);
             if callee == *original {
                 retargets.push((*copied, if reuse { version.copy } else { callee }));
-            } else if !version.nested.contains_key(&callee) {
+            } else if !version.copies.functions.contains_key(&callee) {
                 retargets.push((*copied, target(callee, reuse)));
             }
         }
@@ -133,6 +144,10 @@ fn copy_reuse_versions(module: &mut Module, mut budget: CopyBudget) {
             *called = Callee::Known(callee);
         }
     }
+    versions
+        .into_iter()
+        .map(|(function, version)| (function, version.copies))
+        .collect()
 }
 
 #[cfg(test)]

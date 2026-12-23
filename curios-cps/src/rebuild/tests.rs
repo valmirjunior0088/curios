@@ -8,6 +8,11 @@ fn nat(value: u32) -> Atom {
     Atom::Literal(Literal::Nat(Natural::from(value)))
 }
 
+/// What `module` may write in place with no function of it copied.
+fn in_place(module: &Module) -> InPlace {
+    crate::in_place(module, planned(module), &BTreeMap::new())
+}
+
 /// `bump(t)` reads both slots of a `Pair` and builds a `Pair` of its second; `main` hands it a constant `Pair`, then what that call handed back, which nothing else holds. Where `tested`, `bump` builds only where `t`'s tag is `1`, the constant's being `0`, and hands `t` back otherwise.
 fn called_both_ways(tested: bool) -> Module {
     let mut module = Module::new();
@@ -161,7 +166,8 @@ fn a_value_a_constant_may_be_is_rebuilt_only_under_a_test_of_its_tag() {
     for tested in [true, false] {
         for allowance in [REBUILD_COPY_WEIGHT_LIMIT, 0] {
             let mut module = called_both_ways(tested);
-            copy_reuse_versions(&mut module, CopyBudget::new(allowance));
+            let plan = planned(&module);
+            copy_reuse_versions(&mut module, &plan, CopyBudget::new(allowance));
             module.verify().unwrap();
             assert_eq!(module.live_functions().count(), 2, "{module}");
             assert_eq!(
@@ -736,17 +742,18 @@ fn a_borrowed_name_a_second_jump_hands_on_keeps_what_it_names_from_a_rebuild() {
     );
 }
 
-/// A loop reading the element of a list bound outside it is judged as one reading it out of a list it takes as a parameter its back edges hand on, by what each round does on its way back to the read: an element only handed on where the loop exits is rebuilt there, and none is where a round builds a `Pair` a rebuild may make of it, or hands it round the loop to a borrowed name the exit reads after the rebuild.
+/// A loop reading the element of a list bound outside it is judged as one reading it out of a list it takes as a parameter its back edges hand on, by what each round does on its way back to the read: an element only handed on where the loop exits is rebuilt there, and none is where a round hands it round the loop to a borrowed name the exit reads after the rebuild. A `Pair` a round builds on its way back is no rebuild of the element, which the next round reads again.
 #[test]
 fn a_loop_judges_what_it_reads_alike_from_a_list_bound_outside_it_or_handed_on_as_its_parameter() {
     for outside in [false, true] {
-        let verdicts = [Round::Exits, Round::Writes, Round::Borrows]
-            .map(|round| in_place(&loop_over_an_element(outside, round)).rows.len());
-        assert_eq!(
-            verdicts,
-            [1, 0, 0],
-            "the list bound outside the loop: {outside}"
-        );
+        for (round, rows) in [
+            (Round::Exits, vec!["n into e"]),
+            (Round::Writes, vec!["n into h"]),
+            (Round::Borrows, vec![]),
+        ] {
+            let module = loop_over_an_element(outside, round);
+            assert_eq!(rebuilt(&module), rows, "{module}");
+        }
     }
 }
 
@@ -1543,13 +1550,12 @@ fn child_beside_its_holder(apart: bool) -> Module {
     module
 }
 
-/// A child read out of a value and handed beside it names what the value holds in that slot, so a rebuild of what another name reads out of that slot would write what the first still reads.
+/// A child read out of a value and handed beside it names what the value holds in that slot, so a rebuild of what another name reads out of that slot would write what the first still reads: the holder, which nothing names again, is written instead. Handed beside another value, the child leaves what is read out of that one to be written.
 #[test]
 fn a_child_handed_beside_its_holder_is_written_into_by_nothing_the_other_reads() {
-    for (apart, rebuilt) in [(false, 0), (true, 1)] {
+    for (apart, row) in [(false, "built into p"), (true, "built into b_inner")] {
         let module = child_beside_its_holder(apart);
-        let found = in_place(&module).rows;
-        assert_eq!(found.len(), rebuilt, "apart: {apart}: {found:?}\n{module}");
+        assert_eq!(rebuilt(&module), [row], "apart: {apart}\n{module}");
     }
 }
 
@@ -2211,27 +2217,42 @@ fn an_update_of_a_settled_append_copies_while_the_first_list_is_read() {
     }
 }
 
-/// `main` builds a list of two `Pair`s nothing else holds, reads the first, builds a `Pair` of its slot beside it dying, and updates the list at `at` with what it built.
-fn element_written_back(at: u32) -> Module {
+/// `main` builds a list of two `Pair`s nothing else holds, reads the first, builds a `Pair` of its slot beside it dying, and updates the list at `at` with what it built. Then it measures the list, or, where `read`, reads the first `Pair` out of it again.
+fn element_written_back(at: u32, read: bool) -> Module {
     module_with(|module| {
         let pair = module.add_row(Row {
             debug_name: Some("Pair".into()),
             slots: vec![Slot::Tag, Slot::Opaque],
         });
-        let [v, p, q, l, e, f, n, u, a] = ["v", "p", "q", "l", "e", "f", "n", "u", "a"]
+        let [v, p, q, l, e, f, n, u] = ["v", "p", "q", "l", "e", "f", "n", "u"]
             .map(|name| module.add_value(Some(name.into())));
-        let exit = module.add_node(halt(vec![Atom::Value(a)]));
-        let measure = module.add_node(Node::LetIntrinsic {
-            result: a,
-            op: Intrinsic::ListLen,
-            args: vec![Atom::Value(u)],
-            next: exit,
-        });
+        let after = match read {
+            true => {
+                let first = module.add_value(Some("first".into()));
+                let exit = halt_on_slot(module, pair, first);
+                module.add_node(Node::LetIntrinsic {
+                    result: first,
+                    op: Intrinsic::ListGet,
+                    args: vec![Atom::Value(u), nat(0)],
+                    next: exit,
+                })
+            }
+            false => {
+                let a = module.add_value(Some("a".into()));
+                let exit = module.add_node(halt(vec![Atom::Value(a)]));
+                module.add_node(Node::LetIntrinsic {
+                    result: a,
+                    op: Intrinsic::ListLen,
+                    args: vec![Atom::Value(u)],
+                    next: exit,
+                })
+            }
+        };
         let update = module.add_node(Node::LetIntrinsic {
             result: u,
             op: Intrinsic::ListSet,
             args: vec![Atom::Value(l), nat(at), Atom::Value(n)],
-            next: measure,
+            next: after,
         });
         let build = module.add_node(Node::LetValue {
             result: n,
@@ -2274,14 +2295,19 @@ fn element_written_back(at: u32) -> Module {
     })
 }
 
-/// An element read at the index an update then writes over is held by nothing else once its list is unique, so what is built of it is rebuilt into it; read at another index than the one written, the list still holds it after the update, and it is copied.
+/// An element read at the index an update then writes over is held by nothing else once its list is unique, so what is built of it is rebuilt into it. Read at another index than the one written, the list still holds it after the update: it is rebuilt all the same where nothing reads the list there again, and copied where something does.
 #[test]
 fn an_element_an_update_writes_over_is_held_by_nothing_else() {
-    let over = in_place(&element_written_back(0));
-    assert_eq!((over.rows.len(), over.lists.len()), (1, 1));
-
-    let beside = in_place(&element_written_back(1));
-    assert_eq!((beside.rows.len(), beside.lists.len()), (0, 1));
+    for (at, read, rows) in [
+        (0, false, vec!["n into e"]),
+        (0, true, vec!["n into e"]),
+        (1, false, vec!["n into e"]),
+        (1, true, vec![]),
+    ] {
+        let module = element_written_back(at, read);
+        assert_eq!(rebuilt(&module), rows, "{module}");
+        assert_eq!(in_place(&module).lists.len(), 1, "{module}");
+    }
 }
 
 /// How the switch of [`passed_over`] hands the part to its arms: to neither, the arm that takes it reading it where it was read; on the edge of the arm that takes it alone, as a search's loop hands the twig it stops on out of the loop; or on both edges, the arm that hands the whole on handing the part on with it in one tuple.
@@ -2459,55 +2485,25 @@ fn passed_over(element: bool, between: bool, handed: Handed) -> Module {
     })
 }
 
-/// A part read out of a whole and passed over, the whole handed on only where the part is not taken, is held by nothing else where it is taken: on the path that hands the whole on, the part is named no more and nothing between its read and that hand-off writes it, so the arm that takes it rebuilds it, an element of a list or a field of a product alike. Where the path that hands the whole on builds first, a rebuild there could write the part before the whole goes on, so the part is the whole's and nothing is rebuilt.
+/// A part read out of a whole and passed over, the whole handed on only where the part is not taken, is held by nothing else where it is taken: the arm that takes it rebuilds it, an element of a list or a field of a product alike. The arm that hands the whole on builds a `Pair` too where told to, and that one is no rebuild of the part, which is the whole's there.
 #[test]
 fn a_part_a_search_passes_over_is_held_by_nothing_else_where_it_is_taken() {
     for element in [true, false] {
-        let kind = match element {
-            true => "an element",
-            false => "a field",
-        };
-        let taken = passed_over(element, false, Handed::Neither);
-        taken.verify().unwrap();
-        assert_eq!(
-            in_place(&taken).rows.len(),
-            1,
-            "{kind}, passed over\n{taken}"
-        );
-
-        let built_between = passed_over(element, true, Handed::Neither);
-        built_between.verify().unwrap();
-        assert_eq!(
-            in_place(&built_between).rows.len(),
-            0,
-            "{kind}, a construction between\n{built_between}"
-        );
+        for built_between in [false, true] {
+            let module = passed_over(element, built_between, Handed::Neither);
+            assert_eq!(rebuilt(&module), ["n into e"], "{module}");
+        }
     }
 }
 
-/// A part the switch hands out on the edge of the arm that takes it alone, while the other arm hands the whole on, is held by nothing else where it is taken: the switch consumes the part on an edge that never reaches the whole's hand-off, so nothing on the path that hands the whole on touches it, and the arm rebuilds it, as a search's loop answering the twig it stops on leaves the twig its own. Handed on both edges, the part goes on beside the whole, and nothing is rebuilt.
+/// A part the switch hands out on the edge of the arm that takes it, while the other arm hands the whole on, is held by nothing else where it is taken: nothing reads the whole past that edge, so the arm rebuilds it, as a search's loop answering the twig it stops on leaves the twig its own. That the other edge hands the part on beside the whole changes nothing there.
 #[test]
 fn a_part_handed_out_on_the_edge_that_takes_it_is_held_by_nothing_else_there() {
     for element in [true, false] {
-        let kind = match element {
-            true => "an element",
-            false => "a field",
-        };
-        let taking = passed_over(element, false, Handed::Taking);
-        taking.verify().unwrap();
-        assert_eq!(
-            in_place(&taking).rows.len(),
-            1,
-            "{kind}, handed on the taking edge\n{taking}"
-        );
-
-        let both = passed_over(element, false, Handed::Both);
-        both.verify().unwrap();
-        assert_eq!(
-            in_place(&both).rows.len(),
-            0,
-            "{kind}, handed on both edges\n{both}"
-        );
+        for handed in [Handed::Taking, Handed::Both] {
+            let module = passed_over(element, false, handed);
+            assert_eq!(rebuilt(&module), ["n into e"], "{module}");
+        }
     }
 }
 

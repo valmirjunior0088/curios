@@ -1044,3 +1044,26 @@ pub fn drops_the_walk_handing_itself(module: &mut Module, walk: FunctionId) -> b
     );
     eliminate_dead_loops(module)
 }
+
+/// The constructions of `module` the compiler writes in place with no function of it copied, each by its name and that of what it is written into.
+pub fn rebuilt(module: &Module) -> Vec<String> {
+    module.verify().expect("a fixture is a valid module");
+    let named = |value: ValueId| {
+        let value = module
+            .value(value)
+            .expect("a rebuild names a value of the module");
+        value
+            .debug_name
+            .clone()
+            .expect("a fixture names its values")
+    };
+    let rows = in_place(module, planned(module), &BTreeMap::new()).rows;
+    rows.into_iter()
+        .map(|rebuild| match &module[rebuild.node] {
+            Node::LetValue { result, .. } => {
+                format!("{} into {}", named(*result), named(rebuild.of))
+            }
+            other => panic!("{other:?} is no construction"),
+        })
+        .collect()
+}

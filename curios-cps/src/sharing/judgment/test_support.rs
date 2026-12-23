@@ -72,7 +72,7 @@ impl Forged {
         mem::replace(&mut self.at, next)
     }
 
-    fn end(&mut self, node: Node) {
+    pub fn end(&mut self, node: Node) {
         self.module.define_node(self.at, node);
     }
 
@@ -153,6 +153,30 @@ impl Forged {
     ) -> Atom {
         let number = self.number(number);
         self.write(name, [nat(A), first, second, number], into, &[])
+    }
+
+    /// A constant of the constructor `A` of a row that is not the module's own.
+    pub fn constant_of_another_row(&mut self, name: &str) -> Atom {
+        let row = self.module.add_row(Row {
+            debug_name: Some("U".into()),
+            slots: vec![Slot::Tag],
+        });
+        self.made(name, ValueExpr::Row(row, vec![nat(A)])).0
+    }
+
+    /// `(word, held)` of a row that holds no tag, something else holding what that row's second slot holds where it is `shared`.
+    pub fn untagged(&mut self, name: &str, word: Atom, held: Atom, shared: bool) -> (RowId, Atom) {
+        let row = self.module.add_row(Row {
+            debug_name: Some("U".into()),
+            slots: vec![Slot::Nat, Slot::Opaque],
+        });
+        if shared {
+            self.slots.insert((row, None, 1));
+        }
+        (
+            row,
+            self.made(name, ValueExpr::Row(row, vec![word, held])).0,
+        )
     }
 
     pub fn tuple(&mut self, name: &str, atoms: Vec<Atom>) -> Atom {
@@ -401,6 +425,25 @@ impl Forged {
         self.slots.insert((self.row, Some(tag), slot + 1));
     }
 
+    /// What the search writes in place, nothing being stated.
+    pub fn found(&self) -> Vec<String> {
+        rebuilt(&self.module)
+    }
+
+    /// How many writes stand of the most that can be stated, no function being copied.
+    pub fn standing(&self) -> usize {
+        let module = &self.module;
+        let shape = Shape::of(module);
+        let (aggregates, tags) = (aggregates(module, &shape), constant_tags(module, &shape));
+        let believed = Believed::of(module, &shape, &aggregates, &tags);
+        let versions = Versions {
+            base: generous(&believed),
+            ..Versions::default()
+        };
+        let stands = settled(&believed, versions).base;
+        stands.rows.len() + stands.lists.len()
+    }
+
     /// What the judgment refuses, walking each function once.
     pub fn refusals(&self) -> BTreeSet<(Reason, String)> {
         self.module
@@ -410,10 +453,13 @@ impl Forged {
         let shape = Shape::of(module);
         let (aggregates, tags) = (aggregates(module, &shape), constant_tags(module, &shape));
         let believed = Believed::of(module, &shape, &aggregates, &tags);
-        let stated = self.stated(&aggregates);
+        let versions = Versions {
+            base: self.stated(&aggregates),
+            ..Versions::default()
+        };
         module
             .live_functions()
-            .flat_map(|(function, _)| believed.judge(&stated, function))
+            .flat_map(|(function, _)| believed.judge(&versions, function, World::Base))
             .map(|refusal| {
                 let name = refusal
                     .of
@@ -463,7 +509,7 @@ impl Forged {
             rows: self
                 .rows
                 .iter()
-                .map(|rebuild| (rebuild.node, rebuild.clone()))
+                .map(|rebuild| (rebuild.node, vec![rebuild.clone()]))
                 .collect(),
             lists: self.lists.clone(),
         }
@@ -502,6 +548,20 @@ pub fn function_of(
         droppable: Droppable::Never,
         terminates: false,
     }
+}
+
+/// What stands of `versions`, which refuses nothing where every version some call reaches is judged once more.
+pub fn settled(believed: &Believed<'_>, versions: Versions) -> Versions {
+    let stands = settle(believed, versions);
+    for (function, world) in stands.reached(believed) {
+        let refusals = believed.judge(&stands, function, world);
+        assert!(
+            refusals.is_empty(),
+            "{function} still refuses {refusals:?}\n{}",
+            believed.module
+        );
+    }
+    stands
 }
 
 /// `module` is refused for `reason` at `name`, and `control` for nothing.

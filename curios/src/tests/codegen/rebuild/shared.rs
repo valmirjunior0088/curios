@@ -2,6 +2,7 @@
 
 use {
     super::test_support::*,
+    curios_common::fill,
     curios_cps::{Intrinsic, Module, Node},
     curios_native::test_support::*,
 };
@@ -688,5 +689,55 @@ fn a_part_held_under_another_name_reads_as_it_was() {
                 assert!(rebuilds_of(&module, "/Tree") > 0, "{module}");
             }
         }
+    }
+}
+
+/// A list two structures hold is not written through the one a match on that structure's own `Bool`, its first field, has chosen the arm of: a test of a field says nothing of which list the field beside it holds. Where each structure holds a list of its own that nothing reads after, both updates are written.
+#[test]
+fn a_list_two_structures_hold_is_not_written_where_a_match_reads_a_field_of_one() {
+    for (other, at, read, answer, writes) in [
+        ("xs", "0", "first(xs)", "100002", false),
+        ("xs", "1", "first(xs)", "200007", false),
+        ("pick(n, [n, n + 3], [n + 3, n])", "0", "n", "100002", true),
+    ] {
+        let source = program(
+            &fill!(
+                r#"
+                struct Held: Type {
+                    flag: Bool,
+                    xs: List(Nat),
+                }
+                let pick(@T: Type, n: Nat, a: T, b: T) -> T =>
+                    match n | 0 => a | m + 1 => pick(m, b, a) end;
+                let first(xs: List(Nat)) -> Nat =>
+                    match 0 < List/length(xs) | true => List/get(xs, 0) | false => 0 end;
+                let set(xs: List(Nat), to: Nat) -> List(Nat) =>
+                    match 0 < List/length(xs) | true => List/set(xs, 0, to) | false => xs end;
+                let probe(n: Nat, i: Nat) -> Nat =>
+                    let xs = pick(n, [n, n + 1], [n + 1, n]);
+                    let other = ${other};
+                    let ps = [Held { flag = n % 2 == 0, xs = xs }, Held { flag = n % 2 == 1, xs = other }];
+                    match i < List/length(ps)
+                    | false => 0
+                    | true =>
+                        let p = List/get(ps, i);
+                        match p.flag
+                        | true => first(set(p.xs, 100)) * 1000 + ${read}
+                        | false => first(set(p.xs, 200)) * 1000 + ${read} + 5
+                        end
+                    end;
+                "#,
+                other,
+                read
+            ),
+            &format!("probe(n, n - 2 + {at})"),
+        );
+        let (_, module) = modules(&source);
+        assert_eq!(
+            run(&module, "2"),
+            (0, format!("{answer}\n").into()),
+            "{source}"
+        );
+        assert_eq!(overwrites(&module) > 0, writes, "{module}");
     }
 }

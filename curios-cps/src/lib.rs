@@ -53,6 +53,8 @@ pub use print::Part;
 
 mod rebuild;
 pub use rebuild::rebuild_in_place;
+#[cfg(test)]
+use rebuild::write_in_place;
 
 mod represent;
 use represent::wire_repr;

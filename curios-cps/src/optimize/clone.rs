@@ -273,6 +273,8 @@ pub struct Copies {
     pub continuations: BTreeMap<ContinuationId, ContinuationId>,
     /// Each copied node's copy.
     pub nodes: BTreeMap<NodeId, NodeId>,
+    /// Each copied value's copy.
+    pub values: BTreeMap<ValueId, ValueId>,
 }
 
 /// Execute an admitted plan, copying its roots and everything nested inside them into fresh identities.
@@ -427,6 +429,7 @@ pub fn copy_bodies(module: &mut Module, plan: CopyPlan) -> Copies {
         functions: minted,
         continuations: conts,
         nodes,
+        values,
     }
 }
 
