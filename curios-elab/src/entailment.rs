@@ -634,19 +634,13 @@ fn linear(
     };
     // What the cap is set against: the rows one bound's stages derived, products and cases included.
     sample!("entailment::derived", derived);
-    // A counterexample's atoms named in one pass through every spelling the report has, so an outer reduct is replaced before one inside it whichever reading found either: the operands as stated, and the operands written beneath them, which are asked only now the search is over. A bound that is a metavariable elaboration has solved, as the statement `prove()` leaves implicit is, opens to no `Holds`: the search read its reduct, and what the solution states is read here, for the report alone, since the proof is written over what the search read and one written over the solution does not check. A reading that runs out leaves its spellings out.
+    // A counterexample's atoms named in one pass through every spelling the report has, so an outer reduct is replaced before one inside it whichever reading found either: the operands as stated, and the operands written beneath them, which are asked only now the search is over. A reading that runs out leaves its spellings out.
     let refused = |context: &mut Context, views: &LinearViews, outcome: SearchOutcome| {
         let outcome = outcome.factored();
         let confirmed = confirmed(context, views, &outcome);
-        // The decision a guard would write, as the bound states it: a statement elaboration solved, as `prove()` leaves one implicit, by what its solution states, so a guard is written as the claim is and never as its reduct, which unfolds what the claim names.
+        // The decision a guard would write, as the bound states it, so a guard is written as the claim is and never as its reduct, which unfolds what the claim names.
         let decided = match goal {
-            Goal::Decision(decision) => Some(match stated {
-                Some(stated) => stated.clone(),
-                None => held(context, &zonk_solved_term_metas(context, bound))
-                    .ok()
-                    .flatten()
-                    .unwrap_or_else(|| decision.clone()),
-            }),
+            Goal::Decision(decision) => Some(stated.unwrap_or(decision).clone()),
             Goal::Absurd | Goal::Disjunction(_) => None,
         };
         // A statement the reader passed over is named where it mentions a local the bound does and is a proposition, its sort asked here alone: `Even(x)` beside `x < 5`, and never `x : Nat`, or an equation over a type parameter, which says nothing of `x`.
@@ -665,14 +659,7 @@ fn linear(
         }
         let refusal =
             Refusal::of(&facts, views, outcome, absurd, confirmed, passed).of_goal(decided);
-        let inferred = match stated {
-            Some(_) => Vec::new(),
-            None => {
-                let solved = zonk_solved_term_metas(context, bound);
-                stated_spellings(context, &solved).unwrap_or_default()
-            }
-        };
-        let spellings = facts.report_spellings(context, inferred);
+        let spellings = facts.report_spellings(context);
         Ok::<_, Error>(Entailed::Refused(refusal.respelled(&spellings)))
     };
     let certificate = match searched {

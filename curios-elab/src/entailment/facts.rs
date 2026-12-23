@@ -255,7 +255,7 @@ impl Facts {
         Respelling::of(&self.spelled)
     }
 
-    /// The operands written beneath the operands as stated, each beside its reduct ([`name`]): what a report names an atom by where no operand as stated spells it. Asked once the search is over and only for a report, since what it reduces changes how a search reads what it has yet to: the head of a recursive call, opened, leaves the call read as its unfolding from then on.
+    /// The operands written beneath the operands as stated, each beside its reduct ([`name_within`]): what a report names an atom by where no operand as stated spells it. Asked once the search is over and only for a report, since what it reduces changes how a search reads what it has yet to: the head of a recursive call, opened, leaves the call read as its unfolding from then on.
     pub fn beneath(&self, context: &mut Context) -> Result<Vec<(Term, Term)>, Error> {
         let mut named = Vec::new();
         let (mut looked, mut read) = (HashSet::new(), HashSet::new());
@@ -265,14 +265,9 @@ impl Facts {
         Ok(named)
     }
 
-    /// Every spelling a report writes a counterexample's atoms through, a spelling before any that would stand for the same reduct after it: the operands as stated, then those `inferred` holds — a bound a metavariable elaboration solved states its operands through the solution, and the names beneath them — then the names beneath the operands as stated ([`Facts::beneath`]), where a reading of them runs out leaving them out.
-    pub fn report_spellings(
-        &self,
-        context: &mut Context,
-        inferred: Vec<(Term, Term)>,
-    ) -> Vec<(Term, Term)> {
+    /// Every spelling a report writes a counterexample's atoms through, a spelling before any that would stand for the same reduct after it: the operands as stated, then the names beneath them ([`Facts::beneath`]), where a reading of them runs out leaving them out.
+    pub fn report_spellings(&self, context: &mut Context) -> Vec<(Term, Term)> {
         let mut spellings = self.spelled.clone();
-        spellings.extend(inferred);
         spellings.extend(self.beneath(context).unwrap_or_default());
         spellings
     }
@@ -1482,18 +1477,7 @@ fn spell_within(
     Ok(())
 }
 
-/// What each leaf of `stated` stands for as written ([`beneath`]), its own leaves recorded in `named` as [`spell`] records them, so a report names an atom inside a leaf's reduct by the operand its author wrote and not by the body that operand unfolds to. A proof names what the statements in scope state and nothing beneath it: those operands are stated by the definition or the operator a leaf stands for, so they are names for a report alone.
-fn name(context: &mut Context, stated: &Term, named: &mut Vec<(Term, Term)>) -> Result<(), Error> {
-    name_within(
-        context,
-        stated,
-        named,
-        &mut HashSet::new(),
-        &mut HashSet::new(),
-    )
-}
-
-/// [`name`], with each term looked beneath remembered in `looked`, and each [`spell`] read in `read`.
+/// What each leaf of `stated` stands for as written ([`beneath`]), its own leaves recorded in `named` as [`spell`] records them, so a report names an atom inside a leaf's reduct by the operand its author wrote and not by the body that operand unfolds to: each term looked beneath is remembered in `looked`, and each [`spell`] read in `read`. A proof names what the statements in scope state and nothing beneath it: those operands are stated by the definition or the operator a leaf stands for, so they are names for a report alone.
 fn name_within(
     context: &mut Context,
     stated: &Term,
@@ -1538,24 +1522,6 @@ fn beneath(context: &mut Context, stated: &Term) -> Result<Option<Term>, Error> 
         Subterm::Intrinsic(intrinsic) if is_node(intrinsic) => Some(term.clone()),
         _ => None,
     })
-}
-
-/// The spellings of the comparison `bound` states, opened as a stated bound is: each operand's reduct beside the operand. What a report writes a counterexample's atoms by where the search read the bound by its reduct alone.
-pub fn stated_spellings(context: &mut Context, bound: &Term) -> Result<Vec<(Term, Term)>, Error> {
-    let mut spelled = Vec::new();
-    let Some(decision) = held(context, bound)? else {
-        return Ok(spelled);
-    };
-    if let Some(Opened::Comparison(comparison)) = opened(context, &decision)?
-        && let Some((_, _, left, right)) = sides(&comparison)
-    {
-        spell(context, &left, &mut spelled)?;
-        spell(context, &right, &mut spelled)?;
-        // A name beneath an operand is the report's alone, and a reading that runs out leaves the operands as stated.
-        let _ =
-            name(context, &left, &mut spelled).and_then(|()| name(context, &right, &mut spelled));
-    }
-    Ok(spelled)
 }
 
 /// `term` reduced, and the reduct with the metavariables elaboration has solved substituted: an operand's own reduct, before its atoms are classed, which is what [`Respelling::write`] writes the operand in place of.
@@ -2170,13 +2136,16 @@ fn names(head: &Term, name: Global) -> bool {
     matches!(&**head, Subterm::Instance(instance) if instance.name == name)
 }
 
-/// What `found` answers of `term` or of the first layer opening its heads reaches that it answers of, or `None` where opening stops first. Bounded as the resolved spelling is: each step opens one application layer.
+/// What `found` answers of `term` or of the first layer opening its heads reaches that it answers of, or `None` where opening stops first. Bounded as the resolved spelling is: each step opens one application layer. A term that is a metavariable elaboration has solved is opened as its solution, so the statement `prove()` leaves implicit is read as the same statement written is, and a proof of it names what it names.
 fn open_until<T>(
     context: &mut Context,
     term: &Term,
     found: impl Fn(&Term) -> Option<T>,
 ) -> Result<Option<T>, Error> {
-    let mut current = term.clone();
+    let mut current = match &**term {
+        Subterm::Metavar(_) => zonk_solved_term_metas(context, term),
+        _ => term.clone(),
+    };
     for _ in 0..RESOLVED_SPELLING_LAYERS {
         if let Some(answer) = found(&current) {
             return Ok(Some(answer));

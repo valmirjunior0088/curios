@@ -1592,7 +1592,7 @@ fn a_refusal_names_a_hypothesis_its_arm_retypes_once() {
     assert_eq!(refusal.matches("a hypothesis, `q`").count(), 1, "{refusal}");
 }
 
-/// A counterexample names an atom as the bound states it, as the facts beside it are named: a call by its name, where the view read the body it unfolds to. Through a parameter's bound the statement is the signature's, and through the proposition `prove()` leaves implicit it is the solution of a metavariable, which is read for the report alone.
+/// A counterexample names an atom as the bound states it, as the facts beside it are named: a call by its name, where the view read the body it unfolds to. Through a parameter's bound the statement is the signature's, and through the proposition `prove()` leaves implicit it is the solution of a metavariable.
 #[test]
 fn a_counterexample_spells_an_atom_as_the_bound_states_it() {
     for body in [
@@ -1606,6 +1606,25 @@ fn a_counterexample_spells_an_atom_as_the_bound_states_it() {
             "{body:?} reported {refused}"
         );
     }
+}
+
+/// A proof found of the statement `prove()` leaves implicit names what the statement names, as a proof of the same statement written does: a `let` standing for a call not shown to end is named, and the proof reaches no such call. The control states the call itself, which a proof may not reach.
+#[test]
+fn a_proof_found_of_an_implicit_statement_names_what_the_statement_names() {
+    let over = |body: &str| typecheck(&format!("{HEADER}\n{body}\nIo/pure(())"));
+
+    for asked in ["prove()", "prove(@Holds(r <= r + 1))"] {
+        let accepted = over(&format!(
+            "let row(n: Nat) -> Nat => let r = Nat/sqrt(n); let _p: Holds(r <= r + 1) = {asked}; r;"
+        ));
+        assert!(accepted.is_ok(), "{asked}: {accepted:?}");
+    }
+
+    let refused = over(
+        "let row(n: Nat) -> Nat => let _p: Holds(Nat/sqrt(n) <= Nat/sqrt(n) + 1) = prove(); n;",
+    )
+    .expect_err("the proof reaches the call the statement names");
+    assert!(refused.contains("reaches `Nat/sqrt`"), "{refused}");
 }
 
 /// A recursive call the procedure read one unfolding past is named wherever a report shows it, as every other term of a report is, and never spelled as the group it unfolds to: an atom of a counterexample, under a refused bound and under a goal standing at one, a fact and an atom of a case no arm takes, and the proposition a bound reduces to.
