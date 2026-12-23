@@ -1285,22 +1285,26 @@ pub fn verdicts_visiting<'s>(
                 let (proof, value_sort, applied) = match outcome {
                     Ok(Stated { proof, value_sort }) => {
                         // How it applies its parameters, read off the body as checked, within the item's judgment, as a group's members are: a body that states nothing of any, or a reading that fails, leaves it stating nothing, and a budget that runs out refuses the definition for it.
-                        let applied =
-                            match definition_applications(certifier, &definition.body).probed() {
-                                Ok(Some(Some(applied))) => {
-                                    certifier.file_applications(&definition.name, applied.clone());
-                                    applications.insert(definition.name, applied.clone());
-                                    applied
-                                }
-                                Ok(Some(None) | None) => Applications::default(),
-                                Err(error) => {
-                                    verdicts.push(Refusal {
-                                        name: Some(definition.name),
-                                        error,
-                                    });
-                                    Applications::default()
-                                }
-                            };
+                        // One that encloses a group that does not descend states nothing: the value the group stands on may apply a parameter the group's text never does.
+                        let read = match unfounded {
+                            true => Ok(None),
+                            false => definition_applications(certifier, &definition.body).probed(),
+                        };
+                        let applied = match read {
+                            Ok(Some(Some(applied))) => {
+                                certifier.file_applications(&definition.name, applied.clone());
+                                applications.insert(definition.name, applied.clone());
+                                applied
+                            }
+                            Ok(Some(None) | None) => Applications::default(),
+                            Err(error) => {
+                                verdicts.push(Refusal {
+                                    name: Some(definition.name),
+                                    error,
+                                });
+                                Applications::default()
+                            }
+                        };
                         (proof, value_sort, applied)
                     }
                     Err(error) => {
@@ -1349,8 +1353,12 @@ pub fn verdicts_visiting<'s>(
                     match check_rec_group(certifier, &members, rec.group(), &universes) {
                         Ok(CheckedGroup { proofs, unfounded }) => {
                             // How each member applies its parameters, read off the group as checked, within the item's judgment: what it reads is the item's. A reading that fails leaves the group summarizing nothing, which grades a call through it as no summary does, and a budget that runs out refuses the group for it.
-                            let applied = match group_applications(certifier, rec.group()).probed()
-                            {
+                            // One that does not descend states nothing, as a definition enclosing such a group does.
+                            let read = match unfounded {
+                                true => Ok(None),
+                                false => group_applications(certifier, rec.group()).probed(),
+                            };
+                            let applied = match read {
                                 Ok(Some(applied)) => applied,
                                 Ok(None) => vec![Applications::default(); members.len()],
                                 Err(error) => {

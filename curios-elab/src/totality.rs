@@ -38,7 +38,7 @@ pub fn record_definition_totality(
     context: &mut Context,
     definition: &Definition,
     group: Totality,
-) -> Result<(), Error> {
+) -> Result<Totality, Error> {
     let own = definition_on_its_own(context, definition, &mut LocalMemo::new())?.max(group);
     let reaches_partial = definition.mentions().iter().any(|name| {
         context
@@ -50,7 +50,7 @@ pub fn record_definition_totality(
         (own, _) => own,
     };
     context.record_definition_totality(&definition.name, totality);
-    Ok(())
+    Ok(totality)
 }
 
 /// Where `term` names `name`: the first occurrence that kept a position, outermost first, each node of its graph visited once, and the term's own position where no occurrence kept one. An occurrence at universe levels is its instance, which carries the position the name was written at.

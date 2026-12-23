@@ -919,6 +919,41 @@ fn a_value_beside_a_loop_admits_no_other_writing_of_it() {
     }
 }
 
+/// A recursion not shown to end stands on a value of what it answers, which may apply a function it is handed where its own text never does, so it states nothing of how it applies one, and a caller that hands it itself is no descent. The value beside `wait` is `make(k)`, which is `down` again: each would stand on the other. The control's `down` has a value of its own.
+#[test]
+fn a_loop_handed_its_caller_is_no_value_of_the_caller() {
+    for wait in [
+        "wait(make, k)",
+        "match k | 0 => wait(make, 0) | j + 1 => make(j) end",
+        "let spin(j: Nat) -> Never => spin(j); spin(k)",
+    ] {
+        control(
+            &fill!(
+                r#"
+                use /std/{Nat}
+                use /std/Bool/{Holds}
+
+                struct Never: Type { n: Nat, ok: Holds(n < 0) }
+
+                let wait(make: (Nat) -> Never, k: Nat) -> Never => ${wait};
+                let down(x: Never, n: Nat) -> Never => wait((m) => down(x, m), n);
+
+                /std/print("ok")
+                "#,
+                wait = wait,
+            ),
+            b"ok",
+        )
+        .refused(&[
+            ("down(x: Never, n: Nat)", "down(n: Nat)"),
+            ("down(x, m)", "down(m)"),
+        ])
+        .by_certifier_in("/down", |error| {
+            matches!(error, curios_cert::Error::NoValue { .. })
+        });
+    }
+}
+
 // A call whose argument is a variable the arm's index inversion solved is graded as written: `i` is `v` in `mk(v)`'s arm only by a conversion that proof irrelevance satisfies, so reading `h(i)` as `h(v)` is a reading of `s`'s payload and no descent of `i`. What refuses the loop is that `h(base)`, whose case hands `g` `S/mk(w)`, is nothing below `w`. The control's `W` has no base and `g` hands `h` its index directly.
 #[test]
 fn a_call_at_a_variable_an_index_inversion_solved_starts_no_descending_thread() {

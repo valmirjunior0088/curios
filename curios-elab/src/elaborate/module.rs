@@ -627,10 +627,11 @@ fn elaborate_module_let(
         context.update_witness_scheme(&def.name, universe_context, type_);
         context.restore_checked_site(outer_site);
 
+        let mut unfounded = false;
         for definition in rec.definitions() {
-            record_definition_totality(context, &definition, verdict)?;
+            unfounded |= record_definition_totality(context, &definition, verdict)?.is_unfounded();
         }
-        record_applications(context, &rec)?;
+        record_applications(context, &rec, unfounded)?;
 
         let vectors = member_vectors(context, &rec, verdict)?;
         return Ok((Item::Rec(rec), vectors));
@@ -663,9 +664,13 @@ fn elaborate_module_let(
     };
 
     // Classify now, so a later item's *written* type can be refused before it is reduced. A `let` is its own group, hence total as far as the group verdict is concerned.
-    record_definition_totality(context, &definition, Totality::Total)?;
+    let verdict = record_definition_totality(context, &definition, Totality::Total)?;
     // How it applies its parameters, as a group's member files it, so a call through it is graded where it applies them; a reading that fails leaves it summarizing nothing, as a group's does, and a budget that runs out refuses the declaration for it.
-    if let Some(Some(applications)) = definition_applications(context, &definition.body).probed()? {
+    // One that encloses a group that does not descend states nothing either ([`record_applications`]).
+    if !verdict.is_unfounded()
+        && let Some(Some(applications)) =
+            definition_applications(context, &definition.body).probed()?
+    {
         context.record_definition_applications(&definition.name, applications);
     }
     Ok((Item::Let(Box::new(definition)), vec![(def.name, vectors)]))
@@ -1136,10 +1141,11 @@ fn elaborate_module_rec(
         }
     }
 
+    let mut unfounded = false;
     for definition in rec.definitions() {
-        record_definition_totality(context, &definition, group)?;
+        unfounded |= record_definition_totality(context, &definition, group)?.is_unfounded();
     }
-    record_applications(context, &rec)?;
+    record_applications(context, &rec, unfounded)?;
 
     let vectors = member_vectors(context, &rec, group)?;
     Ok((rec, vectors))
@@ -1183,8 +1189,11 @@ fn member_vectors(
         .collect()
 }
 
-/// Record how each member of `rec` applies its parameters, as the certifier files it of the group it certifies. A reading that fails leaves the group summarizing nothing, which grades a call through it as no summary does, and a budget that runs out refuses the group for it.
-fn record_applications(context: &mut Context, rec: &RecItem) -> Result<(), Error> {
+/// Record how each member of `rec` applies its parameters, as the certifier files it of the group it certifies. A reading that fails leaves the group summarizing nothing, which grades a call through it as no summary does, and a budget that runs out refuses the group for it. An item whose recursion does not descend summarizes nothing either, as `unfounded` says: it stands on a value of what it answers, which may apply a parameter its text never does, so a caller told that nothing applies it would be held to descend by the very call the value makes.
+fn record_applications(context: &mut Context, rec: &RecItem, unfounded: bool) -> Result<(), Error> {
+    if unfounded {
+        return Ok(());
+    }
     let Some(applied) = group_applications(context, rec.group()).probed()? else {
         return Ok(());
     };
