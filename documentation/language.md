@@ -158,7 +158,7 @@ A string literal has type `Str`.
 
 String escapes are `\n`, `\t`, `\r`, `\\`, `\"`, and `\u{…}` as in a character literal. Any other backslash stands for itself, with the character after it: `"\%"` is the two characters `\%`, and so is `"\u"`. A malformed `\u{…}` is refused. A string literal is not a format string.
 
-A block string spans lines. It opens with `"""` and a newline, blanks allowed between the two, and closes with a newline, optional blanks and `"""`. Its value is the lines between, joined by newlines, with no newline before the first or after the last.
+A block string spans lines. It opens with `"""` and a newline, blanks allowed between the two, and closes with a newline, optional blanks and `"""`. Its value is the lines between, joined by newlines, with no newline before the first or after the last. A line of it ends at a newline or at a carriage return and a newline, and either counts as one newline.
 
 ```crs
 use /std/{Str}

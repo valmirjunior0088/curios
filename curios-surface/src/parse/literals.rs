@@ -450,7 +450,7 @@ enum BlockPiece<'a> {
 
 /// What a line of a block string literal's body holds.
 enum LinePiece<'a> {
-    /// A run holding no quote, backslash or newline.
+    /// A run holding no quote, backslash, newline or carriage return, or a carriage return that ends no line.
     Text(&'a str),
     /// A `"` that does not begin the closer.
     Quote,
@@ -458,17 +458,23 @@ enum LinePiece<'a> {
     Escape(String),
 }
 
+/// Where a line of a block string literal ends: at a newline, or at a carriage return and a newline, so its value is the same however its file ends lines.
+fn parse_line_break<'a>(state: ParserState<'a>) -> Parsed<'a, ()> {
+    take_exact("\n").or(take_exact("\r\n")).parse(state)
+}
+
 fn parse_block_piece<'a>(state: ParserState<'a>) -> Parsed<'a, BlockPiece<'a>> {
-    take_while(|char| char != '"' && char != '\\' && char != '\n')
+    take_while(|char| !matches!(char, '"' | '\\' | '\n' | '\r'))
         .flat_map(|run| match run.is_empty() {
             true => fail("empty run").boxed(),
             false => pure(BlockPiece::Within(LinePiece::Text(run))).boxed(),
         })
-        .or(take_exact("\n").map(|()| BlockPiece::Newline))
+        .or(parse_line_break.map(|()| BlockPiece::Newline))
+        .or(take_exact("\r").map(|()| BlockPiece::Within(LinePiece::Text("\r"))))
         // Tried before the general escape, where the backslash would stand for itself beside the newline or the first of the blanks.
         .or(take_exact("\\")
             .and_drop(take_while(|char| char == ' ' || char == '\t'))
-            .and_drop(take_exact("\n"))
+            .and_drop(parse_line_break)
             .map(|()| BlockPiece::Join))
         .or(take_exact("\\").and_keep(
             parse_escape_tail.map(|escaped| BlockPiece::Within(LinePiece::Escape(escaped))),
@@ -497,7 +503,7 @@ pub fn parse_block_str<'a>(state: ParserState<'a>) -> Parsed<'a, StrLit> {
             take_exact("\"\"\"")
                 .and_drop(take_while(|char| char == ' ' || char == '\t'))
                 // The refusal consumes the offending character before failing, so it stands past the choice point and wins the tie a same-offset failure would lose.
-                .and_drop(take_exact("\n").or(take_n(1).flat_map(move |_| {
+                .and_drop(parse_line_break.or(take_n(1).flat_map(move |_| {
                     commit(fail_from(
                         &open,
                         &[
@@ -578,12 +584,14 @@ fn written_block(body: &str, shared: usize) -> String {
     lines.pop();
     lines
         .into_iter()
-        .map(
-            |line| match line.trim_start_matches([' ', '\t']).is_empty() {
+        .map(|line| {
+            // Each of these was ended by the newline it was split at, so a carriage return before that is a part of the line's end.
+            let line = line.strip_suffix('\r').unwrap_or(line);
+            match line.trim_start_matches([' ', '\t']).is_empty() {
                 true => "",
                 false => line[shared..].trim_end_matches([' ', '\t']),
-            },
-        )
+            }
+        })
         .collect::<Vec<_>>()
         .join("\n")
 }

@@ -317,6 +317,7 @@ fn a_string_that_spans_lines_is_a_block_or_is_refused() {
         ("\"\"\"\n    a\"\"\"", "closes with a newline"),
         ("\"\"\"a\n\"\"\"", "opens with `\"\"\"` and a newline"),
         ("\"a\nb\"", "ends before its line does"),
+        ("\"\"\"\ra\n\"\"\"", "opens with `\"\"\"` and a newline"),
     ] {
         let report = source.parse::<Term>().unwrap_err().format();
         assert!(report.contains(expected), "{source} reported {report}");
@@ -384,6 +385,52 @@ fn a_backslash_before_an_unseen_character_prints_as_its_own_escape() {
     ] {
         let read = source.parse::<Term>().unwrap();
 
+        assert_eq!(read.printed(&SYNTAX).to_string(), printed, "{source:?}");
+        assert_eq!(printed.parse::<Term>().unwrap(), read, "{printed}");
+    }
+}
+
+/// A line of a block ends at a newline or at a carriage return and a newline, the opener's and a joined one's alike, so a block says one thing however its file ends lines.
+#[test]
+fn a_block_reads_alike_however_its_lines_are_ended() {
+    for (source, expected) in [
+        ("\"\"\"\n    a\n    b\n    \"\"\"", "a\nb"),
+        ("\"\"\" \n    a  \n\n  \n    b\n    \"\"\"", "a\n\n\nb"),
+        ("\"\"\"\n    a \\\n    b\\ \n    c\n    \"\"\"", "a bc"),
+        ("\"\"\"\n    \\\n    a\n    \"\"\"", "a"),
+        ("\"\"\"\n\"\"\"", ""),
+    ] {
+        let read = source.parse::<Term>().unwrap();
+        let ended = source.replace('\n', "\r\n").parse::<Term>().unwrap();
+
+        assert_eq!(read, block(expected), "{source}");
+        assert_eq!(ended, read, "{source}");
+        assert_eq!(
+            ended.printed(&SYNTAX).to_string(),
+            read.printed(&SYNTAX).to_string()
+        );
+    }
+}
+
+/// A carriage return that no newline follows is a character of its line, as in a one-line string, and prints as its escape. Of two before a newline, the last ends the line and the first is kept.
+#[test]
+fn a_carriage_return_that_ends_no_line_is_a_character_of_a_block() {
+    for (source, expected, printed) in [
+        ("\"\"\"\na\rb\n\"\"\"", "a\rb", "\"\"\"\na\\rb\n\"\"\""),
+        (
+            "\"\"\"\na\r\r\nb\n\"\"\"",
+            "a\r\nb",
+            "\"\"\"\na\\r\nb\n\"\"\"",
+        ),
+        (
+            "\"\"\"\na\\\r\r\nb\n\"\"\"",
+            "a\\\r\nb",
+            "\"\"\"\na\\\\\\r\nb\n\"\"\"",
+        ),
+    ] {
+        let read = source.parse::<Term>().unwrap();
+
+        assert_eq!(read, block(expected), "{source:?}");
         assert_eq!(read.printed(&SYNTAX).to_string(), printed, "{source:?}");
         assert_eq!(printed.parse::<Term>().unwrap(), read, "{printed}");
     }
