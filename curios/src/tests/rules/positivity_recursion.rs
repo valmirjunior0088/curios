@@ -326,3 +326,38 @@ fn a_binder_typed_through_a_local_recursion_is_classified() {
         "#;
     assert_eq!(run(source), b"x");
 }
+
+// A type computed by two local recursions, the second calling the first, is forced to a block that stands in another, and is classified by the innermost tail wherever it is asked for: a parameter's by the certifier, and a field's and a payload's by erasure too.
+#[test]
+fn a_type_computed_by_one_local_recursion_through_another_is_classified() {
+    let source = r#"
+        use /std/{Nat}
+        let T(n: Nat) -> Type =>
+            let first(k: Nat) -> Type => match k | 0 => {} | j + 1 => {first(j)} end;
+            let second(k: Nat) -> Type => match k | 0 => Nat | j + 1 => first(j) end;
+            second(n);
+        let given(n: Nat, _t: T(n)) -> Nat => n;
+        struct Held: Type { n: Nat, held: T(n) }
+        induct Carried: Type
+        | carried(n: Nat, held: T(n))
+        end
+        let read(c: Carried) -> Nat => match c | carried(0, held) => held | carried(n, _) => n end;
+        /std/print(Nat/to_str(given(1, ()) + read(Carried/carried(0, 4)) + Held { n = 2, held = ((),) }.n))
+        "#;
+    assert_eq!(run(source), b"7");
+}
+
+// The tail of a kept block is forced before it is read, so a `let` between the local recursion and the `match` that sticks hides nothing.
+#[test]
+fn a_type_computed_past_a_let_inside_a_local_recursion_is_classified() {
+    let source = r#"
+        use /std/{Nat}
+        pub let T(n: Nat) -> Type =>
+            let below(j: Nat) -> Type => match j | 0 => Nat | s + 1 => below(s) end;
+            let m = n;
+            match m | 0 => Nat | _ => below(m) end;
+        pub let given(n: Nat, _t: T(n)) -> Nat => n;
+        /std/print("ok")
+        "#;
+    assert_eq!(run(source), b"ok");
+}

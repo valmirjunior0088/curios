@@ -127,14 +127,14 @@ impl Sort {
             return Ok(sort);
         }
 
-        let reduced = certifier.reduce_forced(type_.clone())?;
-        // A group forcing kept whole, its own tail the stuck form, is classified by that tail, opened over its members, as any stuck form is: a `match` states its sort in its goal.
-        let reduced = match &*reduced {
-            Subterm::Rec(rec) if reduced.as_rec_proj().is_none() => {
-                unfold_rec(certifier, rec.clone())?
-            }
-            _ => reduced,
-        };
+        let mut reduced = certifier.reduce_forced(type_.clone())?;
+        // A group forcing kept whole, its own tail the stuck form, is classified by what that tail forces to, opened over its members, as any stuck form is: a `match` states its sort in its goal. The tail may be a group again, as where one local definition calls another, or a `let` that reduction has yet to take.
+        while let Subterm::Rec(rec) = &*reduced
+            && reduced.as_rec_proj().is_none()
+        {
+            let tail = unfold_rec(certifier, rec.clone())?;
+            reduced = certifier.reduce_forced(tail)?;
+        }
 
         match &*reduced {
             // A nominal type's sort is declared, not derived: the declaration says whether the family lands in `Type` or in `Prop`, at the universes this occurrence instantiated it at.

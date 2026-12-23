@@ -127,6 +127,58 @@ fn a_list_of_proofs_is_not_a_proposition() {
     );
 }
 
+/// A group forcing keeps whole is classified by its tail, whether that is the stuck form or a group kept whole again: each block below ends in a `match` stuck on `x`, one inside the other in the second, and stands at the sort the `match` states.
+#[test]
+fn a_group_kept_whole_is_classified_by_its_tail_however_many_stand_in_it() {
+    let block = |name: &str, tail: &str| {
+        fill!(
+            "#{node = Rec, descends = true} (let ${name}: (n: #NatType) -> Type = (n: #NatType) => #{goal = Type} match n | 0 => #NatType | pred + 1 => ${name}(pred) end; ${tail})",
+            name,
+            tail
+        )
+    };
+    let stuck = |callee: &str| {
+        fill!(
+            "#{goal = Type} match x | 0 => #NatType | pred + 1 => ${callee}(pred) end",
+            callee
+        )
+    };
+    let one = block("f", &stuck("f"));
+    let two = block(
+        "f",
+        &block(
+            "g",
+            "#{goal = Type} match x | 0 => f(x) | pred + 1 => g(pred) end",
+        ),
+    );
+
+    for type_ in [one, two] {
+        let mut certifier = certifier();
+        let (_, type_) = opened(&mut certifier, &fill!("(x: #NatType) => ${type_}", type_));
+
+        assert_eq!(
+            Sort::of(&mut certifier, &type_),
+            Ok(Sort::Type(Level::zero())),
+        );
+    }
+}
+
+/// A group inside another's tail is read by what its call reduces to, as one alone is: the claim it makes about its member decides nothing where that member unfolds.
+#[test]
+fn a_claim_of_a_group_in_anothers_tail_does_not_decide_the_sort() {
+    let mut certifier = certifier();
+    declared(&mut certifier, BASES);
+    let (_, type_) = opened(
+        &mut certifier,
+        "(x: #NatType) => #{node = Rec, descends = true} (let F: (n: #NatType) -> Type = (n: #NatType) => #{goal = Type} match n | 0 => #{node = InductType} /D() | pred + 1 => F(pred) end; #{node = Rec, descends = true} (let G: (n: #NatType) -> Prop = (n: #NatType) => #{goal = Type} match n | 0 => #{node = InductType} /D() | pred + 1 => F(pred) end; G(x)))",
+    );
+
+    assert_eq!(
+        Sort::of(&mut certifier, &type_),
+        Ok(Sort::Type(Level::zero())),
+    );
+}
+
 /// A recursive group's claim about its own member is not what decides that member's sort.
 ///
 /// [`Sort::of`] reduces before it classifies, and forcing unfolds a projection to the member's body — so the sort reported is the body's, read honestly, rather than the `member_type` the group asserts. That matters because the projection arm answers through [`synth_neutral`](super::synth_neutral), which is a *lookup*: it reads the group's claim and checks nothing, and it has to stay that way, since certifying there would re-enter the very group whose member types are being sorted.
