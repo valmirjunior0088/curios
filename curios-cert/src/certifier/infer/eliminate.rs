@@ -270,7 +270,7 @@ pub fn assume_case_value(
 }
 
 /// Assume each field read a case's inversion equated, as an arm on that field read assumes its own case ([`Certifier::refine`]), after the solved variables are bound, so each is keyed by the spelling the readings inside the arm are handed. Nothing is bound and no identity is minted, so a reader of the finished term reads the arm as written; the enclosing `mark`/`retract` bracket retracts each with the arm.
-pub fn assume_fields(certifier: &mut Certifier, fields: &[(Term, Term)]) -> Result<(), Error> {
+fn assume_fields(certifier: &mut Certifier, fields: &[(Term, Term)]) -> Result<(), Error> {
     for (read, value) in fields {
         certifier.refine(read.clone(), value.clone())?;
     }
@@ -278,19 +278,43 @@ pub fn assume_fields(certifier: &mut Certifier, fields: &[(Term, Term)]) -> Resu
     Ok(())
 }
 
-/// Bind each variable the case solves to its solution, at the solution's own type, as a `let` binds a local: the arm is checked as written, typing reads a solved variable at that type, and every other reader reads the arm by value, the solution substituted. What the scope held of other locals that names the variable is read again where it is bound ([`Certifier::bind`]), and the enclosing `mark`/`retract` bracket retracts all of it with the arm.
+/// Bind each variable the case solves to its solution, as a `let` binds a local, the first `indexed` of them by the case's index equations and the scrutinee's own after them: the arm is checked as written, typing reads a solved variable at the type it is bound at, and every other reader reads the arm by value, the solution substituted. What the scope held of other locals that names the variable is read again where it is bound ([`Certifier::bind`]), and the enclosing `mark`/`retract` bracket retracts all of it with the arm.
 ///
-/// **At the solution's type, not the variable's.** A case value is typed at its case's targets, and an index equation the unifier leaves standing — one between forms it does not take apart, as a list spelled `[h, ..l]` — keeps the scrutinee's own type apart from them: in `/std/List/Member/uncons`'s `here` arm, `i : Member(x, [h, ..l])` stands for `here(x, l) : Member(x, [x, ..l])`. Bound at its variable's type, a solution would be a `let` holding a value of another type; bound at its own, each occurrence is typed as the solution substituted in its place was, and the solution is typed once.
+/// **An index solution at its variable's type, the solutions substituted in it.** The unifier solves a variable only where its equation is homogeneous and the solution fits it, so the solution is checked there and the variable stays at the type it was declared at: a type inferred for the solution may be narrower, as a tuple's literal is inferred at its components' own sorts, and a call that takes the variable would refuse it.
 ///
-/// **Typed recording no call.** A solution is what inversion concluded, read off the scrutinee's type, and no position of the arm: the arm names it by its solved variable, which a call passes as itself, so a call the solution holds is none the body makes, as the shared walk reads the arm as written ([`Certifier::unrecorded`]). Recorded, a member the solution names would be a call the group never makes, and one it names bare a call of each of its parts claiming nothing.
-pub fn bind_solutions(certifier: &mut Certifier, solutions: &[(Free, Term)]) -> Result<(), Error> {
-    for (name, solution) in solutions {
+/// **Checked once all of it is in force.** A solution's type may name another solved variable or a field read the case equates, so each is checked after every variable is bound and every field read assumed (`fields`): `x: p.0`, solved to `0` where the case equates `p.0` and `Nat`, is checked at `Nat`.
+///
+/// **The scrutinee at its case's type, not its own.** A case value is typed at its case's targets, and an index equation the unifier leaves standing — one between forms it does not take apart, as a list spelled `[h, ..l]` — keeps the scrutinee's own type apart from them: in `/std/List/Member/uncons`'s `here` arm, `i : Member(x, [h, ..l])` stands for `here(x, l) : Member(x, [x, ..l])`. Bound at the scrutinee's type, the case would be a `let` holding a value of another type; bound at its own, each occurrence is typed as the case substituted in its place was, and the case is typed once.
+///
+/// **Typed recording no call.** A solution is what inversion concluded, read off the scrutinee's type, and no position of the arm: the arm names it by its solved variable, which a call passes as itself, so a call the solution holds is none the body makes, as the shared walk reads the arm as written ([`Certifier::unrecorded`]). Recorded, a member the solution names would be a call the group never makes, and one it names bare a call of each of its parts claiming nothing. The checks come last, so what they typed is remembered for the body: a term that names a member is never remembered, so the body's own typing of it records its calls.
+pub fn bind_solutions(
+    certifier: &mut Certifier,
+    solutions: &[(Free, Term)],
+    indexed: usize,
+    fields: &[(Term, Term)],
+) -> Result<(), Error> {
+    let (by_index, scrutinee) = solutions.split_at(indexed);
+    let mut declared = Vec::with_capacity(by_index.len());
+    for (name, solution) in by_index {
+        let type_ = certifier
+            .local_type(name)
+            .expect("an index equation solves a local in scope")
+            .substitute(solutions);
+        certifier.bind_solved(name, &type_, solution);
+        declared.push(type_);
+    }
+    for (name, solution) in scrutinee {
         let type_ = certifier.unrecorded(|certifier| super::infer(certifier, solution))?;
         certifier.bind_solved(name, &type_, solution);
     }
     // Asked by the arm that restated alone: typing a solution may enter an arm that solves nothing, and the equations restated outside it are still to be bound under.
     if !solutions.is_empty() {
         certifier.settle_anew();
+    }
+    assume_fields(certifier, fields)?;
+
+    for ((_, solution), type_) in by_index.iter().zip(&declared) {
+        certifier.unrecorded(|certifier| super::check(certifier, solution, type_))?;
     }
 
     Ok(())

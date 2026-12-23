@@ -6,8 +6,8 @@
 
 use {
     super::eliminate::{
-        assume_case_value, assume_fields, bind_solutions, case_value, computes_to_another_case,
-        never_taken, unless_never_taken,
+        assume_case_value, bind_solutions, case_value, computes_to_another_case, never_taken,
+        unless_never_taken,
     },
     crate::{Certifier, Counted, Error},
     curios_analysis::{Invert, catch_all_tests, solve_indices},
@@ -244,11 +244,11 @@ fn at_case<'s, T>(
     }
 
     let mut assumed = Vec::new();
+    let indexed = solutions.len();
     let outcome = certifier.tried(|certifier| {
         assumed = assume_case_value(certifier, scrutinee, &value, &mut solutions)?;
         assumed.extend(fields.iter().cloned());
-        bind_solutions(certifier, &solutions)?;
-        assume_fields(certifier, &fields)?;
+        bind_solutions(certifier, &solutions, indexed, &fields)?;
 
         read(
             certifier,

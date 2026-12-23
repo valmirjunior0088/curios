@@ -751,7 +751,7 @@ fn a_recursion_only_a_field_equation_shows_descending_is_refused() {
     });
 }
 
-// A variable is solved only where its equation is homogeneous, its type naming no equation that still stands, the precondition Agda's solution rule states. Over the indices `{A: Type, a: A}`, `bump`'s `({Nat, Nat}, (m, n)) ~ ({Bool, Bool}, (true, false))` leaves its first component standing, so its second is between values of two types, and `m` is no `true`: solved, the elaborator read `m` at `Nat` and took `m + n`, and the certifier, which binds a solution at its own type, refused it. `zero`'s first component is one term on both sides, so `m := 0`. The refusal makes `zero`'s case another type, which leaves its `m` unsolved as `bump`'s is.
+// A variable is solved only where its equation is homogeneous, its type naming no equation that still stands, the precondition Agda's solution rule states. Over the indices `{A: Type, a: A}`, `bump`'s `({Nat, Nat}, (m, n)) ~ ({Bool, Bool}, (true, false))` leaves its first component standing, so its second is between values of two types, and `m` is no `true`: solved, the elaborator read `m` at `Nat` and took `m + n`, and the certifier, which types the solution, refused it. `zero`'s first component is one term on both sides, so `m := 0`. The refusal makes `zero`'s case another type, which leaves its `m` unsolved as `bump`'s is.
 #[test]
 fn a_solution_across_a_standing_type_equation_is_not_taken() {
     control(
@@ -1659,4 +1659,33 @@ fn equations_lead_to_no_circle_where_one_of_them_is_withheld() {
         "#),
         b"ok"
     );
+}
+
+// A variable the indices solve keeps the type it was declared at: `p`, solved to `(Nat, n)`, whose literal alone is a pair of the lowest sort, is handed to a function that takes a pair at any level, and is read there as its solution. A variable declared at a field read the case equates is checked at what the field is equated to. The refusal solves `p` to a pair that holds `Bool`.
+#[test]
+fn a_solved_variable_is_handed_on_at_its_declared_type() {
+    control(
+        r#"
+        use /std/{Nat, Bool, Eq}
+
+        let fst(p: {Type, Nat}) -> Type => p.0;
+        induct At: ({Type, Nat}) -> Type | mk(n: Nat): ((Nat, n)) end
+
+        let held(p: {Type, Nat}, e: At(p)) -> Type =>
+            match e | mk(n) => fst(p) end;
+
+        let same(p: {Type, Nat}, e: At(p)) -> Eq()(fst(p), Nat) =>
+            match e | mk(n) => Eq/refl() end;
+
+        induct Of: ({A: Type, b: A}) -> Type | of(): ((Nat, 0)) end
+
+        let field(p: {Type, Nat}, x: p.0, e: Of((p.0, x))) -> Nat =>
+            match e | of() => 1 end;
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    )
+    .refused(&[("mk(n: Nat): ((Nat, n))", "mk(n: Nat): ((Bool, n))")])
+    .by_elaborator_in("/same", |error| matches!(error, Error::TypeMismatch { .. }));
 }
