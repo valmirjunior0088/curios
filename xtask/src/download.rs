@@ -55,12 +55,13 @@ impl fmt::Display for Unobtained {
 impl Download<'_> {
     /// The file's bytes, checked against its digest: the copy at [`place`](Self::place), or else a download, which is not stored.
     pub fn bytes(&self) -> Result<Vec<u8>, Unobtained> {
-        let bytes = obtained(self.place, self.url).map_err(|cause| self.unobtained(cause))?;
+        let Obtained { bytes, origin } =
+            obtained(self.place, self.url).map_err(|cause| self.unobtained(cause))?;
 
         let actual = sha256_hex(&bytes);
         if actual != self.sha256 {
             return Err(self.unobtained(format!(
-                "sha256 mismatch: expected {}, got {actual}",
+                "sha256 mismatch over {origin}: expected {}, got {actual}",
                 self.sha256
             )));
         }
@@ -102,16 +103,22 @@ pub struct Unpacked<'a> {
 impl Unpacked<'_> {
     /// Keep the directory at [`place`](Self::place), where it is not kept already ([`keep_directory`]): the archive placed by hand, or else a download, unpacked. The rest of the archive, and the archive itself, are not kept.
     pub fn kept(&self) -> Result<(), Unobtained> {
-        let over = match self.directory.is_empty() {
-            true => "the archive",
-            false => self.directory,
-        };
+        keep_directory(self.place, self.digest, |partial| {
+            let Obtained { bytes, origin } = obtained(self.placed, self.url)?;
+            unpack(&bytes, partial).map_err(|error| format!("unpack {origin}: {error}"))?;
 
-        keep_directory(self.place, self.digest, over, |partial| {
-            let archive = obtained(self.placed, self.url)?;
-            unpack(&archive, partial).map_err(|error| error.to_string())?;
+            let directory = partial.join(self.directory);
+            if !directory.is_dir() {
+                return Err(format!("{origin} holds no directory `{}`", self.directory));
+            }
 
-            Ok(partial.join(self.directory))
+            Ok(Unchecked {
+                directory,
+                over: match self.directory.is_empty() {
+                    true => origin.to_string(),
+                    false => format!("{} of {origin}", self.directory),
+                },
+            })
         })
         .map_err(|cause| self.unobtained(cause))
     }
@@ -154,9 +161,15 @@ pub struct Gathered<'a> {
 impl Gathered<'_> {
     /// Keep the directory at [`place`](Self::place), where it is not kept already ([`keep_directory`]): each file a hand placed, or else a download.
     pub fn kept(&self) -> Result<(), Unobtained> {
-        keep_directory(self.place, self.digest, "the files", |partial| {
+        keep_directory(self.place, self.digest, |partial| {
+            let mut by_hand = Vec::new();
             for file in self.files {
-                let bytes = obtained(&self.placed.join(file), &format!("{}/{file}", self.url))?;
+                let placed = self.placed.join(file);
+                let url = format!("{}/{file}", self.url);
+                let Obtained { bytes, origin } = obtained(&placed, &url)?;
+                if let Origin::Placed(copy) = origin {
+                    by_hand.push(copy.display().to_string());
+                }
                 let at = partial.join(file);
                 if let Some(parent) = at.parent() {
                     fs::create_dir_all(parent).map_err(|error| error.to_string())?;
@@ -164,7 +177,13 @@ impl Gathered<'_> {
                 fs::write(&at, bytes).map_err(|error| error.to_string())?;
             }
 
-            Ok(partial.to_path_buf())
+            Ok(Unchecked {
+                directory: partial.to_path_buf(),
+                over: match by_hand.is_empty() {
+                    true => "the files".to_string(),
+                    false => format!("the files, of which a hand placed {}", by_hand.join(", ")),
+                },
+            })
         })
         .map_err(|cause| self.unobtained(cause))
     }
@@ -190,21 +209,55 @@ impl Gathered<'_> {
     }
 }
 
+/// Where a pinned file's bytes were read from, as a refusal of them names it.
+enum Origin<'a> {
+    /// The copy a hand placed at this path.
+    Placed(&'a Path),
+    /// What this address answered.
+    Downloaded(&'a str),
+}
+
+impl fmt::Display for Origin<'_> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Placed(copy) => write!(formatter, "the copy at {}", copy.display()),
+            Self::Downloaded(url) => write!(formatter, "the download of {url}"),
+        }
+    }
+}
+
+/// A pinned file's bytes, and where they were read from.
+struct Obtained<'a> {
+    bytes: Vec<u8>,
+    origin: Origin<'a>,
+}
+
 /// The bytes a hand placed at `placed`, or else what `url` answers.
-fn obtained(placed: &Path, url: &str) -> Result<Vec<u8>, String> {
+fn obtained<'a>(placed: &'a Path, url: &'a str) -> Result<Obtained<'a>, String> {
     match fs::read(placed) {
-        Ok(bytes) => Ok(bytes),
-        Err(error) if error.kind() == ErrorKind::NotFound => download(url),
+        Ok(bytes) => Ok(Obtained {
+            bytes,
+            origin: Origin::Placed(placed),
+        }),
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(Obtained {
+            bytes: download(url)?,
+            origin: Origin::Downloaded(url),
+        }),
         Err(error) => Err(format!("read {}: {error}", placed.display())),
     }
 }
 
-/// Keep a directory at `place`, where it is not kept already: `fill` writes it at the path beside the place it is handed, where nothing stands, and answers the directory that holds the files; those are checked against `digest`, a mismatch said to be over `over`, and the directory is renamed onto the place, whole or not at all. A kept directory is trusted by its presence, since only one that checked is renamed there.
+/// What was written for a directory to be kept, before its files are checked: the directory that holds them, and what they are and were read from, as a mismatch of their digest names them.
+struct Unchecked {
+    directory: PathBuf,
+    over: String,
+}
+
+/// Keep a directory at `place`, where it is not kept already: `fill` writes it at the path beside the place it is handed, where nothing stands, and answers what it wrote ([`Unchecked`]); its files are checked against `digest`, and the directory is renamed onto the place, whole or not at all. A kept directory is trusted by its presence, since only one that checked is renamed there.
 fn keep_directory(
     place: &Path,
     digest: &str,
-    over: &str,
-    fill: impl FnOnce(&Path) -> Result<PathBuf, String>,
+    fill: impl FnOnce(&Path) -> Result<Unchecked, String>,
 ) -> Result<(), String> {
     if place.is_dir() {
         return Ok(());
@@ -212,7 +265,7 @@ fn keep_directory(
 
     let partial = partial(place);
     let kept = cleared(&partial).and_then(|()| {
-        let directory = fill(&partial)?;
+        let Unchecked { directory, over } = fill(&partial)?;
         let actual = tree_sha256_hex(&directory)
             .map_err(|error| format!("read {}: {error}", directory.display()))?;
         if actual != digest {

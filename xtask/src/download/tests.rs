@@ -72,6 +72,15 @@ fn mode(path: &Path) -> u32 {
     unix::fs::PermissionsExt::mode(&fs::metadata(path).unwrap().permissions()) & 0o777
 }
 
+/// The line of `refused` that says why: the instructions beneath it name the place and the address whatever was refused.
+fn cause(refused: &str) -> &str {
+    refused
+        .lines()
+        .nth(1)
+        .expect("a refusal says why")
+        .trim_start()
+}
+
 // A copy placed by hand is what an offline run reads: no download is tried where it stands and its digest holds.
 #[test]
 fn a_copy_at_the_place_is_read_without_a_download() {
@@ -111,8 +120,19 @@ fn a_copy_whose_digest_differs_refuses_with_where_to_place_one() {
     .expect_err("a differing copy is refused")
     .to_string();
 
-    assert!(refused.contains("sha256 mismatch"), "{refused}");
-    assert!(refused.contains(&place.display().to_string()), "{refused}");
+    assert_eq!(
+        cause(&refused),
+        format!(
+            "sha256 mismatch over the copy at {}: expected {}, got {}",
+            place.display(),
+            sha256_hex(CONTENT),
+            sha256_hex(b"another file\n")
+        )
+    );
+    assert!(
+        refused.contains(&format!("and place it at:\n  {}", place.display())),
+        "{refused}"
+    );
     let _ = fs::remove_dir_all(&directory);
 }
 
@@ -157,7 +177,14 @@ fn a_download_whose_digest_differs_is_refused() {
     .expect_err("a differing download is refused")
     .to_string();
 
-    assert!(refused.contains("sha256 mismatch"), "{refused}");
+    assert_eq!(
+        cause(&refused),
+        format!(
+            "sha256 mismatch over the download of {url}: expected {}, got {}",
+            sha256_hex(CONTENT),
+            sha256_hex(b"another file\n")
+        )
+    );
     let _ = fs::remove_dir_all(&directory);
 }
 
@@ -380,10 +407,54 @@ fn an_archive_s_directory_whose_files_differ_is_refused_and_not_kept() {
     .expect_err("a directory that does not check is refused")
     .to_string();
 
-    assert!(refused.contains("digest mismatch over cases"), "{refused}");
+    let mismatch = format!(
+        "digest mismatch over cases of the copy at {}: ",
+        placed.display()
+    );
+    assert!(cause(&refused).starts_with(&mismatch), "{refused}");
     assert!(refused.contains(&placed.display().to_string()), "{refused}");
     assert!(!place.exists());
     assert_eq!(fs::read_dir(&directory).unwrap().count(), 1);
+    let _ = fs::remove_dir_all(&directory);
+}
+
+// An archive that cannot be read as one, and one that holds another directory, are each refused by the copy they were read from, and nothing is kept.
+#[test]
+fn an_archive_that_holds_no_such_directory_is_refused_by_the_copy_it_was_read_from() {
+    let directory = directory("wrong-archive");
+    let placed = directory.join("abc.tar.gz");
+    let place = directory.join("kept");
+    let url = unanswered();
+    let whole = generated();
+    let copy = format!("the copy at {}", placed.display());
+
+    for (archive, told) in [
+        (
+            whole[..whole.len() / 2].to_vec(),
+            format!("unpack {copy}: "),
+        ),
+        (
+            tarball(&[("repo-abc/other/one.json", b"[1]", 0o644)]),
+            format!("{copy} holds no directory `cases`"),
+        ),
+    ] {
+        fs::write(&placed, archive).unwrap();
+
+        let refused = Unpacked {
+            what: "a test's cases",
+            url: &url,
+            directory: "cases",
+            digest: &sha256_hex(b"another tree"),
+            placed: &placed,
+            place: &place,
+        }
+        .kept()
+        .expect_err("an archive without the directory is refused")
+        .to_string();
+
+        assert!(cause(&refused).starts_with(&told), "{refused}");
+        assert_eq!(fs::read_dir(&directory).unwrap().count(), 1);
+    }
     let _ = fs::remove_dir_all(&directory);
 }
 
@@ -430,12 +501,10 @@ fn files_published_one_by_one_are_gathered_placed_or_downloaded_and_kept_once_th
 fn gathered_files_that_differ_are_refused_and_not_kept() {
     let directory = directory("gathered-differs");
     let placed = directory.join("placed");
-    files(
-        &placed,
-        &[("one.txt", "one"), ("deeper/two.txt", "another")],
-    );
+    files(&placed, &[("deeper/two.txt", "another")]);
     let place = directory.join("kept");
-    let url = unanswered();
+    // The listener answers once: the file no hand placed.
+    let url = served(b"one");
 
     let refused = Gathered {
         what: "a test's files",
@@ -449,10 +518,11 @@ fn gathered_files_that_differ_are_refused_and_not_kept() {
     .expect_err("files that do not check are refused")
     .to_string();
 
-    assert!(
-        refused.contains("digest mismatch over the files"),
-        "{refused}"
+    let mismatch = format!(
+        "digest mismatch over the files, of which a hand placed {}: ",
+        placed.join("deeper/two.txt").display()
     );
+    assert!(cause(&refused).starts_with(&mismatch), "{refused}");
     assert!(
         refused.contains(&format!("{url}/deeper/two.txt")),
         "{refused}"
