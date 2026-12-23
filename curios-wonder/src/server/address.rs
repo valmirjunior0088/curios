@@ -1,9 +1,14 @@
 //! A file's address: the path a client's address comes to, and the address a path goes out at.
 
+#[cfg(test)]
+mod tests;
+
 use {
     curios_common::identity,
     lsp_types::{InitializeParams, Uri},
     std::{
+        ffi::OsStr,
+        os::unix::ffi::OsStrExt,
         path::{Path, PathBuf},
         str::FromStr,
     },
@@ -59,50 +64,19 @@ impl Folders {
     }
 }
 
-/// The local path a `file:` URI names, percent-decoded, or `None` for any other scheme — a document this server cannot read is one it does not check.
+/// The local path a `file:` URI names, percent-decoded to the bytes of its name, which need not be UTF-8, or `None` for any other scheme — a document this server cannot read is one it does not check.
 pub fn path_of(uri: &Uri) -> Option<PathBuf> {
-    let text = uri.as_str();
-    let rest = text.strip_prefix("file://")?;
     // `file:///home/...` has an empty authority; `file://host/...` names one this server is not.
-    let path = match rest.strip_prefix('/') {
-        Some(_) => rest,
-        None => return None,
-    };
+    uri.as_str().strip_prefix("file:///")?;
+    let bytes = uri.path().as_estr().decode().into_bytes();
 
-    let mut bytes = Vec::with_capacity(path.len());
-    let raw = path.as_bytes();
-    let mut index = 0;
-    while index < raw.len() {
-        match raw[index] {
-            b'%' if index + 2 < raw.len() => {
-                let hex = &path[index + 1..index + 3];
-                match u8::from_str_radix(hex, 16) {
-                    Ok(byte) => {
-                        bytes.push(byte);
-                        index += 3;
-                    }
-                    Err(_) => {
-                        bytes.push(b'%');
-                        index += 1;
-                    }
-                }
-            }
-            byte => {
-                bytes.push(byte);
-                index += 1;
-            }
-        }
-    }
-
-    Some(identity(Path::new(
-        &String::from_utf8_lossy(&bytes).into_owned(),
-    )))
+    Some(identity(Path::new(OsStr::from_bytes(&bytes))))
 }
 
-/// `path` as a `file:` URI spells it, percent-encoding what the scheme reserves.
+/// `path` as a `file:` URI spells it, percent-encoding what the scheme reserves and each byte past ASCII.
 fn encoded(path: &Path) -> String {
     let mut encoded = String::new();
-    for byte in path.to_string_lossy().bytes() {
+    for &byte in path.as_os_str().as_bytes() {
         match byte {
             b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' | b'/' => {
                 encoded.push(byte as char)
