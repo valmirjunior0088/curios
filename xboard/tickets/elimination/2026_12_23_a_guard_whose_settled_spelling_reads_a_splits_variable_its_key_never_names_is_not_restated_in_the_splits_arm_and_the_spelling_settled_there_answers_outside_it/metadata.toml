@@ -1,0 +1,22 @@
+title = "A guard whose settled spelling reads a split's variable its key never names is not restated in the split's arm, and the spelling settled there answers outside it"
+status = "open"
+
+[[witness]]
+what = "a guard on a function of a call taken apart, whose settled spelling reads the payloads the call's equation brought in, settled in the arm that splits one of them and answered after the split"
+source = "a_spelling_settled_in_an_arm_that_split_a_payloads_boolean_kept_after_it.crs"
+refused = [{ by = "elaborator", error = "TypeMismatch", within = "/lemma" }]
+
+[[witness]]
+what = "a guard on a function of a call taken apart, whose settled spelling reads the payloads the call's equation brought in, settled in the arm that splits one of them and answered after the split, as a term"
+source = "a_spelling_settled_in_an_arm_that_split_a_payloads_boolean_kept_after_it.crsc"
+refused = [{ by = "certifier", error = "Mismatch", within = "/lemma" }]
+
+[[witness]]
+what = "a guard whose own spelling is first settled in the arm of a split it does not name, through the spelling another guard settles there, and is kept after the arm"
+source = "an_equations_own_spelling_settled_in_an_arm_through_another_guards.crs"
+refused = [{ by = "elaborator", error = "TypeMismatch", within = "/lemma" }]
+
+[[witness]]
+what = "a guard whose own spelling is first settled in the arm of a split it does not name, through the spelling another guard settles there, and is kept after the arm, as a term"
+source = "an_equations_own_spelling_settled_in_an_arm_through_another_guards.crsc"
+refused = [{ by = "certifier", error = "Mismatch", within = "/lemma" }]

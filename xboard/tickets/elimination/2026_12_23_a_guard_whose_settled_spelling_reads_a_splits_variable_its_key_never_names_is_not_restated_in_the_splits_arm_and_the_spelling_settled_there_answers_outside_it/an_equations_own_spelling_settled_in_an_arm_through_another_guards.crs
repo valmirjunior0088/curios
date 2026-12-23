@@ -1,0 +1,72 @@
+-- `tri(k, m)` is `m(0)` or `m(1)` by `k(0)`, and is first asked inside the `true` arm of the split on `c`. There the guard `test(k, g(y))` settles, at `p` and `q` read as units, as `k(0)`, so `tri(k, m)` settles as `m(0)`, and an equation's own spelling is kept as long as the equation, past the arm. At `c = false` the guard is `k(1)`, `true`, `k(0)` is `false`, and what `lemma` proves is `Holds(m(0))`, `Holds(0 < 0)`.
+use /std/{Bool, Nat, Eq}
+use /std/Bool/{True, False, Holds}
+
+induct Got(R: Prop): Type
+| got(e: R)
+| none()
+end
+
+let F(c: Bool) -> Type =>
+    match c | true => {} | false => Nat end;
+
+induct Pack: Type
+| pack(c: Bool, h: (F(c)) -> Nat, p: F(c), q: F(c))
+end
+
+let same(b: Bool) -> Bool =>
+    b;
+
+let test(k: (Nat) -> Bool, e: Pack) -> Bool =>
+    match e
+    | pack(c, h, p, q) =>
+        match h(p) - h(q) == 0 | true => k(0) | false => k(1) end
+    end;
+
+let tri(k: (Nat) -> Bool, m: (Nat) -> Bool) -> Bool =>
+    match k(0) | true => m(0) | false => m(1) end;
+
+let lemma(
+    k: (Nat) -> Bool,
+    m: (Nat) -> Bool,
+    g: (Nat) -> Pack,
+    y: Nat,
+    R: Prop,
+    t: (Holds(m(0))) -> R,
+) -> Got(R) =>
+    match g(y)
+    | pack(c, h, p, q) =>
+        match test(k, g(y))
+        | false => Got/none()
+        | true =>
+            let _first: Eq()(same(k(5)), k(5)) = Eq/refl();
+            match k(9)
+            | false => Got/none()
+            | true =>
+                match tri(k, m)
+                | false => Got/none()
+                | true =>
+                    let _split: Nat =
+                        match c
+                        | true =>
+                            let _u: Eq()(same(m(5)), m(5)) = Eq/refl();
+                            1
+                        | false => 3
+                        end;
+                    let after: Holds(m(0)) = True/qed();
+                    Got/got(t(after))
+                end
+            end
+        end
+    end;
+
+let Told(r: Got(False)) -> Prop =>
+    match r | got(_e) => False | none() => True end;
+
+let told(r: Got(False)) -> Told(r) =>
+    match r | got(e) => e | none() => True/qed() end;
+
+let k(n: Nat) -> Bool =>
+    0 < n;
+
+told(lemma(k, k, (_y: Nat) => Pack/pack(false, (n: Nat) => n, 1, 0), 0, False, (e) => e))

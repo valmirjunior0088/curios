@@ -1,0 +1,125 @@
+-- As the program beside it, as a term.
+let /F: (c: #BoolType) -> Type =
+    (c: #BoolType) =>
+        #{goal = Type} match c | false => #NatType | true => {} end;
+
+#{universe_context = {parameter_count = 1}, polarities = [Strict], variances = [Irrelevant]}
+induct /Got(R: #{level = u} Prop): #{level = u} Type
+| got(e: R)
+| none()
+end
+
+let /k: (n: #NatType) -> #BoolType =
+    (n: #NatType) =>
+        (#{field = Struct(/std/ops/Cmp, 0)} /std/Nat/ord/witness~/std/ops/Cmp(Nat).0)(0, n);
+
+let /same: (b: #BoolType) -> #BoolType =
+    (b: #BoolType) => b;
+
+induct /Pack: Type
+| pack(c: #BoolType, h: (/F(c)) -> #NatType, p: /F(c), q: /F(c))
+end
+
+let /Told: (
+    r:
+        #{node = InductType, universes = {levels = [0]}}
+        /Got(#{node = InductType} /sys/Bool/False()),
+) -> Prop =
+    (
+        r:
+            #{node = InductType, universes = {levels = [0]}}
+            /Got(#{node = InductType} /sys/Bool/False()),
+    ) =>
+        #{goal = Prop, cases = {family = /Got}}
+        match r
+        | got(_e) => #{node = InductType} /sys/Bool/False()
+        | none() => #{node = InductType} /sys/Bool/True()
+        end;
+
+let /kept: (e: #{node = InductType} /Pack()) -> #{node = InductType} /Pack() =
+    (e: #{node = InductType} /Pack()) => e;
+
+let /test: (k: (#NatType) -> #BoolType, e: #{node = InductType} /Pack()) -> #BoolType =
+    (k: (#NatType) -> #BoolType, e: #{node = InductType} /Pack()) =>
+        #{goal = #BoolType, cases = {family = /Pack}}
+        match e
+        | pack(c, h, p, q) =>
+            #{goal = #BoolType}
+            match #NatEql(#NatSub(h(p), h(q)), 0)
+            | false => k(1)
+            | true => k(0)
+            end
+        end;
+
+#{proof = true}
+let /told: (
+    r:
+        #{node = InductType, universes = {levels = [0]}}
+        /Got(#{node = InductType} /sys/Bool/False()),
+) -> /Told(r) =
+    (
+        r:
+            #{node = InductType, universes = {levels = [0]}}
+            /Got(#{node = InductType} /sys/Bool/False()),
+    ) =>
+        #{goal = /Told(r), cases = {family = /Got}}
+        match r | got(e) => e | none() => /sys/Bool/True/qed() end;
+
+#{universe_context = {parameter_count = 1}}
+let /lemma: (
+    k: (#NatType) -> #BoolType,
+    g: (#NatType) -> #{node = InductType} /Pack(),
+    y: #NatType,
+    R: #{level = u} Prop,
+    t: (/sys/Bool/Holds(k(0))) -> R,
+) -> #{node = InductType, universes = {levels = [u]}} /Got(R) =
+    (
+        k: (#NatType) -> #BoolType,
+        g: (#NatType) -> #{node = InductType} /Pack(),
+        y: #NatType,
+        R: #{level = u} Prop,
+        t: (/sys/Bool/Holds(k(0))) -> R,
+    ) =>
+        #{goal = #{node = InductType, universes = {levels = [u]}} /Got(R), cases = {family = /Pack}}
+        match g(y)
+        | pack(c, h, p, q) =>
+            #{goal = #{node = InductType, universes = {levels = [u]}} /Got(R)}
+            match /test(k, g(y))
+            | false => (#{universes = {levels = [u]}} /Got/none)(@R)
+            | true =>
+                let _first:
+                    #{node = InductType, universes = {levels = [0], qualities = [Type]}}
+                    /std/Eq/Eq(#BoolType)(/same(k(5)), k(5)) =
+                    (#{universes = {levels = [0], qualities = [Type]}} /std/Eq/Eq/refl)(
+                        @#BoolType,
+                        @/same(k(5)));
+                #{goal = #{node = InductType, universes = {levels = [u]}} /Got(R)}
+                match k(9)
+                | false => (#{universes = {levels = [u]}} /Got/none)(@R)
+                | true =>
+                    let _split: #NatType =
+                        #{goal = #NatType}
+                        match c
+                        | false => 3
+                        | true =>
+                            let _u:
+                                #{node = InductType, universes = {levels = [0], qualities = [Type]}}
+                                /std/Eq/Eq(#{node = InductType} /Pack())(/kept(g(5)), g(5)) =
+                                (#{universes = {levels = [0], qualities = [Type]}} /std/Eq/Eq/refl)(
+                                    @#{node = InductType} /Pack(),
+                                    @/kept(g(5)));
+                            1
+                        end;
+                    let after: /sys/Bool/Holds(k(0)) = /sys/Bool/True/qed();
+                    (#{universes = {levels = [u]}} /Got/got)(@R, t(after))
+                end
+            end
+        end;
+
+/told(
+    (#{universes = {levels = [0]}} /lemma)(
+        /k,
+        (_y: #NatType) => /Pack/pack(false, (n: /F(false)) => n, 1, 0),
+        0,
+        #{node = InductType} /sys/Bool/False(),
+        (e: /sys/Bool/Holds(/k(0))) => e))
