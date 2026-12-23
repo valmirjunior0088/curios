@@ -49,7 +49,7 @@ pub fn optimize(mut bytes: Vec<u8>, names: NameSection) -> Vec<u8> {
         let module =
             BinaryenModuleReadWithFeatures(bytes.as_mut_ptr().cast(), bytes.len(), features);
 
-        // Closed world lets Binaryen reshape every type no import or export reaches. It also assumes that the outside neither reads nor builds what it is handed, and the host does both, but only with the flat arrays the imports are typed by, which are public types and so keep their shape.
+        // Closed world lets Binaryen reshape every type no import or export reaches. It also assumes that the outside neither reads nor builds what it is handed, and the host does both, but only with flat arrays, each a public type that keeps its shape: those an import or an export is typed by, and the byte arrays a list of them holds, which no signature names, `$elems` holding `anyref`, and which Binaryen takes for public in every module (`getIgnorablePublicTypes`). A payload of any other type nested in a list would be neither.
         BinaryenSetClosedWorld(true);
         BinaryenSetOptimizeLevel(2);
         BinaryenSetShrinkLevel(1);

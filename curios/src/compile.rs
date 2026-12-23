@@ -68,9 +68,9 @@ pub fn to_cwasm(module: &curios_wasm::Module) -> Result<Vec<u8>, Box<Report>> {
     let bytes = optimize(module)?;
     let engine = curios_native::shared_engine().map_err(engine_refused)?;
 
-    // The envelope admits only a module every engine compiles, so a refusal here is the compiler's.
+    // The envelope was held on the module Binaryen was handed, and nothing counts the one it hands back: a refusal here is a module no engine takes, whichever of the two made it so.
     let cwasm = curios_cranelift::precompile(engine, &bytes).unwrap_or_else(|error| {
-        panic!("Cranelift refused a module the engines' envelope admitted: {error}")
+        panic!("Cranelift refused the module Binaryen made of one the engines' envelope admitted: {error}")
     });
 
     Ok(cwasm)
