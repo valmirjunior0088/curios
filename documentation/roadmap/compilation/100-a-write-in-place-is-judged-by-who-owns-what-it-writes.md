@@ -75,6 +75,7 @@ One judgment, apart from the search for writes, accepts or refuses them. It foll
 An escaping function's parameters and the entry's are shared, and its results are never an accessor's. A result stated a slot of a parameter that is no longer lent becomes owned with it. A shared slot shares what is stored in it, and a read of it answers something shared, so its construction may still be owned. Any choice of slots is sound.
 
 **What is carried** along a function, from node to node:
+
 - For each name, the places it may stand at, `shared` being one of them, which has no root; or **lost**.
 - The **holes**: places whose object was lifted out.
 - The **marks**: places whose object something else shares.
@@ -99,6 +100,7 @@ All three are "may" facts, and only grow where paths join. `lost`, and each hole
 **Bound again.** When a run makes a root again, on a loop's next round or at its own node, all that stood under it stands under "an earlier round's", one root for all of them. This is done after the node's lifts and before anything is set down, at every node as at a jump. A step `[a]` whose index is bound again becomes `[?]`, which overlaps every element and is filled by nothing.
 
 **A write** of a construction into `x`, whose result is `n`:
+
 1. `x` is lifted, and every name that may be `x` itself is lost at once. No constant may be `x` here. Where `x` has no place it is a filler on this path, and the node is a plain construction.
 2. Each value stored in a slot that is written is lifted, or shared where the slot is.
 3. A slot not written is one of two things: its stored value is bound by a read of that very slot off `x` itself, or by an accessor's call that reads it; or a tag test shows `x` was built by the same constructor, and the slot is the tag or a filler. A kept slot is marked where it is not stated alike under the constructor `x` had and the one built, either of them being any where it is not known.
@@ -173,6 +175,7 @@ A list operation that lifts a list loses every name that may be that list at onc
 ### Why it holds
 
 Four things hold after every node:
+
 - (a) A name not lost really stands at one of its places, or is a constant.
 - (b) A slot still pointing at an object that was lifted out of it is a hole, wherever the object that has the slot went.
 - (c) Whatever something else shares is marked, or has the place `shared`.
@@ -187,26 +190,33 @@ Each sentence of the rule is here for a module that answers wrong, or is never s
 `A(x, y, n)` is a row of two slots for rows and a number, `B(x, n)` one of a slot and a number, `.0` and `.1` the slots, `.v` the number, `_` a filler. `into x` is the proposed write. All is stated owned save where a module says otherwise; `i`, `j` and `b` are not known, and `t1` is `A(_, _, 11)`.
 
 **1. What is known goes along.** Refused: `d.0` is lost. Control: `m` into `d`.
+
 ```text
 t2 = A(t1, _, 12);  t3 = A(_, t2, 13);  d = t3.1;  c = d.0
 n = A(c, _, 14) into t3                 -- c is lifted out of d; d stands by itself
 m = A(_, _, 15) into d.0
 n.0.v                                   -- 15, where 11 is right
 ```
+
 **2. What only may lie there also stays.** Refused: `c` is marked. Control: nothing put in the box.
+
 ```text
 t2 = A(t1, _, 12);  l = List(_, t2);  Box.set(l[i].0)
 x = l[j];  c = x.0;  y = A(x, _, 13)
 m = A(_, _, 14) into c                  -- where i is j, the box holds c
 Box.get().v
 ```
+
 **3. One act after another.** Refused: `t1` is set apart already. Control: `List(t1, t2)`, two objects.
+
 ```text
 l = List(t1, t1)
 n = A(_, _, 13) into l[0]
 l[1].v
 ```
+
 **4. A root made again is set aside.** Refused: `q` stands under an earlier round's. Control: the loop hands `_` back for `q`.
+
 ```text
 k(A(_, t1, 12), _)
 k(p owned, q lent):
@@ -214,26 +224,34 @@ k(p owned, q lent):
   b ? (m = A(_, _, 16) into q;  Box.get().v)
     : (Box.set(c);  k(A(_, A(_, _, 14), 15), c))
 ```
+
 **5. A kept slot is shown by its read.** Refused: slot 1 is not shown kept. Control: `c` in place of `p`.
+
 ```text
 t2 = A(_, t1, 12);  c = t2.1;  b ? k(c) : k(_)
 k(p lent):
   n = A(_, p, 13) into t2, slot 1 kept
   n.1                                   -- where b is false, a filler is right
 ```
+
 **6. A kept number is shown so too.** Refused: the number is not shown kept. Control: `t1.v` stored in place of 13.
+
 ```text
 n = A(_, _, 13) into t1, the number kept
 n.v                                     -- 11, where 13 is right
 ```
+
 **7. A lost name never comes back.** Refused: `y` is lost. Control: indexes 0 and 1.
+
 ```text
 l = List(t1, t2);  x = l[i];  y = l[j]
 n = A(_, _, 13) into x                  -- a hole at l[i]
 m = ListSet(l, i, n)                    -- the hole is filled
 y.v
 ```
+
 **8. A lift needs one sure place.** Refused: `p` stands at two. Control: `t2` on both edges. Were the act done at each place in turn, `p` moved from `t2` first would send `q` to `y.0.1`.
+
 ```text
 t2 = A(_, t1, 12);  c = t2.1;  q = t2.1;  b ? k(t2) : k(c)
 k(p lent):
@@ -241,46 +259,60 @@ k(p lent):
   m = A(_, _, 14) into q
   y.0.v                                 -- where p was c, 14 for 11
 ```
+
 **9. A lift needs no mark.** Refused: `t1` is marked. Control: `t1` not in the list.
+
 ```text
 l = List(t1), stated shared
 n = A(_, _, 12) into t1
 l[0].v
 ```
+
 **10. What is handed on is whole.** Refused: `t2` has a hole. Control: `n` handed back.
+
 ```text
 t2 = A(t1, _, 12)
 n = A(_, _, 13) into t1
 return t2
 ```
+
 **11. Nothing lent is lifted.** Refused: `p` is lent. Control: `p` owned, and `t1` read no more.
+
 ```text
 f(p lent):  n = A(_, _, 12) into p
 f(t1);  t1.v
 ```
+
 **12. A shared slot answers something shared.** Slot 1 is shared. Refused: `c` is at no sure place. Control: slot 1 owned, and `n.v` read last.
+
 ```text
 t2 = A(_, t1, 12);  c = t2.1
 n = A(_, _, 13) into c
 t1.v
 ```
+
 **13. A slot of a constructor not known, read.** Slot 1 is shared under `A` alone, and no test says what `t2` is. The module, the refusal and the control of 12.
 
 **14. A slot of a constructor not known, stored in.** Slot 0 is shared under `A` alone, and `T` is `A` or `B`, computed. Refused: `t1` is marked. Control: `T(_, _, 12)`.
+
 ```text
 t2 = T(t1, _, 12)
 where t2 is an A:
   c = t2.0;  n = A(_, _, 13) into t1
   c.v
 ```
+
 **15. A read of a constructor not known marks nothing.** Slot 0 is shared under `A` alone; `f`'s result is stated shared. Refused: what `f` hands back may stand under `p`, which is lent. Control: `f` reads `p.0.v` and hands back nothing.
+
 ```text
 f(p lent):  return p.0
 t2 = B(t1, 12);  c = f(t2)
 n = A(_, _, 13) into t1
 c.v
 ```
+
 **16. A kept slot stated otherwise is marked.** Slot 0 is shared under `A` alone. Refused: `n.0` is marked. Control: slot 0 owned under both, and `m.v` read last.
+
 ```text
 t2 = A(t1, _, 12);  c = t2.0
 n = B(c, 13) into t2, slot 0 kept
@@ -288,42 +320,56 @@ where n is a B:
   m = A(_, _, 14) into n.0
   t1.v
 ```
+
 **17. A kept tag is shown by a test.** Refused: the tag is not shown kept. Control: the tag written.
+
 ```text
 n = B(_, 12) into t1, the tag kept
 is n a B?
 ```
+
 **18. No constant is written.** `C` is a constant row, and the box holds it. Refused: `c` may be a constant. Control: `t1` in place of `C`.
+
 ```text
 t2 = A(C, _, 12);  c = t2.0
 n = A(_, _, 13) into c
 Box.get().v
 ```
+
 **19. A list operation loses its list.** Refused: `l` is lost. Control: `m[0]` read last.
+
 ```text
 l = List(t1)
 m = ListSet(l, 0, _), written in place
 l[0].v
 ```
+
 **20. The head of a list may be any element read.** Refused: `y` is lost. Control: `y = l[1]`.
+
 ```text
 l = List(t1, t2);  y = l[i];  h = l[0]
 r = ListRest(l, 1)
 n = A(_, _, 13) into h
 y.v                                     -- where i is 0, y is h's object
 ```
+
 **21. An accessor answers as a read does.** Slot 1 is shared. Refused: `c` is at no sure place. Control: slot 1 owned, and `n.v` read last.
+
 ```text
 f(p lent) = p.1
 t2 = A(_, t1, 12);  c = f(t2)
 n = A(_, _, 13) into c
 t1.v
 ```
+
 **22. A place that travels is cut.** Slot 0 is shared, slot 1 owned. The judgment ends, and accepts; without the cut it marks `n.1`, `n.1.1`, `n.1.1.1` and never ends.
+
 ```text
 k(p lent):  n = A(_, p, 11);  m = A(p, _, 12);  k(n)
 ```
+
 **23. `…` takes in the place it is cut at.** Refused: `x` is marked, or may be. Control: nothing put in the box.
+
 ```text
 t2 = A(_, t1, 12);  t3 = A(t2, _, 20);  t4 = A(t3, _, 21);  t5 = A(t4, _, 22)
 Box.set(t1)                             -- a mark at t5.0.0.0.1
@@ -334,7 +380,9 @@ k(p lent):
   m = A(_, _, 14) into y
   Box.get().v                           -- 14, where 11 is right
 ```
+
 **24. A name goes only where the walk goes.** Accepted: `p` stands at `t3` or down its slot 1, never at `t3.0`. Were `t3` cut to `t3…` as soon as `p` gains a place below it, `p` would be lost. Control: `c = t3.1`, refused: `p` is lost.
+
 ```text
 t2 = B(_, 12);  t3 = A(t1, t2, 13);  c = t3.0
 k(t3)
@@ -422,12 +470,16 @@ The refusals are kept by the CPS module, by function, as it keeps its heap twins
 
 1. **The judgment, over today's inference.** Four commits, the last the user's to accept or decline.
    - *The table.* `node_sites` becomes the two tables above, one `match` each and no catch-all arm, read by the inference and the judgment both. `ImmediateGet` becomes a use, which is the finding "Reading the number a bare immediate carries counts as consuming the value"; its entry goes. Check: that entry's own.
+
    - *The judgment.* What is stated is read off `Facts`: a value, a result or a slot is shared as it says, and `Facts` keeps what it finds of slots; a parameter is lent where `Borrowed` says; a result is an accessor's where `read_through_accessors` says; all else is owned. Check, in this order:
      - The forged proposals, written before the judgment: the 24 of [The modules that hold it](#the-modules-that-hold-it), each refused as it says beside its control accepted, modules 22 and 24 instead accepted. Then one for each row of the table of faults, and one each for a value stored into itself, a mark below and a mark above what a jump lifts, a tuple's field, a value a closure captured, and a call's result entering an owned parameter.
      - With everything stated shared and no write proposed, nothing is refused over the corpus.
+
    - *The weakening*, and [what a reader is told](#what-a-reader-is-told). Check:
      - The suites of `curios-cps`, `curios`, `curios-wonder` and `curios-prelude` pass with no refusal, or with each refusal named in this file.
+
      - A test of `--footprint` over a module with one write refused by hand reads its count and its line; beside it, one with none reads 0 and no line.
+
      - In a scratch tree, each fault's fix is taken out of `sharing.rs`. These tests of `codegen/rebuild` fail there without the judgment, and pass with it and report a refusal:
 
        | Fault, of `453f3d654` | Test |
@@ -435,6 +487,7 @@ The refusals are kept by the CPS module, by function, as it keeps its heap twins
        | a part held under another name | `a_part_held_under_another_name_reads_as_it_was`, `a_write_lands_only_where_no_name_of_what_it_writes_is_read_again`, `a_grandchild_handed_on_beside_the_child_is_as_it_was_after_the_child_is_written`, `an_element_an_earlier_round_read_is_as_it_was_after_an_update_at_a_later_index` |
        | its holder read or handed on | `a_tree_read_whole_is_as_it_was_after_a_value_is_built_past_its_child`, `a_child_named_no_more_is_not_written_once_its_tree_is_stored`, `a_new_root_over_a_tree_is_not_built_in_the_trees_child` |
        | a second read of an element | `an_element_named_no_more_is_not_written_while_another_index_names_it` |
+
    - *Small modules drawn at random*, `tests/drawn.rs` beside the judgment. It draws small CPS modules with statements and writes, asks the judgment as built, and runs each one accepted twice in a small interpreter, once writing in place and once copying: the two answer alike. It draws what the modules above do not reach: tuples, closures, cells, calls into parameters, constant lists, `ListSettle` and `ListFlat`. Check: with "a lift needs no mark" taken out in a scratch tree, it finds a wrong answer.
      - **Its cost, for the user to accept**: one file of a few hundred lines, and one more generator written by hand, which [A property is tested one way](../301-a-property-is-tested-one-way.md) would later gather. Without it the judgment rests on the modules written by hand and on the corpus. It does not replace them: a draw seldom reaches several of the 24.
 
