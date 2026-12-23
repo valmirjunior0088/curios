@@ -116,7 +116,7 @@ impl ConstraintStore {
         }
     }
 
-    /// The constraints mentioning `head`, in insertion order.
+    /// The constraints mentioning `head`, and those discharged that once did, in insertion order.
     ///
     /// Solving reads a flexible level's bounds through this index. Scanning every constraint per level instead would make finalization quadratic in the number of levels a declaration touches.
     pub fn mentioning(&self, head: LevelHead) -> impl Iterator<Item = usize> + '_ {
@@ -225,7 +225,7 @@ impl ConstraintStore {
             .collect::<Vec<_>>();
 
         for position in positions {
-            let rebuilt = {
+            let (lower, upper) = {
                 let constraint = &self.raised[position].constraint;
                 let lower = constraint
                     .lower
@@ -236,16 +236,18 @@ impl ConstraintStore {
                 if lower == constraint.lower && upper == constraint.upper {
                     continue;
                 }
-                // A substitution can leave a constraint *trivially* true, and most of them do: a solution is usually a constant, and the level algebra alone proves `0 ≤ anything`. Such a row imposes nothing on any solution that follows it — but kept, it is walked by every remaining pass and widened again by every later substitution that lands in it, which is what turns a thin tail of wide solutions into a store that grows over its own solving.
-                //
-                // Discharging it to `0 ≤ 0` rather than removing it keeps every position stable, so the occurrence index needs no rebuild. Leaving it indexed is harmless for the same reason the index is already an over-approximation: a later substitution reaches it, rewrites nothing, and takes the no-op path above. `structurally_leq` is the right predicate and not an approximation of one — it is true exactly when the constraint is provable without any surrounding constraint, so dropping it cannot make an inconsistent system look consistent, and cannot move a least solution.
-                match lower.structurally_leq(&upper) {
-                    true => UniverseConstraint {
-                        lower: Level::zero(),
-                        upper: Level::zero(),
-                    },
-                    false => UniverseConstraint { lower, upper },
-                }
+                (lower, upper)
+            };
+            // A substitution can leave a constraint *trivially* true, and most of them do: a solution is usually a constant, and the level algebra alone proves `0 ≤ anything`. Such a row imposes nothing on any solution that follows it — but kept, it is walked by every remaining pass and widened again by every later substitution that lands in it, which is what turns a thin tail of wide solutions into a store that grows over its own solving.
+            //
+            // Discharging it to `0 ≤ 0` rather than removing it keeps every position stable, so the occurrence index needs no rebuild. It stays indexed at the other heads it named, which is harmless: a later substitution reaches it there, rewrites nothing, and takes the no-op path above. `structurally_leq` is the right predicate and not an approximation of one — it is true exactly when the constraint is provable without any surrounding constraint, so dropping it cannot make an inconsistent system look consistent, and cannot move a least solution.
+            let discharged = lower.structurally_leq(&upper);
+            let rebuilt = match discharged {
+                true => UniverseConstraint {
+                    lower: Level::zero(),
+                    upper: Level::zero(),
+                },
+                false => UniverseConstraint { lower, upper },
             };
 
             let previous = std::mem::replace(&mut self.raised[position].constraint, rebuilt);
@@ -254,8 +256,11 @@ impl ConstraintStore {
             if self.speculation > 0 {
                 self.rewrites.push((position, previous));
             }
-            for atom in &arrived {
-                self.occurrences.entry(*atom).or_default().insert(position);
+            // A discharged row names nothing, so what arrived is not indexed at it: a rollback withdraws a dropped row by the heads its inequality names, and an entry for any other would outlive the row.
+            if !discharged {
+                for atom in &arrived {
+                    self.occurrences.entry(*atom).or_default().insert(position);
+                }
             }
         }
 

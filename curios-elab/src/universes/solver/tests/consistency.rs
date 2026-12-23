@@ -345,6 +345,31 @@ fn rollback_restores_constraints_and_solutions() {
     assert!(solver.solution(output).is_none());
 }
 
+/// A row a solution discharges is indexed at none of the levels the solution brings, so a rollback that drops the row leaves nothing naming it: `1 ≤ a` holds at `a = c + 1`, and `c`, which stood before the row was raised, is mentioned by no constraint once the row is gone.
+#[test]
+fn a_discharged_constraint_leaves_no_occurrence_once_it_is_rolled_back() {
+    let mut solver = UniverseSolver::new(0);
+    let brought = solver.fresh(UniverseRole::Flexible, None);
+    let solved = solver.fresh(UniverseRole::Flexible, None);
+
+    let mark = solver.mark();
+    solver
+        .add_leq(
+            Level::constant(1),
+            Level::meta(solved),
+            UniverseConstraintOrigin::Converted,
+        )
+        .unwrap();
+    solver
+        .assign(solved, Level::meta(brought).succ().unwrap())
+        .unwrap();
+    solver.rollback(mark);
+    solver.commit(mark);
+
+    assert!(solver.raised().is_empty());
+    assert_eq!(solver.connected_metas([brought]), BTreeSet::from([brought]));
+}
+
 /// Every level a two-parameter context can state within three rungs: the constants, each parameter at each offset, and the maxima that mix them: the alphabet the sweep below builds every context of one and two constraints from.
 fn small_levels() -> Vec<Level> {
     let param = |index: usize| Level::param(UniverseParam(index));
