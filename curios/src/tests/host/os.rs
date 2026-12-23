@@ -386,6 +386,61 @@ fn a_drain_that_fails_after_a_cut_write_is_answered_by_the_next_flush() {
     assert_eq!(String::from_utf8_lossy(&written), "cut|broken_pipe");
 }
 
+// A wait hands on what a cut write left held before the child reads the end of its input, and takes the child's output meanwhile: this one writes 938,895 bytes before it reads any, and counts every byte it was written. Against a wait that closed the input, the child counted the 65,536 bytes its pipe took; against one that handed the input on before it took the output, neither the child nor the wait went on. A first wait, cut the same way, closes nothing.
+#[test]
+fn a_wait_hands_on_what_a_cut_write_left_held() {
+    let written = reported(
+        "wait-hands-on",
+        r#"
+        let program() -> Try(Io, Io/Error, {}) =>
+            Try/scope((s) =>
+                let c = started(s, "sleep 0.5; seq 1 150000; wc -c", Proc/Stdio/piped(), Proc/Stdio/piped())!;
+                let into = Proc/Child/stdin(c);
+                let timed = Io/Scope/timeout(s, Duration/of_millis(10), Try/run(Io/write(into, mebibyte)))!;
+                let _ = Io/Scope/timeout(s, Duration/of_millis(10), Try/run(Proc/Child/wait(c)))!;
+                let _ = Proc/Child/wait(c)!;
+                let output = Io/Reader/new(Proc/Child/stdout(c))!;
+                let read = Io/Reader/rest(output)!;
+                Monad/lift(File/write_all(Path/of_str("${path}"), 0x[..Str/to_bytes(cut(timed)), ..Str/to_bytes("|"), ..read])));
+        "#,
+    );
+
+    let expected = [b"cut|".as_slice(), &numbers(150_000)].concat();
+    assert!(
+        written.starts_with(&expected),
+        "{} bytes were read",
+        written.len()
+    );
+    let count = String::from_utf8_lossy(&written[expected.len()..]);
+    assert_eq!(count.trim(), "1048576");
+}
+
+// A child that ends with its input unread is waited for as any other is: what it left unread is its own, whether it had ended when the wait began or closes its input while the wait hands it on, and ends after.
+#[test]
+fn a_wait_answers_how_a_child_that_reads_nothing_ended() {
+    let written = reported(
+        "wait-unread",
+        r#"
+        let program() -> Try(Io, Io/Error, {}) =>
+            Try/scope((s) =>
+                let waited(before: Duration) -> Try(Io/Scoped(s), Io/Error, Str) =>
+                    let c = started(s, "sleep 0.3; exec 0<&-; sleep 0.3; exit 3", Proc/Stdio/piped(), Proc/Stdio/null())!;
+                    let timed = Io/Scope/timeout(s, Duration/of_millis(10), Try/run(Io/write(Proc/Child/stdin(c), mebibyte)))!;
+                    let () = Io/sleep(before)!;
+                    let exit = Proc/Child/wait(c)!;
+                    Try/pure(Str/flatten([cut(timed), " ", Show/show(exit)]));
+                let during = waited(Duration/zero)!;
+                let after = waited(Duration/of_millis(800))!;
+                Monad/lift(File/write_all(Path/of_str("${path}"), Str/to_bytes(Str/flatten([during, "|", after])))));
+        "#,
+    );
+
+    assert_eq!(
+        String::from_utf8_lossy(&written),
+        "cut exited(3)|cut exited(3)"
+    );
+}
+
 // A reader's `rest` a timeout cuts between two arrivals keeps what it read in the reader, so run again it answers both. A read to the end that held what it read at the wait, as `read_all` did, lost the first arrival and answered the second alone.
 #[test]
 fn a_rest_a_timeout_cuts_loses_nothing() {

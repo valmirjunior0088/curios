@@ -7,7 +7,7 @@ use {
     curios_native::{ForeignBindings, test_support::*},
     std::{
         future,
-        sync::atomic::{AtomicUsize, Ordering},
+        sync::atomic::{AtomicBool, AtomicUsize, Ordering},
     },
 };
 
@@ -346,6 +346,105 @@ fn a_failure_a_wait_meets_in_a_pipe_is_answered_by_the_read_that_reaches_it() {
                | ended() => Try/raise(Io/Error/closed())
                end"#,
             host,
+        ),
+        DENIED
+    );
+}
+
+/// A host whose child still runs when it is first asked how it ended, and whose flushes fail; every other row is answered as `behind` does.
+struct Unflushed {
+    behind: MockHost,
+    asked: AtomicBool,
+}
+
+impl HostFront for Unflushed {
+    type Behind = MockHost;
+
+    fn behind(&self) -> &MockHost {
+        &self.behind
+    }
+
+    fn handle_flush(&self, _io: Handle) -> Result<(), Failure> {
+        Err(Failure::PermissionDenied)
+    }
+
+    fn proc_wait(&self, child: Handle) -> Result<ChildExit, Failure> {
+        match self.asked.swap(true, Ordering::Relaxed) {
+            false => Err(Failure::WouldBlock),
+            true => self.behind.proc_wait(child),
+        }
+    }
+}
+
+/// A failure to hand on a child's input that is no broken pipe is the wait's to answer, once the child has ended.
+#[test]
+fn a_failure_to_hand_on_a_child_s_input_is_answered_by_the_wait() {
+    assert_eq!(
+        exit_code(
+            r#"let c = Proc/Child/spawn(s, Proc { ..Proc/new("x", []), stdin = Proc/Stdio/piped() })!;
+               let _ = Proc/Child/wait(c)!;
+               Try/pure(())"#,
+            Unflushed {
+                behind: with_child(false),
+                asked: AtomicBool::new(false),
+            },
+        ),
+        DENIED
+    );
+}
+
+/// A host whose child still runs the first ten times it is asked how it ended, and whose first flush fails; every other row is answered as `behind` does.
+struct UnflushedOnce {
+    behind: MockHost,
+    asked: AtomicUsize,
+    flushed: AtomicBool,
+}
+
+impl HostFront for UnflushedOnce {
+    type Behind = MockHost;
+
+    fn behind(&self) -> &MockHost {
+        &self.behind
+    }
+
+    fn handle_flush(&self, io: Handle) -> Result<(), Failure> {
+        match self.flushed.swap(true, Ordering::Relaxed) {
+            false => Err(Failure::PermissionDenied),
+            true => self.behind.handle_flush(io),
+        }
+    }
+
+    fn proc_wait(&self, child: Handle) -> Result<ChildExit, Failure> {
+        match self.asked.fetch_add(1, Ordering::Relaxed) {
+            0..10 => Err(Failure::WouldBlock),
+            _ => self.behind.proc_wait(child),
+        }
+    }
+}
+
+/// A failure to hand on a child's input outlives the wait that met it: where that wait is cut, the next one answers it.
+#[test]
+fn a_failure_to_hand_on_outlives_the_wait_that_met_it() {
+    assert_eq!(
+        exit_code(
+            r#"let c = Proc/Child/spawn(s, Proc { ..Proc/new("x", []), stdin = Proc/Stdio/piped() })!;
+               let cut() -> Io/Within(s, {}) =>
+                   let _ = Try/run(Proc/Child/wait(c))!;
+                   Monad/pure(());
+               let after() -> Io/Within(s, {}) =>
+                   let () = Monad/lift(Io/yield())!;
+                   let () = Monad/lift(Io/yield())!;
+                   let () = Monad/lift(Io/yield())!;
+                   let () = Monad/lift(Io/yield())!;
+                   Monad/lift(Io/yield());
+               let () = Io/Scope/select(s, [cut(), after()])!;
+               let _ = Proc/Child/wait(c)!;
+               Try/pure(())"#,
+            UnflushedOnce {
+                behind: with_child(false),
+                asked: AtomicUsize::new(0),
+                flushed: AtomicBool::new(false),
+            },
         ),
         DENIED
     );

@@ -3,6 +3,7 @@ use /std/internal/{Handle, Status, invalid}
 use /std/ops/{Monad}
 use /std/Proc/{mod Pipe}
 use /std/Proc/Pipe/{let Pipe}
+use /std/Io/{Future}
 
 --- What this process holds of a child's stream wired as `s`: `Piped`, the end of its pipe, where it was piped, and nothing where the child shares this process's stream or reads the null device.
 pub let End(s: Proc/Stdio, Piped: Type) -> Type =>
@@ -55,6 +56,8 @@ pub struct Child(s: Io/Scope, input: Proc/Stdio, output: Proc/Stdio, errors: Pro
     to_stdin: End(input, Handle),
     from_stdout: End(output, Pipe),
     from_stderr: End(errors, Pipe),
+    -- The failure a wait met handing on what was held of the input, kept here so that a wait cut after it leaves it for the next.
+    unsent: Future(Io/Error),
 }
 
 let stdio_of(s: Proc/Stdio) -> Nat =>
@@ -130,12 +133,14 @@ pub let spawn(
     let to_stdin = end_of(p.stdin, reply.stdin, (h) => Io/pure(h))!;
     let from_stdout = end_of(p.stdout, reply.stdout, Pipe/of_handle)!;
     let from_stderr = end_of(p.stderr, reply.stderr, Pipe/of_handle)!;
+    let unsent: Future(Io/Error) = Future/new()!;
     let c =
         Child(s, p.stdin, p.stdout, p.stderr) {
             handle = reply.child,
             to_stdin = to_stdin,
             from_stdout = from_stdout,
-            from_stderr = from_stderr };
+            from_stderr = from_stderr,
+            unsent = unsent };
     let () = Io/Scope/defer(s, (_) => Monad/lift(release(c)))!;
     Try/pure(c);
 
@@ -234,7 +239,16 @@ let exit_reply(h: Handle) -> Io({{status: Nat, code: Byte, signal: Nat}, Status/
         (r) => r.status,
         (reply, settled) => Io/pure((reply, settled)));
 
---- How the child ended, waiting until it does. A piped input is finished first, so a child reading to the end of its input is not left waiting on the parent that waits on it; what it writes to a piped output meanwhile is taken and held, so neither is a child left waiting on a pipe nobody reads, and a read of that output, after the wait or beside it, answers it in the order it was written. Memory alone bounds what is held: an output nobody will read is wired `Stdio/null()`.
+-- What is still held of the writes to a child's input handed on, and the pipe then closed, which is the end its reader reads. A child that stopped reading left the rest unread, which is its own to answer for, and an input the program closed has nothing to hand on; any other failure is left in `failed`.
+let hand_on(h: Handle, failed: Future(Io/Error)) -> Io({}) =>
+    let handed = Try/run(Io/flush(h))!;
+    let () = Io/close(h)!;
+    match handed
+    | success(()) | failure(broken_pipe()) | failure(closed()) => Io/pure(())
+    | failure(e) => Future/fill(failed, e)
+    end;
+
+--- How the child ended, waiting until it does. A piped input is finished meanwhile: what a write cut where it waited left held is handed on, and the child then reads the end, so one reading to the end of its input is not left waiting on the parent that waits on it. The wait is what ends the input, so what the child is to read is written before it: a write beside the wait may be answered `closed`, though its bytes were taken. What the child has not taken when it ends is dropped, which is no failure of the wait; any other failure to hand the input on is raised once the child has ended. What it writes to a piped output meanwhile is taken and held, so neither is a child left waiting on a pipe nobody reads, and a read of that output, after the wait or beside it, answers it in the order it was written. Memory alone bounds what is held: an output nobody will read is wired `Stdio/null()`.
 pub let wait(
     @at: Io/Scope,
     @input: Proc/Stdio,
@@ -242,15 +256,19 @@ pub let wait(
     @errors: Proc/Stdio,
     c: Child(at, input, output, errors),
 ) -> Try(Io/Scoped(at), Io/Error, Proc/Exit) =>
-    let () = on_end(input, c.to_stdin, Io/close)!;
     let (reply, settled) =
         Io/scope((taking) =>
+            let _ = Io/Scope/spawn(taking, on_end(input, c.to_stdin, (h) => hand_on(h, c.unsent)))!;
             let _ = Io/Scope/spawn(taking, on_end(output, c.from_stdout, Pipe/keep))!;
             let _ = Io/Scope/spawn(taking, on_end(errors, c.from_stderr, Pipe/keep))!;
             Monad/lift(exit_reply(c.handle)))!;
+    let () = on_end(input, c.to_stdin, Io/close)!;
     let () = on_end(output, c.from_stdout, Pipe/settle)!;
     let () = on_end(errors, c.from_stderr, Pipe/settle)!;
     let () = Status/answer(settled)!;
+    let failed = Future/poll(c.unsent)!;
+    let () =
+        match failed | some(e) => Try/raise(e) | none() => Try/pure(()) end!;
     Try/pure(
         match reply.signal == 0
         | true => Proc/Exit/exited(reply.code)
