@@ -183,3 +183,36 @@ fn a_special_file_in_a_delivered_tree_is_refused() {
     );
     assert!(refusal.ends_with("/s"), "{refusal}");
 }
+
+/// A tree that holds a repository is refused as it lies on the disk, so one filed before a delivery refused it is held by nobody. The control holds the same names apart.
+#[test]
+fn a_repository_in_a_delivered_tree_is_refused() {
+    let apart = tree(
+        "apart",
+        &[("HEAD", ""), ("a/refs/x", ""), ("b/commondir", "")],
+    );
+    TreeHash::of(&apart).expect("a tree that holds no repository");
+
+    for (name, files, sign) in [
+        (
+            "directory",
+            [("lib.crs", ""), ("src/.git/config", "")],
+            "src/.git",
+        ),
+        ("named", [("lib.crs", ""), (".git", "")], "/.git"),
+        ("bare", [("src/HEAD", ""), ("src/refs/x", "")], "src/HEAD"),
+        ("linked", [("HEAD", ""), ("commondir", "")], "/HEAD"),
+    ] {
+        let root = tree(name, &files);
+
+        let refusal = TreeHash::of(&root)
+            .map(|_| ())
+            .expect_err("a delivered tree may hold no repository")
+            .render();
+        assert!(
+            refusal.starts_with("repository in a tree\n│  a delivered tree may hold none\n"),
+            "{refusal}"
+        );
+        assert!(refusal.ends_with(sign), "{refusal}");
+    }
+}

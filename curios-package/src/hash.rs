@@ -24,6 +24,11 @@ const FILE_SCHEME: &str = "f1:";
 /// The digits a SHA-256 digest spells in hex.
 const DIGITS: usize = 64;
 
+/// What shows `git` a repository, each a set of names one directory holds together: a `.git`, a directory or a file, and the layout of a repository with no work tree beside it, which holds its references itself or names the directory that does.
+///
+/// Names alone, and fewer than `git` asks for: it reads what `HEAD` holds as well, and a rule that followed it there would have every change of its reading to keep up with.
+pub const REPOSITORY_SIGNS: [&[&str]; 3] = [&[".git"], &["HEAD", "refs"], &["HEAD", "commondir"]];
+
 /// The digest `spelling` states under `scheme`, or why it states none — the shape both schemes share, so neither can drift from the other about what a well-formed hash looks like.
 fn parse_under(spelling: &str, scheme: &str) -> Result<String, Said> {
     let Some(digest) = spelling.strip_prefix(scheme) else {
@@ -123,6 +128,8 @@ impl TreeHash {
     /// **No file is held whole.** The paths are sorted alone, and each file is then fed as it is read, under the length the walk read for it ([`Fingerprint::fed_from`]). One whose bytes run to another length changed while the tree was hashed, and the tree is refused rather than hashed as neither of its states.
     ///
     /// A symlink is refused rather than followed or recorded. Following one lets a delivered tree reach outside itself; recording one puts a path in the hash whose meaning depends on where it is unpacked. Neither is a criterion a delivery can be accepted against. A pipe, a socket or a device is refused as well: it is no file, and reading one may never end. A name that is not UTF-8 is refused for the same reason: the scheme spells every path in UTF-8 whatever the platform, so a name it cannot spell is one it could only hash by replacing bytes, and two names that differ only in the bytes replaced would share a key.
+    ///
+    /// **A repository is refused, as this file system answers for one** ([`REPOSITORY_SIGNS`]): a package is delivered as its sources, and a repository is none of them. Each directory is asked for the names themselves, so a volume that takes another spelling for one of them is answered for with no list of spellings kept here. A delivery is refused by the names of its commit before it is written; this finds what those do not show, and a tree filed before they were asked.
     pub fn of(directory: &Path) -> Result<Self, Box<Report>> {
         let mut files = Vec::new();
         collect(directory, &mut Vec::new(), &mut files)?;
@@ -202,6 +209,13 @@ fn collect(
     let entries = fs::read_dir(directory)
         .map_err(|error| unreadable("unreadable directory", directory, error))?;
 
+    if let Some(sign) = repository_at(directory)? {
+        return Err(Refused::of("repository in a tree")
+            .stating("a delivered tree may hold none")
+            .stating("a package is delivered as its sources, and a repository is none of them")
+            .about_path(&sign));
+    }
+
     for entry in entries {
         let entry = entry.map_err(|error| unreadable("unreadable directory", directory, error))?;
         let path = entry.path();
@@ -243,6 +257,26 @@ fn collect(
     }
 
     Ok(())
+}
+
+/// The first of the names that show `git` a repository in `directory` ([`REPOSITORY_SIGNS`]), as this file system answers for them, whatever spelling it holds them under. `None` where it answers for no whole set.
+fn repository_at(directory: &Path) -> Result<Option<PathBuf>, Box<Report>> {
+    for names in REPOSITORY_SIGNS {
+        let mut held = Vec::new();
+        for name in names {
+            let place = directory.join(name);
+            match fs::symlink_metadata(&place) {
+                Ok(_) => held.push(place),
+                Err(error) if error.kind() == io::ErrorKind::NotFound => break,
+                Err(error) => return Err(unreadable("unreadable file", &place, error)),
+            }
+        }
+        if held.len() == names.len() {
+            return Ok(held.into_iter().next());
+        }
+    }
+
+    Ok(None)
 }
 
 /// The UTF-8 spelling of `name`, the entry at `path`, or the refusal a delivered tree earns for a name the scheme cannot spell.

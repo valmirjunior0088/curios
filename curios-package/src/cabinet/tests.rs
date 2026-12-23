@@ -165,6 +165,29 @@ fn an_entry_is_held_while_it_hashes_to_its_name() {
     }
 }
 
+/// A filed tree that cannot be hashed is refused for what it holds, with the command that fetches it again.
+#[test]
+fn a_filed_tree_that_holds_a_repository_names_curate() {
+    let root = Temporary::new("cabinet", "repository");
+    let cabinet = Cabinet::of(&root, None);
+    let hash = TreeHash::parse(&format!("c1:{}", "a".repeat(64))).unwrap();
+    fs::create_dir_all(cabinet.source(&hash).join(".git")).unwrap();
+
+    let refusal = cabinet
+        .tree(&hash)
+        .expect_err("a repository in a filed tree")
+        .refused(
+            &Row::of(root.join("curios.toml"), ["dependencies", "dep"]),
+            "x",
+            "tree",
+            &hash,
+        )
+        .render();
+
+    assert!(refusal.starts_with("repository in a tree\n"), "{refusal}");
+    assert!(refusal.contains("try; curios curate"), "{refusal}");
+}
+
 /// A project's own cabinet is refused where a link stands at `.curios/`, at the cabinet, or at a place in it a command lists or makes a file in; the control holds a directory there. One the caller named is not asked of.
 #[test]
 fn a_link_in_the_way_of_a_projects_own_cabinet_is_refused() {

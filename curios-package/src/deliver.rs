@@ -11,11 +11,14 @@
 //! **Judged before it is written out, where its asker has a pin, and filed under the digest it has.** The digest is computed as the delivery is read — a tree's from the object store, a module's from the file its transport fetched — so a delivery `curate` refuses by its pin is never filed, and goes with the staging. What is filed holds bytes that hash to its name by construction: a module is the file that was hashed, and a tree is hashed again as it was written, which a file system that respells a name or takes two names for one changes. What `pin` refuses of a tree it filed, a manifest that names another package or a row its hash does not cover, is read from the tree as filed, and is an entry nothing reaches, which the cabinet takes away as a filing command ends.
 
 use {
-    crate::{Cabinet, FileHash, Refused, Row, Target, TreeHash, TreeHashing, plain},
+    crate::{
+        Cabinet, FileHash, PRODUCTS, REPOSITORY_SIGNS, Refused, Row, Target, TreeHash, TreeHashing,
+        plain,
+    },
     curios_common::{Code, OsError, Report, Unfed},
     curios_unicode::case_folding,
     std::{
-        collections::{BTreeMap, btree_map},
+        collections::{BTreeMap, BTreeSet, btree_map},
         fs::{self, File},
         io::{self, BufRead, BufReader, Read, Write},
         panic,
@@ -398,7 +401,7 @@ impl Git {
         }
     }
 
-    /// Every file of `commit`'s tree, each refused where it is no file a delivered tree may hold, and any two whose paths a file system may take for one ([`clashing`]).
+    /// Every file of `commit`'s tree, each refused where it is no file a delivered tree may hold, any two whose paths a file system may take for one ([`clashing`]), a `.curios` ([`products_in`]), and any that show `git` a repository ([`repository_in`]).
     fn files(&self, commit: &str, url: &str, rev: &str) -> Result<Vec<Committed>, Refused> {
         let listed = self.run(&[
             "ls-tree",
@@ -474,6 +477,26 @@ impl Git {
                     ))
                     .stating("a delivered tree may hold no such pair on any machine, so that one pinned here can be fetched there"),
             });
+        }
+
+        if let Some(place) = products_in(&files) {
+            return Err(Refused::of("products in a tree")
+                .stating(holding(place))
+                .stating("a delivered tree may hold none")
+                .stating(format_args!("`{PRODUCTS}` is what the toolchain makes of a package"))
+                .stating("a package is delivered as its sources, so its author removes it from the commit"));
+        }
+
+        if let Some(signs) = repository_in(&files) {
+            let spelled = signs
+                .iter()
+                .map(|sign| format!("`{sign}`"))
+                .collect::<Vec<_>>()
+                .join(" and ");
+            return Err(Refused::of("repository in a tree")
+                .stating(format_args!("the tree fetched from `{url}` at `{rev}` holds {spelled}"))
+                .stating("a delivered tree may hold none")
+                .stating("a package is delivered as its sources, so its author removes it from the commit"));
         }
 
         Ok(files)
@@ -624,9 +647,8 @@ fn clashing(files: &[Committed]) -> Option<Clash<'_>> {
 
     for file in files {
         let path = file.path.as_str();
-        let directories = path.match_indices('/').map(|(end, _)| (&path[..end], true));
-        for (place, directory) in directories.chain([(path, false)]) {
-            match held.entry(place.chars().flat_map(case_folding).collect()) {
+        for (place, directory) in places(path) {
+            match held.entry(folded(place)) {
                 btree_map::Entry::Vacant(vacant) => {
                     vacant.insert((place, directory, path));
                 }
@@ -644,6 +666,55 @@ fn clashing(files: &[Committed]) -> Option<Clash<'_>> {
     }
 
     None
+}
+
+/// Each place `path` has in its tree, and whether it is a directory: every directory over the file, then the file itself.
+fn places(path: &str) -> impl Iterator<Item = (&str, bool)> {
+    path.match_indices('/')
+        .map(|(end, _)| (&path[..end], true))
+        .chain([(path, false)])
+}
+
+/// `place` once case is folded.
+fn folded(place: &str) -> String {
+    place.chars().flat_map(case_folding).collect()
+}
+
+/// The first place of `files`, as the commit spells it, whose own name is [`PRODUCTS`] once case is folded, in whichever directory it stands. `None` where there is none.
+fn products_in(files: &[Committed]) -> Option<&str> {
+    files
+        .iter()
+        .flat_map(|file| places(&file.path))
+        .map(|(place, _)| place)
+        .find(|place| {
+            let name = place.rsplit_once('/').map_or(*place, |(_, name)| name);
+
+            folded(name) == PRODUCTS
+        })
+}
+
+/// The places of `files`, as the commit spells them, that show `git` a repository in one directory ([`REPOSITORY_SIGNS`]), once case is folded. `None` where no directory holds a whole set. Asked of the names alone, as [`clashing`] is, so the answer is one on every machine.
+fn repository_in(files: &[Committed]) -> Option<Vec<&str>> {
+    let mut held = BTreeMap::new();
+    // Each directory by what a name in it is spelled after: nothing at the root.
+    let mut directories = BTreeSet::from([String::new()]);
+    for file in files {
+        for (place, directory) in places(&file.path) {
+            if directory {
+                directories.insert(format!("{}/", folded(place)));
+            }
+            held.insert(folded(place), place);
+        }
+    }
+
+    directories.iter().find_map(|directory| {
+        REPOSITORY_SIGNS.iter().find_map(|names| {
+            names
+                .iter()
+                .map(|name| held.get(&format!("{directory}{}", folded(name))).copied())
+                .collect::<Option<Vec<_>>>()
+        })
+    })
 }
 
 /// Why the reading of `git cat-file --batch`'s answers stopped before the last file's.

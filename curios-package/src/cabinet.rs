@@ -221,7 +221,7 @@ pub enum Unheld<H> {
 }
 
 impl<H: fmt::Display> Unheld<H> {
-    /// The refusal of the row `written`, whose delivery this is: `fetched` says what the row fetches and from where, `filed` what kind of entry it is, and `expected` the hash it is filed under. What is missing is `not fetched`, and what no longer hashes to its name a mismatch, both mended by `curios curate`, which fetches either again; what cannot be hashed is refused as the hash refuses it, about the entry.
+    /// The refusal of the row `written`, whose delivery this is: `fetched` says what the row fetches and from where, `filed` what kind of entry it is, and `expected` the hash it is filed under. What is missing is `not fetched`, and what no longer hashes to its name a mismatch, both mended by `curios curate`, which fetches either again; what cannot be hashed is refused as the hash refuses it, about the entry, with the same way out.
     pub fn refused(
         self,
         written: &Row,
@@ -250,7 +250,7 @@ impl<H: fmt::Display> Unheld<H> {
                     .stating(format_args!("expected: {}", Code(expected)))
                     .trying("curios curate"),
             ),
-            Self::Unhashed(refused) => refused,
+            Self::Unhashed(refused) => Box::new(refused.trying("curios curate")),
         }
     }
 }

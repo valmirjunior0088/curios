@@ -911,6 +911,119 @@ fn two_paths_that_clash_are_refused_naming_both() {
     }
 }
 
+/// The refusal of the tree `listed` lists, committed to `origin` on a branch of its own and fetched into `cabinet` against the pin of `acquisition`.
+fn refused_listing(
+    origin: &Path,
+    cabinet: &Cabinet,
+    acquisition: &Acquisition,
+    listed: &str,
+) -> String {
+    let tree = object(origin, &["mktree"], listed);
+    let commit = object(origin, &["commit-tree", "-m", "listed", &tree], "");
+    git(origin, &["update-ref", "refs/heads/listed", &commit]).unwrap();
+
+    fetch(
+        cabinet,
+        &pinned(origin, "listed", acquisition.hash()),
+        || {},
+    )
+    .expect_err("a delivered tree may hold no such entry")
+    .render()
+}
+
+/// A tree that holds a repository is refused on every machine, naming the places that show it: a `.git`, a directory or a file, in any case and any directory, and the layout of a repository with no work tree beside it, whether it holds its references or names the directory that does. Each is listed by hand, since an index holds no `.git`. The control holds each of those names with no other beside it, and `.git` within longer ones.
+#[test]
+fn a_tree_that_holds_a_repository_is_refused_naming_it() {
+    let (origin, root, acquisition) = served(
+        "curate-repository",
+        &[
+            ("HEAD", "x\n"),
+            (".gitignore", "none\n"),
+            ("dot.git/config", "x\n"),
+            ("a/refs/x", "x\n"),
+            ("b/commondir", "x\n"),
+        ],
+    );
+    let cabinet = Cabinet::of(&root, None);
+    fetch(&cabinet, &acquisition, || {})
+        .unwrap_or_else(|refusal| panic!("none of these is a repository: {}", refusal.render()));
+
+    let blob = object(&origin, &["hash-object", "-w", "--stdin"], "x\n");
+    let file = |name: &str| format!("100644 blob {blob}\t{name}\n");
+    let directory = |name: &str, listed: &str| {
+        let beneath = object(&origin, &["mktree"], listed);
+        format!("040000 tree {beneath}\t{name}\n")
+    };
+
+    for (listed, holds) in [
+        (directory(".git", &file("config")), "`.git`"),
+        (file(".git"), "`.git`"),
+        (directory(".GiT", &file("config")), "`.GiT`"),
+        (
+            directory("src", &directory(".git", &file("config"))),
+            "`src/.git`",
+        ),
+        (
+            [file("HEAD"), directory("refs", &file("x"))].concat(),
+            "`HEAD` and `refs`",
+        ),
+        (
+            [file("HEAD"), file("commondir")].concat(),
+            "`HEAD` and `commondir`",
+        ),
+        (
+            directory(
+                "src",
+                &[file("head"), directory("Refs", &file("x"))].concat(),
+            ),
+            "`src/head` and `src/Refs`",
+        ),
+    ] {
+        let refusal = refused_listing(&origin, &cabinet, &acquisition, &listed);
+
+        assert!(refusal.starts_with("repository in a tree\n"), "{refusal}");
+        assert!(refusal.contains(&format!("holds {holds}")), "{refusal}");
+    }
+}
+
+/// A tree that holds a `.curios` is refused on every machine by its place, a directory or a file, in any case and any directory. Each is listed by hand, since a user's own ignore file may name it. The control's names hold it within longer ones.
+#[test]
+fn a_tree_that_holds_products_is_refused_by_their_place() {
+    let (origin, root, acquisition) = served(
+        "curate-products",
+        &[
+            (".curios-notes/x", "x\n"),
+            ("curios/x", "x\n"),
+            ("a.curios", "x\n"),
+        ],
+    );
+    let cabinet = Cabinet::of(&root, None);
+    fetch(&cabinet, &acquisition, || {})
+        .unwrap_or_else(|refusal| panic!("none of these is a `.curios`: {}", refusal.render()));
+
+    let blob = object(&origin, &["hash-object", "-w", "--stdin"], "x\n");
+    let file = |name: &str| format!("100644 blob {blob}\t{name}\n");
+    let directory = |name: &str, listed: &str| {
+        let beneath = object(&origin, &["mktree"], listed);
+        format!("040000 tree {beneath}\t{name}\n")
+    };
+
+    for (listed, place) in [
+        (directory(".curios", &file("x")), ".curios"),
+        (file(".curios"), ".curios"),
+        (directory(".Curios", &file("x")), ".Curios"),
+        (
+            directory("base", &directory(".curios", &file("x"))),
+            "base/.curios",
+        ),
+    ] {
+        let refusal = refused_listing(&origin, &cabinet, &acquisition, &listed);
+
+        assert!(refusal.starts_with("products in a tree\n"), "{refusal}");
+        assert!(refusal.contains(&format!("holds `{place}`")), "{refusal}");
+    }
+}
+
 /// A `url` or a `rev` is read as what it is, whatever it begins with: one that would read as `git`'s option, and run a command it names, runs nothing and is refused as a place or a revision that names nothing.
 #[test]
 fn a_url_or_a_rev_that_reads_as_an_option_runs_nothing() {
