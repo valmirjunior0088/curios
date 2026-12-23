@@ -452,3 +452,54 @@ fn a_probe_through_an_accessor_leaves_what_it_reads_to_be_rebuilt() {
         );
     }
 }
+
+/// A tree summed whole by a reader and then rebuilt along its left side, its leaf holding `fields`, built of `filled` and read under `bound`.
+fn summed_then_dug(fields: &str, filled: &str, bound: &str) -> String {
+    program(
+        &fill!(
+            r#"
+            induct Tree: Type | leaf(${fields}) | node(Nat, Tree, Tree) end
+            let build(d: Nat, v: Nat) -> Tree =>
+                match d
+                | 0 => Tree/leaf(${filled})
+                | e + 1 => Tree/node(v, build(e, v * 2), build(e, v * 2 + 1))
+                end;
+            let sum(t: Tree) -> Nat =>
+                match t | leaf(${bound}) => a | node(a, l, r) => a + sum(l) + sum(r) end;
+            let dig(d: Nat, t: Tree) -> Tree =>
+                match d
+                | 0 => t
+                | e + 1 =>
+                    match t
+                    | leaf(${bound}) => t
+                    | node(a, l, r) => Tree/node(a + 1, dig(e, l), r)
+                    end
+                end;
+            let dug(n: Nat) -> Nat =>
+                let t = build(n, 1);
+                let before = sum(t);
+                before * 1000 + sum(dig(n, t));
+            "#,
+            fields,
+            filled,
+            bound,
+        ),
+        "dug(n)",
+    )
+}
+
+/// A leaf of one number is that number and no row, and reading it keeps nothing of the tree, as reading a slot does: a tree summed before it is dug into is rebuilt alike whichever its leaf is.
+#[test]
+fn a_reader_of_a_leaf_that_is_its_bare_number_leaves_the_tree_to_be_rebuilt() {
+    let (_, bare) = modules(&summed_then_dug("Nat", "v", "a"));
+    let (_, row) = modules(&summed_then_dug("Nat, Nat", "v, v", "a, b"));
+    assert!(rebuilds_of(&row, "/Tree") > 0, "{row}");
+    assert_eq!(
+        rebuilds_of(&bare, "/Tree"),
+        rebuilds_of(&row, "/Tree"),
+        "{bare}"
+    );
+    for n in ["0", "2", "5"] {
+        assert_eq!(run(&bare, n), run(&row, n), "{n}");
+    }
+}

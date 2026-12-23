@@ -2,7 +2,7 @@
 
 **What breaks today.** Nothing refuses a wrong write. To save a copy, the compiler builds a new value in the memory of an old one it believes dead. Six times that belief was wrong, and a pure program printed a wrong number with no error. Every case known is mended, each by one more rule in the same proof, and the next case nobody listed will print a wrong number too.
 
-**Its next step is stage 1**, a delivery. **Restated on 2026-12-23**, after a prototype: the search takes the place of today's analysis in the same effort, since the judgment refused no write that was right, and the search found every write today's analysis finds in the library and the programs. The rule gained the sentences the prototype showed missing.
+**Its next step is stage 2**, a delivery: stage 1, the tables of what each node and operation does with its operands, has landed. **Restated on 2026-12-23**, after a prototype: the search takes the place of today's analysis in the same effort, since the judgment refused no write that was right, and the search found every write today's analysis finds in the library and the programs. The rule gained the sentences the prototype showed missing.
 
 ## In short
 
@@ -185,7 +185,7 @@ A lift needs one sure place, so by (a) that is where the object is. Any other na
 
 ### The modules that hold it
 
-Each sentence of the rule is here for a module that answers wrong, or is never settled, without it, and 24 is one that must be accepted. These are the forged proposals of stage 1.
+Each sentence of the rule is here for a module that answers wrong, or is never settled, without it, and 24 is one that must be accepted. These are the forged proposals of stage 2.
 
 `A(x, y, n)` is a row of two slots for rows and a number, `B(x, n)` one of a slot and a number, `.0` and `.1` the slots, `.v` the number, `_` a filler. `into x` is the proposed write. All is stated owned save where a module says otherwise; `i`, `j` and `b` are not known, and `t1` is `A(_, _, 11)`.
 
@@ -479,7 +479,6 @@ The refusals are kept by the CPS module, by function, as it keeps its heap twins
 
 The branch leaves the compiler whole after each stage, and lands once, after the fifth.
 
-1. **The table.** `node_sites` becomes the two tables above, one `match` each and no catch-all arm, read by the analysis and the judgment both. `ImmediateGet` becomes a use, which is the finding "Reading the number a bare immediate carries counts as consuming the value"; its entry goes. Check: that entry's own.
 2. **The judgment, over today's analysis.** What is stated is read off `Facts`, and weakened where it is refused. Check, in this order:
    - The forged proposals, written before the judgment: the 24 of [The modules that hold it](#the-modules-that-hold-it), each refused as it says beside its control accepted, modules 22 and 24 instead accepted. Then one for each row of the table of faults, and one each for a value stored into itself, a mark below and a mark above what a jump lifts, a tuple's field, a value a closure captured, and a call's result entering an owned parameter.
    - The first program above prints 290002.
@@ -494,11 +493,13 @@ The branch leaves the compiler whole after each stage, and lands once, after the
    | a second read of an element | `an_element_named_no_more_is_not_written_while_another_index_names_it` |
 
 3. **Small modules drawn at random.** `drawn.rs`, among the judgment's tests, draws small CPS modules, and runs each twice in a small interpreter, once writing in place and once copying: the two answer alike. It draws tuples, closures, cells, calls, loops, recursive functions, constant lists and every list operation. A fixed set runs in the suite. Check: it finds a wrong answer with each of three faults put in the judgment by hand; and a written module holds the fault that takes thousands of draws. [A property is tested one way](../301-a-property-is-tested-one-way.md) would later gather it. It does not replace the modules above: a draw seldom reaches several of the 24.
+
 4. **The search takes the analysis's place.** It proposes the writes; then it chooses the copies; then its second run starts from the statements of the first; then what it lets go is deleted. Check:
    - As many writes as before in every program and in the library, or each one lost is named and accepted by the user.
-   - The findings "Comparing a number read out of a part counts as writing the part" and "Reading a value through a recursive function before it is rebuilt copies it", each by its own check; their entries go.
+   - The findings "Keeping a number read out of a part counts as holding the part" and "Reading a value through a recursive function before it is rebuilt copies it", each by its own check; their entries go.
    - `a_shared_payload_shares_its_slot_and_a_shared_child_its_construction` passes as it is written. Five tests of `rebuild` that expect a copy where a write is safe are restated, each shown to the user.
    - The pass takes at most twice the time it took before on `programs/toml_round_trip.crs`, or the user decides on the figure.
+
 5. **[What a reader is told](#what-a-reader-is-told).** Check: a test of `--footprint` over a module with one write refused reads its count and its line; beside it, one with none reads 0 and no line.
 
 ## What it lets go
@@ -517,12 +518,10 @@ What is bought is not size: a fault of this kind costs a copy, and no longer an 
 
 | Fails at | What is left |
 | --- | --- |
-| Stage 1 | Today's analysis |
-| Stage 2 or 3 | The table, which stands alone |
+| Stage 2 or 3 | Today's analysis, over the tables that have landed |
 | Stage 4 | The judgment over today's analysis: a fault costs a copy, and never an answer |
 
 ## Open
-
 
 - **An index handed on by a jump.** `[i]` read before a jump and written at `[i']` after it do not match, though they are one number. This refuses, and writes nothing wrong. `Map/insert` hands none on, and no program met needs it: a refusal that names it asks for steps to follow a jump as names do.
 - **What it costs to compile.** The state is a function's names by their places, joined at each continuation, and the depth of the cut moves it. Settled by stage 4's figures.

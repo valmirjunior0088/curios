@@ -12,6 +12,9 @@
 //!
 //! **A name is minted with what relates it.** An object is followed through the reads, jumps, calls and constructions that name it, so the proof rests on every pass before it minting a name in two ways alone: as a parameter, together with the jump or the call that hands it its value, or as a read of a value that has a name.
 
+mod handling;
+use handling::*;
+
 use {
     super::{
         Atom, Callee, ContinuationId, FunctionId, Intrinsic, Lattice, Literal, Module, Node,
@@ -1124,7 +1127,7 @@ enum Block {
 /// How a node uses one of its operands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Site {
-    /// A read that keeps nothing: a projection, a row test, a switch's scrutinee, a closure called.
+    /// A read that keeps nothing: a projection, a test, an operation answering a number or bytes, a switch's scrutinee, a closure called.
     Read,
     /// Stored in a construction or written by a rebuild.
     Store,
@@ -2272,7 +2275,7 @@ impl Shape {
                 .any(|(node, site, into)| {
                     let beside = *node == point.node && *into == point.into;
                     beside && self.reads_where_handed(module, *site)
-                        || Self::may_keep(module, *node, *site, borrowed)
+                        || Self::may_keep(*site, borrowed)
                             && self.reaches_as_one(of, *node, point.node)
                 })
     }
@@ -2311,16 +2314,12 @@ impl Shape {
         }
     }
 
-    /// Whether a use at `site` of `node` may leave what it names held under a name nothing follows: a construction, an owned parameter, a closure, a host, a cell or a box, and an operation answering a list. A borrowed parameter's function hands back and keeps nothing a write lands in ([`Shape::must_own`]), and an operation answering a number or bytes holds no operand.
-    fn may_keep(module: &Module, node: NodeId, site: Site, borrowed: &Borrowed) -> bool {
+    /// Whether a use at `site` may leave what it names held under a name nothing follows: a construction, an owned parameter, a closure, a host, a cell or a box, and an operation answering a list. A borrowed parameter's function hands back and keeps nothing a write lands in ([`Shape::must_own`]).
+    fn may_keep(site: Site, borrowed: &Borrowed) -> bool {
         match site {
             Site::Read | Site::Jump(..) | Site::Return(_) => false,
-            Site::Store => true,
+            Site::Store | Site::Escape => true,
             Site::Call(..) => Self::consumes(site, borrowed),
-            Site::Escape => match module.node(node) {
-                Some(Node::LetIntrinsic { op, .. }) => op.result_repr() == Repr::List,
-                _ => true,
-            },
         }
     }
 
@@ -2648,21 +2647,14 @@ fn node_sites(node: &Node, own_return: ContinuationId) -> Vec<(ValueId, Site, Ed
                     .for_each(|(_, atom)| push(atom, Site::Store, None));
             }
         },
-        // A list's read keeps nothing of it; an update and an append store the element they write, and hold the list they are made from, as every other list operation holds its list operands.
+        // An update and an append store the element they write, and hold the list they are made from, as every other operation answering a list holds its operands.
         Node::LetIntrinsic { op, args, .. } => {
+            let handling = Handling::of(*op);
             for (index, atom) in args.iter().enumerate() {
-                let site = match (op, index) {
-                    (
-                        Intrinsic::RowGet(..)
-                        | Intrinsic::TupleGet(_)
-                        | Intrinsic::IsRow(_)
-                        | Intrinsic::IsImmediate
-                        | Intrinsic::ListGet
-                        | Intrinsic::ListLen,
-                        _,
-                    ) => Site::Read,
-                    (Intrinsic::ListSet, 2) | (Intrinsic::ListAppend, 1) => Site::Store,
-                    _ => Site::Escape,
+                let site = match (handling, index) {
+                    (Handling::Part | Handling::Use, _) => Site::Read,
+                    (Handling::Set, 2) | (Handling::Append, 1) => Site::Store,
+                    (Handling::Set | Handling::Append | Handling::Lists, _) => Site::Escape,
                 };
                 push(atom, site, None);
             }
