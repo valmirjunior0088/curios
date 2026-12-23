@@ -351,6 +351,26 @@ fn a_damaged_pack_is_taken_away_and_written_again() {
     assert!(reused(&root), "and what it wrote is restored");
 }
 
+/// A pack cut to nothing, as a power loss can leave one, costs one compile and is whole again after it.
+#[test]
+fn a_pack_cut_to_nothing_is_written_again() {
+    let root = project("cut-pack");
+    reused(&root);
+    let [pack] = &packs(&root)[..] else {
+        panic!("one pack after one filing");
+    };
+    let filed = fs::read(pack).unwrap();
+    fs::write(pack, "").unwrap();
+
+    assert!(!reused(&root), "a pack that holds nothing restores nothing");
+    assert_eq!(
+        fs::read(pack).unwrap(),
+        filed,
+        "the recompile writes it again"
+    );
+    assert!(reused(&root), "and what it wrote is restored");
+}
+
 /// A hit rests on every unit its unit could have read, the ones those could read among them. `base`'s `x` respelled to add two leaves `mid` stored as it was, `g` calling `x` by its signature alone; `top`, which declares `mid` and nothing of `base`, unfolded `x` through `g` to prove `g(0)` is `1`, so it is no hit, and is refused as a build with nothing stored refuses it.
 #[test]
 fn a_unit_reaching_an_edited_one_through_a_unit_stored_as_it_was_is_not_reused() {

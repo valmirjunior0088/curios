@@ -4,7 +4,7 @@
 //!
 //! **A pack is held to its name where a blob of it is read.** Its bytes are digested once, the first time anything of it is asked for, which vouches for every blob it holds. A pack whose bytes are not its name is damaged, since nothing renames a pack into place before it is whole: it is taken away, and a blob only it held is not found and is written again by the next filing that names it.
 //!
-//! **What a filing writes is decided by the packs' ends.** Which blobs a pack holds is read off its table ([`pack_names`]), so a filing reads no pack whole to know what it lacks.
+//! **What a filing writes is decided by the packs' ends.** Which blobs a pack holds is read off its table ([`pack_names`]), so a filing reads no sound pack whole to know what it lacks. One that ends in no table is read whole, found to be no pack of its name, and taken away.
 //!
 //! **Collected at every filing, with no clock.** A filing keeps the blobs its object's two records name, its own and the one it replaced. A pack at least half of whose blobs neither names is written again holding the rest, and taken away where it holds nothing else; and the smallest packs are merged into one, keeping what the records name, wherever each no longer holds at least twice the blobs of the one before it. So the address holds a logarithmic number of packs, a blob is written again a logarithmic number of times over its life, and every blob a rewrite carries is paid for by one that went. A blob no record names, where its pack is less than half such, stays until it is, and a compile may take it meanwhile as a candidate, which it believes on the digests of the parts it read. The runs of each kind a rewrite holds are run again into one ([`repacked`]), so a pack keeps one table a kind however it was made.
 //!
@@ -44,7 +44,7 @@ pub struct Packs {
     directory: PathBuf,
     /// The names of the packs as last listed. `None` before the first listing.
     listed: RefCell<Option<Vec<String>>>,
-    /// What each pack holds as its table says, by the pack's name, `None` for one whose end is no table: a pack never changes under its name, so its end is read once for as long as the handle lives.
+    /// What each pack holds as its table says, by the pack's name, `None` for one whose end is no table: a pack never changes under its name, so its end is read once for as long as the handle lives, or until the handle writes a pack of that name.
     names: RefCell<BTreeMap<String, Option<Rc<[Digest]>>>>,
     /// Each pack read whole so far, by its name, `None` for one that could not be read or was no pack.
     read: RefCell<BTreeMap<String, Option<Rc<Pack>>>>,
@@ -187,17 +187,17 @@ impl Packs {
             .map(Some)
     }
 
-    /// The bytes of a pack filed under their name, replacing nothing: a pack of that name holds those bytes already. The pack is held as read, since its bytes are in hand.
+    /// The bytes of a pack filed under their name, over whatever stands there: a pack that bears its name and does not hold its bytes is damaged. The pack is held as read, since its bytes are in hand.
     fn put(&self, bytes: Vec<u8>) -> io::Result<String> {
         let at =
             |error: io::Error| io::Error::other(format!("{}: {error}", self.directory.display()));
         fs::create_dir_all(&self.directory).map_err(at)?;
         let name = pack_name(&bytes);
-        let path = self.path(&name);
-        if !path.exists() {
-            write_whole(&path, &bytes).map_err(at)?;
-        }
+        write_whole(&self.path(&name), &bytes).map_err(at)?;
         let pack = Pack::read(Bytes::from(bytes)).map(Rc::new);
+        self.names
+            .borrow_mut()
+            .insert(name.clone(), pack.as_deref().map(held_names));
         self.read.borrow_mut().insert(name.clone(), pack);
         self.listed.borrow_mut().take();
 
@@ -253,18 +253,20 @@ impl Packs {
         })
     }
 
-    /// The names of the blobs the pack named `name` holds, read off its end the first time they are asked for: `None` where it cannot be read or closes on no table.
+    /// The names of the blobs the pack named `name` holds, read off its end the first time they are asked for: `None` where it cannot be read, or closes on no table, in which case it is damaged and taken away.
     fn names(&self, name: &str) -> Option<Rc<[Digest]>> {
         if let Some(names) = self.names.borrow().get(name) {
             return names.clone();
         }
-        let names = match self.read.borrow().get(name) {
-            Some(Some(pack)) => Some(pack.blobs().map(|blob| blob.digest).collect()),
-            _ => File::open(self.path(name))
+        let table = match self.read.borrow().get(name) {
+            Some(pack) => pack.as_deref().map(held_names),
+            None => File::open(self.path(name))
                 .ok()
                 .and_then(|mut file| pack_names(&mut file))
                 .map(Rc::from),
         };
+        // An end that is no table is a damaged pack's, which reading it whole takes away.
+        let names = table.or_else(|| self.pack(name).as_deref().map(held_names));
         self.names
             .borrow_mut()
             .insert(name.to_string(), names.clone());
@@ -300,6 +302,11 @@ impl Packs {
     fn path(&self, name: &str) -> PathBuf {
         self.directory.join(name).with_extension(EXTENSION)
     }
+}
+
+/// The names of the blobs `pack` holds, in its table's order.
+fn held_names(pack: &Pack) -> Rc<[Digest]> {
+    pack.blobs().map(|blob| blob.digest).collect()
 }
 
 /// How many of the smallest packs of `counts`, sorted, to merge into one so that each pack left holds at least [`FACTOR`] times the blobs of the one before it: the packs from the top down to the first that holds fewer than that, and then each above them that holds fewer than that many times all of them together.

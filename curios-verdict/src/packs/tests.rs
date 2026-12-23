@@ -274,3 +274,46 @@ fn a_split_merges_the_small_end_until_the_rest_is_geometric() {
     assert_eq!(split(&[1, 1, 2, 16]), 3);
     assert_eq!(split(&[3, 4, 5, 64]), 3);
 }
+
+/// A pack cut short ends in no table, so it is taken away where a filing asks what it holds, and the handle that found it so writes its blobs again.
+#[test]
+fn a_pack_cut_short_is_taken_away_and_written_again() {
+    for left in [0, 1] {
+        let directory = Temporary::new("packs", "cut");
+        let packs = Packs::at(directory.to_path_buf(), now());
+        let written = [blob("one")];
+        packs.write(&written).expect("a pack is written");
+        let name = packs.list().pop().expect("one pack");
+        let path = packs.path(&name);
+        let whole = fs::read(&path).expect("the pack reads");
+        fs::write(&path, &whole[..left * (whole.len() - 1)]).expect("the pack is cut");
+
+        let filer = Packs::at(directory.to_path_buf(), now());
+        assert_eq!(filer.missing([&written[0].digest]), vec![written[0].digest]);
+        assert!(!path.exists(), "a pack with no table is taken away");
+
+        filer.write(&written).expect("the pack is written again");
+        assert_eq!(filer.missing([&written[0].digest]), vec![]);
+        assert_eq!(fs::read(&path).expect("the pack reads"), whole);
+    }
+}
+
+/// A filing writes its pack over a damaged one of its name: one whose table names another blob is believed to hold that one, so nothing but the filing would mend it.
+#[test]
+fn a_pack_is_written_over_a_damaged_one_of_its_name() {
+    let directory = Temporary::new("packs", "table");
+    let packs = Packs::at(directory.to_path_buf(), now());
+    let written = [blob("one")];
+    packs.write(&written).expect("a pack is written");
+    let path = packs.path(&packs.list().pop().expect("one pack"));
+    let whole = fs::read(&path).expect("the pack reads");
+    let mut damaged = whole.clone();
+    // The table follows the one blob's three bytes, and opens with its name.
+    damaged[3] ^= 1;
+    fs::write(&path, damaged).expect("the pack is damaged");
+
+    let filer = Packs::at(directory.to_path_buf(), now());
+    assert_eq!(filer.missing([&written[0].digest]), vec![written[0].digest]);
+    filer.write(&written).expect("the pack is written again");
+    assert_eq!(fs::read(&path).expect("the pack reads"), whole);
+}
