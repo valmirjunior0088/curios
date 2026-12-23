@@ -7,7 +7,7 @@ mod gcd
 
 mod scale
 
-use /std/{Nat, Bool, Option, Test}
+use /std/{Bool, Nat, Option, Str, Test}
 use /std/Bool/{True, Holds}
 
 test powers_divisors_logarithms_and_roots_compute =>
@@ -41,6 +41,25 @@ test try_of_str_reads_digits_and_nothing_else =>
     Test/equal(
         [Nat/try_of_str("123"), Nat/try_of_str("12a"), Nat/try_of_str("")],
         [Option/some(123), Option/none(), Option/none()]);
+
+-- A number is written nine digits a step from a thousand million up, and a step keeps the zeros it holds: at its head, throughout, and in a number of a hundred digits read back.
+test to_str_keeps_the_zeros_a_step_holds =>
+    Test/all([
+        Test/equal(
+            [
+                Nat/to_str(0),
+                Nat/to_str(9),
+                Nat/to_str(10),
+                Nat/to_str(999999999),
+                Nat/to_str(1000000000),
+                Nat/to_str(1000000000000000005),
+                Nat/to_str(1000000000000000000)],
+            ["0", "9", "10", "999999999", "1000000000", "1000000000000000005",
+                "1000000000000000000"]),
+        Test/equal(Str/length(Nat/to_str(Nat/pow(10, 99) + 7)), 100),
+        Test/equal(
+            Nat/try_of_str(Nat/to_str(Nat/pow(10, 99) + 7)),
+            Option/some(Nat/pow(10, 99) + 7))]);
 
 -- A decision of every number below a bound holds where each number meets it, and of no bound one number fails.
 test a_decision_of_every_number_below_a_bound_is_decided_at_each =>

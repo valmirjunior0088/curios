@@ -166,14 +166,27 @@ let single_digit(d: Nat) -> Str =>
     let _ = DivMod/of(d, 10);
     Str/of_char(Char/of_hex_digit(d % 10));
 
+-- The `count` low digits of `n`, zeros ahead.
+let low_digits(n: Nat, count: Nat) -> Str =>
+    match count
+    | 0 => ""
+    | before + 1 =>
+        let digit = single_digit(n);
+        Str/concat(low_digits(n / 10, before), digit)
+    end;
+
 --- The decimal digits of `n`.
 pub let to_str(n: Nat) -> Str =>
-    match n < 10
-    | true => single_digit(n)
-    | false =>
+    match
+    | n < 10 => single_digit(n)
+    | n < 1000000000 =>
         -- The digit ahead of the rest, so no level holds its number across the call: the text of a number of `d` digits would hold all of them at once, and the rebase takes the call onto an accumulator.
-        let digit = single_digit(n % 10);
+        let digit = single_digit(n);
         Str/concat(to_str(n / 10), digit)
+    | _ =>
+        -- Nine digits a step, so what is worked out over the whole number is worked out a ninth as often: one quotient, and the remainder taken from it.
+        let nine = low_digits(n - n / 1000000000 * 1000000000, 9);
+        Str/concat(to_str(n / 1000000000), nine)
     end;
 
 --- The number a nonempty run of decimal digits spells, or `none` for any other text.
