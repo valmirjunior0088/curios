@@ -22,7 +22,7 @@ The soundness board: every flaw found in the Curios checkers, kept as something 
 
 ### A ticket is a proof of `False`, and no witness states the type
 
-**Decision.** A flaw is on the board only as a closed term the checkers admitted at `/std/Bool/False`. A witness supplies the term — a program's tail, or the term a module built by hand closes with — and the type it is put at is fixed beneath it: the pipeline judges a program put as a proof at `False`, the one type besides `Io({})` an entry can be judged at, and the board states the same name for a module. Nothing a witness says of itself is read. A flaw found as a false equation or as a declaration wrongly admitted is driven to `False` before it is filed.
+**Decision.** A flaw is on the board only as a closed term the checkers admitted at `/sys/Bool/False`. A witness supplies the term — a program's tail, or the term a module built by hand closes with — and the type it is put at is fixed beneath it: the pipeline judges a program put as a proof at `False`, the one type besides `Io({})` an entry can be judged at, and the board states the same name for a module. Nothing a witness says of itself is read. A flaw found as a false equation or as a declaration wrongly admitted is driven to `False` before it is filed.
 
 **Rationale.** A logic is unsound exactly where it proves a falsehood, and every such proof is one step from `False`, so `False` is the one standard that needs no judgment of what a rule ought to refuse. The question a run asks is the same while a ticket is open and once it is fixed — is this term admitted at `False` — so the witness seen admitted and the witness held refused are one. It is the line Lean's `soundness` tag and Agda's `false` label draw.
 

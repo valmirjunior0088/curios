@@ -262,7 +262,7 @@ pub fn insert_implicits_on_check(
     Ok((Term::func(binders, body), func_type))
 }
 
-/// Whether `reduct`, what a bound reduced to, is a family with no constructors: `/std/Bool/False`, or one a library states its refusal by, as `/std/Cli/Refused` names a declaration's problems. A bound no proof discharges, whatever the facts in scope, so its report advises writing none.
+/// Whether `reduct`, what a bound reduced to, is a family with no constructors: `/sys/Bool/False`, or one a library states its refusal by, as `/std/Cli/Refused` names a declaration's problems. A bound no proof discharges, whatever the facts in scope, so its report advises writing none.
 pub fn reduces_to_false(context: &Context, reduct: &Term) -> bool {
     let Subterm::InductType(induct) = &**reduct else {
         return false;
