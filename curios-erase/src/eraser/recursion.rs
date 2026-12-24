@@ -46,7 +46,7 @@ impl Eraser<'_> {
             .collect::<Vec<_>>();
         let tail = tail.open(&name_refs);
 
-        // Each member bound at its type to its selection, as the certifier's own group tail binds it.
+        // Each member bound at its type to its selection, as the certifier's own group tail binds one of a group that descends; the selection of any other unfolds to nothing.
         context.scoped(|context| {
             for (index, (name, (type_, _))) in names.iter().zip(&members).enumerate() {
                 context.bind(

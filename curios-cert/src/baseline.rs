@@ -378,7 +378,7 @@ impl Completing<'_> {
         })
     }
 
-    /// What a record holds of a read of `read`, its body where `body` and its signature otherwise: of a declaration of the unit, the certifier's digest of it now; of another unit's, the digest the walk recorded; of a fixed unit's, nothing. `None` where it will not digest.
+    /// What a record holds of a read of `read`, its body where `body` and its signature otherwise: of a declaration of the unit, the certifier's digest of it now; of another unit's, the digest the walk recorded; of a fixed unit's, nothing. `None` where it will not digest. A part of any other unit that would not digest is recorded nowhere either, and is spelled the same: no lookup takes such a record, since a walk asked of that name answers a digest or that it cannot tell, and never that nothing is recorded.
     fn read(&mut self, read: &Global, body: bool) -> Option<Option<Option<[u8; 32]>>> {
         if self.unit.places.place(read).is_some() {
             let globals = &self.globals;

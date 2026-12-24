@@ -32,7 +32,7 @@ impl ErasedOver<'_> {
 }
 
 impl ErasedUnit {
-    /// Complete the record of the erasure of each item `definitions` holds, where `places` holds each name and `certification` is the record its walk filed, that no filing has: the item's identity, from `items`, what its erasure read, and its erased forms, from `forms`, each by the item's place. Nothing completes one that read a part that will not digest, or one of another unit that the unit records nothing of.
+    /// Complete the record of the erasure of each item `definitions` holds, where `places` holds each name and `certification` is the record its walk filed, that no filing has: the item's identity, from `items`, what its erasure read, and its erased forms, from `forms`, each by the item's place. Nothing completes one that read a part of the unit that will not digest; what it read of another unit is as the unit recorded it (`recorded_read`).
     pub fn complete(
         &self,
         definitions: &curios_core::Definitions,
@@ -100,7 +100,7 @@ impl ErasedUnit {
             .map(Some)
     }
 
-    /// What the unit's erasure recorded of `part` of `name`, a declaration of another unit: nothing of a fixed unit's, which it records nothing of, and `None` where what it recorded spells no digest.
+    /// What the unit's erasure recorded of `part` of `name`, a declaration of another unit: nothing of a fixed unit's, which it records nothing of, and `None` where what it recorded spells no digest. A part of any other unit that would not digest is recorded nowhere either (`note_abroad`), and is spelled the same: no lookup takes such a record, since `ErasedOver::read_now` answers a digest for that name or that it cannot tell, and never that nothing is recorded.
     fn recorded_read(&self, name: &curios_core::Global, part: Part) -> Option<Read> {
         match self.asked_items().abroad(name, part) {
             Some(digest) => part_bytes(digest.as_deref()).map(Some),
