@@ -66,7 +66,7 @@ fn metavariable_origins_are_read_once_per_node() {
 
 /// The predicate deciding what a `Prop` may carry is written twice, and this is where the two are put to each other.
 ///
-/// [`is_prop`] is this side's answer and `curios_cert::carries_information` is the certifier's. The large-elimination guard's singleton condition and the `Prop`-field rule both turn on one or the other, with the shared `pinned_by_targets` walk supplying the rest of each. A disagreement matters in one direction: a certifier that additionally exempted a position whose *type is a universe* — a position holding a type — reasoning that erasure deletes a type either way, would admit a closed inhabitant of `False`. `curios-cert/src/recheck/proposition_tests.rs` holds that derivation.
+/// [`is_prop`] is this side's answer and `curios_cert::carries_information` is the certifier's. The `Prop`-field rule turns on one or the other; the large-elimination guard asks neither of a payload, only whether an index pins it. A disagreement matters in one direction: a certifier that additionally exempted a position whose *type is a universe* — a position holding a type — reasoning that erasure deletes a type either way, would admit a closed inhabitant of `False`. `a_proposition_may_not_carry_a_type`, in `curios-cert/src/certifier/module/struct_tests.rs`, holds the certifier to the refusal.
 ///
 /// No compile could have observed the disagreement. This side refuses such a declaration during elaboration, so the certifier's copy is asked only about declarations that already passed here. So the comparison has to be made directly, as `curios-cert`'s `satisfy` module does for universe contexts.
 ///

@@ -2,7 +2,7 @@
 
 use {super::test_support::*, crate::test_support::*, curios_elab::Error};
 
-// The large-elimination guard again, at its *singleton* rung. A one-constructor proposition may eliminate into data only when every payload binder is non-informative — a proposition itself, or *pinned* by the constructor's index targets, as `Eq`'s `refl(@z) : (z, z)` recovers `z`.
+// The large-elimination guard again, at its *singleton* rung. A one-constructor proposition may eliminate into data only when every payload binder is *pinned* by the constructor's index targets, as `Eq`'s `refl(@z) : (z, z)` recovers `z`; a payload that is a proof is not excused.
 //
 // Occurring in an index target is not the same as being determined by one. `blur` is constant, so `Loose(0)` is inhabited by `mk(0)` and by `mk(7)` alike, and no index tells them apart — proof irrelevance identifies the two inhabitants while `extract` would observe them apart, and the gap is a closed inhabitant of `False`. Both checkers decide the condition by the shared `pinned_by_targets` walk: a binder counts only when matching a value against the target recovers it, which `blur(a)` never does, where a syntactic occurrence test would read `a` as forced because it *occurs* in `blur(a)` and let this program print "FORGED".
 //
@@ -600,9 +600,9 @@ fn an_unmentioned_payload_binder_is_not_forced() {
 
 // The singleton rung's side condition at its other half: a payload that is *itself a type*. `mk(A : Type)` pins nothing, so eliminating a `Box` recovers the type it was built with while irrelevance says every `Box` is the same one — `Eq/cong` then equates any two types and `Eq/subst` transports `0` into `False`.
 //
-// The elaborator refuses at `unbox`, so the items after it never elaborate; they document the route rather than being checked. The certifier is where this rule needs backing up: `carries_information` counts a component whose type is a universe as carrying information, since erasure deleting a type either way is what the runtime observes, not what conversion observes.
+// The elaborator refuses at `unbox`, so the items after it never elaborate; they document the route rather than being checked. The certifier holds the same rule by the same walk, `wholly_pinned`: a payload no index pins is refused whatever its type is, and that erasure deletes a type excuses none, since erasure is what the runtime observes and not what conversion observes.
 //
-// No surface program reaches that gate. The executable guarantee therefore lives beside the rule: `curios_cert::recheck::tests::a_derivation_through_a_type_carrying_proposition_is_refused` holds the whole derivation shut, and the two singleton fixtures in `curios_cert::certifier::infer::eliminate::large_elimination_tests` pin the predicate at both halves of the clause that admitted it. The control's `Box` is relevant, and the same derivation at one type stands.
+// No surface program reaches that gate. The executable guarantee therefore lives beside the rule: `curios_cert::recheck::proposition_tests::a_derivation_through_a_type_carrying_proposition_is_refused` holds the whole derivation shut, and the fixtures in `curios_cert::certifier::infer::eliminate::large_elimination_tests` hold the guard at a payload that is a type, a proposition and a proof. The control's `Box` is relevant, and the same derivation at one type stands.
 #[test]
 fn a_singleton_carrying_a_type_does_not_eliminate_into_a_type() {
     control(

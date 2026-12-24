@@ -204,7 +204,7 @@ pub trait Memo {
     /// Discard every remembered reduct, sort, type, check and verdict. Called wherever the budget is restored, which is what makes a hit on them free rather than order-dependent.
     fn begin_declaration(&mut self);
 
-    /// Discard what was read off the scope: the local-bearing reducts, the classifications the certifier's conversion classed, and the scoped sorts, types, checks and verdicts. Called wherever the set of case equations in force changes and wherever a local is re-typed, by an arm or by the bracket that closes it: the two things besides the definition store that each is a function of.
+    /// Discard what was read off the scope: the local-bearing reducts, the classifications the certifier's conversion classed, and the scoped sorts, types, checks and verdicts. Called wherever the set of case equations in force changes, or what an arm's restated ones settled to is forgotten; wherever a local is re-typed, by an arm or by the bracket that closes it; and wherever a group's members begin or cease to be read by value: what each is a function of, besides the definition store.
     fn begin_equations(&mut self);
 
     /// A settlement narrows the equations in force: the answers read off the scope under the ones it withholds are set aside, of the reductions it reaches — plain reduction's alone inside a span of it, since nothing else runs there, and every scoped table otherwise, as [`Memo::begin_equations`] reaches them — and the settlement starts from none.

@@ -90,7 +90,7 @@ fn a_proposition_concept_may_not_carry_an_informative_superclass() {
 
 // `Prop` non-informativeness at the same half, and the shorter route: a field whose type is a universe holds a type as data, and a projection reads it back out meeting no elimination guard at all, so two convertible propositions hand `.0` two different types.
 //
-// Both gates ask `carries_information`. Its control in `curios-cert`, `a_proposition_may_carry_a_proof`, keeps a genuine proof field legal, and types that field as a `Prop`-sorted family rather than as the universe `Prop`: typed at the universe, it would assert the admitted shape and pass for the wrong reason. The control's field is a proof.
+// The certifier's gate asks `carries_information` of each field. Its control in `curios-cert`, `a_proposition_may_carry_a_proof`, keeps a genuine proof field legal, and types that field as a `Prop`-sorted family rather than as the universe `Prop`: typed at the universe, it would assert the admitted shape and pass for the wrong reason. The control's field is a proof.
 #[test]
 fn a_proposition_may_not_carry_a_type_field() {
     control(
