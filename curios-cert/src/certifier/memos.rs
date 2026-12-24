@@ -249,7 +249,7 @@ pub struct Memos {
     classifications: HashMap<Term, Rc<Classification>>,
     classified: HashMap<Term, Rc<Classification>>,
     /// What a climb of each recursive group found, the group naming no local and holding no metavariable, by the group as generalized (`curios_analysis::held_pairs`): plain reduction of such a group reads the definition store alone, as a local-free reduct does, and lives the declaration with them. Free on a hit, so two instances of a group compared again read the levels the first comparison climbed.
-    held: HashMap<RecGroup, Option<HeldHeads>>,
+    held: HashMap<Keyed<RecGroup>, Option<HeldHeads>>,
     /// The canonical node of each local-free key the declaration's tables file and ask by ([`Memos::key`]).
     keys: Sharing,
 }
@@ -300,11 +300,11 @@ impl Memo for Memos {
     }
 
     fn held(&self, group: &RecGroup) -> Option<Option<HeldHeads>> {
-        self.held.get(group).cloned()
+        self.held.get(&Keyed::new(group.clone())).cloned()
     }
 
     fn store_held(&mut self, group: RecGroup, held: Option<HeldHeads>) {
-        self.held.insert(group, held);
+        self.held.insert(Keyed::new(group), held);
     }
 
     fn whnf(&self, term: &Term, forced: bool, plain: bool) -> Option<Term> {

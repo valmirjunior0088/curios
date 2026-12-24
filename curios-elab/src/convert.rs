@@ -220,12 +220,12 @@ fn found_uncommitted(
     that: &Term,
 ) -> Result<ClassFound, ReduceError> {
     // A question asked again in the quiet stretch it was answered in, on a path that unfolds nothing its answer unfolded, is answered as it was, at the transition every question spends. Nothing withheld is remembered, an answer reached past a withheld equation being declined.
-    let conversion = Conversion {
+    let conversion = Keyed::new(Conversion {
         by: By::Lookup,
         this: this.clone(),
         that: that.clone(),
         relation: Relation::Equal,
-    };
+    });
     if let Some(converted) = remembered(context, &conversion, &Binders::default(), pairs) {
         context.rest_on(&converted.unfolded);
         context.spend(Cost::STEP)?;
@@ -264,7 +264,7 @@ fn found_uncommitted(
         (false, true) => Some(false),
         (false, false) => None,
     };
-    let binders = read_binders(&Binders::default(), &conversion);
+    let binders = read_binders(&Binders::default(), conversion.key());
     context.remember_same(
         &asked,
         conversion,
@@ -484,21 +484,22 @@ fn held(pairs: &Pairs, unfolded: &[(Term, Term)]) -> bool {
 
 /// The binders posed `conversion` can read: those outward from the newest label its sides and the type it is compared at name ([`Binders::named_by`]).
 fn read_binders(binders: &Binders, conversion: &Conversion) -> Binders {
-    match &conversion.by {
-        By::Type(type_) => binders.named_by(&[&conversion.this, &conversion.that, type_]),
-        By::Lookup | By::Structure => binders.named_by(&[&conversion.this, &conversion.that]),
+    let Conversion { by, this, that, .. } = conversion;
+    match by {
+        By::Type(type_) => binders.named_by(&[this, that, type_]),
+        By::Lookup | By::Structure => binders.named_by(&[this, that]),
     }
 }
 
 /// What the elaborator's table of comparisons remembers of `conversion` posed under `binders` and inside `pairs` ([`Context::remembered_same`]): a verdict reached where the binders it can read stood as they stand here, on a path that unfolds none of what deciding it unfolded. A comparison answered by it rests on what that derivation unfolded.
 fn remembered(
     context: &mut Context,
-    conversion: &Conversion,
+    conversion: &Keyed<Conversion>,
     binders: &Binders,
     pairs: &Pairs,
 ) -> Option<Converted> {
     let converted = context.remembered_same(conversion)?;
-    (read_binders(binders, conversion).same(&converted.binders)
+    (read_binders(binders, conversion.key()).same(&converted.binders)
         && !held(pairs, &converted.unfolded))
     .then_some(converted)
 }
@@ -506,7 +507,7 @@ fn remembered(
 /// Whether the two sides of `conversion` are one, where the table of comparisons answers yes or no for it here ([`remembered`]).
 fn recalled(
     context: &mut Context,
-    conversion: &Conversion,
+    conversion: &Keyed<Conversion>,
     binders: &Binders,
     pairs: &Pairs,
 ) -> Option<bool> {
@@ -524,12 +525,12 @@ fn remembered_run(
     extent: Option<Extent>,
     site: Option<ArgumentSite>,
 ) -> Result<Outcome, ReduceError> {
-    let conversion = Conversion {
+    let conversion = Keyed::new(Conversion {
         by: problem.by.clone(),
         this: problem.this.clone(),
         that: problem.that.clone(),
         relation: problem.relation,
-    };
+    });
     if let Some(same) = recalled(context, &conversion, &problem.binders, &problem.pairs) {
         context.spend(Cost::STEP)?;
         return Ok(match same {
@@ -537,7 +538,7 @@ fn remembered_run(
             false => Outcome::Mismatch(None),
         });
     }
-    let binders = read_binders(&problem.binders, &conversion);
+    let binders = read_binders(&problem.binders, conversion.key());
     let asked = context.asked_at();
     context.begin_unfolded();
     let outcome = Convert::new(problem, handed, extent, site).outcome(context);
@@ -3460,12 +3461,12 @@ impl Convert {
             return Ok(true);
         }
         // A comparison another run decided is answered as it was there, on a path that unfolds none of what deciding it unfolded: a recursion's two arms that pose one rest compare it once.
-        let conversion = Conversion {
+        let conversion = Keyed::new(Conversion {
             by: by.clone(),
             this: this.clone(),
             that: that.clone(),
             relation,
-        };
+        });
         match recalled(context, &conversion, &posed, &posed_pairs) {
             Some(true) => return Ok(true),
             // A refusal recalled has no route, so a comparison asked again for one takes the pair up afresh ([`parted`]).

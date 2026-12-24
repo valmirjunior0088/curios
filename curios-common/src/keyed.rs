@@ -12,7 +12,7 @@ use std::{
     hash::{Hash, Hasher},
 };
 
-/// A key beside its own hash, compared hash first: what a table is keyed by where its key holds a graph beside anything else.
+/// A key beside its own hash, compared hash first: what a table is keyed by where its key holds a graph beside anything else, as a recursive group does by itself, holding each member's type before its body.
 #[derive(Debug, Clone)]
 pub struct Keyed<K> {
     hash: u64,

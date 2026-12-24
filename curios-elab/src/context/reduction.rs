@@ -10,6 +10,7 @@ use {
         UniverseStateToken,
     },
     curios_analysis::{Classification, HeldHeads},
+    curios_common::Keyed,
     curios_core::{Bound, ClosedMemo, Free, Level, RecGroup, ReduceError, Sort, Term},
     curios_surface::Lowered,
     std::rc::Rc,
@@ -542,7 +543,7 @@ impl<'s> Context<'s> {
     }
 
     /// What `conversion` was answered to be, where the context stands as it did then ([`Caches::same`](super::Caches::same)). Nothing is answered while spines are held or a metavariable may be imitated, where conversion takes answers a run elsewhere does not.
-    pub(crate) fn remembered_same(&mut self, conversion: &Conversion) -> Option<Converted> {
+    pub(crate) fn remembered_same(&mut self, conversion: &Keyed<Conversion>) -> Option<Converted> {
         if self.holds_spines() || self.imitates() {
             return None;
         }
@@ -555,7 +556,7 @@ impl<'s> Context<'s> {
     pub(crate) fn remember_same(
         &mut self,
         asked: &AskedAt,
-        conversion: Conversion,
+        conversion: Keyed<Conversion>,
         converted: Converted,
     ) {
         if !self.holds_spines()

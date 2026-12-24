@@ -4,6 +4,7 @@
 
 use {
     crate::Driver,
+    curios_common::Keyed,
     curios_core::{Arity, Build, Carrier, Cases, Match, Rec, Scope, Term},
     std::{collections::HashMap, hash::Hash},
 };
@@ -122,14 +123,14 @@ pub trait Climbing {
 ///
 /// The groups a reading meets are connected through reduction where no name connects them: a group's body forces to a call of another, minted anew by the substitution that opened it, whose body forces to a call of the first. A climb of a group already being climbed further out would climb it again, and that one the other again, without end, so a key met while it is climbed is read by that climb's estimate, however far out the climb is. That is the least fixpoint of the keys together taken one inside the other (Bekić): the inner climb settles under the outer's estimate, and the outer's next step climbs the inner again under its next.
 ///
-/// So a finding that read no estimate but its own climb's, and those of climbs inside it, is settled for the reading, and one that read the estimate of a climb around it rests on it, and stands for the step that read it. The next step climbs its key again from that finding and not from the bottom: estimates only rise, so what was found under an earlier one is no more than what will be found under a later. A key is so climbed again only where an estimate rose, and keys that each lead to every other cost what their findings can rise by, not a climb of each inside each of the others'.
+/// So a finding that read no estimate but its own climb's, and those of climbs inside it, is settled for the reading, and one that read the estimate of a climb around it rests on it, and stands for the step that read it. The next step climbs its key again from that finding and not from the bottom: estimates only rise, so what was found under an earlier one is no more than what will be found under a later. A key is so climbed again only where an estimate rose, and keys that each lead to every other cost what their findings can rise by, not a climb of each inside each of the others'. Each key is told apart by its hash ([`Keyed`]), since a recursive group holds one graph beside another.
 #[derive(Debug)]
 pub struct Climbs<K, F> {
     /// The climbs in progress, outermost first.
     climbing: Vec<Climb<K, F>>,
-    settled: HashMap<K, F>,
+    settled: HashMap<Keyed<K>, F>,
     /// What was found of a key under an estimate that has risen since: where its next climb begins.
-    begun: HashMap<K, F>,
+    begun: HashMap<Keyed<K>, F>,
     /// The outermost climb whose estimate what is being read rests on, by its place in `climbing`.
     rests: Option<usize>,
 }
@@ -137,12 +138,12 @@ pub struct Climbs<K, F> {
 /// A climb in progress.
 #[derive(Debug)]
 struct Climb<K, F> {
-    key: K,
+    key: Keyed<K>,
     estimate: F,
     /// Whether the step in progress read the estimate.
     read: bool,
     /// What the step in progress found that rests on an estimate, each beside the outermost climb it rests on.
-    resting: HashMap<K, (F, usize)>,
+    resting: HashMap<Keyed<K>, (F, usize)>,
 }
 
 impl<K, F> Default for Climbs<K, F> {
@@ -158,7 +159,7 @@ impl<K, F> Default for Climbs<K, F> {
 
 impl<K: Eq + Hash, F: Clone> Climbs<K, F> {
     /// What is known of `key` now: the estimate of the climb of it in progress, what was settled of it, or what a step in progress found of it. A `key` this answers nothing for is the reader's to [`climb`].
-    pub fn known(&mut self, key: &K) -> Option<F> {
+    pub fn known(&mut self, key: &Keyed<K>) -> Option<F> {
         if let Some(depth) = self.climbing.iter().position(|climb| climb.key == *key) {
             self.rest_on(depth);
             let climb = &mut self.climbing[depth];
@@ -186,7 +187,7 @@ impl<K: Eq + Hash, F: Clone> Climbs<K, F> {
 /// The least fixpoint of `step` from `seed`, of a `key` nothing is known of ([`Climbs::known`]): `step` applied to its own finding until it hands back what it was given, a meeting of `key` meanwhile reading the estimate, and begun from what an earlier climb of `key` found where one rested on an estimate that has risen. A walk reading a recursive group by its unfolding climbs a finite lattice from its bottom, joining each step's reading with the estimate it read under, so the loop ends.
 pub fn climb<R: Climbing>(
     reader: &mut R,
-    key: R::Key,
+    key: Keyed<R::Key>,
     seed: R::Found,
     mut step: impl FnMut(&mut R, &R::Found) -> R::Found,
 ) -> R::Found {

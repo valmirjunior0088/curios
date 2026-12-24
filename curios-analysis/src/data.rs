@@ -8,6 +8,7 @@
 
 use {
     crate::{Climbing, Climbs, Declarations, Driver, binders, climb, forceable, labelled},
+    curios_common::Keyed,
     curios_core::{
         Advance, Build, Entry, Free, FuncType, Global, InductType, Intrinsic, StructType, Subterm,
         Term, TupleType,
@@ -165,7 +166,8 @@ impl<D: Driver> Reading<'_, '_, D> {
         if declarations.induct(name).is_some() || declarations.struct_(name).is_some() {
             return Need::Never;
         }
-        if let Some(need) = self.data.families.known(name) {
+        let key = Keyed::new(*name);
+        if let Some(need) = self.data.families.known(&key) {
             return need;
         }
 
@@ -201,7 +203,7 @@ impl<D: Driver> Reading<'_, '_, D> {
 
         climb(
             self,
-            *name,
+            key,
             Need::Given(BTreeSet::new()),
             |reading, estimate| {
                 let outer = mem::replace(&mut reading.placeholders, arity.clone());

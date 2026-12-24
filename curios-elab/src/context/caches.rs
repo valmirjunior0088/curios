@@ -164,7 +164,7 @@ pub struct Caches {
     classifications: HashMap<Term, Rc<Classification>>,
     classified: HashMap<Term, Rc<Classification>>,
     /// What a climb of each recursive group found, the group naming no local and holding no metavariable, by the group as generalized (`curios_analysis::held_pairs`): plain reduction of such a group reads the definitions alone, so it lives as a lasting reduct does, cleared with them.
-    held: HashMap<RecGroup, Option<HeldHeads>>,
+    held: HashMap<Keyed<RecGroup>, Option<HeldHeads>>,
     /// The sort of each type classified since the context was last written to — `sort_of_in`'s own answer, remembered so that a type whose graph shares a field is classified once per node where the walk alone classifies it once per path.
     ///
     /// **Valid for a quiet stretch, and that is as long as it needs to be.** A sort is derived by reduction and reads more besides: the type a local is assumed at, what a metavariable is solved to and has for a type, a declaration's sort, the levels the universe solver holds. Each of those changes by a stamped write, by a frame's exit — which closes binders and stamps nothing — or where a reduct is cleared, so the table is emptied at the first probe after either stamp has moved, wherever a frame is left, and wherever the reducts are. One classification does none of the three: it opens its binders beside the context rather than in it, which is why `sort_of_in` threads them, and it is the classification that is per path without the table.
@@ -174,7 +174,7 @@ pub struct Caches {
     /// What a comparison was answered to be, by a question asked with nothing committed (`same_uncommitted`) or by a run of conversion's own, for the quiet stretch the sorts stand for and filed as they are, by the reduction that asked: a verdict is read through reducts, and reads the types locals are assumed at, the solutions, the levels and the equations in force, as a sort does. It is cleared wherever the sorts are, since nothing clears one and may leave the other.
     ///
     /// **Only a question that wrote nothing is filed** ([`Caches::same_insert`]'s caller holds it to that), so answering one from here leaves the context as asking it again would: no name is minted that the comparison would have minted.
-    same: [HashMap<Conversion, Converted>; 2],
+    same: [HashMap<Keyed<Conversion>, Converted>; 2],
     /// The stamps `sorts` and `same` were filled under.
     sorts_at: ElaborationStamp,
     /// Each top-level `rec` group reduction has opened by unfolding a name in the declaration in progress, beside the first name it was opened from: what a term the declaration commits names a stuck call on it by ([`named_members`](crate::named_members)). It lives one declaration, as the instances do. Behind a cell because a name is unfolded through a shared reference.
@@ -278,7 +278,7 @@ struct Scoped {
     forced: HashMap<Term, Filed>,
     closed: AsideAnswers,
     sorts: HashMap<Term, Sort>,
-    same: HashMap<Conversion, Converted>,
+    same: HashMap<Keyed<Conversion>, Converted>,
 }
 
 impl Scoped {
@@ -483,12 +483,12 @@ impl Caches {
 
     /// What a climb of `group` found, where it is remembered: `Some(None)` where the group's unfolding is not read.
     pub fn held_kept(&self, group: &RecGroup) -> Option<Option<HeldHeads>> {
-        self.held.get(group).cloned()
+        self.held.get(&Keyed::new(group.clone())).cloned()
     }
 
     /// Remember what a climb of `group`, a group naming no local and holding no metavariable, found, for as long as the lasting reducts stand.
     pub fn keep_held(&mut self, group: RecGroup, held: Option<HeldHeads>) {
-        self.held.insert(group, held);
+        self.held.insert(Keyed::new(group), held);
     }
 
     /// What classifying the stuck operation `term` found, where it is remembered.
@@ -593,28 +593,41 @@ impl Caches {
     }
 
     /// What `conversion` was answered to be, where nothing was written since, its two sides in either order where it is asked at [`Relation::Equal`]: as plain reduction asked where `plain`, and as a judgment's did otherwise.
-    pub fn same_get(&mut self, conversion: &Conversion, plain: bool) -> Option<Converted> {
+    pub fn same_get(&mut self, conversion: &Keyed<Conversion>, plain: bool) -> Option<Converted> {
         self.settle_sorts();
 
         let same = &self.same[usize::from(plain)];
         if same.is_empty() {
             return None;
         }
-        let swapped = || Conversion {
-            by: conversion.by.clone(),
-            this: conversion.that.clone(),
-            that: conversion.this.clone(),
-            relation: conversion.relation,
+        let Conversion {
+            by,
+            this,
+            that,
+            relation,
+        } = conversion.key();
+        let swapped = || {
+            Keyed::new(Conversion {
+                by: by.clone(),
+                this: that.clone(),
+                that: this.clone(),
+                relation: *relation,
+            })
         };
         same.get(conversion)
-            .or_else(|| match conversion.relation {
+            .or_else(|| match relation {
                 Relation::Equal => same.get(&swapped()),
                 Relation::Below => None,
             })
             .cloned()
     }
 
-    pub fn same_insert(&mut self, conversion: Conversion, plain: bool, converted: Converted) {
+    pub fn same_insert(
+        &mut self,
+        conversion: Keyed<Conversion>,
+        plain: bool,
+        converted: Converted,
+    ) {
         self.settle_sorts();
         self.same[usize::from(plain)].insert(conversion, converted);
     }

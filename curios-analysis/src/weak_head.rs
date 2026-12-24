@@ -5,6 +5,7 @@ use {
         RESOLVED_SPELLING_LAYERS, ReductionDriver, expose_rec_tail, forced_group, read_scrutinee,
         tested_dispatch, unfold_rec, unfold_rec_apply, unfold_rec_proj,
     },
+    curios_common::Keyed,
     curios_core::{
         Apply, Atom, Bound, Build, Carrier, Cases, Cost, FreeMonoid, Func, Global, Instance, Layer,
         Let, Match, Probe, Proj, RecGroup, ReduceError, Subterm, Term, Universes, Var, Variant,
@@ -646,7 +647,7 @@ pub fn force(host: &mut impl WeakHeadHost, term: Term) -> Result<Term, ReduceErr
 /// **Looked up by its group, and asked after in at most one walk.** A local recursive function is a group of its own at each value its body closes over, so the groups of a chain are bounded by its steps and by nothing smaller. An entry for each, searched or asked after one by one, would make a step cost the chain and the end cost a walk a group, where a unit buys a bounded amount of work. An entry is storage the chain did not have, two handles, and is charged before it is made.
 #[derive(Default)]
 pub struct LastCalls {
-    last: HashMap<RecGroup, (u64, Term)>,
+    last: HashMap<Keyed<RecGroup>, (u64, Term)>,
     steps: u64,
 }
 
@@ -660,6 +661,10 @@ impl LastCalls {
 
     /// Take `call` for the last unfolded in `group`.
     pub fn enter(&mut self, group: RecGroup, call: Term) {
+        self.file(Keyed::new(group), call);
+    }
+
+    fn file(&mut self, group: Keyed<RecGroup>, call: Term) {
         self.steps += 1;
         self.last.insert(group, (self.steps, call));
     }
@@ -672,11 +677,11 @@ impl LastCalls {
         body: Term,
     ) -> Result<Term, ReduceError> {
         if let Some((group, _)) = call.called_member() {
-            let group = group.clone();
+            let group = Keyed::new(group.clone());
             if !self.last.contains_key(&group) {
                 host.spend(Cost::buffer(2))?;
             }
-            self.enter(group, call);
+            self.file(group, call);
         }
 
         host.whnf(body)
@@ -691,7 +696,8 @@ impl LastCalls {
         // Steps are numbered from one, so zero is a value that names no group the chain entered. The walk ends early at the last step, which no other can follow.
         let mut latest = 0;
         let (ControlFlow::Break(()) | ControlFlow::Continue(())) = value.try_rec_members(|group| {
-            latest = latest.max(self.last.get(group).map_or(0, |(step, _)| *step));
+            let entered = self.last.get(&Keyed::new(group.clone()));
+            latest = latest.max(entered.map_or(0, |(step, _)| *step));
             match latest == self.steps {
                 true => ControlFlow::Break(()),
                 false => ControlFlow::Continue(()),

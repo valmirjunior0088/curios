@@ -34,7 +34,7 @@ use {
         Climbing, Climbs, Data, Driver, Peeled, Segment, call_path, climb, codomain, forceable,
         opened, opened_block, peel,
     },
-    curios_common::recurse,
+    curios_common::{Keyed, recurse},
     curios_core::{
         Advance, Atom, Bound, Build, Carrier, Cases, Enter, Entry, Free, FuncType, Global,
         InductDecl, InductType, Intrinsic, Match, Mention, Polarity, Quality, RecGroup, Sort,
@@ -240,7 +240,7 @@ struct Holding<'d, 'e, D: Driver> {
     climbs: Climbs<Holder, Vec<Held>>,
     /// Each structure climbed, opened once, as is each group's members and each form a position reads as: a group written under a binder names it, so opened anew at each climb it would be another group each time, and nothing found of it would be known at the next.
     structures: BTreeMap<Global, Rc<OpenedStructure>>,
-    members: HashMap<RecGroup, Rc<Vec<Peeled>>>,
+    members: HashMap<Keyed<RecGroup>, Rc<Vec<Peeled>>>,
     forms: HashMap<Term, Rc<Form>>,
     /// The first reduction the driver refused, kept for [`positivity_vectors`] to report.
     refused: Option<D::Error>,
@@ -411,7 +411,7 @@ impl<D: Driver> Holding<'_, '_, D> {
 
     /// What each field of the structure `name` holds. A name the driver holds no structure for has no field.
     fn fields_hold(&mut self, name: &Global) -> Vec<Held> {
-        let key = Holder::Structure(*name);
+        let key = Keyed::new(Holder::Structure(*name));
         if let Some(fields) = self.climbs.known(&key) {
             return fields;
         }
@@ -442,21 +442,22 @@ impl<D: Driver> Holding<'_, '_, D> {
             return None;
         }
         let relevant = reach.relevant;
-        let key = Holder::Group {
+        let key = Keyed::new(Holder::Group {
             group: group.clone(),
             relevant,
-        };
+        });
         if let Some(members) = self.climbs.known(&key) {
             return Some(members);
         }
-        let members = match self.members.get(group) {
+        let unfolded = Keyed::new(group.clone());
+        let members = match self.members.get(&unfolded) {
             Some(members) => members.clone(),
             None => {
                 let members = (0..group.length())
                     .map(|member| peel(self.driver, group.member_body(member)))
                     .collect::<Vec<_>>();
                 self.members
-                    .entry(group.clone())
+                    .entry(unfolded)
                     .or_insert(Rc::new(members))
                     .clone()
             }
@@ -1087,7 +1088,7 @@ struct Walk<'a, 'd, D: Driver> {
     /// [`Self::unfolded`] cannot serve. It keys on a name, and the recursive occurrence [`curios_core::RecGroup::member_body`] substitutes is an inline `rec` node with no name to key on. A stack rather than a set because it is popped on the way out: two *sibling* occurrences of one member sit on different paths and must each still force, or an occurrence that is `Strict` would read `Mixed` and the declaration holding it would be refused.
     forcing: Vec<(RecGroup, usize)>,
     /// The nodes this traversal has entered. A node entered again at the same polarity inside the same members, read the same way, records what it recorded, so a node a reduct shares is walked once however many paths reach it — where [`Self::forcing`]'s sibling occurrences, on paths inside different members, are each still walked.
-    entered: HashSet<Entered>,
+    entered: HashSet<Keyed<Entered>>,
     /// How what is walked now is read: as what a type holds, or as an annotation no reduct holds.
     reading: Reading,
     found: BTreeMap<Target, Polarity>,
@@ -1632,7 +1633,8 @@ impl<'a, 'd, D: Driver> Walk<'a, 'd, D> {
         if !group.descends() {
             return None;
         }
-        if let Some(summaries) = self.climbs.known(group) {
+        let key = Keyed::new(group.clone());
+        if let Some(summaries) = self.climbs.known(&key) {
             return Some(summaries);
         }
         let members = (0..group.length())
@@ -1647,7 +1649,7 @@ impl<'a, 'd, D: Driver> Walk<'a, 'd, D> {
             })
             .collect::<Vec<_>>();
 
-        Some(climb(self, group.clone(), seed, |walk, estimates| {
+        Some(climb(self, key, seed, |walk, estimates| {
             let mut climbed = estimates.clone();
             for (member, summary) in members.iter().zip(&mut climbed) {
                 walk.summarize(group, member, summary);
@@ -1793,12 +1795,12 @@ impl<'a, 'd, D: Driver> Walk<'a, 'd, D> {
         if !self.names_a_target(term) {
             return;
         }
-        if !self.entered.insert(Entered {
+        if !self.entered.insert(Keyed::new(Entered {
             node: term.clone(),
             polarity,
             reading: self.reading,
             inside: self.forcing.clone(),
-        }) {
+        })) {
             return;
         }
 

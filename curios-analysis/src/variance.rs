@@ -17,7 +17,7 @@ use {
         Climbing, Climbs, Declarations, Driver, Segment, binders, call_path, climb, forceable,
         labelled, opened, opened_block, peel, rec_member,
     },
-    curios_common::recurse,
+    curios_common::{Keyed, recurse},
     curios_core::{
         Advance, Bound, Build, Entry, Func, FuncType, Global, InductType, Instance, Level,
         LevelHead, RecGroup, Sort, Struct, StructType, Subterm, Telescope, Term, TupleType,
@@ -343,7 +343,7 @@ struct Walk<'a, D: Driver> {
     /// The `rec` members this walk is already inside, innermost last: positivity's guard, for positivity's reason.
     forcing: Vec<(RecGroup, usize)>,
     /// The nodes this walk has entered. A node entered again inside the same members marks what it marked and refuses what it refused, so a node a reduct shares is walked once however many paths reach it.
-    entered: HashSet<Entered>,
+    entered: HashSet<Keyed<Entered>>,
     marked: Marked,
     refused: Option<D::Error>,
 }
@@ -451,7 +451,8 @@ impl<'a, D: Driver> Walk<'a, D> {
         if !group.descends() {
             return None;
         }
-        if let Some(marked) = self.climbs.known(group) {
+        let key = Keyed::new(group.clone());
+        if let Some(marked) = self.climbs.known(&key) {
             return Some(marked);
         }
 
@@ -463,29 +464,24 @@ impl<'a, D: Driver> Walk<'a, D> {
             computed: BTreeMap::new(),
         };
 
-        Some(climb(
-            self,
-            group.clone(),
-            Marked::default(),
-            |walk, estimate| {
-                let mut step = Walk {
-                    forcing: (0..group.length())
-                        .map(|member| (group.clone(), member))
-                        .collect(),
-                    marked: estimate.clone(),
-                    ..Walk::over(&mut *walk.driver, &mut *walk.climbs, &vectors)
-                };
-                for body in &bodies {
-                    step.walk(body);
-                }
-                let (mut marked, refused) = (step.marked, step.refused);
-                marked.every |= refused.is_some();
-                if walk.refused.is_none() {
-                    walk.refused = refused;
-                }
-                marked
-            },
-        ))
+        Some(climb(self, key, Marked::default(), |walk, estimate| {
+            let mut step = Walk {
+                forcing: (0..group.length())
+                    .map(|member| (group.clone(), member))
+                    .collect(),
+                marked: estimate.clone(),
+                ..Walk::over(&mut *walk.driver, &mut *walk.climbs, &vectors)
+            };
+            for body in &bodies {
+                step.walk(body);
+            }
+            let (mut marked, refused) = (step.marked, step.refused);
+            marked.every |= refused.is_some();
+            if walk.refused.is_none() {
+                walk.refused = refused;
+            }
+            marked
+        }))
     }
 
     /// A nominal occurrence's instance: its levels at the family's invariant positions, and nothing at an irrelevant one.
@@ -550,10 +546,10 @@ impl<'a, D: Driver> Walk<'a, D> {
         {
             return;
         }
-        if !self.entered.insert(Entered {
+        if !self.entered.insert(Keyed::new(Entered {
             node: term.clone(),
             inside: self.forcing.clone(),
-        }) {
+        })) {
             return;
         }
         // A `rec` member this path is already inside is not forced again, its unfolding reproducing itself one level deeper; and a call reduction leaves folded is stuck, no unfolding of it getting anywhere. Either holds the levels the least fixpoint of its group's unfolding holds ([`group_held`]), and its arguments are read as every term is.

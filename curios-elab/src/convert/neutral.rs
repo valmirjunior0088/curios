@@ -8,7 +8,7 @@ mod tests;
 use {
     crate::{Context, ElaborationStamp, EveryPosition, Structural, reduce_forced},
     curios_analysis::{expose_rec_tail, held_pairs, unfold_rec},
-    curios_common::recurse,
+    curios_common::{Keyed, recurse},
     curios_core::{
         Argument, Families, Field, Free, FuncType, Instance, Level, Match, Proj, Quality,
         ReduceError, Shaped, Sort, StructType, Subterm, Term, TupleType, UniverseConstraintOrigin,
@@ -313,9 +313,9 @@ pub struct Opened {
     binders: Vec<(Free, Term, Option<usize>)>,
     positions: HashMap<Free, usize>,
     /// The sort read of each type that names an open binder, by the type and whether plain reduction read it.
-    sorts: HashMap<(Term, bool), RememberedSort>,
+    sorts: HashMap<Keyed<(Term, bool)>, RememberedSort>,
     /// The keys of `sorts` filed at each binder, by its position: what closing it forgets.
-    filed: Vec<Vec<(Term, bool)>>,
+    filed: Vec<Vec<Keyed<(Term, bool)>>>,
 }
 
 /// A sort [`Opened`] remembers, beside the context's write stamps when it was read.
@@ -396,7 +396,7 @@ impl Opened {
         plain: bool,
         stamp: &ElaborationStamp,
     ) -> Option<Sort> {
-        let remembered = self.sorts.get(&(type_.clone(), plain))?;
+        let remembered = self.sorts.get(&Keyed::new((type_.clone(), plain)))?;
 
         (remembered.stamp == *stamp).then(|| remembered.sort.clone())
     }
@@ -406,7 +406,7 @@ impl Opened {
         let Some(at) = self.innermost_in(&type_) else {
             return;
         };
-        let key = (type_, plain);
+        let key = Keyed::new((type_, plain));
         // An entry this replaces was filed at this binder too: while it stands, every name in its type stands for the binder it did.
         if self
             .sorts
