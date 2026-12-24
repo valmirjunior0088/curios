@@ -45,7 +45,7 @@ fn recursion_beside_a_propositional_equality_over_the_declaration_is_admitted() 
     assert_eq!(run(source), b"equated");
 }
 
-// The skip above is a *reachability* claim, and this pins its first half. `Split::of` walks constructor payloads and struct fields and nothing else; if an index binder type could name the declaration being declared, a negative occurrence there would go unseen. It cannot, and the reason is not positivity: a declaration is in scope from its own signature on and never inside it, so the elaborator refuses the name before the positivity pass runs at all, and were it in scope kinding would refuse it, `x : Foo` needing `Foo` to be a type where `Foo` is a family until it is applied to the very index this declaration is introducing. That is what makes skipping the position safe rather than lucky. The control indexes `Foo` by `Nat`.
+// The skip above is a *reachability* claim, and this pins its first half. `Split::of` walks constructor payloads, the indices constructors target and struct fields, and no index binder type; if an index binder type could name the declaration being declared, a negative occurrence there would go unseen. It cannot, and the reason is not positivity: a declaration is in scope from its own signature on and never inside it, so the elaborator refuses the name before the positivity pass runs at all, and were it in scope kinding would refuse it, `x : Foo` needing `Foo` to be a type where `Foo` is a family until it is applied to the very index this declaration is introducing. That is what makes skipping the position safe rather than lucky. The control indexes `Foo` by `Nat`.
 #[test]
 fn a_self_reference_in_an_index_binder_type_does_not_elaborate() {
     control(
@@ -138,23 +138,63 @@ fn a_family_is_indexed_by_nothing_that_holds_it() {
     }
 }
 
-// The other index position, and the occurrence there that stays admitted: a constructor's index *targets*. A target is read for the declaration's parameters alone (below), so the recursive occurrence in `c`'s target records nothing and `Bad`'s diagonal comes out `Unused`.
-//
-// That is sound for the same reason as the binder types, and it is worth stating because the declaration looks alarming: an index is not stored. `c()` carries nothing, and eliminating a `Bad(t)` refines the goal's `t` to the target — which makes `(Bad(Nat)) -> Bool` a *goal* the arm must discharge, never a value the match hands back. The declaration is consistent, and `Bad(Nat)` is simply an empty type, no constructor targeting that index.
-//
-// It is here as the counterweight to the two rejections above: the family a target names is not a hole to be plugged by reading every index position as an occurrence, and a change that read a declaration there would reject this.
+// The other index position: a constructor's index *targets*. A `Bad(t)` holds exactly where `t` is the target, so a target that names the family is an equation the family stands inside: admitted, `c`'s would make `Bad(True)` a proof that `True` is `(Bad(True)) -> False`, which refutes propositional extensionality. `Same` states that equation as a payload, refused already. `Rose` states one index both ways and is refused in both. In a group, a target names freely a member that holds nothing of the family, and is refused one that does.
 #[test]
-fn a_recursive_occurrence_in_an_index_target_is_admitted() {
-    let source = r#"
-        use /std/{Nat, Bool}
-        
-        induct Bad : (t : Type) -> pub Type
-        | c() : ((Bad(Nat)) -> Bool)
-        end
+fn a_family_its_own_target_names_is_refused() {
+    for (declared, name, edit) in [
+        (
+            "induct Bad: (t: Prop) -> pub Prop\n| c(): ((False) -> False)\nend",
+            "/Bad",
+            ("((False) -> False)", "((Bad(True)) -> False)"),
+        ),
+        (
+            "induct Rose: (n: Nat) -> pub Type\n| node(kids: List({m: Nat, kid: Nat})): (List/length(kids))\nend",
+            "/Rose",
+            ("kid: Nat", "kid: Rose(m)"),
+        ),
+        (
+            "induct Rose: (n: Nat) -> pub Type\n| node(@n: Nat, kids: List({m: Nat, kid: Nat}), e: Eq()(n, List/length(kids))): (n)\nend",
+            "/Rose",
+            ("kid: Nat", "kid: Rose(m)"),
+        ),
+        (
+            "induct Same(Q: Prop): (t: Prop) -> pub Prop\n| same(): (Q)\nend\n\ninduct Bad(t: Prop): pub Prop\n| c(e: Same((False) -> False)(t))\nend",
+            "/Bad",
+            ("Same((False) -> False)", "Same((Bad(True)) -> False)"),
+        ),
+        (
+            "induct Bad: (t: Prop) -> pub Prop\n| c(): ((Held) -> False)\nend\n\ninduct Held: pub Prop\n| held()\nend",
+            "/Bad",
+            (
+                "end\n\ninduct Held: pub Prop\n| held()",
+                "and Held: pub Prop\n| held(b: Bad(True))",
+            ),
+        ),
+    ] {
+        control(
+            &format!(
+                r#"
+        use /std/{{Eq, List, Nat}}
+        use /std/Bool/{{True, False}}
 
-        /std/print("indexed")
-        "#;
-    assert_eq!(run(source), b"indexed");
+        {declared}
+
+        /std/print("ok")
+        "#
+            ),
+            b"ok",
+        )
+        .refused(&[edit])
+        .by_elaborator_in(name, |error| {
+            matches!(
+                error,
+                Error::NotStrictlyPositive {
+                    polarity: Polarity::Mixed,
+                    ..
+                }
+            )
+        });
+    }
 }
 
 // A parameter a case targets as an index is an index at every occurrence of the family: a match on a `Wit(D)(E)` holds `E` to be `D`. So `abs`, keeping a `Wit(Dom)(E)` beside a function from `E`, keeps a function from `Dom` under a name that is never `Dom` as written, and `odd` does the same of `Odd(T)` through its own parameter. Read as unused, the parameter left that to the universe check alone, which refuses the value because `Dom` stores `E`. What fills it is read as the index it is, at `Mixed`, as `Dom` standing at the index itself always was.

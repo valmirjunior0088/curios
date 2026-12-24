@@ -14,7 +14,7 @@
 //!
 //! A type-level definition is forced to the form it reduces to, and a `match` that form is stuck on is read as the arms it reduces to at every instance ([`crate::opened`]): each at the polarity the `match` stands at, and what supplies an arm's binders, the head or the instance definitional K fires on, at `Mixed` where an arm reads one. Its annotations — the goal, a list's element type, and a supplier no arm reads — stand in no reduct, so no parameter is read in them; a declaration they name is read at `Mixed`, since a `match` does not say which family it takes apart and an annotation naming one is the only witness that a type computes by taking apart a value of it. Every other form the walk cannot see through is read whole at `Mixed` ([`Walk::opaque`]).
 //!
-//! A value standing where data is expected is a datum ([`crate::Data`]): an index of a family occurrence at its index telescope's type, a value parameter of a family or record occurrence at its parameter telescope's, the head of a `match` whose cases state a data carrier, and a `match` whose goal is data. A datum is the same value at every instance of the declaration's type parameters — no part of it is a type, and no term computes on one — so no type parameter is read inside it ([`answers_a_type`]); a value parameter and a declaration are read there as anywhere, a datum being free to compute on the one and to take apart a value of the other.
+//! A value standing where data is expected is a datum ([`crate::Data`]): an index of a family occurrence, or one a constructor targets, at its index telescope's type, a value parameter of a family or record occurrence at its parameter telescope's, the head of a `match` whose cases state a data carrier, and a `match` whose goal is data. A datum is the same value at every instance of the declaration's type parameters — no part of it is a type, and no term computes on one — so no type parameter is read inside it ([`answers_a_type`]); a value parameter and a declaration are read there as anywhere, a datum being free to compute on the one and to take apart a value of the other.
 //!
 //! A recursive call reduction leaves folded — stuck, no unfolding of it getting anywhere — and a member the walk meets again on its own path, a call read as reduction reads one ([`curios_core::Subterm::called_member`]), are not forced further, which would expose the same node one level deeper forever. Each is read by the least fixpoint of its group's unfolding ([`Summary`]): the polarity each of its parameters stands at in its body, and every other target the body reaches, its type read as an annotation, computed for the group's members together from `Unused` ([`crate::Climbs`]) and kept for the reading of one declaration, since a group may close over the binders it was opened at. Only a group that terminates is read so ([`RecGroup::descends`]): one that may not is read as written, at `Mixed`, its unfolding being one neither checker makes.
 //!
@@ -78,11 +78,13 @@ pub enum DeclaredPart {
     },
     /// A structure's field.
     Field(MemberLabel),
+    /// An index the constructor `constructor` targets.
+    Target { constructor: Atom },
     /// The declaration as a whole, where no one piece reproduces the path.
     Whole,
 }
 
-/// A declaration refused by the rule itself: `name`'s `part` reaches back to `name` at a non-accepting `polarity`. The driver owns the rendering; `type_` is the offending part's type, for a diagnostic that points at real source.
+/// A declaration refused by the rule itself: `name`'s `part` reaches back to `name` at a non-accepting `polarity`. The driver owns the rendering; `type_` is the offending part's type, or the index itself where the part is a target, for a diagnostic that points at real source.
 #[derive(Debug, Clone, PartialEq)]
 pub struct NotPositive {
     pub name: Global,
@@ -646,15 +648,24 @@ struct Split {
     /// Which of `params` is a type parameter ([`answers_a_type`]), which a datum carries none of.
     type_params: Vec<bool>,
     parts: Vec<Piece>,
-    /// Each index a constructor targets, beside the type its position states: read for the declaration's parameters alone, as an occurrence's index is read ([`sweep`]).
-    targets: Vec<(Term, Option<Term>)>,
 }
 
-/// One walkable piece of a declaration: a constructor payload binder or a struct field, named so a rejection can point at it.
+/// One walkable piece of a declaration: a constructor payload binder, a struct field or an index a constructor targets, named so a rejection can point at it.
 #[derive(Debug)]
 struct Piece {
     part: DeclaredPart,
-    type_: Term,
+    /// The payload's type or the field's, or the index itself.
+    term: Term,
+    stands: Stands,
+}
+
+/// How a piece stands in its declaration, which decides what it is read at ([`Walk::piece`]).
+#[derive(Debug)]
+enum Stands {
+    /// Held by a value of the declaration.
+    Held,
+    /// An index a constructor targets, beside the type its position states.
+    Targeted(Option<Term>),
 }
 
 impl Split {
@@ -668,9 +679,8 @@ impl Split {
             let type_params = type_parameters(driver, declaration.arity())?;
             let arguments = params.iter().map(Term::free_var).collect::<Vec<_>>();
             let mut parts = Vec::new();
-            let mut targets = Vec::new();
 
-            // The index *binder types* are deliberately not walked. They describe the family's arity, not its carrier: they exist to typecheck the index arguments a constructor targets and store nothing, so what a declaration contains is witnessed entirely by its constructor payloads. `Eq(@A : Type) : (x : A, y : A)` is `Strict` in `A` because `refl(@z : A)` has an `A` payload, and walking `x : A` on top of that would only cost the vector its precision — enough to reject the sound `induct Wit | tied(a : Wit, b : Wit, p : Eq()(a, b)) end`.
+            // The index *binder types* are deliberately not walked. They describe the family's arity, not its carrier: they exist to typecheck the index arguments a constructor targets and store nothing, so what a declaration contains is witnessed by its constructors' payloads and targets. `Eq(@A : Type) : (x : A, y : A)` is `Strict` in `A` because `refl(@z : A)` has an `A` payload, and walking `x : A` on top of that would only cost the vector its precision — enough to reject the sound `induct Wit | tied(a : Wit, b : Wit, p : Eq()(a, b)) end`.
             //
             // Nor do they need to guard a self-reference. `induct Foo : (x : Foo) -> Type` does not elaborate: `x : Foo` requires `Foo` to already be a type, and it is a family until applied to the very index being declared. The elaborator rejects it on kinding before positivity ever runs.
             //
@@ -684,18 +694,19 @@ impl Split {
                             constructor: tag.clone(),
                             member,
                         },
-                        type_,
+                        term: type_,
+                        stands: Stands::Held,
                     });
                 }
-                // The terminal's indices are kept for the parameters they name. A match on the family holds an occurrence's index to be this target, so `wit(): (A)` makes whatever fills `A` an index of every `Wit(…)(E)` matched on, and `abs(E: Type, e: Wit(Dom)(E), f: (E) -> False)` holds a function from `Dom` under a name that is never `Dom` as written.
-                // Only an index that names a parameter as written is kept: reduction adds no name to a term, so one that names none reads as naming none however it unfolds, and is never forced.
+                // The terminal's indices are what an occurrence's index is equated with. A match on the family holds the two equal, so `wit(): (A)` makes whatever fills `A` an index of every `Wit(…)(E)` matched on, and `c(): ((Bad(True)) -> False)` makes a `Bad(P)` a proof that `P` is `(Bad(True)) -> False`: each is read as an occurrence's index is.
                 let indices = terminal(driver, &payload);
                 let types = along(&declaration.indices_at(&arguments), &indices);
-                targets.extend(indices.into_iter().zip(types).filter(|(index, _)| {
-                    let named = index.mentions();
-                    params
-                        .iter()
-                        .any(|param| named.locals().any(|local| local == param))
+                parts.extend(indices.into_iter().zip(types).map(|(index, type_)| Piece {
+                    part: DeclaredPart::Target {
+                        constructor: tag.clone(),
+                    },
+                    term: index,
+                    stands: Stands::Targeted(type_),
                 }));
             }
 
@@ -703,7 +714,6 @@ impl Split {
                 params,
                 type_params,
                 parts,
-                targets,
             });
         }
 
@@ -717,7 +727,8 @@ impl Split {
             .into_iter()
             .map(|(member, type_)| Piece {
                 part: DeclaredPart::Field(member),
-                type_,
+                term: type_,
+                stands: Stands::Held,
             })
             .collect();
 
@@ -725,7 +736,6 @@ impl Split {
             params,
             type_params,
             parts,
-            targets: Vec::new(),
         })
     }
 }
@@ -806,26 +816,12 @@ fn sweep<D: Driver>(
     let mut refused = None;
     for part in &split.parts {
         let mut walk = Walk::over(driver, consulted, &mut climbs, vectors, split);
-        walk.walk(&part.type_, Polarity::Strict);
+        walk.piece(part);
         for (target, polarity) in walk.found {
             found
                 .entry(target)
                 .and_modify(|entry: &mut Polarity| *entry = entry.join(polarity))
                 .or_insert(polarity);
-        }
-        refused = refused.or(walk.refused);
-    }
-    // A target's index is read as an occurrence's is, at `Mixed` and as a datum where its type is data, for the declaration's parameters alone: what fills one it names stands, at every occurrence, where a match equates it with that occurrence's index. A declaration it names is no occurrence, an index storing nothing, so a family named in its own target is still admitted.
-    for (index, type_) in &split.targets {
-        let mut walk = Walk::over(driver, consulted, &mut climbs, vectors, split);
-        walk.value_at(index, type_.as_ref(), Polarity::Mixed);
-        for (target, polarity) in walk.found {
-            if matches!(target, Target::Param(_)) {
-                found
-                    .entry(target)
-                    .and_modify(|entry: &mut Polarity| *entry = entry.join(polarity))
-                    .or_insert(polarity);
-            }
         }
         refused = refused.or(walk.refused);
     }
@@ -974,7 +970,7 @@ fn refusal<D: Driver>(
     let mut climbs = Climbs::default();
     for part in &entry.parts {
         let mut walk = Walk::over(driver, consulted, &mut climbs, vectors, entry);
-        walk.walk(&part.type_, Polarity::Strict);
+        walk.piece(part);
 
         for (target, polarity) in walk.found {
             let Target::Decl(other) = target else {
@@ -1000,7 +996,7 @@ fn refusal<D: Driver>(
                 return NotPositive {
                     name: *name,
                     part: part.part.clone(),
-                    type_: part.type_.clone(),
+                    type_: part.term.clone(),
                     polarity: through,
                 };
             }
@@ -1423,6 +1419,18 @@ impl<'a, 'd, D: Driver> Walk<'a, 'd, D> {
                 walk.annotation(annotation);
             }
         });
+    }
+
+    /// Walk a piece of the declaration: what a value of it holds at `Strict`, and an index a constructor targets as an occurrence's index is, at `Mixed` and as a datum where its type is data. The index's type is read only where the index names what a verdict reads.
+    fn piece(&mut self, piece: &Piece) {
+        match &piece.stands {
+            Stands::Held => self.walk(&piece.term, Polarity::Strict),
+            Stands::Targeted(type_) => {
+                if self.names_a_target(&piece.term) {
+                    self.value_at(&piece.term, type_.as_ref(), Polarity::Mixed);
+                }
+            }
+        }
     }
 
     /// Walk `term` as an annotation ([`Reading::Annotation`]), at `Mixed`.

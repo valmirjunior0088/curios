@@ -623,6 +623,7 @@ fn named_part(part: &DeclaredPart) -> String {
             member: payload,
         } => format!("{constructor}({})", member(payload)),
         DeclaredPart::Field(field) => member(field),
+        DeclaredPart::Target { constructor } => format!("the target of {constructor}"),
         DeclaredPart::Whole => "this declaration".to_string(),
     }
 }

@@ -1577,7 +1577,7 @@ pub enum Error {
     },
     /// An `induct` or `struct` declaration is not strictly positive: it reaches itself through a position that is not a plain payload. Such a declaration is not the initial algebra of a polynomial functor, so the eliminator it would hand back is not sound — the classic witness being `induct Bad | c(f : (Bad) -> False) end`, which inhabits `False`.
     ///
-    /// `part` is the constructor payload or struct field the offending path starts from and `site_type` its type. The path itself may be longer than one step: `polarity` is where it ends up, not where the named part stands on its own.
+    /// `part` is the constructor payload, struct field or targeted index the offending path starts from and `site_type` its type, or the index itself. The path itself may be longer than one step: `polarity` is where it ends up, not where the named part stands on its own.
     NotStrictlyPositive {
         name: Global,
         part: DeclaredPart,

@@ -1280,6 +1280,61 @@ fn what_fills_a_parameter_a_case_targets_is_read_as_an_index() {
     }
 }
 
+/// `/Aimed`, whose one case targets the type of a function from `${from}`.
+const A_TARGET_THAT_NAMES_A_TYPE: &str = r#"
+induct /Never: Type
+end
+
+induct /Aimed: (t: Type) -> Type
+| c(): ((${from}) -> #{node = InductType} /Never())
+end
+"#;
+
+// A target that names the family it constructs is an equation the family stands inside, and is refused as an occurrence at an index is; a target that names another type is admitted.
+#[test]
+fn a_family_its_own_target_names_is_refused() {
+    for (from, positive) in [
+        ("#NatType", true),
+        ("#{node = InductType} /Aimed()(#NatType)", false),
+    ] {
+        let verdicts = text_refusals(&fill!(A_TARGET_THAT_NAMES_A_TYPE, from));
+
+        match positive {
+            true => assert!(verdicts.is_empty(), "from `{from}`: {verdicts:?}"),
+            false => assert!(
+                matches!(
+                    &verdicts[..],
+                    [Refusal { name: Some(name), error: Error::NotPositive { .. } }] if *name == global("Aimed")
+                ),
+                "from `{from}`: {verdicts:?}"
+            ),
+        }
+    }
+}
+
+/// `/Aimed`, whose one case targets the bare name of `/Held`, a member of its group whose case holds `${held}`.
+const A_TARGET_THAT_NAMES_A_FAMILY_BARE: &str = r#"
+induct /Never: pub Prop
+end
+
+induct /Aimed: (f: (t: Prop) -> Prop) -> pub Prop
+| c(): (/Held)
+end
+and induct /Held: (t: Prop) -> pub Prop
+| held(held: ${held}): (${held})
+end
+"#;
+
+// A family's bare name is the family at every index, so a target that is one names it: no surface program writes it, elaboration handing on a function that applies it.
+#[test]
+fn a_family_a_target_names_bare_is_an_occurrence() {
+    let aimed = "#{node = InductType} /Aimed()((t: Prop) => t)";
+    for (held, positive) in [("#{node = InductType} /Never()", true), (aimed, false)] {
+        let verdicts = text_refusals(&fill!(A_TARGET_THAT_NAMES_A_FAMILY_BARE, held));
+        assert_eq!(verdicts.is_empty(), positive, "`{held}`: {verdicts:?}");
+    }
+}
+
 /// `/S`, whose field is a call of `/Wind` stuck on `/S`'s parameter and handed `/S` itself, where `/Wind` recurs down to `${answer}`.
 const HELD_THROUGH_A_RECURSIVE_FUNCTION: &str = r#"
 #{node = Rec, descends = true, universe_context = {parameter_count = 1}}

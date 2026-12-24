@@ -160,7 +160,7 @@ fn counted(count: usize, noun: &str) -> String {
     }
 }
 
-/// The piece of a declaration a refused path leaves from, `site_type` its type, as the line that says so names it.
+/// The piece of a declaration a refused path leaves from, `site_type` its type or the index itself, as the line that says so names it.
 fn declared_part(part: &DeclaredPart, site_type: &str) -> String {
     match part {
         DeclaredPart::Payload {
@@ -179,6 +179,9 @@ fn declared_part(part: &DeclaredPart, site_type: &str) -> String {
         }
         DeclaredPart::Field(MemberLabel::Place(place)) => {
             format!("its {} field, a `{site_type}`", ordinal(*place))
+        }
+        DeclaredPart::Target { constructor } => {
+            format!("the index `{site_type}`, which `{constructor}` targets")
         }
         DeclaredPart::Whole => "its own declaration".to_string(),
     }
@@ -1640,7 +1643,12 @@ impl Displayed<'_> {
                 f.text("not strictly positive");
                 f.stating(format_args!("`{name}` occurs in itself {polarity}"));
                 f.stating(format_args!("through {through}"));
-                f.stating("a recursive occurrence is a plain payload, never left of an arrow");
+                f.stating(match part {
+                    DeclaredPart::Target { .. } => {
+                        "an index a constructor targets names its own family nowhere, an inferred argument included"
+                    }
+                    _ => "a recursive occurrence is a plain payload, never left of an arrow",
+                });
             }
             Error::HoldsItself {
                 name,
