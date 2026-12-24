@@ -189,12 +189,19 @@ impl Lowered {
 
     /// The name at the head of an application spine, descending through curried heads: the declaration it references, written or at an instance, or the free variable it is. A bare name reports itself; anything else is `None`.
     pub fn head_name(&self) -> Option<Mention> {
-        match self.look() {
-            Node::Core(Subterm::Apply(Apply { head, .. })) => head.head_name(),
-            Node::Core(Subterm::Instance(Instance { name, .. }))
-            | Node::Transient(Transient::Name(name)) => Some(Mention::Declaration(*name)),
-            Node::Core(Subterm::Var(var)) => var.as_free().copied().map(Mention::Local),
-            _ => None,
+        let mut term = self;
+        loop {
+            match term.look() {
+                Node::Core(Subterm::Apply(Apply { head, .. })) => term = head,
+                Node::Core(Subterm::Instance(Instance { name, .. }))
+                | Node::Transient(Transient::Name(name)) => {
+                    return Some(Mention::Declaration(*name));
+                }
+                Node::Core(Subterm::Var(var)) => {
+                    return var.as_free().copied().map(Mention::Local);
+                }
+                _ => return None,
+            }
         }
     }
 

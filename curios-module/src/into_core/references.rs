@@ -170,22 +170,20 @@ fn derived_vocabulary(item: &FlatItem, syntax: &SyntaxRegistry) -> Vec<curios_co
 
 /// The concept a witness row registers into — the head of its signature's terminal concept application, peeled through the premise telescope. Read of the lowered form, where the terminal is a written name or an application of one, and no `StructType` normal form yet.
 fn witness_concept(let_: &FlatLet) -> Option<curios_core::Global> {
-    fn head_of(term: &Lowered) -> Option<curios_core::Global> {
-        match &**term {
-            Node::Core(curios_core::Subterm::FuncType(func_type)) => {
-                let mut telescope = &func_type.telescope;
-                loop {
-                    match telescope {
-                        curios_core::Telescope::Done(body) => return head_of(body),
-                        curios_core::Telescope::Cons(_, _, scope, ..) => telescope = scope.body(),
-                    }
+    fn head_of(mut term: &Lowered) -> Option<curios_core::Global> {
+        loop {
+            match &**term {
+                Node::Core(curios_core::Subterm::FuncType(func_type)) => {
+                    term = func_type.telescope.terminal();
                 }
+                Node::Core(curios_core::Subterm::Apply(apply)) => term = &apply.head,
+                Node::Core(curios_core::Subterm::Instance(instance)) => return Some(instance.name),
+                Node::Transient(Transient::Name(name)) => return Some(*name),
+                Node::Core(curios_core::Subterm::StructType(struct_type)) => {
+                    return Some(struct_type.name);
+                }
+                _ => return None,
             }
-            Node::Core(curios_core::Subterm::Apply(apply)) => head_of(&apply.head),
-            Node::Core(curios_core::Subterm::Instance(instance)) => Some(instance.name),
-            Node::Transient(Transient::Name(name)) => Some(*name),
-            Node::Core(curios_core::Subterm::StructType(struct_type)) => Some(struct_type.name),
-            _ => None,
         }
     }
 

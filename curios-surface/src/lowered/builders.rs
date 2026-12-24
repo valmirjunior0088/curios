@@ -174,21 +174,22 @@ impl Lowered {
     ///
     /// The declared type must declare a type as written ([`Declared::defined`]): a sort past function-type telescopes alone. The body is then peeled through function literals and application spines, again structurally and without reduction or substitution. Computed heads, local heads, and aliased universe annotations are deliberately excluded.
     pub fn direct_type_alias_target(&self, declared_type: &Lowered) -> Option<Global> {
-        fn application_head(term: &Lowered) -> Option<Global> {
-            match &**term {
-                Node::Core(Subterm::Apply(Apply { head, .. })) => application_head(head),
-                Node::Transient(Transient::Name(name)) => Some(*name),
-                _ => None,
+        fn application_head(mut term: &Lowered) -> Option<Global> {
+            loop {
+                match &**term {
+                    Node::Core(Subterm::Apply(Apply { head, .. })) => term = head,
+                    Node::Transient(Transient::Name(name)) => return Some(*name),
+                    _ => return None,
+                }
             }
         }
 
-        fn direct_head(term: &Lowered) -> Option<Global> {
-            match &**term {
-                Node::Core(Subterm::Func(Func { telescope, .. })) => {
-                    direct_head(telescope.terminal())
-                }
-                _ => application_head(term),
+        fn direct_head(mut term: &Lowered) -> Option<Global> {
+            while let Node::Core(Subterm::Func(Func { telescope, .. })) = &**term {
+                term = telescope.terminal();
             }
+
+            application_head(term)
         }
 
         matches!(Declared::defined(declared_type), Declared::Type)

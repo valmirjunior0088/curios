@@ -147,14 +147,17 @@ fn filled(open: &'static str, items: Vec<Printer>, close: &'static str) -> Print
 }
 
 /// Whether a term prints as one indivisible piece — a name, a numeral, a character, a one-line string, a projection off one, or a form its dialect says is one — so that a run of them has no break of its own.
-fn is_atom<D: Layout>(term: &Term<D>) -> bool {
+fn is_atom<D: Layout>(mut term: &Term<D>) -> bool {
+    while let Subterm::Proj(Proj { head, .. }) = term.as_subterm() {
+        term = head;
+    }
+
     match term.as_subterm() {
         Subterm::Name(_) | Subterm::NumLit(_) | Subterm::Literal(Literal::Flt(_)) => true,
         Subterm::ProofLiteral(literal) => match D::sugared(literal) {
             ProofLiteral::Char(_) => true,
             ProofLiteral::Str(literal) => !literal.block,
         },
-        Subterm::Proj(Proj { head, .. }) => is_atom(head),
         Subterm::Form(form) => D::form_is_atom(form),
         _ => false,
     }
@@ -182,11 +185,12 @@ fn hugs<D: Layout>(arguments: &[Argument<D>]) -> bool {
 }
 
 /// What a chain of applications is applied to: the head under every argument list.
-fn chain_base<D: Layout>(term: &Term<D>) -> &Term<D> {
-    match term.as_subterm() {
-        Subterm::Apply(Apply { head, .. }) => chain_base(head),
-        _ => term,
+fn chain_base<D: Layout>(mut term: &Term<D>) -> &Term<D> {
+    while let Subterm::Apply(Apply { head, .. }) = term.as_subterm() {
+        term = head;
     }
+
+    term
 }
 
 /// An argument list with no break of its own: its arguments joined by `, `, any break left to what they carry.

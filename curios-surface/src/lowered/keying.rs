@@ -8,7 +8,7 @@ mod tests;
 use {
     crate::{Lowered, Node, Transient},
     curios_common::Plicity,
-    curios_core::{Declared, Func, Global, HeadKey, Shaped, Subterm, Telescope, WitnessKey},
+    curios_core::{Declared, Func, Global, HeadKey, Shaped, Subterm, WitnessKey},
 };
 
 /// What a name is declared as, as far as a key reads it.
@@ -81,37 +81,47 @@ impl Keying<'_> {
     }
 
     /// The head `term` is spelled by where it stands applied to `applied` arguments.
-    fn applied(&self, term: &Lowered, applied: usize, seen: &mut Vec<Global>) -> Option<HeadKey> {
-        let subterm = match &**term {
-            Node::Transient(Transient::Name(_)) => return self.named(term, applied, seen),
-            Node::Transient(_) => return None,
-            Node::Core(subterm) => subterm,
-        };
-        match subterm {
-            Subterm::Apply(apply) => {
-                self.applied(&apply.head, applied + apply.arguments.len(), seen)
-            }
-            Subterm::Var(_) | Subterm::Instance(_) => self.named(term, applied, seen),
-            // A function applied to none of its parameters is read under its binders. Applied to every one, each written out, it is its body, read as the body stands with what is left of the arguments; applied to some of them, or past a parameter the call leaves to be inferred, it is not read.
-            Subterm::Func(func) => match applied {
-                0 => self.under_binders(func),
-                _ if applied >= func.telescope.len()
-                    && func
-                        .plicities()
-                        .iter()
-                        .all(|plicity| matches!(plicity, Plicity::Explicit)) =>
-                {
-                    let rest = applied - func.telescope.len();
-                    self.applied(func.telescope.terminal(), rest, seen)
+    fn applied(
+        &self,
+        mut term: &Lowered,
+        mut applied: usize,
+        seen: &mut Vec<Global>,
+    ) -> Option<HeadKey> {
+        loop {
+            let subterm = match &**term {
+                Node::Transient(Transient::Name(_)) => return self.named(term, applied, seen),
+                Node::Transient(_) => return None,
+                Node::Core(subterm) => subterm,
+            };
+            return match subterm {
+                Subterm::Apply(apply) => {
+                    applied += apply.arguments.len();
+                    term = &apply.head;
+                    continue;
                 }
+                Subterm::Var(_) | Subterm::Instance(_) => self.named(term, applied, seen),
+                // A function applied to none of its parameters is read under its binders. Applied to every one, each written out, it is its body, read as the body stands with what is left of the arguments; applied to some of them, or past a parameter the call leaves to be inferred, it is not read.
+                Subterm::Func(func) => match applied {
+                    0 => self.under_binders(func),
+                    _ if applied >= func.telescope.len()
+                        && func
+                            .plicities()
+                            .iter()
+                            .all(|plicity| matches!(plicity, Plicity::Explicit)) =>
+                    {
+                        applied -= func.telescope.len();
+                        term = func.telescope.terminal();
+                        continue;
+                    }
+                    _ => None,
+                },
+                _ if applied > 0 => None,
+                Subterm::InductType(induct_type) => Some(HeadKey::Nominal(induct_type.name)),
+                Subterm::StructType(struct_type) => Some(HeadKey::Nominal(struct_type.name)),
+                Subterm::Intrinsic(intrinsic) => HeadKey::of_intrinsic(intrinsic),
+                Subterm::TupleType(tuple_type) => Some(HeadKey::of_tuple_type(tuple_type)),
                 _ => None,
-            },
-            _ if applied > 0 => None,
-            Subterm::InductType(induct_type) => Some(HeadKey::Nominal(induct_type.name)),
-            Subterm::StructType(struct_type) => Some(HeadKey::Nominal(struct_type.name)),
-            Subterm::Intrinsic(intrinsic) => HeadKey::of_intrinsic(intrinsic),
-            Subterm::TupleType(tuple_type) => Some(HeadKey::of_tuple_type(tuple_type)),
-            _ => None,
+            };
         }
     }
 
@@ -168,19 +178,12 @@ fn innermost(func: &Func<Lowered>) -> &Lowered {
 }
 
 /// The application a witness's lowered type ends in, behind its premise telescope.
-fn terminal(type_: &Lowered) -> &Lowered {
-    match &**type_ {
-        Node::Core(Subterm::FuncType(func_type)) => {
-            let mut telescope = &func_type.telescope;
-            loop {
-                match telescope {
-                    Telescope::Done(body) => return terminal(body),
-                    Telescope::Cons(_, _, scope, ..) => telescope = scope.body(),
-                }
-            }
-        }
-        _ => type_,
+fn terminal(mut type_: &Lowered) -> &Lowered {
+    while let Node::Core(Subterm::FuncType(func_type)) = &**type_ {
+        type_ = func_type.telescope.terminal();
     }
+
+    type_
 }
 
 /// The top-level name `term` is, the universes it is instantiated at left aside.
