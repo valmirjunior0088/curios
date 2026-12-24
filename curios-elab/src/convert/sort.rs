@@ -4,7 +4,9 @@
 mod tests;
 
 use {
-    crate::{Binders, Context, Opened, SortReader, reduce_forced, synth_neutral},
+    crate::{
+        Binders, Context, Opened, SortReader, reduce_forced, synth_neutral, zonk_solved_term_metas,
+    },
     curios_common::recurse,
     curios_core::{
         Bound, Build, FuncType, InductType, Instance, Intrinsic, Level, Mention, Produced, Quality,
@@ -52,7 +54,40 @@ pub fn sort_of_under(
     opened: &mut Opened,
     type_: &Term,
 ) -> Result<Option<Sort>, ReduceError> {
-    match read_under(context, binders, opened, type_) {
+    known(read_under(
+        context,
+        binders,
+        opened,
+        type_,
+        Reading::Reduced,
+    ))
+}
+
+/// The sort `type_` lands in as it is written ([`Reading::Written`]), `None` where none is read, as [`sort_of`] answers: what the certifier types it at, which the reduct's may sit below. Read with its solutions in it: a solved metavariable would answer the level it was born at, and the certifier meets its solution alone.
+pub fn written_sort_of(context: &mut Context, type_: &Term) -> Result<Option<Sort>, ReduceError> {
+    let type_ = zonk_solved_term_metas(context, type_);
+
+    known(read_under(
+        context,
+        &Binders::default(),
+        &mut Opened::default(),
+        &type_,
+        Reading::Written,
+    ))
+}
+
+/// Which spelling of a type its sort is read off.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Reading {
+    /// Its reduct's, each part's among them: the least sort it is known to land in.
+    Reduced,
+    /// The type's as it is written, each part's among them but the element of a list, a box or an `Io`, which the certifier reads by its reduct: a call lands where its declaration answers, whatever type it comes to, which is the sort typing gives it.
+    Written,
+}
+
+/// What was read, a type no sort is read of as `None`.
+fn known(read: Result<Sort, NoSort>) -> Result<Option<Sort>, ReduceError> {
+    match read {
         Ok(sort) => Ok(Some(sort)),
         Err(NoSort::Untyped) => Ok(None),
         Err(NoSort::Refused(refusal)) => Err(refusal),
@@ -81,10 +116,13 @@ fn read_under(
     binders: &Binders,
     opened: &mut Opened,
     type_: &Term,
+    reading: Reading,
 ) -> Result<Sort, NoSort> {
     let unbound = type_.reach() == 0 && (!type_.has_local_free() || !binders.names_one_in(type_));
-    let under_opened = unbound && opened.names_one_in(type_);
-    let remembered = unbound && !under_opened;
+    // The tables hold the reduct's sort alone.
+    let kept = unbound && reading == Reading::Reduced;
+    let under_opened = kept && opened.names_one_in(type_);
+    let remembered = kept && !under_opened;
     if remembered && let Some(sort) = context.cached_sort(type_) {
         return Ok(sort);
     }
@@ -94,7 +132,7 @@ fn read_under(
 
     // With room to recurse, and each level paid for from the budget as the certifier's reading pays for its own: a former's rule reads each of its parts here again, as deep as the type nests.
     context.enter_level()?;
-    let sort = recurse(|| classify_under(context, binders, opened, type_));
+    let sort = recurse(|| classify_under(context, binders, opened, type_, reading));
     context.leave_level();
     let sort = sort?;
     // A sort read while its quality is unsolved is the answer of this reading alone: the next one may meet it solved.
@@ -114,7 +152,14 @@ fn classify_under(
     binders: &Binders,
     opened: &mut Opened,
     type_: &Term,
+    reading: Reading,
 ) -> Result<Sort, NoSort> {
+    if reading == Reading::Written
+        && let Some(universe) = synth_neutral(context, binders, opened, type_)?
+    {
+        return sort_from_universe(context, &universe);
+    }
+
     // Asked of the type as written, before anything is run to classify it.
     if let Some(level) = declared_into_prop(context, binders, opened, type_)? {
         return Ok(Sort::prop_at(level));
@@ -151,7 +196,7 @@ fn classify_under(
             let mut quality = Quality::Prop;
             let mark = opened.len();
             telescope.walk_producing(|_, hint, ty| {
-                let field = read_under(context, binders, opened, &ty)?;
+                let field = read_under(context, binders, opened, &ty, reading)?;
                 quality = Sort::join(quality, field.quality);
                 levels.push(field.level);
                 let binder = context.fresh(hint);
@@ -185,7 +230,9 @@ fn classify_under(
             | Intrinsic::IoType(element) => {
                 let element = element.clone();
                 // A list, box, or description of proofs is not itself a proposition — it has length, identity, or an effect, so its inhabitants are distinguishable and proof irrelevance does not apply. It lands at `Type` whatever its element's quality, at the element's level. For `Io` that is what keeps sort-driven erasure from dropping a description of a proof and its host effect with it.
-                Sort::type_at(read_under(context, binders, opened, &element)?.level)
+                Sort::type_at(
+                    read_under(context, binders, opened, &element, Reading::Reduced)?.level,
+                )
             }
             // An intrinsic *value* in type position is not a shape this can classify, and unlike the formers above it is not expected.
             //
@@ -303,14 +350,14 @@ fn classify_under(
             let mut domains = Vec::new();
             let mark = opened.len();
             let (_, output) = telescope.walk_producing(|_, hint, domain| {
-                domains.push(read_under(context, binders, opened, &domain)?.level);
+                domains.push(read_under(context, binders, opened, &domain, reading)?.level);
                 let binder = context.fresh(hint);
                 let variable = Term::free_var(&binder);
                 opened.push(binder, domain);
                 Ok::<_, NoSort>(variable)
             })?;
             // A function type takes its codomain's quality, a proposition where it answers one, at the join of its domains' levels and the codomain's.
-            let output = read_under(context, binders, opened, &output)?;
+            let output = read_under(context, binders, opened, &output, reading)?;
             domains.push(output.level);
             opened.truncate(mark);
             Sort {

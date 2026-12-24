@@ -26,7 +26,8 @@ use {
     },
     crate::{
         Binders, Error, apply_param_types, asked_of_atoms, classing, is_prop,
-        locals_outside_spines, looked_up, reduce_with, same_uncommitted, sort_of, unfolded_with,
+        locals_outside_spines, looked_up, reduce_with, same_uncommitted, unfolded_with,
+        written_sort_of,
     },
     curios_analysis::{
         Answered, ClassAsked, ClassFound, Classes, Driver, HeldHeads, IntrinsicDriver, Judge,
@@ -346,7 +347,7 @@ impl Driver for Context<'_> {
 }
 
 impl Judge for Context<'_> {
-    /// Classified as the certifier's lookup classifies it, the two sorts held to one quality: a quality left to a caller or to inference fits only itself, which is what the certifier finds at each assignment it judges the declaration at. The levels are this checker's to infer: the relation the answer needs is recorded where the store stays consistent with it (`UniverseSolver::settle_leq`), so the declaration's scheme states it and the certifier, which decides under that scheme, answers alike.
+    /// Classified as the type is written, which is what the certifier checks a solution at, the two sorts held to one quality: a quality left to a caller or to inference fits only itself, which is what the certifier finds at each assignment it judges the declaration at. The levels are this checker's to infer: the relation the answer needs is recorded where the store stays consistent with it (`UniverseSolver::settle_leq`), so the declaration's scheme states it and the certifier, which decides under that scheme, answers alike.
     fn sort_below(&mut self, type_: &Term, universe: &Term) -> Result<bool, Self::Error> {
         let Subterm::Sort(Sort {
             quality,
@@ -357,7 +358,7 @@ impl Judge for Context<'_> {
         };
         let above = self.universes().quality(*quality);
         let upper = upper.clone();
-        let below = sort_of(self, type_).map_err(|error| {
+        let below = written_sort_of(self, type_).map_err(|error| {
             Error::from_reduce(error, |refusal| {
                 Error::reduce_exhausted(type_.clone(), refusal)
             })

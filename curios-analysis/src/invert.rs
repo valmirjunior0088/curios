@@ -29,7 +29,7 @@ use {
     curios_algebra::Deduction,
     curios_common::recurse,
     curios_core::{
-        Bound, Build, Entry, Field, Free, FuncType, Global, Names, Nat, Proj, Quality, Sort,
+        Bound, Build, Entry, Field, Free, Func, FuncType, Global, Names, Nat, Proj, Quality, Sort,
         StructType, Subterm, Telescope, Term, TupleType, Universes, leading_element,
         peel_intrinsic, sequence_contents,
     },
@@ -190,13 +190,22 @@ fn fits_its_type<J: Judge>(judge: &mut J, type_: &Term, value: &Term) -> Result<
         Subterm::Sort(_) => judge.sort_below(value, &forced),
         Subterm::FuncType(FuncType { telescope }) => {
             judge.under_parameters(telescope, |judge, arguments, answer| {
-                let applied = Term::apply_marked(
-                    value.clone(),
-                    arguments
-                        .into_iter()
-                        .map(|argument| (argument.plicity, argument.term)),
-                );
-                let applied = judge.force(&applied)?;
+                // The answer as the value writes it: a lambda's own body, unreduced.
+                let applied = match &**value {
+                    Subterm::Func(Func { telescope }) if telescope.len() == arguments.len() => {
+                        let refs = arguments
+                            .iter()
+                            .map(|argument| &argument.term)
+                            .collect::<Vec<_>>();
+                        telescope.open(&refs)
+                    }
+                    _ => Term::apply_marked(
+                        value.clone(),
+                        arguments
+                            .into_iter()
+                            .map(|argument| (argument.plicity, argument.term)),
+                    ),
+                };
 
                 recurse(|| fits_its_type(judge, &answer, &applied))
             })

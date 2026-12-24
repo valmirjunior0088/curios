@@ -238,7 +238,7 @@ pub trait Driver {
 ///
 /// Typing is duplicated between the two checkers on purpose, so an analysis that asks for a judgment here is trusting whichever implementation is driving it. See the module documentation on what that concession is and why it is a separate trait.
 pub trait Judge: Driver {
-    /// Whether the type `type_` inhabits a sort below the universe `universe`: its sort as the checker's lookup classifies it, held to `universe` by subsumption. The certifier decides the levels under the declaration's constraints; the elaborator, which infers a declaration's levels, records the relation the answer needs where nothing refuses it, which is how the declaration comes to state it. `false` where either is no sort the lookup can read.
+    /// Whether the type `type_` inhabits a sort below the universe `universe`: its sort as the checker's lookup classifies it, held to `universe` by subsumption. The certifier decides the levels under the declaration's constraints; the elaborator, which infers a declaration's levels, records the relation the type needs as it is written where nothing refuses it, which is how the declaration comes to state it. `false` where either is no sort the lookup can read.
     fn sort_below(&mut self, type_: &Term, universe: &Term) -> Result<bool, Self::Error>;
 
     /// [`Driver::force`] as a judgment reduces: each question a stuck form puts — an equation in force its spelling misses, two atoms that may be one — is answered by this checker's own conversion, as its typing's reduction answers it. Inside a plain reading it is plain, as every reduction there is.

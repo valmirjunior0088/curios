@@ -1689,3 +1689,32 @@ fn a_solved_variable_is_handed_on_at_its_declared_type() {
     .refused(&[("mk(n: Nat): ((Nat, n))", "mk(n: Nat): ((Bool, n))")])
     .by_elaborator_in("/same", |error| matches!(error, Error::TypeMismatch { .. }));
 }
+
+// A variable solved to a type is held to the level the type is written at: `up(true)` is `Nat`, a small type, and `up` answers in `Type`, which is what the certifier checks the solution at. So the declaration has to state that level, at a tuple's component and at a function's answer alike. The refusal asks the solved variable's value for another type.
+#[test]
+fn a_solved_variable_is_held_to_the_level_its_value_is_written_at() {
+    control(
+        r#"
+        use /std/{Nat, Bool}
+
+        let up(b: Bool) -> Type => match b | true => Nat | false => Type end;
+        let id(@T: Type, t: T) -> T => t;
+        induct Wide: (Type) -> Type | wide(): ({Nat, up(true)}) end
+        induct Answers: ((Nat) -> Type) -> Type | answers(): ((n) => up(true)) end
+
+        let whole(A: Type, e: Wide(A)) -> Nat =>
+            match e | wide() => 1 end;
+
+        let used(A: Type, e: Wide(A), x: A) -> A =>
+            match e | wide() => id(@A, x) end;
+
+        let answered(F: (Nat) -> Type, e: Answers(F)) -> Nat =>
+            match e | answers() => 1 end;
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    )
+    .refused(&[("x: A) -> A", "x: A) -> Bool")])
+    .by_elaborator_in("/used", |error| matches!(error, Error::TypeMismatch { .. }));
+}
