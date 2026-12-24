@@ -17,15 +17,15 @@ use {
     },
     crate::{
         Answered, Context, Declared, ErasedSite, Error, Established, GoalReport, GoalSite,
-        Published, Readers, RecordKeyword, Settling, Traces, Vectors, Zonked, body_levels, check,
-        check_concept_registry, check_is_sort, check_proof_totality, check_type_totality,
-        classify_totality, compared_levels, decide_polarities, definition_variances,
-        field_variances, finalize_definition, goal_sites, group_levels, hold_prop, hold_variances,
-        member_variances, parameter_field, premise_answering, record_definition_totality,
-        record_superclasses, record_variances, reduce_with, register_witness, report_goals,
-        result_sort_only_metas, sort_family_levels, state_proof_binders, superclass_targets,
-        test_program_tail, validate_entry_universes, validate_universes, zonk, zonk_arity,
-        zonk_entry, zonk_published, zonk_solved_term_metas,
+        Published, Readers, RecordKeyword, Settling, Traces, Vectors, Zonked, body_is_unfolded_to,
+        body_levels, check, check_concept_registry, check_is_sort, check_proof_totality,
+        check_type_totality, classify_totality, compared_levels, decide_polarities,
+        definition_variances, field_variances, finalize_definition, goal_sites, group_levels,
+        hold_prop, hold_variances, member_variances, parameter_field, premise_answering,
+        record_definition_totality, record_superclasses, record_variances, reduce_with,
+        register_witness, report_goals, result_sort_only_metas, sort_family_levels,
+        state_proof_binders, superclass_targets, test_program_tail, validate_entry_universes,
+        validate_universes, zonk, zonk_arity, zonk_entry, zonk_published, zonk_solved_term_metas,
     },
     curios_analysis::{definition_applications, group_applications, group_totality},
     curios_common::{Candidates, Mount, Plicity, Qualifier, grown, recurse},
@@ -779,7 +779,7 @@ fn elaborate_module_nominal(
         }
     }
 
-    let universe_context = close_group_levels(context, &names, &types, &formers)?;
+    let universe_context = close_group_levels(context, &names, &types, &formers, &formers)?;
 
     // The members are monomorphic in their own universes, so every occurrence of a member in an entry denotes the item's own instance, which it carries from here on.
     let instance = universe_context.identity_instance();
@@ -998,7 +998,7 @@ fn former_vectors(context: &mut Context, former: &Made) -> Result<Vectors, Error
     })
 }
 
-/// Close the levels of a declaration whose members are `names`, their signatures `types` and their values `bodies`, and hand back the context they are generalized under.
+/// Close the levels of a declaration whose members are `names`, their signatures `types` and their values `bodies`, `unfolded` those of `bodies` whose levels are their callers' ([`body_is_unfolded_to`]), and hand back the context they are generalized under.
 ///
 /// The declaration's interface is its members' signatures and registry telescopes; levels reachable only through a member body are internal and minimized rather than generalized, and so are the levels of a member's result sort that no member's domain mentions — see [`result_sort_only_metas`]. The rule is the one [`finalize_definition`] applies, read over the members: a level one member keeps in its interface stays there for all of them, since they share a context, and only a level every member confines to its result sort is determined. A declaration of one member is then generalized exactly as the same signature would be as a `let`, which is what keeps the path a definition takes from showing in its scheme.
 fn close_group_levels(
@@ -1006,6 +1006,7 @@ fn close_group_levels(
     names: &[Global],
     types: &[Term],
     bodies: &[Term],
+    unfolded: &[Term],
 ) -> Result<UniverseContext, Error> {
     let mut interface = types
         .iter()
@@ -1034,10 +1035,10 @@ fn close_group_levels(
         compared.extend(compared_levels(context, type_));
     }
     // A member that answers a type is read as a `let` that does: what its body holds joins the interface, held.
-    for (type_, body) in types.iter().zip(bodies) {
-        let unfolded = body_levels(context, type_, body, &determined);
-        interface.extend(unfolded.iter().copied());
-        compared.extend(unfolded);
+    for body in unfolded {
+        let held = body_levels(context, body, &determined);
+        interface.extend(held.iter().copied());
+        compared.extend(held);
     }
 
     let owned = names.iter().copied().collect::<BTreeSet<_>>();
@@ -1063,7 +1064,11 @@ fn elaborate_module_rec(
         .map(|def| def.name)
         .zip(locals.iter().copied())
         .collect::<Vec<_>>();
-    let (types, bodies) = context.with_frame(|context| {
+    let ElaboratedMembers {
+        types,
+        bodies,
+        unfolded,
+    } = context.with_frame(|context| {
         context.within_group(members, |context| {
             elaborate_members(context, &defs, &locals)
         })
@@ -1076,7 +1081,7 @@ fn elaborate_module_rec(
     }
 
     let names = defs.iter().map(|def| def.name).collect::<Vec<_>>();
-    let universe_context = close_group_levels(context, &names, &types, &bodies)?;
+    let universe_context = close_group_levels(context, &names, &types, &bodies, &unfolded)?;
     let owned = names.iter().copied().collect::<BTreeSet<_>>();
 
     // The group's members are monomorphic in their own universes, so every occurrence of a member in a signature or a body denotes the group's own instance, which it carries from here on.
@@ -1398,12 +1403,20 @@ fn placed(term: Term, at: &Term) -> Term {
     }
 }
 
-/// A group's members elaborated, each named by its local ([`Context::within_group`]): every signature, the member in scope from its own on; every body, reading its siblings' signatures through their slots; and whatever they parked, drained, so the group closes over finished terms and no hole in it is filled once it has closed. Their signatures and bodies, with what is solved of them materialized.
+/// What a group's members elaborate to, what is solved of them materialized.
+struct ElaboratedMembers {
+    types: Vec<Term>,
+    bodies: Vec<Term>,
+    /// Those of `bodies` whose levels are their callers' ([`body_is_unfolded_to`]).
+    unfolded: Vec<Term>,
+}
+
+/// A group's members elaborated, each named by its local ([`Context::within_group`]): every signature, the member in scope from its own on; every body, reading its siblings' signatures through their slots; and whatever they parked, drained, so the group closes over finished terms and no hole in it is filled once it has closed.
 fn elaborate_members(
     context: &mut Context,
     defs: &[Definition<Lowered>],
     locals: &[Free],
-) -> Result<(Vec<Term>, Vec<Term>), Error> {
+) -> Result<ElaboratedMembers, Error> {
     let mut types = Vec::with_capacity(defs.len());
     for (def, local) in defs.iter().zip(locals) {
         // A member's type is that member's own: a proof written in it credits the member's binders, not those of the member the item was entered at.
@@ -1487,9 +1500,20 @@ fn elaborate_members(
     let bodies = bodies
         .iter()
         .map(|body| zonk_solved_term_metas(context, body))
-        .collect();
+        .collect::<Vec<_>>();
+    // Asked while a signature reads the members it calls through their slots: past this frame a member is a name with no value.
+    let mut unfolded = Vec::new();
+    for (type_, body) in read.iter().zip(&bodies) {
+        if body_is_unfolded_to(context, type_, body)? {
+            unfolded.push(body.clone());
+        }
+    }
 
-    Ok((types, bodies))
+    Ok(ElaboratedMembers {
+        types,
+        bodies,
+        unfolded,
+    })
 }
 
 /// The first member of a nominal item whose former's domains, a family's parameters and indices or a record's or a concept's parameters, name a member of the item, beside the member they name, each by its position: read off the entries as they elaborated, where a member is named by its local, one of `locals` in step. Positivity walks no index binder type, which is sound only because nothing the item declares stands there, and a family indexed by a family it is declared with is induction-induction, which no decision admits ([`Error::IndexedByItsGroup`]).

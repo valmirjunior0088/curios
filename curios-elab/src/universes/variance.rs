@@ -5,8 +5,10 @@
 //! The same walk reads a definition, once, where its levels have closed ([`definition_variances`]): which of them its value holds. A definition whose value is a struct or tuple literal is read a field at a time as well ([`field_variances`]), since a projection of it is that field's value, and one whose value is a field of one of its binders is marked so ([`parameter_field`]), since applied in full it is that field of its argument. Those vectors are the elaborator's alone, since the certifier decides two instances of a definition by unfolding them, so nothing holds them to a second reading.
 
 use {
-    crate::{Context, Error, Published, zonk_solved_term_metas},
-    curios_analysis::{Declarations, VarianceVectors, held_by, held_levels, variance_vectors},
+    crate::{Context, Error, Opened, Published, is_proof_in, zonk_solved_term_metas},
+    curios_analysis::{
+        Declarations, VarianceVectors, answers_a_type, held_by, held_levels, variance_vectors,
+    },
     curios_core::{
         Bound, Build, Entry, Families, Func, FuncType, Global, InductDecl, Level, LevelHead,
         ParameterField, Proj, RecGroup, Struct, StructDecl, Subterm, Term, Totality, Tuple,
@@ -182,7 +184,9 @@ pub fn definition_variances(
         Subterm::FuncType(FuncType { telescope, .. }) => Some(telescope),
         _ => None,
     };
-    let held: Box<dyn Fn(UniverseParam) -> bool> = match answers_a_type(type_) {
+    // A body that mentions no level holds none, whatever it answers.
+    let is_type = !universe_params(body).is_empty() && is_type_valued(context, type_)?;
+    let held: Box<dyn Fn(UniverseParam) -> bool> = match is_type {
         true => {
             let applied = match outer {
                 Some(telescope) => {
@@ -255,7 +259,8 @@ pub fn member_variances(
     group: Option<&BTreeSet<UniverseParam>>,
 ) -> Result<Vec<Variance>, Error> {
     match group {
-        Some(held) if !answers_a_type(type_) => Ok((0..universe_context.parameter_count)
+        Some(held) if held.is_empty() || !is_type_valued(context, type_)? => Ok((0
+            ..universe_context.parameter_count)
             .map(|index| match held.contains(&UniverseParam(index)) {
                 true => Variance::Invariant,
                 false => Variance::Irrelevant,
@@ -393,20 +398,16 @@ fn compared_in(context: &Context, parts: &[Term]) -> Option<BTreeSet<UniverseMet
     Some(held)
 }
 
-/// The levels still open that the body of a declaration answering a type holds where conversion compares them once an occurrence of it is unfolded; none for a declaration that answers anything else. A level among them that the body alone mentions is the declaration's parameter as a signature's is, where any other body level is a classifier nothing can observe.
+/// The levels still open that `body`, a declaration's that answers a type ([`body_is_unfolded_to`]), holds where conversion compares them once an occurrence of it is unfolded. A level among them that the body alone mentions is the declaration's parameter as a signature's is, where any other body level is a classifier nothing can observe.
 ///
 /// The body is read as a signature's parts are ([`compared_in`]), as it is written: a binder's annotation is unread, being the signature's to hold, and a member of a group is read as a `let` is, its siblings standing as the names they are assumed under. Where the body may hold any level, every level it mentions is held.
 ///
 /// `lifted` are the levels of the declaration's result sort alone, and none of them is held, nor any level conversion has joined to one: a body restates the sort it answers at wherever it says what it answers, in a match's goal, and cumulativity lifts the result there as at the signature's terminal.
 pub fn body_levels(
     context: &Context,
-    type_: &Term,
     body: &Term,
     lifted: &BTreeSet<UniverseMetaId>,
 ) -> BTreeSet<UniverseMetaId> {
-    if !answers_a_type(type_) {
-        return BTreeSet::new();
-    }
     profile!("body_levels");
     let body = zonk_solved_term_metas(context, body);
     let held = compared_in(context, slice::from_ref(&body))
@@ -419,14 +420,18 @@ pub fn body_levels(
         .collect()
 }
 
-/// Whether a definition of this type answers a type: its terminal, past every function type, is a sort.
-fn answers_a_type(type_: &Term) -> bool {
-    let mut terminal = type_;
-    while let Subterm::FuncType(FuncType { telescope, .. }) = &**terminal {
-        terminal = telescope.terminal();
-    }
+/// Whether the levels of `body`, a declaration's at `type_`, are its callers' where it holds them ([`body_levels`]): it mentions one still open, and answers a type. Asked where every name `type_` calls has its value: a member of a group is asked inside the group, a sibling having none past it.
+pub fn body_is_unfolded_to(
+    context: &mut Context,
+    type_: &Term,
+    body: &Term,
+) -> Result<bool, Error> {
+    Ok(!context.universe_metas_in(body).is_empty() && is_type_valued(context, type_)?)
+}
 
-    matches!(&**terminal, Subterm::Sort(_))
+/// Whether a definition of `type_` is a type, or a function answering one: the question positivity asks of a parameter ([`answers_a_type`]), its type reduced at every step, since a name for a sort is no other claim. A proof is none by its proposition's head where a declaration is that head ([`is_proof_in`]), so no such proposition is run to learn that its proof is no type.
+fn is_type_valued(context: &mut Context, type_: &Term) -> Result<bool, Error> {
+    Ok(!is_proof_in(context, &mut Opened::default(), type_)? && answers_a_type(context, type_)?)
 }
 
 /// Recompute the vector of each entry `published` declares over its zonked telescopes and hold the one the entry carries to it.

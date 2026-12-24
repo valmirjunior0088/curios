@@ -69,7 +69,7 @@ mod positivity;
 use positivity::*;
 pub use positivity::{
     Declarations, DeclaredPart, HoldsItself, MemberLabel, NotPositive, PositivityRefusal,
-    positivity_vectors,
+    answers_a_type, positivity_vectors,
 };
 
 mod variance;

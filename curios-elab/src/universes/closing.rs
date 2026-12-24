@@ -1,7 +1,10 @@
 //! How a declaration's levels close into its scheme, and the levels a family's instances hold sorted from those it leaves to its callers.
 
 use {
-    crate::{Context, Error, body_levels, compared_levels, family_levels, zonk_solved_term_metas},
+    crate::{
+        Context, Error, body_is_unfolded_to, body_levels, compared_levels, family_levels,
+        zonk_solved_term_metas,
+    },
     curios_core::{
         FuncType, Global, Subterm, Telescope, Term, UniverseContext, UniverseMetaId,
         stamp_declaration_instance, universe_metas,
@@ -129,9 +132,11 @@ pub fn finalize_definition(
     let mut compared = sort_family_levels(context, &[*name], &mut interface, &mut internal);
     compared.extend(compared_levels(context, &type_));
     // What a type-valued definition's body holds is what an occurrence of it unfolds to, so it is held as the signature's is, and a level the body alone mentions joins the interface with it. The result sort's own level stays determined, the body restating it where it says what it answers.
-    let unfolded = body_levels(context, &type_, &body, &determined);
-    interface.extend(unfolded.iter().copied());
-    compared.extend(unfolded);
+    if body_is_unfolded_to(context, &type_, &body)? {
+        let unfolded = body_levels(context, &body, &determined);
+        interface.extend(unfolded.iter().copied());
+        compared.extend(unfolded);
+    }
 
     let owned = BTreeSet::from([*name]);
     let universe_context =

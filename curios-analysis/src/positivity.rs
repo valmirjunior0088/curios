@@ -1159,8 +1159,8 @@ fn along<B: Bound>(telescope: &Telescope<B>, arguments: &[Term]) -> Vec<Option<T
     types
 }
 
-/// Whether a binder at `type_` is a type parameter: every value of it a type, or a function answering one once applied to everything it takes ([`codomain`]). A datum can apply such a value but never take apart what it answers. A tuple holding a type is none: a datum can project its other components and compute on them, as it can on a value parameter.
-fn answers_a_type<D: Driver>(driver: &mut D, type_: &Term) -> Result<bool, D::Error> {
+/// Whether a binder at `type_` is a type parameter, and a definition at it stands for a type: every value of it a type, or a function answering one once applied to everything it takes (`codomain`). A datum can apply such a value but never take apart what it answers. A tuple holding a type is none: a datum can project its other components and compute on them, as it can on a value parameter.
+pub fn answers_a_type<D: Driver>(driver: &mut D, type_: &Term) -> Result<bool, D::Error> {
     Ok(matches!(
         codomain(driver, type_)?.as_deref(),
         Some(Subterm::Sort(_))

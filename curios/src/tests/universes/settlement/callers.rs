@@ -380,6 +380,76 @@ fn a_type_valued_definitions_body_level_is_its_callers() {
     assert_eq!(typecheck(&program(large)), Ok(()));
 }
 
+// **A definition typed by a name or a call that comes to `Type` answers a type.** An abbreviation of `Type`, a function answering a function type into it, a computed `Type` and a sibling's call, at once or a step of its recursion in, each leave `Holder` the level its body holds, as `Type` written out does. A level its value drops is irrelevant either way.
+#[test]
+fn a_definition_whose_type_reduces_to_a_sort_answers_a_type() {
+    for (declared, held) in [
+        ("pub let Holder: Type = {held: Value, tag: Nat};", "Holder"),
+        (
+            "pub let Kind: Type = Type;
+            pub let Holder: Kind = {held: Value, tag: Nat};",
+            "Holder",
+        ),
+        (
+            "pub let Family(A: Type) -> Type => (A) -> Type;
+            pub let Holder: Family(Nat) = (_) => {held: Value, tag: Nat};",
+            "Holder(0)",
+        ),
+        (
+            "pub let Tower(n: Nat) -> Type => match n | 0 => Type | m + 1 => Tower(m) end;
+            pub let Holder: Tower(1) = {held: Value, tag: Nat};",
+            "Holder",
+        ),
+        (
+            "pub let K(n: Nat) -> Type => match n | 0 => Type | m + 1 => Holder end
+            and Holder: K(0) = {held: Value, tag: Nat};",
+            "Holder",
+        ),
+        (
+            "pub let K(n: Nat) -> Type =>
+                match n
+                | 0 => Type
+                | m + 1 => match m == 7 | true => Holder | false => K(m) end
+                end
+            and Holder: K(1) = {held: Value, tag: Nat};",
+            "Holder",
+        ),
+    ] {
+        let program = fill!(
+            r#"
+            use /std/{Nat}
+            pub struct Value: pub Type { A: Type }
+            pub let large: Value = Value { A = Type };
+            ${declared}
+            pub let held: ${held} = (held = large, tag = 0);
+            /std/print("held")
+            "#,
+            declared,
+            held
+        );
+        assert_eq!(typecheck(&program), Ok(()), "{declared}");
+    }
+
+    for answered in ["Type", "Kind"] {
+        let vectors = definition_variances(&fill!(
+            r#"
+            use /std/{Nat}
+            pub let Kind: Type = Type;
+            pub let Ignoring(A: Type) -> Type => Nat;
+            pub let Dropped(A: Type) -> ${answered} => Ignoring(A);
+            /std/print("dropped")
+            "#,
+            answered
+        ));
+        assert!(
+            vectors
+                .get("/Dropped")
+                .is_some_and(|vector| !vector.contains('=')),
+            "a level a definition's value drops is held where it answers `{answered}`: {vectors:?}",
+        );
+    }
+}
+
 // **The library's instances.** `/std/Cli` describes and parses a declaration at any level: `help` prints one whose reader answers a type, and `parse` walks it. The stock readers keep their level, a `Value` being invariant in it, so a declaration holds `nat` beside a reader of a type.
 #[test]
 fn the_command_line_parser_takes_a_spec_at_any_universe_instance() {
