@@ -90,6 +90,8 @@ struct Frame {
     calls: Vec<Call>,
     /// What reduction unfolds each member's local to while the bodies of a group that descends are checked, its folded selection ([`Calls::member_value`]). Empty for any other group, whose members stand for nothing.
     values: Vec<Term>,
+    /// Whether the group's check has ended ([`Certifier::close_group`]): the frame stands on through the group's tail, where a member is a function like any other.
+    closed: bool,
 }
 
 /// Where the recorder stood when a scope bracket opened, for [`Calls::retract`] to return to.
@@ -372,11 +374,12 @@ impl Calls {
 }
 
 impl Certifier<'_> {
-    /// The members of every group open for recording, outermost first.
-    pub(super) fn open_members(&self) -> Vec<Free> {
+    /// The members of every group whose check has not ended, outermost first.
+    pub(super) fn members_being_checked(&self) -> Vec<Free> {
         self.calls
             .frames
             .iter()
+            .filter(|frame| !frame.closed)
             .flat_map(|frame| frame.members.iter().copied())
             .collect()
     }
@@ -397,6 +400,7 @@ impl Certifier<'_> {
             path: Vec::new(),
             calls: Vec::new(),
             values: Vec::new(),
+            closed: false,
         });
     }
 
@@ -484,6 +488,7 @@ impl Certifier<'_> {
             return false;
         };
         frame.caller = None;
+        frame.closed = true;
         let read_by_value = !mem::take(&mut frame.values).is_empty();
         let typed = decide(mem::take(&mut frame.calls));
         // Past its bodies a member stands for nothing again until the tail binds it, so what the scope's tables read through its value goes.

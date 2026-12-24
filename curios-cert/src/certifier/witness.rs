@@ -6,7 +6,7 @@
 //!
 //! **An argument is read off the type asked.** Where what a constructor targets or a given function answers names one of its parameters, the argument is what stands at the same place in the type asked, read part for part through an application of as many arguments, a family or a structure of the same name and an intrinsic of the same kind, each forced at its head alone and no binder entered; a parameter it names nowhere is built. An argument read is typed at its parameter like any other, and one refused there gives no value, so a reading that goes wrong refuses.
 //!
-//! **A member of a group being checked gives nothing.** An inner recursion answering one in its place may call back the group around it, whose descent was shown with that recursion folded, and that group no longer descends once the recursion is read as the value it answers.
+//! **A value is made of no member of a group being checked.** An inner recursion answering one in its place may call back the group around it, whose descent was shown with that recursion folded, and that group no longer descends once the recursion is read as the value it answers. So the scope gives none, and an argument read off a type that names one gives no value. A type a value carries may name one, a parameter's, a list's element or what a family or a structure is given: nothing a value does runs it. A member's folded selection, which a reduct spells it by, names no local and is typed as the group it is, its own recursions asked for values of their own, and one that needs itself is refused ([`Certifier::typing_once`]).
 
 #[cfg(test)]
 mod tests;
@@ -26,15 +26,16 @@ use {
 /// A value of `type_` the certifier's typing accepts in the scope as it stands, or `None` where none is built: from the type's formers, from what the scope's locals give but the members of a group being checked, and from the effects' carriers.
 pub fn witness(certifier: &mut Certifier, type_: &Term) -> Result<Option<Term>, Error> {
     certifier.aside(|certifier| {
-        let open = certifier.open_members();
+        let checked = certifier.members_being_checked();
         let givens = certifier
             .local_names()
             .into_iter()
-            .filter(|name| !open.contains(name))
+            .filter(|name| !checked.contains(name))
             .map(|name| Term::free_var(&name))
             .collect();
         Building {
             certifier,
+            checked,
             givens,
             opened: Vec::new(),
             stated: Vec::new(),
@@ -47,6 +48,8 @@ pub fn witness(certifier: &mut Certifier, type_: &Term) -> Result<Option<Term>, 
 
 struct Building<'c, 'a> {
     certifier: &'c mut Certifier<'a>,
+    /// The members of the groups being checked, which no value is made of.
+    checked: Vec<Free>,
     /// The locals a value may be made of, innermost last.
     givens: Vec<Term>,
     /// The parameters of the functions being built, outermost first.
@@ -252,7 +255,7 @@ impl Building<'_, '_> {
         Ok(None)
     }
 
-    /// A value of every entry of `telescope` with its mark, each read at those built before it: the argument `read` holds at its position, where the certifier's typing accepts it there, and a value built where `read` holds none. `read` holds a position for every entry.
+    /// A value of every entry of `telescope` with its mark, each read at those built before it: the argument `read` holds at its position, where it names no member of a group being checked and the certifier's typing accepts it there, and a value built where `read` holds none. `read` holds a position for every entry.
     fn entries<B: Bound>(
         &mut self,
         telescope: Telescope<B>,
@@ -263,6 +266,14 @@ impl Building<'_, '_> {
         let mut cursor = telescope.cursor();
         while let Some(Entry { mark, domain, .. }) = cursor.entry() {
             let found = match read.next().expect("a position read for every entry") {
+                Some(argument)
+                    if self
+                        .checked
+                        .iter()
+                        .any(|member| argument.mentions_free(member)) =>
+                {
+                    None
+                }
                 Some(argument) => self.tested(argument, &domain)?,
                 None => self.value(&domain)?,
             };

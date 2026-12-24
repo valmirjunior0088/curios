@@ -144,6 +144,105 @@ fn a_recursion_takes_no_value_from_a_group_being_checked_around_it() {
     });
 }
 
+// Nor does it through a type: `h` answers `Empty` of an `Ap(Tag(m, f(m)))`, whose one constructor holds a function and what it is applied to, so read off that type the value `spin` would answer is `h(ap(f, m))`, which calls `f(m + 1)` in `f(m + 1)`. The control hands `f` another function, and has its value by the same reading.
+#[test]
+fn a_recursion_takes_no_value_naming_a_group_being_checked_around_it() {
+    control(
+        r#"
+        use /std/{Nat}
+
+        induct Empty : Type end
+
+        let E(n : Nat) -> Type => match n | 0 => Nat | _ + 1 => Empty end;
+
+        induct Tag(x : Nat, v : E(x)) : Type | tag() end
+        induct Ap : (Type) -> Type | ap(g : (n : Nat) -> E(n), x : Nat) : (Tag(x, g(x))) end
+        induct Packed(x : Nat, v : E(x)) : Type | packed(h : (Ap(Tag(x, v))) -> E(x + 1)) end
+
+        let mk(x : Nat, v : E(x)) -> Packed(x, v) =>
+            Packed/packed((a) => match a | ap(g, _) => g(x + 1) end);
+
+        pub let f(n : Nat, u : (n : Nat) -> E(n)) -> E(n) =>
+            match n
+            | 0 => 0
+            | m + 1 =>
+                match mk(m, u(m))
+                | packed(_h) =>
+                    let spin(k : Nat) -> E(m + 1) => spin(k);
+                    spin(0)
+                end
+            end;
+
+        /std/print("f")
+        "#,
+        b"f",
+    )
+    .refused(&[(", u : (n : Nat) -> E(n))", ")"), ("u(m)", "f(m)")])
+    .by_certifier_in("/f", |error| {
+        matches!(error, curios_cert::Error::NoValue { member: None, .. })
+    });
+}
+
+// The same value read off a type whose index is the call itself, which the search forces to the group's own selection: a term that names no member, and whose typing judges the group again, where the recursion inside is refused as here.
+#[test]
+fn a_recursion_takes_no_value_spelling_the_group_being_checked_around_it() {
+    control(
+        r#"
+        use /std/{Nat}
+
+        induct Empty : Type end
+
+        let E(n : Nat) -> Type => match n | 0 => Nat | _ + 1 => Empty end;
+
+        induct Ap : (x : Nat, v : E(x)) -> Type | ap(g : (n : Nat) -> E(n), x : Nat) : (x, g(x)) end
+        induct Packed(x : Nat, v : E(x)) : Type | packed(h : (Ap(x, v)) -> E(x + 1)) end
+
+        let mk(x : Nat, v : E(x)) -> Packed(x, v) =>
+            Packed/packed((a) => match a | ap(g, _) => g(x + 1) end);
+
+        pub let f(n : Nat, u : (n : Nat) -> E(n)) -> E(n) =>
+            match n
+            | 0 => 0
+            | m + 1 =>
+                match mk(m, u(m))
+                | packed(_h) =>
+                    let spin(k : Nat) -> E(m + 1) => spin(k);
+                    spin(0)
+                end
+            end;
+
+        /std/print("f")
+        "#,
+        b"f",
+    )
+    .refused(&[(", u : (n : Nat) -> E(n))", ")"), ("u(m)", "f(m)")])
+    .by_certifier_in("/f", |error| {
+        matches!(error, curios_cert::Error::NoValue { member: None, .. })
+    });
+}
+
+// Past its own check a group's member is a function like any other, so a recursion in the tail has the value the member answers: no `Big` is built of literals, `5 < 0` having no proof.
+#[test]
+fn a_recursion_takes_a_value_of_a_group_whose_check_has_ended() {
+    assert_eq!(
+        run(r#"
+        use /std/{Nat}
+        use /std/Bool/{Holds, True}
+
+        struct Big : Type { n : Nat, ok : Holds(5 < n) }
+
+        pub let of(k : Nat) -> Nat =>
+            let go(n : Nat) -> Big =>
+                match n | 0 => Big { n = 6, ok = True/qed() } | m + 1 => go(m) end;
+            let spin(j : Nat) -> Big => match j | 0 => go(k) | i => spin(i) end;
+            spin(0).n;
+
+        /std/print(Nat/to_str(of(3)))
+        "#),
+        b"6"
+    );
+}
+
 // What a recursion answers has a value where one is built of it: a literal of a carrier, a function over its parameters, a tuple or a record of values, a family's constructor whose payload is built, what the scope gives, applied where it is a function, and an effect's carrier, which is stated. Each is the answer of a recursion that does not end, accepted. A proof's own recursion is refused whatever it answers, for reaching itself.
 #[test]
 fn a_recursion_answering_a_type_of_which_a_value_is_built_is_accepted() {
