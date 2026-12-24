@@ -312,6 +312,26 @@ fn an_uncurried_member_is_droppable_at_no_call() {
     }
 }
 
+/// A member claimed to return at every call keeps the claim where the closure it returned has it too, and gives it up where that closure has none: a call of it now runs that closure.
+#[test]
+fn an_uncurried_member_is_known_to_return_where_its_closure_is() {
+    for returns in [false, true] {
+        let (mut module, leader, forwarder) = chain(Use::Applied, Use::Applied);
+        let step = module
+            .function_ids()
+            .find(|&id| module[id].debug_name.as_deref() == Some("step"))
+            .expect("the closure both members hand back");
+        module[step].terminates = returns;
+        for member in [leader, forwarder] {
+            module[member].terminates = true;
+        }
+        assert!(uncurry_returns(&mut module), "the class is admissible");
+        for member in [leader, forwarder] {
+            assert_eq!(module[member].terminates, returns);
+        }
+    }
+}
+
 /// A member nothing calls from outside the class takes its width from the class, and is rewritten with it.
 ///
 /// This is what "propagate the decision across tail-forwarding" has to mean. Tail-forwarding makes the members return through one another, so the class shares one stream of returned closures; a member with no caller of its own contributes no reading of that stream and contradicts none, and requiring it to be observed independently would decline a chain for a reason that is not one. `state_monad`'s `{/loop, /loop/2}` escapes that only because each of the two happens to have a caller.

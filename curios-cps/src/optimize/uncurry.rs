@@ -379,6 +379,7 @@ fn apply_class(
         extra.insert(member, params);
     }
 
+    let mut returns = true;
     for &member in members {
         let sentinel = module[member].return_cont;
         let carried = extra[&member]
@@ -415,7 +416,10 @@ fn apply_class(
             {
                 let returned = *returned;
                 // A function of another arity than the application every caller makes is handed back where no run arrives — see [`Module::applies`].
-                let absorbed = match module.applies(returned, carried.len()) {
+                let applied = module.applies(returned, carried.len());
+                // A function handed back at another arity is never run, so its verdict says nothing here.
+                returns &= !applied || module[returned].terminates;
+                let absorbed = match applied {
                     true => Node::ApplyFun {
                         callee: Callee::Known(returned),
                         args: carried.clone(),
@@ -425,6 +429,13 @@ fn apply_class(
                 };
                 module.set_node(node_id, absorbed);
             }
+        }
+    }
+
+    // A member now runs what it, or a member it tail-calls, handed back. The class is marked as one, so it keeps its verdict only where every function its members hand back and now run has one, though a member may reach only some of them. See [`Function::terminates`].
+    if !returns {
+        for &member in members {
+            module[member].terminates = false;
         }
     }
 
