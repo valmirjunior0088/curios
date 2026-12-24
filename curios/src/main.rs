@@ -821,12 +821,24 @@ fn dispatch() -> Result<(), Failure> {
                     .collect(),
             };
             // Every subject is admitted, and the width of each decided, before anything is written, so a refusal leaves every file as it was.
-            let admitted = subjects
-                .into_iter()
-                .map(|subject| {
-                    contract.admit_files(subject, manifest, &directory, &settings, cabinet, &stdin)
-                })
-                .collect::<Result<Vec<_>, _>>()?;
+            let mut admitted = Vec::with_capacity(subjects.len());
+            let mut given = None;
+            for subject in subjects {
+                let rewrites = contract
+                    .admit_files(subject, manifest, &directory, &settings, cabinet, &stdin)?;
+                // A text no file holds is written to standard output, where nothing would part two, and standard input given again is at its end.
+                if let Rewritten::Supplied(_, supplied) = &rewrites {
+                    let named = supplied.invoked().display().to_string();
+                    if let Some(first) = given.replace(named.clone()) {
+                        return Err(Refused::of("surplus subject")
+                            .stating("`format` takes one text that no file holds")
+                            .stating(format_args!("`{first}` gave one already"))
+                            .about_named(named)
+                            .into());
+                    }
+                }
+                admitted.push(rewrites);
+            }
 
             // The formatter is pure and reports changedness in its result; whether a `Changed` answer fails the run (`--check`) or rewrites the file is this loop's policy. The formatter refuses internally when its output would not reparse to the same program, so nothing corrupt is ever written.
             //

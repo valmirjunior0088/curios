@@ -181,6 +181,40 @@ fn a_dash_formats_standard_input_onto_standard_output() {
     );
 }
 
+/// One subject at most is a text no file holds: a second is refused before anything is written, standard input being at its end where it is given again. The control is one such text beside a file, both formatted.
+#[test]
+fn a_second_text_no_file_holds_is_refused() {
+    let root = temporary("given-twice");
+    for subjects in [["-", "-"], ["-", "/dev/stdin"], ["/dev/stdin", "-"]] {
+        for check in [&[][..], &["--check"]] {
+            write(&root, "scratch.crs", UNFORMATTED);
+            let arguments = [&["format"][..], check, &["scratch.crs"], &subjects].concat();
+            let refused = curios(&root, &arguments, UNFORMATTED);
+            let said = String::from_utf8_lossy(&refused.stderr);
+            assert!(!refused.status.success(), "{arguments:?}: {said}");
+            assert!(said.contains("surplus subject"), "{arguments:?}: {said}");
+            assert!(refused.stdout.is_empty(), "{arguments:?}");
+            assert_eq!(
+                fs::read_to_string(root.join("scratch.crs")).unwrap(),
+                UNFORMATTED,
+                "{arguments:?}"
+            );
+        }
+    }
+
+    write(&root, "scratch.crs", UNFORMATTED);
+    let both = curios(&root, &["format", "scratch.crs", "-"], UNFORMATTED);
+    assert!(
+        both.status.success(),
+        "{}",
+        String::from_utf8_lossy(&both.stderr)
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&both.stdout),
+        fs::read_to_string(root.join("scratch.crs")).unwrap()
+    );
+}
+
 /// Curios/Core the formatter moves: a definition whose body the canonical form writes on the line of its head.
 const UNFORMATTED_CORE: &str = "let /one : #NatType =\n    1;\n";
 
