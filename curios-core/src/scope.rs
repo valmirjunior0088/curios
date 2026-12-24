@@ -626,9 +626,9 @@ pub fn stamp_declaration_instance<B: Bound>(
     }
     let names = names.clone();
     let universes = universes.clone();
-    let mut visit = Visit::rewriting_shared(
+    let mut visit = Visit::restating_shared(
         |_, _| None,
-        Box::new(move |_, term| term.stamp_declaration_node(&names, &universes)),
+        Box::new(move |term| term.stamp_declaration_node(&names, &universes)),
     );
     value.traverse(&mut visit)
 }
@@ -1049,6 +1049,8 @@ impl Sharing {
 
 /// A term-level pre-hook for [`Visit`]: `Some(replacement)` substitutes the whole node at the current depth.
 type Rewrite = Box<dyn FnMut(usize, &Term) -> Option<Term>>;
+/// What a node is restated as over its own children, or `None` where it stands: a hook for [`Visit`].
+type Restate = Box<dyn FnMut(&Term) -> Option<Term>>;
 /// A level-level hook for [`Visit`], asked at every level of a node that carries universe data. It reads no depth: only a top-level item binds a universe, so a parameter names one thing wherever it stands.
 type LevelRewrite = Box<dyn FnMut(&Level) -> Level>;
 /// A quality-level hook for [`Visit`], asked at every sort a level hook is asked at. It reads no depth: only a top-level item binds a quality, so a parameter names one thing wherever it stands.
@@ -1180,6 +1182,8 @@ enum Mode {
     Capturing { oldest: u64 },
     /// A term-level pre-hook substitutes whole nodes before descending. A substituted node is not descended into.
     Rewriting(Rewrite),
+    /// A hook that states a node otherwise over the children it holds, which are then walked as any node's are. It is no walk that rewrites terms ([`Visit::rewrites_terms`]): the loop such a walk takes down a spine asks no node of the spine to be restated, so a spine is walked a node at a time.
+    Restating(Restate),
     /// A level-level hook, visiting only nodes that carry universe data, and what the walk does with a quality beside it.
     RewritingLevels(LevelRewrite, Qualities),
     /// [`Mode::Masking`] that also stands every level of the node itself down to a sentinel, keeping what it removed: the children and the levels, in traversal order. Every node is visited, a ground `Type 0` included — a comparison that aligns levels by position has to see the one that carries no universe data. This is one node of [`Term::level_differences`]'s walk over a pair.
@@ -1298,6 +1302,19 @@ where
         }
     }
 
+    /// A walk that states each node `restate` answers for otherwise, over the children the node holds, and walks those as it walks any: one visit a node, however many of the nodes above it are restated.
+    ///
+    /// **`restate` hands back the node's own children**, which the value walked keeps alive while the memo keys by their addresses; one that puts another term in a node's place is [`Visit::rewriting_shared`]'s.
+    fn restating_shared(visit: F, restate: Restate) -> Self {
+        Self {
+            term_depth: 0,
+            visit,
+            mode: Mode::Restating(restate),
+            memo: Memo::ByNode(HashMap::new()),
+            spines: HashMap::new(),
+        }
+    }
+
     /// A level hook at every level of every node that carries universe data, and what the walk does with a quality beside it, memoized on node identity and the binder depth: for hooks each a function of what it is handed, or whose effect is idempotent.
     fn rewriting_levels_shared(visit: F, levels: LevelRewrite, qualities: Qualities) -> Self {
         Self {
@@ -1386,6 +1403,7 @@ where
             Mode::Pruning
             | Mode::Capturing { .. }
             | Mode::Rewriting(_)
+            | Mode::Restating(_)
             | Mode::RewritingLevels(..)
             | Mode::Sharing { .. } => None,
         }
@@ -1398,11 +1416,20 @@ where
             Mode::Rewriting(rewrite) => rewrite(term_depth, term),
             Mode::Pruning
             | Mode::Capturing { .. }
+            | Mode::Restating(_)
             | Mode::RewritingLevels(..)
             | Mode::MaskingLevels { .. }
             | Mode::Filling { .. }
             | Mode::Sharing { .. }
             | Mode::Masking { .. } => None,
+        }
+    }
+
+    /// `term` as a restating visit's hook states it, whose children are then walked. `None` where the hook leaves it as it stands, and for every other visit.
+    pub(crate) fn restate(&mut self, term: &Term) -> Option<Term> {
+        match &mut self.mode {
+            Mode::Restating(restate) => restate(term),
+            _ => None,
         }
     }
 

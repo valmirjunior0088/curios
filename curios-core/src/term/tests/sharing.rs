@@ -4,7 +4,7 @@ use {
     crate::term::test_support::*,
     crate::*,
     curios_num::{Binary, Natural},
-    std::rc::Rc,
+    std::{collections::BTreeSet, rc::Rc},
 };
 
 #[test]
@@ -488,4 +488,35 @@ fn a_binders_use_is_read_without_entering_a_closed_subterm() {
 
     assert_eq!(used, (true, false));
     assert!(looked < 20, "the read looked at {looked} nodes");
+}
+
+/// A family's instance is stamped on a node and on the nodes its parameters hold in one walk, so a chain whose every type names the one before it twice is stamped a node once and stays a chain.
+#[test]
+fn stamping_an_instance_keeps_a_shared_chain_linear() {
+    let family = nominal("/T");
+    let depth = 16;
+    let chain = |universes: Universes| {
+        (0..depth).fold(Term::intrinsic(Intrinsic::NatType), |inner, _| {
+            Term::induct_type_at(
+                family,
+                universes.clone(),
+                [inner.clone(), inner],
+                Vec::<Term>::new(),
+            )
+        })
+    };
+    let instance = Universes::from(vec![Level::constant(1)]);
+
+    let stamped = stamp_declaration_instance(
+        &chain(Universes::default()),
+        &BTreeSet::from([family]),
+        &instance,
+    );
+
+    assert_eq!(stamped, chain(instance));
+    assert_eq!(
+        distinct_nodes(&stamped),
+        depth + 1,
+        "stamping an instance expanded the shared chain"
+    );
 }

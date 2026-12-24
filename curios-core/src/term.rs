@@ -37,7 +37,7 @@ use {
     super::{
         Bound, Enter, Extent, Families, Free, Global, Intrinsic, Level, MaskedLevels, Mention,
         Quality, QualityMetaId, Shaped, Traverse, UniverseMetaId, Universes, Var, Variance, Visit,
-        Visitor, stamp_declaration_instance, universe_metas,
+        Visitor, universe_metas,
     },
     curios_algebra::Rank,
     curios_common::recurse,
@@ -395,51 +395,34 @@ impl Term {
         term_metas.extend(self.metavars());
     }
 
-    /// Rewrite this node, if it is a nominal normal form of one of `names`, to denote the declaration instance `universes`, which it holds in its own universe vector. Returns `None` for every other node, leaving it to ordinary traversal.
-    ///
-    /// Nominal children are stamped explicitly because a rewrite hook replaces its node wholesale: an occurrence nested in a parameter or index must receive the same instance as the occurrence containing it.
+    /// This node over its own children, where it is a nominal normal form of one of `names`, denoting the declaration instance `universes`, which it holds in its own universe vector. `None` for every other node. The walk goes on to the children, so an occurrence nested in a parameter or an index receives the same instance.
     pub(crate) fn stamp_declaration_node(
         &self,
         names: &BTreeSet<Global>,
         universes: &Universes,
     ) -> Option<Self> {
-        fn stamp(terms: &[Term], names: &BTreeSet<Global>, universes: &Universes) -> Vec<Term> {
-            terms
-                .iter()
-                .map(|term| stamp_declaration_instance(term, names, universes))
-                .collect()
-        }
-
         let subterm = match &**self {
             Subterm::InductType(induct) if names.contains(&induct.name) => {
                 Subterm::InductType(InductType {
-                    name: induct.name,
                     universes: universes.clone(),
-                    params: stamp(&induct.params, names, universes),
-                    indices: stamp(&induct.indices, names, universes),
+                    ..induct.clone()
                 })
             }
             Subterm::Variant(variant) if names.contains(&variant.name) => {
                 Subterm::Variant(Variant {
-                    name: variant.name,
                     universes: universes.clone(),
-                    params: stamp(&variant.params, names, universes),
-                    tag: variant.tag.clone(),
-                    payload: stamp(&variant.payload, names, universes),
+                    ..variant.clone()
                 })
             }
             Subterm::StructType(struct_type) if names.contains(&struct_type.name) => {
                 Subterm::StructType(StructType {
-                    name: struct_type.name,
                     universes: universes.clone(),
-                    params: stamp(&struct_type.params, names, universes),
+                    ..struct_type.clone()
                 })
             }
             Subterm::Struct(struct_) if names.contains(&struct_.name) => Subterm::Struct(Struct {
-                name: struct_.name,
                 universes: universes.clone(),
-                params: stamp(&struct_.params, names, universes),
-                fields: stamp(&struct_.fields, names, universes),
+                ..struct_.clone()
             }),
             _ => return None,
         };
@@ -1590,6 +1573,9 @@ impl Term {
     {
         if let Some(replacement) = visit.rewrite_term(self) {
             return replacement;
+        }
+        if let Some(restated) = visit.restate(self) {
+            return restated.traverse_children(visit);
         }
         if visit.universes_only() && !self.has_universe_data() {
             return self.clone();
