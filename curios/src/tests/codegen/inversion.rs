@@ -1,7 +1,9 @@
 //! A structural recursion is a loop: each `/std` function written as a recursion on one peel enters a worker after the ANF optimizer, which takes the levels in turn and which the CPS optimizer makes a loop, so it keeps no frame a level.
 
 use {
+    crate::test_support::*,
     curios_anf::{BlockId, Rhs, Statement},
+    curios_common::fill,
     curios_module::RootSource,
     curios_pipeline::{Judging, Stage, compile_with_prelude},
     curios_surface::Entrypoint,
@@ -78,16 +80,21 @@ fn is_loop(module: &curios_anf::Module, body: BlockId) -> bool {
     )
 }
 
+/// The bodies of the functions of `module` named `name`, copies of one keeping its name.
+fn bodies_of(module: &curios_anf::Module, name: &str) -> Vec<BlockId> {
+    module
+        .function_ids()
+        .filter_map(|id| module.function(id))
+        .filter(|function| function.debug_name.as_deref() == Some(name))
+        .map(|function| function.body)
+        .collect()
+}
+
 #[test]
 fn every_recursion_on_one_peel_std_writes_is_a_loop_and_keeps_no_twin() {
     let (anf, cps) = optimized(PROGRAM);
     for name in RECURSIONS {
-        let bodies: Vec<BlockId> = anf
-            .function_ids()
-            .filter_map(|id| anf.function(id))
-            .filter(|function| function.debug_name.as_deref() == Some(name))
-            .map(|function| function.body)
-            .collect();
+        let bodies = bodies_of(&anf, name);
         assert!(!bodies.is_empty(), "{name} is in the program:\n{anf}");
         assert!(
             bodies.iter().all(|&body| is_loop(&anf, body)),
@@ -99,5 +106,81 @@ fn every_recursion_on_one_peel_std_writes_is_a_loop_and_keeps_no_twin() {
                 .all(|(function, _)| cps.twin(function).is_none()),
             "{name} keeps no twin:\n{cps}"
         );
+    }
+}
+
+/// A recursion copied for the constructor it is handed is a loop as the recursion is: the copy binds the literal ahead of its dispatch, and what the arms it did not take captured is no use of anything. The second style is one the program picks as it runs, which copies nothing.
+#[test]
+fn a_recursion_copied_for_a_literal_constructor_is_a_loop() {
+    for style in [
+        "Style/plain(3)",
+        "match count == 0 | true => Style/plain(3) | false => Style/loud(3) end",
+    ] {
+        let (anf, _) = optimized(&fill!(
+            r#"
+            use /std/{Nat, List, Bool, Io, Proc, print}
+            induct Style: pub Type
+            | plain(by: Nat)
+            | loud(by: Nat)
+            end
+            let fold(s: Style, n: Nat) -> Nat =>
+                match n
+                | 0 => 1
+                | p + 1 =>
+                    let r = fold(s, p);
+                    match s
+                    | plain(by) => (r * by + 1) % 1000
+                    | loud(by) => (r * by + 2) % 1000
+                    end
+                end;
+            let program() -> Io({}) =>
+                let arguments = Proc/args()!;
+                let count = List/length(arguments);
+                print(Nat/to_str(fold(${style}, count)));
+            program()
+            "#,
+            style = style
+        ));
+        let bodies = bodies_of(&anf, "/fold");
+        assert!(!bodies.is_empty(), "`fold` is in the program:\n{anf}");
+        assert!(
+            bodies.iter().all(|&body| is_loop(&anf, body)),
+            "`fold` over {style} is a loop:\n{anf}"
+        );
+    }
+}
+
+/// What a turn hands on decides which copy answers it: a recursion handed one constructor that hands on another takes one level of the first and every level after of the second. The control hands on what it was handed.
+#[test]
+fn a_recursion_copied_for_one_constructor_answers_another_by_the_original() {
+    for (handed, answer) in [("Style/loud(3)", "160"), ("s", "121")] {
+        let printed = run_raw(
+            &fill!(
+                r#"
+                use /std/{Nat, List, Io, Proc, print}
+                induct Style: pub Type
+                | plain(by: Nat)
+                | loud(by: Nat)
+                end
+                let fold(s: Style, n: Nat) -> Nat =>
+                    match n
+                    | 0 => 1
+                    | p + 1 =>
+                        let r = fold(${handed}, p);
+                        match s
+                        | plain(by) => (r * by + 1) % 1000
+                        | loud(by) => (r * by + 2) % 1000
+                        end
+                    end;
+                let program() -> Io({}) =>
+                    let arguments = Proc/args()!;
+                    print(Nat/to_str(fold(Style/plain(3), List/length(arguments))));
+                program()
+                "#,
+                handed
+            ),
+            &["a", "b", "c", "d"],
+        );
+        assert_eq!(printed, answer.as_bytes(), "`fold` handing on `{handed}`");
     }
 }

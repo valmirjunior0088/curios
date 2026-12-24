@@ -6,11 +6,11 @@
 //!                  go(0, z(a))
 //! ```
 //!
-//! **The envelope, structural in ANF.** The function's body is one dispatch it returns: a natural's `Switch` on a parameter whose one case is `0`, or an `UnconsSequence` on a parameter. Among the step arm's own statements is a self-call handed, in the peeled parameter's place, the predecessor the arm computes ahead of it (`n - 1`) or the suffix the peel binds, and every other parameter in its own place, or anything where the function never reads the parameter, as an erased type or proof is handed on as `unit`. It is the only reference the function's region makes to itself, every run of the arm reads its answer, and the dispatch and the predecessor are the only reads of the peeled parameter, which the loop leaves at its outermost value. Outside the envelope the pass is a no-op, never a miscompile.
+//! **The envelope, structural in ANF.** The function's body is statements that only name or build a value ([`builds`]) and one dispatch it returns: a natural's `Switch` on a parameter whose one case is `0`, or an `UnconsSequence` on a parameter. Among the step arm's own statements is a self-call handed, in the peeled parameter's place, the predecessor the arm computes ahead of it (`n - 1`) or the suffix the peel binds, and every other parameter in its own place, or anything where the function never reads the parameter, as an erased type or proof is handed on as `unit`. It is the only reference the function's region makes to itself, every run of the arm reads its answer, and the dispatch and the predecessor are the only reads of the peeled parameter, which the loop leaves at its outermost value. Outside the envelope the pass is a no-op, never a miscompile.
 //!
 //! **Every run reads the answer.** A call whose answer only some runs of the arm read is one the lowering places where it is read ([`curios-cps`'s README](../../../curios-cps/README.md#a-droppable-computation-runs-where-it-is-read)), so the recursion stops at the first level that does not read it, as `x == y && eql(xs, ys)` stops at the first unequal pair; its loop would run every level. So the arm's answer is read, and so is what the definition of a value read reads, chased across the arm's statements and its arms alike ([`Demand`]); the call's answer must be among it.
 //!
-//! **What runs in another order.** The recursion runs every level's statements ahead of its call from the outermost level in, then the base, then every level's statements after its call from the innermost out; the loop runs the base, then each level whole from the innermost out. The base and what follows each call keep their order, and the statements ahead of a call, which run later than they did, are held to perform nothing observable ([`Summary`]). Nothing runs earlier than a value it could depend on: the base reads only what the function was handed, and a statement ahead of the call only its own level's, so a proof erased from either still holds where it runs.
+//! **What runs in another order.** The recursion runs every level's statements ahead of its call from the outermost level in, then the base, then every level's statements after its call from the innermost out; the loop runs the base, then each level whole from the innermost out. The base and what follows each call keep their order, and the statements ahead of a call, which run later than they did, are held to perform nothing observable ([`Summary`]). The statements ahead of the dispatch, which every level ran, the loop runs once, ahead of the base: they read no parameter whose value changes from one level to the next, so each level built what the first did. Nothing runs earlier than a value it could depend on: the base reads only what the function was handed and what those statements built of it, and a statement ahead of the call only its own level's, so a proof erased from either still holds where it runs.
 
 #[cfg(test)]
 mod tests;
@@ -26,6 +26,38 @@ use {
     curios_tracing::profile,
     std::collections::{BTreeMap, BTreeSet},
 };
+
+/// Whether `statement` only names a value or builds one of values at hand, and computes nothing.
+///
+/// What stands ahead of a recursion's dispatch and computes is left there, and the recursion as written. A droppable computation is placed where it is read, and no deeper than where the function holding its reader is bound ([`curios-cps`'s README](../../../curios-cps/README.md#a-droppable-computation-runs-where-it-is-read)): a level of the recursion that reads none pays for none, and the loop, whose levels are a function bound below it, would pay for it whether any level read it or not.
+fn builds(statement: &Statement) -> bool {
+    match statement {
+        Statement::Functions { .. } => true,
+        Statement::Rec { .. } => false,
+        Statement::Let { rhs, .. } => match rhs {
+            Rhs::Alias(_)
+            | Rhs::Product { .. }
+            | Rhs::Construct { .. }
+            | Rhs::Project { .. }
+            | Rhs::Sequence {
+                operation: SequenceOp::ListBuild,
+                ..
+            } => true,
+            Rhs::Apply { .. }
+            | Rhs::Operation { .. }
+            | Rhs::Sequence { .. }
+            | Rhs::MatchVariant { .. }
+            | Rhs::SwitchBool { .. }
+            | Rhs::Switch { .. }
+            | Rhs::UnconsSequence { .. }
+            | Rhs::Cell { .. }
+            | Rhs::Box { .. }
+            | Rhs::Foreign { .. }
+            | Rhs::Intrinsic { .. }
+            | Rhs::Suspension { .. } => false,
+        },
+    }
+}
 
 /// Invert every recognized recursion into a loop, module-wide.
 pub fn invert_structural_recursion(module: &mut Module) {
@@ -77,7 +109,7 @@ enum Peel {
 }
 
 impl Inversion {
-    /// The inversion of `function` where it is in the envelope: its shape read off its body, then what the snapshot says of the peeled parameter's reads and of the statements ahead of the call.
+    /// The inversion of `function` where it is in the envelope: its shape read off its body, that what stands ahead of the dispatch only builds, then what the snapshot says of the peeled parameter's reads and of the statements ahead of the call.
     fn of(
         module: &Module,
         facts: &mut Option<(Analysis, Summary)>,
@@ -86,8 +118,8 @@ impl Inversion {
         let definition = module.function(function)?;
         let params = &definition.params;
         let body = module.block(definition.body)?;
-        let (&[dispatch], Terminator::Return(returned)) =
-            (body.statements.as_slice(), &body.terminator)
+        let (Some((&dispatch, prelude)), Terminator::Return(returned)) =
+            (body.statements.split_last(), &body.terminator)
         else {
             return None;
         };
@@ -217,6 +249,13 @@ impl Inversion {
         }
         // The call is the one reader of the suffix.
         if suffix.is_some_and(|suffix| analysis.value_uses(suffix) != 1) {
+            return None;
+        }
+        // What every level built is built once.
+        let built = prelude
+            .iter()
+            .all(|&statement| module.statement(statement).is_some_and(builds));
+        if !built {
             return None;
         }
         // What runs later than it did performs nothing a program could tell the order of.
@@ -423,15 +462,17 @@ impl Inversion {
             },
         );
         module.set_block_statements(base, Vec::new());
-        let mut statements = base_block.statements;
+        // What stands ahead of the dispatch stays ahead of the base and of the worker, which read it.
+        let mut statements = body.statements;
+        assert_eq!(
+            statements.pop(),
+            Some(dispatch),
+            "an inverted function's body ends in the dispatch it was recognized by"
+        );
+        statements.extend(base_block.statements);
         statements.push(binding);
         statements.extend(setup);
         statements.push(dispatch);
-        assert_eq!(
-            body.statements,
-            vec![dispatch],
-            "an inverted function's body is the dispatch it was recognized by"
-        );
         module.set_block_statements(definition.body, statements);
     }
 }

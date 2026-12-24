@@ -53,6 +53,22 @@ fn ask(builder: &mut Builder, foreign: ForeignId) -> Atom {
 
 /// A module whose entry calls `f(x, a)` on what host calls answer, so evaluation cannot close it, and whose `f` dispatches on `x` by `peel`: the base answers `a`, and the step arm what `step` builds. The module after optimization, printed.
 fn optimized(peel: Peel, step: impl FnOnce(&mut Builder, &Arm) -> Atom) -> String {
+    optimized_after(peel, |_, _| {}, step)
+}
+
+/// What stands ahead of a dispatch is built from: the peeled parameter `x`, the other parameter `a`, and a host call to make.
+struct Ahead {
+    x: ValueId,
+    a: ValueId,
+    poll: ForeignId,
+}
+
+/// [`optimized`], `f`'s body running what `ahead` builds before it dispatches.
+fn optimized_after(
+    peel: Peel,
+    ahead: impl FnOnce(&mut Builder, &Ahead),
+    step: impl FnOnce(&mut Builder, &Arm) -> Atom,
+) -> String {
     let mut builder = Builder::new();
     let poll = builder.foreign(row("/poll", WireType::Nat));
     let f = builder.reserve_function();
@@ -91,6 +107,7 @@ fn optimized(peel: Peel, step: impl FnOnce(&mut Builder, &Arm) -> Atom) -> Strin
     );
     let arm = builder.seal_block(Terminator::Return(answer));
     builder.open_block();
+    ahead(&mut builder, &Ahead { x, a, poll });
     let rhs = match head {
         None => Rhs::Switch {
             scrutinee: Atom::Value(x),
@@ -203,6 +220,63 @@ fn a_list_recursion_its_call_answers_into_becomes_a_loop() {
         affine(builder, answer, one)
     });
     assert!(loops(&printed), "{printed}");
+}
+
+/// `f(x, a) = …ahead…; match x | 0 => a | _ => f(x - 1, a) * 3 + 1`, what stands ahead built by `ahead`.
+fn stepped_after(ahead: impl FnOnce(&mut Builder, &Ahead)) -> String {
+    optimized_after(Peel::Nat, ahead, |builder, arm| {
+        let answer = call(
+            builder,
+            arm.f,
+            vec![Atom::Value(arm.tail), Atom::Value(arm.a)],
+        );
+        let one = nat(builder, 1);
+        affine(builder, answer, one)
+    })
+}
+
+/// `[a]`, a list of the one value.
+fn single(builder: &mut Builder, value: ValueId) {
+    builder.let_value(
+        None,
+        Rhs::Sequence {
+            operation: SequenceOp::ListBuild,
+            operands: vec![Atom::Value(value)],
+        },
+    );
+}
+
+/// `[a]` is one value at every level.
+#[test]
+fn a_recursion_building_ahead_of_its_dispatch_becomes_a_loop() {
+    let printed = stepped_after(|builder, ahead| single(builder, ahead.a));
+    assert!(loops(&printed), "{printed}");
+}
+
+/// `a < 7`, which nothing reads, is one value at every level too, and no level of the recursion pays for it.
+#[test]
+fn a_recursion_computing_ahead_of_its_dispatch_is_left_as_written() {
+    let printed = stepped_after(|builder, ahead| {
+        let seven = nat(builder, 7);
+        operation(builder, Operation::NatLt, Atom::Value(ahead.a), seven);
+    });
+    assert!(!loops(&printed), "{printed}");
+}
+
+/// The recursion asks the host at every level, and the loop would ask once.
+#[test]
+fn a_recursion_asking_the_host_ahead_of_its_dispatch_is_left_as_written() {
+    let printed = stepped_after(|builder, ahead| {
+        ask(builder, ahead.poll);
+    });
+    assert!(!loops(&printed), "{printed}");
+}
+
+/// `[x]` is another value at each level, and the loop would build it at the outermost alone.
+#[test]
+fn a_recursion_reading_its_peeled_parameter_ahead_of_its_dispatch_is_left_as_written() {
+    let printed = stepped_after(|builder, ahead| single(builder, ahead.x));
+    assert!(!loops(&printed), "{printed}");
 }
 
 /// `f(x, a) = f(x - 1, a) * 3 + x`: each level reads its own `x`, which the loop's turn would read at its outermost.

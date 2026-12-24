@@ -32,19 +32,19 @@ const MAX_SPINE_NODES: usize = 256;
 /// [`MAX_SPECIALIZATIONS`] bounds how many specializations are minted and says nothing about how large each one is, so alone it bounds a count while the cost is a product: sixty-four copies of a large self-recursive target multiply the module exactly as unbounded closure reification would. Counting mints is the cheap half of the answer; this is the other half.
 const MAX_SPECIALIZATION_NODES: usize = 100_000;
 
-/// Specialize every eligible literal-spine call site, module-wide.
-pub fn specialize_literal_spines(module: &mut Module) {
+/// Specialize every eligible literal-spine call site, module-wide, and say whether any was.
+pub fn specialize_literal_spines(module: &mut Module) -> bool {
     profile!("specialize_literal_spines");
     let analysis = Analysis::analyze(module);
     let targets = find_targets(module, &analysis);
     if targets.is_empty() {
-        return;
+        return false;
     }
 
     let def_index = definition_index(module);
     let sites = plan_sites(module, &def_index, &targets);
     if sites.is_empty() {
-        return;
+        return false;
     }
 
     let mut minter = Minter::new();
@@ -55,8 +55,11 @@ pub fn specialize_literal_spines(module: &mut Module) {
         }
     }
 
-    // Taking a match arm orphans the untaken arms' values; they stay live until the following prune tombstones them, so verification is deferred to the end of the driver.
+    // Taking a match arm orphans the untaken arms' values; they stay live until a prune tombstones them, so verification is deferred to the one the driver runs next.
+    let specialized = !rewrites.is_empty();
     apply(module, &minter, rewrites);
+
+    specialized
 }
 
 struct Target {

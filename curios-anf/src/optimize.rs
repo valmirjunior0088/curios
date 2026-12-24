@@ -32,7 +32,7 @@ const ROUNDS: usize = 8;
 /// The span [`optimize`] opens.
 pub const ANF_OPTIMIZE: &str = "anf_optimize";
 
-/// Run the ANF transformations in place: prune, fold the suspension tests of a program that cannot suspend and prune what they alone reached, evaluate, specialize, recover reconstruction identities, rebase, invert, and prune again (evaluation and specialization strand the code they collapse). The module must arrive verified; the compaction after the final prune re-verifies on exit. Taking a match arm during specialization orphans the untaken arms' values until that final prune tombstones them, so no intermediate verify runs after specialization.
+/// Run the ANF transformations in place: prune, fold the suspension tests of a program that cannot suspend and prune what they alone reached, evaluate, specialize and prune what the copies did not take, recover reconstruction identities, rebase, invert, and prune again (evaluation strands the code it collapses). The module must arrive verified; the compaction after the final prune re-verifies on exit. Taking a match arm during specialization orphans the untaken arms' values until the prune after it tombstones them, so nothing is verified between the two.
 ///
 /// Each prune is followed by a compaction whose [`Compaction`](super::Compaction) is dropped, so this must run on a module nothing else indexes into: the pipeline hands it the module `ErasedProgram::into_module` released, a linked program no fragment holds an identity of.
 ///
@@ -61,7 +61,11 @@ fn optimize_within(module: &mut Module) {
     }
     // Verified once for the loop rather than once per round. Every round installs only what `apply` proved closed and in scope, so a violation is a defect of that proof either way, and naming the round it happened in is all a per-round walk would buy — eight walks over a module that grows tenfold under reification.
     module.verify_structure();
-    specialize_literal_spines(module);
+    // The passes after it count who uses a value over every function the module holds, those in the arms a copy did not take among them.
+    if specialize_literal_spines(module) {
+        prune_unreachable(module);
+        compact(module);
+    }
     eliminate_reconstruction(module);
     rebase_monoid_recursion(module);
     // After the rebase, which makes an accumulator's loop of a recursion a monoid closes, where the inversion's loop would keep the order of its combines.
