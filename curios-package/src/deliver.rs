@@ -10,6 +10,9 @@
 //!
 //! **Judged before it is written out, where its asker has a pin, and filed under the digest it has.** The digest is computed as the delivery is read — a tree's from the object store, a module's from the file its transport fetched — so a delivery `curate` refuses by its pin is never filed, and goes with the staging. What is filed holds bytes that hash to its name by construction: a module is the file that was hashed, and a tree is hashed again as it was written, which a file system that respells a name or takes two names for one changes. What `pin` refuses of a tree it filed, a manifest that names another package or a row its hash does not cover, is read from the tree as filed, and is an entry nothing reaches, which the cabinet takes away as a filing command ends.
 
+#[cfg(test)]
+mod tests;
+
 use {
     crate::{
         Cabinet, FileHash, PRODUCTS, REPOSITORY_SIGNS, Refused, Row, Target, TreeHash, TreeHashing,
@@ -526,12 +529,28 @@ impl Git {
                 .stating(OsError(&error))
         };
 
+        // What the staging holds already was written from this tree: `clashing` let two paths by that this file system takes for one, whole or as one's directory.
+        let taken = |file: &Committed| {
+            Refused::of("path collision")
+                .stating(format_args!(
+                    "`{}` is one name with another path of the tree on this file system",
+                    file.path
+                ))
+                .stating("a file system may take two spellings of one letter for one, as macOS's do, so the package's author renames one of the two")
+        };
+
         self.blobs(files, (), |(), file, _, blob| {
             let at = tree.join(&file.path);
             if let Some(parent) = at.parent() {
-                fs::create_dir_all(parent).map_err(|error| unwritable(parent, error))?;
+                fs::create_dir_all(parent).map_err(|error| match error.kind() {
+                    io::ErrorKind::AlreadyExists | io::ErrorKind::NotADirectory => taken(file),
+                    _ => unwritable(parent, error),
+                })?;
             }
-            let mut created = File::create_new(&at).map_err(|error| unwritable(&at, error))?;
+            let mut created = File::create_new(&at).map_err(|error| match error.kind() {
+                io::ErrorKind::AlreadyExists => taken(file),
+                _ => unwritable(&at, error),
+            })?;
             io::copy(blob, &mut created).map_err(|error| unwritable(&at, error))?;
 
             Ok(())
