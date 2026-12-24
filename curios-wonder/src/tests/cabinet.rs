@@ -13,7 +13,7 @@ use {
     std::{
         cell::{Cell, RefCell},
         collections::BTreeMap,
-        fs,
+        fs, io,
         path::{Path, PathBuf},
     },
 };
@@ -239,7 +239,7 @@ fn a_file_rewritten_while_its_unit_compiles_leaves_the_cabinet_as_it_was() {
             self.reached.baseline(source, offered)
         }
 
-        fn put(&self, source: &UnitSource<'_>, unit: &Unit) {
+        fn put(&self, source: &UnitSource<'_>, unit: &Unit) -> io::Result<()> {
             if !self.rewritten.replace(true) {
                 fs::write(
                     &self.file,
@@ -247,7 +247,7 @@ fn a_file_rewritten_while_its_unit_compiles_leaves_the_cabinet_as_it_was() {
                 )
                 .expect("a rewritten module");
             }
-            self.reached.put(source, unit);
+            self.reached.put(source, unit)
         }
     }
 
@@ -579,6 +579,7 @@ fn a_cabinet_that_cannot_be_written_answers_as_one_that_can() {
     let overlay = Overlay::default();
     let asked = |root: &Path| {
         let verdicts = Verdicts::at(Cabinet::of(root, None));
+        let mut refusal = None;
         let answer = diagnostics(
             &Judging::default(),
             Subject::Unit {
@@ -586,10 +587,18 @@ fn a_cabinet_that_cannot_be_written_answers_as_one_that_can() {
             },
             &overlay,
             Some(&verdicts),
-            &mut |_| {},
+            &mut |progress| {
+                if let Progress::Filed {
+                    refused: Some(error),
+                    ..
+                } = progress
+                {
+                    refusal = Some(error.to_string());
+                }
+            },
         );
 
-        (answer, verdicts.refused())
+        (answer, refusal)
     };
 
     let (answer, refusal) = asked(&refused);
@@ -763,8 +772,8 @@ impl Cache for Noting<'_> {
         earlier
     }
 
-    fn put(&self, source: &UnitSource<'_>, unit: &Unit) {
-        self.cache.put(source, unit);
+    fn put(&self, source: &UnitSource<'_>, unit: &Unit) -> io::Result<()> {
+        self.cache.put(source, unit)
     }
 }
 

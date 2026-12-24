@@ -9,6 +9,7 @@ use {
     curios_core::{Definitions, Entrypoint, Global, Program, Term, Totality, Universes},
     curios_pipeline::{Earlier, Judging, Read, test_support::*},
     curios_surface::{Anchors, CoreFile, to_core},
+    std::io,
 };
 
 /// The declaration `/<path>`.
@@ -650,8 +651,9 @@ impl Cache for Keeping<'_> {
         Cache::baseline(self.0, source, offered)
     }
 
-    fn put(&self, source: &UnitSource<'_>, unit: &Unit) {
+    fn put(&self, source: &UnitSource<'_>, unit: &Unit) -> io::Result<()> {
         self.0.keep(source, unit);
+        Ok(())
     }
 }
 

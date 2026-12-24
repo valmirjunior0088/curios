@@ -284,7 +284,8 @@ impl TestSubject {
                 .as_ref()
                 .map(|(_, foreigns)| foreigns.clone())
                 .unwrap_or_default();
-            verdicts.payload_put(program, &sources, bytes.as_ref(), &foreigns, runs);
+            // What the cabinet refused of it goes no further: a program's tree has no node that says so.
+            let _ = verdicts.payload_put(program, &sources, bytes.as_ref(), &foreigns, runs);
         }
 
         Ok(tested)

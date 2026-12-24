@@ -109,7 +109,7 @@ impl Verdicts {
 
     /// File `bytes` as `program`'s payload, against what the fold just filed each of `units` as.
     ///
-    /// Called after the fold, which is what makes the units it took the right ones to record: each with what it was filed as in *this* compilation, whether it was reused or compiled. Best effort, exactly as a unit's write is — a cabinet that cannot be written costs the next invocation the work it would have saved and nothing else, and the refusal is kept for a caller to report rather than raised here.
+    /// Called after the fold, which is what makes the units it took the right ones to record: each with what it was filed as in *this* compilation, whether it was reused or compiled. Best effort, exactly as a unit's write is — a cabinet that cannot be written costs the next invocation the work it would have saved and nothing else, and the refusal is answered to the caller.
     ///
     /// **`units` is taken so this can refuse a compilation one of whose units has no place, and it is the same slice [`Verdicts::payload_get`] probes with.** The probe verifies each unit through `Verdicts::chain`, which refuses any unit `Verdicts::address` declines, so no payload filed over such a unit is ever found: not a stale answer, but an object rewritten by every build and found by none. Withholding the record is free, since the compilation it came from is correct either way.
     pub fn payload_put(
@@ -119,19 +119,19 @@ impl Verdicts {
         bytes: &[u8],
         foreigns: &ForeignStore,
         runs: Runs<'_>,
-    ) {
+    ) -> io::Result<()> {
         // What every unit of the compilation was filed as: a payload vouches for the whole of it, so a unit with no place leaves nothing to file.
         let Some(filed) = self.filed().filter(|filed| filed.len() == units.len()) else {
-            return;
+            return Ok(());
         };
 
         let (Some(cabinet), Some(compiler)) = (&self.cabinet, self.compiler()) else {
-            return;
+            return Ok(());
         };
 
         // A loader that read a file for no package has nothing a record can name it by.
         let Some(reads) = recorded(&program.loader.reads()) else {
-            return;
+            return Ok(());
         };
 
         let path = cabinet.payload(
@@ -156,13 +156,12 @@ impl Verdicts {
             .map_err(io::Error::other)
             .and_then(|record| replace(&path, &record, bytes));
 
-        if let Err(error) = filed {
-            self.refused.borrow_mut().get_or_insert(error.to_string());
-        }
         // What an interrupted filing left staged in the executable's object, swept by the filing that lands a payload there: each is a whole executable, and no other process renames it. Best effort, as the filing is.
         if let Some(object) = path.parent() {
             let _ = sweep(object, SystemTime::now());
         }
+
+        filed
     }
 }
 

@@ -73,7 +73,8 @@ pub fn opened(path: &Path) -> Option<Opened> {
 /// Shared by both families, so the argument holds in one place rather than twice: a payload and an object's `unit` file differ in what they hold and in nothing about how it is put there.
 pub fn replace(path: &Path, record: &[u8], artifact: &[u8]) -> io::Result<()> {
     // Every failure names the file it happened at: an error reading `Permission denied` alone leaves a reader guessing which family under `.curios/` refused.
-    let at = |error: io::Error| io::Error::other(format!("{}: {error}", path.display()));
+    let at =
+        |error: io::Error| io::Error::new(error.kind(), format!("{}: {error}", path.display()));
 
     let family = path
         .parent()
@@ -91,9 +92,10 @@ pub fn replace(path: &Path, record: &[u8], artifact: &[u8]) -> io::Result<()> {
 /// Never a link: a rename between two names of one file does nothing and says it succeeded, so a filer stopped with both names on one file would leave the next its staging name to trip on.
 pub fn set_aside(path: &Path, aside: &Path) -> io::Result<()> {
     match fs::rename(path, aside) {
-        Err(error) if error.kind() != io::ErrorKind::NotFound => {
-            Err(io::Error::other(format!("{}: {error}", aside.display())))
-        }
+        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(io::Error::new(
+            error.kind(),
+            format!("{}: {error}", aside.display()),
+        )),
         _ => Ok(()),
     }
 }

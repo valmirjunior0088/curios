@@ -6,7 +6,7 @@ use {
     curios_module::{PackageRoot, open_entrypoint},
     curios_package::{Cabinet, Governing, order},
     curios_pipeline::{Fold, Judging, Progress},
-    std::{cell::RefCell, path::Path},
+    std::{cell::RefCell, io, path::Path},
 };
 
 /// The entry every project here compiles: it uses the dependency, so the dependency is a unit of the compilation.
@@ -77,8 +77,9 @@ impl Cache for Overlaid<'_> {
         })
     }
 
-    fn put(&self, source: &UnitSource<'_>, unit: &Unit) {
+    fn put(&self, source: &UnitSource<'_>, unit: &Unit) -> io::Result<()> {
         self.0.keep(source, unit);
+        Ok(())
     }
 }
 
@@ -216,8 +217,8 @@ impl Cache for Watching<'_> {
         earlier
     }
 
-    fn put(&self, source: &UnitSource<'_>, unit: &Unit) {
-        Cache::put(self.verdicts, source, unit);
+    fn put(&self, source: &UnitSource<'_>, unit: &Unit) -> io::Result<()> {
+        Cache::put(self.verdicts, source, unit)
     }
 }
 

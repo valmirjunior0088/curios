@@ -804,7 +804,7 @@ An edit anywhere the program was built from is a miss, and so is a damaged or ha
 
 A question — [`wonder`](#wonder), and [`check`](#check) with it — reads the cabinet and files the units it compiled from the text on disk, the units a build would have filed and no payload, so a build after a question compiles only what the question did not, and the question after it compiles nothing. A unit it finds filed from an earlier text of the same sources it compiles over that unit as a baseline, as a build does, keeping every declaration that read nothing the edit changed; what it compiles that way it files as a build would have, so the question after a saved edit is the last to compile it. It files no unit compiled from text an editor holds unsaved, nor any unit after one, so a server asking on every keystroke files nothing.
 
-A cabinet that cannot be written costs the reuse and never the answer. The command goes on: each unit's `store` node closes `refused`, and why hangs beneath the first of them, once however many units went past it. [`wonder --server`](#wonder) says nothing of it.
+A cabinet that cannot be written costs the reuse and never the answer. The command goes on: the `store` node of each unit it could not take closes `refused`, and why hangs beneath the first refused for that reason. [`wonder --server`](#wonder) says nothing of it.
 
 A loose `.crs` file consults and writes nothing: it has no project, hence no cabinet. Standard input has none either, so its test program is compiled every time.
 

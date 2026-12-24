@@ -17,9 +17,10 @@ use {
     curios_wonder::{Ended, Telling},
     std::{
         cell::RefCell,
+        collections::BTreeSet,
         io, mem,
         path::{Path, PathBuf},
-        sync::atomic::{AtomicBool, Ordering},
+        sync::Mutex,
     },
 };
 
@@ -99,7 +100,8 @@ pub fn payload_of(
     );
 
     if let (Ok((payload, foreigns, _)), Some((cache, program))) = (&compiled, &filed) {
-        cache.payload_put(program, &sources, payload, foreigns, runs);
+        // What the cabinet refused of it goes no further: a program's tree has no node that says so.
+        let _ = cache.payload_put(program, &sources, payload, foreigns, runs);
     }
 
     compiled.map(|(payload, foreigns, tree)| Built {
@@ -222,8 +224,8 @@ impl How {
     }
 }
 
-/// Whether a command has said why its cabinet took nothing: said once, beneath the first `store` node the cabinet refused.
-static WHY_UNSTORED: AtomicBool = AtomicBool::new(false);
+/// The kinds of refusal the command has said why of: each is said once, beneath the first `store` node a cabinet refused for it.
+static WHY_UNSTORED: Mutex<BTreeSet<io::ErrorKind>> = Mutex::new(BTreeSet::new());
 
 /// A compile narrated: a tree for each unit the fold compiles, with a `check` node and, where there is a cabinet, a `store` node; and the subject's own tree, whose `check`, `build` and `emit` nodes open and close as the program reaches each stage. A unit the cabinet held narrates nothing.
 ///
@@ -293,7 +295,7 @@ impl Steps {
             .map(|(_, tree)| tree)
     }
 
-    /// Fold one [`Progress`] event onto the trees, opening and closing nodes as units and the entry begin and end. `verdicts` is the one the fold files into, which says whether a unit has a `store` node to come and, once its filing ends, whether the cabinet took it.
+    /// Fold one [`Progress`] event onto the trees, opening and closing nodes as units and the entry begin and end. `verdicts` is the one the fold files into, which says whether a unit has a `store` node to come.
     pub fn told(&mut self, progress: Progress<'_>, verdicts: Option<&Verdicts>) {
         match progress {
             Progress::Planned { units } => planned(units),
@@ -360,15 +362,16 @@ impl Steps {
                     tree.open(Step::Store, last);
                 }
             }
-            // A cabinet that took nothing says so at its node, and why beneath the first node it refused: a cabinet nobody can write refuses every unit for one reason, so the reason is one line however many units went past it.
-            Progress::Filed { unit } => {
-                let refusal = verdicts.and_then(Verdicts::refused);
-
+            // A cabinet that could not take the unit says so at its node, and why beneath the first node it refused for that reason: one nobody can write refuses every unit alike, so the reason is one line however many units went past it.
+            Progress::Filed { unit, refused } => {
                 if let Some(tree) = self.tree_of(unit) {
-                    match refusal {
-                        Some(reason) => {
-                            let why = (!WHY_UNSTORED.swap(true, Ordering::Relaxed))
-                                .then(|| Piece::from(reason));
+                    match refused {
+                        Some(error) => {
+                            let first = WHY_UNSTORED
+                                .lock()
+                                .expect("nothing panics while it is held")
+                                .insert(error.kind());
+                            let why = first.then(|| Piece::from(error.to_string()));
                             tree.ending_beneath("refused", why.into_iter().collect());
                         }
                         None => tree.done(),

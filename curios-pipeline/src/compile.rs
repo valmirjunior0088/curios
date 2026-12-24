@@ -36,7 +36,7 @@ use {
     std::{
         cell::{LazyCell, OnceCell},
         collections::BTreeSet,
-        fmt,
+        fmt, io,
         rc::Rc,
         sync::Arc,
     },
@@ -1470,9 +1470,9 @@ where
                         Some(unit.certification()),
                     );
                 }
-                // Handed over where its declarations are judged and erased, whatever is then said of the term that closes the program.
+                // Handed over where its declarations are judged and erased, whatever is then said of the term that closes the program. What the cache refused of it goes no further: a program's tree has no node that says so.
                 if let Some(cache) = cache {
-                    profile!("cache::put" => cache.put(source, &unit));
+                    let _ = profile!("cache::put" => cache.put(source, &unit));
                 }
 
                 let entry = match runner {
@@ -2148,8 +2148,10 @@ pub trait Cache {
         None
     }
 
-    /// Record what `source` compiled to. Best effort — a cabinet that cannot be written costs the next compilation the work, and nothing else.
-    fn put(&self, source: &UnitSource<'_>, unit: &Unit);
+    /// Record what `source` compiled to, answering why it could not be where it could not. Best effort: a cabinet that cannot be written costs the next compilation the work and nothing else, so the fold says what was answered ([`Progress::Filed`]) and goes on. A cache with nothing to file of a unit refused nothing.
+    ///
+    /// **A cabinet that cannot be written is invisible unless this is said.** Every compilation would compile everything again, and read as a compiler that is slow.
+    fn put(&self, source: &UnitSource<'_>, unit: &Unit) -> io::Result<()>;
 }
 
 /// A unit to compile another text of its sources over, with what it was compiled after and what the cache holds of what was made before: what a cache offers the fold on a miss.
@@ -2379,8 +2381,11 @@ where
     // Announced on its own: what a cache does with a unit is no part of compiling it, and it is where a large unit's record is made.
     if let Some(cache) = cache {
         progress(Progress::Filing { unit: &prefix });
-        profile!("cache::put" => cache.put(source, &unit));
-        progress(Progress::Filed { unit: &prefix });
+        let filed = profile!("cache::put" => cache.put(source, &unit));
+        progress(Progress::Filed {
+            unit: &prefix,
+            refused: filed.as_ref().err(),
+        });
     }
 
     answered(source, &unit)?;
@@ -2572,8 +2577,11 @@ pub enum Progress<'a> {
     Compiled { unit: &'a Qualifier },
     /// `unit`, just compiled, is about to be handed to the cache, which records what it compiled to and what each of its items read. Sent only where the fold has a cache, and followed by [`Progress::Filed`].
     Filing { unit: &'a Qualifier },
-    /// The cache has taken `unit`, or declined it: which, a cache says for itself.
-    Filed { unit: &'a Qualifier },
+    /// The cache has taken `unit`, or, where `refused` holds why, could not.
+    Filed {
+        unit: &'a Qualifier,
+        refused: Option<&'a io::Error>,
+    },
 }
 
 /// What a caller is told of a program's compile as it goes: each rung it produced ([`Stage`]), its lowering, as soon as it is made ([`ReadLowering`]), and the step the program announces itself with ([`Progress::Entry`]), which says what only its compile knows.

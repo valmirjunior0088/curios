@@ -7,7 +7,7 @@ use {
     curios_module::{RootSource, SYNTAX, UnitSource},
     curios_prelude::with_prelude,
     curios_unit::{Predecessors, Unit},
-    std::cell::Cell,
+    std::{cell::Cell, io},
 };
 
 const BASE: &str = "use /std/{Nat}\n\npub let answer: Nat = 42;\n";
@@ -40,8 +40,9 @@ impl Cache for Stub {
             })
     }
 
-    fn put(&self, _: &UnitSource<'_>, _: &Unit) {
+    fn put(&self, _: &UnitSource<'_>, _: &Unit) -> io::Result<()> {
         self.put.set(self.put.get() + 1);
+        Ok(())
     }
 }
 
@@ -93,7 +94,7 @@ fn folded_offered(
                     Progress::Reused(prefix) => format!("reused {}", prefix.join()),
                     Progress::Compiled { unit } => format!("compiled {}", unit.join()),
                     Progress::Filing { unit } => format!("filing {}", unit.join()),
-                    Progress::Filed { unit } => format!("filed {}", unit.join()),
+                    Progress::Filed { unit, .. } => format!("filed {}", unit.join()),
                     Progress::Entry { .. } => "entry".to_string(),
                 });
             },

@@ -22,7 +22,7 @@ use {
     std::{
         cell::RefCell,
         collections::{BTreeMap, BTreeSet},
-        fs,
+        fs, io,
         path::{Path, PathBuf},
         rc::Rc,
     },
@@ -258,7 +258,9 @@ fn the_withheld_root_is_offered_to_the_unit_taking_its_place() {
             None
         }
 
-        fn put(&self, _: &UnitSource<'_>, _: &Unit) {}
+        fn put(&self, _: &UnitSource<'_>, _: &Unit) -> io::Result<()> {
+            Ok(())
+        }
     }
 
     for (claim, offered) in [("std", true), ("other", false)] {

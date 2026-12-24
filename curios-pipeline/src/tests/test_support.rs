@@ -16,7 +16,7 @@ use {
     std::{
         cell::{Cell, RefCell},
         collections::{BTreeMap, BTreeSet},
-        fs,
+        fs, io,
         rc::Rc,
     },
 };
@@ -42,8 +42,9 @@ impl Cache for Keeping {
         })
     }
 
-    fn put(&self, _: &UnitSource<'_>, unit: &Unit) {
+    fn put(&self, _: &UnitSource<'_>, unit: &Unit) -> io::Result<()> {
         *self.kept.borrow_mut() = Some(unit.clone());
+        Ok(())
     }
 }
 

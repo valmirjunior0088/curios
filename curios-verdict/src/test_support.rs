@@ -220,7 +220,7 @@ fn read(
         None => compile_read(&judging, predecessors, &SYNTAX, source.claims(), &read),
     }
     .map_err(Unbuilt::Unmade)?;
-    verdicts.put(source, &unit);
+    verdicts.put(source, &unit).expect("the unit is filed");
 
     Ok(unit)
 }

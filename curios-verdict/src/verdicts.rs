@@ -181,7 +181,7 @@ fn contents(reach: &BTreeSet<String>, taken: &[Taken]) -> Option<Vec<(String, St
 
 /// The cabinet, as a compilation sees it — the fold's units through [`Cache`], and the invocation's own payload through [`Verdicts::payload_get`] and [`Verdicts::payload_put`].
 ///
-/// One handle for both because they are one cabinet: one compiler's directory holds every file of both families, the units the fold takes *are* what a payload was made from, and a directory nobody can write refuses both for one reason, which [`Verdicts::refused`] reports once.
+/// One handle for both because they are one cabinet: one compiler's directory holds every file of both families, the units the fold takes *are* what a payload was made from, and a directory nobody can write refuses both, each filing answering for itself.
 pub struct Verdicts {
     /// `None` for a handle with no cabinet behind it ([`Verdicts::kept_by`]): nothing is read and nothing is filed, and the handle is what its session keeps a unit through.
     cabinet: Option<Cabinet>,
@@ -191,10 +191,6 @@ pub struct Verdicts {
     compiler: OnceCell<Option<String>>,
     /// Every unit this fold has taken so far, in fold order: restored by [`Verdicts::hit`], kept by [`Verdicts::keep`] or filed by [`Cache::put`]. Read afterwards by [`Verdicts::payload_put`], which files what the whole fold compiled to.
     taken: RefCell<Vec<Taken>>,
-    /// Why the cabinet could not be written, if it could not.
-    ///
-    /// The first refusal and not a count: a cabinet nobody can write refuses every unit for one reason, so the reason is the whole of what a reader needs and repeating it per unit would say nothing new. Recorded rather than reported here because this crate has no terminal — see [`Verdicts::refused`].
-    refused: RefCell<Option<String>>,
     /// What the session this handle belongs to has in hand — `None` for a handle nobody attached one to, a one-shot question's or a build's, which keeps nothing and so copies nothing.
     session: Option<Session>,
     /// The executable the entry this handle's fold ends in is, by its package's name and its own — `None` for a handle told of none, which files no entry's unit. See [`Verdicts::executing`].
@@ -210,7 +206,6 @@ impl Verdicts {
             cabinet: Some(cabinet),
             compiler: OnceCell::new(),
             taken: RefCell::new(Vec::new()),
-            refused: RefCell::new(None),
             session: None,
             executable: None,
             packs: RefCell::new(BTreeMap::new()),
@@ -225,7 +220,6 @@ impl Verdicts {
             cabinet: None,
             compiler: OnceCell::new(),
             taken: RefCell::new(Vec::new()),
-            refused: RefCell::new(None),
             session: Some(session),
             executable: None,
             packs: RefCell::new(BTreeMap::new()),
@@ -398,13 +392,6 @@ impl Verdicts {
         self.compiler
             .get_or_init(|| compiler(self.cabinet.as_ref()?))
             .as_ref()
-    }
-
-    /// Why nothing was filed, for a caller with somewhere to say it.
-    ///
-    /// **A cabinet that cannot be written is invisible without this.** Every compilation silently recompiles everything, forever, and the only symptom is that builds are slower than they should be — which reads as the compiler being slow rather than as a directory being unwritable. It is not a failure: the verdict is unaffected, so this is reported and the build is not stopped.
-    pub fn refused(&self) -> Option<String> {
-        self.refused.borrow().clone()
     }
 
     /// The address `source` is filed at, or `None` when it may not be filed at all.
@@ -762,7 +749,7 @@ impl Cache for Verdicts {
     }
 
     /// Filed, and taken into the fold with what its object holds: [`Verdicts::payload_put`] files a payload under what every unit of the fold was filed as.
-    fn put(&self, source: &UnitSource<'_>, unit: &Unit) {
+    fn put(&self, source: &UnitSource<'_>, unit: &Unit) -> io::Result<()> {
         profile!("verdicts::put");
         let Some(placement) = self.placement(source, unit) else {
             // A unit with no place is still one the fold took: every unit after it is checked against it.
@@ -774,7 +761,7 @@ impl Cache for Verdicts {
             {
                 self.take(source, logged(&source.reads()), Some(unit.clone()), None);
             }
-            return;
+            return Ok(());
         };
 
         let record = Record::of(
@@ -793,16 +780,15 @@ impl Cache for Verdicts {
                 replace(&placement.path, &record, placement.stored.index())
             })
             .and_then(|()| self.collect(&placement.address, &kept));
-        // Best effort: a cabinet that cannot be written costs the next compilation the work it would have saved, and nothing else. What it must never do is cost the verdict — so this unit takes its place below whether or not any of it landed, and the refusal is kept for a caller to report rather than raised here.
-        match filed {
+        // Best effort: a cabinet that cannot be written costs the next compilation the work it would have saved, and nothing else. What it must never do is cost the verdict — so this unit takes its place below whether or not any of it landed, and the refusal is answered to the caller, which goes on.
+        if filed.is_ok() {
             // The session holds this very unit, now the bytes the object holds: a later hit on them is answered with it.
-            Ok(()) => self.filed_as(source, &placement.address, unit, &placement.contained),
-            Err(error) => {
-                self.refused.borrow_mut().get_or_insert(error.to_string());
-            }
+            self.filed_as(source, &placement.address, unit, &placement.contained);
         }
 
         self.placed(source, unit, placement.contained);
+
+        filed
     }
 }
 

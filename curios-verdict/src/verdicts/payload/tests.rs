@@ -104,7 +104,7 @@ fn invoke_over(
         return Invocation {
             reused: true,
             payload,
-            refused: verdicts.refused(),
+            refused: None,
         };
     }
 
@@ -115,7 +115,7 @@ fn invoke_over(
     // The module's own bytes stand in for machine code: the cabinet digests a payload and never reads it, and nothing here runs one.
     let payload =
         to_bytes(&module, Names::Written).expect("the module keeps to its engines' limits");
-    verdicts.payload_put(
+    let filed = verdicts.payload_put(
         &program,
         &sources,
         &payload,
@@ -126,7 +126,7 @@ fn invoke_over(
     Invocation {
         reused: false,
         payload,
-        refused: verdicts.refused(),
+        refused: filed.err().map(|error| error.to_string()),
     }
 }
 

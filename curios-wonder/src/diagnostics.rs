@@ -16,7 +16,7 @@ use {
     std::{
         cell::RefCell,
         collections::BTreeSet,
-        fs,
+        fs, io,
         path::{Path, PathBuf},
         sync::Arc,
     },
@@ -386,11 +386,12 @@ impl Cache for Overlaid<'_> {
     /// **The disk is asked as the unit is handed over**, of everything the fold has read so far, which is what catches a file rewritten while its unit compiled.
     ///
     /// **A unit that is not filed has no place in the cabinet.** No object is addressed after another, so a unit that cannot read it is restored as though it were not there, and one that can is compiled over its baseline, each stage asking again what it read of the unit that moved. Saying what an unfiled unit's object would hold costs a serialization of the whole unit, which on the standard library is most of what a cache would cost a keystroke, and nothing reads it.
-    fn put(&self, source: &UnitSource<'_>, unit: &Unit) {
+    fn put(&self, source: &UnitSource<'_>, unit: &Unit) -> io::Result<()> {
         self.cache.keep(source, unit);
 
-        if self.cache.taken_on_disk() {
-            Cache::put(self.cache, source, unit);
+        match self.cache.taken_on_disk() {
+            true => Cache::put(self.cache, source, unit),
+            false => Ok(()),
         }
     }
 }

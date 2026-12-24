@@ -9,7 +9,7 @@ use {
     curios_package::{Governing, order},
     curios_pipeline::{Fold, Judging, Progress},
     curios_surface::Anchors,
-    std::{cell::RefCell, collections::BTreeMap, path::Path},
+    std::{cell::RefCell, collections::BTreeMap, io, path::Path},
 };
 
 /// Three packages, each declaring the one below it and nothing further: `mid`'s `g` calls `base`'s `x`, and `top` proves that `g(0)` is `1`, which unfolds both.
@@ -58,11 +58,11 @@ impl Cache for Recorded<'_> {
         Some(unit)
     }
 
-    fn put(&self, source: &UnitSource<'_>, unit: &Unit) {
+    fn put(&self, source: &UnitSource<'_>, unit: &Unit) -> io::Result<()> {
         if !source.is_entry() {
             self.filed.borrow_mut().push(unit.certification().clone());
         }
-        Cache::put(self.verdicts, source, unit);
+        Cache::put(self.verdicts, source, unit)
     }
 }
 
@@ -82,8 +82,8 @@ impl Cache for Taking<'_> {
         hit
     }
 
-    fn put(&self, source: &UnitSource<'_>, unit: &Unit) {
-        Cache::put(self.verdicts, source, unit);
+    fn put(&self, source: &UnitSource<'_>, unit: &Unit) -> io::Result<()> {
+        Cache::put(self.verdicts, source, unit)
     }
 }
 
@@ -118,11 +118,43 @@ fn folded_chain(root: &Path) -> Result<Vec<String>, String> {
                 events.push(format!("recompiling {}", prefix.join()));
             }
             Progress::Reused(prefix) => events.push(format!("reused {}", prefix.join())),
+            Progress::Filed {
+                unit,
+                refused: Some(_),
+            } => events.push(format!("refused {}", unit.join())),
             _ => {}
         },
     );
 
     compiled.map(|_| events).map_err(String::from)
+}
+
+/// A refusal is told of the unit it refused and of none after it. A file stands where the first unit's object would, so that object alone cannot be made.
+#[test]
+fn a_refusal_is_told_of_the_unit_it_refused() {
+    let root = chained("refused-one", "n + 1");
+    let governing = Governing::of(&root.join("top"), None).expect("a governed package");
+    let library = order(&governing)
+        .expect("a resolvable library")
+        .into_units();
+    let verdicts = Verdicts::at(own(&root));
+    let address = verdicts
+        .address(&UnitSource::mounted(&library[0]))
+        .expect("a package's library has an address");
+    let compiler = verdicts.compiler().expect("the compiler is identified");
+    let object = own(&root).object(compiler, &address);
+    fs::create_dir_all(object.parent().unwrap()).unwrap();
+    fs::write(&object, "").unwrap();
+
+    assert_eq!(
+        folded_chain(&root).expect("the chain builds"),
+        [
+            "compiling /base",
+            "refused /base",
+            "compiling /mid",
+            "compiling /top"
+        ]
+    );
 }
 
 /// A unit taken back from an object carries the record the certifier filed beside it, every entry whole — its totality and what judging it read — so a later walk reads the verdicts on its definitions from the cabinet rather than from what elaboration concluded, and the reads a recompile over it invalidates along.
@@ -411,8 +443,9 @@ impl Cache for Unfiled<'_> {
         self.0.baseline(source, offered)
     }
 
-    fn put(&self, source: &UnitSource<'_>, unit: &Unit) {
+    fn put(&self, source: &UnitSource<'_>, unit: &Unit) -> io::Result<()> {
         self.0.verdicts.keep(source, unit);
+        Ok(())
     }
 }
 
