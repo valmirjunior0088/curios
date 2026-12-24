@@ -550,12 +550,7 @@ fn reported(
                 ),
             };
 
-            no_value(
-                &recursion,
-                type_,
-                &reader,
-                refused_at(anchors, owner.as_ref()),
-            )
+            no_value(&recursion, type_, &reader, Declared { anchors, owner })
         }
         _ => {
             let spelling = Spelling::for_refusal(definitions, scope, syntax);
@@ -585,15 +580,20 @@ fn certifier_refused(
 }
 
 /// The compile error that says `recursion`, a recursion not shown to end, answers a type the certifier built no value of ([`curios_cert::Error::NoValue`]): its type, `type_`, written past its parameters by `reader`, and, where what it answers names a local, one of those parameters or a binder around the recursion, that a parameter at it would give it one. A type that names none holds nothing a caller chooses, and may be one no caller could hand, so there the line is not said.
+///
+/// **The type is quoted where its author wrote it** ([`Declared::quoted`]): the certifier holds a method where the program wrote an operator, and no reader could write that back.
 fn no_value(
     recursion: &str,
     type_: &Term,
     reader: &Spelling,
-    at: Option<curios_common::Span>,
+    declared: Declared<'_>,
 ) -> CompileError {
     let answer = past_parameters(type_);
     let chosen = answer.mentions().locals().next().is_some();
-    let answer = reader.term(&answer);
+    let answer = match declared.quoted(&answer) {
+        Some(written) => written.to_string(),
+        None => reader.term(&answer),
+    };
     let mut said = Said::line("no value");
     said.stating(format_args!(
         "{recursion} is not shown to end, and no value of what it answers, `{answer}`, was found"
@@ -605,7 +605,42 @@ fn no_value(
         said.stating(format_args!("a parameter at `{answer}` would give it one"));
     }
 
-    CompileError::Failure(vec![Report::of(at, said)])
+    CompileError::Failure(vec![Report::of(declared.at(), said)])
+}
+
+/// The declaration a refusal is about, `owner`, or the term a program closes with where it is none, as `anchors` hold what was written of it.
+#[derive(Clone, Copy)]
+struct Declared<'a> {
+    anchors: &'a [&'a Anchors],
+    owner: Option<Global>,
+}
+
+impl<'a> Declared<'a> {
+    fn at(&self) -> Option<curios_common::Span> {
+        refused_at(self.anchors, self.owner.as_ref())
+    }
+
+    /// The text `term` was written as in this declaration, on one line. `None` for a term no one wrote there — a method's type is written in its concept, whose names are not this reader's — for one whose text is gone, and for one that runs over a line's end.
+    fn quoted(&self, term: &Term) -> Option<&'a str> {
+        let at = term.extent()?;
+        let written_here = match &self.owner {
+            Some(owner) => self
+                .anchors
+                .iter()
+                .find_map(|anchors| anchors.text_key(owner))
+                .is_some_and(|key| key == (at.anchor, at.stamp)),
+            None => at.anchor == curios_core::Anchor::of(curios_core::Anchored::Entry),
+        };
+        if !written_here {
+            return None;
+        }
+
+        self.anchors
+            .iter()
+            .find_map(|anchors| anchors.text(at.anchor, at.stamp))?
+            .get(at.start as usize..at.end as usize)
+            .filter(|text| !text.contains('\n'))
+    }
 }
 
 /// What a function of type `type_` answers past every parameter it is written with, each opened at a local hinted as its binder is and minted past every local `type_` names.
