@@ -246,14 +246,6 @@ fn spine_key(value: &Value, out: &mut String) {
         Value::Bytes(packed) => {
             let _ = write!(out, "d{:?}", packed.as_bytes());
         }
-        Value::List(elements) => {
-            out.push('[');
-            for element in elements.elements().iter() {
-                spine_key(element, out);
-                out.push(',');
-            }
-            out.push(']');
-        }
         Value::Product(schema, fields) => {
             let _ = write!(out, "P{}(", schema.index());
             for field in fields.iter() {
@@ -270,7 +262,9 @@ fn spine_key(value: &Value, out: &mut String) {
             }
             out.push(')');
         }
-        Value::Closure(_) => out.push_str("<closure>"),
+        Value::List(_) | Value::Closure(_) => {
+            unreachable!("a spine is made of constants, products and constructions alone")
+        }
     }
 }
 
