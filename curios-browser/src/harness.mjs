@@ -79,7 +79,7 @@ class Made {
  * - `status`, `stdio`, `deadlock`: the wire code table, the numbers the standard streams are and the report of a program suspended on nothing, from the configuration curios-browser renders;
  * - `rows`: from that configuration too — the name the standard library declares each of the host's rows under, beside the host method that answers it;
  * - `args`: optional, the program's name and then its arguments, each a `Uint8Array`, which a page passes and the playground does not;
- * - `hooks`: optional `{ onStdout?, onStderr?, foreign? }` — `onStdout`/`onStderr` are streaming callbacks, each handed every write to its stream as a `Uint8Array` it owns, which the run then keeps no copy of; `foreign` implements `foreign` declarations, keyed by fully qualified name (e.g. `{ "/frobnicate": fn }`), each held to its row as `checked` states, and answers a row before the host does — at once, or later by a promise, the call suspending while it is pending and the signal the hook was handed aborted where the call is cancelled.
+ * - `hooks`: optional `{ onStdout?, onStderr?, foreign? }` — `onStdout`/`onStderr` are streaming callbacks, each handed every write to its stream as a `Uint8Array` it owns, which the run then keeps no copy of; `foreign` implements `foreign` declarations, keyed by fully qualified name (e.g. `{ "/frobnicate": fn }`), each held to its row as `checked` states, and answers a row before the host does — at once, or later by a promise, the call suspending while it is pending and the signal the hook was handed aborted where the call is cancelled or the run ends.
  *
  * Resolves to `{ stdout, stderr, exitCode, trap, returned }`: the output of each stream no hook took, accumulated, the code the program exited with (0 when `main` returns), the trap message if execution failed instead, and whether `main` returned, which an exit, `0` included, a deadlock and a trap do not — what a test program's runner reads a test's records by. What the entry yields is the unit every program yields, which is not read.
  */
@@ -540,7 +540,7 @@ export async function run(config) {
     throw new Error(`ffi ${row.name}: ${what}`);
   };
 
-  // A program's own `foreign` row, implemented by `hook`: the operands decoded into copies the hook owns, then an `AbortSignal` that fires where the call is cancelled, and what it answers held to the row's results and copied in — nothing for a row with none, the one value for a row with one, and an object keyed by exactly the results' labels for a row with several, or a promise of one of those, which answers the row later. A row that does not return is answered by a hook that does not either, which ends the program by throwing. A violation stops the program, naming the row.
+  // A program's own `foreign` row, implemented by `hook`: the operands decoded into copies the hook owns, then an `AbortSignal` that fires where the call is cancelled or the run ends with it pending, and what it answers held to the row's results and copied in — nothing for a row with none, the one value for a row with one, and an object keyed by exactly the results' labels for a row with several, or a promise of one of those, which answers the row later. A row that does not return is answered by a hook that does not either, which ends the program by throwing. A violation stops the program, naming the row.
   const checked =
     (row, hook) =>
     (...operands) => {
@@ -656,12 +656,20 @@ export async function run(config) {
   // What ends the sleep of the wait in force, where one is.
   let wake;
 
+  // The controllers of the hooks' promises still pending. A trap ends the run with no cancel, so what is left here is aborted where the run ends, as a host drops with its store what it was still waiting on.
+  const awaited = new Set();
+
   // File a hook's promise under a handle of its own, ready once the promise settles, and answer the token the call suspends on: that handle, as an `Option(Handle)` holding it crosses. The promise is attached to here and nowhere else, so one pending through any number of waits holds nothing of them: settling, it says so in its entry, which the next wait reads, and wakes the wait in force. Closing the handle aborts the hook's signal.
   const filed = (pending) => {
+    awaited.add(pending.controller);
+
     const entry = {
       settled: false,
       ready: () => entry.settled,
-      close: () => pending.controller.abort(),
+      close: () => {
+        awaited.delete(pending.controller);
+        pending.controller.abort();
+      },
       lowered: pending.lowered,
     };
 
@@ -675,6 +683,7 @@ export async function run(config) {
         },
       )
       .then(() => {
+        awaited.delete(pending.controller);
         entry.settled = true;
         wake?.();
       });
@@ -886,5 +895,9 @@ export async function run(config) {
     }
 
     return { ...result(), exitCode: null, trap: String(error) };
+  } finally {
+    for (const controller of awaited) {
+      controller.abort();
+    }
   }
 }

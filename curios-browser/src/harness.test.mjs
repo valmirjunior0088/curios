@@ -1167,6 +1167,45 @@ main()
   assert.deepEqual([exitCode, stdout, aborted], [0, "timed out", true]);
 });
 
+test("a run that traps aborts the signal of a hook whose promise is pending, and of no other", async () => {
+  const aborted = [];
+
+  const { exitCode, trap } = await execute(
+    `
+foreign hang(Nat) -> Nat;
+foreign soon(Nat) -> Nat;
+foreign boom() -> Nat;
+use /std/{Io}
+use /std/time/{Duration}
+let main() -> /std/Io({}) =>
+    let after = Io/bind(Io/sleep(Duration/of_millis(10)), (_) => boom());
+    let _ = Io/both(hang(1), Io/both(soon(1), after))!;
+    Io/pure(());
+main()
+`,
+    {
+      foreign: {
+        "/hang": (_, signal) =>
+          new Promise(() => {
+            signal.addEventListener("abort", () => aborted.push("hang"));
+          }),
+        "/soon": (n, signal) => {
+          signal.addEventListener("abort", () => aborted.push("soon"));
+
+          return Promise.resolve(n);
+        },
+        "/boom": () => {
+          throw new Error("boom");
+        },
+      },
+    },
+  );
+
+  assert.equal(exitCode, null);
+  assert.match(trap, /boom/);
+  assert.deepEqual(aborted, ["hang"]);
+});
+
 const INTERLEAVED = `
 use /std/{print, print_err}
 let main() -> /std/Io({}) =>
