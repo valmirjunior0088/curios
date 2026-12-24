@@ -269,7 +269,7 @@ pub use Finish/{finish}
 
 --- What a resource is closed through before the scope it was opened into closes it. Closing one already closed does nothing, so the scope's own close after an early one is harmless.
 pub concept Close(S: Type): pub Type {
-    --- Close the resource now.
+    --- Close the resource now. What a stream still holds of its writes is dropped, as what a write cancelled where it waited left: `flush` it first where that must arrive. A failure the system meets in closing is not answered.
     close(S) -> Io({}),
 }
 
@@ -489,7 +489,7 @@ pub let all(@A: Type, actions: List(Io(A))) -> Io(Vec(A, List/length(actions))) 
 
 --- The answer of the first of `actions` to finish; every other one is cancelled where it waits. They are stepped in list order, so of two that can answer at once the earlier wins: `select([a, Io/pure(d)])` tries `a` and answers `d` rather than wait, and in a loop an action that is always ready starves the ones after it. Which action answered is its answer's to say. With no action, nothing answers.
 ---
---- Every action of `/std` cancelled where it waits has lost nothing: what it took before it waited is answered already or kept where the drop cannot reach it, so a take, a read, a join, a `Future`'s wait, a sleep, a `write`, a `copy` and a `Reader`'s reads can be dropped and run again without loss. A write takes its whole message before it waits, which the stream then holds and hands on whole; a reader keeps what it read ahead in itself. Keep what must not be lost as the last step of its action, and do what follows after `select` answers. An action of your own that holds something across a wait of its own keeps it where a drop cannot lose it: in a `Box` before it waits, as `Io/Reader` keeps the bytes it read ahead, or in a release deferred to its scope, which is told the scope was `cancelled`.
+--- Every action of `/std` cancelled where it waits has lost nothing: what it took before it waited is answered already or kept where the drop cannot reach it, so a take, a read, a join, a `Future`'s wait, a sleep, a `write`, a `copy` and a `Reader`'s reads can be dropped and run again without loss. A write takes its whole message before it waits, which the stream then holds and hands on whole; a reader keeps what it read ahead in itself. Closing a stream drops what it holds, so what a cut write left there is handed on by a `flush` or a `finish` before the stream is closed. Keep what must not be lost as the last step of its action, and do what follows after `select` answers. An action of your own that holds something across a wait of its own keeps it where a drop cannot lose it: in a `Box` before it waits, as `Io/Reader` keeps the bytes it read ahead, or in a release deferred to its scope, which is told the scope was `cancelled`.
 pub let select(@A: Type, actions: List(Io(A))) -> Io(A) =>
     let won: Future(A) = Future/new()!;
     let () = drive(List/map(actions, (a: Io(A)) => into(a, won)), nothing_more(), answered(won))!;

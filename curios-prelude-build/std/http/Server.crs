@@ -210,7 +210,7 @@ let allowed: Response =
         headers = [Field/of("allow", "GET, HEAD, POST, PUT, DELETE, PATCH, OPTIONS")],
         body = 0x[] };
 
---- What a server does with one connection of `scheme`: read a request as its framing delimits it, hand it to `handler`, write the reply, and end the connection as HTTP asks — the sending half ended, what the peer still sends read until it closes or falls quiet, and the close left to whoever opened the connection. A request the reader refuses is answered with the status its refusal names, and one that has not arrived whole within `s.timeout` 408; `OPTIONS *`, which asks about the server and no resource, is answered by the server with the methods it reads, and no handler sees it; a peer that sends nothing is told nothing. Every reply carries the `Date` it is sent at, unless its handler dated it. `serve` and `serve_tls` run it over a listener of their own, and a program with a listener of its own hands it each socket it accepts. `o` is the scope whose resources `handler` may use, the connection's or one around it.
+--- What a server does with one connection of `scheme`: read a request as its framing delimits it, hand it to `handler`, write the reply, and end the connection as HTTP asks — the sending half ended, what the peer still sends read until it closes or falls quiet, and the close left to whoever opened the connection. A request the reader refuses is answered with the status its refusal names, and one that has not arrived whole within `s.timeout` 408; `OPTIONS *`, which asks about the server and no resource, is answered by the server with the methods it reads, and no handler sees it; a peer that sends nothing is told nothing. A connection that fails before its request is read, and a reply that could not be sent, end the connection and are reported nowhere: `handler` is not told that its reply was lost. Every reply carries the `Date` it is sent at, unless its handler dated it. `serve` and `serve_tls` run it over a listener of their own, and a program with a listener of its own hands it each socket it accepts. `o` is the scope whose resources `handler` may use, the connection's or one around it.
 pub let answer(
     o: Io/Scope,
     @N: (Type) -> Type,
@@ -239,7 +239,7 @@ pub let answer(
             end
         end;
 
---- Every connection to `host` at `port` answered by `handler` as `answer` answers one, in the clear: one request per connection in a branch of its own, until an accept fails, when the connections still open are answered. The answer is why the serving stopped, as `Listener/serve` answers it, and `handler` may use what is open in `o`, as a handler of `Listener/serve` may. A slow request holds up no other connection.
+--- Every connection to `host` at `port` answered by `handler` as `answer` answers one, in the clear: one request per connection in a branch of its own, until an accept fails, when the connections still open are answered. The answer is why the serving stopped, as `Listener/serve` answers it, and `handler` may use what is open in `o`, as a handler of `Listener/serve` may. A slow request holds up no other connection. Nor does one that fails, which is reported nowhere, as `answer` says.
 pub let serve(
     o: Io/Scope,
     @N: (Type) -> Type,
@@ -251,7 +251,7 @@ pub let serve(
 ) -> Io/Within(o, Io/Error) =>
     Listener/serve(o, host, port, answer(o, s, Url/Scheme/http(), handler));
 
---- `serve` under TLS: every connection is upgraded with the certificate chain `cert` and the private key `key` before a request is read from it.
+--- `serve` under TLS: every connection is upgraded with the certificate chain `cert` and the private key `key` before a request is read from it. A connection whose handshake fails is one of those that fail before their request is read.
 pub let serve_tls(
     o: Io/Scope,
     @N: (Type) -> Type,

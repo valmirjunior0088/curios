@@ -31,7 +31,7 @@ pub let open(s: Io/Scope, path: Path, mode: Mode) -> Try(Io/Scoped(s), Io/Error,
     let () = Io/Scope/defer(s, (_) => Monad/lift(Io/close(f)))!;
     Try/pure(f);
 
---- A new empty file under the system's temporary directory — the one `TMPDIR` names, or `/tmp` — its name `prefix` and sixteen random hexadecimal digits, opened to write into `s`, which closes and removes it when it ends, and readable by its owner alone: its path beside it. A name another file holds already is drawn again, and `prefix` holds no `/`, which would name another directory: decided where it is written, so a literal one needs nothing more. Python's `tempfile.NamedTemporaryFile` and Go's `os.CreateTemp`.
+--- A new empty file under the system's temporary directory — the one `TMPDIR` names, or `/tmp` — its name `prefix` and sixteen random hexadecimal digits, opened to write into `s`, which closes and removes it when it ends, and readable by its owner alone: its path beside it. A failure to remove it is dropped, a scope's end having nobody to tell: a body that must know it is gone removes it itself with `fs/remove_file`, and the scope then finds nothing there. A name another file holds already is drawn again, and `prefix` holds no `/`, which would name another directory: decided where it is written, so a literal one needs nothing more. Python's `tempfile.NamedTemporaryFile` and Go's `os.CreateTemp`.
 pub let temp(
     s: Io/Scope,
     prefix: Str,
@@ -83,7 +83,7 @@ pub let read_all_text(path: Path) -> Try(Io, Io/Error, Str) =>
     | failure(valid) => Try/raise(Io/Error/not_text(valid))
     end;
 
---- `b` as the whole file at `path`: created if absent, replaced if present.
+--- `b` as the whole file at `path`: created if absent, replaced if present. It answers once the system has taken the bytes: a failure the disk meets later, or as the file is closed, is not heard.
 pub let write_all(path: Path, b: Bytes) -> Try(Io, Io/Error, {}) =>
     Try/scope((s) =>
         let f = open(s, path, Mode/write())!;

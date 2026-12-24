@@ -135,7 +135,7 @@ let removed(path: Path) -> Io({}) =>
     let _ = Try/run(remove_all(path))!;
     Io/pure(());
 
---- A new empty directory under the system's temporary directory — the one `TMPDIR` names, or `/tmp` — its name `prefix` and sixteen random hexadecimal digits, which `s` removes with all it holds when it ends, and its owner's alone. A name something holds already is drawn again, and `prefix` holds no `/`, which would name another directory: decided where it is written, so a literal one needs nothing more. Python's `tempfile.mkdtemp` and Go's `os.MkdirTemp`.
+--- A new empty directory under the system's temporary directory — the one `TMPDIR` names, or `/tmp` — its name `prefix` and sixteen random hexadecimal digits, which `s` removes with all it holds when it ends, and its owner's alone. A failure to remove it is dropped, a scope's end having nobody to tell: a body that must know it is gone removes it itself with `remove_all`, and the scope then finds nothing there. A name something holds already is drawn again, and `prefix` holds no `/`, which would name another directory: decided where it is written, so a literal one needs nothing more. Python's `tempfile.mkdtemp` and Go's `os.MkdirTemp`.
 pub let temp_dir(
     s: Io/Scope,
     prefix: Str,

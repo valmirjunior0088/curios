@@ -44,7 +44,7 @@ let give_back(@at: Io/Scope, t: Tty(at)) -> Io/Within(at, {}) =>
     let _ = tty_give(t.0)!;
     Monad/pure(());
 
---- Raw mode on `t` for the rest of `s`, with `leave` the bytes that undo what the program sets on the terminal meanwhile: when `s` ends, however it ends, `leave` is written and the settings `t` had are restored. The host holds both, so a trap or a terminating signal undoes the terminal too, where no release of `s` runs.
+--- Raw mode on `t` for the rest of `s`, with `leave` the bytes that undo what the program sets on the terminal meanwhile: when `s` ends, however it ends, `leave` is written and the settings `t` had are restored. The host holds both, so a trap or a terminating signal undoes the terminal too, where no release of `s` runs. A failure to give the terminal back as `s` ends is dropped, a scope's end having nobody to tell.
 pub let raw(
     @at: Io/Scope,
     s: Io/Scope,
