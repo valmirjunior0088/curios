@@ -1,7 +1,7 @@
 //! What the search finds that turns on how it answers a refusal, its statements its own.
 
 use {
-    super::test_support::*,
+    super::{Reason, test_support::*},
     crate::{Atom, Intrinsic, test_support::*},
 };
 
@@ -60,6 +60,20 @@ fn a_constant_of_another_row_keeps_no_write_off() {
             },
         );
         assert_eq!(m.found(), rows, "a constant of its own row: {own}");
+    }
+}
+
+/// An update of a list some constant may be stays a copy, and says that a constant is why.
+#[test]
+fn a_list_a_constant_may_be_stays_a_copy_and_says_why() {
+    for (constant, given_up) in [(true, vec![Reason::Constant]), (false, vec![])] {
+        let mut m = Forged::new();
+        let first = if constant { nat(1) } else { m.number(1) };
+        let l = m.list("l", vec![first]);
+        let set = m.set("set", &l, nat(0), nat(2));
+        let last = m.element("last", &set, nat(0));
+        m.end(halt(vec![last]));
+        assert_eq!(m.given_up(), given_up, "a list of literals: {constant}");
     }
 }
 

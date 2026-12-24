@@ -430,6 +430,12 @@ impl Forged {
         rebuilt(&self.module)
     }
 
+    /// Why each write the search proposed and gave up was refused, nothing being stated.
+    pub fn given_up(&self) -> Vec<Reason> {
+        let refused = planned(&self.module).writes().refused;
+        refused.values().map(|refused| refused.reason).collect()
+    }
+
     /// How many writes stand of the most that can be stated, no function being copied.
     pub fn standing(&self) -> usize {
         let module = &self.module;

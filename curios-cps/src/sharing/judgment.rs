@@ -501,6 +501,9 @@ impl<'a> Believed<'a> {
         for node in &stated.lists {
             own(&mut of, node_of(node)).lists.insert(*node);
         }
+        for (node, refused) in &stated.refused {
+            own(&mut of, node_of(node)).refused.insert(*node, *refused);
+        }
         of
     }
 

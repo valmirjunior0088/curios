@@ -166,14 +166,9 @@ fn rows(believed: &Believed<'_>) -> BTreeMap<NodeId, Vec<Rebuild>> {
     rows
 }
 
-/// The updates of a list nothing names past them, that a run binds again before it comes back.
+/// The updates of a list nothing names past them, that a run binds again before it comes back. One of a list some constant may be is proposed with the rest and refused by the judgment, so its copy says why.
 fn lists(believed: &Believed<'_>) -> BTreeSet<NodeId> {
-    let Believed {
-        module,
-        shape,
-        tags,
-        ..
-    } = *believed;
+    let Believed { module, shape, .. } = *believed;
     let updates = shape.place.keys().copied();
     updates
         .filter(|node| {
@@ -187,8 +182,7 @@ fn lists(believed: &Believed<'_>) -> BTreeSet<NodeId> {
             };
             matches!(&args[0], Atom::Value(list)
                 if !shape.live_past(*node, *list)
-                    && !shape.returns_without_rebinding(*list, *node)
-                    && clear_of_constants(module, shape, tags, *list, None, *node))
+                    && !shape.returns_without_rebinding(*list, *node))
         })
         .collect()
 }
