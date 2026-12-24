@@ -16,7 +16,7 @@ mod tests;
 use {
     super::{Head, Headed, outside_files},
     crate::PreparedText,
-    curios_common::{Qualifier, Source, Span},
+    curios_common::{Qualifier, Source, Span, recurse},
     curios_surface::{Anchors, LineName, LineNamed, Lowered, Method, Mints, Node, Transient},
     curios_tracing::profile,
     std::{
@@ -209,7 +209,8 @@ fn inline_bodies(module: Qualifier, heads: &[Headed], written: &mut Vec<Qualifie
             ..
         } = &headed.head
         {
-            inline_bodies(module.with(label), heads, written);
+            // With room to recurse: a module is written in a module as deep as its program nests them.
+            recurse(|| inline_bodies(module.with(label), heads, written));
         }
     }
 }

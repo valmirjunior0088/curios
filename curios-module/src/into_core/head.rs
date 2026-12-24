@@ -7,7 +7,7 @@
 use {
     curios_common::{Report, Source, SourceName, Span, recurse},
     curios_surface::{Label, Module, TopItem, TopUse},
-    std::{path::PathBuf, rc::Rc, sync::Arc},
+    std::{mem, ops::Deref, path::PathBuf, rc::Rc, sync::Arc},
 };
 
 /// A name an item declares, and whether it is `pub`.
@@ -58,7 +58,7 @@ pub enum Head {
         vis_pub: bool,
         span: Option<Span>,
         #[archived_recursive]
-        inline: Option<Vec<Headed>>,
+        inline: Option<InlineHeads>,
     },
     /// A `use`, whole: it is the scope the declarations after it are lowered in.
     Use(TopUse),
@@ -83,6 +83,49 @@ pub enum Head {
 pub struct Headed {
     pub head: Head,
     pub own: Option<Span>,
+}
+
+/// The heads of the items a module written inline holds. A module is written in a module as deep as its program nests them, so their copy, their release and their placing each pass here at each level and take their room inside [`recurse`].
+#[derive(Debug)]
+#[curios_archive::archived]
+pub struct InlineHeads(Vec<Headed>);
+
+impl InlineHeads {
+    fn rebase(&mut self, source: &Arc<Source>) {
+        recurse(|| {
+            for headed in &mut self.0 {
+                headed.rebase(source);
+            }
+        });
+    }
+}
+
+impl From<Vec<Headed>> for InlineHeads {
+    fn from(heads: Vec<Headed>) -> Self {
+        Self(heads)
+    }
+}
+
+impl Deref for InlineHeads {
+    type Target = [Headed];
+
+    fn deref(&self) -> &[Headed] {
+        &self.0
+    }
+}
+
+impl Clone for InlineHeads {
+    fn clone(&self) -> Self {
+        recurse(|| Self(self.0.clone()))
+    }
+}
+
+/// The heads are taken out and freed inside the bracket, none left in their place.
+impl Drop for InlineHeads {
+    fn drop(&mut self) {
+        let heads = mem::take(&mut self.0);
+        recurse(|| drop(heads));
+    }
 }
 
 /// What one file of a unit declared: its items' heads, in the text they were read from. A later lowering that reads the same text takes these and does not parse the file.
@@ -156,8 +199,8 @@ impl Headed {
                 if let Some(span) = span {
                     span.source = Arc::clone(source);
                 }
-                for headed in inline.iter_mut().flatten() {
-                    headed.rebase(source);
+                if let Some(heads) = inline {
+                    heads.rebase(source);
                 }
             }
             Head::Use(use_item) => use_item.rebase(source),
@@ -203,7 +246,7 @@ impl Head {
                 inline: declaration
                     .module
                     .as_ref()
-                    .map(|module| recurse(|| Headed::of(module))),
+                    .map(|module| recurse(|| Headed::of(module)).into()),
             },
             TopItem::Use(use_item) => Head::Use(use_item.clone()),
             TopItem::Let(let_) => Head::Let(Labelled {

@@ -564,7 +564,8 @@ impl<'a> Body<'a> {
         match self {
             Body::File(loaded) => Ok(&loaded.tree()?.items),
             Body::Items(items) => Ok(items),
-            Body::Inline(parent, index) => match &parent.items()?[*index] {
+            // With room to recurse: a module is written in a module as deep as its program nests them.
+            Body::Inline(parent, index) => match &recurse(|| parent.items())?[*index] {
                 TopItem::Mod(curios_surface::TopMod {
                     module: Some(module),
                     ..
@@ -1720,28 +1721,19 @@ fn process_items(
                 if lowered.passes(&path) {
                     continue;
                 }
-                match inline {
-                    Some(heads) => process_items(
-                        heads,
-                        Body::Inline(&body, index),
-                        &mut context.nested(label),
-                        lowered,
-                        modules,
-                    )?,
+                let (heads, body) = match inline {
+                    Some(heads) => (&**heads, Body::Inline(&body, index)),
                     None => {
-                        let path = context.prefixed(label);
                         // Discovery is exhaustive over this same tree, so every file-backed module is already cached under this qualifier.
                         let module = modules.get(&path).expect("module loaded during discovery");
 
-                        process_items(
-                            &module.heads,
-                            Body::File(module),
-                            &mut context.nested(label),
-                            lowered,
-                            modules,
-                        )?;
+                        (module.heads.as_slice(), Body::File(module))
                     }
-                }
+                };
+                // With room to recurse: a module is written in a module as deep as its program nests them.
+                recurse(|| {
+                    process_items(heads, body, &mut context.nested(label), lowered, modules)
+                })?;
                 continue;
             }
             Head::Use(use_item) => {
@@ -2132,16 +2124,18 @@ fn broken_in(
             Head::Broken { report, .. } => broken.push(report.clone()),
             Head::Mod { label, inline, .. } => {
                 let module = prefix.with(label);
-                match (inline, modules) {
-                    (Some(heads), _) => broken_in(heads, &module, modules, broken),
+                let heads = match (inline, modules) {
+                    (Some(heads), _) => &**heads,
                     // Discovery is exhaustive over this same tree, so every file-backed module is already cached under this qualifier.
                     (None, Some(loaded)) => {
                         let file = loaded.get(&module).expect("module loaded during discovery");
-                        broken_in(&file.heads, &module, modules, broken);
+                        file.heads.as_slice()
                     }
                     // Before discovery what a file holds is not known.
-                    (None, None) => {}
-                }
+                    (None, None) => continue,
+                };
+                // With room to recurse: a module is written in a module as deep as its program nests them.
+                recurse(|| broken_in(heads, &module, modules, broken));
             }
             Head::Use(_)
             | Head::Let(_)

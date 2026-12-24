@@ -1,10 +1,10 @@
 //! What a unit keeps of each of its files: a later lowering that reads a file as the text a baseline read takes what the baseline read of it, and parses the file only where a declaration of it is lowered again.
 
 use {
-    crate::into_core::{Headed, Loaded, Scan, UnitSource, into_core_unit, test_support::*},
+    crate::into_core::{Head, Headed, Loaded, Scan, UnitSource, into_core_unit, test_support::*},
     crate::*,
-    curios_common::{Filed, Qualifier, RootKind, Source, test_support::*},
-    std::{collections::BTreeMap, fs, path::Path, rc::Rc, sync::Arc},
+    curios_common::{Filed, Qualifier, RootKind, Source, Span, test_support::*},
+    std::{collections::BTreeMap, fs, path::Path, rc::Rc, slice, sync::Arc},
 };
 
 /// `files` written under a directory of their own, `lib.crs` the header of the unit `/lib`.
@@ -146,6 +146,47 @@ fn what_a_scan_kept_is_placed_in_the_file_as_it_is_read() {
         format!("{:?}", loaded.heads),
         format!("{:?}", Headed::of(&tree_of(&read).unwrap())),
     );
+}
+
+/// Placing a scan's heads copies them, writes the copy's places and frees them, each a walk of its own: on a test thread none that keeps a hundred bytes a level gets through this nest without room to recurse.
+#[test]
+fn heads_nested_twenty_thousand_deep_are_copied_placed_and_freed() {
+    const DEPTH: usize = 20_000;
+    let kept = Source::held("elsewhere/a.crs", "");
+    let read = Source::held("a.crs", "");
+    let innermost = Headed {
+        head: Head::Witness,
+        own: None,
+    };
+    let outermost = (0..DEPTH).fold(innermost, |below, _| Headed {
+        head: Head::Mod {
+            label: "m".into(),
+            vis_pub: false,
+            span: None,
+            inline: Some(vec![below].into()),
+        },
+        own: Some(Span::new(Arc::clone(&kept), 0, 0)),
+    });
+
+    let placed = outermost.rebased(&read);
+
+    let mut depth = 0;
+    let mut heads = slice::from_ref(&placed);
+    while let [
+        Headed {
+            head: Head::Mod {
+                inline: Some(inner),
+                ..
+            },
+            own: Some(own),
+        },
+    ] = heads
+    {
+        assert!(Arc::ptr_eq(&own.source, &read));
+        depth += 1;
+        heads = inner;
+    }
+    assert_eq!(depth, DEPTH);
 }
 
 /// A declaration of a standing file is lowered from its tree where a name it wrote resolves elsewhere, which is what parses the file: the unit is the one lowering the whole of it gives.

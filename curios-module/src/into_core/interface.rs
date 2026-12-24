@@ -3,7 +3,7 @@ use {
         Consulted, Declares, Head, Headed, Loaded, ModuleInfo, PreparedText, Reach, Scoped, Table,
     },
     crate::Error,
-    curios_common::{Mount, Persistent, Qualifier, RootKind, nearest},
+    curios_common::{Mount, Persistent, Qualifier, RootKind, nearest, recurse},
     curios_surface::{GroupItem, ModuleExport, Name, UseGroup, WritablePath},
     curios_tracing::profile,
     std::{
@@ -1001,13 +1001,14 @@ fn heads_of<'h>(
     if let Some(loaded) = modules.get(module) {
         return Some(&loaded.heads);
     }
-    let parent = heads_of(&module.without_last(), root, modules)?;
+    // With room to recurse: a module is written in a module as deep as its program nests them.
+    let parent = recurse(|| heads_of(&module.without_last(), root, modules))?;
     parent.iter().find_map(|headed| match &headed.head {
         Head::Mod {
             label,
             inline: Some(heads),
             ..
-        } if label.as_str() == module.last() => Some(heads.as_slice()),
+        } if label.as_str() == module.last() => Some(&**heads),
         _ => None,
     })
 }
@@ -1106,7 +1107,7 @@ fn seed(
         if let Head::Mod { label, inline, .. } = &headed.head {
             let path = prefix.with(label);
             let child = match inline {
-                Some(heads) => heads,
+                Some(heads) => &**heads,
                 None => {
                     &modules
                         .get(&path)
@@ -1115,7 +1116,8 @@ fn seed(
                 }
             };
 
-            seed(child, &path, modules, table, public, pub_uses)?;
+            // With room to recurse: a module is written in a module as deep as its program nests them.
+            recurse(|| seed(child, &path, modules, table, public, pub_uses))?;
         }
     }
 
