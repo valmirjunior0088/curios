@@ -654,35 +654,43 @@ fn a_value_is_another_case_only_where_it_names_one_that_clashes() {
     }
 }
 
-/// Depth is bought with stack: a pair of index terms nested five thousand layers deep is inverted on the default test-thread stack, where the walk descends a tuple's fields one level at a time and forces both sides at each.
+/// Depth is bought with stack: a pair of index terms nested five thousand layers deep is inverted on the default test-thread stack, whichever of a layer's two fields holds the next. In the first, each layer is read by a call of its own; in the last, every layer is read in one loop.
 ///
 /// What this guards is the shape `.claude/rules/rust.md` asks of every walk over data-shaped depth. The two towers differ only at the bottom, `0` against `1`, so no structural shortcut can answer and the descent is forced the whole way; the answer is a clash, which is what the intrinsic carriers' deduction says of two different literals.
 #[test]
 fn a_deep_pair_of_index_terms_is_inverted_on_the_default_stack() {
-    let mut certifier = certifier();
-    let deep = |bottom: Term| {
-        let mut term = bottom;
-        for _ in 0..5_000 {
-            term = Term::tuple([term]);
-        }
-        term
-    };
-    let actual = deep(Term::intrinsic(Intrinsic::Nat(Nat::new(0usize))));
-    let target = deep(Term::intrinsic(Intrinsic::Nat(Nat::new(1usize))));
-    let type_ = (0..5_000).fold(Term::intrinsic(Intrinsic::NatType), |type_, level| {
-        Term::tuple_type([(Free::local(1_000 + level, None), type_)])
-    });
+    let nat = |value: usize| Term::intrinsic(Intrinsic::Nat(Nat::new(value)));
+    let nat_type = Term::intrinsic(Intrinsic::NatType);
+    for first in [true, false] {
+        let mut certifier = certifier();
+        let layer = |next: Term, other: Term| match first {
+            true => [next, other],
+            false => [other, next],
+        };
+        let deep =
+            |bottom: Term| (0..5_000).fold(bottom, |term, _| Term::tuple(layer(term, nat(0))));
+        let type_ = (0..5_000).fold(nat_type.clone(), |type_, level| {
+            let [left, right] = layer(type_, nat_type.clone());
+            Term::tuple_type([
+                (Free::local(1_000 + 2 * level, None), left),
+                (Free::local(1_001 + 2 * level, None), right),
+            ])
+        });
 
-    assert!(matches!(
-        solve_indices(
-            &mut certifier,
-            &indexed([type_]),
-            slice::from_ref(&actual),
-            slice::from_ref(&target),
-            &[]
-        ),
-        Ok(Invert::Impossible)
-    ));
+        assert!(
+            matches!(
+                solve_indices(
+                    &mut certifier,
+                    &indexed([type_]),
+                    &[deep(nat(0))],
+                    &[deep(nat(1))],
+                    &[]
+                ),
+                Ok(Invert::Impossible)
+            ),
+            "nested in the first field: {first}"
+        );
+    }
 }
 
 /// Two `List` literals over `Nat` apart in an element, or in their lengths, are no case a value meets: inverted pointwise as a tuple's fields are, and by length where the strip leaves runs alone, through the certifier that judges them.

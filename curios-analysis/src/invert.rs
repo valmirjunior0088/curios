@@ -352,6 +352,8 @@ pub fn relevance<D: Driver>(driver: &D, name: &Global) -> Option<bool> {
 enum Step {
     /// Decided without a clash: every part of it solved, deleted, or set aside where it stands.
     Ok,
+    /// Taken apart, every part but this last one read without a clash: what is left of it to read.
+    Last(Equation),
     /// Undecided as it stands, and set aside to be read again after a later solution.
     Aside,
     /// A definite clash: the case is unreachable.
@@ -359,7 +361,6 @@ enum Step {
 }
 
 /// One equation of the problem: its two sides, the scrutinee's first, and what it is read at.
-#[derive(Clone)]
 struct Equation {
     actual: Term,
     target: Term,
@@ -420,7 +421,11 @@ impl<'f> Unifier<'f> {
             Some(indices) => components(judge, indices, actuals),
             None => unread(actuals.len()),
         };
-        if let Step::Clash = self.unify_all(judge, None, actuals, targets, read)? {
+        let step = match self.unify_all(judge, None, actuals, targets, read)? {
+            Step::Last(last) => self.unify(judge, last)?,
+            step => step,
+        };
+        if let Step::Clash = step {
             return Ok(Invert::Impossible);
         }
 
@@ -429,7 +434,7 @@ impl<'f> Unifier<'f> {
             read_at = self.found;
             for equation in mem::take(&mut self.aside) {
                 self.stand(equation.at.id, false);
-                if let Step::Clash = self.unify(judge, &equation)? {
+                if let Step::Clash = self.unify(judge, equation)? {
                     return Ok(Invert::Impossible);
                 }
             }
@@ -491,31 +496,46 @@ impl<'f> Unifier<'f> {
         self.standing[id] > 0
     }
 
-    /// Depth is bought with stack, as every walk over data-shaped depth buys it: this walk, `unify_node` and `unify_all` descend a pair of index terms one level per constructor or tuple layer, forcing both sides at each, and what a level reads of two sequences is charged ([`Judge::charge`]) while the level itself is not. Without the bracket the native stack goes first and the process dies, which is no refusal ([The soundness board](../../documentation/design/soundness/the-soundness-board.md)).
-    fn unify<J: Judge>(&mut self, judge: &mut J, equation: &Equation) -> Result<Step, J::Error> {
+    /// One equation and every part of it: `Ok`, or `Clash` where one of them clashes.
+    ///
+    /// Depth is bought with stack, as every walk over data-shaped depth buys it: this walk, `unify_node` and `unify_all` descend a pair of index terms one level per constructor or tuple layer, forcing both sides at each. Without the bracket the native stack goes first and the process dies, which is no refusal ([The soundness board](../../documentation/design/soundness/the-soundness-board.md)). What is not nesting takes no stack: an equation's last part is read in the loop of the equation it is a part of, so two words are read a generator at a time, however long, and only their elements by calls of their own. What is read of two sequences is charged ([`Judge::charge`]), and a level is not.
+    fn unify<J: Judge>(&mut self, judge: &mut J, equation: Equation) -> Result<Step, J::Error> {
         recurse(|| self.unify_within(judge, equation))
     }
 
+    /// The loop of [`Unifier::unify`]. An equation taken apart is unified once its last part is read, the innermost first, so a pair met beneath itself is read and never answered by itself.
     fn unify_within<J: Judge>(
         &mut self,
         judge: &mut J,
-        equation: &Equation,
+        mut equation: Equation,
     ) -> Result<Step, J::Error> {
-        let pair = Keyed::new((equation.actual.clone(), equation.target.clone()));
-        if let Some(&unified) = self.unified.get(&pair) {
-            self.meet_again(unified, equation.at.id);
-            return Ok(Step::Ok);
-        }
-        let step = self.unify_node(judge, equation)?;
-        match step {
-            Step::Ok => {
-                self.unified.insert(pair, equation.at.id);
+        let mut apart = Vec::new();
+        loop {
+            let id = equation.at.id;
+            let pair = Keyed::new((equation.actual.clone(), equation.target.clone()));
+            if let Some(&unified) = self.unified.get(&pair) {
+                self.meet_again(unified, id);
+                break;
             }
-            Step::Aside => self.set_aside(equation.clone()),
-            Step::Clash => {}
+            match self.unify_node(judge, &equation)? {
+                Step::Ok => {
+                    self.unified.insert(pair, id);
+                    break;
+                }
+                Step::Last(last) => {
+                    apart.push((pair, id));
+                    equation = last;
+                }
+                Step::Aside => {
+                    self.set_aside(equation);
+                    break;
+                }
+                Step::Clash => return Ok(Step::Clash),
+            }
         }
+        self.unified.extend(apart.into_iter().rev());
 
-        Ok(step)
+        Ok(Step::Ok)
     }
 
     fn set_aside(&mut self, equation: Equation) {
@@ -833,7 +853,7 @@ impl<'f> Unifier<'f> {
         self.unify_all(judge, Some(at), &actuals, &targets, read)
     }
 
-    /// The equations of components, each its own: one that stands aside leaves its siblings to be decided, and only a clash ends them. Each is a part of `parent`, where it is one's, read as `read` reads it ([`components`]): at its type, naming what `parent` names and the components before it its entry names.
+    /// The equations of components, each its own: one that stands aside leaves its siblings to be decided, and only a clash ends them. Each is a part of `parent`, where it is one's, read as `read` reads it ([`components`]): at its type, naming what `parent` names and the components before it its entry names. The last is handed back unread ([`Step::Last`]), nothing being left to do here once it is read.
     fn unify_all<J: Judge>(
         &mut self,
         judge: &mut J,
@@ -843,7 +863,13 @@ impl<'f> Unifier<'f> {
         read: Vec<(Option<Term>, Vec<usize>)>,
     ) -> Result<Step, J::Error> {
         let mut ids = Vec::with_capacity(actuals.len());
+        let mut last = None;
         for ((actual, target), (type_, named)) in actuals.iter().zip(targets).zip(read) {
+            if let Some(before) = last.take()
+                && let Step::Clash = self.unify(judge, before)?
+            {
+                return Ok(Step::Clash);
+            }
             let id = self.equation(parent.map(|parent| parent.id));
             let names = parent
                 .into_iter()
@@ -851,16 +877,14 @@ impl<'f> Unifier<'f> {
                 .chain(named.iter().map(|position| ids[*position]))
                 .collect();
             ids.push(id);
-            let equation = Equation {
+            last = Some(Equation {
                 actual: actual.clone(),
                 target: target.clone(),
                 at: At { id, type_, names },
-            };
-            if let Step::Clash = self.unify(judge, &equation)? {
-                return Ok(Step::Clash);
-            }
+            });
         }
-        Ok(Step::Ok)
+
+        Ok(last.map_or(Step::Ok, Step::Last))
     }
 
     /// `term` forced as a judgment forces it ([`Judge::force_asking`]), and a solved variable or field read it forces to read as its value, forced in turn: no solution reaches its own variable or its own read's root, so the reading ends. A field read whose root is solved is read as the solution's field, which reduction takes from there.
