@@ -6,7 +6,7 @@
 
 ## What is wrong today
 
-Seen: a list grown by appending `5` to one element `n` times, then written once at each index, is written by `List/overwrite` in `cps-optm` where that first element is `n + 1`, and by `List/set`, a copy at each write, where it is `n` or `7`, where the loop takes a step of `Io` in each round, and where the list is mapped before it is written: `list_write_census`, record 00. Four causes, each read in `curios-cps/src/sharing.rs` and `curios-cps/src/sharing/judgment.rs`, and each with a program that holds it alone: a list is judged shared where it holds what may be an object something else holds, as any answer of a step of `Io` may; a list some constant may be is never written; a loop in `Io` hands its list through a closure, which captures it; and what a `List/map` answers is a parameter, and so shared. A program meets one or another of them almost always, and is told nothing of it.
+Seen: a list grown by appending `5` to one element `n` times, then written once at each index, is written by `List/overwrite` in `cps-optm` where that first element is `n + 1`, and by `List/set`, a copy at each write, where it is `n` or `7`, where the loop takes a step of `Io` in each round, and where the list is mapped before it is written: `list_write_census`, record 00. Four causes, each read in `curios-cps/src/sharing.rs` and `curios-cps/src/sharing/judgment.rs`, and each with a program that holds it alone: a list is judged shared where it holds what may be an object something else holds, as any answer of a step of `Io` may; a list some constant may be is never written; a loop in `Io` hands its list through a closure, which captures it; and what a `List/map` answers is a parameter, and so shared. A program meets one or another of them almost always, and only `wonder --name <PATH> --footprint` says so, save of a list some constant may be, of which it says nothing.
 
 ## The design
 
@@ -21,7 +21,7 @@ Seen: a list grown by appending `5` to one element `n` times, then written once 
 
 **What it reverses.** [A value costs when it is kept, not when it is named](../../design/compilation/a-value-costs-when-it-is-kept-not-when-it-is-named.md) writes into a list only what is "proved at compile time and never tested at run time, so no count and no flag rides a value", for the traffic of counts and for an undercount that corrupts a shared value: a version has no count, and its payload is the flag. [`curios-emit`'s README](../../../curios-emit/README.md) rejects a moving owner mark on a rope, whose soundness rests on the mark staying unique through every path that copies a node: here the mark is the payload's own field, and `List/set` alone moves it.
 
-**Rejected.** A proof of sharing that reaches further, one rule for each way a list is wrongly called shared: a program outside its rules copies with no sign of it, and each rule is a new chance to write into a list something holds. **Rejected.** A writable list the author asks for: a second way to write every such loop.
+**Rejected.** A proof of sharing that reaches further, one rule for each way a list is wrongly called shared: a program outside its rules copies its list at every step still, and the next cause asks for the next rule. **Rejected.** A writable list the author asks for: a second way to write every such loop.
 
 ## How peers answer it
 
