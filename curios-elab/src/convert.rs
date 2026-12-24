@@ -780,6 +780,87 @@ fn posed(problem: &Problem) -> Keyed<Posed> {
     })
 }
 
+/// What a run owes: each problem it has posed, and what taking that one up posed in its place.
+///
+/// A run holds where each of its problems does, so one posed again adds nothing the run does not already owe, and is taken up once: what lets the walk take two equal graphs built apart in their size. A problem that needs itself is another matter. Nothing but itself would hold it, and no derivation of it ends, so it is apart. What each problem posed is kept to tell the two ([`Owed::closes_on_itself`]), whichever rule led it back: a recursion unfolded, or an equation whose value holds its own key.
+#[derive(Debug, Default)]
+struct Owed {
+    /// The place of each problem posed, in the order they were.
+    places: HashMap<Keyed<Posed>, usize>,
+    /// What the problem at each place posed when it was taken up.
+    owes: Vec<Vec<usize>>,
+    /// The place of the problem in hand.
+    now: Option<usize>,
+    /// Whether a problem was posed again: where none was, none needs itself.
+    again: bool,
+}
+
+impl Owed {
+    /// The problem in hand owes `problem`. Answers whether it was posed for the first time.
+    fn pose(&mut self, problem: Keyed<Posed>) -> bool {
+        let next = self.owes.len();
+        let place = *self.places.entry(problem).or_insert(next);
+        let first = place == next;
+        if first {
+            self.owes.push(Vec::new());
+        }
+        self.again |= !first;
+        if let Some(now) = self.now {
+            self.owes[now].push(place);
+        }
+
+        first
+    }
+
+    /// The problem in hand left `problem` waiting. One that waits as it was posed owes itself nothing: it is taken up again.
+    fn wait(&mut self, problem: &Problem) {
+        let waiting = posed(problem);
+        if self.now.is_none() || self.places.get(&waiting).copied() != self.now {
+            self.pose(waiting);
+        }
+    }
+
+    /// `problem`, one the run posed, is the problem in hand.
+    fn take_up(&mut self, problem: &Problem) {
+        self.now = Some(
+            *self
+                .places
+                .get(&posed(problem))
+                .expect("a problem taken up was posed, or left waiting"),
+        );
+    }
+
+    /// Whether some problem posed needs itself: whether, taking away each that owes nothing still there, any is left.
+    fn closes_on_itself(&self) -> bool {
+        if !self.again {
+            return false;
+        }
+        let mut needed_by = vec![Vec::new(); self.owes.len()];
+        let mut left = Vec::with_capacity(self.owes.len());
+        for (place, owes) in self.owes.iter().enumerate() {
+            left.push(owes.len());
+            for owed in owes {
+                needed_by[*owed].push(place);
+            }
+        }
+        let mut settled = (0..left.len())
+            .filter(|place| left[*place] == 0)
+            .collect::<Vec<_>>();
+        let mut count = 0;
+        while let Some(place) = settled.pop() {
+            count += 1;
+            for needing in &needed_by[place] {
+                left[*needing] -= 1;
+                if left[*needing] == 0 {
+                    settled.push(*needing);
+                }
+            }
+        }
+
+        count < left.len()
+    }
+}
+
 /// One step of the route a refused comparison takes when it is asked again ([`parted`]): the pair it took up, the two it reduced the pair to where it reduced it, which of its sides it opened a definition of to pose what it posed, and the binders the pair is posed under.
 #[derive(Debug, Clone)]
 pub struct RouteStep {
@@ -884,8 +965,8 @@ pub fn parted(
 
 #[derive(Debug)]
 struct Convert {
-    // Every problem this run has posed. A run holds where each of its problems does, so one posed again adds nothing it does not already owe, and is not posed: what lets the walk take two equal graphs built apart in their size. Nothing is assumed by it, a problem never being the one posed inside its own unfolding ([`Pairs`]).
-    posed: HashSet<Keyed<Posed>>,
+    // What this run has posed, and what each of it owes.
+    owed: Owed,
     /// The route the run takes, where it is a comparison asked again for a report ([`parted`]).
     route: Option<Route>,
     pending: VecDeque<Problem>,
@@ -1006,7 +1087,7 @@ impl Convert {
     ) -> Self {
         let mut run = Self::under(problem.binders.clone(), problem.pairs.clone(), extent, site);
         run.handed = handed;
-        run.posed.insert(posed(&problem));
+        run.owed.pose(posed(&problem));
         run.pending.push_back(problem);
 
         run
@@ -1020,7 +1101,7 @@ impl Convert {
         site: Option<ArgumentSite>,
     ) -> Self {
         Self {
-            posed: HashSet::new(),
+            owed: Owed::default(),
             route: None,
             binders,
             pairs,
@@ -1102,7 +1183,7 @@ impl Convert {
             relation,
             pairs: self.pairs.clone(),
         });
-        if !self.posed.insert(posed) {
+        if !self.owed.pose(posed) {
             return;
         }
 
@@ -3284,6 +3365,11 @@ impl Convert {
             }
         }
 
+        // A problem that needs itself is held by nothing, whatever else of the run holds or waits.
+        if self.owed.closes_on_itself() {
+            return Ok(Outcome::Mismatch(None));
+        }
+
         // Nothing was found apart, so what the shortcut left to a curried head's type was no difference: one instance is what the declaration should hold where it can. A run that parks a problem records them too, a weak equation refusing nothing whatever the retry finds.
         for (this_level, that_level) in mem::take(&mut self.apart) {
             context.universes_mut().add_weak_eq(this_level, that_level);
@@ -3301,13 +3387,17 @@ impl Convert {
         profile!("convert::drain");
         while let Some(problem) = self.dequeue(context)? {
             let judged = self.judged(context, &problem);
-            let (posed, blocked) = (self.pending.len(), self.blocked.len());
+            let (before, blocked) = (self.pending.len(), self.blocked.len());
             let step = self.route.as_mut().map(|route| route.enter(&problem));
+            self.owed.take_up(&problem);
             let taken = self.take_up(context, problem);
+            for waiting in &self.blocked[blocked..] {
+                self.owed.wait(waiting);
+            }
             if let (Some(step), Some(route)) = (step, &mut self.route) {
                 route.posed_by(
                     step,
-                    self.pending.range(posed..).chain(&self.blocked[blocked..]),
+                    self.pending.range(before..).chain(&self.blocked[blocked..]),
                 );
                 if matches!(taken, Ok(false)) && route.refused.is_none() {
                     route.refused = Some(step);
@@ -3317,7 +3407,7 @@ impl Convert {
                 // What this step posed, and what it left waiting, is taken up after it ends: a flow out of its end leads to each ([`Problem::flow`]). What waits with a flow already waited in a run of its own inside this step, and is reached out of the attempt there that waited.
                 let left = self
                     .pending
-                    .range_mut(posed..)
+                    .range_mut(before..)
                     .chain(&mut self.blocked[blocked..]);
                 for problem in left.filter(|problem| problem.flow.is_none()) {
                     problem.flow = context.flow_out(&judged.held());

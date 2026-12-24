@@ -1,7 +1,7 @@
 //! The recursive heads: a folded call against its unfolding, two groups compared as binders, a pair unfolded once, the unfolding that spends the budget, and two instances of one group at their levels.
 
 use {
-    crate::convert::test_support::*,
+    crate::convert::{Owed, posed, test_support::*},
     crate::*,
     curios_analysis::By,
     curios_common::test_support::*,
@@ -596,7 +596,7 @@ fn a_problem_a_run_poses_twice_is_decided_once() {
     assert_eq!(conv(&mut context, &this, &that), Ok(true));
 }
 
-/// A recursive value that is its own body is not held by meeting itself. `rec xs : E = xs; xs`, opened alone against a term with nothing to open, poses the problem it was opened from, and a run that took that for posed already would hold the value equal to anything. It is posed inside the unfolding it came out of, which is another problem, so the walk goes on until its budget ends. Totality refuses the definition.
+/// A recursive value that is its own body is not held by meeting itself. `rec xs : E = xs; xs`, opened alone against a term with nothing to open, poses the problem it was opened from, and a run that took that for posed already would find a problem that needs itself, and refuse it. It is posed inside the unfolding it came out of, which is another problem, so the walk goes on until its budget ends. Totality refuses the definition.
 #[test]
 fn a_recursive_value_that_is_its_own_body_is_not_held_by_meeting_itself() {
     let mut context = Context::new(10_000, SYNTAX);
@@ -894,4 +894,55 @@ fn a_pair_met_again_that_a_metavariable_keeps_open_parks_and_commits_once_it_is_
         "the parked pair did not convert once its metavariables were solved",
     );
     assert_eq!(zonked(&context, u0), zonked(&context, u1));
+}
+
+/// A run finds the problem that needs itself, and only that: what it owes twice, or takes up again as it was posed, it still owes once.
+#[test]
+fn a_problem_that_needs_itself_is_told_from_one_owed_twice() {
+    let problem = |name: u64| Problem {
+        by: By::Lookup,
+        this: Term::free_var(&Free::local(name, None)),
+        that: Term::free_var(&Free::local(name, None)),
+        binders: Binders::default(),
+        pairs: Pairs::default(),
+        relation: Relation::Equal,
+        flow: None,
+    };
+
+    for (label, steps, closes) in [
+        (
+            "two that owe one",
+            vec![(0, vec![1, 2]), (1, vec![3]), (2, vec![3])],
+            false,
+        ),
+        ("one step that owes one twice", vec![(0, vec![1, 1])], false),
+        ("one that owes itself", vec![(0, vec![0])], true),
+        (
+            "two the root owes, each owing the other",
+            vec![(0, vec![1, 2]), (1, vec![2]), (2, vec![1])],
+            true,
+        ),
+        (
+            "a circle beside one that ends",
+            vec![(0, vec![1, 2]), (1, Vec::new()), (2, vec![3]), (3, vec![2])],
+            true,
+        ),
+    ] {
+        let mut owed = Owed::default();
+        owed.pose(posed(&problem(0)));
+        for (taken, poses) in steps {
+            owed.take_up(&problem(taken));
+            for name in poses {
+                owed.pose(posed(&problem(name)));
+            }
+        }
+
+        assert_eq!(owed.closes_on_itself(), closes, "{label}");
+    }
+
+    let mut waits = Owed::default();
+    waits.pose(posed(&problem(0)));
+    waits.take_up(&problem(0));
+    waits.wait(&problem(0));
+    assert!(!waits.closes_on_itself(), "one that waits as it was posed");
 }

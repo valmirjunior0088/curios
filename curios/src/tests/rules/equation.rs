@@ -309,3 +309,56 @@ fn a_row_typed_once_reads_the_goal_its_first_case_moved() {
     .refused(&[("| (_, refl()) => q", "| (_, refl()) => p")])
     .by_elaborator_in("/behind", |error| matches!(error, Error::TypeMismatch { .. }));
 }
+
+// Two locals an arm knows each by a value that holds it are two: `a` stands for `node(f(a))` and `c` for `node(f(c))`, so `a` against `c` comes back to itself, which holds nothing. The program runs, with `a` one deep and `c` two. `need` is written with the proof of `c` and not with that of `a`, which stands first. A lambda's written parameter type is held to the expected one and kept in no term, so the elaborator alone refuses `Box(c)` there.
+#[test]
+fn two_values_that_each_hold_themselves_are_not_one() {
+    let control = control(
+        r#"
+        use /std/{Nat, Bool, Eq}
+        use /std/Bool/{Holds}
+
+        induct Tree: Type | leaf() | node(Tree) end
+        induct Box(t: Tree): Type | box() end
+
+        let size(t: Tree) -> Nat =>
+            match t | leaf() => 0 | node(k) => match k | leaf() => 1 | node(_) => 2 end end;
+        let child(t: Tree) -> Tree => match t | leaf() => Tree/leaf() | node(k) => k end;
+        let tag(@t: Tree, _: Box(t)) -> Nat => size(t);
+        let need(t: Tree, q: (Tree) -> Bool, @_: Holds(q(t))) -> Nat => 10;
+
+        let late(f: (Tree) -> Tree, r: {Tree, Tree}, s: {Tree, Tree}, a: Tree, b: Tree, c: Tree, h: (k: Tree, _: Eq()(r.0, Tree/node(k))) -> Eq()(k, f(a)), i: (k: Tree, _: Eq()(s.0, Tree/node(k))) -> Eq()(k, f(c)), d: Eq()(r, (a, b)), e: Eq()(s, (c, b)), x: Box(a), q: (Tree) -> Bool, u: Holds(q(a)), v: Holds(q(c))) -> Nat =>
+            match r.0
+            | leaf() => 0
+            | node(k) => match s.0
+                | leaf() => 0
+                | node(j) =>
+                    let refl() = h(k, Eq/refl());
+                    let refl() = i(j, Eq/refl());
+                    let refl() = d;
+                    let refl() = e;
+                    let g: (Box(a)) -> Nat = (z: Box(a)) => tag(z);
+                    need(c, q) + g(x)
+                end
+            end;
+
+        let one: Tree = Tree/node(Tree/leaf());
+        let two: Tree = Tree/node(one);
+        let below(k: Tree, t: Tree, e: Eq()(t, Tree/node(k))) -> Eq()(k, child(t)) =>
+            match e | refl() => Eq/refl() end;
+
+        /std/print(Nat/to_str(late(child, (one, Tree/leaf()), (two, Tree/leaf()), one, Tree/leaf(), two, (k, e) => below(k, one, e), (k, e) => below(k, two, e), Eq/refl(), Eq/refl(), Box/box(), (_) => true, Bool/True/qed(), Bool/True/qed())))
+        "#,
+        b"11",
+    );
+
+    for edit in [
+        ("(z: Box(a))", "(z: Box(c))"),
+        ("(z: Box(a))", "(z: Box(b))"),
+        ("need(c, q)", "let _: Eq()(a, c) = Eq/refl(); need(c, q)"),
+    ] {
+        control
+            .refused(&[edit])
+            .by_elaborator_in("/late", |error| matches!(error, Error::TypeMismatch { .. }));
+    }
+}
