@@ -9,7 +9,7 @@ use {
     curios_core::{Build, Shaped},
     curios_num::Binary,
     curios_surface::{
-        Apply, Arm, Blank, BytesSegment, Field, FieldLabel, FuncParam, FuncSignature,
+        Apply, Arm, Blank, BytesSegment, EntryLabel, Field, FieldLabel, FuncParam, FuncSignature,
         FuncTypeParam, Hiding, Intrinsic, Label, Let, LetBinding, LetGroup, LetSignature,
         ListEntry, Literal, Lowered, LoweredPattern, Matrix, Name, Node, NumLit, Numeral, Pattern,
         PatternField, ProofLiteral, Row, StructEntry, StructLit, StructLitEntry, StructPattern,
@@ -937,7 +937,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
                     Field::Label(label) => Lowered::proj_label(head, self.field_label(label)),
                 }
             }
-            // A struct literal lowers to a `curios_surface::WrittenStruct` carrying the resolved (qualified) struct name, no parameters (core elaboration mints metavariables for them), its `..base` spread's base, and the written entries — plain field values with their names (validated positionally and dropped by elaborate) and `use <term>` fills for a concept's `use`-marked positions — stated at its head's type where the head is applied ([`Self::headed`]). Construction privacy is enforced in core (`elaborate_struct`), alongside projection privacy.
+            // A struct literal lowers to a `curios_surface::WrittenStruct` carrying the resolved (qualified) struct name, no parameters (core elaboration mints metavariables for them), its `..base` spread's base, and the written entries — plain field values with the names they are written under (which elaborate meets with the declared ones and drops) and `use <term>` fills for a concept's `use`-marked positions — stated at its head's type where the head is applied ([`Self::headed`]). Construction privacy is enforced in core (`elaborate_struct`), alongside projection privacy.
             Subterm::StructLit(lit) => {
                 let head = self.resolve_nominal(&lit.head)?;
                 let spread = match &lit.spread {
@@ -949,13 +949,13 @@ impl<'a, 'b> Lowerer<'a, 'b> {
                     .iter()
                     .map(|entry| match entry {
                         StructLitEntry::Field(field) => Ok((
-                            StructEntry::Field(self.entry_label(field)),
+                            StructEntry::Field(self.literal_label(field)),
                             self.term(&field.desugared_value())?,
                         )),
                         StructLitEntry::Implicit(field) => {
                             let value = field.desugared_value();
                             Ok((
-                                StructEntry::Implicit(self.entry_label(field)),
+                                StructEntry::Implicit(self.literal_label(field)),
                                 self.term(&value)?,
                             ))
                         }
@@ -987,7 +987,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
     }
 
     /// An error at `term`'s span, where `term` has one and the error is not already placed — the counterpart of the stamping `region` and `collect` perform on the term they return. Without it only [`Self::term`] would place its errors, and a refusal the matrix compiler raises while lowering a `match` in a value body — every arm-shape error it has — would reach the reader with no location at all.
-    fn located(error: Error, term: &Term) -> Error {
+    pub fn located(error: Error, term: &Term) -> Error {
         match term.span() {
             Some(span) => error.at(span.clone()),
             None => error,
@@ -1274,14 +1274,14 @@ impl<'a, 'b> Lowerer<'a, 'b> {
                         StructLitEntry::Field(field) => {
                             let value = field.desugared_value();
                             Ok((
-                                StructEntry::Field(self.entry_label(field)),
+                                StructEntry::Field(self.literal_label(field)),
                                 self.collect(&value, binds)?,
                             ))
                         }
                         StructLitEntry::Implicit(field) => {
                             let value = field.desugared_value();
                             Ok((
-                                StructEntry::Implicit(self.entry_label(field)),
+                                StructEntry::Implicit(self.literal_label(field)),
                                 self.collect(&value, binds)?,
                             ))
                         }
@@ -1526,9 +1526,24 @@ impl<'a, 'b> Lowerer<'a, 'b> {
         WrittenAt(word.span().and_then(|span| self.context.extent(span)))
     }
 
-    /// The label a literal's entry `field` is written with, as Core holds it.
-    fn entry_label(&self, field: &TupleField) -> Option<FieldLabel> {
-        field.label.as_ref().map(|label| self.field_label(label))
+    /// What an entry of a structure says of the field it is written for: the label it states, or the name its value or its pattern is where it is one alone.
+    pub fn entry_label(&self, stated: Option<&Label>, bare: Option<FieldLabel>) -> EntryLabel {
+        match (stated, bare) {
+            (Some(label), _) => EntryLabel::Stated(self.field_label(label)),
+            (None, Some(name)) => EntryLabel::Bare(name),
+            (None, None) => EntryLabel::Absent,
+        }
+    }
+
+    /// What a literal's entry `field` says of the field it fills ([`Self::entry_label`]).
+    fn literal_label(&self, field: &TupleField) -> EntryLabel {
+        self.entry_label(
+            field.label.as_ref(),
+            field.value.bare_name().map(|name| FieldLabel {
+                text: name.last().to_string(),
+                at: WrittenAt(name.span().and_then(|span| self.context.extent(span))),
+            }),
+        )
     }
 
     /// The binder the bare name `label`, written as `written`, lowers to where it resolved to nothing this lowerer may read it as, sought as `sought`, filed with why ([`Context::unbound_bare`]): the binders in scope here and the bindings of the module's scope are what the nearest name is chosen among.
@@ -1581,7 +1596,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
         })
     }
 
-    /// What holds `binder` to the shape the compound `pattern` writes. A struct pattern is held to the structure its head names by an arm that takes it apart, binding each of its leaves as an arm's — the next of `leaves`, in the pre-order [`pattern_labels`] lists them — so its fields meet the structure's by their marks where the structure is known, as a literal's entries do. A tuple pattern is held to a tuple of as many fields, each field a `_` the projections after it read, and takes none of `leaves`.
+    /// What holds `binder` to the shape the compound `pattern` writes. A struct pattern is held to the structure its head names by an arm that takes it apart, binding each of its leaves as an arm's — the next of `leaves`, in the pre-order [`pattern_labels`] lists them — so its fields meet the structure's by their names and marks where the structure is known, as a literal's entries do. A tuple pattern is held to a tuple of as many fields, each field a `_` the projections after it read, and takes none of `leaves`.
     fn held_frame<'i>(
         &self,
         compound: Compound<'_>,
@@ -1620,7 +1635,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
         })
     }
 
-    /// The pattern a held arm's row writes for `pattern`: each binder the next of `leaves`, pushed onto `bound` in the order the arm binds it, a tuple's fields under their labels, and a structure's under their marks and labels, its head resolved while the source scope stands.
+    /// The pattern a held arm's row writes for `pattern`: each binder the next of `leaves`, pushed onto `bound` in the order the arm binds it, a tuple's fields under their labels, and a structure's under their marks and what they are written under ([`Self::entry_label`]), its head resolved while the source scope stands.
     fn held_pattern<'i>(
         &self,
         pattern: &Pattern,
@@ -1655,9 +1670,14 @@ impl<'a, 'b> Lowerer<'a, 'b> {
                     fields: fields
                         .iter()
                         .map(|(plicity, field)| {
+                            let bare = match &*field.value {
+                                Pattern::Binder(name) => Some(self.field_label(name)),
+                                _ => None,
+                            };
+
                             Ok((
                                 *plicity,
-                                field.label.as_ref().map(|label| self.field_label(label)),
+                                self.entry_label(field.label.as_ref(), bare),
                                 Subpattern::from(self.held_pattern(&field.value, leaves, bound)?),
                             ))
                         })

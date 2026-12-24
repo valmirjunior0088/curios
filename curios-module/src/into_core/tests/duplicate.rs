@@ -105,15 +105,28 @@ fn rejects_a_duplicate_struct_field() {
     }
 }
 
-// Positional fields have no label to collide, so a structure of like-typed slots stays legal.
+// One field with no name is the value the structure wraps. Beside another plain field it has no name a literal could write, so it is refused where it is declared.
 #[test]
-fn accepts_a_struct_of_positional_fields() {
+fn a_field_with_no_name_stands_alone() {
     lowered_definitions(
+        r#"
+        struct P : Type { Type }
+        Type
+    "#,
+    );
+    for source in [
         r#"
         struct P : Type { Type, Type }
         Type
     "#,
-    );
+        r#"
+        struct P : Type { x : Type, Type }
+        Type
+    "#,
+    ] {
+        let report = run_err_report(source);
+        assert!(report.contains("unnamed field"), "reported {report}");
+    }
 }
 
 #[test]

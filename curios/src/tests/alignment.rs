@@ -1,4 +1,4 @@
-//! How written members meet the slots of the telescope they fill: one rule at a call, a lambda and a concept literal.
+//! How written members meet the slots of the telescope they fill: one rule at a call and a lambda, and a concept literal's `use` entries, which are placed ahead of the method written after them.
 
 use {crate::test_support::*, curios_common::fill};
 

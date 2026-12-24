@@ -267,7 +267,7 @@ pub fn parse_tuple<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Term<D>
         .parse(state)
 }
 
-// A struct-literal entry: a `use <term>` fill for a concept's `use`-marked field (the call-site argument form — a mark can never begin a field label or value), or a field, plain or under `@`: after the mark comes the field as a plain one is written, `label = value` or the value alone, and `@_` holds a hidden field's place.
+// A struct-literal entry: a `use <term>` fill for a concept's `use`-marked field (the call-site argument form — a mark can never begin a field label or value), or a field, plain or under `@`: after the mark comes the field as a plain one is written, `label = value`, or a name or a value alone; `@_` parses, and elaboration refuses it as a field with no name.
 pub fn parse_struct_entry<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, StructLitEntry<D>> {
     parse_mark
         .flat_map(|plicity| match plicity {
@@ -297,7 +297,7 @@ fn parse_struct_entries<'a, D: Grammar>(
     sep_by0_trailing(parse_struct_entry, || parse_literal(",")).parse(state)
 }
 
-// A struct literal: `Name { … }` or `Name(args) { … }`, where a list with nothing written, `Name() { … }`, is kept as the application it is and not read as the bare name. The trailing `{` is the commit point — it distinguishes the literal from a bare name / name-application (no brace) and from a Σ-type `{ x : A }` (no head name), so there is no grammar conflict. Plain entries reuse the tuple-value grammar (`= value` or positional) and `use <term>` fills a concept's `use`-marked field; the head's arguments are a call's, marks included, since an applied head is an application of the type former.
+// A struct literal: `Name { … }` or `Name(args) { … }`, where a list with nothing written, `Name() { … }`, is kept as the application it is and not read as the bare name. The trailing `{` is the commit point — it distinguishes the literal from a bare name / name-application (no brace) and from a Σ-type `{ x : A }` (no head name), so there is no grammar conflict. Plain entries reuse the tuple-value grammar (`label = value`, or a name or a value alone) and `use <term>` fills a concept's `use`-marked field; the head's arguments are a call's, marks included, since an applied head is an application of the type former.
 pub fn parse_struct_lit<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Term<D>> {
     parse_name
         .and(

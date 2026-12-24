@@ -405,16 +405,54 @@ pub struct WrittenProj<T = Lowered> {
     pub field: WrittenField,
 }
 
-/// How a structure literal's entry is written ([`WrittenStruct`]): a plain positional field with its optional written label, an `@` field under its mark with its optional label, or an explicit `use <term>` fill that pairs with the concept's next `use`-marked field position.
+/// What an entry of a structure's literal or of its pattern says of the field it is written for.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[curios_archive::archived]
+pub enum EntryLabel {
+    /// `label = value`: the field the label names.
+    Stated(FieldLabel),
+    /// `label` alone: the field of that name, as `label = label` is, or what the one plain field of a structure holds where that field has no name. Elaboration tells the two apart, where the declaration is read.
+    Bare(FieldLabel),
+    /// A value or a pattern alone that is no name.
+    Absent,
+}
+
+impl EntryLabel {
+    /// The label the entry names a field by, however it is written.
+    pub fn named(&self) -> Option<&FieldLabel> {
+        match self {
+            EntryLabel::Stated(label) | EntryLabel::Bare(label) => Some(label),
+            EntryLabel::Absent => None,
+        }
+    }
+
+    /// The label the entry is printed under where its value or its pattern prints as the name `printed` alone, or as none: a bare name stays one while it prints as itself, and is written `label = name` where its binder is printed under another, which alone would name another field. Where the entry is for a field that has no name, `unnamed`, a bare name is what the field holds and no label.
+    pub fn beside(&self, printed: Option<&str>, unnamed: bool) -> Option<&FieldLabel> {
+        match self {
+            EntryLabel::Bare(label) if unnamed || printed == Some(label.as_str()) => None,
+            _ => self.named(),
+        }
+    }
+
+    /// The label written ahead of a `=`, which stands for the field and for nothing else.
+    pub fn stated(&self) -> Option<&FieldLabel> {
+        match self {
+            EntryLabel::Stated(label) => Some(label),
+            EntryLabel::Bare(_) | EntryLabel::Absent => None,
+        }
+    }
+}
+
+/// How a structure literal's entry is written ([`WrittenStruct`]): a plain field, an `@` field under its mark, or an explicit `use <term>` fill that pairs with the concept's next `use`-marked field position.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[curios_archive::archived]
 pub enum StructEntry {
-    Field(Option<FieldLabel>),
+    Field(EntryLabel),
     Use,
-    Implicit(Option<FieldLabel>),
+    Implicit(EntryLabel),
 }
 
-/// A structure's literal as it is written: its head, which states no levels, a `..base` spread that copies every field the entries leave unwritten, held apart so it stands first by construction, and its entries, each with the value it writes. Elaboration chooses the head's levels, checks plain entries positionally against the declared labels, pairs `use` entries with the concept's `use`-marked positions, leaves an unwritten hidden field to inference or resolution, and rebuilds the [`Struct`](curios_core::Struct) in full.
+/// A structure's literal as it is written: its head, which states no levels, a `..base` spread that copies every field the entries leave unwritten, held apart so it stands first by construction, and its entries, each with the value it writes. Elaboration chooses the head's levels, meets each entry with the field it names, pairs `use` entries with the concept's `use`-marked positions, leaves an unwritten hidden field to inference or resolution, and rebuilds the [`Struct`](curios_core::Struct) in full.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[curios_archive::archived]
 pub struct WrittenStruct<T = Lowered> {

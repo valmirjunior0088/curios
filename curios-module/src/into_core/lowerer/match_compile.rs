@@ -289,8 +289,16 @@ impl<'l, 'a, 'b> MatchCompiler<'l, 'a, 'b> {
                         fields: fields
                             .iter()
                             .map(|(plicity, field)| {
-                                let (label, pattern) = self.field(field, binders)?;
-                                Ok((*plicity, label, pattern))
+                                let bare = match &*field.value {
+                                    MatchPattern::Binder(name) => Some(self.field_label(name)),
+                                    _ => None,
+                                };
+
+                                Ok((
+                                    *plicity,
+                                    self.entry_label(field.label.as_ref(), bare),
+                                    Subpattern::from(self.pattern(&field.value, binders)?),
+                                ))
                             })
                             .collect::<Result<_, Error>>()?,
                     }
@@ -362,7 +370,7 @@ impl<'l, 'a, 'b> MatchCompiler<'l, 'a, 'b> {
         }
     }
 
-    /// The fields of a tuple or struct pattern, each under the label it is written with.
+    /// The fields of a tuple pattern, each under the label it is written with.
     fn fields(
         &self,
         fields: &[MatchPatternField],
@@ -370,20 +378,13 @@ impl<'l, 'a, 'b> MatchCompiler<'l, 'a, 'b> {
     ) -> Result<Vec<(Option<FieldLabel>, Subpattern)>, Error> {
         fields
             .iter()
-            .map(|field| self.field(field, binders))
+            .map(|field| {
+                Ok((
+                    field.label.as_ref().map(|label| self.field_label(label)),
+                    Subpattern::from(self.pattern(&field.value, binders)?),
+                ))
+            })
             .collect()
-    }
-
-    /// One field of a tuple's or a structure's pattern: the label it is written with, and its pattern.
-    fn field(
-        &self,
-        field: &MatchPatternField,
-        binders: &mut Vec<Binder>,
-    ) -> Result<(Option<FieldLabel>, Subpattern), Error> {
-        Ok((
-            field.label.as_ref().map(|label| self.field_label(label)),
-            Subpattern::from(self.pattern(&field.value, binders)?),
-        ))
     }
 }
 

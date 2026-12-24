@@ -64,8 +64,8 @@ fn a_missing_witness_names_a_declaration_passed_as_a_value() {
         pub struct Region: Type { size: Nat }
         pub concept Opened(s: Region): Type { }
         pub struct At(s: Region, A: Type): Type { value: A }
-        pub let open(@s: Region, use Opened(s), n: Nat) -> At(s, Nat) => At { n };
-        pub let run(f: (Nat) -> At(Region { 0 }, Nat)) -> Nat => f(0).value;
+        pub let open(@s: Region, use Opened(s), n: Nat) -> At(s, Nat) => At { value = n };
+        pub let run(f: (Nat) -> At(Region { size = 0 }, Nat)) -> Nat => f(0).value;
         let _ = run(open);
         /std/print("unreachable")
         "#;

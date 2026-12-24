@@ -539,7 +539,6 @@ pub let follows(
             past =
                 At {
                     offset = from.offset + n,
-                    @_,
                     @boundary =
                         match Bytes/drop/again(s.bytes, from.offset, n)
                         | refl() => Valid/begins(onward)
@@ -569,7 +568,6 @@ pub let span(
         past =
             At {
                 offset = from.offset + walked.taken,
-                @_,
                 @boundary =
                     match Bytes/drop/again(s.bytes, from.offset, walked.taken)
                     | refl() => walked.boundary
@@ -605,7 +603,6 @@ pub let strip_suffix(s: Str, suffix: Str) -> Option(Str) =>
                 s,
                 At {
                     offset = Bytes/length(s.bytes) - n,
-                    @_,
                     @boundary =
                         match Eq/sym(
                             prove(

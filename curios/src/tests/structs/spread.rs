@@ -123,9 +123,9 @@ fn struct_spread_function_field_override() {
     assert_eq!(run(source), b"42");
 }
 
-// Overrides after a spread must be labeled: gaps make positions ambiguous.
+// An override after a spread names its field, as every entry does.
 #[test]
-fn struct_spread_unlabeled_override_rejected() {
+fn struct_spread_unnamed_override_rejected() {
     let source = r#"
         use /std/{Nat}
         pub struct Pair(A : Type, B : Type) : pub Type { fst : A, snd : B }
@@ -135,7 +135,7 @@ fn struct_spread_unlabeled_override_rejected() {
         "#;
 
     let error = error(source);
-    assert!(error.contains("labeled"), "unexpected error: {error}");
+    assert!(error.contains("unnamed field"), "unexpected error: {error}");
 }
 
 // Overrides must follow the declared field order — the ordering law holds through a spread.

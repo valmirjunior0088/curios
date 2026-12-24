@@ -30,7 +30,6 @@ pub struct At(s: Str): pub Type {
 pub let start(s: Str) -> At(s) =>
     At {
         offset = 0,
-        @_,
         @boundary =
             match Eq/sym(Bytes/drop/none(s.bytes))
             | refl() => Str/Valid/begins(s.valid)
@@ -84,7 +83,6 @@ pub let to_after(
     let left = Bytes/drop/length(s.bytes, at.offset, @at.within);
     At {
         offset = p.offset - at.offset,
-        @_,
         @boundary =
             match Eq/sym(Bytes/drop/again(s.bytes, at.offset, p.offset - at.offset))
             | refl() => match back | refl() => p.boundary end
@@ -159,7 +157,6 @@ pub let skip(
         past =
             At {
                 offset = at.offset + hopped.width,
-                @_,
                 @boundary =
                     match Bytes/drop/again(s.bytes, at.offset, hopped.width)
                     | refl() => hopped.boundary
@@ -180,7 +177,6 @@ pub let next(
         past =
             At {
                 offset = at.offset + hopped.width,
-                @_,
                 @boundary =
                     match Bytes/drop/again(s.bytes, at.offset, hopped.width)
                     | refl() => hopped.boundary

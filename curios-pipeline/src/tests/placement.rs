@@ -175,7 +175,7 @@ fn a_cycle_through_a_witness_is_placed_at_its_first_member() {
             n: Nat,
         }
 
-        let mine() -> Mine => Mine { 1 };
+        let mine() -> Mine => Mine { n = 1 };
 
         satisfy Show(Mine) {
             show(m) => shown,
@@ -348,7 +348,7 @@ fn a_cycle_through_a_witness_notes_where_the_witness_is_declared() {
             n: Nat,
         }
 
-        let mine() -> Mine => Mine { 1 };
+        let mine() -> Mine => Mine { n = 1 };
 
         satisfy Show(Mine) {
             show(m) => shown,

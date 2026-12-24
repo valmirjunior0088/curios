@@ -21,7 +21,6 @@ pub let seek(s: Str, from: At(s), pred: (Char) -> Bool) -> Option({at: At(s), ch
             at =
                 At {
                     offset = from.offset + walked.taken,
-                    @_,
                     @boundary =
                         match Bytes/drop/again(s.bytes, from.offset, walked.taken)
                         | refl() => walked.boundary
@@ -102,13 +101,11 @@ let found_at(
         start =
             At {
                 offset = from.offset + k,
-                @_,
                 @boundary =
                     match Bytes/drop/again(s.bytes, from.offset, k) | refl() => begins end },
         past =
             At {
                 offset = from.offset + k + n,
-                @_,
                 @boundary =
                     match Eq/trans(
                         Bytes/drop/again(rest.bytes, k, n, @inside),

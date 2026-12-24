@@ -114,7 +114,7 @@ fn struct_is_not_a_tuple() {
     error(source);
 }
 
-// A struct literal must supply exactly the declared fields, in order, and a wrong count says which: the declared labels a labeled literal leaves out, and the written ones the struct has no field for.
+// A struct literal must supply exactly the declared fields, in order: one left out is named, and so is an entry the struct has no field for.
 #[test]
 fn struct_wrong_field_count_rejected() {
     let short = error(
@@ -139,12 +139,12 @@ fn struct_wrong_field_count_rejected() {
         "#,
     );
     assert!(
-        long.contains("has 2 fields\n│  written: 3") && long.contains("no such field: `third`"),
+        long.contains("`Pair` has no field `third`"),
         "unexpected error: {long}"
     );
 }
 
-// Written field labels are validated positionally — no reordering. The labels are read before the fields are counted, so a label written twice, or a mark on a plain field, is refused as what it is even where the count would differ.
+// Fields are written in their declared order. The labels are read before the fields are counted, so a label written twice, or a mark on a plain field, is refused as what it is even where the count would differ.
 #[test]
 fn struct_field_label_out_of_order_rejected() {
     let refused = |fields: &str| {
@@ -198,7 +198,7 @@ fn prop_struct_with_prop_fields_runs() {
     let source = r#"
         use /std/{Nat, Eq}
         struct And(A : Prop, B : Prop) : pub Prop { fst : A, snd : B }
-        let p : And(Eq()(0, 0), Eq()(1, 1)) = And { Eq/refl(), Eq/refl() };
+        let p : And(Eq()(0, 0), Eq()(1, 1)) = And { fst = Eq/refl(), snd = Eq/refl() };
         let proof : Eq()(0, 0) = p.fst;
         /std/print(Nat/to_str(7))
         "#;
@@ -212,8 +212,8 @@ fn prop_struct_with_informative_field_rejected() {
     let source = r#"
         use /std/{Nat, Eq}
         struct Box : pub Prop { val : Nat }
-        let b0 : Box = Box { 0 };
-        let b1 : Box = Box { 1 };
+        let b0 : Box = Box { val = 0 };
+        let b1 : Box = Box { val = 1 };
         let irrelevant : Eq()(b0, b1) = Eq/refl();
         let get(b : Box) -> Nat => b.val;
         let zero_eq_one : Eq()(0, 1) = Eq/cong(get, irrelevant);
@@ -230,8 +230,8 @@ fn type_struct_distinct_values_not_convertible() {
     let source = r#"
         use /std/{Nat, Eq}
         struct Box : pub Type { val : Nat }
-        let b0 : Box = Box { 0 };
-        let b1 : Box = Box { 1 };
+        let b0 : Box = Box { val = 0 };
+        let b1 : Box = Box { val = 1 };
         let irrelevant : Eq()(b0, b1) = Eq/refl();
         /std/print("no")
         "#;

@@ -22,8 +22,8 @@
 
 use {
     super::{
-        Context, Error, Mode, Opened, Underivable, concept_parameters, elaborate, reduce_with,
-        solve_case_indices,
+        Context, Error, Mode, Opened, Underivable, concept_parameters, elaborate, plain_labels,
+        reduce_with, solve_case_indices,
     },
     crate::{SortReader, differ, is_prop_in, same_uncommitted},
     curios_analysis::Invert,
@@ -38,8 +38,8 @@ use {
         WantedPremise, WitnessOrigin, WitnessRole,
     },
     curios_num::{Binary, Natural},
-    curios_surface::{Lowered, Numeral, StructEntry, embed, str_literal, syn_call},
-    std::rc::Rc,
+    curios_surface::{EntryLabel, Lowered, Numeral, StructEntry, embed, str_literal, syn_call},
+    std::{iter, rc::Rc},
 };
 
 /// The roster row for `concept`, if it has one. A row carries the names its body writer applies, so that writer and `curios-module`'s scheduler read one value rather than two lists obliged to agree.
@@ -445,15 +445,25 @@ impl Constructor<'_> {
     }
 }
 
-/// The concept's literal of `methods`, written as an author writes one: its plain entries in order, every superclass edge left to resolution.
-fn dictionary<const N: usize>(site: &Site<'_>, methods: [Lowered; N]) -> Lowered {
+/// The concept's literal of `methods`, written as an author writes one: the concept's methods in the order it declares them, each under its name, and every superclass edge left to resolution.
+fn dictionary<const N: usize>(
+    context: &Context,
+    site: &Site<'_>,
+    methods: [Lowered; N],
+) -> Lowered {
+    let concept = context
+        .struct_decl(site.concept)
+        .expect("a witness is derived for a concept that is declared");
+    // A method past those the concept declares has no name to go under, and is refused as one an author wrote there would be.
+    let names = plain_labels(concept.fields())
+        .into_iter()
+        .chain(iter::repeat(EntryLabel::Absent));
+
     Lowered::struct_written(
         *site.concept,
         Vec::<Lowered>::new(),
         None,
-        methods
-            .into_iter()
-            .map(|method| (StructEntry::Field(None), method)),
+        names.map(StructEntry::Field).zip(methods),
     )
 }
 
@@ -737,7 +747,7 @@ fn spell_body(
     };
 
     let method = Lowered::func([(value, Lowered::hole(context.mint_metavar()))], rendered);
-    Ok(site.at(dictionary(site, [method])))
+    Ok(site.at(dictionary(context, site, [method])))
 }
 
 /// The `Hash` witness record: `hash` over the derived encoding.
@@ -755,7 +765,7 @@ fn hash_body(
     let encoded = encoding(context, site, subject, row, &value)?;
 
     let method = Lowered::func([(value, Lowered::hole(context.mint_metavar()))], encoded);
-    Ok(site.at(dictionary(site, [method])))
+    Ok(site.at(dictionary(context, site, [method])))
 }
 
 /// The derived encoding of `value`, as [`hash_body`]'s method writes it.
@@ -911,7 +921,7 @@ fn key_body(
         [left, right].map(|binder| (binder, Lowered::hole(context.mint_metavar()))),
         proof,
     );
-    Ok(site.at(dictionary(site, [mono])))
+    Ok(site.at(dictionary(context, site, [mono])))
 }
 
 /// `mono` over an inductive: a match on each value, a constructor's arm against itself the law over its payloads ([`Pieces::in_order`]) and against any other `Eq/refl()`.
@@ -1250,7 +1260,7 @@ fn eql_body(
         compared,
     );
 
-    Ok(site.at(dictionary(site, [eql])))
+    Ok(site.at(dictionary(context, site, [eql])))
 }
 
 /// The `Eql/Lawful` witness record: the two laws of the `Eql` the key resolves, which is the one the witness's type is at, each proved through its payloads' own ([`equal_where_eql`], [`eql_to_itself`]).
@@ -1286,7 +1296,7 @@ fn eql_lawful_body(
     let eq = equal_where_eql(context, site, subject, row)?;
     let refl = eql_to_itself(context, site, subject, row)?;
 
-    Ok(site.at(dictionary(site, [eq, refl])))
+    Ok(site.at(dictionary(context, site, [eq, refl])))
 }
 
 /// The comparisons `eql` joins for one constructor or one struct: the parts that are values, in order, and the two terms each is compared at. A proof takes no part.
@@ -1811,7 +1821,7 @@ fn cmp_body(
     let lt = read(context, row.is_lt)?;
     let le = read(context, row.is_le)?;
 
-    Ok(site.at(dictionary(site, [lt, le])))
+    Ok(site.at(dictionary(context, site, [lt, le])))
 }
 
 /// The `Ord` witness record: `ord` over the derived comparison.
@@ -1836,7 +1846,7 @@ fn ord_body(
         ordered,
     );
 
-    Ok(site.at(dictionary(site, [ord])))
+    Ok(site.at(dictionary(context, site, [ord])))
 }
 
 /// The `Ord/Lawful` witness record: the five laws of the `Ord` the key resolves and of the `Cmp` beneath it, each proved as a derived `Ord`'s are, with the payloads' laws read through `Ord/Lawful`.
@@ -1859,7 +1869,7 @@ fn ord_lawful_body(
     let eq = equal_where_tied(context, site, subject, row)?;
     let is_lt = agreed(context, site);
     let is_le = agreed(context, site);
-    Ok(site.at(dictionary(site, [flips, trans, eq, is_lt, is_le])))
+    Ok(site.at(dictionary(context, site, [flips, trans, eq, is_lt, is_le])))
 }
 
 /// The proof that `<` or `<=` is what `ord` answers, over the two values the law takes: a derived `Cmp` reads `lt` and `le` off `ord` through `is_lt` and `is_le`, so each side of the law is one term.

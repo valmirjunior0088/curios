@@ -204,12 +204,12 @@ fn a_description_cannot_be_carried_out_of_its_monad() {
         struct Box(A : Type) : pub Type { held : A }
 
         satisfy Monad(Box) {
-            pure(@_, a) => Box { a },
+            pure(@_, a) => Box { held = a },
             bind(@_, @_, m, f) => f(m.held),
         }
 
         satisfy Monad/Lift(Box, Box) {
-            lift(@_, m) => Box { m.held },
+            lift(@_, m) => Box { held = m.held },
         }
 
         let carried(@A : Type, a : Box(A)) -> Box(A) =>
@@ -222,7 +222,7 @@ fn a_description_cannot_be_carried_out_of_its_monad() {
         b"ok",
     )
     .refused(&[
-        ("satisfy Monad/Lift(Box, Box) {\n            lift(@_, m) => Box { m.held },", "satisfy Monad/Lift(Io, Box) {\n            lift(@_, m) => Box { m },"),
+        ("satisfy Monad/Lift(Box, Box) {\n            lift(@_, m) => Box { held = m.held },", "satisfy Monad/Lift(Io, Box) {\n            lift(@_, m) => Box { held = m },"),
         ("a : Box(A)) -> Box(A)", "a : Io(A)) -> Box(A)"),
         ("let boom = carried;", "let boom() -> False =>\n            match carried(Proc/exit(@Empty, 1)).held end;"),
     ])

@@ -2022,7 +2022,7 @@ fn a_refused_bound_names_each_guard_once_and_a_guard_as_the_way_out() {
         "Positive { n = n }.n",
     );
     assert!(
-        field.contains("it fails at `n = 0`\n│  guard the literal with `0 < n`\n│  or write it explicitly, `Positive { @... }`"),
+        field.contains("it fails at `n = 0`\n│  guard the literal with `0 < n`\n│  or write it explicitly, `Positive { @positive = ... }`"),
         "{field}"
     );
 
@@ -2100,8 +2100,9 @@ fn a_written_goal_over_a_bound_shows_what_the_procedure_found() {
 /// A vector's count is a bound its literal discharges at the length its type states, and refuses at another, by the field that states it.
 #[test]
 fn a_vector_literal_of_another_length_is_refused_by_its_count() {
-    let report =
-        error("use /std/{Vec, Nat}\nlet v: Vec(Nat, 2) = Vec { [1, 2, 3] };\n/std/print(\"ok\")");
+    let report = error(
+        "use /std/{Vec, Nat}\nlet v: Vec(Nat, 2) = Vec { list = [1, 2, 3] };\n/std/print(\"ok\")",
+    );
     // False as written, it says so and stops: no search could decide it, and no proof of it is there to write.
     assert!(
         report.contains("the bound `counted` of `Vec` was not discharged")
@@ -2181,7 +2182,7 @@ fn an_undischarged_bounds_reduct_evaluates_the_parts_of_a_lists_elements() {
     );
 
     assert!(
-        report.contains("which reduces to `Refused([Note { 4 }])`"),
+        report.contains("which reduces to `Refused([Note { size = 4 }])`"),
         "{report}"
     );
 }

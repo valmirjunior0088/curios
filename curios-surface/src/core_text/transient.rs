@@ -5,13 +5,13 @@
 use {
     super::{call, nominal_arguments, tree, word, written_numeral},
     crate::{
-        Alternative, Ascribed, Bang, FieldLabel, Frame, Lowered, LoweredGuard, LoweredInfix,
+        Alternative, Ascribed, Bang, EntryLabel, Frame, Lowered, LoweredGuard, LoweredInfix,
         LoweredNumLit, Matrix, MatrixArm, Method, Node, ProofLiteral, Rendered, Row, StructEntry,
         StructLit, StructLitEntry, Transient, TupleField, WrittenField, WrittenPlace, WrittenProj,
         WrittenStruct, WrittenTuple, name_of, sub, written_pattern,
     },
     curios_common::Plicity,
-    curios_core::{Build, Global, Many, Scope, SortForm, Subterm},
+    curios_core::{Build, Global, Many, Mention, Scope, SortForm, Subterm},
 };
 
 /// A form only lowering writes, as a reader is shown it.
@@ -162,7 +162,8 @@ fn row_read_back<D: Rendered>(
     let body = at(row.body(), opened.len());
 
     let mut place = row.pattern().binders();
-    let written = written_pattern(leave, row.pattern(), &mut names);
+    let wraps = |structure: &Mention| frame.spelling.wrapped(structure);
+    let written = written_pattern(leave, row.pattern(), &wraps, &mut names);
     let guards = row
         .guards()
         .iter()
@@ -174,7 +175,7 @@ fn row_read_back<D: Rendered>(
 
                 crate::Guard::Binds {
                     pattern: Box::new(Alternative {
-                        pattern: written_pattern(leave, pattern, &mut names),
+                        pattern: written_pattern(leave, pattern, &wraps, &mut names),
                         span: None,
                     }),
                     value,
@@ -240,10 +241,17 @@ fn written_literal<D: Rendered>(
     };
     let marks = frame.spelling.nominal_marks(&name, params.len());
     let params = (!params.is_empty()).then(|| nominal_arguments(params, marks, 0, frame));
-    let field = |label: Option<FieldLabel>, value: Lowered| TupleField {
-        label: label.map(|label| D::sugar(leave, crate::Label::from(label.as_str()))),
-        func_params: None,
-        value: sub(value, frame),
+    let wraps = frame.spelling.wraps(&name);
+    let field = |label: EntryLabel, unnamed: bool, value: Lowered| {
+        let value = sub(value, frame);
+
+        TupleField {
+            label: label
+                .beside(value.bare_name().map(crate::Name::last), unnamed)
+                .map(|label| D::sugar(leave, crate::Label::from(label.as_str()))),
+            func_params: None,
+            value,
+        }
     };
 
     tree(crate::Subterm::StructLit(StructLit {
@@ -253,9 +261,9 @@ fn written_literal<D: Rendered>(
         entries: entries
             .into_iter()
             .map(|(entry, value)| match entry {
-                StructEntry::Field(label) => StructLitEntry::Field(field(label, value)),
+                StructEntry::Field(label) => StructLitEntry::Field(field(label, wraps, value)),
                 StructEntry::Implicit(label) => {
-                    StructLitEntry::Implicit(D::sugar(leave, field(label, value)))
+                    StructLitEntry::Implicit(D::sugar(leave, field(label, false, value)))
                 }
                 StructEntry::Use => StructLitEntry::Use(D::sugar(leave, sub(value, frame))),
             })

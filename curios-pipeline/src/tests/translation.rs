@@ -162,20 +162,21 @@ fn a_tuples_projection_is_written_by_the_label_its_type_gives_it() {
     assert_eq!(body(source, "subject"), "(pair) => pair.done");
 }
 
-// The projection names its structure, so the field is written by the label its declaration gives it, and a plain one with none by its place among the plain ones: the hidden field ahead of it takes no position.
+// The projection names its structure, so the field is written by the label its declaration gives it, and the one plain field that has none as `.0`: the hidden field ahead of it takes no position.
 #[test]
 fn a_structures_projection_is_written_by_its_label_or_its_plain_place() {
     let source = r#"
         use /std/{Nat, Str}
         use /std/Bool/{Holds}
-        pub struct Wide: pub Type { a: Nat, @small: Holds(a < 10), b: Str, Str }
+        pub struct Wide: pub Type { a: Nat, @small: Holds(a < 10), b: Str }
+        pub struct Lone: pub Type { @size: Nat, Str }
         pub let labelled(wide: Wide) -> Str => wide.b;
-        pub let placed(wide: Wide) -> Str => wide.2;
+        pub let placed(lone: Lone) -> Str => lone.0;
         pub let hidden(wide: Wide) -> Holds(wide.a < 10) => wide.small;
     "#;
 
     assert_eq!(body(source, "labelled"), "(wide) => wide.b");
-    assert_eq!(body(source, "placed"), "(wide) => wide.2");
+    assert_eq!(body(source, "placed"), "(lone) => lone.0");
     assert_eq!(body(source, "hidden"), "(wide) => wide.small");
     assert_eq!(
         type_(source, "hidden"),
@@ -191,12 +192,12 @@ fn a_structures_literal_is_written_with_its_hidden_field_under_its_mark() {
         use /std/Bool/{Holds}
         pub struct Wide: pub Type { a: Nat, @small: Holds(a < 10), b: Str }
         pub let subject(n: Nat, below: (k: Nat) -> Holds(k < 10)) -> Wide =>
-            Wide { n, @small = below(n), "x" };
+            Wide { a = n, @small = below(n), b = "x" };
     "#;
 
     assert_eq!(
         body(source, "subject"),
-        "(n, below) => Wide { n, @small = below(n), \"x\" }"
+        "(n, below) => Wide { a = n, @small = below(n), b = \"x\" }"
     );
 }
 
@@ -212,12 +213,12 @@ fn a_hidden_proof_elaboration_fills_again_is_left_out() {
         pub let below(a: Nat, b: Nat, @_: Holds(a <= b)) -> Nat => a;
         pub let called(n: Nat, @small: Holds(n < 10)) -> Nat => below(n, 10);
         pub let constructed: Positive = Positive/at(3);
-        pub let literal: Wide = Wide { 3, @small = True/qed(), "x" };
+        pub let literal: Wide = Wide { a = 3, @small = True/qed(), b = "x" };
     "#;
 
     assert_eq!(body(source, "called"), "(n, @small) => below(n, 10)");
     assert_eq!(body(source, "constructed"), "Positive/at(3)");
-    assert_eq!(body(source, "literal"), "Wide { 3, \"x\" }");
+    assert_eq!(body(source, "literal"), "Wide { a = 3, b = \"x\" }");
 }
 
 // A hidden member written after the proof keeps the proof's place, as `@_`, so the member is read at its own slot.
@@ -417,7 +418,7 @@ fn a_witness_binder_is_written_unnamed_and_restored_where_it_is_used() {
 fn a_witness_resolution_would_not_restore_is_written() {
     let source = r#"
         use /std/{Nat, Str, Show}
-        pub let loud: Show(Nat) = Show { (n) => "n" };
+        pub let loud: Show(Nat) = Show { show(n) => "n" };
         pub let subject(n: Nat) -> Str => Show/show(@Nat, use loud, n);
     "#;
 

@@ -6,13 +6,13 @@
 
 mod transient;
 pub use transient::{
-    ArchivedAscribed, ArchivedBang, ArchivedFieldLabel, ArchivedHoleKey, ArchivedLoweredInfix,
-    ArchivedLoweredNumLit, ArchivedLoweredSort, ArchivedMethod, ArchivedNumeral, ArchivedSortKey,
-    ArchivedSortPlace, ArchivedStructEntry, ArchivedTransient, ArchivedWrittenAt,
-    ArchivedWrittenField, ArchivedWrittenProj, ArchivedWrittenStruct, ArchivedWrittenTuple,
-    Ascribed, Bang, FieldLabel, HoleKey, LoweredInfix, LoweredNumLit, LoweredSort, Method, Numeral,
-    SortKey, SortPlace, StructEntry, Transient, WrittenAt, WrittenField, WrittenProj,
-    WrittenStruct, WrittenTuple,
+    ArchivedAscribed, ArchivedBang, ArchivedEntryLabel, ArchivedFieldLabel, ArchivedHoleKey,
+    ArchivedLoweredInfix, ArchivedLoweredNumLit, ArchivedLoweredSort, ArchivedMethod,
+    ArchivedNumeral, ArchivedSortKey, ArchivedSortPlace, ArchivedStructEntry, ArchivedTransient,
+    ArchivedWrittenAt, ArchivedWrittenField, ArchivedWrittenProj, ArchivedWrittenStruct,
+    ArchivedWrittenTuple, Ascribed, Bang, EntryLabel, FieldLabel, HoleKey, LoweredInfix,
+    LoweredNumLit, LoweredSort, Method, Numeral, SortKey, SortPlace, StructEntry, Transient,
+    WrittenAt, WrittenField, WrittenProj, WrittenStruct, WrittenTuple,
 };
 
 mod matrix;

@@ -45,7 +45,7 @@ use {
 //
 // axis (e) — unsolved metavariables: a flag spelling every metavariable as a bare `?`. An id such as `?2677` is elaboration state — a counter a reader cannot decode and the surface cannot write — and a diagnostic carrying one reads as three placeholders competing with the disagreement they surround: the transcript case is `inferred: Prop, expected: Eq(@?2677)(?2679, ?2680)`, where `Eq(@?)(?, ?)` says what the reader needs, that *some* equality was expected. Two distinct metavariables rendering alike is not the hazard it is for levels: a mismatch is reported between rigid structure, and two unsolved metavariables facing each other unify rather than mismatch, so no diagnostic hinges on telling them apart. Diagnostics set it; `wonder --stage`'s dumps do not, for axis (c)'s reason.
 //
-// axis (f) — string literals: the identity of the certified `Str` declaration, so a literal spells as the text it stands for rather than as the struct over its bytes. A `Str` is bytes beside the proof certifying them, and a report that spells one structurally — `Str { 0x[0x62, 0x6F, 0x64, 0x79], True/qed() }` for `"body"` — buries the one thing the reader wrote under the representation that certifies it. The identity is supplied rather than spelled: no stage names a prelude declaration, so this takes the one the syntax registry names. Diagnostics and goal reports set it; `wonder --stage`'s dumps do not, for axis (c)'s reason.
+// axis (f) — string literals: the identity of the certified `Str` declaration, so a literal spells as the text it stands for rather than as the struct over its bytes. A `Str` is bytes beside the proof certifying them, and a report that spells one structurally — `Str { bytes = 0x[0x62, 0x6F, 0x64, 0x79], @valid = True/qed() }` for `"body"` — buries the one thing the reader wrote under the representation that certifies it. The identity is supplied rather than spelled: no stage names a prelude declaration, so this takes the one the syntax registry names. Diagnostics and goal reports set it; `wonder --stage`'s dumps do not, for axis (c)'s reason.
 //
 // axis (h) — witnesses: the witness binders in scope where a reader stands ([`ReaderPosition`]), so that a reader's printer declines a term that refers to one, the grammar writing no name beside the witness mark. Which witnesses a report's term leaves out is settled before the term reaches a printer: the elaborator writes it as a program writes it where the reader stands, a witness resolution puts back there an open slot (`curios-elab`'s `written`). This printer prints a witness as it stands, which is what a dump, a certifier's refusal and a term a reader's printer declines are read as. Reports set it. Why is `documentation/design/tooling/a-diagnostic-spells-what-its-reader-can-write.md`.
 //
@@ -361,6 +361,23 @@ impl Spelling {
             .iter()
             .find_map(|unit| unit.fields.get(structure))
             .map(|fields| fields.as_slice())
+    }
+
+    /// Whether `structure` holds one plain field and gives it no name, so an entry of it is written alone and a bare name there is no label. Of a structure no unit of the spelling's scope declares nothing is known, and its entries are read as they say.
+    pub fn wraps(&self, structure: &Global) -> bool {
+        self.structure_fields(structure).is_some_and(|fields| {
+            fields
+                .iter()
+                .any(|(mark, label)| *mark == Plicity::Explicit && label.is_none())
+        })
+    }
+
+    /// Whether the structure a pattern is held to is one an entry of is written alone ([`Spelling::wraps`]): a head that resolved to a binder names no structure.
+    pub fn wrapped(&self, structure: &Mention) -> bool {
+        match structure {
+            Mention::Declaration(name) => self.wraps(name),
+            Mention::Local(_) => false,
+        }
     }
 
     /// The marks `family`'s constructor `tag` is called by, in order: the family's parameters, every one hidden, then its payload, which is the tail a constructor's value holds.

@@ -15,7 +15,7 @@ use {
     },
     crate::{
         Apply, Binder, Blank, CoreForm, CoreText, CoreValue, Decorated, DecoratorField, FormScope,
-        Literal, NumLit, Numeral, Operand, Slot, Subterm, Term, TupleType,
+        Literal, Name, NumLit, Numeral, Operand, Slot, Subterm, Term, TupleType,
     },
     curios_abi::ForeignFunction,
     curios_common::{Plicity, Span, recurse},
@@ -433,10 +433,7 @@ pub fn value_word(value: &CoreValue) -> Result<&str, ReadError> {
 
 /// The word `term` is, where it is a single segment's name.
 pub fn term_word(term: &Term<CoreText>) -> Option<&str> {
-    match term.as_subterm() {
-        Subterm::Name(name) if !name.is_abs() && name.is_single() => Some(name.head()),
-        _ => None,
-    }
+    term.bare_name().map(Name::head)
 }
 
 /// A variant of Core's a field holds, by its word and the fields it states, each by its label: `Domain`, `Implicit { callee = …, position = 0 }`.

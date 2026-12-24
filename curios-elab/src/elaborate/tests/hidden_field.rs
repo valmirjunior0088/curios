@@ -1,4 +1,4 @@
-//! A structure's hidden fields: a position counts the plain ones, a literal writes one under its mark or leaves it out, and a spread never copies one.
+//! A structure's hidden fields: a position counts the plain ones, a literal writes one under its mark and its name or leaves it out, and a spread never copies one.
 
 use {
     crate::elaborate::test_support::*,
@@ -8,8 +8,18 @@ use {
         Build, Free, Struct, StructDecl, StructType, Subterm, Telescope, Term, UniverseContext,
         Universes,
     },
-    curios_surface::{Lowered, StructEntry, embed},
+    curios_surface::{EntryLabel, Lowered, StructEntry, embed},
 };
+
+// `label = …`, a plain field's entry.
+fn plain(label: &str) -> StructEntry {
+    StructEntry::Field(EntryLabel::Stated(label.into()))
+}
+
+// `@label = …`, a hidden field's entry.
+fn hidden(label: &str) -> StructEntry {
+    StructEntry::Implicit(EntryLabel::Stated(label.into()))
+}
 
 // A structure of the fields `{ @n : Nat, x : Nat }` — a hidden field ahead of a plain one, the least telescope a written position is counted over. A concept's edge ahead of its first method is the same shape.
 fn register_marked(context: &mut Context) -> Term {
@@ -114,17 +124,10 @@ fn a_structure_value_in_normal_form_is_elaborated_again_unchanged() {
     let (again, _) = elaborate(&mut context, &embed(&elaborated), Mode::Infer).unwrap();
     assert_eq!(again, whole);
 
-    let positional = marked_literal([
-        (StructEntry::Field(None), nat_lit(3)),
-        (StructEntry::Field(None), nat_lit(5)),
-    ]);
+    let written = marked_literal([]);
     assert!(matches!(
-        elaborate(&mut context, &positional, Mode::Infer),
-        Err(Error::WrongNumberOfFields {
-            expected: 1,
-            got: 2,
-            ..
-        })
+        elaborate(&mut context, &written, Mode::Infer),
+        Err(Error::WrongNumberOfFields { expected: 1, got: 0, missing, .. }) if missing[..] == ["x"]
     ));
 }
 
@@ -148,7 +151,7 @@ fn spread_literal<const N: usize>(base: &Free, entries: [(StructEntry, Term); N]
     )
 }
 
-// A literal writes a hidden field under `@`, named or alone in its run, and the value it builds is the normal form, every slot in order.
+// A literal writes a hidden field under `@` and its name, `@n` alone standing for `@n = n`, and the value it builds is the normal form, every slot in order.
 #[test]
 fn a_literal_writes_a_hidden_field_under_its_mark() {
     let mut context = context();
@@ -159,12 +162,11 @@ fn a_literal_writes_a_hidden_field_under_its_mark() {
         [nat_lit(3), nat_lit(5)],
     );
 
-    for hidden in [
-        StructEntry::Implicit(None),
-        StructEntry::Implicit(Some("n".into())),
+    for entry in [
+        hidden("n"),
+        StructEntry::Implicit(EntryLabel::Bare("n".into())),
     ] {
-        let literal =
-            marked_literal([(hidden, nat_lit(3)), (StructEntry::Field(None), nat_lit(5))]);
+        let literal = marked_literal([(entry, nat_lit(3)), (plain("x"), nat_lit(5))]);
         let (elaborated, _) = elaborate(&mut context, &literal, Mode::Infer).unwrap();
         assert_eq!(elaborated, whole);
     }
@@ -175,7 +177,7 @@ fn a_literal_writes_a_hidden_field_under_its_mark() {
 fn a_literal_leaves_a_hidden_field_out() {
     let mut context = context();
     register_marked(&mut context);
-    let literal = marked_literal([(StructEntry::Field(None), nat_lit(5))]);
+    let literal = marked_literal([(plain("x"), nat_lit(5))]);
 
     let (elaborated, _) = elaborate(&mut context, &literal, Mode::Infer).unwrap();
     let Subterm::Struct(Struct { fields, .. }) = &*elaborated else {
@@ -185,9 +187,9 @@ fn a_literal_leaves_a_hidden_field_out() {
     assert_eq!(fields[1], nat_lit(5));
 }
 
-// A hidden entry is held to its run and to the name of the field it fills, and `use` is a concept's mark alone.
+// A hidden entry is held to its field's place among the fields and to its name, and `use` is a concept's mark alone.
 #[test]
-fn a_hidden_entry_that_misaligns_is_refused() {
+fn a_hidden_entry_that_names_no_field_in_its_order_is_refused() {
     let mut context = context();
     register_marked(&mut context);
     let mut refusal = |entries: [(StructEntry, Term); 2]| {
@@ -195,26 +197,25 @@ fn a_hidden_entry_that_misaligns_is_refused() {
     };
 
     assert!(matches!(
-        refusal([
-            (StructEntry::Field(None), nat_lit(5)),
-            (StructEntry::Implicit(None), nat_lit(3)),
-        ]),
-        Error::HiddenMemberWithoutSlot {
-            written: Plicity::Implicit
-        }
+        refusal([(plain("x"), nat_lit(5)), (hidden("n"), nat_lit(3))]),
+        Error::FieldOutOfOrder { label: Some(label), repeated: false, .. } if label == "@n"
     ));
     assert!(matches!(
-        refusal([
-            (StructEntry::Implicit(Some("m".into())), nat_lit(3)),
-            (StructEntry::Field(None), nat_lit(5)),
-        ]),
+        refusal([(hidden("m"), nat_lit(3)), (plain("x"), nat_lit(5))]),
         Error::UnknownStructField { label, .. } if label == "@m"
     ));
     assert!(matches!(
         refusal([
-            (StructEntry::Use, nat_lit(3)),
-            (StructEntry::Field(None), nat_lit(5)),
+            (StructEntry::Implicit(EntryLabel::Absent), nat_lit(3)),
+            (plain("x"), nat_lit(5)),
         ]),
+        Error::UnnamedField {
+            mark: Plicity::Implicit,
+            ..
+        }
+    ));
+    assert!(matches!(
+        refusal([(StructEntry::Use, nat_lit(3)), (plain("x"), nat_lit(5))]),
         Error::UseEntryOutsideConcept { .. }
     ));
 }
@@ -224,10 +225,7 @@ fn a_hidden_entry_that_misaligns_is_refused() {
 fn a_hidden_field_written_as_a_plain_one_is_refused_as_unmarked() {
     let mut context = context();
     register_marked(&mut context);
-    let labelled = marked_literal([
-        (StructEntry::Field(Some("n".into())), nat_lit(3)),
-        (StructEntry::Field(Some("x".into())), nat_lit(5)),
-    ]);
+    let labelled = marked_literal([(plain("n"), nat_lit(3)), (plain("x"), nat_lit(5))]);
 
     assert!(matches!(
         elaborate(&mut context, &labelled, Mode::Infer),
@@ -242,7 +240,7 @@ fn a_hidden_field_overridden_as_a_plain_one_is_refused_as_unmarked() {
     let marked = register_marked(&mut context);
     let value = context.fresh(Some("v"));
     context.assume(&value, &marked);
-    let spread = spread_literal(&value, [(StructEntry::Field(Some("n".into())), nat_lit(7))]);
+    let spread = spread_literal(&value, [(plain("n"), nat_lit(7))]);
 
     assert!(matches!(
         elaborate(&mut context, &spread, Mode::Infer),
@@ -250,19 +248,17 @@ fn a_hidden_field_overridden_as_a_plain_one_is_refused_as_unmarked() {
     ));
 }
 
-// A plain entry written past the plain fields may be meant for a hidden one, so the count names the hidden fields beside it.
+// A value written under no name names no field, whichever is left to write, so the refusal lists the fields there are, a hidden one under its mark.
 #[test]
-fn a_plain_entry_past_the_plain_fields_names_the_hidden_ones() {
+fn a_value_under_no_name_is_refused_with_the_fields_there_are() {
     let mut context = context();
     register_marked(&mut context);
-    let positional = marked_literal([
-        (StructEntry::Field(None), nat_lit(3)),
-        (StructEntry::Field(None), nat_lit(5)),
-    ]);
+    let unnamed = marked_literal([(StructEntry::Field(EntryLabel::Absent), nat_lit(5))]);
 
     assert!(matches!(
-        elaborate(&mut context, &positional, Mode::Infer),
-        Err(Error::WrongNumberOfFields { hidden, .. }) if hidden[..] == ["n"]
+        elaborate(&mut context, &unnamed, Mode::Infer),
+        Err(Error::UnnamedField { mark: Plicity::Explicit, available, .. })
+            if available == ["@n", "x"]
     ));
 }
 
@@ -276,90 +272,65 @@ fn a_spread_never_copies_a_hidden_field() {
 
     for literal in [
         spread_literal(&value, []),
-        spread_literal(&value, [(StructEntry::Implicit(None), nat_lit(7))]),
-        spread_literal(
-            &value,
-            [(StructEntry::Implicit(Some("n".into())), nat_lit(7))],
-        ),
+        spread_literal(&value, [(hidden("n"), nat_lit(7))]),
     ] {
         let (_, type_) = elaborate(&mut context, &literal, Mode::Infer).unwrap();
         assert_eq!(type_, marked);
     }
 
-    let misnamed = spread_literal(
-        &value,
-        [(StructEntry::Implicit(Some("m".into())), nat_lit(7))],
-    );
+    let misnamed = spread_literal(&value, [(hidden("m"), nat_lit(7))]);
     assert!(matches!(
         elaborate(&mut context, &misnamed, Mode::Infer),
         Err(Error::UnknownStructField { label, .. }) if label == "@m"
     ));
 }
 
-// A literal wrong twice over is refused for the entry written first: every member meets its field by one walk, a plain one counted where the walk comes to it and no sooner.
+// A literal wrong twice over is refused for the entry written first, and one that lacks a field only once every entry has met its own.
 #[test]
 fn a_literal_wrong_twice_is_refused_for_the_entry_written_first() {
     let mut context = context();
     register_marked(&mut context);
-    let mut refusal = |entries: [(StructEntry, Term); 3]| {
+    let mut refusal = |entries: [(StructEntry, Term); 2]| {
         elaborate(&mut context, &marked_literal(entries), Mode::Infer).unwrap_err()
     };
 
     assert!(matches!(
-        refusal([
-            (StructEntry::Field(None), nat_lit(5)),
-            (StructEntry::Implicit(None), nat_lit(3)),
-            (StructEntry::Field(None), nat_lit(7)),
-        ]),
-        Error::HiddenMemberWithoutSlot {
-            written: Plicity::Implicit
-        }
+        refusal([(plain("y"), nat_lit(5)), (hidden("m"), nat_lit(3))]),
+        Error::UnknownStructField { label, .. } if label == "y"
     ));
     assert!(matches!(
-        refusal([
-            (StructEntry::Field(None), nat_lit(5)),
-            (StructEntry::Field(None), nat_lit(7)),
-            (StructEntry::Implicit(None), nat_lit(3)),
-        ]),
-        Error::WrongNumberOfFields { .. }
+        refusal([(hidden("n"), nat_lit(3)), (hidden("n"), nat_lit(4))]),
+        Error::FieldOutOfOrder { label: Some(label), repeated: true, .. } if label == "@n"
     ));
 }
 
-// A hidden entry after a spread is held to the run it is written in: ahead of an override it meets the hidden fields before the override's own, and after the last override it meets what is left, here nothing. Wrong twice over, the literal is refused for the entry written first, as one with no spread is.
+// The entries after a spread name their fields as a literal's do, in the declared order.
 #[test]
-fn a_hidden_entry_after_a_spread_is_held_to_its_run() {
+fn an_entry_after_a_spread_is_held_to_the_declared_order() {
     let mut context = context();
     let marked = register_marked(&mut context);
     let value = context.fresh(Some("v"));
     context.assume(&value, &marked);
-    let hidden = |value| (StructEntry::Implicit(None), nat_lit(value));
-    let plain = || (StructEntry::Field(Some("x".into())), nat_lit(7));
 
-    let ahead = spread_literal(&value, [hidden(3), plain()]);
-    let (_, type_) = elaborate(&mut context, &ahead, Mode::Infer).unwrap();
+    let ordered = spread_literal(
+        &value,
+        [(hidden("n"), nat_lit(3)), (plain("x"), nat_lit(7))],
+    );
+    let (_, type_) = elaborate(&mut context, &ordered, Mode::Infer).unwrap();
     assert_eq!(type_, marked);
 
-    let after = spread_literal(&value, [plain(), hidden(3)]);
-    assert!(matches!(
-        elaborate(&mut context, &after, Mode::Infer),
-        Err(Error::HiddenMemberWithoutSlot {
-            written: Plicity::Implicit
-        })
-    ));
-
-    let twice = spread_literal(
+    let reversed = spread_literal(
         &value,
-        [
-            hidden(3),
-            hidden(4),
-            plain(),
-            (StructEntry::Field(Some("y".into())), nat_lit(1)),
-        ],
+        [(plain("x"), nat_lit(7)), (hidden("n"), nat_lit(3))],
     );
     assert!(matches!(
-        elaborate(&mut context, &twice, Mode::Infer),
-        Err(Error::HiddenMemberWithoutSlot {
-            written: Plicity::Implicit
-        })
+        elaborate(&mut context, &reversed, Mode::Infer),
+        Err(Error::FieldOutOfOrder { label: Some(label), repeated: false, .. }) if label == "@n"
+    ));
+
+    let repeated = spread_literal(&value, [(plain("x"), nat_lit(7)), (plain("x"), nat_lit(8))]);
+    assert!(matches!(
+        elaborate(&mut context, &repeated, Mode::Infer),
+        Err(Error::FieldOutOfOrder { label: Some(label), repeated: true, .. }) if label == "x"
     ));
 }

@@ -321,6 +321,17 @@ pub(super) fn lower_declaration(
                     }
                 }
 
+                // A literal and a pattern write each field by its name, so a plain field goes without one only where it is the only plain field, which is what a value written alone fills.
+                let mut plain = s
+                    .fields
+                    .iter()
+                    .filter(|field| field.plicity == Plicity::Explicit);
+                if plain.clone().count() > 1
+                    && let Some(unnamed) = plain.find(|field| field.param.label().is_none())
+                {
+                    return Err(Lowerer::located(Error::UnnamedField, &unnamed.param.type_));
+                }
+
                 // Field types, each under the fields before it, so a later field type can depend on an earlier field that has a name. The signature sugar `f(params) -> T` is undone here.
                 let field_binders = lower.mint_placed(
                     s.fields

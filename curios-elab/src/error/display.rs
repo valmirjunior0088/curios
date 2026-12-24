@@ -7,9 +7,9 @@ mod tests;
 
 use {
     super::{
-        BinderSite, Callee, CycleMember, DeadArm, Declined, ErasedSite, Error, FieldReading,
-        Followed, GoalReport, Need, Parted, PatternShape, RecordKeyword, Reported, ShapeDiagnosis,
-        TypeGiven, Underivable, Watched, Whose, WrittenLiteral,
+        BinderSite, Callee, CycleMember, DeadArm, Declined, ErasedSite, Error, Followed,
+        GoalReport, Need, Parted, PatternShape, RecordKeyword, Reported, ShapeDiagnosis, TypeGiven,
+        Underivable, Watched, Whose, WrittenLiteral,
     },
     crate::{Answer, Conclusion, Origin, Refusal, ordinal, premise_label},
     curios_analysis::{
@@ -468,6 +468,14 @@ fn spelled_mention(name: &Mention, spelling: &Spelling) -> String {
     match name {
         Mention::Declaration(declaration) => spelling.symbol(declaration),
         Mention::Local(local) => spelling.label(local),
+    }
+}
+
+/// The way out of a hidden field nothing filled: the entry a literal of `name` writes it by, the field's `label` where the report has it.
+fn written_hidden(name: &str, label: Option<&str>) -> String {
+    match label {
+        Some(label) => format!("write it explicitly, `{name} {{ @{label} = ... }}`"),
+        None => "write it explicitly under its name, after `@`".to_string(),
     }
 }
 
@@ -1718,8 +1726,6 @@ impl Displayed<'_> {
                 expected,
                 got,
                 missing,
-                surplus,
-                hidden,
             } => {
                 let noun = member_noun(*keyword);
                 f.text(format_args!("{noun} count mismatch"));
@@ -1731,20 +1737,6 @@ impl Displayed<'_> {
                 f.stating(format_args!("written: {got}"));
                 if !missing.is_empty() {
                     f.stating(format_args!("missing: {}", codes(missing)));
-                }
-                if !surplus.is_empty() {
-                    f.stating(format_args!("no such {noun}: {}", codes(surplus)));
-                }
-                // A plain entry past the plain fields may be a hidden field written as a plain one: each is shown as it is written, under its mark.
-                if !hidden.is_empty() {
-                    f.stating(format_args!(
-                        "hidden: {}",
-                        codes(hidden.iter().map(|label| match label.is_empty() {
-                            true => "@...".to_string(),
-                            false => format!("@{label} = ..."),
-                        }))
-                    ));
-                    f.stating("a hidden field is written under `@`, or left out");
                 }
             }
             Error::HiddenFieldUnmarked { name, label } => {
@@ -1770,31 +1762,51 @@ impl Displayed<'_> {
                 keyword,
                 label,
                 order,
-                reading,
                 repeated,
             } => {
                 let noun = member_noun(*keyword);
+                let written = match label {
+                    Some(label) => format!("`{label}`"),
+                    None => format!("the {noun} with no name"),
+                };
                 // A label written twice is a repeat whatever the order, and is headed as one.
                 match repeated {
                     true => f.text(format_args!("repeated {noun}")),
                     false => f.text(format_args!("{noun} out of order")),
                 }
                 f.stating(match repeated {
-                    true => format!("`{label}` is written twice"),
-                    false => format!("`{label}` is written after a {noun} declared after it"),
+                    true => format!("{written} is written twice"),
+                    false => format!("{written} is written after a {noun} declared after it"),
                 });
+                f.stating(format_args!(
+                    "the {noun}s of `{}` are written in their order, each once",
+                    spelling.symbol(name)
+                ));
+                if !order.is_empty() {
+                    f.stating(format_args!("order: {}", codes(order)));
+                }
+            }
+            Error::UnnamedField {
+                name,
+                keyword,
+                mark,
+                available,
+            } => {
+                let noun = member_noun(*keyword);
                 let name = spelling.symbol(name);
-                f.stating(match reading {
-                    FieldReading::Literal => {
-                        format!(
-                            "a literal writes the {noun}s of `{name}` in their order, each once"
-                        )
+                f.text(format_args!("unnamed {noun}"));
+                f.stating(match (mark, available.is_empty()) {
+                    (_, true) => format!("`{name}` has no {noun}s"),
+                    (Plicity::Explicit, false) => {
+                        format!("a {noun} of `{name}` is written by its name, `label = ...`")
                     }
-                    FieldReading::Pattern => {
-                        format!("a pattern reads the {noun}s of `{name}` in their order, each once")
-                    }
+                    (_, false) => format!(
+                        "a hidden {noun} of `{name}` is written by its name, `@label = ...`, or left out"
+                    ),
                 });
-                f.stating(format_args!("order: {}", codes(order)));
+                if !available.is_empty() {
+                    f.stating(format_args!("{noun}s in order: {}", codes(available)));
+                }
             }
             Error::UnknownDeclaration { name } => {
                 f.text("unknown declaration");
@@ -1804,15 +1816,29 @@ impl Displayed<'_> {
                 name,
                 keyword,
                 label,
+                bare,
                 available,
+                unnamed,
             } => {
                 let noun = member_noun(*keyword);
                 f.text(format_args!("unknown {noun}"));
                 f.stating(format_args!(
-                    "`{}` has no {noun} `{label}` at that position",
+                    "`{}` has no {noun} `{label}`",
                     spelling.symbol(name)
                 ));
-                f.stating(format_args!("{noun}s in order: {}", codes(available)));
+                if let Some(word) = bare {
+                    f.stating(format_args!(
+                        "`{label}` alone is written for `{label} = {word}`"
+                    ));
+                }
+                if !available.is_empty() {
+                    f.stating(format_args!("{noun}s in order: {}", codes(available)));
+                }
+                if *unnamed {
+                    f.stating(format_args!(
+                        "its one plain {noun} has no name, and is written alone"
+                    ));
+                }
             }
             Error::ConceptWithoutMethod { concept, method } => {
                 f.text("unknown method");
@@ -1838,22 +1864,6 @@ impl Displayed<'_> {
                 f.stating(format_args!(
                     "the `..` base of a `{name}` literal is itself a `{name}`"
                 ));
-            }
-            Error::UnlabeledSpreadOverride { name } => {
-                f.text("unlabeled override");
-                f.stating(format_args!(
-                    "an override after the `..` spread of the `{}` literal is labeled, `field = value`",
-                    spelling.symbol(name)
-                ));
-            }
-            Error::SpreadOverrideOutOfOrder { name, label, order } => {
-                f.text("override out of order");
-                f.stating(format_args!("`{label}` is repeated or out of place"));
-                f.stating(format_args!(
-                    "overrides after a `..` spread follow the field order of `{}`",
-                    spelling.symbol(name)
-                ));
-                f.stating(format_args!("order: {}", codes(order)));
             }
             Error::PrivateField { name, field } => {
                 f.text("private field");
@@ -2305,8 +2315,8 @@ impl Displayed<'_> {
                     Callee::Structure(name) => {
                         guarded(f, "literal");
                         f.stating(format_args!(
-                            "{or}write it explicitly, `{} {{ @... }}`",
-                            spelling.symbol(name)
+                            "{or}{}",
+                            written_hidden(&spelling.symbol(name), binder.as_deref())
                         ));
                     }
                     Callee::Function(func) => {
@@ -2355,7 +2365,7 @@ impl Displayed<'_> {
                         ));
                         f.stating("no field or expected type determined it");
                         f.stating(format_args!("its type: {}", Code(&type_)));
-                        f.stating(format_args!("write it explicitly, `{name} {{ @... }}`"));
+                        f.stating(written_hidden(&name, binder.as_deref()));
                     }
                     Callee::Function(func) => {
                         f.text("uninferred argument");

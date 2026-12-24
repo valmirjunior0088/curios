@@ -510,14 +510,14 @@ fn an_arm_writes_the_labels_another_leaves_out() {
     }
 }
 
-// Each arm writes the fields of a structure it reads and leaves out the rest, whatever another arm writes: fewer of them, as many others, none, by label or by place, where a bare name is the field standing there and not the one it is spelled as, a hidden one, and one another arm splits under a case it does not name. `f` is put to a structure whose first field is zero, then to one where it is two.
+// Each arm writes the fields of a structure it reads and leaves out the rest, whatever another arm writes: fewer of them, as many others, none, by label or by a bare name, which is the field it is spelled as, a hidden one, and one another arm splits under a case it does not name. `f` is put to a structure whose first field is zero, then to one where it is two.
 #[test]
 fn an_arm_leaves_out_the_fields_another_writes() {
     for (arms, answer) in [
         ("| P { x = 0 } => 1 | P { x = a, y = b } => a + b", b"71"),
         ("| P { x = 0, y = b } => b | P {} => 9", b"95"),
-        ("| P { x = 0 } => 1 | P { y } => y", b"21"),
-        ("| P { 0 } => 1 | P { y = b } => b", b"51"),
+        ("| P { x = 0 } => 1 | P { y } => y", b"51"),
+        ("| P { x = 0 } => 1 | P { y = b } => b", b"51"),
         ("| P { y = 0 } => 1 | P { x = a } => a", b"20"),
     ] {
         let function = fill!(
@@ -533,7 +533,7 @@ fn an_arm_leaves_out_the_fields_another_writes() {
         }
     }
 
-    let hidden = "struct Q: Type { @k: Nat, v: Nat }\nlet f(q: Q) -> Nat => match q | Q { 0 } => 1 | Q { @k = k, v } => k + v end;";
+    let hidden = "struct Q: Type { @k: Nat, v: Nat }\nlet f(q: Q) -> Nat => match q | Q { v = 0 } => 1 | Q { @k = k, v } => k + v end;";
     for answered in answers(
         hidden,
         &["f(Q { @k = 2, v = z })", "f(Q { @k = 2, v = 5 + z })"],

@@ -49,6 +49,8 @@ pub enum Error {
     DuplicateField {
         label: String,
     },
+    /// A structure of several plain fields declares one with no name: a literal and a pattern write each field by its name, so nothing could write this one.
+    UnnamedField,
     ExportConflict {
         label: String,
     },
@@ -284,6 +286,11 @@ impl Error {
                 f.stating(format_args!(
                     "`{label}` is already a field of this structure"
                 ));
+            }
+            Error::UnnamedField => {
+                f.text("unnamed field");
+                f.stating("a structure of several fields names each of them");
+                f.stating("write it `label: ...`");
             }
             Error::ExportConflict { label } => {
                 f.text("name conflict");

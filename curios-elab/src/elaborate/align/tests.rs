@@ -136,27 +136,3 @@ fn plain_members_are_exactly_the_plain_slots() {
         Err(Misaligned::Extra { member: 1 })
     );
 }
-
-/// A site that pairs its plain members itself asks one run at a time, which answers a member misplaced and nothing of a count.
-#[test]
-fn a_run_alone_places_its_hidden_members_from_its_first_slot() {
-    let slots = [Implicit, Witness, Implicit];
-
-    assert_eq!(align_run(&slots, &[]), Ok(vec![None, None, None]));
-    assert_eq!(
-        align_run(&slots, &[Implicit, Witness]),
-        Ok(vec![Some(0), Some(1), None])
-    );
-    assert_eq!(
-        align_run(&slots, &[Witness]),
-        Err(Misplaced::Mark { member: 0, slot: 0 })
-    );
-    assert_eq!(
-        align_run(&[], &[Implicit]),
-        Err(Misplaced::Surplus { member: 0 })
-    );
-    assert_eq!(
-        align_run(&slots, &[Implicit, Witness, Implicit, Witness]),
-        Err(Misplaced::Surplus { member: 3 })
-    );
-}

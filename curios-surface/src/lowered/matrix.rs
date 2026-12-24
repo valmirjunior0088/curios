@@ -3,7 +3,7 @@
 //! Nothing here judges, reduces or binds. A [`Matrix`] is plain data over terms — its scrutinee, its rows' guards and their bodies — and a row's binders are its body's own: the body is a scope over them, as an `induct` case's arm is over its payloads, and each guard a scope over the binders written before it, so no walk of Core learns a binder from a pattern. A binder has no type written: the scrutinee's gives it one where the pattern is compiled, and a bind guard's the value's. A [`LoweredPattern`] says where each of those binders stands, counted in the order the pattern writes them, and a bind guard's pattern after them.
 
 use {
-    crate::{FieldLabel, Lowered, LoweredNumLit, WrittenAt},
+    crate::{EntryLabel, FieldLabel, Lowered, LoweredNumLit, WrittenAt},
     curios_common::{Plicity, recurse},
     curios_core::{Atom, Bound, Global, Many, Mention, Scope, Shaped, Traverse, Visitor},
     curios_num::Natural,
@@ -230,12 +230,12 @@ pub enum LoweredPattern {
     },
     /// A tuple pattern, each field under the label it is written with.
     Tuple(#[archived_recursive] Vec<(Option<FieldLabel>, Subpattern)>),
-    /// A struct pattern: the head it is written with, which a report prints, the structure that head resolved to, or the binder it lowered to where it names none, and each field under the mark and the label it is written with.
+    /// A struct pattern: the head it is written with, which a report prints, the structure that head resolved to, or the binder it lowered to where it names none, and each field under the mark it is written with and what it says of the field it reads.
     Struct {
         head: String,
         structure: Mention,
         #[archived_recursive]
-        fields: Vec<(Plicity, Option<FieldLabel>, Subpattern)>,
+        fields: Vec<(Plicity, EntryLabel, Subpattern)>,
     },
     Bool(bool),
     /// `predecessor + step`, `step` successors over the predecessor: one at least, since `p + 0` is the binder `p`, which the parser and Curios/Core's reader refuse to spell this way.

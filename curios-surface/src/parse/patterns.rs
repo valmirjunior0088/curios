@@ -101,7 +101,7 @@ pub fn parse_pattern_field_prefix<'a>(state: ParserState<'a>) -> Parsed<'a, Labe
     parse_written_word.and_drop(parse_literal("=")).parse(state)
 }
 
-// A tuple-pattern / struct-pattern field: `label = pattern` or a bare positional pattern — the literal mirror of `parse_tuple_field`, with `Term` replaced by `Pattern`. Field-punning (`Name { x, y }`) falls out for free: it is just the positional case where the sub-pattern happens to be a binder matching the field.
+// A tuple-pattern / struct-pattern field: `label = pattern` or a bare positional pattern — the literal mirror of `parse_tuple_field`, with `Term` replaced by `Pattern`. A structure's bare entry, `Name { x, y }`, is read here as a pattern with no label, and elaboration reads its word as the field's name.
 pub fn parse_pattern_field<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, PatternField<D>> {
     parse_pattern_field_prefix
         .and(parse_pattern::<D>)
@@ -154,7 +154,7 @@ fn tuple_pattern_fields<'a, D: Grammar>(
         .parse(state)
 }
 
-// A struct pattern `Name { p1, p2, … }` / `Name { label = p, … }` — mirrors `parse_struct_lit`, but with no `(args)` head-parameter form: the written head is resolved as a literal's is and held to the structure its scrutinee's type is (`LoweredPattern::Struct`).
+// A struct pattern `Name { x, y, … }` / `Name { label = p, … }` — mirrors `parse_struct_lit`, but with no `(args)` head-parameter form: the written head is resolved as a literal's is and held to the structure its scrutinee's type is (`LoweredPattern::Struct`).
 pub fn parse_struct_pattern<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Pattern<D>> {
     struct_pattern::<D>(false).parse(state)
 }
@@ -293,7 +293,7 @@ pub fn parse_tuple_match_pattern<'a, D: Grammar>(
     .parse(state)
 }
 
-// A struct match pattern `Name { p1, p2, … }` / `Name { label = p, @hidden = p, … }` — the `MatchPattern` counterpart of `parse_struct_pattern`, mirroring struct literals rather than the positional constructor-call shape (structs have field labels; inductive constructors don't — see `MatchPattern`).
+// A struct match pattern `Name { x, y, … }` / `Name { label = p, @hidden = p, … }` — the `MatchPattern` counterpart of `parse_struct_pattern`, mirroring struct literals rather than the positional constructor-call shape (structs have field labels; inductive constructors don't — see `MatchPattern`).
 pub fn parse_struct_match_pattern<'a, D: Grammar>(
     state: ParserState<'a>,
 ) -> Parsed<'a, MatchPattern<D>> {

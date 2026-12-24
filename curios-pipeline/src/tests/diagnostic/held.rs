@@ -15,7 +15,7 @@ fn a_type_is_shown_by_the_names_it_was_written_with() {
         use /std/{Nat, Io}
 
         pub struct Region: Type { at: Nat }
-        pub let empty() -> Region => Region { 0 };
+        pub let empty() -> Region => Region { at = 0 };
         pub induct At(r: Region, A: Type): Type
         | at(A)
         end

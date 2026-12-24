@@ -140,7 +140,11 @@ fn a_pattern_nested_twenty_thousand_deep_is_walked_copied_compared_and_freed() {
     let leaf = |field| LoweredPattern::Struct {
         head: "Deep".to_string(),
         structure: Mention::Declaration(declared),
-        fields: vec![(Plicity::Explicit, None, Subpattern::from(field))],
+        fields: vec![(
+            Plicity::Explicit,
+            EntryLabel::Absent,
+            Subpattern::from(field),
+        )],
     };
     let nested = |leaf| {
         (0..DEPTH).fold(leaf, |below, level| {
@@ -156,7 +160,7 @@ fn a_pattern_nested_twenty_thousand_deep_is_walked_copied_compared_and_freed() {
                 _ => LoweredPattern::Struct {
                     head: "Local".to_string(),
                     structure: Mention::Local(Free::local(0, None)),
-                    fields: vec![(Plicity::Explicit, None, below)],
+                    fields: vec![(Plicity::Explicit, EntryLabel::Absent, below)],
                 },
             }
         })
@@ -181,6 +185,7 @@ fn a_pattern_nested_twenty_thousand_deep_is_walked_copied_compared_and_freed() {
     let written: MatchPattern = written_pattern(
         (),
         &pattern,
+        &|_| false,
         &mut iter::once(Slot::Wildcard(Blank::default())),
     );
     assert!(matches!(written, MatchPattern::Struct(_)));

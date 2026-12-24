@@ -168,7 +168,7 @@ fn an_undetermined_hidden_field_is_reported_as_an_uninferred_field() {
     let report = error(source);
     assert!(
         report.contains(
-            "uninferred field\n│  the hidden field `tag` of `Tagged` was not inferred\n│  no field or expected type determined it\n│  its type: `Nat`\n│  write it explicitly, `Tagged { @... }`"
+            "uninferred field\n│  the hidden field `tag` of `Tagged` was not inferred\n│  no field or expected type determined it\n│  its type: `Nat`\n│  write it explicitly, `Tagged { @tag = ... }`"
         ) && !report.contains("nothing discharged"),
         "{report}"
     );
@@ -503,7 +503,7 @@ fn a_candidate_rejected_where_its_implicit_was_born_is_reported_as_one() {
 
     assert!(
         refusal.contains(
-            "the implicit argument `z` of `Eq/refl` cannot be `Le { y, @ok = /std/Bool/True/qed() }`\n│  it does not check where the argument was left out\n│  type mismatch\n│    inferred: `/std/Bool/True`\n│    expected: `Holds(y <= z)`"
+            "the implicit argument `z` of `Eq/refl` cannot be `Le { low = y, @ok = /std/Bool/True/qed() }`\n│  it does not check where the argument was left out\n│  type mismatch\n│    inferred: `/std/Bool/True`\n│    expected: `Holds(y <= z)`"
         ),
         "{refusal}"
     );

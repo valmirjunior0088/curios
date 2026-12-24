@@ -63,7 +63,7 @@ pub struct Octet: pub Type {
 pub let cons(o: Octet, v: Value) -> Value =>
     Value {
         bytes = 0x[o.byte, ..v.bytes],
-        @Bool/and/both(admits(o.byte), Bytes/all(v.bytes, admits), o.clean, v.clean) };
+        @clean = Bool/and/both(admits(o.byte), Bytes/all(v.bytes, admits), o.clean, v.clean) };
 
 --- `a` then `b`: octets that may each stand in a value may stand in one together.
 pub let append(a: Value, b: Value) -> Value =>

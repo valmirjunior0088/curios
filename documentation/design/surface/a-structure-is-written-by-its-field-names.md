@@ -1,0 +1,20 @@
+# A structure is written by its field names
+
+**Decision.** Between braces a field is written by its name, and between parentheses a member is written by its place. A structure's literal, its pattern and its update, and a concept's value among them, write each field `label = value`, `label(params) => body`, or `label` alone, which is `label = label`; in a pattern a label alone binds the field to its own name. A hidden field is the same under its mark, `@label = value` or `@label`, and is filled where it is left out. `_` is a value's or a pattern's place and never a label. The entries keep the declared order, hidden and plain alike, each field at most once. A literal leaves out no plain field; a pattern may leave out any, and says nothing of it. A structure whose one plain field has no label is written by that value alone, `Meters { 3 }`, and a plain field without a label beside another plain field is refused where it is declared, since no literal could name it. A concept's superclasses have no label, so a literal's `use` entries fill them in order, each the next superclass declared before the method written after it. A tuple, a call and a constructor are written by place, a tuple's labels being checked where they stand.
+
+**Rationale.**
+
+- **A bare word in braces reads as a name.** Read by its place, `Point { y }` takes the field `x` under the name `y`, and `Point { y, x }` puts each value in the other's field; where the two types agree, nothing is refused. Read by its name, a word is the field it spells or no field at all, and the second is refused.
+- **A pattern leaves fields out, so nothing holds the place of what it writes.** A count holds a call's arguments and a constructor's payloads to their places. By name, a pattern that leaves fields out says of each what a projection says: `Point { y }` reads `p.y`.
+- **Peers give braces to names and another bracket to places.** Rust's `fieldname` is "a shorthand for fieldname: fieldname", and its structures without field names take parentheses ([patterns](https://doc.rust-lang.org/reference/patterns.html), [struct expressions](https://doc.rust-lang.org/reference/expressions/struct-expr.html)). In OCaml "A single identifier fieldk stands for fieldk = fieldk" ([patterns](https://ocaml.org/manual/5.4/patterns.html)). Haskell has the same as record puns ([`NamedFieldPuns`](https://ghc.gitlab.haskell.org/ghc/doc/users_guide/exts/record_puns.html)), Lean in its structure instances, whose form by place is `⟨e, …⟩` ([StructInst](https://lean-lang.org/doc/api/Lean/Elab/StructInst.html), [inductive types](https://lean-lang.org/doc/reference/latest/The-Type-System/Inductive-Types/)), and Idris 2 in braces, places being written without them ([changes since Idris 1](https://idris2.readthedocs.io/en/latest/updates/updates.html)).
+- **The written order is the order fields are checked and run in.** A later field's type may read an earlier field, and an action under `!` runs where it is written, so with one order a literal is read, checked and run from left to right.
+
+**Rejected.**
+
+- **Fields by place, with the rule stated more clearly**: both programs above stay accepted.
+- **A lint on a bare word that names another field**: a second rule beside the one that causes the fault, needed at the literal and at the pattern alike.
+- **By name in a pattern alone**: the pattern then differs from the literal it reads back, and `Point { y, x }` keeps its fault.
+- **A label on every entry, with no label standing alone**: it closes the fault as well, and refuses `Point { x, y }`, whose reading by name is the one its writer means.
+- **Fields in any order**, as Rust and Idris 2 have them. A name finds its field wherever it stands, so nothing would be misread. The order in which a literal runs its actions would part from the order in which it is checked, and no program asks for it; allowing it later breaks none.
+- **`..` in a pattern that leaves fields out**, as Rust asks: it tells a reader that a field is missing, which by name can mislead nobody about the fields written.
+- **`@_` to hold a hidden field's place**: a field met by its name has no place to hold.

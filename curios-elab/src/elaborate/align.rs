@@ -1,12 +1,12 @@
 //! How the members written at a site are matched to the slots of the telescope they fill.
 //!
-//! One rule serves a call's arguments, a lambda's binders, an arm's binders, a concept literal's entries and the entries after a spread. Plain members are always written, in order. Between two plain members the hidden ones — `@` and `use` — are written in order from the first of their run, and the rest of the run may be left out. A written member's slot is therefore its position in its run, never the next slot of its mark: over `(@A: Type, use Show(A), @B: Type, use Show(B), a: A, b: B)`, `(@B, a, b)` fills `A`'s slot, and `(use dict, a, b)` is refused, since the run opens with `@`.
+//! One rule serves a call's arguments, a lambda's binders and an arm's binders. A structure's entries name their fields and are placed by them ([`super::placed_members`]). Plain members are always written, in order. Between two plain members the hidden ones — `@` and `use` — are written in order from the first of their run, and the rest of the run may be left out. A written member's slot is therefore its position in its run, never the next slot of its mark: over `(@A: Type, use Show(A), @B: Type, use Show(B), a: A, b: B)`, `(@B, a, b)` fills `A`'s slot, and `(use dict, a, b)` is refused, since the run opens with `@`.
 //!
 //! **One cursor, moving forward, is the whole rule.** At a hidden slot the next written member either carries the slot's mark and fills it, or is plain — or absent — and the slot is left to the elaborator; a hidden member of the other mark is out of order. Since the cursor never moves back, the written members of a run are a prefix of it with nothing kept to say so. Which slot a member fills depends on nothing written before it but how many there were, where three queues — one per mark — made `f(x, use d)` and `f(use d, @A, x)` the same call.
 //!
-//! **A run is the rule's unit, and the plain members pair between runs.** The hidden members of one run meet its hidden slots ([`align_run`]), which can only misplace one ([`Misplaced`]); the plain member that ends the run is the plain slot that ends it, and there alone a count can disagree ([`Misaligned::Missing`], [`Misaligned::Extra`]). A site that pairs its plain members by another rule than their order — the entries after a spread, by their labels — asks the runs alone, and so has no count to answer for.
+//! **A run is the rule's unit, and the plain members pair between runs.** The hidden members of one run meet its hidden slots ([`run`]), which can only misplace one ([`Misplaced`]); the plain member that ends the run is the plain slot that ends it, and there alone a count can disagree ([`Misaligned::Missing`], [`Misaligned::Extra`]).
 //!
-//! What a slot left out is filled with is its site's to say: a call infers or resolves it, a lambda inserts the binder, an arm binds the payload, a literal resolves the edge or, after a spread, copies it from the base. A written `_` after a mark holds a slot's place and is filled as one left out is, which is how a later member of a run is written alone.
+//! What a slot left out is filled with is its site's to say: a call infers or resolves it, a lambda inserts the binder, an arm binds the payload. A written `_` after a mark holds a slot's place and is filled as one left out is, which is how a later member of a run is written alone.
 
 use curios_common::Plicity;
 
@@ -83,7 +83,7 @@ impl Fill {
 
 /// How the hidden members of one run failed to meet its hidden slots. Positions are 0-based within the run: `member` among its members, `slot` among its slots.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Misplaced {
+enum Misplaced {
     /// A member written where a slot of the other mark stands.
     Mark { member: usize, slot: usize },
     /// A member with no slot left in the run.
@@ -115,18 +115,6 @@ fn run<S>(
         None => Ok(taken),
         Some((member, _)) => Err(Misplaced::Surplus { member }),
     }
-}
-
-/// For each slot of one run of hidden slots, the member of `written` that fills it, or `None` where the slot is left to the elaborator: the alignment of a site whose plain members are paired with their slots already, which hands each run with the hidden members written for it.
-pub fn align_run(slots: &[Plicity], written: &[Plicity]) -> Result<Vec<Option<usize>>, Misplaced> {
-    let mut fills = Vec::with_capacity(slots.len());
-    run(
-        slots.iter().map(|mark| (*mark, ())),
-        written.iter().copied(),
-        |(), member| fills.push(member),
-    )?;
-
-    Ok(fills)
 }
 
 /// How each slot is filled: by a written member, or left to the elaborator, as only a hidden slot is.

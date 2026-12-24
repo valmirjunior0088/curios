@@ -296,13 +296,6 @@ pub enum RecordKeyword {
     Concept,
 }
 
-/// What holds a structure's fields to their order: a literal that writes them, or a pattern that reads them.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum FieldReading {
-    Literal,
-    Pattern,
-}
-
 impl fmt::Display for RecordKeyword {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
@@ -1203,8 +1196,6 @@ macro_rules! parts {
                 expected: _,
                 got: _,
                 missing: _,
-                surplus: _,
-                hidden: _,
             }
             | Self::HiddenFieldUnmarked { name: _, label: _ }
             | Self::PlainFieldMarked { name: _, label: _ }
@@ -1213,27 +1204,28 @@ macro_rules! parts {
                 keyword: _,
                 label: _,
                 order: _,
-                reading: _,
                 repeated: _,
+            }
+            | Self::UnnamedField {
+                name: _,
+                keyword: _,
+                mark: _,
+                available: _,
             }
             | Self::UnknownDeclaration { name: _ }
             | Self::UnknownStructField {
                 name: _,
                 keyword: _,
                 label: _,
+                bare: _,
                 available: _,
+                unnamed: _,
             }
             | Self::ConceptWithoutMethod {
                 concept: _,
                 method: _,
             }
             | Self::UseEntryOutsideConcept { name: _ }
-            | Self::UnlabeledSpreadOverride { name: _ }
-            | Self::SpreadOverrideOutOfOrder {
-                name: _,
-                label: _,
-                order: _,
-            }
             | Self::PrivateField { name: _, field: _ }
             | Self::PrivateRepresentation { name: _ }
             | Self::NoDerivation { concept: _ }
@@ -1618,8 +1610,6 @@ pub enum Error {
         expected: usize,
         got: usize,
         missing: Box<[String]>,
-        surplus: Box<[String]>,
-        hidden: Box<[String]>,
     },
     /// A struct literal writes a hidden field by its label with no mark, as a plain field is written.
     HiddenFieldUnmarked {
@@ -1631,25 +1621,33 @@ pub enum Error {
         name: Global,
         label: String,
     },
-    /// A literal writes, or a pattern reads, a field it names after a field the structure declares after it, or a second time: `repeated` where the label was written before. The fields as the structure orders them, a hidden one under its mark.
+    /// A literal, an update or a pattern writes a field after a field the structure declares after it, or a second time: `repeated` where it was written before. `label` is the field's, under its mark, and none for the one plain field of a structure that gives it no name. The fields as the structure orders them, a hidden one under its mark.
     FieldOutOfOrder {
         name: Global,
         keyword: RecordKeyword,
-        label: String,
+        label: Option<String>,
         order: Vec<String>,
-        reading: FieldReading,
         repeated: bool,
+    },
+    /// A literal, an update or a pattern writes a value or a pattern under no name, where the structure names its fields. `mark` is what it is written under, and `available` the fields there are, a hidden one under its mark.
+    UnnamedField {
+        name: Global,
+        keyword: RecordKeyword,
+        mark: Plicity,
+        available: Vec<String>,
     },
     /// A nominal type whose declaration is absent from the registry.
     UnknownDeclaration {
         name: Global,
     },
-    /// A written field label does not match the declared label at its position (fields are given in declaration order — no reordering).
+    /// A literal, an update or a pattern names a field the structure does not have. `label` is under the mark it was written under, and `bare` the word where it was written alone, `label` for `label = label`; `unnamed` says the structure has one plain field and gives it no name.
     UnknownStructField {
         name: Global,
         keyword: RecordKeyword,
         label: String,
+        bare: Option<String>,
         available: Vec<String>,
+        unnamed: bool,
     },
     /// The compiler calls `method` of `concept`, for an operator, a `!`, a numeral, a lift or a derivation, and the concept declares none of that name: an edit of the library that declares the concept away from what the compiler writes.
     ConceptWithoutMethod {
@@ -1664,16 +1662,6 @@ pub enum Error {
     SpreadBaseTypeMismatch {
         name: Global,
         found: Box<Reported>,
-    },
-    /// An unlabeled override after a `..` spread — gaps make positions ambiguous, so every override must name its field.
-    UnlabeledSpreadOverride {
-        name: Global,
-    },
-    /// Overrides after a `..` spread must be an order-preserving subsequence of the declared fields; `label` is repeated or out of place.
-    SpreadOverrideOutOfOrder {
-        name: Global,
-        label: String,
-        order: Vec<String>,
     },
     /// Projecting a field of a struct whose representation is private, from outside the declaring module's subtree.
     PrivateField {
@@ -2036,13 +2024,12 @@ variants!(Error {
     HiddenFieldUnmarked,
     PlainFieldMarked,
     FieldOutOfOrder,
+    UnnamedField,
     UnknownDeclaration,
     UnknownStructField,
     ConceptWithoutMethod,
     UseEntryOutsideConcept,
     SpreadBaseTypeMismatch,
-    UnlabeledSpreadOverride,
-    SpreadOverrideOutOfOrder,
     PrivateField,
     PrivateRepresentation,
     NoDerivation,
@@ -2630,8 +2617,6 @@ impl Error {
         expected: usize,
         got: usize,
         missing: Vec<String>,
-        surplus: Vec<String>,
-        hidden: Vec<String>,
     ) -> Self {
         Self::WrongNumberOfFields {
             name,
@@ -2639,8 +2624,6 @@ impl Error {
             expected,
             got,
             missing: missing.into_boxed_slice(),
-            surplus: surplus.into_boxed_slice(),
-            hidden: hidden.into_boxed_slice(),
         }
     }
 
@@ -2655,9 +2638,8 @@ impl Error {
     pub fn field_out_of_order(
         name: Global,
         keyword: RecordKeyword,
-        label: String,
+        label: Option<String>,
         order: Vec<String>,
-        reading: FieldReading,
         repeated: bool,
     ) -> Self {
         Self::FieldOutOfOrder {
@@ -2665,8 +2647,21 @@ impl Error {
             keyword,
             label,
             order,
-            reading,
             repeated,
+        }
+    }
+
+    pub fn unnamed_field(
+        name: Global,
+        keyword: RecordKeyword,
+        mark: Plicity,
+        available: Vec<String>,
+    ) -> Self {
+        Self::UnnamedField {
+            name,
+            keyword,
+            mark,
+            available,
         }
     }
 
@@ -2679,13 +2674,17 @@ impl Error {
         name: Global,
         keyword: RecordKeyword,
         label: String,
+        bare: Option<String>,
         available: Vec<String>,
+        unnamed: bool,
     ) -> Self {
         Self::UnknownStructField {
             name,
             keyword,
             label,
+            bare,
             available,
+            unnamed,
         }
     }
 
@@ -2705,14 +2704,6 @@ impl Error {
             name,
             found: Box::new(Reported::from(found)),
         }
-    }
-
-    pub fn unlabeled_spread_override(name: Global) -> Self {
-        Self::UnlabeledSpreadOverride { name }
-    }
-
-    pub fn spread_override_out_of_order(name: Global, label: String, order: Vec<String>) -> Self {
-        Self::SpreadOverrideOutOfOrder { name, label, order }
     }
 
     pub fn private_field<F: Into<String>>(name: Global, field: F) -> Self {

@@ -179,20 +179,20 @@ fn each_refusal_kind_reads_as_its_reader_wrote_at_its_place() {
         // Repeated field.
         (
             "use /std/{Nat}\nstruct Point: Type { x: Nat, y: Nat }\nlet p: Point = Point { x = 1, x = 2, y = 3 };\n/std/print(\"\")\n",
-            "repeated field\n│  `x` is written twice\n│  a literal writes the fields of `Point` in their order, each once\n│  order: `x`, `y`\n",
-            "│  3 │ let p: Point = Point { x = 1, x = 2, y = 3 };\n│    │                                   ^",
+            "repeated field\n│  `x` is written twice\n│  the fields of `Point` are written in their order, each once\n│  order: `x`, `y`\n",
+            "│  3 │ let p: Point = Point { x = 1, x = 2, y = 3 };\n│    │                               ^",
         ),
         // Field out of order.
         (
             "use /std/{Nat}\nstruct Point: Type { x: Nat, y: Nat }\nlet p: Point = Point { y = 2, x = 1 };\n/std/print(\"\")\n",
-            "field out of order\n│  `x` is written after a field declared after it\n│  a literal writes the fields of `Point` in their order, each once\n│  order: `x`, `y`\n",
-            "│  3 │ let p: Point = Point { y = 2, x = 1 };\n│    │                                   ^",
+            "field out of order\n│  `x` is written after a field declared after it\n│  the fields of `Point` are written in their order, each once\n│  order: `x`, `y`\n",
+            "│  3 │ let p: Point = Point { y = 2, x = 1 };\n│    │                               ^",
         ),
         // Mark mismatch.
         (
             "use /std/{Nat}\nstruct Point: Type { x: Nat, y: Nat }\nlet p: Point = Point { @x = 1, y = 2 };\n/std/print(\"\")\n",
             "mark mismatch\n│  `x` is a plain field of `Point`\n│  a plain field is written with no mark\n│  write it `x = ...`\n",
-            "│  3 │ let p: Point = Point { @x = 1, y = 2 };\n│    │                             ^",
+            "│  3 │ let p: Point = Point { @x = 1, y = 2 };\n│    │                         ^",
         ),
         // Method count mismatch.
         (

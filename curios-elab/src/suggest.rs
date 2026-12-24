@@ -15,8 +15,8 @@
 use {
     super::{
         Answer, Context, Entailed, Error, HeldFrames, Outcome, Problem, Trivial, check,
-        convert_outcome, entail, facts_in_scope, is_prop, open_payload, proved_there, reduce_with,
-        subsume_outcome, trivially_inhabited, zonk_solved_term_metas,
+        convert_outcome, entail, facts_in_scope, is_prop, open_payload, plain_labels, proved_there,
+        reduce_with, subsume_outcome, trivially_inhabited, zonk_solved_term_metas,
     },
     curios_analysis::{Invert, invert_indices},
     curios_common::Plicity,
@@ -551,17 +551,15 @@ fn constructor_fits(
         // A struct-typed goal suggests its literal shape, one hole per plain field.
         Subterm::StructType(StructType { name, params, .. }) => {
             if let Some(struct_decl) = context.struct_decl(name) {
-                // As its author writes it: a hole per plain field, every hidden one left to the elaborator.
-                let plain = struct_decl
-                    .fields_at(params)
-                    .marks()
+                // As its author writes it: a hole per plain field under its name, every hidden one left to the elaborator.
+                let labels = plain_labels(struct_decl.fields());
+                let holes = labels.len();
+                let fields = labels
                     .into_iter()
-                    .filter(|mark| *mark == Plicity::Explicit)
-                    .count();
-                let fields = (0..plain).map(|_| (StructEntry::Field(None), hole.clone()));
+                    .map(|label| (StructEntry::Field(label), hole.clone()));
                 candidates.push(Candidate {
                     term: Lowered::struct_written(*name, params.iter().map(embed), None, fields),
-                    holes: plain,
+                    holes,
                     pool: 1,
                 });
             }

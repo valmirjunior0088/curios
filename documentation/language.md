@@ -338,7 +338,7 @@ f(@Nat, x)
 join(@_, use custom_show, values)
 ```
 
-Against `join(@A: Type, use Show(A), values: List(A))`, `join(values)`, `join(@Nat, values)` and `join(@_, use custom_show, values)` are each accepted. `join(use custom_show, values)` is refused, since the hidden parameters before `values` open with `@A`, and so is `join(values, use custom_show)`, which writes the witness after the argument it comes before. The same rule fills every telescope: a call's arguments, a [lambda](#lambdas)'s binders, and a [concept literal](#superclass-fields-in-literals)'s entries.
+Against `join(@A: Type, use Show(A), values: List(A))`, `join(values)`, `join(@Nat, values)` and `join(@_, use custom_show, values)` are each accepted. `join(use custom_show, values)` is refused, since the hidden parameters before `values` open with `@A`, and so is `join(values, use custom_show)`, which writes the witness after the argument it comes before. The same rule matches a [lambda](#lambdas)'s binders and a constructor pattern's payloads to their slots. A [structure literal](#structure-literals) writes its fields by label instead.
 
 An omitted implicit argument is inferred, from every part of its call and within the statement it stands in, and never picked between two solutions. Why: [A term is one where conversion says so](design/arithmetic/a-term-is-one-where-conversion-says-so.md) and [`curios-elab`](../curios-elab/README.md#postponement-is-a-parked-obligation-never-a-raw-substitution).
 
@@ -451,15 +451,15 @@ pub let total(value: {Nat, {Nat, Nat}}, point: Point) -> Nat =>
 
 Such a pattern projects, and matches nothing at run time. A structure pattern names the structure its binder is; a head naming another structure, or nothing, is refused. A tuple pattern writes every field of its tuple, `_` for one it does not read: `(a, b)` takes apart a pair, and a triple is refused. A label it writes is the tuple's at that position, as a literal's is, and one that differs is refused; one arm may write labels another leaves out. A pattern of one field takes its comma as the literal does, `(a,)` and `(only = a,)`. `()`, which writes none, is the pattern of `{}`, as `()` is its value: `let () = print("hi")!;`.
 
-A structure pattern writes its fields where its literal would write them, and may leave any of them out, whatever another arm writes: it reads a value its literal builds whole.
+A structure pattern writes its fields by label, as its literal does, and may leave any of them out, whatever another arm writes: it reads a value its literal builds whole.
 
-- An unlabeled field reads the next plain field, whose order is part of the type.
-- A field written `label = pattern` reads the field its label names, as a labeled entry of a literal does.
-- A hidden field is written under its mark, as a literal's entry is: `@label = pattern`, or `@pattern` alone for the next hidden field of its run, ahead of the plain field the run precedes. A hidden field's label written with no mark is refused. Over `struct Sized: Type { @len: Nat, items: Vec(Nat, len) }`, `Sized { @len = n, items }` and `Sized { @n, items }` bind both.
-- Each field reads past the one before it, so the fields are written in their declared order, and one written out of it is refused.
+- A field is written `label = pattern`, and `label` alone is `label = label`, which binds the field to its own name: `Point { color }` reads `color`. `_` is a pattern and never a label, so `Point { _ }` is refused.
+- A structure whose one plain field has no label is read by a pattern alone, `Meters { n }`.
+- A hidden field is written under its mark, as a literal's entry is: `@label = pattern`, or `@label` alone. A hidden field's label written with no mark is refused. Over `struct Sized: Type { @len: Nat, items: Vec(Nat, len) }`, `Sized { @len = n, items }` and `Sized { @len, items }` bind both.
+- The fields written keep their declared order, the hidden ones among the plain, and one written out of it is refused.
 - A pattern over a concept value writes its methods alone; a superclass field has no binder.
 
-`Point { x, y }` is the positional form, its fields binders named after the fields. Parentheses group a pattern without changing it: `((x, y))` is `(x, y)`.
+Parentheses group a pattern without changing it: `((x, y))` is `(x, y)`.
 
 A constructor pattern `tag(p, …)` holds its value to that one case, as a match's lone arm does: its payloads bind, an index the case solves refines what follows, and a value whose type has another case the facts in scope do not rule out is refused as a match missing that arm is, naming the case. It is written where a match of one arm would be:
 
@@ -1110,7 +1110,7 @@ pub struct Pair(A: Type, B: Type): pub Type {
 }
 ```
 
-A structure of one unlabeled field wraps it, and is projected with `.0`.
+A structure whose one plain field has no label wraps it: `Meters { 3 }` builds it, and `.0` projects it. Beside another plain field, a plain field has a label.
 
 ```crs
 use /std/{Nat}
@@ -1124,7 +1124,7 @@ The outer `pub` exports the type's name. The inner one exports building it and p
 
 Parameters are written as an inductive's are: plain, `@`, or a premise `use Concept(args)` ([A type declared under a premise](#a-type-declared-under-a-premise)).
 
-A field is plain or hidden, and a label is a name of its own: `_` labels no field, in a structure or a tuple type. A hidden field is written under `@` with its label, `@label: type`, and takes no position among the plain fields an author writes: a literal and a pattern leave it out or write it under its mark, `@label = …` or alone from the first of its run, a projection `.N` and a pattern's positional fields count only the plain ones, and a projection reads it by its label. Why: [A hidden member takes no position](design/theory/a-hidden-member-takes-no-position.md).
+A field is plain or hidden, and a label is a name of its own: `_` labels no field, in a structure or a tuple type. A hidden field is written under `@` with its label, `@label: type`, and takes no position among the plain fields: a literal and a pattern leave it out or write it under its mark, `@label = …` or `@label` alone, a projection `.N` counts only the plain ones, and a projection reads it by its label. Why: [A hidden member takes no position](design/theory/a-hidden-member-takes-no-position.md).
 
 ```crs
 use /std/{Nat, Vec}
@@ -1169,19 +1169,19 @@ Box(@Nat) { value = 1 }
 Api { base = 3, bump(x) => x + 1 }
 ```
 
-Fields are checked in their declared order. A field written as a function definition is a lambda assigned to it.
+A field is written `label = value`, and `label` alone is `label = label`: `Pair { fst, snd }` takes both values from the names in scope. A value with no label is refused, save in a structure whose one plain field has none, `Meters { 3 }`. The fields are written in their declared order, each once, and checked in it. A field written as a function definition is a lambda assigned to it. Why: [A structure is written by its field names](design/surface/a-structure-is-written-by-its-field-names.md).
 
-A hidden field is left out, filled as a call's omitted `@` argument is, or written under its mark before the plain field it precedes, as a call's hidden arguments are, from the first of their run: `@label = value`, the value alone, or `@_` to hold its place.
+A hidden field is left out, filled as a call's omitted `@` argument is, or written under its mark, at its place in the declared order: `@label = value`, or `@label` alone for `@label = label`.
 
 ```text
 Positive { n = 4 }
 Sized { @len = 2, items = two }
-Sized { @_, items = two }
+Sized { @len, items }
 ```
 
 ### Structure update
 
-A leading `..base` copies a value of the same structure, and the labeled entries after it replace fields.
+A leading `..base` copies a value of the same structure, and the entries after it replace fields.
 
 ```text
 Pair { ..pair, snd = false }
@@ -1190,7 +1190,7 @@ Pair(Str, Nat) { ..pair, fst = "new" }
 
 A spread copies the plain fields, and a hidden field is filled anew, as in any literal: the base's own is written where it is meant, `Sized { ..s, @len = s.len }`.
 
-The spread stands first and once. Every override is labeled, and the overrides follow the declared order. The head may choose other parameters, and every copied and replaced field is checked at them, so dependent fields stay consistent.
+The spread stands first and once. An override is written as a literal's entry is, `snd = false` or `snd` alone, and the overrides follow the declared order. The head may choose other parameters, and every copied and replaced field is checked at them, so dependent fields stay consistent.
 
 Tuple and string literals have no update form. A spread in a list or a packed literal concatenates ([List literals](#list-literals)).
 
@@ -1400,7 +1400,7 @@ The key is a declared `induct` or `struct` whose representation is open where th
 
 ### Superclass fields in literals
 
-A concept's superclasses are hidden members of a concept value. They take no position when it is read — a projection `.N` and a pattern's positional fields count the methods alone — and a literal's entries follow the declaration as a call's arguments follow a function's parameters: the fields in order, and before each, `use value` entries filling the superclass slots before it, from the first. A slot left out is resolved, and `use _` holds a slot's place to the same effect, so `Both { use _, use second, both = … }` supplies the second of two superclasses alone.
+A concept's superclasses are hidden members of a concept value. They take no position when it is read: a projection `.N` counts the methods alone, and a pattern writes no superclass. A literal writes the methods by label, in their declared order. A superclass has no label and is written by its place: before each method, `use value` entries fill the superclass slots before it, from the first. A slot left out is resolved, and `use _` holds a slot's place to the same effect, so `Both { use _, use second, both = … }` supplies the second of two superclasses alone.
 
 ```text
 Ord { use custom_eql, use custom_cmp, ord = reversed }
@@ -1617,13 +1617,13 @@ A bound the facts do not imply is refused, the report naming the facts it read a
 | `-- ` | Line comment |
 | `--- ` | Documentation comment, attached to the declaration below it |
 | `{}` / `()` | Unit type / unit value |
-| `@A: Type` / `@_: T` / `@value` | Implicit parameter or hidden structure field under its name / implicit parameter nothing names / implicit argument or hidden field written explicitly |
+| `@A: Type` / `@_: T` / `@value` | Implicit parameter or hidden structure field under its name / implicit parameter nothing names / implicit argument written explicitly |
 | `use C(A)` / `use _` / `use value` | Witness parameter of a signature / its place in a lambda / witness argument written explicitly, or a concept literal's superclass |
 | `?` | Goal — reports the scope, the type and the fits, and fails the compilation |
 | `term!` | Monadic bind through `Monad`, lifting an action of another monad through `Monad/Lift` |
 | `"""` … `"""` | Block string — the lines between the delimiters, their shared indentation removed |
 | `0x[...]` | `Bytes` literal — the prefix glued to the bracket |
-| `Name { ... }` | Structure or concept literal |
+| `Name { label = value, ... }` | Structure or concept literal; `label` alone is `label = label`, and `@label` writes a hidden field |
 | `Name { ..base, ... }` | Structure update |
 | `struct Slot(K: Type, use Key(K)): …` | A type declared under a premise — the dictionary is an argument of the type |
 | `match term ... end` | Typed elimination or dispatch |

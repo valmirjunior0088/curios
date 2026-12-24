@@ -20,8 +20,8 @@ mod tests;
 use {
     super::{
         BoolSplit, Expectation, Mode, NatSplit, NominalSplit, Scrutinee, SecondName, Sequence,
-        SequenceSplit, SwitchSplit, absurd, elaborate, payload_fills, projected_over, read_fields,
-        realize, realize_truth, record_keyword, reference,
+        SequenceSplit, SwitchSplit, absurd, elaborate, payload_fills, placed_members, plain_labels,
+        projected_over, realize, realize_truth, record_keyword, reference,
     },
     crate::{
         BoundAt, Context, Entailed, Error, HeldFrames, ParkedWork, PatternShape, Resolved,
@@ -36,7 +36,7 @@ use {
     },
     curios_num::{Integer, Natural},
     curios_surface::{
-        Arm, Ending, FieldLabel, Lowered, LoweredElements, LoweredGuard, LoweredNumLit,
+        Arm, Ending, EntryLabel, FieldLabel, Lowered, LoweredElements, LoweredGuard, LoweredNumLit,
         LoweredPattern, LoweredSlot, Matrix, Numeral, Row, Subpattern, WrittenAt, WrittenPlace,
         written_pattern,
     },
@@ -86,7 +86,7 @@ enum Fields<'m> {
     Struct {
         head: &'m str,
         structure: &'m Mention,
-        fields: &'m [(Plicity, Option<FieldLabel>, Subpattern)],
+        fields: &'m [(Plicity, EntryLabel, Subpattern)],
     },
 }
 
@@ -837,7 +837,7 @@ impl<'m> Compiler<'m> {
         // An arm is reached by some value: one written after an arm it is a case of is not, and neither is a final `_` after arms that cover every case.
         match (0..rows).find(|row| !self.taken[*row]) {
             Some(row) => Err(Error::MatrixDuplicateRow {
-                covered: self.covers[row].map(|by| self.written(by)),
+                covered: self.covers[row].map(|by| self.written(context, by)),
             }
             .at_opt(self.row(row).at().0)),
             None => Ok(compiled),
@@ -850,10 +850,10 @@ impl<'m> Compiler<'m> {
     }
 
     /// `error`, raised where the row at `row` was typed, naming the alternative it is where its arm writes more than one.
-    fn in_alternative(&self, row: usize, error: Error) -> Error {
+    fn in_alternative(&self, context: &Context, row: usize, error: Error) -> Error {
         match self.matrix.arms[self.arm_of[row]].alternatives.len() {
             1 => error,
-            _ => error.in_alternative(self.written(row)),
+            _ => error.in_alternative(self.written(context, row)),
         }
     }
 
@@ -1211,7 +1211,7 @@ impl<'m> Compiler<'m> {
         literal: WrittenLiteral,
         instead: Option<String>,
     ) -> Error {
-        let pattern = self.written(row);
+        let pattern = self.written(context, row);
 
         pending(
             context,
@@ -1306,13 +1306,20 @@ impl<'m> Compiler<'m> {
     }
 
     /// The pattern of the row at `row` as it is written.
-    fn written(&self, row: usize) -> String {
+    fn written(&self, context: &Context, row: usize) -> String {
         let mut names = self.labels[row].iter().map(|label| {
             let word = label.as_ref().and_then(Label::hint);
             curios_surface::Slot::of((), word.map(curios_surface::Label::from))
         });
 
-        written_pattern((), self.row(row).pattern(), &mut names)
+        let wraps = |structure: &Mention| match structure {
+            Mention::Declaration(name) => context.struct_decl(name).is_some_and(|declared| {
+                plain_labels(declared.fields()).contains(&EntryLabel::Absent)
+            }),
+            Mention::Local(_) => false,
+        };
+
+        written_pattern((), self.row(row).pattern(), &wraps, &mut names)
             .printed(&self.syntax)
             .to_string()
     }
@@ -1340,8 +1347,8 @@ impl<'m> Compiler<'m> {
 
                 return Err(Error::MatrixAlternativesMeet {
                     value: self.value(0),
-                    first: self.written(case.unwrap_or(line.row)),
-                    second: self.written(general),
+                    first: self.written(context, case.unwrap_or(line.row)),
+                    second: self.written(context, general),
                     contained: case.is_some(),
                 }
                 .at_opt(self.row(case.unwrap_or(other.row)).at().0));
@@ -1350,16 +1357,16 @@ impl<'m> Compiler<'m> {
             if !instance(context, first, later) && !instance(context, later, first) {
                 return Err(Error::MatrixArmsMeet {
                     value: self.value(0),
-                    first: self.written(line.row),
-                    second: self.written(other.row),
+                    first: self.written(context, line.row),
+                    second: self.written(context, other.row),
                 }
                 .at_opt(self.row(other.row).at().0));
             }
             // A guard orders no pattern: a guarded arm before one that is a case of it would hand the case on where its guards fail, where with no guard the case would be reached by nothing — so it is held to the order an arm with no guard is.
             if line.guarded && !instance(context, first, later) {
                 return Err(Error::MatrixGuardedBeforeCase {
-                    general: self.written(line.row),
-                    case: self.written(other.row),
+                    general: self.written(context, line.row),
+                    case: self.written(context, other.row),
                 }
                 .at_opt(self.row(other.row).at().0));
             }
@@ -1392,7 +1399,7 @@ impl<'m> Compiler<'m> {
             let body = self.unfailing(context, row, &fallthrough.pattern)?;
 
             return elaborate(context, &body, at.mode())
-                .map_err(|error| self.in_alternative(row, error));
+                .map_err(|error| self.in_alternative(context, row, error));
         }
 
         match stray {
@@ -1401,7 +1408,7 @@ impl<'m> Compiler<'m> {
                 let leaf = self.body_of(context, line);
 
                 elaborate(context, &leaf, at.mode())
-                    .map_err(|error| self.in_alternative(row, error))
+                    .map_err(|error| self.in_alternative(context, row, error))
             }
             Some((expected, outermost)) => Ok((
                 self.walked(context, &line, &outermost, None)?,
@@ -1487,7 +1494,7 @@ impl<'m> Compiler<'m> {
             None => {
                 let (failed, chain) = self.failing(context, line);
                 let body = Self::in_place(context, &failed, &chain, &type_)
-                    .map_err(|error| self.in_alternative(row, error))?;
+                    .map_err(|error| self.in_alternative(context, row, error))?;
 
                 body.substitute(&[(failed, failure)])
             }
@@ -1511,7 +1518,7 @@ impl<'m> Compiler<'m> {
         if !rest.is_empty() {
             return recurse(|| self.leaf(context, rest, at));
         }
-        let guarded = self.written(row);
+        let guarded = self.written(context, row);
         let at_written = self.row(row).at().0;
         let mode = at.mode();
 
@@ -1535,7 +1542,7 @@ impl<'m> Compiler<'m> {
             None => {
                 let walked = Rc::new(
                     self.walk(context, line.row, outermost)
-                        .map_err(|error| self.in_alternative(line.row, error))?,
+                        .map_err(|error| self.in_alternative(context, line.row, error))?,
                 );
                 self.walks[line.row] = Some(Rc::clone(&walked));
 
@@ -2260,7 +2267,7 @@ impl<'m> Compiler<'m> {
         }
         if byte && let Some(successor) = peels {
             return Err(Error::MatrixByteSuccessor {
-                successor: self.written(successor),
+                successor: self.written(context, successor),
             }
             .at_opt(place(successor)));
         }
@@ -2514,7 +2521,7 @@ impl<'m> Compiler<'m> {
                     cells.insert(at, (Shape::of(pattern), place));
                     place += pattern.binders();
                 }
-                // What each label names, at the row's own place for it.
+                // What each stated label names, at the row's own place for it. A bare name is the binder it writes as well, which is what an editor is answered there.
                 if let Fields::Struct {
                     structure: Mention::Declaration(structure),
                     fields,
@@ -2522,7 +2529,7 @@ impl<'m> Compiler<'m> {
                 } = apart
                 {
                     for (_, label, _) in fields {
-                        if let Some(label) = label {
+                        if let Some(label) = label.stated() {
                             context.resolved_label(label, *structure);
                         }
                     }
@@ -3341,7 +3348,7 @@ impl Taken {
     }
 }
 
-/// Each field `fields` writes, beside how it is read out of a value of its shape and how a report spells it: a tuple's by its label or its place, and a structure's by the slot of its fields it reads ([`read_fields`]), or as written where its head is a local, which [`held_to_structure`] refuses where its column is read. A head that names a declaration is held to a structure before its fields are read, so one with no record of a structure is a stop.
+/// Each field `fields` writes, beside how it is read out of a value of its shape and how a report spells it: a tuple's by its label or its place, and a structure's by the slot of its fields it reads ([`placed_members`]), or as written where its head is a local, which [`held_to_structure`] refuses where its column is read. A head that names a declaration is held to a structure before its fields are read, so one with no record of a structure is a stop.
 fn parts<'m>(
     context: &Context,
     fields: Fields<'m>,
@@ -3378,29 +3385,33 @@ fn parts<'m>(
             };
             let reads = match declared {
                 Some((name, declaration)) => {
+                    let telescope = declaration.fields();
                     let written = fields
                         .iter()
-                        .map(|(mark, label, _)| (*mark, label.as_deref(), None))
+                        .map(|(mark, label, _)| (*mark, label, None))
                         .collect::<Vec<_>>();
-                    read_fields(
-                        &name,
-                        record_keyword(context, &name),
-                        declaration.fields(),
-                        &written,
-                    )?
-                    .into_iter()
-                    .map(|slot| Read::Slot(name, slot))
-                    .collect()
+                    let labels = telescope.labels();
+                    // A field is spelled by the name it is declared under, which the one plain field of a structure may not have.
+                    placed_members(&name, record_keyword(context, &name), telescope, &written)?
+                        .into_iter()
+                        .map(|slot| {
+                            let label = Some(labels[slot]).filter(|label| !label.is_empty());
+                            (Read::Slot(name, slot), label.map(str::to_string))
+                        })
+                        .collect()
                 }
                 None => fields
                     .iter()
-                    .map(|(_, label, _)| Read::Tuple(label.as_deref()))
+                    .map(|(_, label, _)| {
+                        let label = label.named().map(|label| label.as_str());
+                        (Read::Tuple(label), label.map(str::to_string))
+                    })
                     .collect::<Vec<_>>(),
             };
             Ok(reads
                 .into_iter()
                 .zip(fields)
-                .map(|(read, (mark, label, field))| {
+                .map(|((read, label), (mark, _, field))| {
                     (read, spelled(*mark, label.as_deref()), &**field)
                 })
                 .collect())

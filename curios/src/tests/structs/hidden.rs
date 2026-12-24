@@ -17,7 +17,7 @@ fn a_hidden_field_is_filled_where_the_value_is_built_and_a_fact_where_it_is_read
     assert_eq!(run(source), b"2");
 }
 
-// A hidden field that is a value is inferred from the fields that mention it, and may be written: under its label, alone in its run, or its place held.
+// A hidden field that is a value is inferred from the fields that mention it, and may be written under its mark: with a value, or alone for the value of its own name.
 #[test]
 fn a_hidden_field_is_inferred_or_written_under_its_mark() {
     let source = r#"
@@ -30,15 +30,15 @@ fn a_hidden_field_is_inferred_or_written_under_its_mark() {
         let two: Vec(Nat)(2) = Vec/cons(7, Vec/cons(8, Vec/nil()));
         let a: Sized = Sized { items = two };
         let b: Sized = Sized { @len = 2, items = two };
-        let c: Sized = Sized { @2, two };
-        let d: Sized = Sized { @_, items = two };
-        print(Nat/to_str(a.len + b.len + c.len + d.len))
+        let len: Nat = 2;
+        let c: Sized = Sized { @len, items = two };
+        print(Nat/to_str(a.len + b.len + c.len))
         "#;
 
-    assert_eq!(run(source), b"8");
+    assert_eq!(run(source), b"6");
 }
 
-// A hidden field takes no position where the value is read: `.0` and a pattern's positional field are the first plain field, and a pattern writes the hidden one under its mark, by its label or alone, as the literal does.
+// A hidden field takes no position where the value is read: `.0` is the first plain field, and a pattern leaves the hidden one out or writes it under its mark, by its name, as the literal does.
 #[test]
 fn a_hidden_field_takes_no_position_where_the_value_is_read() {
     let source = r#"
@@ -52,7 +52,7 @@ fn a_hidden_field_takes_no_position_where_the_value_is_read() {
         let read(s: Sized) -> Nat =>
             let Sized { items } = s;
             let Sized { @len = n, items = again } = s;
-            let Sized { @m, _ } = s;
+            let Sized { @len = m } = s;
             count(items) + count(s.0) + count(again) + n + m;
         print(Nat/to_str(read(Sized { items = Vec/cons(7, Vec/cons(8, Vec/nil())) })))
         "#;
@@ -60,7 +60,7 @@ fn a_hidden_field_takes_no_position_where_the_value_is_read() {
     assert_eq!(run(source), b"10");
 }
 
-// A pattern writes a hidden field under its mark wherever it stands — a `let`, a lambda's parameter, an arm — and one a pattern writes alone is bound by its place in its run, a fact under the name the pattern gives it.
+// A pattern writes a hidden field under its mark wherever it stands — a `let`, a lambda's parameter, an arm — and it is a fact under the name the pattern gives it.
 #[test]
 fn a_pattern_writes_a_hidden_field_under_its_mark() {
     let source = r#"
@@ -69,9 +69,9 @@ fn a_pattern_writes_a_hidden_field_under_its_mark() {
         struct Positive: pub Type { n: Nat, @positive: Holds(0 < n) }
         struct Sized: pub Type { @len: Nat, items: Nat }
         let halve(n: Nat, @_: Holds(0 < n)) -> Nat => n / 2;
-        let proved(p: Positive) -> Nat => let Positive { n, @ok } = p; halve(n, @ok);
+        let proved(p: Positive) -> Nat => let Positive { n, @positive = ok } = p; halve(n, @ok);
         let lambda: (Sized) -> Nat = (Sized { @len = l, items }) => l + items;
-        let arm(s: Sized) -> Nat => match s | Sized { @l, items } => l * items end;
+        let arm(s: Sized) -> Nat => match s | Sized { @len = l, items } => l * items end;
         print(Nat/to_str(proved(Positive { n = 8 }) * 100 + lambda(Sized { @len = 2, items = 3 }) * 10 + arm(Sized { @len = 2, items = 3 })))
         "#;
 
@@ -106,12 +106,12 @@ fn a_patterns_field_written_out_of_order_is_refused() {
     assert!(reordered.contains("field out of order"), "{reordered}");
 }
 
-// A hidden field written alone is placed by its run, ahead of the plain field the run precedes, as a literal's is.
+// `@n` alone is the hidden field `n`, as `n` alone is the plain one, so it is refused where the structure has no hidden field of that name.
 #[test]
-fn a_patterns_hidden_field_past_its_run_has_no_slot() {
-    let late = refused_pattern("Sized { items, @n }");
+fn a_patterns_hidden_field_written_alone_is_the_one_it_names() {
+    let unknown = refused_pattern("Sized { @n, items }");
 
-    assert!(late.contains("this `@` member has no slot"), "{late}");
+    assert!(unknown.contains("has no field `@n`"), "{unknown}");
 }
 
 // A bound nothing fills is refused where the value is built, as a field of its structure and by the proposition it states.
@@ -136,12 +136,12 @@ fn a_hidden_field_nothing_fills_is_refused_at_the_literal() {
         report.contains("nothing discharged `Holds(0 < m)`"),
         "{report}"
     );
-    assert!(report.contains("{ @... }"), "{report}");
+    assert!(report.contains("{ @positive = ... }"), "{report}");
 }
 
-// A plain entry never fills a hidden field, a hidden entry is written ahead of the plain field it precedes, and its name is held to the field it fills.
+// A value with no name fills no field, plain or hidden, and a hidden entry is held to the declared order and to its name.
 #[test]
-fn a_hidden_fields_entry_is_held_to_its_mark_its_run_and_its_name() {
+fn a_hidden_fields_entry_is_held_to_its_mark_its_order_and_its_name() {
     let prelude = r#"
         use /std/{Nat, Str, print}
         induct Vec(T: Type): (n: Nat) -> pub Type
@@ -153,16 +153,17 @@ fn a_hidden_fields_entry_is_held_to_its_mark_its_run_and_its_name() {
         "#;
     let refused = |literal: &str| error(&format!("{prelude}\nprint(Nat/to_str({literal}.len))"));
 
-    let plain = refused("Sized { 2, two }");
-    assert!(plain.contains("has 1 field\n│  written: 2"), "{plain}");
+    for unnamed in ["Sized { 2, items = two }", "Sized { @2, items = two }"] {
+        let report = refused(unnamed);
+        assert!(report.contains("unnamed field"), "{unnamed}: {report}");
+    }
 
-    let late = refused("Sized { two, @2 }");
-    assert!(late.contains("this `@` member has no slot"), "{late}");
+    let late = refused("Sized { items = two, @len = 2 }");
+    assert!(late.contains("field out of order"), "{late}");
 
     let misnamed = refused("Sized { @size = 2, items = two }");
     assert!(
-        misnamed
-            .contains("has no field `@size` at that position\n│  fields in order: `@len`, `items`"),
+        misnamed.contains("has no field `@size`\n│  fields in order: `@len`, `items`"),
         "{misnamed}"
     );
 }
@@ -216,7 +217,7 @@ fn a_derived_spelling_leaves_a_hidden_field_out() {
     assert_eq!(run(source), b"Positive { n = 4 }");
 }
 
-// A hidden field between two plain ones moves neither: where the value is built the bound over the first is discharged, and where it is read `.0`, `.1` and a pattern's two positional fields are the plain fields on either side of it.
+// A hidden field between two plain ones moves neither: where the value is built the bound over the first is discharged, and where it is read `.0` and `.1` are the plain fields on either side of it.
 #[test]
 fn a_hidden_field_between_two_plain_ones_moves_neither_position() {
     let source = r#"
@@ -224,7 +225,7 @@ fn a_hidden_field_between_two_plain_ones_moves_neither_position() {
         use /std/Bool/{Holds}
         struct Mid: pub Type { a: Nat, @ok: Holds(0 < a), b: Nat }
         let m: Mid = Mid { a = 1, b = 20 };
-        let Mid { first, second } = m;
+        let Mid { a = first, b = second } = m;
         print(Nat/to_str((m.0 + first) * 100 + m.1 + second))
         "#;
 

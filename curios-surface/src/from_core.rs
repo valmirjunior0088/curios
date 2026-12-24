@@ -14,15 +14,15 @@ use {
         Spelling, intrinsic_form, intrinsic_global, is_literal_one,
     },
     crate::{
-        Alternative, Apply, Argument, Arm, Blank, BytesSegment, Dialect, Elements, Field,
-        FieldLabel, Func, FuncParam, FuncType, FuncTypeParam, Guard, HeadlessMatch, Infix, Label,
-        Let, LetBinding, LetGroup, LetSignature, ListEntry, Literal, Lowered, LoweredElements,
-        LoweredGuard, LoweredInfix, LoweredNumLit, LoweredPattern, LoweredSlot, Match,
-        MatchPattern, MatchPatternField, Matrix, MatrixArm, Method, Name, NatLiteral, Nested, Node,
-        NumLit, Numeral, Pattern, Printable, Program, Proj, ProofLiteral, Radix, Row, Slot, StrLit,
-        StructEntry, StructLit, StructLitEntry, StructMatchPattern, Subterm, Term, Transient,
-        Tuple, TupleField, TupleType, TupleTypeParam, WordAt, WrittenField, WrittenPlace,
-        WrittenProj, WrittenStruct, WrittenTuple, member_binder,
+        Alternative, Apply, Argument, Arm, Blank, BytesSegment, Dialect, Elements, EntryLabel,
+        Field, FieldLabel, Func, FuncParam, FuncType, FuncTypeParam, Guard, HeadlessMatch, Infix,
+        Label, Let, LetBinding, LetGroup, LetSignature, ListEntry, Literal, Lowered,
+        LoweredElements, LoweredGuard, LoweredInfix, LoweredNumLit, LoweredPattern, LoweredSlot,
+        Match, MatchPattern, MatchPatternField, Matrix, MatrixArm, Method, Name, NatLiteral,
+        Nested, Node, NumLit, Numeral, Pattern, Printable, Program, Proj, ProofLiteral, Radix, Row,
+        Slot, StrLit, StructEntry, StructLit, StructLitEntry, StructMatchPattern, Subterm, Term,
+        Transient, Tuple, TupleField, TupleType, TupleTypeParam, WordAt, WrittenField,
+        WrittenPlace, WrittenProj, WrittenStruct, WrittenTuple, member_binder,
     },
     curios_common::{InfixOp, Plicity, Qualifier, recurse, slot_position},
     curios_core::{Bound, Build, Shaped},
@@ -618,7 +618,8 @@ fn written_row(row: &Row, frame: Frame) -> Option<(MatchPattern, Vec<Guard>, Ter
 
     let mut names = names.into_iter();
     let mut place = row.pattern().binders();
-    let written = written_pattern((), row.pattern(), &mut names);
+    let wraps = |structure: &curios_core::Mention| frame.spelling.wrapped(structure);
+    let written = written_pattern((), row.pattern(), &wraps, &mut names);
     let mut read = Vec::with_capacity(row.guards().len());
     for guard in row.guards() {
         read.push(match guard {
@@ -629,7 +630,7 @@ fn written_row(row: &Row, frame: Frame) -> Option<(MatchPattern, Vec<Guard>, Ter
 
                 Guard::Binds {
                     pattern: Box::new(Alternative {
-                        pattern: written_pattern((), pattern, &mut names),
+                        pattern: written_pattern((), pattern, &wraps, &mut names),
                         span: None,
                     }),
                     value,
@@ -641,10 +642,11 @@ fn written_row(row: &Row, frame: Frame) -> Option<(MatchPattern, Vec<Guard>, Ter
     Some((written, read, body))
 }
 
-/// A row's pattern as a program writes it, under `leave`: each binder under the next of `names`, which holds one for each, and a wildcard as `_`. What a report names an arm by, and what a reader is shown of a match not yet compiled.
+/// A row's pattern as a program writes it, under `leave`: each binder under the next of `names`, which holds one for each, a wildcard as `_`, and a structure's entries as `wraps` says, whether its one plain field has no name ([`Spelling::wraps`]). What a report names an arm by, and what a reader is shown of a match not yet compiled.
 pub fn written_pattern<D: Dialect>(
     leave: D::Leave,
     pattern: &LoweredPattern,
+    wraps: &dyn Fn(&curios_core::Mention) -> bool,
     names: &mut dyn Iterator<Item = Slot<D>>,
 ) -> MatchPattern<D> {
     recurse(|| match pattern {
@@ -654,27 +656,33 @@ pub fn written_pattern<D: Dialect>(
             tag: tag.as_string().into(),
             args: args
                 .iter()
-                .map(|(plicity, arg)| (*plicity, written_nested(leave, arg, names)))
+                .map(|(plicity, arg)| (*plicity, written_nested(leave, arg, wraps, names)))
                 .collect(),
         },
         LoweredPattern::Tuple(fields) => MatchPattern::Tuple(D::sugar(
             leave,
             fields
                 .iter()
-                .map(|(label, field)| written_pattern_field(leave, label.as_ref(), field, names))
+                .map(|(label, field)| {
+                    written_pattern_field(leave, label.as_ref(), field, wraps, names)
+                })
                 .collect(),
         )),
-        LoweredPattern::Struct { head, fields, .. } => MatchPattern::Struct(D::sugar(
+        LoweredPattern::Struct {
+            head,
+            structure,
+            fields,
+        } => MatchPattern::Struct(D::sugar(
             leave,
             StructMatchPattern {
                 head: name_of(head),
                 fields: fields
                     .iter()
                     .map(|(plicity, label, field)| {
-                        (
-                            *plicity,
-                            written_pattern_field(leave, label.as_ref(), field, names),
-                        )
+                        let value = written_pattern(leave, field, wraps, names);
+                        let unnamed = *plicity == Plicity::Explicit && wraps(structure);
+
+                        (*plicity, written_pattern_entry(label, unnamed, value))
                     })
                     .collect(),
             },
@@ -695,10 +703,10 @@ pub fn written_pattern<D: Dialect>(
             MatchPattern::Str(D::sugar(leave, StrLit::line(value.clone())))
         }
         LoweredPattern::List(elements) => {
-            MatchPattern::List(written_elements(leave, elements, names))
+            MatchPattern::List(written_elements(leave, elements, wraps, names))
         }
         LoweredPattern::Bytes(elements) => {
-            MatchPattern::Bytes(written_elements(leave, elements, names))
+            MatchPattern::Bytes(written_elements(leave, elements, wraps, names))
         }
     })
 }
@@ -707,11 +715,12 @@ pub fn written_pattern<D: Dialect>(
 fn written_nested<D: Dialect>(
     leave: D::Leave,
     pattern: &LoweredPattern,
+    wraps: &dyn Fn(&curios_core::Mention) -> bool,
     names: &mut dyn Iterator<Item = Slot<D>>,
 ) -> Nested<D> {
     Nested::of(D::sugar(
         leave,
-        written_pattern(leave, pattern, names).into(),
+        written_pattern(leave, pattern, wraps, names).into(),
     ))
 }
 
@@ -719,20 +728,21 @@ fn written_nested<D: Dialect>(
 fn written_elements<D: Dialect>(
     leave: D::Leave,
     elements: &LoweredElements,
+    wraps: &dyn Fn(&curios_core::Mention) -> bool,
     names: &mut dyn Iterator<Item = Slot<D>>,
 ) -> Elements<D> {
     match elements {
         LoweredElements::Closed(elements) => Elements::Closed(
             elements
                 .iter()
-                .map(|element| written_nested(leave, element, names))
+                .map(|element| written_nested(leave, element, wraps, names))
                 .collect(),
         ),
         LoweredElements::Open { first, then, rest } => {
-            let first = written_nested(leave, first, names);
+            let first = written_nested(leave, first, wraps, names);
             let then = then
                 .iter()
-                .map(|element| written_nested(leave, element, names))
+                .map(|element| written_nested(leave, element, wraps, names))
                 .collect();
             let rest = written_slot(*rest, names);
 
@@ -759,16 +769,35 @@ fn next_name<D: Dialect>(names: &mut dyn Iterator<Item = Slot<D>>) -> Slot<D> {
         .expect("a row binds one name for each binder of its pattern")
 }
 
-/// One field of a tuple's or a structure's pattern as a program writes it, under the label it is written with.
+/// One entry of a structure's pattern as a program writes it, under the label it is written with ([`EntryLabel::beside`]), its field one that has no name where `unnamed`.
+fn written_pattern_entry<D: Dialect>(
+    label: &EntryLabel,
+    unnamed: bool,
+    value: MatchPattern<D>,
+) -> MatchPatternField<D> {
+    let printed = match &value {
+        MatchPattern::Binder(binder) => Some(binder.label.as_str()),
+        _ => None,
+    };
+    let label = label.beside(printed, unnamed);
+
+    MatchPatternField {
+        label: label.map(|label| Label::from(label.as_str())),
+        value: value.into(),
+    }
+}
+
+/// One field of a tuple's pattern as a program writes it, under the label it is written with.
 fn written_pattern_field<D: Dialect>(
     leave: D::Leave,
     label: Option<&FieldLabel>,
     field: &LoweredPattern,
+    wraps: &dyn Fn(&curios_core::Mention) -> bool,
     names: &mut dyn Iterator<Item = Slot<D>>,
 ) -> MatchPatternField<D> {
     MatchPatternField {
         label: label.map(|label| Label::from(label.as_str())),
-        value: written_pattern(leave, field, names).into(),
+        value: written_pattern(leave, field, wraps, names).into(),
     }
 }
 
@@ -910,7 +939,7 @@ fn call_arguments(
     hidden_run(members, &frame)
 }
 
-/// The members of one telescope filled at a site — a call's arguments, a literal's entries, an intrinsic's operands — each under its mark as `writer` writes it, by the rule [`call_arguments`] states, a member it holds for elaboration ([`Writer::held`]) left out or holding its place.
+/// The members of one telescope filled at a site — a call's arguments, an intrinsic's operands — each under its mark as `writer` writes it, by the rule [`call_arguments`] states, a member it holds for elaboration ([`Writer::held`]) left out or holding its place.
 fn hidden_run<T, D: Dialect>(
     members: Vec<(Plicity, T)>,
     writer: &impl Writer<T, D>,
@@ -1265,19 +1294,22 @@ fn written_literal(literal: WrittenStruct, frame: Frame) -> Option<Term> {
         Some(base) => Some(sub(base, frame)?),
         None => None,
     };
+    let wraps = frame.spelling.wraps(&name);
     let entries = entries
         .into_iter()
         .map(|(entry, value)| {
             let value = sub(value, frame)?;
-            let labelled = |label: Option<FieldLabel>| TupleField {
-                label: label.as_ref().map(|label| Label::from(label.as_str())),
+            let labelled = |label: EntryLabel, unnamed: bool| TupleField {
+                label: label
+                    .beside(value.bare_name().map(Name::last), unnamed)
+                    .map(|label| Label::from(label.as_str())),
                 func_params: None,
                 value: value.clone(),
             };
 
             Some(match entry {
-                StructEntry::Field(label) => StructLitEntry::Field(labelled(label)),
-                StructEntry::Implicit(label) => StructLitEntry::Implicit(labelled(label)),
+                StructEntry::Field(label) => StructLitEntry::Field(labelled(label, wraps)),
+                StructEntry::Implicit(label) => StructLitEntry::Implicit(labelled(label, false)),
                 StructEntry::Use => StructLitEntry::Use(value),
             })
         })
@@ -1294,7 +1326,7 @@ fn written_literal(literal: WrittenStruct, frame: Frame) -> Option<Term> {
     )
 }
 
-/// A structure's literal: its head, then every field under the mark its declaration gives it — a plain field in its place, an `@` field under its mark and its name, a `use` field as a call's witness argument is written — except a certified string, which is the literal it stands for.
+/// A structure's literal: its head, then every field under the mark and the name its declaration gives it, a plain field that has none as its value alone, and a `use` field as a call's witness argument is written — except a certified string, which is the literal it stands for.
 fn written_struct(literal: curios_core::Struct<Lowered>, frame: Frame) -> Option<Term> {
     let curios_core::Struct {
         name,
@@ -1311,6 +1343,7 @@ fn written_struct(literal: curios_core::Struct<Lowered>, frame: Frame) -> Option
 
     let declared = frame.spelling.structure_fields(&name);
     let slot = |slot: usize| declared.and_then(|declared| declared.get(slot));
+    let label = |index: usize| slot(index).and_then(|(_, label)| label.clone());
     let marks = (0..fields.len())
         .map(|index| slot(index).map_or(Plicity::Explicit, |(mark, _)| *mark))
         .collect::<Vec<_>>();
@@ -1319,12 +1352,16 @@ fn written_struct(literal: curios_core::Struct<Lowered>, frame: Frame) -> Option
         .zip(&marks)
         .map(|(field, mark)| restorable(*mark, field))
         .collect::<Vec<_>>();
-    // Which hidden entries are written is the rule a call's arguments follow ([`call_arguments`]).
+    // Which `use` entries are written is the rule a call's arguments follow ([`call_arguments`]), since they have no name; an `@` one names its field and holds no other's place.
     let mut written_after = vec![false; fields.len()];
     let mut later = false;
     for index in (0..fields.len()).rev() {
-        written_after[index] = later;
-        later = marks[index] != Plicity::Explicit && (later || !restored[index]);
+        written_after[index] = later && marks[index] == Plicity::Witness;
+        later = match marks[index] {
+            Plicity::Explicit => false,
+            Plicity::Implicit => later,
+            Plicity::Witness => later || !restored[index],
+        };
     }
 
     let mut entries = Vec::with_capacity(fields.len());
@@ -1337,19 +1374,20 @@ fn written_struct(literal: curios_core::Struct<Lowered>, frame: Frame) -> Option
         match (marks[index], restored[index], written_after[index]) {
             (_, true, false) => {}
             (Plicity::Witness, true, true) => entries.push(StructLitEntry::Use(placeholder(()))),
-            (Plicity::Implicit, true, true) => {
-                entries.push(StructLitEntry::Implicit(entry(None, placeholder(()))));
-            }
             (Plicity::Witness, false, _) => {
                 entries.push(StructLitEntry::Use(sub(field, frame)?));
             }
             (Plicity::Implicit, ..) => {
-                let label = slot(index).and_then(|(_, label)| label.clone());
-
-                entries.push(StructLitEntry::Implicit(entry(label, sub(field, frame)?)));
+                entries.push(StructLitEntry::Implicit(entry(
+                    label(index),
+                    sub(field, frame)?,
+                )));
             }
             (Plicity::Explicit, ..) => {
-                entries.push(StructLitEntry::Field(entry(None, sub(field, frame)?)));
+                entries.push(StructLitEntry::Field(entry(
+                    label(index),
+                    sub(field, frame)?,
+                )));
             }
         }
     }

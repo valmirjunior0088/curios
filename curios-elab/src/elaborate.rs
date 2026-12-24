@@ -10,6 +10,7 @@ use aggregate::*;
 pub use aggregate::{TupleLiteral, tuple_literal};
 
 mod struct_;
+pub use struct_::plain_labels;
 use struct_::*;
 
 mod binding;

@@ -179,6 +179,14 @@ impl<D: Dialect> Term<D> {
     pub fn as_subterm(&self) -> &Subterm<D> {
         &self.inner
     }
+
+    /// The name this is where it is a name alone, which reaches through no module: what a structure's entry written `label` for `label = label` is.
+    pub fn bare_name(&self) -> Option<&Name> {
+        match self.as_subterm() {
+            Subterm::Name(name) if !name.is_abs() && name.is_single() => Some(name),
+            _ => None,
+        }
+    }
 }
 
 impl<D: Dialect> Deref for Term<D> {
@@ -330,7 +338,7 @@ pub struct TupleType<D: Dialect = Program> {
     pub fields: Vec<TupleTypeParam<D>>,
 }
 
-/// One tuple-literal / struct-literal field as written: an optional name annotation (`(status = 0, handle = h)`) and the field value. Names are checked positionally against the expected tuple type's labels at elaboration and never survive past it, so Curios/Core writes none.
+/// One tuple-literal / struct-literal field as written: an optional name annotation (`(status = 0, handle = h)`) and the field value. A tuple's names are checked positionally against the expected tuple type's labels at elaboration, a structure's say which field each value is, a bare name its own, and none survives past it, so Curios/Core writes none.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TupleField<D: Dialect = Program> {
     pub label: Option<D::Sugar<Label>>,
@@ -503,7 +511,7 @@ impl<D: Dialect> From<Slot<D>> for MatchPattern<D> {
     }
 }
 
-/// One tuple-pattern / struct-pattern field: a labeled sub-pattern (`label = pattern`) or a bare positional one. The literal mirror of [`TupleField`] with `Term` replaced by `Pattern` in the value slot — construction and destructuring read as inverses of each other.
+/// One tuple-pattern / struct-pattern field: a labeled sub-pattern (`label = pattern`) or a bare one, a tuple's at its place and a structure's binder at the field it is named after. The literal mirror of [`TupleField`] with `Term` replaced by `Pattern` in the value slot — construction and destructuring read as inverses of each other.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PatternField<D: Dialect = Program> {
     pub label: Option<Label>,
@@ -524,7 +532,7 @@ pub struct Proj<D: Dialect = Program> {
     pub field: Field<D>,
 }
 
-/// One struct-literal entry: a plain field (the tuple-literal field grammar — `fst = a` or positional), an `@` field written under its mark in the same grammar (`@ok = proof`, `@proof`, or `@_` to hold its place), or a `use <term>` fill for a concept's next `use`-marked field position (mirroring call-site witness arguments; only meaningful when the head is a concept, enforced at core elaboration). Core holds every field in its place, so a marked entry is a program's sugar.
+/// One struct-literal entry: a plain field (the tuple-literal field grammar: `fst = a`, `fst` alone for `fst = fst`, or a value alone for the one plain field of a structure that names none), an `@` field written under its mark in the same grammar (`@ok = proof`, or `@ok`), or a `use <term>` fill for a concept's next `use`-marked field position (mirroring call-site witness arguments; only meaningful when the head is a concept, enforced at core elaboration). Core holds every field in its place, so a marked entry is a program's sugar.
 #[derive(Debug, Clone, PartialEq)]
 pub enum StructLitEntry<D: Dialect = Program> {
     Field(TupleField<D>),
@@ -532,7 +540,7 @@ pub enum StructLitEntry<D: Dialect = Program> {
     Use(D::Sugar<Term<D>>),
 }
 
-/// A struct literal: a head naming the struct type (`Pair`, possibly applied — `Pair(Nat, Bytes)` / `Pair(Nat, ?)` — to pin the parameters) followed by a brace of entries. `params` is the head's argument list where one was written — `None` for the bare-name head, and the empty list for `Box()`, the application with nothing written; holes appear as `?` terms. An applied head is an application of the type former, so its arguments take the marks a call's do: `Box(@Nat) { … }`. Plain entries are validated positionally against the declared non-`use` labels at core elaboration; a concept's `use`-marked fields are filled by `use <term>` entries or, when omitted, by witness resolution.
+/// A struct literal: a head naming the struct type (`Pair`, possibly applied — `Pair(Nat, Bytes)` / `Pair(Nat, ?)` — to pin the parameters) followed by a brace of entries. `params` is the head's argument list where one was written — `None` for the bare-name head, and the empty list for `Box()`, the application with nothing written; holes appear as `?` terms. An applied head is an application of the type former, so its arguments take the marks a call's do: `Box(@Nat) { … }`. Elaboration meets each entry with the field it names; a concept's `use`-marked fields are filled by `use <term>` entries or, when omitted, by witness resolution.
 #[derive(Debug, Clone, PartialEq)]
 pub struct StructLit<D: Dialect = Program> {
     pub head: Name,
@@ -704,7 +712,7 @@ impl<D: Dialect> MatchPattern<D> {
     }
 }
 
-/// A struct pattern — the same labeled/positional grammar as struct literals and the irrefutable [`StructPattern`], each field under the mark it is written under, not the positional constructor-call shape (structs have field labels; inductive constructors don't).
+/// A struct pattern — the grammar of struct literals and of the irrefutable [`StructPattern`], each field under the mark it is written under and read by its name, not the positional constructor-call shape (structs have field labels; inductive constructors don't).
 #[derive(Debug, Clone, PartialEq)]
 pub struct StructMatchPattern<D: Dialect = Program> {
     pub head: Name,
@@ -783,7 +791,7 @@ impl<D: Dialect> Elements<D> {
     }
 }
 
-/// One tuple-pattern / struct-pattern field in a [`MatchPattern`]: a labeled sub-pattern (`label = pattern`) or a bare positional one. The literal mirror of [`PatternField`] with `Pattern` replaced by `MatchPattern`.
+/// One tuple-pattern / struct-pattern field in a [`MatchPattern`]: a labeled sub-pattern (`label = pattern`) or a bare one, as a [`PatternField`] is. The literal mirror of [`PatternField`] with `Pattern` replaced by `MatchPattern`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct MatchPatternField<D: Dialect = Program> {
     pub label: Option<Label>,
