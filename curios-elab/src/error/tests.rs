@@ -132,6 +132,7 @@ fn two_locals_of_one_name_are_spelled_apart_wherever_a_report_shows_them() {
             "the witnesses of a cycle",
             Error::DeclarationCycle {
                 members: vec![witness(&first), witness(&second)],
+                needs: Vec::new(),
             },
         ),
     ] {

@@ -5,7 +5,7 @@ use {
     curios_common::{Mount, Qualifier},
     curios_core::{
         Applications, Atom, ConceptDecl, Global, HeadKey, InductDecl, ParameterField, StructDecl,
-        Term, Totality, UniverseContext, Variance, WitnessKey,
+        Term, Totality, UniverseContext, Variance, WitnessKey, WitnessOrigin,
     },
     std::{
         collections::{BTreeMap, BTreeSet},
@@ -43,13 +43,13 @@ impl<'s> Context<'s> {
         }
     }
 
-    /// Record that the attempt under way read the declaration declaring `name` before it finished. The attempt is void whatever it goes on to conclude, and is made again once that declaration has elaborated: the record is what voids it, so no site that turns an error into a decision can make a void attempt count.
-    pub(crate) fn need(&self, name: Global) {
-        self.underway.needs.need(name);
+    /// Record that the attempt under way read the declaration declaring `name` before it finished, `why` the slot whose goal read it and `None` where no goal did. The attempt is void whatever it goes on to conclude, and is made again once that declaration has elaborated: the record is what voids it, so no site that turns an error into a decision can make a void attempt count.
+    pub(crate) fn need(&self, name: Global, why: Option<&WitnessOrigin>) {
+        self.underway.needs.need(name, why);
     }
 
     /// What the attempt under way needed, taken: empty for an attempt that read nothing unfinished, the one whose outcome stands.
-    pub(crate) fn take_needs(&mut self) -> BTreeSet<Global> {
+    pub(crate) fn take_needs(&mut self) -> BTreeMap<Global, Option<WitnessOrigin>> {
         self.underway.needs.take()
     }
 
@@ -381,11 +381,16 @@ impl<'s> Context<'s> {
         self.underway.witnesses.at(concept, key)
     }
 
-    /// Whether the table's miss at `(concept, key)` is a witness the unit declares there and has not elaborated: the attempt needs it, and is void. `false` is a miss no other declaration answers — the one being attempted registers on its signature, so a miss on its own key is its signature asking for itself.
-    pub(crate) fn witness_unfinished(&self, concept: &Global, key: &WitnessKey) -> bool {
+    /// Whether the table's miss at `(concept, key)` is a witness the unit declares there and has not elaborated: the attempt needs it, for the goal of the slot `why` names where one asks, and is void. `false` is a miss no other declaration answers — the one being attempted registers on its signature, so a miss on its own key is its signature asking for itself.
+    pub(crate) fn witness_unfinished(
+        &self,
+        concept: &Global,
+        key: &WitnessKey,
+        why: Option<&WitnessOrigin>,
+    ) -> bool {
         match self.underway.witnesses.at(concept, key) {
             Some(name) if !self.underway.needs.attempts(&name) => {
-                self.need(name);
+                self.need(name, why);
                 true
             }
             _ => false,

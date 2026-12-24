@@ -257,6 +257,32 @@ pub let unrelated: Nat = 7;
     answers_as_the_whole_compile_does(&edited, &baseline);
 }
 
+/// An edit closes a cycle through a declaration the baseline holds a trace of, which says what it read and not why: the report says what each member needs of the other as the whole compile's does.
+#[test]
+fn an_edit_closing_a_cycle_among_witnesses_says_what_each_needs_as_the_whole_compile_does() {
+    let base = "use /std/{Nat, Show}
+
+pub induct P: pub Type | p(Nat) end
+
+pub induct Q: pub Type | q(Nat) end
+
+satisfy Show(P) { show(x) => match x | p(n) => Show/show(Q/q(n)) end, }
+
+satisfy Show(Q) { show(x) => match x | q(n) => Nat/to_str(n) end, }
+";
+    let edited = base.replace("Nat/to_str(n)", "Show/show(P/p(n))");
+    let baseline = unit_of(base);
+
+    let Err(report) = recompile_over(&edited, &baseline) else {
+        panic!("a cycle the edit closed was compiled");
+    };
+    assert!(
+        report.contains("`Show(P)` needs `Show(Q)`, needed by `Show/show`"),
+        "{report}"
+    );
+    answers_as_the_whole_compile_does(&edited, &baseline);
+}
+
 /// An edit closes a cycle through either of two declarations its reader names: the members refused are the whole compile's, the first written among the two, whichever of them the reader's elaboration read first.
 #[test]
 fn an_edit_closing_two_cycles_refuses_the_one_the_whole_compile_does() {

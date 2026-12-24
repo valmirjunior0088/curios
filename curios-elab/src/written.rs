@@ -546,16 +546,18 @@ impl Writing {
         };
 
         let origin = embed(&opened);
-        context.asking(|context| match resolve_witness(context, &goal, &origin) {
-            Ok(Resolution::Solved(answer)) => {
-                let answer = zonk_solved_term_metas(context, &answer);
-                matches!(
-                    convert_outcome(context, &goal, &answer, &opened),
-                    Ok(Outcome::Converts)
-                )
-            }
-            _ => false,
-        })
+        context.asking(
+            |context| match resolve_witness(context, &goal, None, &origin) {
+                Ok(Resolution::Solved(answer)) => {
+                    let answer = zonk_solved_term_metas(context, &answer);
+                    matches!(
+                        convert_outcome(context, &goal, &answer, &opened),
+                        Ok(Outcome::Converts)
+                    )
+                }
+                _ => false,
+            },
+        )
     }
 
     /// The method at field `index` of `concept`, projected off `dictionary` and called with `arguments` where it heads a call, as a program calls it — its operator where the field has one and every proof the operator leaves out is proved again where the walk stands, the numeral where it is the call one is at its type, its call by its path otherwise — with the dictionary left to resolution where it would put it back, and written where it would not. `None` where the field is no method, which leaves the projection as it stands: a superclass edge is a dictionary.
@@ -1466,7 +1468,7 @@ fn answered_by_the_carrier(context: &mut Context, op: InfixOp, intrinsic: &Intri
         let goal = Term::struct_type_at(concept, universes, vec![carrier]);
 
         matches!(
-            resolve_witness(context, &goal, &embed(&goal)),
+            resolve_witness(context, &goal, None, &embed(&goal)),
             Ok(Resolution::Solved(answer)) if local_root(&answer).is_none()
         )
     })

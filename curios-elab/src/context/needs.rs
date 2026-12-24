@@ -5,8 +5,12 @@
 //! None of this exists where nothing is being elaborated: a context that only reads finished terms has no unfinished declaration to need.
 
 use {
-    curios_core::Global,
-    std::{cell::RefCell, collections::BTreeSet, mem},
+    curios_core::{Global, WitnessOrigin},
+    std::{
+        cell::RefCell,
+        collections::{BTreeMap, BTreeSet},
+        mem,
+    },
 };
 
 /// Which of a unit's declarations have not finished, and what the attempt under way needed of them.
@@ -22,8 +26,8 @@ pub struct Needs {
     published: BTreeSet<Global>,
     /// The names the attempt under way declares, which it reads as its own.
     attempting: BTreeSet<Global>,
-    /// The declarations the attempt under way read before they finished, or before they were published where they were kept, each by a name it declares. A `RefCell` because a lookup records through a shared borrow.
-    needed: RefCell<BTreeSet<Global>>,
+    /// The declarations the attempt under way read before they finished, or before they were published where they were kept, each by a name it declares, beside the slot whose goal read it where a goal did. **The reason kept is the first**, in the order the attempt reads its own text, whatever reads the name again: a cycle is told by it (`CycleNeed`), so it follows what the declaration writes and not where another is written. A `RefCell` because a lookup records through a shared borrow.
+    needed: RefCell<BTreeMap<Global, Option<WitnessOrigin>>>,
 }
 
 impl Needs {
@@ -77,24 +81,27 @@ impl Needs {
         self.attempting.clear();
     }
 
-    /// Record that the attempt under way read the declaration declaring `name` before it finished. The attempt is void whatever it goes on to conclude, and is made again once that declaration has elaborated.
-    pub fn need(&self, name: Global) {
-        self.needed.borrow_mut().insert(name);
+    /// Record that the attempt under way read the declaration declaring `name` before it finished, `why` the slot whose goal read it and `None` where no goal did. The attempt is void whatever it goes on to conclude, and is made again once that declaration has elaborated.
+    pub fn need(&self, name: Global, why: Option<&WitnessOrigin>) {
+        self.needed
+            .borrow_mut()
+            .entry(name)
+            .or_insert_with(|| why.cloned());
     }
 
     /// What the attempt under way needed, taken: empty for an attempt that read nothing unfinished, the one whose outcome stands.
-    pub fn take(&mut self) -> BTreeSet<Global> {
+    pub fn take(&mut self) -> BTreeMap<Global, Option<WitnessOrigin>> {
         mem::take(self.needed.get_mut())
     }
 
     /// Put back what the attempt under way had needed, `needed` as [`Needs::take`] took it. Of what was needed since, by a judgment run beside the attempt, a declaration that has not finished is dropped, since such a judgment reads nothing on the attempt's behalf, and a kept declaration not yet published stays: what the judgment answered without it is not what it answers once it is published, so the attempt is void as for any other read of one.
-    pub fn put_back(&mut self, needed: BTreeSet<Global>) {
+    pub fn put_back(&mut self, needed: BTreeMap<Global, Option<WitnessOrigin>>) {
         let since = mem::replace(self.needed.get_mut(), needed);
-        let kept = since
-            .into_iter()
-            .filter(|name| self.unpublished(name))
-            .collect::<Vec<_>>();
-        self.needed.get_mut().extend(kept);
+        for (name, why) in since {
+            if self.unpublished(&name) {
+                self.need(name, why.as_ref());
+            }
+        }
     }
 
     /// Whether the attempt under way has read nothing unfinished so far.
@@ -105,14 +112,14 @@ impl Needs {
     /// Record a need where `name` is declared by a declaration of the unit that has not finished, other than the one being attempted. Asked where a lookup of the declaration comes back empty, for its type or for its body — the answer is then not that the name means nothing or reduces no further, only that its declaration has not elaborated — and where a registry entry it keys is read: a family's entry and a record's are registered where their item is whole, and a concept's edges stand from before the unit's first item, so one read before its declaration has elaborated is not the entry the declaration publishes, and the read is answered and the attempt that made it is void.
     pub fn reads(&self, name: &Global) {
         if self.unfinished.contains(name) && !self.attempting.contains(name) {
-            self.need(*name);
+            self.need(*name, None);
         }
     }
 
     /// Record a need where `name` is declared by a declaration the walk keeps and the context has not published, other than the one being attempted; `declared` is whether the unit declares `name`. Asked wherever any part of a declaration is read and where a witness is found at a key: a kept declaration's every part is read where the context publishes it, so no read of one finds the answer it will have before it is published, whatever the read is, a lemma's whether it may be applied among them.
     pub fn reads_kept(&self, name: &Global, declared: bool) {
         if declared && self.unpublished(name) && !self.attempting.contains(name) {
-            self.need(*name);
+            self.need(*name, None);
         }
     }
 }

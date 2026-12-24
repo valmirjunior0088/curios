@@ -5,12 +5,18 @@ use {
     crate::*,
     curios_common::{ConceptField, InfixOp, Qualifier, SyntaxName},
     curios_core::{
-        Build, ConceptDecl, Constructors, DefinitionKind, Free, Global, HeadKey, InductDecl,
-        Intrinsic, StructDecl, Telescope, Term, UniverseContext, Universes, WitnessKey,
+        Build, CalleeId, ConceptDecl, Constructors, DefinitionKind, Free, Global, HeadKey,
+        InductDecl, Intrinsic, StructDecl, Telescope, Term, UniverseContext, Universes, WitnessKey,
+        WitnessOrigin, WitnessRole,
     },
     curios_surface::{Lowered, embed},
-    std::collections::BTreeSet,
+    std::collections::{BTreeMap, BTreeSet},
 };
+
+/// The names of the declarations the attempt under way needed, taken.
+fn needed(context: &mut Context) -> BTreeSet<Global> {
+    context.take_needs().into_keys().collect()
+}
 
 #[test]
 fn removing_a_witness_hands_back_every_key_it_held() {
@@ -53,7 +59,7 @@ fn a_read_of_a_declaration_that_has_not_elaborated_is_a_need() {
 
     assert!(context.declared_type(&a).is_none());
 
-    assert_eq!(context.take_needs(), BTreeSet::from([a]));
+    assert_eq!(needed(&mut context), BTreeSet::from([a]));
 }
 
 /// A unit that writes a family, a record, a concept and then `reader`, none elaborated, the three entries registered as a unit's are before its first item: with no constructor, no field, and neither parameter nor field.
@@ -106,15 +112,15 @@ fn a_registry_entry_read_before_its_declaration_has_finished_is_a_need() {
 
     context.attempt(&[reader]);
     assert!(context.induct_decl(&family).is_some());
-    assert_eq!(context.take_needs(), BTreeSet::from([family]));
+    assert_eq!(needed(&mut context), BTreeSet::from([family]));
 
     context.attempt(&[reader]);
     assert!(context.struct_decl(&record).is_some());
-    assert_eq!(context.take_needs(), BTreeSet::from([record]));
+    assert_eq!(needed(&mut context), BTreeSet::from([record]));
 
     context.attempt(&[reader]);
     assert!(context.concept(&concept).is_some());
-    assert_eq!(context.take_needs(), BTreeSet::from([concept]));
+    assert_eq!(needed(&mut context), BTreeSet::from([concept]));
 }
 
 /// A call the compiler writes of a method its concept does not declare is refused by the method's name once the concept is in hand, and is a need of the concept until then: a derivation's, which asks what the concept's parameters are, and one written as the method itself, a `!`'s, a numeral's or a lift's.
@@ -142,7 +148,7 @@ fn a_method_a_concept_in_hand_does_not_declare_is_refused_by_its_name() {
 
     context.attempt(&[reader]);
     assert!(concept_parameters(&context, field).is_err());
-    assert_eq!(context.take_needs(), BTreeSet::from([concept]));
+    assert_eq!(needed(&mut context), BTreeSet::from([concept]));
 
     context.attempt(&[concept]);
     let refused = concept_parameters(&context, field);
@@ -305,11 +311,11 @@ fn a_body_read_of_a_declaration_that_has_not_elaborated_is_a_need() {
 
     context.attempt(&[b]);
     assert!(context.declaration_body(&a).is_none());
-    assert_eq!(context.take_needs(), BTreeSet::from([a]));
+    assert_eq!(needed(&mut context), BTreeSet::from([a]));
 
     context.attempt(&[b]);
     assert!(context.value_at(&a, &Universes::default()).is_none());
-    assert_eq!(context.take_needs(), BTreeSet::from([a]));
+    assert_eq!(needed(&mut context), BTreeSet::from([a]));
 
     // Its own body, and one that is missing for good once its declaration has finished, are no read of another.
     context.attempt(&[a]);
@@ -352,7 +358,7 @@ fn an_attempt_begins_with_nothing_needed() {
     let mut context = context();
     let [a, b] = unit_of_two(&mut context);
     context.attempt(&[b]);
-    context.need(a);
+    context.need(a, None);
 
     context.attempt(&[b]);
 
@@ -427,10 +433,33 @@ fn a_goal_at_the_key_of_a_witness_that_has_not_elaborated_needs_it() {
     let witness = declare(&mut context, "w", 0);
     context.attempt(&[named("user")]);
 
-    assert!(context.witness_unfinished(&show, &key));
-    assert_eq!(context.take_needs(), BTreeSet::from([witness]));
-    assert!(!context.witness_unfinished(&show, &WitnessKey::from([HeadKey::Bool])));
+    assert!(context.witness_unfinished(&show, &key, None));
+    assert_eq!(needed(&mut context), BTreeSet::from([witness]));
+    assert!(!context.witness_unfinished(&show, &WitnessKey::from([HeadKey::Bool]), None));
     assert!(context.take_needs().is_empty());
+}
+
+/// A need keeps the first slot whose goal read it, which is what a cycle through it is told by.
+#[test]
+fn a_need_keeps_the_first_goal_that_read_it() {
+    let mut context = context();
+    let show = named("Show");
+    let key = WitnessKey::from([HeadKey::Nat]);
+    let witness = declare(&mut context, "w", 0);
+    context.attempt(&[named("user")]);
+    let [first, second] = [0, 1].map(|position| WitnessOrigin {
+        func: CalleeId::Anonymous,
+        role: Some(WitnessRole::Premise(position)),
+    });
+
+    for why in [&first, &second] {
+        assert!(context.witness_unfinished(&show, &key, Some(why)));
+    }
+
+    assert_eq!(
+        context.take_needs(),
+        BTreeMap::from([(witness, Some(first))])
+    );
 }
 
 /// A witness registers on its signature, so a miss on its own key is its signature asking for itself: no witness, and nothing to wait for.
@@ -440,7 +469,7 @@ fn a_witness_does_not_need_itself() {
     let witness = declare(&mut context, "w", 0);
     context.attempt(&[witness]);
 
-    assert!(!context.witness_unfinished(&named("Show"), &WitnessKey::from([HeadKey::Nat])));
+    assert!(!context.witness_unfinished(&named("Show"), &WitnessKey::from([HeadKey::Nat]), None));
     assert!(context.take_needs().is_empty());
 }
 
@@ -452,8 +481,8 @@ fn of_two_witnesses_spelled_alike_a_goal_needs_the_first_as_written() {
     let first = declare(&mut context, "b", 2);
     context.attempt(&[named("user")]);
 
-    assert!(context.witness_unfinished(&named("Show"), &WitnessKey::from([HeadKey::Nat])));
-    assert_eq!(context.take_needs(), BTreeSet::from([first]));
+    assert!(context.witness_unfinished(&named("Show"), &WitnessKey::from([HeadKey::Nat]), None));
+    assert_eq!(needed(&mut context), BTreeSet::from([first]));
 }
 
 /// A refused or withheld witness leaves its key poisoned whether or not it had registered, declared there still, and a finished one leaves it to the table.

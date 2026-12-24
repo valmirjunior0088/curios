@@ -7,9 +7,9 @@ mod tests;
 
 use {
     super::{
-        BinderSite, Callee, CycleMember, DeadArm, Declined, ErasedSite, Error, Followed,
-        GoalReport, Need, Parted, PatternShape, RecordKeyword, Reported, ShapeDiagnosis, TypeGiven,
-        Underivable, Watched, Whose, WrittenLiteral,
+        BinderSite, Callee, CycleMember, CycleNeed, CycleReason, DeadArm, Declined, ErasedSite,
+        Error, Followed, GoalReport, Need, Parted, PatternShape, RecordKeyword, Reported,
+        ShapeDiagnosis, TypeGiven, Underivable, Watched, Whose, WrittenLiteral,
     },
     crate::{Answer, Conclusion, Origin, Refusal, ordinal, premise_label},
     curios_analysis::{
@@ -865,6 +865,58 @@ fn role_said(role: &WitnessRole, callee: &Callee, spelling: &Rc<Spelling>) -> St
             spelling.symbol(concept),
             field.as_str()
         ),
+    }
+}
+
+/// What the goal of `callee`'s slot `role` wants its witness for, as a report says it: `` needed by `f` for its 2nd `use` premise ``.
+fn needed_by(callee: &Callee, role: Option<&WitnessRole>, spelling: &Rc<Spelling>) -> String {
+    match role {
+        Some(role) => format!(
+            "needed by {} for {}",
+            callee.phrase(spelling),
+            role_said(role, callee, spelling)
+        ),
+        None => format!("needed by {}", callee.phrase(spelling)),
+    }
+}
+
+impl CycleNeed {
+    /// The line a cycle's report gives it: `` `Ord(Color)` needs `Cmp(Color)` for its `Cmp` superclass ``.
+    fn said(&self, spelling: &Rc<Spelling>) -> String {
+        let by = self
+            .by
+            .iter()
+            .map(|member| member.stated(spelling))
+            .collect::<Vec<_>>();
+        let (names, needs) = match by.len() {
+            1 => ("names", "needs"),
+            _ => ("name", "need"),
+        };
+        let by = series(&by, "and");
+        let of = self.of.stated(spelling);
+        match &self.why {
+            CycleReason::Names => format!("{by} {names} {of}"),
+            CycleReason::Reads => format!("{by} {needs} {of}"),
+            CycleReason::Goal { callee, role, own } => {
+                // The report stands at a declaration's name and not at the goal's argument, so a premise told by the argument that serves it is told by its place.
+                let role = role.as_deref().map(|role| match role {
+                    WitnessRole::Argument(position) => WitnessRole::Premise(*position),
+                    role => role.clone(),
+                });
+                match &role {
+                    Some(role) if *own => {
+                        format!(
+                            "{by} {needs} {of} for {}",
+                            role_said(role, callee, spelling)
+                        )
+                    }
+                    role => format!(
+                        "{by} {needs} {of}, {}",
+                        needed_by(callee, role.as_ref(), spelling)
+                    ),
+                }
+            }
+        }
     }
 }
 
@@ -2520,7 +2572,7 @@ impl Displayed<'_> {
                 f.stating("hidden members are written before the plain member they precede");
                 f.stating("every hidden slot there is already written or left out");
             }
-            Error::DeclarationCycle { members } => {
+            Error::DeclarationCycle { members, needs } => {
                 let named = members
                     .iter()
                     .map(|member| member.spelled(spelling))
@@ -2541,6 +2593,9 @@ impl Displayed<'_> {
                         f.stating(
                             "each reads another before it can be elaborated, so none can be first",
                         );
+                        for need in needs {
+                            f.stating(need.said(spelling));
+                        }
                         if definitions && witnesses {
                             f.stating("no group holds a definition beside a witness");
                             f.stating("let the definition call by its name the function it means, the witness delegating to it");
@@ -2633,14 +2688,7 @@ impl Displayed<'_> {
                 open: Some(open),
                 ..
             } => {
-                let needed = match role {
-                    Some(role) => format!(
-                        "needed by {} for {}",
-                        callee.phrase(spelling),
-                        role_said(role, callee, spelling)
-                    ),
-                    None => format!("needed by {}", callee.phrase(spelling)),
-                };
+                let needed = needed_by(callee, role.as_deref(), spelling);
                 f.text("uninferred argument");
                 f.stating(format_args!(
                     "the {} argument of the witness wanted, {}, was not inferred",
@@ -2678,14 +2726,7 @@ impl Displayed<'_> {
                 shape,
                 open: None,
             } => {
-                let needed = match role {
-                    Some(role) => format!(
-                        "needed by {} for {}",
-                        callee.phrase(spelling),
-                        role_said(role, callee, spelling)
-                    ),
-                    None => format!("needed by {}", callee.phrase(spelling)),
-                };
+                let needed = needed_by(callee, role.as_deref(), spelling);
                 let written = match need {
                     Some(Need::Embedding(diagnosis)) => diagnosis.goal.as_deref(),
                     _ => None,

@@ -185,6 +185,68 @@ fn two_witnesses_resolving_each_other_are_refused_with_the_way_out() {
     );
 }
 
+/// A witness that reads another through its own entry, at another type, is told by that entry: the attempt that says so is void, and the entry is named as it stood in it.
+#[test]
+fn a_cycle_through_a_member_s_own_premise_names_the_witness_it_is_a_premise_of() {
+    let report = error(
+        r#"
+        use /std/{Nat, Str, Show}
+        struct Box(A: Type): pub Type { value: A }
+        induct Q: pub Type | q(Nat) | inner(Box(Q)) end
+        satisfy (@A: Type, use Show(A)) -> Show(Box(A)) {
+            show(x) => Str/concat(Show/show(x.value), Show/show(Box { value = Q/q(1) })),
+        }
+        satisfy Show(Q) { show(x) => match x | q(n) => Nat/to_str(n) | inner(b) => Show/show(b) end, }
+        /std/print(Show/show(Q/q(5)))
+        "#,
+    );
+    assert!(report.contains("need one another"), "{report}");
+    assert!(
+        report.contains("needed by the witness of `Show` for head `Box` for its 1st `use` premise"),
+        "{report}"
+    );
+}
+
+/// A cycle of three witnesses says what each needs of the next, in the same words whatever order the three are written in, and beside a fourth declaration each of them reads as well.
+#[test]
+fn a_cycle_of_three_witnesses_says_what_each_needs_in_any_order() {
+    let witnesses = [
+        "satisfy Show(A) { show(x) => match x | a(n) => tag(n) | ab(y) => Show/show(y) end, }",
+        "satisfy Show(B) { show(x) => match x | b(n) => tag(n) | bc(y) => Show/show(y) end, }",
+        "satisfy Show(C) { show(x) => match x | c(n) => tag(n) | ca(y) => Show/show(y) end, }",
+        "let tag(n: Nat) -> Str => Nat/to_str(n);",
+    ];
+
+    for order in [
+        [0, 1, 2, 3],
+        [0, 2, 1, 3],
+        [3, 1, 0, 2],
+        [1, 3, 2, 0],
+        [2, 0, 3, 1],
+        [3, 2, 1, 0],
+    ] {
+        let written = order.map(|at| witnesses[at]).join("\n");
+        let report = error(&fill!(
+            r#"
+            use /std/{Nat, Str, Show}
+            induct A : pub Type | a(Nat) | ab(B)
+            and B : pub Type | b(Nat) | bc(C)
+            and C : pub Type | c(Nat) | ca(A)
+            end
+            ${written}
+            /std/print(Show/show(A/a(5)))
+            "#,
+            written
+        ));
+        for (needs, needed) in [("A", "B"), ("B", "C"), ("C", "A")] {
+            let line = format!(
+                "│  `Show({needs})` needs `Show({needed})`, needed by `Show/show` for its 1st `use` premise\n"
+            );
+            assert_eq!(report.matches(&line).count(), 1, "{order:?}: {report}");
+        }
+    }
+}
+
 // A definition and the witness it resolves to, each needing the other, are a cycle like two witnesses': `describe`'s goal resolves to `Show(Box)`, whose `show` calls `describe`. Refused by name in either order they are written in — where the elaborator once accepted both and certifier refusal `/describe` for ``unbound name `/witness~0` ``.
 #[test]
 fn a_definition_and_the_witness_it_resolves_to_are_refused_as_a_cycle_in_either_order() {
@@ -213,6 +275,13 @@ fn a_definition_and_the_witness_it_resolves_to_are_refused_as_a_cycle_in_either_
         assert!(
             report.contains("`describe`") && report.contains("the witness of `Show(Box)`"),
             "expected both members named:\n{report}"
+        );
+        assert!(
+            report.contains("│  `Show(Box)` names `describe`\n")
+                && report.contains(
+                    "│  `describe` needs `Show(Box)`, needed by `Show/show` for its 1st `use` premise\n"
+                ),
+            "expected what each needs of the other:\n{report}"
         );
         assert!(
             !report.contains("unbound name"),

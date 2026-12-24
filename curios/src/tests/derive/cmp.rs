@@ -85,6 +85,12 @@ fn a_derived_comparison_and_its_order_are_one_group() {
             && apart.contains("as one group, `satisfy ... and ...`"),
         "{apart}"
     );
+    // What each needs of the other is said, from the first written round, in whichever order the two are.
+    let of_cmp = "│  `Cmp(Two)` needs `Ord(Two)` for its derived body, which reads `Ord/ord`\n";
+    let of_ord = "│  `Ord(Two)` needs `Cmp(Two)` for its `Cmp` superclass\n";
+    let turned = error(&program("satisfy Ord(Two) { .. } satisfy Cmp(Two) { .. }"));
+    assert!(apart.contains(&format!("{of_cmp}{of_ord}")), "{apart}");
+    assert!(turned.contains(&format!("{of_ord}{of_cmp}")), "{turned}");
 
     // The order is read by the body a derivation wrote, so its lack is told of that body and never as an argument of a call the reader wrote.
     let unordered = error(&program("satisfy Cmp(Two) { .. }"));

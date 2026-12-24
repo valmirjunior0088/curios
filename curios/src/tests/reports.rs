@@ -233,7 +233,7 @@ fn each_refusal_kind_reads_as_its_reader_wrote_at_its_place() {
         // Declaration cycle.
         (
             "use /std/{Nat}\nconcept A(T: Type): Type { use B(T), }\nconcept B(T: Type): Type { use A(T), }\n/std/print(\"\")\n",
-            "declaration cycle\n│  `A` and `B` need one another\n│  each reads another before it can be elaborated, so none can be first\n│  declare types and concepts that name one another as one group, `struct ... and ...` or `concept ... and ...`\n│  a concept's `use` fields form no cycle, grouped or not\n",
+            "declaration cycle\n│  `A` and `B` need one another\n│  each reads another before it can be elaborated, so none can be first\n│  `A` names `B`\n│  `B` names `A`\n│  declare types and concepts that name one another as one group, `struct ... and ...` or `concept ... and ...`\n│  a concept's `use` fields form no cycle, grouped or not\n",
             "│  3 │ concept B(T: Type): Type { use A(T), }\n│    │         ^",
         ),
         // Undischarged bound under guards.

@@ -2683,7 +2683,7 @@ pub fn citing(context: &Context, concept: SyntaxName, carrier: Integral) -> Opti
     let key = WitnessKey::from([head]);
     let Some(witness) = context.witness(&concept, &key) else {
         // No entry is no answer while the unit declares a witness at the key it has not elaborated: the attempt needs it and is void, as where resolution asks the table.
-        context.witness_unfinished(&concept, &key);
+        context.witness_unfinished(&concept, &key, None);
         return None;
     };
     context

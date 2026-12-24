@@ -299,7 +299,7 @@ fn a_witness_whose_bound_waits_is_not_found_inside_an_oracle_and_parks_outside_i
     let goal = shown(list(Term::hole(blank)));
     let found = |context: &mut Context| {
         matches!(
-            resolve_witness(context, &goal, &embed(&goal)),
+            resolve_witness(context, &goal, None, &embed(&goal)),
             Ok(Resolution::Solved(_))
         )
     };

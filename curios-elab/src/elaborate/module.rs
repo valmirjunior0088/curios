@@ -1975,7 +1975,7 @@ fn elaborate_definitions_suffix<'s>(
             sample!(DEMAND_VOID, needs.len());
             mark.void(context, definitions, &[]);
             assert!(
-                publisher.publish_needed(context, needs),
+                publisher.publish_needed(context, needs.into_keys()),
                 "the entry read a declaration no item finished and the walk did not keep"
             );
             continue;

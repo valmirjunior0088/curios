@@ -245,6 +245,29 @@ pub enum CycleMember {
 }
 
 impl CycleMember {
+    /// Each name `item` declares, as a cycle holds it: a definition and a former by its name, and a witness, which has none, by the type it is declared at.
+    fn declared_by(item: &Item<Lowered>) -> Vec<Self> {
+        let defined = item
+            .definitions()
+            .into_iter()
+            .map(|definition| match definition.kind {
+                DefinitionKind::Witness => CycleMember::WrittenWitness {
+                    name: definition.name,
+                    type_: Box::new(definition.type_),
+                },
+                _ => CycleMember::Named(definition.name),
+            });
+        let formers = item
+            .nominals()
+            .into_iter()
+            .map(|(name, nominal)| match nominal {
+                Nominal::Concept { .. } => CycleMember::Concept(*name),
+                Nominal::Inductive(_) | Nominal::Struct(_) => CycleMember::Former(*name),
+            });
+
+        defined.chain(formers).collect()
+    }
+
     /// Where a report places it.
     fn name(&self) -> &Global {
         match self {
@@ -258,16 +281,62 @@ impl CycleMember {
 
     /// How a report names it: a declaration by its name, a witness by the type it is declared at.
     fn spelled(&self, spelling: &Rc<Spelling>) -> String {
+        let stated = self.stated(spelling);
+        match self {
+            CycleMember::Named(_) | CycleMember::Former(_) | CycleMember::Concept(_) => stated,
+            CycleMember::Witness { .. } | CycleMember::WrittenWitness { .. } => {
+                format!("the witness of {stated}")
+            }
+        }
+    }
+
+    /// How a line that says what one needs of another names it: by its name, or by the type alone.
+    fn stated(&self, spelling: &Rc<Spelling>) -> String {
         match self {
             CycleMember::Named(name) | CycleMember::Former(name) | CycleMember::Concept(name) => {
                 format!("`{}`", spelling.symbol(name))
             }
-            CycleMember::Witness { type_, .. } => {
-                format!("the witness of {}", Code(type_.spelled(spelling)))
-            }
-            CycleMember::WrittenWitness { type_, .. } => {
-                format!("the witness of {}", Code(type_.spelled(spelling)))
-            }
+            CycleMember::Witness { type_, .. } => Code(type_.spelled(spelling)).to_string(),
+            CycleMember::WrittenWitness { type_, .. } => Code(type_.spelled(spelling)).to_string(),
+        }
+    }
+}
+
+/// What one declaration of a cycle needs of the next, a line of its report.
+#[derive(Debug, Clone)]
+pub struct CycleNeed {
+    /// The names the declaration that needs declares: one, or a group's.
+    by: Vec<CycleMember>,
+    of: CycleMember,
+    why: CycleReason,
+}
+
+/// Why a declaration of a cycle needs the next.
+#[derive(Debug, Clone)]
+pub enum CycleReason {
+    /// It writes its name.
+    Names,
+    /// A goal of `callee`'s slot, `role`, resolves to it. `own` where the callee is the concept the declaration is a witness of, so that what the slot is to the callee it is to the declaration.
+    Goal {
+        callee: Box<Callee>,
+        role: Option<Box<WitnessRole>>,
+        own: bool,
+    },
+    /// It was read on the way to something else, by no goal and under no name the declaration writes.
+    Reads,
+}
+
+impl CycleNeed {
+    /// What `by` needs of `next`, by the name `name` the latter's declaration declares.
+    pub fn new(by: &Item<Lowered>, next: &Item<Lowered>, name: Global, why: CycleReason) -> Self {
+        Self {
+            by: CycleMember::declared_by(by),
+            // A constructor and a concept's method are names of their own, and no members a cycle lists.
+            of: CycleMember::declared_by(next)
+                .into_iter()
+                .find(|member| *member.name() == name)
+                .unwrap_or(CycleMember::Named(name)),
+            why,
         }
     }
 }
@@ -1038,10 +1107,23 @@ macro_rules! parts {
                     $visit(Part::Term(reached));
                 }
             }
-            Self::DeclarationCycle { members } => {
+            Self::DeclarationCycle { members, needs } => {
                 for member in members {
                     if let CycleMember::Witness { name: _, type_ } = member {
                         $visit(Part::Term(type_));
+                    }
+                }
+                for need in needs {
+                    if let CycleReason::Goal {
+                        callee,
+                        role,
+                        own: _,
+                    } = &need.why
+                    {
+                        $visit(Part::Callee(callee));
+                        if let Some(role) = role {
+                            $visit(Part::Role(role));
+                        }
                     }
                 }
             }
@@ -1791,9 +1873,11 @@ pub enum Error {
         /// Present when the goal's key holds an argument nothing inferred and a witness answers the key where it is known: the report names the argument. Boxed for the reason `shape` is.
         open: Option<Box<OpenKey>>,
     },
-    /// Declarations that need one another: each reads another of them before it can finish — by a name it writes, or by the witness a goal of its resolves to. A definition may name itself and a witness may recurse through its *own* table entry, each bound by the group it becomes, but a cycle through two has no order to elaborate them in. Refused at its first member in source order, naming every member, so the refusal is stated in the language's own terms with the way out named.
+    /// Declarations that need one another: each reads another of them before it can finish — by a name it writes, or by the witness a goal of its resolves to. A definition may name itself and a witness may recurse through its *own* table entry, each bound by the group it becomes, but a cycle through two has no order to elaborate them in. Refused at its first member in source order, naming every member and what each needs of the next, so the refusal is stated in the language's own terms with the way out named.
     DeclarationCycle {
         members: Vec<CycleMember>,
+        /// What each needs of the next, from the first member round.
+        needs: Vec<CycleNeed>,
     },
     /// A top-level group whose members do not all need one another: they fall into parts, each a cycle of what its members reach, and a declaration reads any other wherever it is written, so a group ties nothing but declarations that need one another. Refused at the group's first member, naming every member part by part in the order they are written, as [`Error::DeclarationCycle`] refuses the converse.
     GroupApart {
@@ -2847,34 +2931,14 @@ impl Error {
         }
     }
 
-    /// The cycle through the declarations `members`, in source order: each definition and each former of each by its name, and a witness, which has none, by the type it is declared at.
-    pub fn declaration_cycle(members: &[&Item<Lowered>]) -> Self {
+    /// The cycle through the declarations `members`, in source order, each needing of the next what `needs` says, from the first round: each definition and each former of each by its name, and a witness, which has none, by the type it is declared at.
+    pub fn declaration_cycle(members: &[&Item<Lowered>], needs: Vec<CycleNeed>) -> Self {
         Self::DeclarationCycle {
             members: members
                 .iter()
-                .flat_map(|item| {
-                    let defined = item
-                        .definitions()
-                        .into_iter()
-                        .map(|definition| match definition.kind {
-                            DefinitionKind::Witness => CycleMember::WrittenWitness {
-                                name: definition.name,
-                                type_: Box::new(definition.type_),
-                            },
-                            _ => CycleMember::Named(definition.name),
-                        });
-                    let formers =
-                        item.nominals()
-                            .into_iter()
-                            .map(|(name, nominal)| match nominal {
-                                Nominal::Concept { .. } => CycleMember::Concept(*name),
-                                Nominal::Inductive(_) | Nominal::Struct(_) => {
-                                    CycleMember::Former(*name)
-                                }
-                            });
-                    defined.chain(formers).collect::<Vec<_>>()
-                })
+                .flat_map(|item| CycleMember::declared_by(item))
                 .collect(),
+            needs,
         }
     }
 
@@ -3466,7 +3530,7 @@ impl Error {
 
         match self.raised() {
             // Every member but the first, which is where the report itself stands.
-            Self::DeclarationCycle { members } => members
+            Self::DeclarationCycle { members, .. } => members
                 .iter()
                 .skip(1)
                 .filter_map(|member| {

@@ -639,10 +639,11 @@ fn commit_match(context: &mut Context, candidate: &Term, goal: &Term) -> Result<
     Ok(probe)
 }
 
-/// Run the resolution algorithm for `goal`. `origin` anchors extents and parked premise goals. Solutions committed by a successful match stay in force.
+/// Run the resolution algorithm for `goal`, the goal of the slot `why` names where a slot asks. `origin` anchors extents and parked premise goals. Solutions committed by a successful match stay in force.
 pub fn resolve_witness(
     context: &mut Context,
     goal: &Term,
+    why: Option<&WitnessOrigin>,
     origin: &Lowered,
 ) -> Result<Resolution, Error> {
     let goal_whnf = reduce_with(context, goal)?;
@@ -806,7 +807,7 @@ pub fn resolve_witness(
     };
     let Some(witness) = found else {
         // No entry is no answer while a witness the unit declares is spelled at the key: the attempt needs it, and what it would conclude without it is void. Asked before the poison, which a refused witness leaves at a key another may still register at.
-        if context.witness_unfinished(&concept_name, &key) {
+        if context.witness_unfinished(&concept_name, &key, why) {
             return Err(Error::Unfinished);
         }
         return Ok(match context.is_poisoned_witness(&concept_name, &key) {
@@ -825,7 +826,7 @@ pub fn resolve_witness(
 /// **A refused declaration's witness is not a missing one.** Where the witness, or one it rests on at whatever depth, was itself refused, what asked is that refusal's dependent and raises [`Error::Poisoned`], as a program that names the witness's method does.
 pub fn resolves(context: &mut Context, goal: &Term, origin: &Lowered) -> Result<bool, Error> {
     context.asking(|context| {
-        let found = match resolve_witness(context, goal, origin) {
+        let found = match resolve_witness(context, goal, None, origin) {
             Ok(Resolution::Poisoned) => return Err(Error::Poisoned),
             Err(error) if matches!(error.raised(), Error::Poisoned) => return Err(error),
             found => curios_core::Probe::probed(found)?,
@@ -1222,7 +1223,7 @@ pub fn resolve_witness_goal_or(
         return Ok(());
     }
 
-    match resolve_witness(context, goal, origin)? {
+    match resolve_witness(context, goal, Some(&provenance), origin)? {
         Resolution::Solved(term) => {
             context.solve_metavar(slot, term);
             Ok(())
@@ -1284,8 +1285,9 @@ pub fn answer_witness(
         return Ok(());
     }
 
-    let resolution =
-        context.standing_on(&frames, |context| resolve_witness(context, &goal, &origin))?;
+    let resolution = context.standing_on(&frames, |context| {
+        resolve_witness(context, &goal, Some(&provenance), &origin)
+    })?;
 
     match resolution {
         Resolution::Solved(term) => {

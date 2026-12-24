@@ -156,13 +156,10 @@ The first line is a tag: a few words that name the kind of thing reported, the s
 ```text
 declaration cycle
 │  `a` and `b` need one another
-│  a declaration elaborates after what it reads
-│  each of these reads another before it can finish
-│  by a name it writes, or by the witness a goal of its resolves to
-│  a definition may call itself, and a witness may resolve through its own entry
-│  a cycle through two has no order to elaborate them in
+│  each reads another before it can be elaborated, so none can be first
+│  `a` names `b`
+│  `b` names `a`
 │  declare definitions that call one another as one group, `let ... and ...`
-│  and witnesses that resolve through one another as `satisfy C(A) { ... } and D(B) { ... }`
 │
 │  10 │ let b: Nat = a;
 │     │     ^
