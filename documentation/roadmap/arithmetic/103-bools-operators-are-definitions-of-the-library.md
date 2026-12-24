@@ -2,7 +2,7 @@
 
 `&&`, `||`, `xor` and `==` at `Bool` are four operations of Curios/Core, and all either checker holds of one is a match on its first operand: `true && b` is `b`, `false && b` is `false`, and what one is equal to past that is a `/std` lemma ([A law is decided where it neither respells nor invents](../../design/arithmetic/a-law-is-decided-where-it-neither-respells-nor-invents.md)). Written in `/std` as that match, as `min` and `max` are, the four leave Core and every stage below it, and no proof is lost with them. The user adopted it on 2026-12-14.
 
-**Its next step is blocked** on [A decided fact is an equation, and a primitive asks no proof](100-a-decided-fact-is-an-equation-and-a-primitive-asks-no-proof.md), whose second stage takes the four out of the bounds Core's own operations state, and on the finding [beside this file](000-findings.md) that the prover reads `Bool`'s operators and no match that is one, since the four are such matches here. Released, its next step is a delivery, stage 1.
+**Its next step is blocked** on [A decided fact is an equation, and a primitive asks no proof](100-a-decided-fact-is-an-equation-and-a-primitive-asks-no-proof.md), whose second stage takes the four out of the bounds Core's own operations state, and on the finding [beside this file](000-findings.md) that a disjunction inside a disjunction is refused where the inner one is a match, since the four are such matches here. Released, its next step is a delivery, stage 1.
 
 ## What is wrong today
 

@@ -2,7 +2,7 @@
 //!
 //! **Where a fact comes from.**
 //!
-//! - A hypothesis in scope whose type reduces to a decided comparison, a conjunction of comparisons — `&&`, and any `Bool` function unfolding to one as `in_range` and `Char/is_ascii_upper` do — or an equation at `Nat` or `Int`; one negating a decision twice is the decision, by the split that proves it of every decision ([`undone`]).
+//! - A hypothesis in scope whose type reduces to a decided comparison, a conjunction of comparisons — `&&`, and any `Bool` function unfolding to one as `in_range` and `Char/is_ascii_upper` do, a match that says one of `Bool`'s operators being read as the operator, wherever one is ([`Matched`]) — or an equation at `Nat` or `Int`; one negating a decision twice is the decision, by the split that proves it of every decision ([`undone`]).
 //! - A proof field of a tuple- or struct-typed hypothesis, one level down, where the item may open the representation: `v.counted`, `hi.ok`.
 //! - A proof field of a tuple- or struct-typed application or field read the bound's own sides name, read as a hypothesis's is: `List/get(frame.list, y).counted`, so a bound holds of a call written in place as it does of one a `let` names.
 //! - A hypothesis or a field whose statement the arm's refinements reduce to an empty proposition — `in_range(n, 128, 191)` where a guard holds `n <= 127` — which refutes the scope by itself: read as `1 <= 0`, proved by its own zero-arm match.
@@ -559,10 +559,14 @@ impl<'a> Reader<'a> {
             Some(Opened::Conjunction(first, second)) => {
                 let first_stated = held_as(context, &first);
                 let parts = [(&first, &first_stated), (&second, stated)];
-                let conjoined = |first| conjoined(first, &second);
-                return self.conjunction(context, parts, conjoined, proof, origin);
+                return self.conjunction(context, parts, proof, origin);
             }
             None => {}
+        }
+        if let Some(matched) = matched(context, decision)? {
+            let operator = Term::intrinsic(matched.operator());
+            let proof = matched.to_operator(context, true, proof);
+            return self.decision(context, &operator, stated, proof, origin);
         }
         let reduced = reduce_with(context, decision)?;
         let reduced = unfolded_with(context, &reduced)?;
@@ -582,30 +586,11 @@ impl<'a> Reader<'a> {
             Subterm::Intrinsic(Intrinsic::BoolAnd(first, second)) => {
                 let first_stated = held_as(context, first);
                 let parts = [(first, &first_stated), (second, stated)];
-                let conjoined = |first| conjoined(first, second);
-                self.conjunction(context, parts, conjoined, proof, origin)
+                self.conjunction(context, parts, proof, origin)
             }
             Subterm::Intrinsic(Intrinsic::Bool(false)) => self.refutation(context, proof, origin),
             Subterm::Intrinsic(comparison) => {
                 self.comparison(context, comparison, stated, proof, origin)
-            }
-            // A `Bool` function unfolding to a conjunction written as a match, `match a | true => b | false => false end`, stuck on its first conjunct.
-            Subterm::Match(Match {
-                head,
-                cases:
-                    Cases::Bool {
-                        false_case,
-                        true_case,
-                    },
-                ..
-            }) if matches!(&**false_case, Subterm::Intrinsic(Intrinsic::Bool(false))) => {
-                let first_stated = held_as(context, head);
-                let parts = [(head, &first_stated), (true_case, stated)];
-                let goal = Lowered::intrinsic(Intrinsic::BoolType);
-                let conjoined = |first| {
-                    Lowered::bool_match(first, goal.clone(), embed(false_case), embed(true_case))
-                };
-                self.conjunction(context, parts, conjoined, proof, origin)
             }
             _ => {
                 self.read.unread.push((origin, stated.clone()));
@@ -656,18 +641,17 @@ impl<'a> Reader<'a> {
         }
     }
 
-    /// The two parts of a conjunction `proof` holds, each stated beside it and proved from the whole ([`conjunct`]): `conjoined` is the conjunction with another first part put for its own.
+    /// The two parts of a conjunction `proof` holds, each stated beside it and proved from the whole ([`conjunct`]).
     fn conjunction(
         &mut self,
         context: &mut Context,
         [(first, first_stated), (second, second_stated)]: [(&Term, &Term); 2],
-        conjoined: impl Fn(Lowered) -> Lowered,
         proof: Lowered,
         origin: Origin,
     ) -> Result<(), Error> {
-        let first_proof = conjunct(context, first, None, &conjoined, proof.clone());
+        let first_proof = conjunct(context, [first, second], false, proof.clone());
         self.decision(context, first, first_stated, first_proof, origin.clone())?;
-        let second_proof = conjunct(context, first, Some(second), &conjoined, proof);
+        let second_proof = conjunct(context, [first, second], true, proof);
         self.decision(context, second, second_stated, second_proof, origin)
     }
 
@@ -731,8 +715,19 @@ impl<'a> Reader<'a> {
             };
             let case = *case;
             let own = context.own_bound(&name);
-            let (opened, spelled) = context.settling(&name, own, |context| {
-                Ok::<_, Error>((opened(context, &written)?, reduce_with(context, &written)?))
+            let (opened, spelled, matched) = context.settling(&name, own, |context| {
+                Ok::<_, Error>((
+                    opened(context, &written)?,
+                    reduce_with(context, &written)?,
+                    match as_matched(context, &written)? {
+                        Some(matched) => {
+                            let operator = Term::intrinsic(matched.operator());
+                            let reduced = reduce_with(context, &operator)?;
+                            Some((matched, reduced))
+                        }
+                        None => None,
+                    },
+                ))
             })?;
             let spelling = (name.depth(), name.equation(), spelled.clone());
             if read.contains(&spelling) {
@@ -744,6 +739,27 @@ impl<'a> Reader<'a> {
                 case,
                 reduct: spelled.clone().into(),
             };
+            if opened.is_none()
+                && let Some((matched, reduced)) = matched
+                && matched.stands(context)?
+            {
+                let proof = qed(context);
+                let proof = matched.to_operator(context, case, proof);
+                match case {
+                    true => {
+                        let operator = Term::intrinsic(matched.operator());
+                        self.decision(context, &operator, &written, proof, origin)?;
+                    }
+                    // A comparison is read off its node, and an operand the match states is still the call that makes one.
+                    false => match &*reduced {
+                        Subterm::Intrinsic(operator) => {
+                            self.guard(context, operator, case, &written, proof, origin)?;
+                        }
+                        _ => self.read.unread.push((origin, written)),
+                    },
+                }
+                continue;
+            }
             let conjunction = match (opened, &*spelled) {
                 (Some(Opened::Conjunction(first, second)), _) => Some((first, second)),
                 (_, Subterm::Intrinsic(Intrinsic::BoolAnd(first, second))) => {
@@ -755,8 +771,7 @@ impl<'a> Reader<'a> {
                 (Some((first, second)), _) if case => {
                     let proof = qed(context);
                     let parts = [(&first, &first), (&second, &second)];
-                    let conjoined = |first| conjoined(first, &second);
-                    self.conjunction(context, parts, conjoined, proof, origin)?;
+                    self.conjunction(context, parts, proof, origin)?;
                 }
                 (_, Subterm::Intrinsic(comparison)) => {
                     let proof = qed(context);
@@ -1594,6 +1609,17 @@ pub fn conjuncts(
                 decision
             }
         };
+        let matched = match stated_by {
+            StatedBy::Heads => None,
+            StatedBy::Reduct => matched(context, &decision)?,
+        };
+        let (decision, proof) = match matched {
+            Some(matched) => (
+                Term::intrinsic(matched.operator()),
+                matched.to_operator(context, true, proof),
+            ),
+            None => (decision, proof),
+        };
         let Some((first, second)) = conjunction_by(context, &decision, stated_by)? else {
             continue;
         };
@@ -1631,20 +1657,32 @@ pub fn guard_conjuncts(
             continue;
         }
         let own = context.own_bound(&name);
-        let Some((first, second)) = context.settling(&name, own, |context| {
-            conjunction_by(context, &written, stated_by)
-        })?
-        else {
-            continue;
+        let (conjuncts_of, matched) = context.settling(&name, own, |context| {
+            Ok::<_, Error>((
+                conjunction_by(context, &written, stated_by)?,
+                match stated_by {
+                    StatedBy::Heads => None,
+                    StatedBy::Reduct => as_matched(context, &written)?,
+                },
+            ))
+        })?;
+        let proof = qed(context);
+        let (conjunction, proof) = match (conjuncts_of, matched) {
+            (Some((first, second)), _) => (Intrinsic::BoolAnd(first, second), proof),
+            (None, Some(matched)) if matched.stands(context)? => (
+                matched.operator(),
+                matched.to_operator(context, true, proof),
+            ),
+            _ => continue,
         };
-        let conjunction = Term::intrinsic(Intrinsic::BoolAnd(first, second));
+        let conjunction = Term::intrinsic(conjunction);
         let conjoined = Lowered::apply(global(holds), [embed(&conjunction)]);
         let Some(stated) = stated(context, &conjoined)? else {
             continue;
         };
         let whole = Statement {
             stated,
-            proof: qed(context),
+            proof,
             origin: Origin::Guard {
                 written: written.into(),
                 case: true,
@@ -2107,6 +2145,150 @@ fn conjunction_by(
     })
 }
 
+/// The operator of `Bool`'s a match on its first operand says.
+enum Connective {
+    /// `match a | true => b | false => false end`, `a && b`.
+    And,
+    /// `match a | true => true | false => b end`, `a || b`.
+    Or,
+    /// `match a | true => false | false => true end`, `Bool/not(a)`.
+    Not,
+}
+
+/// A decision that is the match one of `Bool`'s operators is defined as: read as that operator, whose proof and the match's are one another's by a split on the first operand ([`restated`]).
+pub struct Matched {
+    connective: Connective,
+    first: Term,
+    /// The arms as they stand, at `false` and at `true`.
+    arms: [Term; 2],
+}
+
+impl Matched {
+    /// The operator the match says, over its first operand.
+    pub fn operator(&self) -> Intrinsic {
+        let first = self.first.clone();
+        let [at_false, at_true] = self.arms.clone();
+        match self.connective {
+            Connective::And => Intrinsic::BoolAnd(first, at_true),
+            Connective::Or => Intrinsic::BoolOr(first, at_false),
+            Connective::Not => Intrinsic::BoolXor(first, Term::intrinsic(Intrinsic::Bool(true))),
+        }
+    }
+
+    /// Whether the operator is a decision where the match stands: an arm is elaborated knowing the case it is of, and one that needs it, as `match i < n | true => List/get(xs, i) == x | false => false end` does, states nothing outside it.
+    fn stands(&self, context: &mut Context) -> Result<bool, Error> {
+        let operator = embed(&Term::intrinsic(self.operator()));
+        let holding = case_of(context, operator, true);
+        Ok(stated(context, &holding)?.is_some())
+    }
+
+    /// The operator with `first` in its first operand's place.
+    fn operator_over(&self, first: Lowered) -> Lowered {
+        let [at_false, at_true] = &self.arms;
+        match self.connective {
+            Connective::And => conjoined(first, at_true),
+            Connective::Or => Lowered::intrinsic(Intrinsic::BoolOr(first, embed(at_false))),
+            Connective::Not => negation(first),
+        }
+    }
+
+    /// The match with `first` in its first operand's place.
+    fn match_over(&self, first: Lowered) -> Lowered {
+        let [at_false, at_true] = &self.arms;
+        let goal = Lowered::intrinsic(Intrinsic::BoolType);
+        Lowered::bool_match(first, goal, embed(at_false), embed(at_true))
+    }
+
+    /// `proof`, that the match holds or, by `holds`, that it fails, as one of the operator.
+    fn to_operator(&self, context: &mut Context, holds: bool, proof: Lowered) -> Lowered {
+        let variable = context.fresh(None);
+        let [from, to] = [Self::match_over, Self::operator_over]
+            .map(|over| over(self, Lowered::free_var(&variable)));
+        restated(context, &self.first, variable, [from, to], holds, proof)
+    }
+
+    /// `proof` of the operator, as one of the match.
+    pub fn to_match(&self, context: &mut Context, proof: Lowered) -> Lowered {
+        let variable = context.fresh(None);
+        let [from, to] = [Self::operator_over, Self::match_over]
+            .map(|over| over(self, Lowered::free_var(&variable)));
+        restated(context, &self.first, variable, [from, to], true, proof)
+    }
+}
+
+/// `proof` that `from` holds, or fails where `holds` is `false`, as a proof of the same of `to`, two decisions over `variable`, which stands for `first`, that are one at `true` and at `false` by their own steps: `(b, h) => match b | true => h | false => h end` applied to `first` and `proof`.
+///
+/// Over a variable, for the reason [`split`] gives.
+fn restated(
+    context: &mut Context,
+    first: &Term,
+    variable: Free,
+    [from, to]: [Lowered; 2],
+    holds: bool,
+    proof: Lowered,
+) -> Lowered {
+    let hypothesis = context.fresh(None);
+    let given = case_of(context, from, holds);
+    let asked = case_of(context, to, holds);
+    let cases = Lowered::bool_match(
+        Lowered::free_var(&variable),
+        Lowered::hole(context.mint_metavar()),
+        Lowered::free_var(&hypothesis),
+        Lowered::free_var(&hypothesis),
+    );
+    let body = bound(context, asked, cases);
+    let binders = [
+        (variable, Lowered::intrinsic(Intrinsic::BoolType)),
+        (hypothesis, given),
+    ];
+    Lowered::apply(Lowered::func(binders, body), [embed(first), proof])
+}
+
+/// `decision` as the match one of `Bool`'s operators is, where its reduct is still one and the operator stands where the match does ([`Matched::stands`]).
+pub fn matched(context: &mut Context, decision: &Term) -> Result<Option<Matched>, Error> {
+    match as_matched(context, decision)? {
+        Some(matched) if matched.stands(context)? => Ok(Some(matched)),
+        _ => Ok(None),
+    }
+}
+
+/// [`matched`], with where the operator stands not asked: what is read in the view a guard is settled in. A match its heads open to is taken as stated, and one the scope decides is none, its arm being what the decision is. Its reduct is asked first: a recursive call is its own reduct and is read as none, where opening it by its heads would unfold it again at each conjunct.
+fn as_matched(context: &mut Context, decision: &Term) -> Result<Option<Matched>, Error> {
+    let reduced = reduce_with(context, decision)?;
+    let Some(reduct) = matched_in(&unfolded_with(context, &reduced)?) else {
+        return Ok(None);
+    };
+    Ok(Some(
+        open_until(context, decision, matched_in)?.unwrap_or(reduct),
+    ))
+}
+
+/// `term` as the match one of `Bool`'s operators is, as it stands.
+fn matched_in(term: &Term) -> Option<Matched> {
+    let Subterm::Match(Match {
+        head,
+        cases: Cases::Bool {
+            false_case,
+            true_case,
+        },
+        ..
+    }) = &**term
+    else {
+        return None;
+    };
+    let connective = match (true_case.as_bool(), false_case.as_bool()) {
+        (Some(false), Some(true)) => Connective::Not,
+        (_, Some(false)) => Connective::And,
+        (Some(true), _) => Connective::Or,
+        _ => return None,
+    };
+    Some(Matched {
+        connective,
+        first: head.clone(),
+        arms: [false_case.clone(), true_case.clone()],
+    })
+}
+
 /// A decision that is a disjunction, as the tree of its sides its `||`s make, each side as the disjunction's spelling states it.
 pub enum Disjunction {
     /// A side, and the variable the proof's split on it puts for a proof of its case ([`split`]).
@@ -2268,23 +2450,25 @@ fn held_as(context: &Context, decision: &Term) -> Term {
     )
 }
 
-/// A conjunct of a conjunction from `proof`, of the whole: `second` where one is named, and otherwise the first, `first`.
+/// A conjunct of a conjunction from `proof`, of the whole: the second by `at_second`, and otherwise the first.
 ///
-/// `(b, h) => match b | true => … | false => match h end end` applied to `first` and `proof`, `h` a proof of `conjoined(b)`, the conjunction with `b` for its first conjunct: where `b` is `true` that is the second, which `h` proves, and where it is `false` it is `false`, which `h` refutes. Over a variable, for the reason [`split`] gives.
+/// `(b, h) => match b | true => … | false => match h end end` applied to `first` and `proof`, `h` a proof of `b && second`: where `b` is `true` that is the second, which `h` proves, and where it is `false` it is `false`, which `h` refutes. Over a variable, for the reason [`split`] gives.
 fn conjunct(
     context: &mut Context,
-    first: &Term,
-    second: Option<&Term>,
-    conjoined: &impl Fn(Lowered) -> Lowered,
+    [first, second]: [&Term; 2],
+    at_second: bool,
     proof: Lowered,
 ) -> Lowered {
     let holds = global(context.syntax().proof.holds);
     let decision = context.fresh(None);
     let whole = context.fresh(None);
-    let stated = Lowered::apply(holds.clone(), [conjoined(Lowered::free_var(&decision))]);
-    let (part, held) = match second {
-        Some(second) => (embed(second), Lowered::free_var(&whole)),
-        None => (Lowered::free_var(&decision), qed(context)),
+    let stated = Lowered::apply(
+        holds.clone(),
+        [conjoined(Lowered::free_var(&decision), second)],
+    );
+    let (part, held) = match at_second {
+        true => (embed(second), Lowered::free_var(&whole)),
+        false => (Lowered::free_var(&decision), qed(context)),
     };
     let refuted = eliminate(context, Lowered::free_var(&whole));
     let goal = Lowered::hole(context.mint_metavar());

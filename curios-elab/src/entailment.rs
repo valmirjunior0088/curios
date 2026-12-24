@@ -14,6 +14,7 @@
 //! - Where all of those leave one, through the bounds the facts give over the integers alone: a row whose coefficients share a factor its constant does not, rounded where the values found break it, and split on ([`roundings`]): `2 * a != 3`, which no fact is needed for. A consequence no such bound gives is refused, as `omega` without its dark and grey shadows refuses it.
 //! - An empty proposition the facts refute: a bound at `False`, which is what `prove(@False)` asks for and what closes a leaf of a match no arm reaches.
 //! - A conjunction of any of these, conjunct by conjunct, the proofs joined by `and/both` ([`conjoined`]).
+//! - A match that says `&&`, `||` or `Bool/not` of its first operand, as the operator, the proof restated of the match ([`operated`]).
 //! - An equation at a type that decides its equality, through the decision: `Eq()(a, b)` where `a == b` has a witness and the laws of that equality resolve is asked as `Holds(a == b)`, a bound of its own proved as any of these is, and answered by `Eql/Lawful`'s law over that proof ([`equated`]). Where none resolve, the refusal names them. A type with no witness, as `Flt`, states no decision, and its equation is read as any proposition the procedure reads nothing in.
 //! - A disjunction of comparisons, refuted whole: every side but the last read as failing and the last the goal, the proof split on each side in turn ([`disjoined`]).
 //!
@@ -152,6 +153,12 @@ fn searched(context: &mut Context, bound: &Term, reduced: &Term) -> Result<Entai
     {
         return conjoined(context, bound, reduced, &first, &second);
     }
+    // A match that says one of `Bool`'s operators is proved as the operator is.
+    if let Some(Goal::Decision(decision)) = &goal
+        && let Some(matched) = matched(context, stated.as_ref().unwrap_or(decision))?
+    {
+        return operated(context, bound, &matched);
+    }
     // An equation at a type that decides its equality is proved as the decision is, and crossed by the laws of that equality.
     if goal.is_none()
         && let Some(entailed) = equated(context, bound, reduced)?
@@ -262,6 +269,51 @@ fn stating(
         })),
         false => Ok(None),
     }
+}
+
+/// A bound whose decision is the match one of `Bool`'s operators is, proved by a fact that states it or through the operator: `Holds` of that is a bound of its own, asked of the fill and then of this procedure, and its proof is restated of the match ([`Matched::to_match`]). Refused, it is refused as the operator's bound is.
+fn operated(context: &mut Context, bound: &Term, matched: &Matched) -> Result<Entailed, Error> {
+    let outright = |context: &mut Context, stated_by| {
+        context.with_entailing(|context| stated_by_a_fact(context, bound, stated_by))
+    };
+    let entailed = match outright(context, StatedBy::Heads)? {
+        Some(entailed) => entailed,
+        None => match through_operator(context, bound, matched)? {
+            Entailed::Refused(refusal) => {
+                outright(context, StatedBy::Reduct)?.unwrap_or(Entailed::Refused(refusal))
+            }
+            proved => proved,
+        },
+    };
+    if let Entailed::Proved(proof) = &entailed {
+        context.credit(proof);
+    }
+    Ok(entailed)
+}
+
+/// The half of [`operated`] no fact states.
+fn through_operator(
+    context: &mut Context,
+    bound: &Term,
+    matched: &Matched,
+) -> Result<Entailed, Error> {
+    let operator = embed(&Term::intrinsic(matched.operator()));
+    let holding = case_of(context, operator, true);
+    let Some(asked) = stated(context, &holding)? else {
+        return Ok(Entailed::Refused(Refusal::default()));
+    };
+    let proof = match trivially_inhabited(context, &asked)? {
+        Trivial::Proof(proof) => proof,
+        Trivial::Reduct(reduct) => match entail(context, &asked, &reduct)? {
+            Entailed::Proved(proof) => proof,
+            refused => return Ok(refused),
+        },
+    };
+    let proof = matched.to_match(context, embed(&proof));
+    Ok(match check(context, &proof, bound)? {
+        Ok(proof) => Entailed::Proved(proof),
+        Err(checked) => Entailed::Refused(Refusal::rejected(checked)),
+    })
 }
 
 /// A bound that is a conjunction, proved by a fact that states it whole or by a proof of each conjunct joined with `and/both` — the proof a reader writes, `Bool/and/both(a, b, prove(), prove())`. Each conjunct is a bound of its own, stated as `bound` states its decision where that opens to `Holds`, and otherwise as `reduced` is, the match `Holds` reduces to, over the conjunct. A conjunct not proved refuses the whole with its own refusal, which names it; with `and/both` out of scope the bound is refused as it would be with no procedure.

@@ -352,6 +352,47 @@ const ROWS: &[Row] = &[
         "m: Nat, n: Nat, i: Int, p: Holds(m < n), q: Holds(i <= Int/of_nat(m))",
         "Holds(i < Int/of_nat(n))",
     ),
+    // A match that says one of `Bool`'s operators, read as the operator: a conjunction, a disjunction and a negation, as the goal, as a hypothesis and as a guard, in both of a negation's arms; one a function opens to; a conjunct of one at `Str`; and a disjunction whose first side the scope refutes, read as its arm.
+    claim(
+        "i: Nat, n: Nat, m: Nat, p: Holds(i < n), q: Holds(n < m)",
+        "Holds(match i < n | true => n < m | false => false end)",
+    ),
+    claim(
+        "n: Nat, m: Nat",
+        "Holds(match n <= m | true => true | false => m <= n end)",
+    ),
+    claim(
+        "n: Nat, m: Nat, p: Holds(n < m)",
+        "Holds(match m <= n | true => false | false => true end)",
+    ),
+    claim(
+        "n: Nat, m: Nat, p: Holds(match m <= n | true => false | false => true end)",
+        "Holds(n < m)",
+    ),
+    claim(
+        "a: Str, b: Str, c: Str, d: Str, p: Holds(match a == b | true => c == d | false => false end)",
+        "Holds(c == d)",
+    ),
+    body(
+        "n: Nat, m: Nat",
+        "{}",
+        "let above: Bool = match m <= n | true => false | false => true end; match above | true => let _: Holds(n < m) = prove(); () | false => let _: Holds(m <= n) = prove(); () end",
+    ),
+    body(
+        "n: Nat, m: Nat",
+        "{}",
+        "match (match m <= n | true => false | false => true end) | true => let _: Holds(n < m) = prove(); () | false => let _: Holds(m <= n) = prove(); () end",
+    ),
+    body(
+        "i: Nat, n: Nat, m: Nat, p: Holds(i < n), q: Holds(n < m)",
+        "{}",
+        "let both(a: Bool, b: Bool) -> Bool => match a | true => b | false => false end; let _: Holds(both(i < n, n < m)) = prove(); ()",
+    ),
+    body(
+        "c: Bool, n: Nat, p: Holds(n < 3)",
+        "{}",
+        "match c | true => () | false => let _: Holds(match c | true => true | false => n < 4 end) = prove(); () end",
+    ),
     // A conjunction in a hypothesis, through a function unfolding to one and through `&&`.
     claim(
         "c: Char, h: Holds(Char/is_ascii_upper(c))",
@@ -892,6 +933,11 @@ const CONTROLS: &[Row] = &[
         "n: Nat, b: Bool, c: Bool, p: Holds(match n | 0 => b && c | _ => b end)",
         "{}",
         "match n | 0 => () | _ => let _: Holds(c) = prove(); () end",
+    ),
+    // A match on a comparison that says none of `Bool`'s operators: an implication.
+    claim(
+        "i: Nat, n: Nat, m: Nat, p: Holds(match i < n | true => n < m | false => true end)",
+        "Holds(n < m)",
     ),
     // A conjunction's guard in its false arm, which is a disjunction of the conjuncts' failures.
     body(
