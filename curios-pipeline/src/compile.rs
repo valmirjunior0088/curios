@@ -1376,10 +1376,11 @@ where
     let mut findings = None;
     let closed = match (hit, baseline) {
         (Some(unit), _) => {
-            if let (Some(tell), Some(text)) = (told_elaborated, unit.text()) {
+            // Told over the text lowered here, the one `read` was handed, and not over the unit's own: a place is matched to a text by the text's one allocation, and the unit's was read where the unit was made.
+            if let Some(tell) = told_elaborated {
                 tell(
                     predecessors.units(),
-                    text,
+                    &lowered,
                     unit.core(),
                     unit.traces(),
                     Some(unit.certification()),

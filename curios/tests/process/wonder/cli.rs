@@ -189,6 +189,41 @@ fn a_place_answers_the_name_written_there() {
     );
 }
 
+/// A place in a program answers alike however often it is asked: the first question files the program's declarations, and the ones after it are answered over what was filed.
+#[test]
+fn a_place_in_a_program_answers_alike_asked_again() {
+    let root = project("at-again");
+    write(
+        &root,
+        "app.crs",
+        "use /std/{Nat}\n\nlet twice(n: Nat) -> Nat =>\n    n + n;\n\n/std/print(\"\")\n",
+    );
+
+    for asked in ["first", "again"] {
+        let answered = curios(&root, &["wonder", "--at", "app.crs:4:5"], "");
+
+        assert!(
+            answered.status.success(),
+            "{}",
+            String::from_utf8_lossy(&answered.stderr)
+        );
+        assert_eq!(
+            stdout(&answered),
+            concat!(
+                "n\n",
+                "│  local\n",
+                "│  type: `Nat`\n",
+                "│\n",
+                "│  3 │ let twice(n: Nat) -> Nat =>\n",
+                "│    │           ^\n",
+                "│\n",
+                "└─ [local] app.crs:3:11\n",
+            ),
+            "{asked}"
+        );
+    }
+}
+
 /// A place in a library's file answers what is written there whatever the cabinet holds of the library: here the check of the package entire files the library, beside an executable, before the place is asked.
 #[test]
 fn a_place_answers_over_a_library_a_check_filed() {
