@@ -1260,6 +1260,120 @@ fn a_field_equated_with_a_value_over_itself_is_read_to_one_end() {
     }
 }
 
+// A sum answered with a sum that is itself once reduced is read to one end: at a floor of one, at a floor of two, through two equations, and through a call; and so is a field answered with a match that holds it in the arm taken. The last two come back to nothing they were at: one is read through two equations, and one meets its first sum again with its answer by a reduced spelling spent. The refusals claim another number.
+#[test]
+fn a_sum_answered_with_itself_is_read_to_one_end() {
+    for (binders, arms, claim) in [
+        (
+            "n: Nat, k: Nat, a: Eq()(n, k + 1)",
+            &[
+                "a | refl() => ${body}",
+                "n | 0 => 0 | j + 1 => ${body}",
+                "e(k, j) | refl() => ${body}",
+            ][..],
+            "down(n), down(same(n))",
+        ),
+        (
+            "n: Nat, k: Nat, w: Nat, a: Eq()(n, k + 2)",
+            &[
+                "a | refl() => ${body}",
+                "n | 0 => 0 | j + 1 => ${body}",
+                "e(j, w + 1) | refl() => ${body}",
+                "e(k, w) | refl() => ${body}",
+            ][..],
+            "down(n), down(same(n))",
+        ),
+        (
+            "n: Nat, m: Nat, k: Nat, l: Nat, a: Eq()(n, k + 1), b: Eq()(m, l + 1)",
+            &[
+                "a | refl() => ${body}",
+                "b | refl() => ${body}",
+                "n | 0 => 0 | j + 1 => ${body}",
+                "m | 0 => 0 | i + 1 => ${body}",
+                "e(j, l) | refl() => ${body}",
+                "e(k, i) | refl() => ${body}",
+            ][..],
+            "down(n), down(same(n))",
+        ),
+        (
+            "n: Nat, k: Nat, v: Nat, u: Nat, w: Nat, a: Eq()(n, k + 1)",
+            &[
+                "a | refl() => ${body}",
+                "n | 0 => 0 | j + 1 => ${body}",
+                "e(j, pick(u, v, w)) | refl() => ${body}",
+                "e(k, v) | refl() => ${body}",
+                "u | 0 => ${body} | _ + 1 => 0",
+            ][..],
+            "down(n), down(same(n))",
+        ),
+        (
+            "p: {Nat, Nat}, q: {Nat, Nat}, k: Nat, a: Eq()(p.0, match k | 0 => 5 | _ + 1 => q.0 end), c: Eq()(p, q)",
+            &[
+                "a | refl() => ${body}",
+                "c | refl() => ${body}",
+                "k | 0 => 0 | _ + 1 => ${body}",
+            ][..],
+            "down(p.0), down(same(p.0))",
+        ),
+        (
+            "n: Nat, k: Nat, l: Nat, a: Eq()(n, k + 1)",
+            &[
+                "a | refl() => ${body}",
+                "n | 0 => 0 | j + 1 => ${body}",
+                "l + 1 | 0 => 0 | i + 1 => ${body}",
+                "e(j, l) | refl() => ${body}",
+            ][..],
+            "down(n), i",
+        ),
+        (
+            "n: Nat, k: Nat, l: Nat, a: Eq()(n, k + 1)",
+            &[
+                "a | refl() => ${body}",
+                "n | 0 => 0 | j + 1 => ${body}",
+                "1 + l | 0 => 0 | i + 1 => ${body}",
+                "e(j, l) | refl() => ${body}",
+                "e(k, i) | refl() => ${body}",
+            ][..],
+            "down(n), down(l + 1)",
+        ),
+    ] {
+        control(&read_in_arms(binders, arms, claim), b"ok")
+            .refused(&[(claim, &format!("{claim} + 1"))])
+            .by_elaborator_in("/read", |error| matches!(error, Error::TypeMismatch { .. }));
+    }
+}
+
+// The same of real values: `n` is `k + 1` by one equation and `j + 1` by its match, and the proof that makes `j` the `k` it is turns the sum into itself. The refusal claims another number.
+#[test]
+fn a_number_known_by_two_equations_that_are_one_is_read_to_one_end() {
+    control(
+        r#"
+        use /std/{Nat, Eq}
+
+        let down(m: Nat) -> Nat => match m | 0 => 0 | x + 1 => x end;
+        let link(n: Nat, k: Nat, j: Nat, a: Eq()(n, k + 1), b: Eq()(n, j + 1)) -> Eq()(k, j) =>
+            match a | refl() => match b | refl() => Eq/refl() end end;
+
+        let before(n: Nat, k: Nat, a: Eq()(n, k + 1)) -> Nat =>
+            let refl() = a;
+            match n
+            | 0 => 0
+            | j + 1 =>
+                let refl() = link(n, k, j, a, Eq/refl());
+                let _: Eq()(down(n), k) = Eq/refl();
+                1
+            end;
+
+        /std/print(Nat/to_str(before(3, 2, Eq/refl())))
+        "#,
+        b"1",
+    )
+    .refused(&[("down(n), k)", "down(n), k + 1)")])
+    .by_elaborator_in("/before", |error| {
+        matches!(error, Error::TypeMismatch { .. })
+    });
+}
+
 // Fields that are types, equated with a type and with each other's: each of `former`'s is the list type one of them was equated with, and `level`'s are one through two equations.
 #[test]
 fn fields_that_are_types_are_equated_with_each_other() {

@@ -60,8 +60,7 @@ pub fn weak_head(host: &mut impl WeakHeadHost, term: Term) -> Result<Term, Reduc
     let mut term = term;
     // The call the loop has unfolded since it last made progress, handed back where what it unfolds to is a stuck `match` ([`kept_call`]).
     let mut call = None;
-    // Whether the loop is continuing from an answer a reduced spelling gave. See the `Step::Stop` arm below.
-    let mut answered = false;
+    let mut equations = EquationRun::default();
 
     loop {
         host.spend(Cost::STEP)?;
@@ -69,12 +68,12 @@ pub fn weak_head(host: &mut impl WeakHeadHost, term: Term) -> Result<Term, Reduc
             call = Some(term.clone());
         }
 
-        // An arm's case equation is consulted *before* the term is taken apart, not only on the value it reduced to. Both points are sound for the same reason and by the same test: an equation in force is matched by `Term`'s structural equality ([`WeakHeadHost::refined_written`]), so a hit means this term *is* the registered scrutinee and the arm's hypothesis applies to it directly — and what it substitutes leads back to no term met on the way as it is written: an equation is recorded between the ends of its two sides, and not at all where they are one term ([`recorded_equation`](crate::recorded_equation)). Where the two are one term only once reduced it does lead back, for as long as the budget lasts. A reduced spelling can lead back too, being none the rule followed, which is what the other point answers once for.
+        // An arm's case equation is consulted *before* the term is taken apart, not only on the value it reduced to. Both points are sound for the same reason and by the same test: an equation in force is matched by `Term`'s structural equality ([`WeakHeadHost::refined_written`]), so a hit means this term *is* the registered scrutinee and the arm's hypothesis applies to it directly — and what it substitutes leads back to no term met on the way as it is written: an equation is recorded between the ends of its two sides, and not at all where they are one term ([`recorded_equation`](crate::recorded_equation)). Where the two are one term only once reduced it does lead back, and the run stops there ([`EquationRun`]). A reduced spelling can lead back too, being none the rule followed, which is what the other point answers once for.
         //
         // Asking only afterwards would make the answer depend on affording the reduction: `Lt(i, len(b))` under a guard that refined exactly that comparison would fold the intrinsic first — evaluating `b` — and consult the equation about a value it had already spent the budget to compute.
         //
         // The written spelling alone here. An equation is *recorded* under it, so this point answers the scrutinee's own occurrences — the common case, and the one whose whole cost is this comparison. The reduced spelling is what [`refined_reduct`] escalates to, at the other point, where the terms that need it arrive.
-        let set_aside = match host.refined_written(&term) {
+        let set_aside = match equations.written(host, &term) {
             RefinedWritten::Answer(refined) => {
                 call = None;
                 term = refined;
@@ -172,14 +171,11 @@ pub fn weak_head(host: &mut impl WeakHeadHost, term: Term) -> Result<Term, Reduc
                 // A stuck form standing under an arm's case equation *is* that case's value, definitionally; continue from it. This is the *second* of the two probe points, and it does not merge with the one above: that one asks about a term before it is taken apart, this one about a form reduction produced, and routing this one back to the top would re-decompose a normal form forever.
                 //
                 // **An answer a reduced spelling gave is final**: reduction goes on from it, and puts what it comes to to no reduced spelling. A reduced spelling can itself be a case value, where what stands around an equation decides its key: under `pick(k)` assumed `none()`, an arm that solves `k` to `0` restates the equation over `pick(0)`, which settles to `none()`. Asked again, such a value would answer itself, which the loop would take for progress until the budget ran out, and two equations spelled as each other's values would trade them the same way, `box(m + n)` for `box(n + m)` and back, so that an answer is another term than what was asked about ends neither. What the equation says is kept, since it is asked once: `pick(1)` assumed `some(y)` settles to `some(x)`, and the arm may need `some(x)` to be `some(y)`. The written spellings are asked at every turn: the value a field read stands for may be another field read an equation answers.
-                let refined = match host.refined_written(&value) {
+                let refined = match equations.written(host, &value) {
                     RefinedWritten::Answer(refined) => Some(refined),
-                    RefinedWritten::SetAside | RefinedWritten::Silent if !answered => {
-                        let refined = host.refined_reduct(&value)?;
-                        answered = refined.is_some();
-                        refined
+                    RefinedWritten::SetAside | RefinedWritten::Silent => {
+                        equations.reduced(host, &value)?
                     }
-                    RefinedWritten::SetAside | RefinedWritten::Silent => None,
                 };
                 match refined {
                     Some(refined) => {
@@ -199,6 +195,54 @@ pub fn weak_head(host: &mut impl WeakHeadHost, term: Term) -> Result<Term, Reduc
                 }
             }
         }
+    }
+}
+
+/// What the equations in force have answered one run of the loop.
+///
+/// **A run that comes back to where it was takes no equation's answer more.** Where it goes from a term an equation answers depends on that term and on whether its one answer by a reduced spelling is spent, and on nothing else. So a term answered as written twice with that unchanged goes round for as long as the budget lasts: `k + 1`, recorded as `j + 1`, in an arm that makes `j` a call that computes to `k`. The run reduces on from there with no equation's answer, by either spelling, a key set aside for a solution standing as it is spelled there as anywhere, and ends at the first term it met twice, a reduct of what it began at as every term on the way is. A run that ends without this is not changed by it.
+///
+/// **What is kept of it is the term's it began at.** Each run starts with nothing answered and is filed under that term, so where another run entered the same circle moves neither.
+#[derive(Default)]
+struct EquationRun {
+    /// Whether a reduced spelling has given an answer, which is final. See the `Step::Stop` arm of [`weak_head`].
+    reduced: bool,
+    /// Each term answered as written, beside whether `reduced` stood when it was.
+    written: Vec<(Term, bool)>,
+    /// Whether the run has come back to one of `written`.
+    round: bool,
+}
+
+impl EquationRun {
+    /// What an equation says of `term` by a spelling it was recorded under.
+    fn written(&mut self, host: &mut impl WeakHeadHost, term: &Term) -> RefinedWritten {
+        let said = host.refined_written(term);
+        if !matches!(said, RefinedWritten::Answer(_)) {
+            return said;
+        }
+        let place = (term.clone(), self.reduced);
+        self.round |= self.written.contains(&place);
+        if self.round {
+            return RefinedWritten::Silent;
+        }
+        self.written.push(place);
+
+        said
+    }
+
+    /// What an equation says the stuck form `value` is, by a reduced spelling.
+    fn reduced(
+        &mut self,
+        host: &mut impl WeakHeadHost,
+        value: &Term,
+    ) -> Result<Option<Term>, ReduceError> {
+        if self.reduced || self.round {
+            return Ok(None);
+        }
+        let refined = host.refined_reduct(value)?;
+        self.reduced = refined.is_some();
+
+        Ok(refined)
     }
 }
 
