@@ -209,13 +209,9 @@ fn an_equation_a_refinement_closes_is_withheld_for_the_arm() {
     context.with_frame(|context| {
         context.assume(&n, &nat());
         context.assume(&m, &nat());
-        context.refine_scrutinee_spellings(
-            vec![
-                (closing.clone(), closing.clone(), false),
-                (open.clone(), open.clone(), false),
-            ],
-            &truth,
-        );
+        for guard in [&closing, &open] {
+            context.refine_scrutinee_spellings(vec![(guard.clone(), guard.clone(), false)], &truth);
+        }
         assert_eq!(context.scrutinee_reduct(&closing), Some(truth.clone()));
 
         context.with_frame(|context| {
@@ -340,7 +336,7 @@ fn an_arm_that_records_under_a_key_it_withheld_keeps_it_aside() {
     });
 }
 
-/// Two equations one solution spells alike leave two in view, both the arm's: over `bound <= 3`, which reads `n` through the type of `bound` alone and is restated under its own key, and `bound <= n` inside it, whose instance at `3` is that same key, the arm that refines `n` to `3` keeps the first aside though the second is recorded under its key.
+/// Two equations one solution spells alike leave two in view, both the arm's: over `bound <= 3`, which reads `n` through the type of `bound` alone and is restated under its own key, and `bound <= n` inside it, whose instance at `3` is that same key, the arm that refines `n` to `3` keeps the first aside though the second is recorded under its key. The second is assumed another case, since one assumed the same says nothing the first does not and is not recorded.
 #[test]
 fn an_instance_spelled_as_a_restated_equation_leaves_that_one_aside() {
     let mut context = context();
@@ -368,7 +364,8 @@ fn an_instance_spelled_as_a_restated_equation_leaves_that_one_aside() {
         assert_eq!(recorded.len(), 1);
 
         context.with_frame(|context| {
-            context.refine_scrutinee_spellings(vec![(inner.clone(), inner.clone(), false)], &truth);
+            let other = Term::intrinsic(Intrinsic::Bool(false));
+            context.refine_scrutinee_spellings(vec![(inner.clone(), inner.clone(), false)], &other);
 
             context.with_frame(|context| {
                 context.refine(&n, &literal(3));

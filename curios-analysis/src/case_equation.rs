@@ -1,4 +1,4 @@
-//! What both checkers share about an arm's case equation and the scrutinee it is recorded under: which spellings of a scrutinee carry one, which value of a scrutinee is another case than an arm's, what an elimination reads a stuck scrutinee as, how far a dispatch is opened to resolve its spelling, which recorded equation a probe could reach, which ones its threshold tells it apart from, and which terms an equation answers.
+//! What both checkers share about an arm's case equation and the scrutinee it is recorded under: which spellings of a scrutinee carry one, which term one is recorded under, which value of a scrutinee is another case than an arm's, what an elimination reads a stuck scrutinee as, how far a dispatch is opened to resolve its spelling, which recorded equation a probe could reach, which ones its threshold tells it apart from, and which terms an equation answers.
 
 #[cfg(test)]
 mod tests;
@@ -17,7 +17,11 @@ use {
     },
     curios_num::Integer,
     curios_tracing::profile,
-    std::{collections::HashMap, rc::Rc, slice},
+    std::{
+        collections::{HashMap, HashSet},
+        rc::Rc,
+        slice,
+    },
 };
 
 /// How many application layers a dispatched scrutinee is opened through to reach the spelling it resolves to: each step consumes one layer of an elaborated dispatch, and a spine that has not settled in this many is not a dispatch.
@@ -34,6 +38,119 @@ pub const RESOLVED_SPELLING_LAYERS: usize = 16;
 /// **Both checkers call it, and the elaborator on the certifier's spelling.** An equation one checker records and the other does not reads one arm two ways, and the arm is always a dead one: a proof the elaborator accepted there, under a guard over a top-level name, a global's projection, a local definition of a closed term or a dispatch whose method ignores its locals, is one the certifier refuses.
 pub fn records_case_equation(spelling: &Term) -> bool {
     spelling.has_local_free() && !value_former(spelling)
+}
+
+/// The equation recorded where an arm assumes `scrutinee` is `case`: a key and what it stands for, `stands` answering what an equation in force gives a term as written and `same` the caller's identity of two spellings. `None` where nothing is recorded: the two sides come to one term already, no spelling met can be a key, or the scrutinee would stand for a value always read through it.
+///
+/// **It is recorded between the ends of its two sides.** Each side is followed through the equations in force to the last term it stands for. The scrutinee's end is made to stand for the case where it can be a key (`can_be_a_key`), so a case found for one of two equal terms reaches both; else the case's end is made to stand for the scrutinee's, so a case already found for the scrutinee is kept; else the scrutinee as written takes the case's end, and answers before what it stood for.
+///
+/// **Where the key is another term, each checker records the equation under the scrutinee too**, where it may be ([`recorded_as_written`]): a case an arm learned of it then answers for it after a later equation hides the one at the key.
+///
+/// **No recorded equation is keyed at a term its value stands for as written.** What a key is made to stand for is a term no equation in force is keyed at, so withholding one brings back none that leads round; where the two ends are one term, nothing is; and an end is turned to no value that holds it. The scrutinee as written may take a case that holds it, where reduction may answer without reading it there: `q.0` as a match on `k` with `q.0` in an arm. It takes none `always_read` finds it always read in, as `q.0 + k` is where a solution makes two records one: `q.0` would be read inside its own value for as long as the budget lasts, so an equation recorded there could answer no one.
+///
+/// **Two ways round are left to the budget.** Two sides that are one term only once reduced, and a value read through its key by way of another equation, `q.0` as `p.0 + j` beside `p.0` as `q.0 + k`: refused, the second would be lost where an arm around the reader answers `p.0` otherwise.
+///
+/// **What is recorded holds wherever the equations it was read through do.** Those are recorded outside it, so they retract no earlier than it does.
+pub fn recorded_equation(
+    scrutinee: &Term,
+    case: &Term,
+    stands: impl Fn(&Term) -> Option<Term>,
+    same: impl Fn(&Term, &Term) -> bool,
+) -> Option<(Term, Term)> {
+    let end = |term: &Term| {
+        let mut met = vec![term.clone()];
+        while let Some(next) = stands(&met[met.len() - 1])
+            && !met.iter().any(|before| same(before, &next))
+        {
+            met.push(next);
+        }
+        met.pop().expect("a walk holds the term it began at")
+    };
+    let (last, standing) = (end(scrutinee), end(case));
+    if same(&last, &standing) {
+        return None;
+    }
+
+    let turns = |key: &Term, value: &Term| can_be_a_key(key) && !value.mentions_term(key);
+    if turns(&last, &standing) {
+        Some((last, standing))
+    } else if turns(&standing, &last) {
+        Some((standing, last))
+    } else {
+        recorded_as_written(scrutinee, &standing, same).then(|| (scrutinee.clone(), standing))
+    }
+}
+
+/// Whether `scrutinee`, as it is written, may stand for `value`, `same` being the caller's identity of two spellings: where an equation may be recorded under it at all ([`records_case_equation`]), and `value` is neither it nor a value always read through it.
+///
+/// **Asked wherever an equation is recorded under a scrutinee**: where nothing else can be its key ([`recorded_equation`]), and by each checker beside another key.
+pub fn recorded_as_written(
+    scrutinee: &Term,
+    value: &Term,
+    same: impl Fn(&Term, &Term) -> bool,
+) -> bool {
+    records_case_equation(scrutinee) && !always_reads(value, |part| same(part, scrutinee))
+}
+
+/// Whether reduction of `value` always reads a part that `sought` says is the one: `value` itself, a part it always reads ([`always_read`]), or one of theirs.
+fn always_reads(value: &Term, sought: impl Fn(&Term) -> bool) -> bool {
+    let mut met = HashSet::new();
+    let mut pending = vec![value];
+    while let Some(part) = pending.pop() {
+        if !part.has_local_free() || !met.insert(part) {
+            continue;
+        }
+        if sought(part) {
+            return true;
+        }
+        pending.extend(always_read(part));
+    }
+
+    false
+}
+
+/// The parts of `term` its reduction reduces whatever they are and whatever arm the reader stands in: what it matches on, what a successor stands on, both sides of a sum, a difference, a product, a quotient or a remainder, and each operand of a concatenation. Each fold reduces them before it looks at any.
+///
+/// **A part put here wrongly loses a fact, and one left out leaves a circle to the budget.** So nothing is read beneath a form an equation may answer as written, a projection, a call, a connective or a comparison ([`Term::head_key`]): an arm around the reader may answer it, and its parts are then read by nobody. Nor is an arm here, a payload or a list's element, nor what a match that states the proposition it eliminates is on, which that may decide alone. The operations not named read their operands too, and wait for a program that needs them.
+fn always_read(term: &Term) -> Vec<&Term> {
+    match &**term {
+        Subterm::Match(Match { head, cases, .. }) if cases.stated().is_none() => vec![head],
+        Subterm::Intrinsic(intrinsic) => match intrinsic {
+            Intrinsic::Nat(Nat::Succ(_, inner)) => vec![inner],
+            Intrinsic::NatAdd(left, right)
+            | Intrinsic::NatSub(left, right)
+            | Intrinsic::NatMul(left, right)
+            | Intrinsic::IntAdd(left, right)
+            | Intrinsic::IntSub(left, right)
+            | Intrinsic::IntMul(left, right) => vec![left, right],
+            Intrinsic::NatDiv {
+                dividend, divisor, ..
+            }
+            | Intrinsic::NatRem {
+                dividend, divisor, ..
+            }
+            | Intrinsic::IntDiv {
+                dividend, divisor, ..
+            }
+            | Intrinsic::IntRem {
+                dividend, divisor, ..
+            } => vec![dividend, divisor],
+            Intrinsic::BytesConcat { operands } | Intrinsic::ListConcat { operands, .. } => {
+                operands.iter().collect()
+            }
+            _ => Vec::new(),
+        },
+        _ => Vec::new(),
+    }
+}
+
+/// Whether an equation may be recorded under `term` where no arm wrote it: a spelling an equation is recorded under at all, and a form both checkers look up, a projection or one with a head key. A variable is none, being bound to its solution.
+///
+/// **It asks [`records_case_equation`], and a reduct that outlives the arm rests on that**: a term naming no local is answered by no equation, so what each checker remembers of one for the whole declaration, the certifier's evaluation memos and the elaborator's `lasting` and `held` reducts, reads none.
+fn can_be_a_key(term: &Term) -> bool {
+    records_case_equation(term)
+        && !matches!(&**term, Subterm::Var(_))
+        && (term.head_key().is_some() || matches!(&**term, Subterm::Proj(_)))
 }
 
 /// The tests a dispatch on `head` over `keys` is reached past at its catch-all, one a key: `head == key`, by its carrier's equality. Each is false wherever the catch-all is taken, at a literal no key names or, for a natural, at a successor floor past every key, so the catch-all is typed under each at `false`, as a lone guard's `false` arm is typed under its test.

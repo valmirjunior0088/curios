@@ -805,7 +805,7 @@ impl<'s> Frames<'s> {
         *frame.filter_windows.borrow_mut() = Default::default();
     }
 
-    /// Register a counterfactual refinement of a scrutinee that is no variable (`refine_head`). The entry's `key` is the cheap key (as written, its solved metavariables materialized); `original` is the spelling a settlement reduces; `value` is the arm's constructor. Sound for the same reason `refine` is — the arm is reached only when the scrutinee equals `value` — and non-cyclic because `value` is a constructor of the scrutinee's inductive, a normal form. The façade clears the caches first.
+    /// Register a counterfactual refinement of a scrutinee that is no variable (`refine_head`). The entry's `key` is the cheap key (as written, its solved metavariables materialized); `original` is the spelling a settlement reduces; `value` is what the key stands for. Sound for the same reason `refine` is — the arm is reached only when the scrutinee equals `value` — and non-cyclic because an equation is recorded between the ends of its two sides (`curios_analysis::recorded_equation`). The façade clears the caches first.
     pub fn refine_scrutinee(&mut self, entry: ScrutineeEntry) {
         let frame = self.innermost();
         let place = register(frame, entry);
@@ -813,6 +813,12 @@ impl<'s> Frames<'s> {
         for spellings in frame.scrutinee_spellings.get_mut() {
             spellings.remove(&place);
         }
+    }
+
+    /// Keep `written`, a scrutinee and its case that recorded nothing, for as long as the current frame stands.
+    pub fn leave_unrecorded(&mut self, written: (Term, Term)) {
+        let frame = self.innermost();
+        frame.unrecorded = frame.unrecorded.iter().cloned().chain([written]).collect();
     }
 
     /// The entries of the one equation the step from one equation short of `height` up to it brings into view, each by its name beside what it holds: `None` where the step brings more, a frame shown whole that refines a variable besides, or none ([`Frames::one_short`]).

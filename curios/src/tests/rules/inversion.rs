@@ -1003,3 +1003,523 @@ fn a_solution_across_a_type_two_indices_name_is_not_taken() {
     assert_eq!(run(&apart), b"ok");
     assert_eq!(run(&shared), b"ok");
 }
+
+/// Two field reads equated by a `refl()` match, and `matched`, one of them, matched for what it says of `other`.
+const TWO_EQUAL_FIELDS: &str = r#"
+use /std/{Nat, Eq}
+
+let taught(p: {Nat, Nat}, q: {Nat, Nat}, e: Eq()(p.0, q.0)) -> Nat =>
+    let refl() = e;
+    match ${matched}
+    | 0 => 0
+    | k + 1 =>
+        let _: Eq()(${other}, k + 1) = Eq/refl();
+        1
+    end;
+
+/std/print("ok")
+"#;
+
+// An equation of two field reads is recorded one way round, and a match on either teaches both: the case is recorded at the term the read stands for. The refusals leave the equation unmatched.
+#[test]
+fn a_match_on_either_of_two_equal_fields_teaches_both() {
+    for (matched, other) in [("p.0", "q.0"), ("q.0", "p.0")] {
+        control(&fill!(TWO_EQUAL_FIELDS, matched, other), b"ok")
+            .refused(&[("let refl() = e;", "let _ = e;")])
+            .by_elaborator_in("/taught", |error| {
+                matches!(error, Error::TypeMismatch { .. })
+            });
+    }
+}
+
+// What an arm learned of a field stays known past the equations met after it: in `gone`, where the field it matched is then equated with one that has no case; in `regress`, through a term the case was recorded at; in `later`, through two. The refusals claim another case.
+#[test]
+fn a_case_an_arm_learned_is_kept_past_a_later_equation() {
+    let control = control(
+        r#"
+        use /std/{Nat, Eq}
+
+        let gone(a: {Nat, Nat}, b: {Nat, Nat}, c: {Nat, Nat}, e: Eq()(c.0, b.0), g: Eq()(a, b)) -> Nat =>
+            match a.0
+            | 0 => 0
+            | k + 1 =>
+                let refl() = e;
+                let refl() = g;
+                let _: Eq()(a.0, k + 1) = Eq/refl();
+                1
+            end;
+
+        let regress(
+            a: {Nat, Nat},
+            b: {Nat, Nat},
+            c: {Nat, Nat},
+            d: {Nat, Nat},
+            e: Eq()(d.0, c.0),
+            f: Eq()(b.0, a.0),
+            g: Eq()(a, d),
+        ) -> Nat =>
+            let refl() = e;
+            match c.0
+            | 0 => 0
+            | k + 1 =>
+                let refl() = f;
+                let refl() = g;
+                let _: Eq()(c.0, k + 1) = Eq/refl();
+                1
+            end;
+
+        let later(
+            p: {Nat, Nat},
+            q: {Nat, Nat},
+            r: {Nat, Nat},
+            s: {Nat, Nat},
+            a: Eq()(p.0, q.0),
+            b: Eq()(r.0, s.0),
+            c: Eq()(s, q),
+        ) -> Nat =>
+            let refl() = a;
+            let refl() = b;
+            match q.0
+            | 0 => 0
+            | k + 1 =>
+                let refl() = c;
+                let _: Eq()(r.0, k + 1) = Eq/refl();
+                1
+            end;
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    );
+    for (claim, at) in [
+        ("(a.0, k + 1)", "/gone"),
+        ("(c.0, k + 1)", "/regress"),
+        ("(r.0, k + 1)", "/later"),
+    ] {
+        control
+            .refused(&[(claim, &claim.replace("+ 1", "+ 2"))])
+            .by_elaborator_in(at, |error| matches!(error, Error::TypeMismatch { .. }));
+    }
+}
+
+/// `read`, whose parameters are `binders`, which matches each proof of `matched` in turn and claims `claim`.
+fn read_through(binders: &str, matched: &[&str], claim: &str) -> String {
+    let matches = matched
+        .iter()
+        .map(|proof| format!("let refl() = {proof};"))
+        .collect::<String>();
+
+    fill!(
+        r#"
+        use /std/{Nat, Eq}
+
+        let down(m: Nat) -> Nat => match m | 0 => 0 | x + 1 => x end;
+
+        let read(${binders}) -> Eq()(${claim}) => ${matches} Eq/refl();
+
+        /std/print("ok")
+        "#,
+        binders,
+        matches,
+        claim
+    )
+}
+
+// A solution that makes two records one can turn an equation onto itself, or two or three onto each other, and a read followed through them comes to an end all the same. It can also land two on one key, as in the last two, and both are kept. The refusals claim another number.
+#[test]
+fn equations_a_solution_turns_onto_each_other_are_read_to_one_end() {
+    for (binders, matched, claim) in [
+        (
+            "p: {Nat, Nat}, q: {Nat, Nat}, e: Eq()(p.0, q.0), f: Eq()(p, q)",
+            &["e", "f"][..],
+            "down(p.0), down(q.0)",
+        ),
+        (
+            "p: {Nat, Nat}, q: {Nat, Nat}, r: {Nat, Nat}, s: {Nat, Nat}, a: Eq()(p.0, q.0), b: Eq()(r.0, s.0), c: Eq()(q, r), d: Eq()(p, s)",
+            &["a", "b", "c", "d"][..],
+            "down(p.0), down(q.0)",
+        ),
+        (
+            "a: {Nat, Nat}, b: {Nat, Nat}, c: {Nat, Nat}, q: {Nat, Nat}, u: {Nat, Nat}, v: {Nat, Nat}, e1: Eq()(q.0, a.0), e2: Eq()(c.0, b.0), e3: Eq()(v.0, u.0), s1: Eq()(a, b), s2: Eq()(v, a), s3: Eq()(u, q)",
+            &["e1", "e2", "e3", "s1", "s2", "s3"][..],
+            "down(a.1 + 0), down(b.1)",
+        ),
+        (
+            "a: {Nat, Nat}, b: {Nat, Nat}, c: {Nat, Nat}, q: {Nat, Nat}, u: {Nat, Nat}, v: {Nat, Nat}, e1: Eq()(q.0, a.0), e2: Eq()(v.0, u.0), e3: Eq()(c.0, b.0), s1: Eq()(a, b), s2: Eq()(v, a), s3: Eq()(u, q)",
+            &["e1", "e2", "e3", "s1", "s2", "s3"][..],
+            "q.0, c.0",
+        ),
+        (
+            "a: {Nat, Nat}, b: {Nat, Nat}, c: {Nat, Nat}, q: {Nat, Nat}, u: {Nat, Nat}, v: {Nat, Nat}, e1: Eq()(q.0, a.0), e3: Eq()(c.0, b.0), s1: Eq()(a, b), s2: Eq()(v, a), s3: Eq()(u, q)",
+            &["e1", "e3", "s1", "s2", "s3"][..],
+            "q.0, c.0",
+        ),
+    ] {
+        control(&read_through(binders, matched, claim), b"ok")
+            .refused(&[(claim, &format!("{claim} + 1"))])
+            .by_elaborator_in("/read", |error| matches!(error, Error::TypeMismatch { .. }));
+    }
+}
+
+/// `read`, whose parameters are `binders`, which takes each arm of `arms` inside the one before it, each written with `${body}` for what stands in it, and claims `claim` in the last.
+fn read_in_arms(binders: &str, arms: &[&str], claim: &str) -> String {
+    let body = arms.iter().rev().fold(
+        fill!("let _: Eq()(${claim}) = Eq/refl(); 1", claim),
+        |body, arm| format!("match {} end", fill!(*arm, body)),
+    );
+
+    fill!(
+        r#"
+        use /std/{Nat, Eq}
+
+        let down(m: Nat) -> Nat => match m | 0 => 0 | x + 1 => x end;
+        let same(n: Nat) -> Nat => n;
+        let pick(u: Nat, x: Nat, y: Nat) -> Nat => match u | 0 => x | _ + 1 => y end;
+
+        let read(${binders}, e: (x: Nat, y: Nat) -> Eq()(x, y)) -> Nat =>
+            ${body};
+
+        /std/print("ok")
+        "#,
+        binders,
+        body
+    )
+}
+
+// A field equated with a value always read through it is read to one end: a sum over itself, whose other summand is made zero, is a call made zero, or stands, a half of itself, a match on itself, and a sum over itself where it stood for another field already, which an arm then answers. The last two keep what they say of the field: a match that holds it in an arm not taken, and two fields each a sum over the other, one of them matched. The refusals claim another number.
+#[test]
+fn a_field_equated_with_a_value_over_itself_is_read_to_one_end() {
+    for (binders, arms, claim) in [
+        (
+            "p: {Nat, Nat}, q: {Nat, Nat}, k: Nat, a: Eq()(p.0, q.0 + k), c: Eq()(p, q)",
+            &[
+                "a | refl() => ${body}",
+                "c | refl() => ${body}",
+                "k | 0 => ${body} | _ + 1 => 0",
+            ][..],
+            "down(p.0), down(q.0 + 0)",
+        ),
+        (
+            "p: {Nat, Nat}, q: {Nat, Nat}, k: Nat, w: Nat, a: Eq()(p.0, q.0 + pick(k, 0, w)), c: Eq()(p, q)",
+            &[
+                "a | refl() => ${body}",
+                "c | refl() => ${body}",
+                "k | 0 => ${body} | _ + 1 => 0",
+            ][..],
+            "down(p.0), down(q.0 + 0)",
+        ),
+        (
+            "p: {Nat, Nat}, q: {Nat, Nat}, k: Nat, a: Eq()(p.0, q.0 + k), c: Eq()(p, q)",
+            &["a | refl() => ${body}", "c | refl() => ${body}"][..],
+            "down(p.0), down(same(p.0))",
+        ),
+        (
+            "p: {Nat, Nat}, q: {Nat, Nat}, a: Eq()(p.0, q.0 / 2), c: Eq()(p, q)",
+            &["a | refl() => ${body}", "c | refl() => ${body}"][..],
+            "down(p.0), down(same(p.0))",
+        ),
+        (
+            "p: {Nat, Nat}, q: {Nat, Nat}, a: Eq()(p.0, match q.0 | 0 => 5 | _ + 1 => 6 end), c: Eq()(p, q)",
+            &["a | refl() => ${body}", "c | refl() => ${body}"][..],
+            "down(p.0), down(same(p.0))",
+        ),
+        (
+            "p: {Nat, Nat}, q: {Nat, Nat}, r: {Nat, Nat}, k: Nat, a: Eq()(q.0, p.0), b: Eq()(q.0, r.0 + k), c: Eq()(q, r)",
+            &[
+                "a | refl() => ${body}",
+                "b | refl() => ${body}",
+                "c | refl() => ${body}",
+                "p.0 | 0 => ${body} | _ + 1 => 0",
+            ][..],
+            "q.0, 0",
+        ),
+        (
+            "p: {Nat, Nat}, q: {Nat, Nat}, k: Nat, a: Eq()(p.0, match k | 0 => 5 | _ + 1 => q.0 end), c: Eq()(p, q)",
+            &[
+                "a | refl() => ${body}",
+                "c | refl() => ${body}",
+                "k | 0 => ${body} | _ + 1 => 0",
+            ][..],
+            "p.0, 5",
+        ),
+        (
+            "p: {Nat, Nat}, q: {Nat, Nat}, r: {Nat, Nat}, s: {Nat, Nat}, k: Nat, j: Nat, a: Eq()(p.0, q.0 + k), b: Eq()(r.0, s.0 + j), c: Eq()(q, r), d: Eq()(p, s)",
+            &[
+                "a | refl() => ${body}",
+                "b | refl() => ${body}",
+                "c | refl() => ${body}",
+                "d | refl() => ${body}",
+                "p.0 | 0 => ${body} | _ + 1 => 0",
+            ][..],
+            "r.0, j",
+        ),
+    ] {
+        control(&read_in_arms(binders, arms, claim), b"ok")
+            .refused(&[(claim, &format!("{claim} + 1"))])
+            .by_elaborator_in("/read", |error| matches!(error, Error::TypeMismatch { .. }));
+    }
+}
+
+// Fields that are types, equated with a type and with each other's: each of `former`'s is the list type one of them was equated with, and `level`'s are one through two equations.
+#[test]
+fn fields_that_are_types_are_equated_with_each_other() {
+    assert_eq!(
+        run(r#"
+        use /std/{Nat, List, Eq, Option}
+
+        let former(
+            A: Type,
+            p: {Type, Nat},
+            q: {Type, Nat},
+            r: {Type, Nat},
+            e: Eq(@Type)(List(A), p.0),
+            f: Eq(@Type)(r.0, q.0),
+            g: Eq()(p, q),
+            xs: List(A),
+        ) -> Nat =>
+            let refl() = e;
+            let refl() = f;
+            let refl() = g;
+            let _: Eq(@Type)(p.0, List(A)) = Eq/refl();
+            let _: Eq(@Type)(r.0, List(A)) = Eq/refl();
+            match xs | [] => 0 | [_, .._] => 1 end;
+
+        let level(
+            p: {Type, Nat},
+            q: {Type, Nat},
+            s: {Type, Nat},
+            r: {Type, Nat},
+            e: Eq(@Type)(p.0, q.0),
+            f: Eq(@Type)(r.0, s.0),
+            g: Eq()(q, s),
+            x: p.0,
+        ) -> Option(p.0) =>
+            let refl() = e;
+            let refl() = f;
+            let refl() = g;
+            let _: Eq(@Type)(p.0, r.0) = Eq/refl();
+            Option/some(x);
+
+        /std/print("ok")
+        "#),
+        b"ok"
+    );
+}
+
+// What an arm records at the term its scrutinee stands for goes with the arm, though the equation it was read through stands outside: `life` claims the case again after the match; `held` a guard's answer the case decided there; `leak` a type equated in an arm. Each control makes the claim inside alone.
+#[test]
+fn a_case_recorded_at_another_term_answers_nothing_past_its_arm() {
+    for (source, tail, claim, at) in [
+        (
+            r#"
+            use /std/{Nat, Eq}
+            let life(p: {Nat, Nat}, q: {Nat, Nat}, e: Eq()(p.0, q.0)) -> Nat =>
+                let refl() = e;
+                let inside: Nat = match q.0 | 0 => let _: Eq()(p.0, 0) = Eq/refl(); 1 | _ + 1 => 2 end;
+                inside;
+            /std/print("ok")
+            "#,
+            "                inside;",
+            "let _: Eq()(p.0, 0) = Eq/refl(); inside;",
+            "/life",
+        ),
+        (
+            r#"
+            use /std/{Bool, Nat, Eq}
+            use /std/Bool/{True, Holds}
+            let test(k: (Nat) -> Bool, n: Nat) -> Bool => match n | 0 => k(0) | _ + 1 => k(1) end;
+            let held(k: (Nat) -> Bool, p: {Nat, Nat}, q: {Nat, Nat}, e: Eq()(p.0, q.0)) -> Nat =>
+                let refl() = e;
+                match test(k, p.0)
+                | false => 0
+                | true =>
+                    let inside: Nat = match q.0 | 0 => let _: Holds(k(0)) = True/qed(); 1 | _ + 1 => 3 end;
+                    inside
+                end;
+            /std/print("ok")
+            "#,
+            "                    inside\n",
+            "let _: Holds(k(0)) = True/qed(); inside\n",
+            "/held",
+        ),
+        (
+            r#"
+            use /std/{Nat, Eq, Option}
+            struct Facts(p: {Type, Nat}, q: {Type, Nat}, r: {Type, Nat}): Type { n: Nat, a: Eq()(Nat, p.0), b: Eq()(r.0, q.0), c: Eq()(p, q) }
+            let leak(p: {Type, Nat}, q: {Type, Nat}, r: {Type, Nat}, o: Option(Facts(p, q, r))) -> Nat =>
+                let inside: Nat = match o | none() => 0 | some(t) => match t.a | refl() => match t.b | refl() => match t.c | refl() => let _: Eq(@Type)(Nat, r.0) = Eq/refl(); 1 end end end end;
+                inside;
+            /std/print("ok")
+            "#,
+            "                inside;",
+            "let _: Eq(@Type)(Nat, r.0) = Eq/refl(); inside;",
+            "/leak",
+        ),
+    ] {
+        control(source, b"ok")
+            .refused(&[(tail, claim)])
+            .by_elaborator_in(at, |error| matches!(error, Error::TypeMismatch { .. }));
+    }
+}
+
+// An equation is recorded at the end of its case, not at the case: `r.0` recorded as `g(r.0)`, which stands for `0` already, would be read into itself once `g` unfolds.
+#[test]
+fn a_case_that_stands_for_another_is_recorded_as_that_one() {
+    assert_eq!(
+        run(r#"
+        use /std/{Nat, Eq}
+
+        let g(n: Nat) -> Nat => match n | 0 => 1 | _ + 1 => 0 end;
+
+        let masked(
+            p: {Nat, Nat},
+            q: {Nat, Nat},
+            r: {Nat, Nat},
+            e: Eq()(g(q.0), p.0),
+            f: Eq()((r, r), (p, q)),
+        ) -> Nat =>
+            match g(r.0)
+            | 0 =>
+                let refl() = e;
+                let refl() = f;
+                let _: Eq()(g(r.1) + 0, g(r.1)) = Eq/refl();
+                1
+            | _ + 1 => 0
+            end;
+
+        /std/print("ok")
+        "#),
+        b"ok"
+    );
+}
+
+// A field matched keeps its case past a match on the field it equals, in both arms of that match. Each refusal claims another case, the first in an arm the case known already rules out.
+#[test]
+fn a_case_is_kept_past_a_match_on_an_equal_field() {
+    let control = control(
+        r#"
+        use /std/{Nat, Eq}
+
+        let resum(p: {Nat, Nat}, q: {Nat, Nat}, e: Eq()(p.0, q.0)) -> Nat =>
+            let refl() = e;
+            match q.0
+            | 0 => 0
+            | k + 1 =>
+                match p.0
+                | 0 => let _: Eq()(q.0, k + 1) = Eq/refl(); 1
+                | m + 1 => let _: Eq()(q.0, k + 1) = Eq/refl(); 2
+                end
+            end;
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    );
+    control
+        .refused(&[("k + 1) = Eq/refl(); 1", "k + 2) = Eq/refl(); 1")])
+        .by_elaborator_in("/resum", |error| {
+            matches!(error, Error::TypeMismatch { .. })
+        });
+    control
+        .refused(&[("k + 1) = Eq/refl(); 2", "k + 2) = Eq/refl(); 2")])
+        .by_elaborator_in("/resum", |error| {
+            matches!(error, Error::TypeMismatch { .. })
+        });
+}
+
+// `f` makes `e` an equation of `p.0` and `g(p.0)`, recorded at `g(p.0)`, whose value is then the scrutinee: recorded at that too, `p.0` would answer itself for as long as the budget lasts. The refusal claims another number.
+#[test]
+fn a_field_equated_with_a_call_on_itself_does_not_answer_itself() {
+    control(
+        r#"
+        use /std/{Nat, Eq}
+
+        let turned(
+            g: (Nat) -> Nat,
+            p: {Nat, Nat},
+            q: {Nat, Nat},
+            e: Eq()(g(q.0), p.0),
+            f: Eq()(q, p),
+        ) -> Nat =>
+            let refl() = e;
+            let refl() = f;
+            let _: Eq()(p.0 + 0, p.0) = Eq/refl();
+            1;
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    )
+    .refused(&[("p.0 + 0", "p.0 + 1")])
+    .by_elaborator_in("/turned", |error| {
+        matches!(error, Error::TypeMismatch { .. })
+    });
+}
+
+// An equation of two fields stands inside the type of the next, which names the first: `b.data` is a vector of `a.len` by the equation matched before it alone.
+#[test]
+fn an_equated_field_is_read_in_the_type_of_a_later_one() {
+    control(
+        r#"
+        use /std/{Nat, Eq, Vec}
+
+        struct Sized: Type { len: Nat, data: Vec(Nat, len) }
+
+        let one_by_one(
+            l: (@n: Nat, x: Vec(Nat, n), y: Vec(Nat, n)) -> Eq()(x, y),
+            a: Sized,
+            b: Sized,
+            e: Eq()(a.len, b.len),
+        ) -> Eq()(a, b) =>
+            let refl() = e;
+            let refl() = l(@a.len, a.data, b.data);
+            Eq/refl();
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    )
+    .refused(&[("let refl() = e;", "let _ = e;")])
+    .by_elaborator_in("/one_by_one", |error| {
+        matches!(error, Error::TypeMismatch { .. })
+    });
+}
+
+// An equation settled again is read with itself out of view, where one it hid answers once more: `p.0`, matched after `q.0`, hides that both are one, and `f`, restated once `g` and `h` have made its fields theirs, is recorded at the case they stand for and not at each other.
+#[test]
+fn equations_lead_to_no_circle_where_one_of_them_is_withheld() {
+    assert_eq!(
+        run(r#"
+        use /std/{Nat, Eq}
+
+        let veiled(
+            p: {Nat, Nat},
+            q: {Nat, Nat},
+            t: {Nat, Nat},
+            u: {Nat, Nat},
+            e: Eq()(p.0, q.0),
+            f: Eq()(u.0, t.0),
+            g: Eq()(p, t),
+            h: Eq()(q, u),
+        ) -> Nat =>
+            let refl() = e;
+            match q.0
+            | 0 => 0
+            | k + 1 =>
+                match p.0
+                | 0 => 0
+                | m + 1 =>
+                    let refl() = f;
+                    let refl() = g;
+                    let refl() = h;
+                    let _: Eq()(p.1 + 0, p.1) = Eq/refl();
+                    let _: Eq()(q.1 + 0, q.1) = Eq/refl();
+                    1
+                end
+            end;
+
+        /std/print("ok")
+        "#),
+        b"ok"
+    );
+}

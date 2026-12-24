@@ -555,3 +555,36 @@ fn a_dead_arm_over_a_value_tells_the_value_and_the_case_it_never_is() {
         );
     }
 }
+
+/// An arm that contradicts a case recorded at another term than its guard still names the guard as it was written. In the second the inner match recorded nothing, `p.0` being `0` there already.
+#[test]
+fn a_contradicted_guard_recorded_at_another_term_is_named_as_written() {
+    for (equated, body) in [
+        (
+            "(q.0, p.0)",
+            "match p.0 | 0 => ${contradicted} | _ + 1 => 2 end",
+        ),
+        (
+            "(p.0, q.0)",
+            "match q.0 | 0 => match p.0 | 0 => ${contradicted} | _ + 1 => 2 end | _ + 1 => 3 end",
+        ),
+    ] {
+        let contradicted = "let refl() = g; let _: Eq()(1, 2) = Eq/refl(); 1";
+        let body = fill!(body, contradicted);
+        let report = error(&fill!(
+            r#"
+            use /std/{Nat, Eq}
+            let dead(p: {Nat, Nat}, q: {Nat, Nat}, e: Eq()${equated}, g: Eq()((3, 0), p)) -> Nat =>
+                let refl() = e;
+                ${body};
+            /std/print("ok")
+            "#,
+            equated,
+            body
+        ));
+        assert!(
+            report.contains("this arm is never taken\n│  in it the guard `p.0` is always `3`"),
+            "{report}"
+        );
+    }
+}

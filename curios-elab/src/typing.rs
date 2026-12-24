@@ -1479,7 +1479,7 @@ fn retry_checking(
 /// Register a counterfactual match-arm refinement of a scrutinee, so a context hypothesis whose type mentions it reduces at the arm's value. The frame holding the refinement is scoped to the arm, so the (counterfactual) assumption does not leak. Two keyings, by head shape:
 ///
 /// - a `Var` reduces to the value (`refine`), and a local `let`'s definition is refined to the same value in turn: the certifier reads a scrutinee by value, so the one it matches on is the definition, and a name refined alone disagrees with the definition it unfolds to — the solver reifies a local definition into the solution it stores, and that spelling saw nothing;
-/// - any other head — a stuck application like `classify(c)` / `Nat/in_range(...)`, or a projection, which a `Bool`/`Nat` match on a tuple field, a character's code or a string's bytes scrutinizes — is recorded as written in the term-keyed scrutinee store (`refine_scrutinee`), and beside it as the certifier spells it over the values of the local definitions it names. An occurrence spelled otherwise is met at the entry's reduced spelling.
+/// - any other head — a stuck application like `classify(c)` / `Nat/in_range(...)`, or a projection, which a `Bool`/`Nat` match on a tuple field, a character's code or a string's bytes scrutinizes — is recorded as written in the term-keyed scrutinee store (`refine_scrutinee`), and beside it as the certifier spells it over the values of the local definitions it names. An occurrence spelled otherwise is met at the entry's reduced spelling. Where it already stands for another term, or its case does, the equation is recorded between the two ends instead (`Context::record_unless_as_written`).
 ///
 /// A scrutinee's *indices* are not refined here: an arm solves their equations with `curios_analysis::solve_indices`, the certifier's own function, and records the variables it solves. Keying a non-variable index — a constructor, a stuck application — as an equation on the index itself would record the reverse of what the inverter pins, or a fact the certifier does not have.
 ///
@@ -1500,6 +1500,10 @@ pub fn refine_head(context: &mut Context, head: &Term, value: &Term) -> Result<(
             }
         }
         _ => {
+            if context.record_unless_as_written(head, value) {
+                return Ok(());
+            }
+
             let mut spellings = scrutinee_spellings(context, head)?
                 .into_iter()
                 .map(|(key, original)| (key, original, false))
@@ -1674,22 +1678,25 @@ fn never_asked(context: &Context, arm: Whose, head: &Term, case: Term, asked: &T
 
 /// Why the arm whose frame is the innermost of `arm` is never taken, where a guard around it says so, with the case that guard always is there: an equation the arm withholds, since what the arm solved leaves its scrutinee naming no local, and which computes to another case than the one its own arm assumed. A proof resting on that guard fails in the arm, since the equation answers nothing there ([`Context::certifier_spelling`], and the withholding `Context::solve` does). Asked with the frames of `arm` in force.
 pub fn contradicted_guard(context: &mut Context, arm: &HeldFrames) -> Option<DeadArm> {
-    for entry in arm.withheld() {
-        let spelled = context.certifier_spelling(&entry.original);
+    // One that recorded nothing is withheld nowhere: the arm moved it where the frames outside spell it otherwise.
+    let outside = arm.outside();
+    let mut moved = arm.unrecorded();
+    moved.retain(|(guard, _)| {
+        let spelled = context.certifier_spelling(guard);
+
+        context.standing_alone_on(&outside, |context| context.certifier_spelling(guard)) != spelled
+    });
+    let withheld = arm.withheld().into_iter().map(|entry| entry.written);
+    for (guard, asked) in withheld.chain(moved) {
+        let spelled = context.certifier_spelling(&guard);
         if records_case_equation(&spelled) {
             continue;
         }
         let Ok(case) = reduce_with(context, &spelled) else {
             continue;
         };
-        if another_case(context, &case, &entry.value, &[]).is_ok_and(|another| another) {
-            return Some(never_asked(
-                context,
-                Whose::Around,
-                &entry.original,
-                case,
-                &entry.value,
-            ));
+        if another_case(context, &case, &asked, &[]).is_ok_and(|another| another) {
+            return Some(never_asked(context, Whose::Around, &guard, case, &asked));
         }
     }
 

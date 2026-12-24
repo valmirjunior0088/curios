@@ -15,7 +15,8 @@ mod case_equation;
 pub use case_equation::{
     Answered, RESOLVED_SPELLING_LAYERS, ReadsProofs, Threshold, Thresholds, another_case, answers,
     answers_classed, catch_all_tests, constructed, could_answer, equation_threshold,
-    probe_thresholds, read_scrutinee, records_case_equation, tested_dispatch, written_as_a_case,
+    probe_thresholds, read_scrutinee, recorded_as_written, recorded_equation,
+    records_case_equation, tested_dispatch, written_as_a_case,
 };
 
 mod reduction;

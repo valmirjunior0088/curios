@@ -1006,12 +1006,13 @@ fn what_a_reduced_spelling_answers_is_folded_over_classed_atoms() {
     assert_eq!(answered, Ok(term("0")));
 }
 
-/// What an equation's reduced spelling answers with is asked about as written where reduction stops at it, though it is put to no reduced spelling again. [`FOLDING`] is assumed `NatLe((0 + a) + 1, b)`, which is no key and folds to the key `NatLe(Succ(1, a), b)`, assumed `true`, only where reduction stops. The elaborator's `reduce::refinement_tests` holds this proposition under this name.
+/// What an equation's reduced spelling answers with is asked about as written where reduction stops at it, though it is put to no reduced spelling again. `NatLe(n + (30 + 34), b)` is assumed `NatLe((0 + a) + 1, b)`, which is no key and folds to the key `NatLe(Succ(1, a), b)`, assumed `true`, only where reduction stops. The elaborator's `reduce::refinement_tests` holds this proposition under this name.
 #[test]
 fn what_a_reduced_spelling_answers_is_asked_about_as_written_where_it_stops() {
     let binders = "n: #NatType, a: #NatType, b: #NatType";
+    let folding = "#NatLe(#NatAdd(n, #NatAdd(30, 34)), b),";
     let mut control = certifier();
-    let [written] = under(&mut control, binders, FOLDING);
+    let [written] = under(&mut control, binders, folding);
     let reduct = control.reduce(written.clone()).expect("reduces");
     assert_ne!(
         reduct, written,
@@ -1024,7 +1025,7 @@ fn what_a_reduced_spelling_answers_is_asked_about_as_written_where_it_stops() {
         binders,
         &fill!(
             "#NatLe(#NatAdd(#NatAdd(0, a), 1), b), #NatLe(#Nat(Succ(1, a)), b), ${folding}",
-            folding = FOLDING
+            folding
         ),
     );
     let answered = subject.scoped(|certifier| {

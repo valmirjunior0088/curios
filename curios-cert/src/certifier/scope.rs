@@ -5,7 +5,9 @@
 //! `mark` and `retract` are `pub(super)` and the certifier's bracket is their only caller anywhere, opened by `Certifier::scoped` and by a reading's `ByValue::scoped` — that is what makes the bracket the one way to open a binder scope, and the reason this component exposes no other way to shrink a stack.
 
 use {
-    curios_analysis::{Threshold, Thresholds, records_case_equation},
+    curios_analysis::{
+        Threshold, Thresholds, recorded_as_written, recorded_equation, records_case_equation,
+    },
     curios_core::{Free, Names, Term},
     std::{
         collections::{BTreeMap, HashMap, HashSet},
@@ -32,11 +34,13 @@ pub struct Prefix {
 
 /// One arm's case equation, under the three spellings a probe may present its subject in.
 struct Refinement {
-    /// The scrutinee **as written** — the spelling the equation is recorded under, and the one a probe is asked about first.
+    /// The scrutinee and its case as the arm wrote them, by value and at every solution bound since: what a restatement starts from.
+    written: (Term, Term),
+    /// The spelling the equation is recorded under, and the one a probe is asked about first: the scrutinee **as written**, or the end of one of the two sides where that is another term ([`recorded_equation`]).
     key: Term,
-    /// The spelling the written one's dispatch resolves to — `(?w).1(a, hi)` as `NatLe(a, hi)` — recorded beside it on entry and asked at the same point, or `None` where the written spelling needs no resolving. See [`resolved_spelling`](curios_analysis::resolved_spelling).
+    /// A second spelling asked at the same point, or `None`. Where the equation is recorded under the scrutinee, the spelling its dispatch resolves to, `(?w).1(a, hi)` as `NatLe(a, hi)`, where it needs resolving. See [`resolved_spelling`](curios_analysis::resolved_spelling). Where it is recorded under another term, the scrutinee itself, which has none to resolve: a dispatch is no key, so it is never turned.
     resolved: Option<Term>,
-    /// The value this case assumes the scrutinee is.
+    /// What `key` stands for.
     value: Term,
     /// The weak-head normal form of `key` twice over — as a judgment reduces it, and as plain reduction does, a reading's mode ([`ByValue::plainly`](super::ByValue::plainly)) — each computed at most once and only when a probe of that reduction has already missed the written spelling. See [`Scope::keys_in_force`].
     ///
@@ -461,34 +465,46 @@ impl Scope {
         self.in_force() != 0
     }
 
-    /// Assume an arm's case equation: within the arm, `scrutinee` is `value`, definitionally. Answers whether one was recorded — a scrutinee naming no local records none, and then nothing in force has changed. Both are by value: the door that records one unfolds them (`Certifier::refine`), and a restatement substitutes a solution into a recorded one ([`Scope::restate`]).
+    /// Assume an arm's case equation: within the arm, `scrutinee` is `value`, definitionally. Answers whether one was recorded — a scrutinee naming no local records none under itself, nor does one that comes to its case already or whose case is always read through it, and then nothing in force has changed. Both are by value: the door that records one unfolds them (`Certifier::refine`), and a restatement substitutes a solution into a recorded one ([`Scope::restate`]).
     ///
-    /// **Keyed on the scrutinee as written.** Keying on its weak-head normal form would reduce it once per arm, and a scrutinee mentioning a local can be memoized by nothing, so a web of combinator definitions each naming the one before it twice would unfold exponentially to produce a key a literal arm body never probes. The written spelling costs nothing to record; the reduced one is computed only when a probe misses, at most once per equation, by the scan of the positions [`Scope::keys_in_force`] gives.
+    /// **Recorded between the ends of its two sides**, as the shared rule reads them through the equations in force ([`recorded_equation`]).
     ///
-    /// A local-free scrutinee is skipped rather than recorded — [`records_case_equation`], the rule the elaborator records by as well — and that gate sits on the written spelling. Local-free terms reduce to their case values instead of sticking, and the skip is also what keeps the evaluation memos sound — a local-free term's entry outlives the arm, and reduction of a local-free term never encounters a local-bearing stuck form, so no such reduct can depend on an equation that was later retracted; a local-bearing term's entry may, and is cleared with the equation. The reduced spelling a settlement computes is *not* covered by this gate, and does not need to be: the probe that consults it is asked only about local-bearing terms, so a local-free reduct can be recorded and can never fire. The resolved spelling *is* gated, separately, because it is asked at the probe before decomposition, which every term reaches: opening a dispatch substitutes its arguments into the method's body, and a method that ignores its local argument resolves to a local-free comparison that would then answer local-free terms inside the arm and hand the memos an entry resting on the equation.
+    /// **Under the scrutinee as well, where the key is another term** ([`recorded_equation`]).
+    ///
+    /// **Keyed on a spelling as written, never on a reduct.** Keying on its weak-head normal form would reduce it once per arm, and a scrutinee mentioning a local can be memoized by nothing, so a web of combinator definitions each naming the one before it twice would unfold exponentially to produce a key a literal arm body never probes. The written spelling costs nothing to record; the reduced one is computed only when a probe misses, at most once per equation, by the scan of the positions [`Scope::keys_in_force`] gives.
+    ///
+    /// A local-free scrutinee is no key — [`records_case_equation`], the rule the elaborator records by as well — and that gate sits on the written spelling. Local-free terms reduce to their case values instead of sticking, and the skip is also what keeps the evaluation memos sound — a local-free term's entry outlives the arm, and reduction of a local-free term never encounters a local-bearing stuck form, so no such reduct can depend on an equation that was later retracted; a local-bearing term's entry may, and is cleared with the equation. The reduced spelling a settlement computes is *not* covered by this gate, and does not need to be: the probe that consults it is asked only about local-bearing terms, so a local-free reduct can be recorded and can never fire. The resolved spelling *is* gated, separately, because it is asked at the probe before decomposition, which every term reaches: opening a dispatch substitutes its arguments into the method's body, and a method that ignores its local argument resolves to a local-free comparison that would then answer local-free terms inside the arm and hand the memos an entry resting on the equation.
     ///
     /// An equation is a claim about *one* term, so the only sound key is one that identifies terms already definitionally equal, and structural equality is the under-approximation of that which costs nothing to justify. Both spellings satisfy it — the written one *is* the scrutinee, and the reduced one is what the certifier's own reduction says it computes to.
     ///
     /// Keying with the universes left out would rest on the premise that a universe argument cannot affect what a term computes to, and the premise is false: Core has no eliminator over levels, but `Type u` embeds one *in a term*, so a definition carrying its parameter into a constructor payload reduces to genuinely different values at two instances. Read as a quotient by definitional equality such a key identifies `Type 0` with `Type 1`, which is the universe hierarchy's whole content. See `crate::recheck::universes_tests::a_case_equation_does_not_refine_an_occurrence_at_another_universe_instance`.
     pub fn refine(&mut self, scrutinee: Term, resolved: Option<Term>, value: Term) -> bool {
-        let recorded = records_case_equation(&scrutinee);
-        if recorded {
-            self.refinements.push(Refinement {
-                key: scrutinee,
-                resolved: resolved.filter(records_case_equation),
-                value,
-                reducts: [Reduct::Unasked, Reduct::Unasked],
-                again: BTreeMap::new(),
-                aside: false,
-                recorded: self.openings,
-                restating: false,
-            });
-        }
+        let stands = |term: &Term| self.refinement_of(term);
+        let Some((key, standing)) = recorded_equation(&scrutinee, &value, stands, Term::eq) else {
+            return false;
+        };
+        let resolved = match key == scrutinee {
+            true => resolved.filter(records_case_equation),
+            false => {
+                recorded_as_written(&scrutinee, &standing, Term::eq).then(|| scrutinee.clone())
+            }
+        };
+        self.refinements.push(Refinement {
+            written: (scrutinee, value),
+            key,
+            resolved,
+            value: standing,
+            reducts: [Reduct::Unasked, Reduct::Unasked],
+            again: BTreeMap::new(),
+            aside: false,
+            recorded: self.openings,
+            restating: false,
+        });
 
-        recorded
+        true
     }
 
-    /// Restate the equations in force under an arm's solution, every one: each is assumed again with the solution substituted through its key, its resolved spelling and its value, and stops answering until the arm retracts. Answers those the solution changed, each its scrutinee and the case it assumes.
+    /// Restate the equations in force under an arm's solution, every one: each is assumed again with the solution substituted through its scrutinee, its case and its resolved spelling, as the arm wrote them, and stops answering until the arm retracts. Answers those the solution changed, each its scrutinee and the case it assumes.
     ///
     /// **An arm is checked under its solution, and so are the equations it was opened under.** The certifier binds each variable a case solves to its solution, re-types the locals that name it, and reads the arm by value: to every reader in the arm a solved variable is spelled as its value. An equation recorded outside still names the variable, so its key is a term no reader in the arm is handed, and a guard's fact would be lost at the first match on a variable the guard names. The restated equation is the recorded one at the instance the arm is checked at — what holds of the scrutinee at every value of the variable holds at the one the case fixes — so it is the same hypothesis, read where the arm reads everything else.
     ///
@@ -497,6 +513,8 @@ impl Scope {
     /// **The recorded equation steps aside rather than standing beside its instance.** One the solution moves answers nothing there, since nothing a reader in the arm is handed names a solved variable, and one it does not move would be settled there. Left in force, either would be restated again by every arm inside, and stand `2^n` times under `n` arms that each solve a variable. Stepping aside, each equation stands once however deep the arms go.
     ///
     /// **An arm that solves nothing restates nothing**: it re-types no local, and what its own equation moves of another is settled again where it is asked ([`Scope::height`]).
+    ///
+    /// **From what the arm wrote, and not from what was recorded.** Which term an equation is keyed on was read through the others in force, and each of those is another at the solution.
     ///
     /// A restated equation goes through [`Scope::refine`] like any other, so one the solution leaves with no local is not recorded, for the reason no local-free equation is. It is pushed inside the arm's bracket, and [`Scope::retract`] both drops it and lets the recorded one answer again. It is answered whether or not it was recorded: the arm assumes it either way, and an arm refused under one that computes to another case is one no reduction takes.
     pub fn restate(&mut self, solutions: &[(Free, Term)]) -> Vec<(Term, Term)> {
@@ -518,20 +536,20 @@ impl Scope {
             entry.aside = true;
             self.aside.push(index);
             let moved = [
-                Some(&entry.key),
+                Some(&entry.written.0),
                 entry.resolved.as_ref(),
-                Some(&entry.value),
+                Some(&entry.written.1),
             ]
             .into_iter()
             .flatten()
             .any(|term| term.mentions_any(&solved));
             restated.push((
-                entry.key.substitute(solutions),
+                entry.written.0.substitute(solutions),
                 entry
                     .resolved
                     .as_ref()
                     .map(|resolved| resolved.substitute(solutions)),
-                entry.value.substitute(solutions),
+                entry.written.1.substitute(solutions),
                 moved,
             ));
         }
@@ -568,7 +586,7 @@ impl Scope {
 
     /// The case value the term `term` is refined to under the *written* spelling or its resolved one, innermost arm first.
     ///
-    /// Probed by the keys [`Scope::refine`] stores under: the scrutinee itself, and the spelling its dispatch resolves to, which is what a probe presents once reduction has opened the same dispatch — so an intrinsic comparison meets a guard written through a concept before anything folds it.
+    /// Probed by the keys [`Scope::refine`] stores under: the scrutinee itself, or, where it is recorded under another term, that term and the scrutinee beside it; and the spelling its dispatch resolves to, which is what a probe presents once reduction has opened the same dispatch — so an intrinsic comparison meets a guard written through a concept before anything folds it.
     pub fn refinement_of(&self, term: &Term) -> Option<Term> {
         self.in_force_innermost_first()
             .find(|(_, entry)| entry.key == *term || entry.resolved.as_ref() == Some(term))
@@ -631,7 +649,7 @@ impl Scope {
         self.refinements[index].again.get(&height)?[usize::from(plain)].as_ref()
     }
 
-    /// The equation at `index` as a probe meets it: its written spelling, its resolved one where it has one, and the value it assumes.
+    /// The equation at `index` as a probe meets it: its written spelling, the second one where it has one, and the value it assumes.
     pub fn equation(&self, index: usize) -> (&Term, Option<&Term>, &Term) {
         let entry = &self.refinements[index];
         (&entry.key, entry.resolved.as_ref(), &entry.value)
@@ -845,7 +863,7 @@ impl Scope {
         self.hidden.and_then(|withheld| withheld.masked)
     }
 
-    /// The equations in force that answer, each under its written spelling and its resolved one where it has one, beside the value it stands for: what a reader of a term naming a key's locals may meet ([`curios_analysis::Driver::refined`]).
+    /// The equations in force that answer, each under its written spelling and the second one where it has one, beside the value it stands for: what a reader of a term naming a key's locals may meet ([`curios_analysis::Driver::refined`]).
     pub fn refined(&self) -> Vec<(Term, Term)> {
         self.in_force_innermost_first()
             .flat_map(|(_, entry)| {

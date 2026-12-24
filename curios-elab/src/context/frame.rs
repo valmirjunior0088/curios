@@ -137,9 +137,11 @@ pub struct ScrutineeEntry {
     pub key: Term,
     pub original: Term,
     pub value: Term,
-    /// Whether this spelling is an alias of an equation recorded under another: the certifier's spelling of a guard written over local definitions, which an occurrence reached by unfolding a definition presents exactly. The exact lookup reads it; settlement skips it, which leaves a reduct over the definitions' values unanswered — `typing`'s registration states the case.
+    /// The scrutinee and its case as the arm wrote them, at every solution since: what a restatement starts from and a report on the arm names. `original` and `value` where the equation is recorded under the scrutinee, and apart from them where it is recorded under another term (`curios_analysis::recorded_equation`).
+    pub written: (Term, Term),
+    /// Whether this spelling is an alias of an equation recorded under another: the certifier's spelling of a guard written over local definitions, which an occurrence reached by unfolding a definition presents exactly, or the scrutinee of an equation recorded under another term. The exact lookup reads it; settlement skips it, which leaves a reduct over the definitions' values unanswered — `typing`'s registration states the case.
     pub alias: bool,
-    /// Whether this entry withholds an equation rather than recording one: an arm that solves a variable leaves it under the key of every equation outside whose instance is spelled otherwise, and in place of each its own frame recorded and has restated or left naming no local (`Context::restate_equations`, `Context::withhold_closed_equations`). It keeps the equation's spelling and value, which a report on the arm names.
+    /// Whether this entry withholds an equation rather than recording one: an arm that solves a variable leaves it under the key of every equation outside whose instance is spelled otherwise, and in place of each its own frame recorded and has restated or left naming no local (`Context::restate_equations`, `Context::withhold_closed_equations`). It keeps the equation as the arm wrote it, which a report on the arm names.
     pub withheld: bool,
     /// Whether this entry stands in for the equation its key holds in a frame outside: an arm restated that equation at its solution and the spelling came out as it was, so the recorded entry answers nothing, and is settled nothing, while this frame stands (`Context::restate_equations`). Its spelling is settled in this frame and goes with it.
     pub restates: bool,
@@ -678,6 +680,8 @@ pub struct Frame {
     refined_variables: Persistent<Free, Refined>,
     /// Counterfactual refinements of every scrutinee that is no variable — a stuck application (`classify(c)`, `Nat/in_range(...)`) or a projection (`p.0`). Held under the scrutinee as written, its solved metavariables materialized (`reduce`'s `key_spelling`), and found by its hash up to its levels ([`Equations`]); an occurrence that surfaces spelled differently is met at the entry's reduced spelling (`scrutinee_spellings`). The term-keyed analogue of the store above, suppressed by the same flag.
     refinement_scrutinees: Equations,
+    /// Each scrutinee with its case, as its arm wrote them, that the local frames through this one assumed and recorded nothing of, the two being one term already or the case always read through the scrutinee (`curios_analysis::recorded_equation`). Shared with the frame beneath as the scope is. No reader of an equation asks them: a report on an arm does ([`HeldFrames::unrecorded`]).
+    unrecorded: Rc<[(Term, Term)]>,
     /// Each scrutinee entry's *reduced* spelling once a probe has asked for it, by its place — `reduce::refined_reduct`'s memo, the elaborator's copy of the certifier's per-entry reduct.
     ///
     /// **It lives as long as its entry, and is forgotten by what can change what its key reduces to.** A spelling is settled with its entry's frame and every frame inside it withheld, and read only through the window, so it rests on the refinements of the frames outside its entry — which cannot change while the entry stands: a registration lands in the innermost frame, and a frame leaves after every frame inside it — and on what reduction reads of everything else: the definitions, the solutions and the universe levels. So a registration and the exit of an inner frame leave it alone, and it is forgotten with its frame and where its key is registered again; otherwise it stands while what it read of the rest does, which it is filed with ([`Footing`]): the solutions committed when it settled, all of them while it held an unsolved metavariable, the levels where it holds a universe metavariable, the answers it was given where it asked a question, and the definitions in view. A footing is read against the stores rather than walked by them, so a frame only a parked problem holds forgets as the live ones do. A fresh definition forgets the spellings naming it, as it does the reducts.
@@ -745,6 +749,7 @@ impl Frame {
                 refinements: Recorded::new(),
                 refined_variables: Persistent::new(),
                 refinement_scrutinees: Equations::new(),
+                unrecorded: Default::default(),
                 scrutinee_spellings: Default::default(),
                 spellings_again: Default::default(),
                 settled_windows: Default::default(),
@@ -790,6 +795,7 @@ impl Frame {
             refinements: Recorded::new(),
             refined_variables: beneath.refined_variables.clone(),
             refinement_scrutinees: Equations::new(),
+            unrecorded: Rc::clone(&beneath.unrecorded),
             scrutinee_spellings: Default::default(),
             spellings_again: Default::default(),
             settled_windows: Default::default(),
@@ -1256,6 +1262,14 @@ impl HeldFrames {
             .flat_map(|frame| frame.refinement_scrutinees.iter().map(|(_, entry)| entry))
             .filter(|entry| entry.withheld && !entry.alias)
             .cloned()
+            .collect()
+    }
+
+    /// What the arms among the frames assumed and recorded nothing of, outermost first: each scrutinee with its case.
+    pub(crate) fn unrecorded(&self) -> Vec<(Term, Term)> {
+        self.0
+            .iter()
+            .flat_map(|frame| frame.unrecorded.iter().cloned())
             .collect()
     }
 

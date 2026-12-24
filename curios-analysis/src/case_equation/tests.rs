@@ -52,6 +52,36 @@ fn a_stuck_dispatch_takes_the_arm_its_keys_tests_decide_and_stays_stuck_where_on
     assert_eq!(taken([Some(false), None]), None);
 }
 
+// `p.0` as a value always read through it, and as one that is not: a sum of others, and a sum that holds it beneath a field read, which an arm may answer.
+#[test]
+fn a_scrutinee_stands_for_no_value_always_read_through_it() {
+    let field = |binder: u64| Term::proj(Term::free_var(&Free::local(binder, None)), 0);
+    let (key, other) = (field(0), field(1));
+    let sum = |left: &Term, right: &Term| {
+        Term::intrinsic(Intrinsic::nat_add(left.clone(), right.clone()))
+    };
+    let recorded = |value: &Term| recorded_equation(&key, value, |_| None, Term::eq);
+
+    for circle in [
+        sum(&key, &other),
+        sum(&nat(1), &sum(&other, &key)),
+        Term::intrinsic(Intrinsic::nat_sub(other.clone(), key.clone())),
+        Term::intrinsic(Intrinsic::NatDiv {
+            dividend: key.clone(),
+            divisor: nat(2),
+            non_zero: other.clone(),
+        }),
+    ] {
+        assert_eq!(recorded(&circle), None, "{circle:?}");
+    }
+    for read in [
+        sum(&other, &nat(1)),
+        sum(&other, &Term::proj(key.clone(), 1)),
+    ] {
+        assert_eq!(recorded(&read), Some((key.clone(), read.clone())));
+    }
+}
+
 #[test]
 fn a_top_level_name_carries_none() {
     let flag = Global::Authored(Qualifier::from(["flag"]));
