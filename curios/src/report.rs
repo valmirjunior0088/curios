@@ -10,7 +10,8 @@
 //! hello
 //! ├─ check; 0.1s
 //! ├─ build; 0.2s
-//! └─ emit; 0.4s
+//! ├─ emit; 0.4s
+//! └─ store; 0.1s
 //! ```
 //!
 //! **Everything here goes to stderr.** `curios run` hands stdout to the program it executes, so a line of the transcript written there would corrupt `curios run report.crs > report.json`.

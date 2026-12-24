@@ -12,9 +12,9 @@ use host::*;
 
 use {
     crate::{
-        Access, Failure, Opened, Piece, Quoted, Relayed, Reporting, Run, Served, Steps, Subject,
-        Then, Tree, Wrote, alone, apart, bound, keep, kept, port_of, program_tree, reader, relay,
-        said, serve_run, total, troubled, url,
+        Access, Failure, How, Opened, Piece, Quoted, Relayed, Reporting, Run, Served, Steps,
+        Subject, Then, Tree, Wrote, alone, apart, bound, keep, kept, port_of, program_tree, reader,
+        relay, said, serve_run, total, troubled, url,
     },
     curios::{BrowserModule, Cwasm, Outcome, TargetPayload, TestSubject, Tested, test_subjects},
     curios_browser::{Posted, Stream},
@@ -175,7 +175,7 @@ pub fn run_tests(
     printer.finish()
 }
 
-/// One subject's test program for the target `P` is built for, compiled or reused, narrated as `run` narrates a compile: a tree for each unit it had to compile, and the subject's own, whose `emit` node lasts until its payload exists — a test program is the whole program the units link into, and its back end is most of what a cold run takes. One the cabinet held narrates nothing. The subject's tree comes back with the program, for the tests `then` says follow on it.
+/// One subject's test program for the target `P` is built for, compiled or reused, narrated as `run` narrates a compile: a tree for each unit it had to compile, and the subject's own, whose `emit` node lasts until its payload exists — a test program is the whole program the units link into, and its back end is most of what a cold run takes — and whose `store` node says what the cabinet took. One the cabinet held narrates nothing. The subject's tree comes back with the program, for the tests `then` says follow on it.
 pub fn compiled<P: TargetPayload>(
     judging: &Judging,
     subject: &TestSubject,
@@ -184,7 +184,7 @@ pub fn compiled<P: TargetPayload>(
     under: &[Qualifier],
     then: Then,
 ) -> Result<(Tested<P>, Tree), CompileError> {
-    // Two callbacks write one narration, so it is lent to each in turn.
+    // Three callbacks write one narration, so it is lent to each in turn.
     let steps = RefCell::new(Steps::tests(shown, subject.manifest(), then));
     let tested = subject.compile(
         judging,
@@ -192,6 +192,12 @@ pub fn compiled<P: TargetPayload>(
         under,
         |stage| steps.borrow_mut().reached(&stage),
         |progress| steps.borrow_mut().told(progress, verdicts),
+        |file| {
+            let mut steps = steps.borrow_mut();
+            // Called once the program is built, whose last node is open still.
+            steps.closed(How::Done);
+            steps.storing(file);
+        },
     );
     let mut steps = steps.into_inner();
 
@@ -270,7 +276,7 @@ struct Hand {
 /// The printer is told of a test only while the subject that schedules it is in hand.
 const IN_HAND: &str = "a test is told of while its subject is in hand";
 
-/// What a run of tests comes to, written as it goes on each subject's tree: a node for each scheduled test, the subject's tally as the node that closes its tree, and the run's as the last line where it is not one subject's alone — with every test the subjects declare, and the one reason a cabinet refused filing.
+/// What a run of tests comes to, written as it goes on each subject's tree: a node for each scheduled test, the subject's tally as the node that closes its tree, and the run's as the last line where it is not one subject's alone — with every test the subjects declare.
 pub struct Printer<'a> {
     /// The `--filter` arguments as written, for a refusal to name.
     filters: &'a [String],

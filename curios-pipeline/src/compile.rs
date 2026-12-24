@@ -1505,10 +1505,6 @@ where
                         Some(unit.certification()),
                     );
                 }
-                // Handed over where its declarations are judged and erased, whatever is then said of the term that closes the program. What the cache refused of it goes no further: a program's tree has no node that says so.
-                if let Some(cache) = cache {
-                    let _ = profile!("cache::put" => cache.put(source, &unit));
-                }
 
                 let entry = match runner {
                     None => {
@@ -1517,7 +1513,7 @@ where
                         entry
                     }
                     Some(_) => {
-                        close_over(
+                        let (_, closed) = close_over(
                             judging,
                             (predecessors, &unit),
                             syntax,
@@ -1528,8 +1524,14 @@ where
                                 runner,
                             ),
                             closing,
-                        )
-                        .1?
+                        );
+                        match closed {
+                            Ok(entry) => entry,
+                            Err(refused) => {
+                                file_refused(source, &unit, cache);
+                                return Err(refused);
+                            }
+                        }
                     }
                 };
 
@@ -1581,6 +1583,17 @@ where
                     (Placing::Lowered(text), erases),
                 )
             };
+            // One a cache handed back is filed already.
+            if lowered.is_none()
+                && let Some(cache) = cache
+            {
+                match &judged {
+                    Err(_) | Ok((_, Some(Err(_)))) => file_refused(source, &unit, Some(cache)),
+                    Ok((_, None | Some(Ok(_)))) => {
+                        file(source, (&Qualifier::empty(), &unit), cache, progress);
+                    }
+                }
+            }
 
             (
                 findings,
@@ -1594,6 +1607,28 @@ where
             )
         }
     })
+}
+
+/// Hand `unit`, just compiled and named `of`, to `cache`, telling of it as it begins and as it ends.
+fn file(
+    source: &UnitSource<'_>,
+    (of, unit): (&Qualifier, &Unit),
+    cache: &dyn Cache,
+    progress: &mut dyn FnMut(Progress<'_>),
+) {
+    progress(Progress::Filing { unit: of });
+    let filed = profile!("cache::put" => cache.put(source, unit));
+    progress(Progress::Filed {
+        unit: of,
+        refused: filed.as_ref().err(),
+    });
+}
+
+/// Hand `cache` the declarations of a program whose closing term is refused: they are judged and erased, whatever is said of that term, so the next compile takes them. What the cache refuses of them is told nowhere, since the program's own refusal is what its check ends on, and the compile that accepts it files them and says so.
+fn file_refused(source: &UnitSource<'_>, unit: &Unit, cache: Option<&dyn Cache>) {
+    if let Some(cache) = cache {
+        let _ = profile!("cache::put" => cache.put(source, unit));
+    }
 }
 
 /// The term a program closes with as its declarations' walk elaborated it, with the lints decided of it there.
@@ -2415,12 +2450,7 @@ where
 
     // Announced on its own: what a cache does with a unit is no part of compiling it, and it is where a large unit's record is made.
     if let Some(cache) = cache {
-        progress(Progress::Filing { unit: &prefix });
-        let filed = profile!("cache::put" => cache.put(source, &unit));
-        progress(Progress::Filed {
-            unit: &prefix,
-            refused: filed.as_ref().err(),
-        });
+        file(source, (&prefix, &unit), cache, progress);
     }
 
     answered(source, &unit)?;
@@ -2610,7 +2640,7 @@ pub enum Progress<'a> {
     },
     /// `unit` finished compiling: a unit by the prefix it claims, the empty one for a program and for a module checked on its own.
     Compiled { unit: &'a Qualifier },
-    /// `unit`, just compiled, is about to be handed to the cache, which records what it compiled to and what each of its items read. Sent only where the fold has a cache, and followed by [`Progress::Filed`].
+    /// `unit`, just compiled, is about to be handed to the cache, which records what it compiled to and what each of its items read: a unit by the prefix it claims, and a program's own declarations by the empty one, once the program is accepted. Sent only where the fold has a cache, and followed by [`Progress::Filed`].
     Filing { unit: &'a Qualifier },
     /// The cache has taken `unit`, or, where `refused` holds why, could not.
     Filed {

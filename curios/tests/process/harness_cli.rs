@@ -157,7 +157,7 @@ fn every_outcome_reports_in_declaration_order_and_exits_one() {
     let root = project("outcomes");
     let output = curios(&root, &["test"]);
 
-    // The library's unit is checked with its tests and filed; its test program is checked, built and emitted, and its tests follow, a line as each begins and as it ends: what a test writes stands behind its path, its ending after that, closed where the test did not pass on where its name is written, and beneath its ending what only the runner holds — what a failing test found, its values in backticks, and a trap's text. The executable, whose library is compiled again without its tests, declares none, and closes with its tally at once. The run's tally is the last line.
+    // The library's unit is checked with its tests and filed; its test program is checked, built, emitted and filed, and its tests follow, a line as each begins and as it ends: what a test writes stands behind its path, its ending after that, closed where the test did not pass on where its name is written, and beneath its ending what only the runner holds — what a failing test found, its values in backticks, and a trap's text. The executable, whose library is compiled again without its tests, declares none, so what is filed is that, and closes with its tally at once. The run's tally is the last line.
     in_order(
         &stderr(&output),
         &[
@@ -167,6 +167,7 @@ fn every_outcome_reports_in_declaration_order_and_exits_one() {
             "Checked `/app` · tests in ",
             "Built `/app` · tests in ",
             "Emitted `/app` · tests in ",
+            "Storing `/app` · tests\nStored `/app` · tests in ",
             "Testing `/app/doubling_passes`\nTested `/app/doubling_passes`: passed in ",
             "Testing `/app/addition_passes`\nTested `/app/addition_passes`: passed in ",
             "Testing `/app/equality_fails`\n`/app/equality_fails`> comparing\nTested `/app/equality_fails`: failed in ",
@@ -183,6 +184,7 @@ fn every_outcome_reports_in_declaration_order_and_exits_one() {
             "Stored `/app` in ",
             "Checking `app` · tests\n",
             "Checked `app` · tests in ",
+            "Stored `app` · tests in ",
             "Tested `app` · tests: 0 passed, 0 failed\n",
         ],
     );
@@ -634,6 +636,42 @@ fn a_live_run_leaves_the_tree_then_what_the_program_wrote() {
     assert_eq!(shown.lines().count(), 6, "{shown}");
 }
 
+/// Live, a subject that schedules nothing closes its tree with its tally on either target: what the cabinet took stands above it, never as a second last node.
+#[test]
+fn a_subject_that_schedules_nothing_closes_its_tree_once() {
+    for target in ["native", "browser"] {
+        let root = temporary(&format!("quiet-{target}"));
+        fs::create_dir_all(&root).unwrap();
+        fs::write(
+            root.join("curios.toml"),
+            concat!(
+                "compiler = \"",
+                env!("CARGO_PKG_VERSION"),
+                "\"\nname = \"app\"\n\n[executables]\napp = {}\n"
+            ),
+        )
+        .unwrap();
+        fs::write(root.join("app.crs"), "/std/print(\"quiet\\n\")\n").unwrap();
+        let (status, output) = merged(
+            &root,
+            &["--progress", "live", "test", "--target", target],
+            "",
+        );
+        assert!(status.success(), "{output}");
+        let mut screen = Screen::default();
+        screen.write(&output);
+
+        in_order(
+            &screen.shown(),
+            &[
+                "app · tests\n├─ check; ",
+                "s\n├─ store; ",
+                "\n└─ 0 passed, 0 failed\n",
+            ],
+        );
+    }
+}
+
 /// Live, a test run leaves each subject's tree as the tree drawing writes it, what a test writes quoted beneath its node where the status stood when it wrote, and once the run ends what is done beneath a blank line: no other line of the status is left.
 #[test]
 fn a_live_test_run_leaves_the_trees_then_the_tally() {
@@ -652,6 +690,7 @@ fn a_live_test_run_leaves_the_trees_then_the_tally() {
             "s\n\n/app · tests\n├─ check; ",
             "\n├─ build; ",
             "\n├─ emit; ",
+            "\n├─ store; ",
             "\n├─ /app/doubling_passes; ✓ passed in ",
             "\n├─ /app/addition_passes; ✓ passed in ",
             "\n├─ /app/equality_fails\n│  > comparing\n│  ✗ failed in ",
@@ -663,6 +702,7 @@ fn a_live_test_run_leaves_the_trees_then_the_tally() {
             "s\n\n/app\n├─ check; ",
             "\n└─ store; ",
             "s\n\napp · tests\n├─ check; ",
+            "s\n├─ store; ",
             "\n└─ 0 passed, 0 failed\n\nlib.crs:11:6\nlib.crs:14:6\nlib.crs:17:6\n\n3 passed, 1 failed, 1 trapped, 1 exited; ",
             "s\n\n2 of 2 units; ",
         ],
@@ -686,7 +726,7 @@ fn run_neither_runs_nor_reports_a_test() {
     let output = curios(&root, &["run"]);
 
     assert_eq!(stdout(&output), "ran\n", "stderr: {}", stderr(&output));
-    // The library is checked and filed, then the program checked, built and emitted, its emit the last line before the program's own output: nothing announces the run.
+    // The library is checked and filed, then the program checked, built, emitted and filed, its store the last line before the program's own output: nothing announces the run.
     in_order(
         &stderr(&output),
         &[
@@ -695,6 +735,7 @@ fn run_neither_runs_nor_reports_a_test() {
             "Checking `app`\nChecked `app` in ",
             "Building `app`\nBuilt `app` in ",
             "Emitting `app`\nEmitted `app` in ",
+            "Storing `app`\nStored `app` in ",
         ],
     );
     assert!(

@@ -412,7 +412,7 @@ fn a_dependency_is_reached_by_the_path_written_and_not_by_what_it_resolves_into(
     assert!(!text.contains("`shape`"), "{text}");
 }
 
-/// A cabinet that cannot be written costs the reuse and never the answer: `check` reports and exits as it would have, each unit's store says it was refused, and why is said once, beneath the first of them, however many subjects the package has.
+/// A cabinet that cannot be written costs the reuse and never the answer: `check` reports and exits as it would have, each unit's store and the program's says it was refused, and why is said once, beneath the first of them, however many subjects the package has.
 #[test]
 fn a_cabinet_that_cannot_be_written_is_said_once_and_changes_nothing() {
     let package = |name: &str| {
@@ -439,6 +439,10 @@ fn a_cabinet_that_cannot_be_written_is_said_once_and_changes_nothing() {
         filed.contains("Stored `/app` in ") && !filed.contains("refused"),
         "a cabinet that took the units says nothing of itself: {filed}"
     );
+    assert!(
+        filed.contains("Stored `app` in "),
+        "and the program's declarations are filed as a unit's are: {filed}"
+    );
 
     let refused = package("unstored");
     // A file where the objects would go.
@@ -450,6 +454,10 @@ fn a_cabinet_that_cannot_be_written_is_said_once_and_changes_nothing() {
 
     assert_eq!(unstored.status.code(), stored.status.code(), "{narrated}");
     assert_eq!(stdout(&unstored), stdout(&stored), "the report is the same");
+    assert!(
+        narrated.contains("Stored `app`: refused in "),
+        "the program's own store among them: {narrated}"
+    );
     // Each unit's own store says the cabinet took nothing, and the reason stands beneath the first alone.
     let lines = narrated.lines().collect::<Vec<_>>();
     let refused = lines

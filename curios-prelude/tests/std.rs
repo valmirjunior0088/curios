@@ -18,7 +18,7 @@ use {
     },
     curios_verdict::Verdicts,
     curios_wonder::{Severity, Subject, diagnostics},
-    std::{path::Path, slice},
+    std::{io, path::Path, slice},
 };
 
 /// One `#[test]` per module of tests `/std` declares, each by the subject it stands in — none for the root's own — and the roster [`every_test_stands_in_a_rostered_module`] holds the library against, declared from one list so the two cannot disagree.
@@ -85,6 +85,11 @@ fn opened() -> Verdicts {
     ))
 }
 
+/// File what a test program was built into, which the scratch cabinet takes.
+fn filed(file: &dyn Fn() -> io::Result<()>) {
+    file().expect("a directory of the build's own is written");
+}
+
 /// The library's one test subject: the package at [`std_directory`] as `curios test` selects it there.
 fn library() -> TestSubject {
     let selection = Selection::of(
@@ -143,7 +148,14 @@ fn declared() -> Vec<Qualifier> {
     let verdicts = subject.filed(|_| Some(opened()));
 
     subject
-        .compile::<Cwasm>(&Judging::default(), verdicts.as_ref(), &[], |_| {}, |_| {})
+        .compile::<Cwasm>(
+            &Judging::default(),
+            verdicts.as_ref(),
+            &[],
+            |_| {},
+            |_| {},
+            filed,
+        )
         .unwrap_or_else(|error| panic!("the standard library failed to compile:\n{error}"))
         .declared()
         .copied()
@@ -163,6 +175,7 @@ fn run_module(module: &Qualifier) {
             slice::from_ref(module),
             |_| {},
             |_| {},
+            filed,
         )
         .unwrap_or_else(|error| panic!("`{}` failed to compile:\n{error}", module.join()));
     let run = tested

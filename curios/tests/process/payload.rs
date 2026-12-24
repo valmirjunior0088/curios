@@ -197,6 +197,88 @@ fn machine_code_refused_past_its_digest_is_told_as_the_compiler_s_panic() {
     );
 }
 
+/// A program is filed at a step of its own, once it is built, and a cabinet that did not take its payload says so there: the next run compiles it again, and nothing else would tell why.
+#[test]
+fn a_payload_the_cabinet_did_not_take_is_said_at_the_programs_own_step() {
+    let root = project("unstored");
+
+    let first = curios(&root, &["run"]);
+    let narrated = String::from_utf8_lossy(&first.stderr);
+    assert!(
+        narrated.contains("Emitted `app` in ")
+            && narrated.contains("Storing `app`\nStored `app` in "),
+        "{narrated}"
+    );
+
+    // A file where the payload's object stands, so that nothing can be filed in it.
+    let payload = Cabinet::of(&root, None)
+        .payload_files(Target::Native)
+        .remove(0);
+    let object = payload.parent().expect("a payload stands in its object");
+    fs::remove_dir_all(object).unwrap();
+    fs::write(object, "").unwrap();
+
+    let again = curios(&root, &["run"]);
+    let narrated = String::from_utf8_lossy(&again.stderr);
+    let lines = narrated.lines().collect::<Vec<_>>();
+    let refused = lines
+        .iter()
+        .position(|line| line.starts_with("Stored `app`: refused in "))
+        .unwrap_or_else(|| panic!("the refusal is said: {narrated}"));
+
+    assert!(
+        lines
+            .get(refused + 1)
+            .is_some_and(|line| line.starts_with("  ")),
+        "and why, beneath it: {narrated}"
+    );
+    assert_eq!(narrated.matches("refused").count(), 1, "{narrated}");
+    assert_eq!(again.stdout, b"reused", "the program ran all the same");
+    assert_eq!(again.status.code(), Some(7));
+}
+
+/// Declarations the cabinet did not take are said at the program's own step as its payload is, though the payload was taken: the next run reads it.
+#[test]
+fn declarations_the_cabinet_did_not_take_are_said_at_the_programs_own_step() {
+    let root = temporary("undeclared");
+    write(
+        &root,
+        "curios.toml",
+        concat!(
+            "compiler = \"",
+            env!("CARGO_PKG_VERSION"),
+            "\"\nname = \"app\"\n\n[executables]\napp = {}\n"
+        ),
+    );
+    write(
+        &root,
+        "app.crs",
+        "let word: /std/Str = \"one\";\n\n/std/print(word)\n",
+    );
+    assert_eq!(curios(&root, &["run"]).stdout, b"one");
+
+    // A file where the declarations' object stands, and an edit, so that they are compiled and filed again.
+    let units = Cabinet::of(&root, None).unit_files();
+    assert_eq!(units.len(), 1, "a program alone is one unit: {units:?}");
+    let object = units[0].parent().expect("a unit stands in its object");
+    fs::remove_dir_all(object).unwrap();
+    fs::write(object, "").unwrap();
+    write(
+        &root,
+        "app.crs",
+        "let word: /std/Str = \"two\";\n\n/std/print(word)\n",
+    );
+
+    let again = curios(&root, &["run"]);
+    let narrated = String::from_utf8_lossy(&again.stderr);
+    assert!(narrated.contains("Stored `app`: refused in "), "{narrated}");
+    assert_eq!(again.stdout, b"two");
+
+    let last = curios(&root, &["run"]);
+    assert!(reused(&last), "the payload was taken all the same");
+    assert_eq!(last.stdout, b"two");
+}
+
 /// A stage is a question, and a question files the units it compiled whole and no payload: after `wonder --stage`, the plain invocation finds the library in the cabinet and compiles the program over it.
 #[test]
 fn asking_for_a_stage_files_its_units_and_no_payload() {
@@ -227,7 +309,7 @@ fn asking_for_a_stage_files_its_units_and_no_payload() {
     let run = curios(&root, &["run"]);
     let narrated = String::from_utf8_lossy(&run.stderr);
     assert!(
-        !narrated.contains("Storing ") && narrated.contains("Emitting "),
+        !narrated.contains("Storing `/app`") && narrated.contains("Emitting "),
         "the library is the unit the question filed, so no unit is checked and filed again: {narrated}"
     );
     assert_eq!(

@@ -1343,9 +1343,12 @@ fn the_server_files_a_unit_from_the_disk_and_nothing_for_a_keystroke() {
     let tested = curios(&root, &["test"], "");
     let narrated = String::from_utf8_lossy(&tested.stderr);
     assert_eq!(
-        narrated.matches("Storing ").count(),
-        1,
-        "the library compiled with its tests is the unit the server filed, so the test run checks and files only the one its executable stands on: {narrated}"
+        [
+            narrated.matches("Storing `/app` · tests\n").count(),
+            narrated.matches("Storing `/app`\n").count(),
+        ],
+        [1, 1],
+        "the library compiled with its tests is the unit the server filed, so the test run files the program that runs them and, of the library, only the one its executable stands on: {narrated}"
     );
 }
 

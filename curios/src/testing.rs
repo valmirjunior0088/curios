@@ -23,6 +23,7 @@ use {
     curios_verdict::{Program, Verdicts},
     std::{
         collections::BTreeMap,
+        io,
         path::{Path, PathBuf},
     },
 };
@@ -223,7 +224,7 @@ impl TestSubject {
         })
     }
 
-    /// The subject's test program for the target `P` is built for, scheduling its tests at or under any of `under` — from `verdicts` when nothing it was made from has changed and the prefixes are the ones it was filed under, and compiled and filed there otherwise, `progress` told each step of the compile. Without a cabinet, compiled and filed nowhere. A selection meeting none of the subject's tests is filed too, with no payload, so a second run under it reuses every subject.
+    /// The subject's test program for the target `P` is built for, scheduling its tests at or under any of `under` — from `verdicts` when nothing it was made from has changed and the prefixes are the ones it was filed under, and compiled and filed there otherwise, `progress` told each step of the compile and `storing` handed the filing to do, once the program is built. Without a cabinet, compiled and filed nowhere, and `storing` not called. A selection meeting none of the subject's tests is filed too, with no payload, so a second run under it reuses every subject.
     pub fn compile<P: TargetPayload>(
         &self,
         judging: &Judging,
@@ -231,6 +232,7 @@ impl TestSubject {
         under: &[Qualifier],
         observe: impl FnMut(Stage<'_>),
         progress: impl FnMut(Progress<'_>),
+        storing: impl FnOnce(&dyn Fn() -> io::Result<()>),
     ) -> Result<Tested<P>, CompileError> {
         let sources = fold_sources(&self.units);
         let program = self.filing.as_ref().map(|filing| Program {
@@ -284,8 +286,7 @@ impl TestSubject {
                 .as_ref()
                 .map(|(_, foreigns)| foreigns.clone())
                 .unwrap_or_default();
-            // What the cabinet refused of it goes no further: a program's tree has no node that says so.
-            let _ = verdicts.payload_put(program, &sources, bytes.as_ref(), &foreigns, runs);
+            storing(&|| verdicts.payload_put(program, &sources, bytes.as_ref(), &foreigns, runs));
         }
 
         Ok(tested)

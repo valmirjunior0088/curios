@@ -116,7 +116,8 @@ A command narrates on standard error what it does for each subject, drawn one of
 hello
 ├─ check; 0.1s
 ├─ build; 0.2s
-└─ emit; 0.4s
+├─ emit; 0.4s
+└─ store; 0.1s
 ```
 
 ```text
@@ -128,7 +129,7 @@ Checking `hello`
 Checked `hello` in 0.1s
 ```
 
-A subject is a unit by the prefix it mounts, an executable by its name, a file as it was written, or `<stdin>`, and the manifest that governs it is named beside it, `hello (../curios.toml)`, where the invocation does not stand in the manifest's directory. A unit is checked, `check`, and filed where a cabinet keeps it, `store`; one compiled with the tests it declares, as the one `test`, `wonder` and `check` read is, has `· tests` beside its name. A program is checked, `check`, its own declarations elaborated, certified, erased and linked with the units it stands on; built, `build`, lowered and optimized; and emitted, `emit`, written as WebAssembly, optimized by Binaryen and, natively, compiled to machine code. What the cabinet already held is not narrated: a subject nothing was done for says nothing, save one named beside its manifest.
+A subject is a unit by the prefix it mounts, an executable by its name, a file as it was written, or `<stdin>`, and the manifest that governs it is named beside it, `hello (../curios.toml)`, where the invocation does not stand in the manifest's directory. A unit is checked, `check`, and filed where a cabinet keeps it, `store`; one compiled with the tests it declares, as the one `test`, `wonder` and `check` read is, has `· tests` beside its name. A program is checked, `check`, its own declarations elaborated, certified, erased and linked with the units it stands on; built, `build`, lowered and optimized; emitted, `emit`, written as WebAssembly, optimized by Binaryen and, natively, compiled to machine code; and filed where a cabinet keeps it, `store`, its own declarations and what it was built into at one node, which closes `refused` where either was. What the cabinet already held is not narrated: a subject nothing was done for says nothing, save one named beside its manifest.
 
 A node that finished closes with what it took, `; 0.3s`. One that did not closes with how it ended and what it took — `; refused in 0.3s` where the compiler refuses the program, `; 1 goal in 0.3s` where written goals alone stopped it, `; failed in 0.3s` where the machine did — and what stopped it follows the tree, a blank line between. One whose point is where its work came to stand closes with that, spelled from where the invocation stands: `write; .curios/native/hello/hello`. `├─` is written where more nodes are planned and `└─` at the last, each before its node's work, so a tree a refusal cuts short ends on `├─`.
 
@@ -328,6 +329,7 @@ The report is on standard error, on each subject's own tree, after the nodes tha
 ├─ check; 0.0s
 ├─ build; 0.2s
 ├─ emit; 0.4s
+├─ store; 0.1s
 ├─ /demo/shapes/a_square_has_four_sides; ✓ passed in 0.0s
 ├─ /demo/two_is_three; ✗ failed in 0.0s; lib.crs:7:6
 │    not equal
@@ -507,7 +509,8 @@ Standard error narrates what had to be compiled, as [`wonder`](#wonder) does, an
 └─ store; 0.0s
 
 demo
-└─ check; 0.1s
+├─ check; 0.1s
+└─ store; 0.0s
 
 2 lints
 ```
@@ -548,7 +551,7 @@ A file that cannot be formatted closes as `format; refused`, why following, and 
 
 ## `wonder`
 
-`curios wonder <QUERY> [SUBJECT]` answers a question from the compilation that would build the subject, and executes nothing; checking the subject is [`check`](#check)'s, so a query is always asked. The subject is the one argument, read as every command reads its own, and a query is an option, exactly one; `--witnesses`, `--footprint` and `--stage` are views beside `--name`, one at most, refused beside any other query, `--stage` alone being a query of its own. No word is both: `curios wonder --tests tests` lists the tests of the executable named `tests`. The answer goes to stdout and nothing else does; standard error narrates the units the question had to compile, each checked and stored as a build's are ([What a command reports](#what-a-command-reports)), and, where the question is `--tests`, the check of a program the cabinet did not hold, with a blank line then parting the trees from the answer. A question that reprints or reads a program — a rung, `--footprint`, `--at`, `--classes` — narrates what the program stands on and never the program, and one the cabinet answers whole narrates nothing. Exit 0 means the question was answered, including when the answer is a list of errors, and non-zero that it could not be — no such subject, no such stage, a scope that cannot be assembled — or that the program stopped before the answer, which exits as a build would: 2 when written goals alone stopped it, 1 otherwise.
+`curios wonder <QUERY> [SUBJECT]` answers a question from the compilation that would build the subject, and executes nothing; checking the subject is [`check`](#check)'s, so a query is always asked. The subject is the one argument, read as every command reads its own, and a query is an option, exactly one; `--witnesses`, `--footprint` and `--stage` are views beside `--name`, one at most, refused beside any other query, `--stage` alone being a query of its own. No word is both: `curios wonder --tests tests` lists the tests of the executable named `tests`. The answer goes to stdout and nothing else does; standard error narrates the units the question had to compile, each checked and stored as a build's are ([What a command reports](#what-a-command-reports)), and, where the question is `--tests`, the check and the filing of a program the cabinet did not hold, with a blank line then parting the trees from the answer. A question that reprints or reads a program — a rung, `--footprint`, `--at`, `--classes` — narrates what the program stands on and never the program, and one the cabinet answers whole narrates nothing. Exit 0 means the question was answered, including when the answer is a list of errors, and non-zero that it could not be — no such subject, no such stage, a scope that cannot be assembled — or that the program stopped before the answer, which exits as a build would: 2 when written goals alone stopped it, 1 otherwise.
 
 | Query | Answers |
 | --- | --- |
@@ -801,7 +804,7 @@ An edit anywhere the program was built from is a miss, and so is a damaged or ha
 
 A question — [`wonder`](#wonder), and [`check`](#check) with it — reads the cabinet and files the units it compiled from the text on disk, the units a build would have filed and no payload, so a build after a question compiles only what the question did not, and the question after it compiles nothing. A unit it finds filed from an earlier text of the same sources it compiles over that unit as a baseline, as a build does, keeping every declaration that read nothing the edit changed; what it compiles that way it files as a build would have, so the question after a saved edit is the last to compile it. It files no unit compiled from text an editor holds unsaved, nor any unit after one, so a server asking on every keystroke files nothing.
 
-A cabinet that cannot be written costs the reuse and never the answer. The command goes on: the `store` node of each unit it could not take closes `refused`, and why hangs beneath the first refused for that reason. [`wonder --server`](#wonder) says nothing of it.
+A cabinet that cannot be written costs the reuse and never the answer. The command goes on: the `store` node of each unit or program it could not take closes `refused`, and why hangs beneath the first refused for that reason. [`wonder --server`](#wonder) says nothing of it, and a question that does not narrate its program says nothing of what was refused of that program.
 
 A loose `.crs` file consults and writes nothing: it has no project, hence no cabinet. Standard input has none either, so its test program is compiled every time.
 

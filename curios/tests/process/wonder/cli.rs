@@ -1083,6 +1083,8 @@ fn a_library_checked_with_its_tests_is_narrated_as_that() {
             "Stored `/app`",
             "Checking `app`",
             "Checked `app`",
+            "Storing `app`",
+            "Stored `app`",
             "0 lints",
         ],
         "{narrated}"
