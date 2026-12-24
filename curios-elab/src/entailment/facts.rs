@@ -2326,35 +2326,39 @@ fn matched_in(term: &Term) -> Option<Matched> {
     })
 }
 
-/// A decision that is a disjunction, as the tree of its sides its `||`s make, each side as the disjunction's spelling states it.
-pub enum Disjunction {
-    /// A side, and the variable the proof's split on it puts for a proof of its case ([`split`]).
+/// A decision that is a disjunction, or a side of one, as the tree of its sides.
+///
+/// **A side that is a match is read as the operator it says**, `||` or `Bool/not` ([`Matched`]), as a bound that is one alone is: the tree holds the operator's sides, and a proof of the operator is restated of the match ([`Disjunction::as_stated`]).
+pub struct Disjunction {
+    /// The decision, as the disjunction it is a side of spells it.
+    pub stated: Term,
+    /// The match `stated` is, where `parts` are the operator's.
+    pub matched: Option<Matched>,
+    pub parts: Parts,
+}
+
+/// What a [`Disjunction`] is read as.
+pub enum Parts {
+    /// One decision, and the variable the proof's split on it puts for a proof of its case ([`split`]).
     Side { decision: Term, case: Free },
-    Or {
-        whole: Term,
-        left: Box<Disjunction>,
-        right: Box<Disjunction>,
-    },
+    /// `first || second`.
+    Or(Box<[Disjunction; 2]>),
 }
 
 impl Disjunction {
-    /// The decision this part of the tree is.
-    pub fn decision(&self) -> &Term {
-        match self {
-            Disjunction::Side { decision, .. } => decision,
-            Disjunction::Or { whole, .. } => whole,
+    /// The sides, left to right, each with its case's variable.
+    pub fn sides(&self) -> Vec<(&Term, Free)> {
+        match &self.parts {
+            Parts::Side { decision, case } => vec![(decision, *case)],
+            Parts::Or(sides) => sides.iter().flat_map(Disjunction::sides).collect(),
         }
     }
 
-    /// The sides, left to right, each with its case's variable.
-    pub fn sides(&self) -> Vec<(&Term, Free)> {
-        match self {
-            Disjunction::Side { decision, case } => vec![(decision, *case)],
-            Disjunction::Or { left, right, .. } => {
-                let mut sides = left.sides();
-                sides.extend(right.sides());
-                sides
-            }
+    /// `proof`, of what the decision is read as, as one of the decision as it is stated.
+    pub fn as_stated(&self, context: &mut Context, proof: Lowered) -> Lowered {
+        match &self.matched {
+            Some(matched) => matched.to_match(context, proof),
+            None => proof,
         }
     }
 }
@@ -2377,20 +2381,45 @@ pub fn disjunction(context: &mut Context, decision: &Term) -> Result<Option<Disj
     let Some((left, right)) = parts else {
         return Ok(None);
     };
-    let side = |context: &mut Context, side: Term| -> Result<Disjunction, Error> {
-        Ok(match recurse(|| disjunction(context, &side))? {
-            Some(tree) => tree,
-            None => Disjunction::Side {
-                case: context.fresh(None),
-                decision: side,
-            },
-        })
-    };
-    Ok(Some(Disjunction::Or {
-        whole: decision.clone(),
-        left: Box::new(side(context, left)?),
-        right: Box::new(side(context, right)?),
+    Ok(Some(Disjunction {
+        stated: decision.clone(),
+        matched: None,
+        parts: either(context, left, right)?,
     }))
+}
+
+/// `left || right`, each side read.
+fn either(context: &mut Context, left: Term, right: Term) -> Result<Parts, Error> {
+    let left = recurse(|| side(context, left))?;
+    let right = recurse(|| side(context, right))?;
+    Ok(Parts::Or(Box::new([left, right])))
+}
+
+/// A side of a disjunction: the tree of its own sides, where it is a disjunction or a match that says one, the negation a match says, and otherwise the decision as it stands.
+fn side(context: &mut Context, stated: Term) -> Result<Disjunction, Error> {
+    if let Some(tree) = disjunction(context, &stated)? {
+        return Ok(tree);
+    }
+    let matched = matched(context, &stated)?;
+    let (matched, parts) = match matched.as_ref().map(Matched::operator) {
+        Some(Intrinsic::BoolOr(left, right)) => (matched, either(context, left, right)?),
+        Some(negation @ Intrinsic::BoolXor(..)) => {
+            let decision = Term::intrinsic(negation);
+            let case = context.fresh(None);
+            (matched, Parts::Side { decision, case })
+        }
+        // A conjunction is no comparison, written as the operator or as the match.
+        _ => {
+            let decision = stated.clone();
+            let case = context.fresh(None);
+            (None, Parts::Side { decision, case })
+        }
+    };
+    Ok(Disjunction {
+        stated,
+        matched,
+        parts,
+    })
 }
 
 /// Whether `head` is `name` at any instance, as an elaborated statement writes a declaration.

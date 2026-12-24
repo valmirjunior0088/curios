@@ -142,6 +142,27 @@ const ROWS: &[Row] = &[
         "c: Nat, p: Holds(0x2400 <= c && c < 0x2440)",
         "Holds(0x20 <= c && (c < 0x7F || 0x9F < c))",
     ),
+    // A side that is a match saying `||` or `Bool/not`, read as the operator and proved of the match: a disjunction inside one of its own kind, on either side of the operator, and a negation first and last.
+    claim(
+        "x: Nat, p: Holds(1 <= x)",
+        "Holds(match x == 1 | true => true | false => match x == 2 | true => true | false => 3 <= x end end)",
+    ),
+    claim(
+        "x: Nat, p: Holds(1 <= x)",
+        "Holds(x == 1 || (match x == 2 | true => true | false => 3 <= x end))",
+    ),
+    claim(
+        "x: Nat, p: Holds(1 <= x)",
+        "Holds((match x == 1 | true => true | false => x == 2 end) || 3 <= x)",
+    ),
+    claim(
+        "x: Nat, p: Holds(x < 10)",
+        "Holds((match x < 12 | true => false | false => true end) || x < 11)",
+    ),
+    claim(
+        "x: Nat, p: Holds(x < 10)",
+        "Holds(x < 5 || (match 11 <= x | true => false | false => true end))",
+    ),
     // `Bool/not` of an order, read as the order true exactly where it fails: a hypothesis, the goal, a side of a disjunction, a guard in either arm, at `Int`, and negated twice.
     claim("x: Nat, p: Holds(Bool/not(10 <= x))", "Holds(x < 11)"),
     claim("x: Nat, p: Holds(x < 10)", "Holds(Bool/not(11 <= x))"),
@@ -961,6 +982,11 @@ const CONTROLS: &[Row] = &[
     // A conjunction one of whose conjuncts does not follow, and a disjunction neither of whose sides does.
     claim("x: Nat, p: Holds(x < 10)", "Holds(x < 11 && x < 5)"),
     claim("x: Nat", "Holds(x < 3 || 7 < x)"),
+    // The same inside a match that says one, failing at `x = 3`.
+    claim(
+        "x: Nat, p: Holds(1 <= x)",
+        "Holds(match x == 1 | true => true | false => match x == 2 | true => true | false => 4 <= x end end)",
+    ),
     // A negated order read as the order it negates rather than the one it is.
     claim("x: Nat, p: Holds(Bool/not(x < 10))", "Holds(x < 11)"),
     // The negated goal over a truncated difference, a literal too far: it fails at `z = 0`, `y = x + 3`.

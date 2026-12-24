@@ -20,8 +20,8 @@
 
 use {
     super::{
-        Certificate, Disjunction, Fact, Facts, Respelling, Split, Target, case_of, comparison_of,
-        eliminate, global, in_scope, literal, qed, solved, split,
+        Certificate, Disjunction, Fact, Facts, Parts, Respelling, Split, Target, case_of,
+        comparison_of, eliminate, global, in_scope, literal, qed, solved, split,
     },
     crate::{Context, Error, answers_guard},
     curios_algebra::{Integral, Operation},
@@ -39,79 +39,76 @@ pub enum Written {
     Unwritten,
 }
 
-/// The proof of the disjunction `tree`, from `last`, a proof of its last side written where every other side fails: a split on each other side in turn, left to right, which where the side holds proves the disjunction from it by `or/of_first` and `or/of_second` up the tree, and where it fails holds the next split, the last of them holding `last`. Each side's decision is a reduct, written through `respelling`.
+/// The proof of the disjunction `tree`, from `last`, a proof of its last side written where every other side fails: a split on each other side in turn, left to right, which where the side holds proves the disjunction from it by `or/of_first` and `or/of_second` up the tree, and where it fails holds the next split, the last of them holding `last`. A side read as the operator a match says is proved as the operator is, and that proof restated of the match ([`Disjunction::as_stated`]). Each side's decision is a reduct, written through `respelling`.
 pub fn disjoined(
     context: &mut Context,
     tree: &Disjunction,
     last: Lowered,
     respelling: &Respelling,
 ) -> Lowered {
-    match tree {
-        Disjunction::Side { .. } => last,
-        Disjunction::Or { whole, left, right } => {
-            let statement = case_of(context, embed(&respelling.write(whole)), true);
-            let (first, second) = (
-                respelling.write(left.decision()),
-                respelling.write(right.decision()),
-            );
-            let fails = Lowered::apply(
-                global(context.syntax().entailment.or_second),
-                [
-                    embed(&first),
-                    embed(&second),
-                    recurse(|| disjoined(context, right, last, respelling)),
-                ],
-            );
-            let or_first = context.syntax().entailment.or_first;
+    let proof = match &tree.parts {
+        Parts::Side { .. } => last,
+        Parts::Or(sides) => {
+            let [left, right] = &**sides;
+            let [first, second] = [left, right].map(|side| embed(&respelling.write(&side.stated)));
+            let whole = match &tree.matched {
+                Some(_) => Lowered::intrinsic(Intrinsic::BoolOr(first.clone(), second.clone())),
+                None => embed(&respelling.write(&tree.stated)),
+            };
+            let statement = case_of(context, whole, true);
+            let entailment = context.syntax().entailment;
+            let (or_first, or_second) = (entailment.or_first, entailment.or_second);
+            let last = recurse(|| disjoined(context, right, last, respelling));
+            let fails = Lowered::apply(global(or_second), [first.clone(), second.clone(), last]);
             each_side(
                 context,
                 left,
-                &|proof: Lowered| {
-                    Lowered::apply(global(or_first), [embed(&first), embed(&second), proof])
+                &|_: &mut Context, proof: Lowered| {
+                    Lowered::apply(global(or_first), [first.clone(), second.clone(), proof])
                 },
                 &statement,
                 fails,
                 respelling,
             )
         }
-    }
+    };
+    tree.as_stated(context, proof)
 }
 
 /// A proof of `statement`: `holds` of a proof of `tree` where one of its sides holds, split on each side left to right, and `fails` where every side fails.
 fn each_side(
     context: &mut Context,
     tree: &Disjunction,
-    holds: &dyn Fn(Lowered) -> Lowered,
+    holds: &dyn Fn(&mut Context, Lowered) -> Lowered,
     statement: &Lowered,
     fails: Lowered,
     respelling: &Respelling,
 ) -> Lowered {
-    match tree {
-        Disjunction::Side { decision, case } => {
-            let holds = holds(Lowered::free_var(case));
+    // A proof of what `tree` is read as, where it holds.
+    let read = |context: &mut Context, proof: Lowered| {
+        let proof = tree.as_stated(context, proof);
+        holds(context, proof)
+    };
+    match &tree.parts {
+        Parts::Side { decision, case } => {
+            let holds = read(context, Lowered::free_var(case));
             let guard = respelling.write(decision);
             split(context, &guard, *case, statement, fails, holds)
         }
-        Disjunction::Or { left, right, .. } => {
+        Parts::Or(sides) => {
+            let [left, right] = &**sides;
+            let [first, second] = [left, right].map(|side| embed(&respelling.write(&side.stated)));
             let entailment = context.syntax().entailment;
-            let (first, second) = (
-                respelling.write(left.decision()),
-                respelling.write(right.decision()),
-            );
             let (or_first, or_second) = (entailment.or_first, entailment.or_second);
-            let by_second = |proof: Lowered| {
-                holds(Lowered::apply(
-                    global(or_second),
-                    [embed(&first), embed(&second), proof],
-                ))
+            let by_second = |context: &mut Context, proof: Lowered| {
+                let sides = [first.clone(), second.clone(), proof];
+                read(context, Lowered::apply(global(or_second), sides))
             };
             let fails =
                 recurse(|| each_side(context, right, &by_second, statement, fails, respelling));
-            let by_first = |proof: Lowered| {
-                holds(Lowered::apply(
-                    global(or_first),
-                    [embed(&first), embed(&second), proof],
-                ))
+            let by_first = |context: &mut Context, proof: Lowered| {
+                let sides = [first.clone(), second.clone(), proof];
+                read(context, Lowered::apply(global(or_first), sides))
             };
             recurse(|| each_side(context, left, &by_first, statement, fails, respelling))
         }
