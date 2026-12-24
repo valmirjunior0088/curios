@@ -201,6 +201,23 @@ test a_number_converts_to_an_integer_and_a_float =>
             "0.1 is the float nearest it",
             Flt/identical(Json/Number/to_flt(number("0.1")), +0.1))]);
 
+-- A number is read out of a text of its own by `Json/Number/parse`, and a text that is no number is refused: a list's comma or a closing brace after the digits, which a document would take for its own, among them.
+test a_number_is_read_from_a_text_of_its_own =>
+    let whole() -> Parse(Str, Json/Number) =>
+        let read = Json/Number/parse()!;
+        let () = Parse/eof()!;
+        Parse/pure(read);
+    let read(input: Str) -> Str =>
+        match Parse/run(whole(), input)
+        | success(n) => Json/encode(Json/num(n))
+        | failure(_) => "no number"
+        end;
+    Test/equal(
+        Str/join(
+            [read("12"), read("-0.50e1"), read("1,2"), read("1}"), read("abc"), read("")],
+            "|"),
+        "12|-5|no number|no number|no number|no number");
+
 -- RFC 8259 §6's number rule at its edges: an integer part is `0` or opens with another digit, a point owes a digit and so does an exponent, and no sign but a minus opens a number.
 test a_number_is_read_by_the_grammars_own_rule =>
     Test/equal(

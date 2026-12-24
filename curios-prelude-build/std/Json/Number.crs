@@ -1,3 +1,6 @@
+mod parse
+pub use parse/{let parse}
+
 use /std/{Int, Nat, Flt, Bool, Char, Str, Option, Spell, prove}
 use /std/ops/{Eql}
 use /std/Bool/{True, Holds}
@@ -9,7 +12,7 @@ pub let canonical(negative: Bool, digits: Str, exponent: Int) -> Bool =>
     | false => Bool/not(Str/starts_with(digits, "0")) && Bool/not(Str/ends_with(digits, "0"))
     end;
 
---- An exact decimal number, its digits scaled by a power of ten and held one way, so `1`, `1.0` and `10e-1` are one number: what RFC 8259 §6 makes a JSON number, a decimal numeral of any size and precision. The digits are held as they were written, so reading and writing one costs its length, and what it is worth as an integer or a float is worked out where one is asked for. Its representation is this module's own: a number is made by `of_digits`, `of`, `of_int` and `try_of_flt`, each of which is handed digits and nothing else, so what it holds is a numeral.
+--- An exact decimal number, its digits scaled by a power of ten and held one way, so `1`, `1.0` and `10e-1` are one number: what RFC 8259 §6 makes a JSON number, a decimal numeral of any size and precision. The digits are held as they were written, so reading and writing one costs its length, and what it is worth as an integer or a float is worked out where one is asked for. Its representation is this module's own: a number is made by `parse`, `of`, `of_int` and `try_of_flt`, each of which hands on digits and nothing else, so what it holds is a numeral.
 pub struct Number: Type {
     --- Whether the number is below zero.
     negative: Bool,
@@ -33,8 +36,8 @@ satisfy Spell(Number) {
     ..
 }
 
---- The number `run` spells, a run of decimal digits, scaled by `10^exponent` and below zero where `negative`: a zero that opens the run is dropped, and one that closes it moved into the exponent.
-pub let of_digits(negative: Bool, run: Str, exponent: Int) -> Number =>
+-- The number `run` spells, a run of decimal digits, scaled by `10^exponent` and below zero where `negative`: a zero that opens the run is dropped, and one that closes it moved into the exponent. Private, since nothing here holds `run` to be digits: whoever calls it hands a run it read or wrote as such.
+let of_digits(negative: Bool, run: Str, exponent: Int) -> Number =>
     match Str/strip_prefix(run, "0")
     | some(rest) => of_digits(negative, rest, exponent)
     | none() =>
