@@ -28,9 +28,9 @@ pub use Refusal/{let Refusal}
 pub mod Framing
 pub use Framing/{let Framing}
 
---- The pieces a message is read in: its head, a body of a stated length, a chunked body.
+--- The pieces a message is read in: its head, a body of a stated length, each chunk of a chunked one, a body the close ends.
 ---
---- Each takes the bytes held so far and answers the piece, a refusal, or a request for more. They hold no stream, so a program with its own transport reads HTTP through them, as the server and the client do.
+--- Each takes the bytes held so far and answers the piece and how many of them it used, a refusal, or a request for more. They hold no stream, so a program with its own transport reads HTTP through them, as the server and the client do.
 pub mod read
 
 --- A head's lines: the start line of each direction and the field lines after it.

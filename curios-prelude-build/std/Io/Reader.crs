@@ -3,32 +3,35 @@ pub mod piece
 
 use /std/{Nat, Bytes, Byte, Bool, Str, Option, Result, Spell, Box, Io, Try}
 use /std/ops/{Eql, Monad}
+use /std/Bool/{Holds}
 use /std/Io/{Error, Latch}
 
---- What a piece made of the bytes it was asked of.
+--- What a piece made of `held`, the bytes it was asked of.
 ---
---- A piece holds no stream: a reader asks it again once more bytes have arrived, and whoever asked the reader decides what a stream that ended means.
-pub induct Step(St: Type, R: Type, A: Type): pub Type
---- Not all of it has arrived: where to resume, and the bytes still held, so the next look reads none of them twice.
-| more(St, Bytes)
---- The piece, and the bytes after it.
-| took(A, Bytes)
+--- A piece holds no stream and no bytes: a reader asks it again of the same bytes and those that arrived after them, and whoever asked the reader decides what a stream that ended means.
+pub induct Step(held: Bytes, St: Type, R: Type, A: Type): pub Type
+--- Not all of it has arrived, and every byte stays held: where to resume, so the next look reads none of them twice.
+| more(St)
+--- The piece, and how many bytes from the front it was: those after them stay held.
+| took(A, used: Nat, @within: Holds(used <= Bytes/length(held)))
 --- The bytes are not the piece, and why.
 | refused(R)
 end
 
 satisfy (
+    @held: Bytes,
     @St: Type,
     @R: Type,
     @A: Type,
     use Eql(St),
     use Eql(R),
     use Eql(A),
-) -> Eql(Step(St, R, A)) {
+) -> Eql(Step(held, St, R, A)) {
     ..
 }
 
 satisfy (
+    @held: Bytes,
     @St: Type,
     @R: Type,
     @A: Type,
@@ -38,18 +41,19 @@ satisfy (
     use Eql/Lawful(R),
     use Eql(A),
     use Eql/Lawful(A),
-) -> Eql/Lawful(Step(St, R, A)) {
+) -> Eql/Lawful(Step(held, St, R, A)) {
     ..
 }
 
 satisfy (
+    @held: Bytes,
     @St: Type,
     @R: Type,
     @A: Type,
     use Spell(St),
     use Spell(R),
     use Spell(A),
-) -> Spell(Step(St, R, A)) {
+) -> Spell(Step(held, St, R, A)) {
     ..
 }
 
@@ -59,18 +63,23 @@ pub induct Stop(St: Type, R: Type): pub Type
 | refused(R)
 --- The stream ended first: where the piece stood.
 | ended(St)
---- The stream failed: where the piece stood, and the failure.
+--- The stream failed: where the piece stood, and the failure, the first its reader met.
 | failed(St, Error)
 end
 
--- What a reader keeps: the bytes read past the last piece, how many pieces have been cut from them, and the latch the branches waiting on its stream wait on as well, kept until a change trips it and the next one to wait makes another.
+-- What a reader keeps: the bytes read past the last piece, how many pieces have been cut from them, the first failure its stream met, and the latch the branches waiting on its stream wait on as well, kept until a change trips it and the next one to wait makes another.
 struct Held: Type {
     cuts: Nat,
     bytes: Bytes,
+    failed: Option(Error),
     waiting: Option(Latch),
 }
 
---- A stream with the bytes read ahead of what was asked of it, kept beside the stream: a read answers its piece, and the reader it was asked of is the reader after it. A read that a deadline abandons has put back what it took, and two branches reading one reader each get whole pieces.
+--- A stream with the bytes read ahead of what was asked of it, kept beside the stream: a read answers its piece, and the reader it was asked of is the reader after it. A read that a deadline abandons has taken nothing that had arrived, and two branches reading one reader each get whole pieces.
+---
+--- A stream that failed is not read again: a piece the bytes held answer is still cut, and any other read answers the first failure the stream met. An end is not kept, so a read after one asks the stream again, which a file that has grown answers with more.
+---
+--- To read on after a failure, make another reader over the stream. `held` answers what this one keeps, which came before the failure, and whether what comes after joins it is the program's to say. A stream that failed for good may answer the new reader an end.
 pub struct Reader(S: Type): Type {
     stream: S,
     limit: Nat,
@@ -79,7 +88,8 @@ pub struct Reader(S: Type): Type {
 
 --- A reader over `stream` whose named reads refuse a piece past `limit` bytes.
 pub let within(@S: Type, stream: S, limit: Nat) -> Io(Reader(S)) =>
-    let ahead = Box/new(Held { cuts = 0, bytes = 0x[], waiting = Option/none() })!;
+    let ahead =
+        Box/new(Held { cuts = 0, bytes = 0x[], failed = Option/none(), waiting = Option/none() })!;
     Io/pure(Reader { stream = stream, limit = limit, ahead = ahead });
 
 --- A reader over `stream` whose named reads refuse a piece past 1 MiB.
@@ -95,15 +105,17 @@ let drained(@S: Type, r: Reader(S)) -> Io(Bytes) =>
     Box/change(r.ahead, (now: Held) =>
         (Held { ..now, cuts = now.cuts + 1, bytes = 0x[] }, now.bytes));
 
--- What `f` answers beside what it leaves `r` holding, and every branch waiting on `r` woken where that is another count of bytes than there was, for each to ask its piece of them. A change that leaves none wakes nothing: there is nothing to ask of.
+-- What `f` answers beside what it leaves `r` holding, and every branch waiting on `r` woken where that is another count of bytes than there was, for each to ask its piece of them, or a failure where there was none, for each to answer it. A change that leaves neither wakes nothing: there is nothing to look at.
 let changed(@S: Type, @A: Type, r: Reader(S), f: (Held) -> {Held, A}) -> Io(A) =>
     let (answer, waiting) =
         Box/change(r.ahead, (now: Held) =>
             let (left, made) = f(now);
             let same = Bytes/length(left.bytes) == Bytes/length(now.bytes);
-            match same || Bytes/is_empty(left.bytes)
-            | true => (left, (made, Option/none()))
-            | false => (Held { ..left, waiting = Option/none() }, (made, now.waiting))
+            let more = Bool/not(same || Bytes/is_empty(left.bytes));
+            let broke = Option/is_none(now.failed) && Option/is_some(left.failed);
+            match more || broke
+            | true => (Held { ..left, waiting = Option/none() }, (made, now.waiting))
+            | false => (left, (made, Option/none()))
             end)!;
     let () =
         match waiting
@@ -142,34 +154,53 @@ let unless_woken(
             Io/Cancel/unless_tripped(latch, Try/run(action)),
             (got: Option(Result(E, A))) => Monad/pure(Result/success(got))));
 
--- Whether `r` holds other than the `bytes` a piece left at `cuts`: what another reader cut or took in meanwhile, which the piece has not been asked of.
-let touched(@S: Type, r: Reader(S), cuts: Nat, bytes: Bytes) -> Io(Bool) =>
-    Box/change(r.ahead, (now: Held) =>
-        (now, Bool/not(now.cuts == cuts && Bytes/length(now.bytes) == Bytes/length(bytes))));
+-- What a look at `r` came to: how its piece answered; or where to resume, beside how many pieces had been cut and how many bytes were held when it was asked; or where the piece stood and the failure its stream met, with nothing more to come.
+induct Looked(St: Type, R: Type, A: Type): Type
+| answered(Result(R, A))
+| wanting(St, cuts: Nat, held: Nat)
+| failed(St, Error)
+end
 
--- `piece` asked of what `now` holds, from `from` where no other reader has cut since `seen` and from `state` where one has: what it answers, beside what the reader keeps after it and how many pieces it has cut by then. A piece that kept fewer bytes than it was asked of has cut some.
+-- Whether `now` holds other bytes than the `held` a piece was asked of at `cuts`: what another reader cut or took in meanwhile, which the piece has not been asked of.
+let touched(now: Held, cuts: Nat, held: Nat) -> Bool =>
+    Bool/not(now.cuts == cuts && Bytes/length(now.bytes) == held);
+
+-- `e` kept as the failure `r`'s stream met, where none is kept already, and what `r` keeps after it.
+let failing(@S: Type, r: Reader(S), e: Error) -> Io(Held) =>
+    changed(r, (then: Held) =>
+        let kept = Held { ..then, failed = Option/or(then.failed, Option/some(e)) };
+        (kept, kept));
+
+-- How a piece that stands at `next` went unread where its stream has no more to give: by the failure its reader keeps, or, where it keeps none, by the end.
+let stopped(@St: Type, @R: Type, next: St, failed: Option(Error)) -> Stop(St, R) =>
+    match failed
+    | some(e) => Stop/failed(next, e)
+    | none() => Stop/ended(next)
+    end;
+
+-- `piece` asked of what `now` holds, from `from` where no other reader has cut since `seen` and from `state` where one has: what came of it, beside what the reader keeps after it.
 let looked(
     @St: Type,
     @R: Type,
     @A: Type,
-    piece: (St, Bytes) -> Step(St, R, A),
+    piece: (state: St, held: Bytes) -> Step(held, St, R, A),
     state: St,
     from: St,
     seen: Nat,
     now: Held,
-) -> {Held, {Step(St, R, A), Nat}} =>
+) -> {Held, Looked(St, R, A)} =>
     let at = match seen == now.cuts | true => from | false => state end;
-    let step = piece(at, now.bytes);
-    match step
-    | took(_, rest) => (Held { ..now, cuts = now.cuts + 1, bytes = rest }, (step, now.cuts + 1))
-    | refused(_) => (now, (step, now.cuts))
-    | more(_, bytes) =>
-        let cuts =
-            match Bytes/length(bytes) == Bytes/length(now.bytes)
-            | true => now.cuts
-            | false => now.cuts + 1
-            end;
-        (Held { ..now, cuts = cuts, bytes = bytes }, (step, cuts))
+    match piece(at, now.bytes)
+    | took(a, used, @within) =>
+        (
+            Held { ..now, cuts = now.cuts + 1, bytes = Bytes/drop(now.bytes, used, @within) },
+            Looked/answered(Result/success(a)))
+    | refused(why) => (now, Looked/answered(Result/failure(why)))
+    | more(next) =>
+        match now.failed
+        | some(e) => (now, Looked/failed(next, e))
+        | none() => (now, Looked/wanting(next, now.cuts, Bytes/length(now.bytes)))
+        end
     end;
 
 -- `take` where the search has come to: `from` is where the last look left it and `seen` the count of pieces cut then.
@@ -180,43 +211,52 @@ let take_from(
     @A: Type,
     use Io/Read(S),
     r: Reader(S),
-    piece: (St, Bytes) -> Step(St, R, A),
+    piece: (state: St, held: Bytes) -> Step(held, St, R, A),
     state: St,
     from: St,
     seen: Nat,
 ) -> Try((A: Type) => Io/Read/On(@S, A), Stop(St, R), A) =>
-    let (step, cuts) = changed(r, (now: Held) => looked(piece, state, from, seen, now))!;
+    let step = changed(r, (now: Held) => looked(piece, state, from, seen, now))!;
     match step
-    | took(a, _) => Try/pure(a)
-    | refused(why) => Try/raise(Stop/refused(why))
-    | more(next, bytes) =>
+    | answered(success(a)) => Try/pure(a)
+    | answered(failure(why)) => Try/raise(Stop/refused(why))
+    | failed(next, e) => Try/raise(Stop/failed(next, e))
+    | wanting(next, cuts, held) =>
         let latch = waited(r)!;
         let arrived = unless_woken(latch, Io/read(@S, r.stream, 65536))!;
         match arrived
-        | none() => take_from(r, piece, state, next, cuts)
+        | none() =>
+            -- Woken by other bytes, which the piece is asked of, or by the failure alone, with nothing new to ask it of.
+            let now = Box/get(r.ahead)!;
+            match (touched(now, cuts, held), now.failed)
+            | (false, some(e)) => Try/raise(Stop/failed(next, e))
+            | _ => take_from(r, piece, state, next, cuts)
+            end
         | some(success(bytes(fresh))) =>
             let () =
                 changed(r, (then: Held) =>
                     (Held { ..then, bytes = 0x[..then.bytes, ..fresh] }, ()))!;
             take_from(r, piece, state, next, cuts)
         | some(success(ended())) =>
-            let moved = touched(r, cuts, bytes)!;
-            match moved
+            let now = Box/get(r.ahead)!;
+            match touched(now, cuts, held)
             | true => take_from(r, piece, state, next, cuts)
-            | false => Try/raise(Stop/ended(next))
+            | false => Try/raise(stopped(next, now.failed))
             end
         | some(failure(e)) =>
-            let moved = touched(r, cuts, bytes)!;
-            match moved
+            let now = failing(r, e)!;
+            match touched(now, cuts, held)
             | true => take_from(r, piece, state, next, cuts)
-            | false => Try/raise(Stop/failed(next, e))
+            | false => Try/raise(stopped(next, now.failed))
             end
         end
     end;
 
 --- `piece` asked of the bytes `r` holds, and asked again each time its stream yields more, until it answers: the piece, or how it went unread. The bytes after the piece, and all of them where there is none, stay in `r`.
 ---
---- The bytes are put back before every read of the stream, so a read abandoned while it waits has lost nothing. Bytes another branch leaves in `r` meanwhile, read from the stream or left by a piece it cut, end the wait, and `piece` is asked of them. A piece another branch cut is seen by its count, and the search starts over from `state`.
+--- No byte leaves `r` but with the piece it is part of, so a read abandoned while it waits has lost nothing. Bytes another branch leaves in `r` meanwhile, read from the stream or left by a piece it cut, end the wait, and `piece` is asked of them. A piece another branch cut is seen by its count, and the search starts over from `state`.
+---
+--- A stream that fails ends this read and every later one the bytes held cannot answer: the reader keeps the failure and does not read the stream again.
 pub let take(
     @S: Type,
     @St: Type,
@@ -224,7 +264,7 @@ pub let take(
     @A: Type,
     use Io/Read(S),
     r: Reader(S),
-    piece: (St, Bytes) -> Step(St, R, A),
+    piece: (state: St, held: Bytes) -> Step(held, St, R, A),
     state: St,
 ) -> Try((A: Type) => Io/Read/On(@S, A), Stop(St, R), A) =>
     take_from(r, piece, state, state, 0);

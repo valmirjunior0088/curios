@@ -82,8 +82,9 @@ let invite(
     | false => Monad/pure(Result/success(()))
     | true =>
         let held = Reader/held(r)!;
-        match read/body(limits, o.framing, read/undecoded, held)
-        | more(_, _) => Try/run(Io/write(c, Str/to_bytes("HTTP/1.1 100 Continue\r\n\r\n")))
+        match read/whole(limits, o.framing, held)
+        | failure(incomplete()) =>
+            Try/run(Io/write(c, Str/to_bytes("HTTP/1.1 100 Continue\r\n\r\n")))
         | _ => Monad/pure(Result/success(()))
         end
     end;

@@ -249,11 +249,11 @@ pub let try_of_bytes(
     bytes: Bytes,
 ) -> Result(Refusal, Request) =>
     match read/head(limits, true, read/unsearched, bytes)
-    | more(_, _) => Result/failure(Refusal/incomplete())
+    | more(_) => Result/failure(Refusal/incomplete())
     | refused(why) => Result/failure(why)
-    | took(lines, rest) =>
+    | took(lines, used, @within) =>
         let head = head_of(lines)!;
         let delimited = framing(head)!;
-        let (body, _) = read/whole(limits, delimited, rest)!;
+        let (body, _) = read/whole(limits, delimited, Bytes/drop(bytes, used, @within))!;
         from_head(scheme, head, body)
     end;

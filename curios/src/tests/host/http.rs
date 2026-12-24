@@ -520,6 +520,10 @@ fn a_reply_cut_short_is_incomplete_with_what_arrived(client: &Compiled) {
             "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n4\r\nWiki\r\n5\r\npe",
             "incomplete 200 Wiki",
         ),
+        (
+            "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n4\r\nWiki\r\n",
+            "incomplete 200 Wiki",
+        ),
         ("HTTP/1.1 200 OK\r\nContent-Le", "incomplete"),
         ("", "incomplete"),
         ("HTTP/1.1 200 OK\r\n\r\nhello", "200 hello"),

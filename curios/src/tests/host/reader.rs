@@ -65,6 +65,36 @@ const WIRE: &str = r#"
         end;
 "#;
 
+/// A stream of a program's own that fails where the program says: a read of it takes the next of what was sent on its channel, bytes or a failure, and it ends once the channel is finished.
+const BROKEN: &str = r#"
+    struct Broken: Type { Channel(Result(Io/Error, Bytes)) }
+    let after(b: Broken) -> Try(Io, Io/Error, Io/Chunk) =>
+        let got = Channel/take(b.0)!;
+        match got
+        | none() => Try/pure(Io/Chunk/ended())
+        | some(failure(why)) => Try/raise(why)
+        | some(success(bytes)) =>
+            match Bool/holds(0 < Bytes/length(bytes))
+            | some(held) => Try/pure(Io/Chunk/bytes(bytes, @held))
+            | none() => after(b)
+            end
+        end;
+    satisfy Io/Read(Broken) {
+        On(A) => Io(A),
+        read(b, n) => after(b),
+    }
+"#;
+
+/// The failure a test sends on the channel of a `Broken`.
+const FAULT: &str = "let _ = Channel/try_push(sent, Result/failure(Io/Error/other(247)))!;";
+
+/// What a stream sends on after a failure, or without one.
+const MORE: &str = r#"let _ = Channel/try_push(sent, Result/success(Str/to_bytes("tial\n")))!;"#;
+
+/// A failure with bytes right behind it, sent in one step.
+const FAULT_THEN_MORE: &str = r#"let _ = Channel/try_push(sent, Result/failure(Io/Error/other(247)))!;
+                    let _ = Channel/try_push(sent, Result/success(Str/to_bytes("tial\n")))!;"#;
+
 /// The reads answer alike however their input is cut in two: a line ends at its newline whichever chunk holds it, a carriage return before the newline goes with it, and each read begins where the one before it stopped.
 #[test]
 fn the_named_reads_answer_alike_over_every_cut_of_their_input() {
@@ -95,7 +125,7 @@ fn the_named_reads_answer_alike_over_every_cut_of_their_input() {
     }
 }
 
-/// A read a deadline abandons has put back what it took: the reader holds the bytes that had arrived, and the read after it answers the whole line. The clock climbs a second a reading, so the two-second deadline passes while the stream is quiet.
+/// A read a deadline abandons has taken nothing: the reader holds the bytes that had arrived, and the read after it answers the whole line. The clock climbs a second a reading, so the two-second deadline passes while the stream is quiet.
 #[test]
 fn a_line_a_deadline_abandons_is_read_whole_by_the_next_read() {
     let source = fill!(
@@ -224,14 +254,10 @@ fn two_branches_on_one_reader_each_get_a_whole_line() {
 fn bytes_left_by_a_piece_wake_a_branch_waiting_on_the_reader() {
     let source = fill!(
         r#"${WIRE}
-        let led(_: {}, held: Bytes) -> Io/Reader/Step({}, {}, Bytes) =>
+        let led((): {}, held: Bytes) -> Io/Reader/Step(held, {}, {}, Bytes) =>
             match held
-            | 0x[] => Io/Reader/Step/more((), held)
-            | 0x[first, ..rest] =>
-                match first == 'b'
-                | true => Io/Reader/Step/took(0x[first], rest)
-                | false => Io/Reader/Step/more((), held)
-                end
+            | 0x['b', .._] => Io/Reader/Step/took(0x['b'], 1)
+            | _ => Io/Reader/Step/more(())
             end;
         let reading(input: Io/Reader(Wire)) -> Io({}) =>
             let read = Try/run(Io/Reader/take(input, led, ()))!;
@@ -290,5 +316,169 @@ fn a_line_is_read_as_text_or_refused_where_it_is_none() {
     assert_eq!(
         String::from_utf8_lossy(&io.output()),
         "h\u{e9}llo|not_text(2)|last|<end>"
+    );
+}
+
+/// A stream that fails and then ends hands no branch a piece cut short: each of two branches on one reader answers a whole line or the failure, whichever met it, and none joins what came before the failure to what the stream sends on after it. With no failure sent, the same bytes end in a last line, and `<end>` where nothing is left.
+#[test]
+fn a_failure_reaches_every_branch_on_a_reader() {
+    for (arrival, fault, expected) in [
+        ("par", FAULT, ["<other(247)>", "<other(247)>"]),
+        ("par", "", ["<end>", "<par>"]),
+        (r"x\n", FAULT, ["<other(247)>", "<x>"]),
+        (r"x\n", "", ["<end>", "<x>"]),
+        (r"x\npar", FAULT, ["<other(247)>", "<x>"]),
+        (r"x\npar", "", ["<par>", "<x>"]),
+        ("par", FAULT_THEN_MORE, ["<other(247)>", "<other(247)>"]),
+        ("par", MORE, ["<end>", "<partial>"]),
+    ] {
+        let source = fill!(
+            r#"${WIRE}
+            ${BROKEN}
+            let named(read: Result(Io/Error, Option(Bytes))) -> Str =>
+                match read | success(none()) => "end" | _ => line(read) end;
+            let reading(input: Io/Reader(Broken)) -> Io({}) =>
+                let read = Try/run(Io/Reader/line(input))!;
+                print(Str/flatten(["<", named(read), ">"]));
+            let program() -> Io({}) =>
+                let sent = Channel/new(@Result(Io/Error, Bytes), 4)!;
+                let input = Io/Reader/new(Broken { sent })!;
+                let feed() -> Io({}) =>
+                    let _ = Channel/try_push(sent, Result/success(Str/to_bytes("${arrival}")))!;
+                    let _ = Io/yield()!;
+                    let _ = Io/yield()!;
+                    ${fault}
+                    Channel/finish(sent);
+                let _ = Io/both(Io/both(reading(input), reading(input)), feed())!;
+                Io/pure(());
+            program()
+            "#,
+            WIRE,
+            BROKEN,
+            arrival,
+            fault
+        );
+        let (system, io) = MockHost::builder().build();
+
+        run_text(&source, system).expect("the reads run");
+
+        let output = String::from_utf8_lossy(&io.output()).into_owned();
+        let mut lines = output
+            .split_inclusive('>')
+            .map(str::to_owned)
+            .collect::<Vec<_>>();
+        lines.sort();
+
+        assert_eq!(lines, expected, "{arrival:?} {fault:?}: {output:?}");
+    }
+}
+
+/// A branch woken by another's failure alone is answered the failure, and its piece is not asked again of the bytes it was asked of already: one that takes whatever has come since its first look would answer no bytes at all as an arrival. With no failure sent, each branch meets the end.
+#[test]
+fn a_branch_woken_by_a_failure_answers_it_and_asks_its_piece_nothing() {
+    for (fault, expected) in [(FAULT, "<failed><failed>"), ("", "<end><end>")] {
+        let source = fill!(
+            r#"${WIRE}
+            ${BROKEN}
+            let arrived(come: Bool, held: Bytes) -> Io/Reader/Step(held, Bool, {}, Bytes) =>
+                match come
+                | false => Io/Reader/Step/more(true)
+                | true => Io/Reader/Step/took(held, Bytes/length(held))
+                end;
+            let reading(input: Io/Reader(Broken)) -> Io({}) =>
+                let read = Try/run(Io/Reader/take(input, arrived, false))!;
+                print(
+                    match read
+                    | success(b) => match Bytes/is_empty(b) | true => "<nothing>" | false => "<bytes>" end
+                    | failure(ended(_)) => "<end>"
+                    | failure(failed(_, _)) => "<failed>"
+                    | failure(refused(_)) => "<refused>"
+                    end);
+            let program() -> Io({}) =>
+                let sent = Channel/new(@Result(Io/Error, Bytes), 4)!;
+                let input = Io/Reader/new(Broken { sent })!;
+                let feed() -> Io({}) =>
+                    let _ = Io/yield()!;
+                    let _ = Io/yield()!;
+                    ${fault}
+                    Channel/finish(sent);
+                let _ = Io/both(Io/both(reading(input), reading(input)), feed())!;
+                Io/pure(());
+            program()
+            "#,
+            WIRE,
+            BROKEN,
+            fault
+        );
+        let (system, io) = MockHost::builder().build();
+
+        run_text(&source, system).expect("the reads run");
+        assert_eq!(String::from_utf8_lossy(&io.output()), expected, "{fault:?}");
+    }
+}
+
+/// A reader whose stream failed answers the failure again, though the stream then ends, and still cuts a piece out of the bytes it holds. With no failure sent, the held bytes are the last line.
+#[test]
+fn a_failure_is_answered_by_every_later_read() {
+    for (fault, expected) in [(FAULT, "other(247)|other(247)|p"), ("", "par|<end>|")] {
+        let source = fill!(
+            r#"${WIRE}
+            ${BROKEN}
+            let program() -> Io({}) =>
+                let sent = Channel/new(@Result(Io/Error, Bytes), 4)!;
+                let input = Io/Reader/new(Broken { sent })!;
+                let _ = Channel/try_push(sent, Result/success(Str/to_bytes("par")))!;
+                ${fault}
+                let _ = Channel/finish(sent)!;
+                let a = Try/run(Io/Reader/line(input))!;
+                let b = Try/run(Io/Reader/line(input))!;
+                let c = Try/run(Io/Reader/exactly(input, 1))!;
+                let one = match c | success(found) => text(found.bytes) | failure(why) => Show/show(why) end;
+                print(Str/join([line(a), line(b), one], "|"));
+            program()
+            "#,
+            WIRE,
+            BROKEN,
+            fault
+        );
+        let (system, io) = MockHost::builder().build();
+
+        run_text(&source, system).expect("the reads run");
+        assert_eq!(String::from_utf8_lossy(&io.output()), expected, "{fault:?}");
+    }
+}
+
+/// A stream that goes on after a failure is read on through another reader: the first keeps what came before the failure, and answers the failure still.
+#[test]
+fn a_stream_is_read_on_after_a_failure_through_another_reader() {
+    let source = fill!(
+        r#"${WIRE}
+        ${BROKEN}
+        let program() -> Io({}) =>
+            let sent = Channel/new(@Result(Io/Error, Bytes), 4)!;
+            let stream = Broken { sent };
+            let input = Io/Reader/new(stream)!;
+            let _ = Channel/try_push(sent, Result/success(Str/to_bytes("par")))!;
+            ${FAULT}
+            let _ = Channel/try_push(sent, Result/success(Str/to_bytes("tial\n")))!;
+            let _ = Channel/finish(sent)!;
+            let first = Try/run(Io/Reader/line(input))!;
+            let before = Io/Reader/held(input)!;
+            let again = Io/Reader/new(stream)!;
+            let after = Try/run(Io/Reader/line(again))!;
+            let still = Try/run(Io/Reader/line(input))!;
+            print(Str/join([line(first), text(before), line(after), line(still)], "|"));
+        program()
+        "#,
+        WIRE,
+        BROKEN,
+        FAULT
+    );
+    let (system, io) = MockHost::builder().build();
+
+    run_text(&source, system).expect("the reads run");
+    assert_eq!(
+        String::from_utf8_lossy(&io.output()),
+        "other(247)|par|tial|other(247)"
     );
 }

@@ -75,12 +75,14 @@ let patience: Duration =
 let arrival(
     arrived: Bool,
     held: Bytes,
-) -> Reader/Step(Bool, {}, {inputs: List(Input), replies: List(Reply)}) =>
+) -> Reader/Step(held, Bool, {}, {inputs: List(Input), replies: List(Reply)}) =>
     match arrived
-    | false => Reader/Step/more(true, held)
+    | false => Reader/Step/more(true)
     | true =>
         let read = Input/decode(held);
-        Reader/Step/took((inputs = read.inputs, replies = read.replies), read.rest)
+        Reader/Step/took(
+            (inputs = read.inputs, replies = read.replies),
+            Bytes/length(held) - Bytes/length(read.rest))
     end;
 
 -- What the terminal answers of what it was asked, and the inputs that came with the answers: read until the device attributes arrive, the input ends, or the terminal keeps the session waiting past `patience`.
@@ -190,12 +192,12 @@ pub let draw(
     end;
 
 -- One arrival of input and the inputs it completes, what it leaves undecoded staying held: the state is whether the arrival has come.
-let burst(arrived: Bool, held: Bytes) -> Reader/Step(Bool, {}, List(Input)) =>
+let burst(arrived: Bool, held: Bytes) -> Reader/Step(held, Bool, {}, List(Input)) =>
     match arrived
-    | false => Reader/Step/more(true, held)
+    | false => Reader/Step/more(true)
     | true =>
         let decoded = Input/decode(held);
-        Reader/Step/took(decoded.inputs, decoded.rest)
+        Reader/Step/took(decoded.inputs, Bytes/length(held) - Bytes/length(decoded.rest))
     end;
 
 --- The next burst of input, waiting until one arrives; `none` once the terminal's input has ended. What arrived where the session opened is the first burst. A read that fails is raised, the one a burst opens with and the one it waits on for the rest of a key alike. Where the terminal speaks the kitty keyboard protocol its Escape key is a sequence of its own, so bytes a burst leaves held are always the start of one and wait for the next; elsewhere a lone Escape is the key once nothing more comes.
@@ -247,7 +249,7 @@ let arrived(@at: Io/Scope, s: Session(at)) -> Try(Io/Scoped(at), Io/Error, Optio
                         Reader/take(
                             s.input,
                             ((): {}, held: Bytes) =>
-                                Reader/Step/took(Input/flush(held).inputs, 0x[]),
+                                Reader/Step/took(Input/flush(held).inputs, Bytes/length(held)),
                             ()));
                 let flushed = flushing!;
                 match flushed
