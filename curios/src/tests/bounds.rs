@@ -1675,7 +1675,7 @@ fn a_counterexample_spells_an_atom_as_the_bound_states_it() {
     }
 }
 
-/// A proof found of the statement `prove()` leaves implicit names what the statement names, as a proof of the same statement written does: a `let` standing for a call not shown to end is named, and the proof reaches no such call. The control states the call itself, which a proof may not reach.
+/// A proof found of the statement `prove()` leaves implicit names what the statement names, as a proof of the same statement written does: a `let` standing for a call not shown to end is named, and so is one standing for a part of the sum another stands for, and the proof reaches no such call. A proof reaches no call its statement holds unnamed.
 #[test]
 fn a_proof_found_of_an_implicit_statement_names_what_the_statement_names() {
     let over = |body: &str| typecheck(&format!("{HEADER}\n{body}\nIo/pure(())"));
@@ -1687,11 +1687,37 @@ fn a_proof_found_of_an_implicit_statement_names_what_the_statement_names() {
         assert!(accepted.is_ok(), "{asked}: {accepted:?}");
     }
 
-    let refused = over(
+    // A part of a sum a `let` stands for is named by its own `let`, through a second one, inside a difference and in a field of a tuple, and by the field of a tuple the sum reads it from.
+    for body in [
+        "let row(n: Nat) -> Nat => let s = Nat/sqrt(n); let r = s + 1; let _p: Holds(r <= r) = prove(); r;",
+        "let row(n: Nat) -> Nat => let s = Nat/sqrt(n); let r = s + 1; let t = r + 1; let _p: Holds(r <= t) = prove(); t;",
+        "let row(n: Nat) -> Nat => let s = Nat/sqrt(n); let t = s - 1; let r = t + 1; let _p: Holds(r <= r) = prove(); r;",
+        "let row(n: Nat) -> Nat => let s = Nat/sqrt(n); let p = (s + 1, 0); let _p: Holds(p.0 <= p.0) = prove(); s;",
+        "let row(n: Nat) -> Nat => let p = (Nat/sqrt(n), 0); let r = p.0 + 1; let _p: Holds(r <= r) = prove(); r;",
+    ] {
+        let accepted = over(body);
+        assert!(accepted.is_ok(), "{body}: {accepted:?}");
+    }
+
+    // What the bound does not stand on is never read, whatever it would cost: a `let` beside the ones it does, and the value of a field an arm matched on, which is there what the arm says it is.
+    for body in [
+        "let row(x: Nat) -> Nat => let b = slow(100000000); let p = (b, x / 2 + 1); let _p: Holds(p.1 <= p.1) = prove(); x;",
+        "let row(x: Nat) -> Nat => let p = (slow(x + 100000000), 0); match p.0 | 0 => 0 | _k + 1 => let _p: Holds(p.0 <= p.0) = prove(); 0 end;",
+    ] {
+        let accepted = over(&format!(
+            "let slow(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => slow(k) end;\n{body}"
+        ));
+        assert!(accepted.is_ok(), "{body}: {accepted:?}");
+    }
+
+    // The controls state the call itself, in the statement and as a part of a tuple's field that no `let` names.
+    for body in [
         "let row(n: Nat) -> Nat => let _p: Holds(Nat/sqrt(n) <= Nat/sqrt(n) + 1) = prove(); n;",
-    )
-    .expect_err("the proof reaches the call the statement names");
-    assert!(refused.contains("reaches `Nat/sqrt`"), "{refused}");
+        "let row(n: Nat) -> Nat => let p = (Nat/sqrt(n) + 1, 0); let _p: Holds(p.0 <= p.0) = prove(); n;",
+    ] {
+        let refused = over(body).expect_err("the proof reaches the call the statement names");
+        assert!(refused.contains("reaches `Nat/sqrt`"), "{body}: {refused}");
+    }
 }
 
 /// A recursive call the procedure read one unfolding past is named wherever a report shows it, as every other term of a report is, and never spelled as the group it unfolds to: an atom of a counterexample, under a refused bound and under a goal standing at one, a fact and an atom of a case no arm takes, and the proposition a bound reduces to.

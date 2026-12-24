@@ -31,18 +31,19 @@ use {
     },
     curios_algebra::{Integral, Monomial, Operation},
     curios_analysis::{
-        ClassFound, Classes, RESOLVED_SPELLING_LAYERS, atoms_in, classed_in, is_node,
+        ClassFound, Classes, RESOLVED_SPELLING_LAYERS, RefinedWritten, WeakHeadHost, atoms_in,
+        classed_in, is_node,
     },
     curios_common::{BoundLaws, Plicity, SyntaxName, recurse},
     curios_core::{
-        Apply, Build, Cases, Entry, Free, Global, HeadKey, InductType, Instance, Intrinsic, Match,
-        Nat, Probe, Proj, StructType, Subterm, Term, TupleType, Universes, WitnessKey,
-        instantiate_universes,
+        Apply, Build, Cases, Enter, Entry, Free, Global, HeadKey, InductType, Instance, Intrinsic,
+        Match, Nat, Probe, Proj, StructType, Subterm, Term, TupleType, Universes, WitnessKey,
+        instantiate_universes, project_literal,
     },
     curios_num::{Integer, Natural},
     curios_surface::{Lowered, embed},
     curios_tracing::profile,
-    std::collections::HashSet,
+    std::collections::{HashMap, HashSet},
 };
 
 /// Where a fact came from, for the report.
@@ -282,22 +283,26 @@ pub struct Respelling<'a>(Vec<&'a (Term, Term)>);
 
 impl<'a> Respelling<'a> {
     pub fn of(spelled: &'a [(Term, Term)]) -> Self {
-        let mut pending: Vec<&(Term, Term)> = Vec::new();
+        let mut pending: HashMap<&Term, &(Term, Term)> = HashMap::new();
         for spelling in spelled {
-            if !constant(&spelling.0) && !pending.iter().any(|(known, _)| *known == spelling.0) {
-                pending.push(spelling);
+            if !constant(&spelling.0) {
+                pending.entry(&spelling.0).or_insert(spelling);
             }
         }
+        // One walk of all the reducts, which leaves a term once it has left every term inside it: the order it leaves the reducts in, turned round, is each before those inside it.
         let mut ordered = Vec::with_capacity(pending.len());
-        while let Some(at) = (0..pending.len()).find(|&index| {
-            let (reduct, _) = pending[index];
-            !pending
-                .iter()
-                .enumerate()
-                .any(|(other, (outer, _))| other != index && outer.mentions_term(reduct))
-        }) {
-            ordered.push(pending.swap_remove(at));
+        let mut seen = HashSet::new();
+        for (reduct, _) in spelled.iter().rev() {
+            reduct.walk(
+                &mut (&mut pending, &mut ordered),
+                |_, term| match seen.insert(term.identity()) {
+                    true => Enter::Descend,
+                    false => Enter::Skip(()),
+                },
+                |(pending, ordered), term, _| ordered.extend(pending.remove(term)),
+            );
         }
+        ordered.reverse();
         Self(ordered)
     }
 
@@ -1457,6 +1462,10 @@ fn reading(context: &mut Context, classes: &mut Classes, term: &Term) -> Result<
 ///
 /// A leaf that is an application reducing to an intrinsic, as an operator's call through its concept does, has its explicit arguments spelled in turn: the view reads the reduct's operands, and the proof writer puts each atom among them at a place of the certificate's environment ([`write`](super::write)), so an atom inside the reduct is written as the argument it was read from, and never as its own reduct, which may be any size.
 ///
+/// A leaf that is a local definition, or a field of a literal one of them is, has what it is written as spelled in turn ([`written_as`]), so in `let s = f(n); let r = s + 1;` a proof about `r` names `s`, and never the call, which it may not be allowed to name.
+///
+/// Nothing is reduced that the reduct of a leaf did not read, and a leaf whose reduct is a constant holds no atom to name: a `let` beside the ones a bound stands on costs it nothing.
+///
 /// Each term is read once, however many times `stated` names it: a side read by value over a chain of `let`s is a graph whose tree doubles at every line.
 fn spell(
     context: &mut Context,
@@ -1483,11 +1492,14 @@ fn spell_within(
         return Ok(());
     }
     let reduct = solved(context, stated)?;
-    let opened = matches!(&*reduct, Subterm::Intrinsic(_));
-    if reduct != *stated && !spelled.iter().any(|(known, _)| *known == reduct) {
+    let holds_atoms = matches!(&*reduct, Subterm::Intrinsic(_)) && !constant(&reduct);
+    if reduct != *stated {
         spelled.push((reduct, stated.clone()));
     }
-    if opened && let Subterm::Apply(apply) = &**stated {
+    if !holds_atoms {
+        return Ok(());
+    }
+    if let Subterm::Apply(apply) = &**stated {
         let operands = apply
             .arguments
             .iter()
@@ -1496,10 +1508,35 @@ fn spell_within(
             recurse(|| spell_within(context, &argument.term, spelled, read))?;
         }
     }
-    Ok(())
+    match written_as(context, stated) {
+        Some(written) => recurse(|| spell_within(context, &written, spelled, read)),
+        None => Ok(()),
+    }
 }
 
-/// What each leaf of `stated` stands for as written ([`beneath`]), its own leaves recorded in `named` as [`spell`] records them, so a report names an atom inside a leaf's reduct by the operand its author wrote and not by the body that operand unfolds to: each term looked beneath is remembered in `looked`, and each [`spell`] read in `read`. A proof names what the statements in scope state and nothing beneath it: those operands are stated by the definition or the operator a leaf stands for, so they are names for a report alone.
+/// What the local definition `stated` is written as, or the field `stated` reads of a literal one of them is written as, nothing reduced on the way: the term an author wrote for it, whose leaves a proof may name as it names `stated`. A field an arm matched on is what the arm's equation says, as reduction reads it ahead of the literal, whose own value nothing has computed there. `None` for a term that is neither.
+fn written_as(context: &mut Context, stated: &Term) -> Option<Term> {
+    match &**stated {
+        Subterm::Var(var) => context.var_reduct(var.as_free()?).cloned(),
+        Subterm::Proj(Proj { head, field }) => {
+            match context.refined_written(stated) {
+                RefinedWritten::Answer(value) => return Some(value),
+                RefinedWritten::SetAside => return None,
+                RefinedWritten::Silent => {}
+            }
+            let mut head = head.clone();
+            loop {
+                head = match project_literal(field, head) {
+                    Ok(component) => return Some(component),
+                    Err(head) => recurse(|| written_as(context, &head))?,
+                };
+            }
+        }
+        _ => None,
+    }
+}
+
+/// What each leaf of `stated` stands for as written ([`beneath`]), its own leaves recorded in `named` as [`spell`] records them, so a report names an atom inside a leaf's reduct by the operand its author wrote and not by the body that operand unfolds to: each term looked beneath is remembered in `looked`, and each [`spell`] read in `read`. A proof names what the statements in scope state, and what the local definitions they name are written as ([`spell`]): the other operands are stated by the operator or the definition a leaf stands for, so they are names for a report alone.
 fn name_within(
     context: &mut Context,
     stated: &Term,
