@@ -21,7 +21,7 @@ fn a_compiler_identifies_itself_the_same_way_twice() {
     assert!(record.is_file(), "the digest is recorded for next time");
 
     let recorded = fs::read_to_string(&record).unwrap();
-    assert_eq!(compiler(&cabinet).as_deref(), Some(first.as_str()));
+    assert_eq!(compiler(&cabinet), Ok(first.clone()));
     assert_eq!(
         fs::read_to_string(&record).unwrap(),
         recorded,
@@ -53,7 +53,7 @@ fn a_record_describing_another_binary_is_recomputed() {
     let record = cabinet.compiler();
     fs::write(&record, "0 0 deadbeef").unwrap();
 
-    assert_eq!(compiler(&cabinet).as_deref(), Some(truth.as_str()));
+    assert_eq!(compiler(&cabinet), Ok(truth));
     assert!(
         !fs::read_to_string(&record).unwrap().contains("deadbeef"),
         "the stale record is replaced"
@@ -76,7 +76,7 @@ fn a_compiler_replaced_while_it_runs_has_no_identity() {
     fs::write(&next, b"a compiler of a later build").unwrap();
     fs::rename(&next, &path).unwrap();
 
-    assert_eq!(identity(&running, &cabinet), None);
+    assert_eq!(identity(&running, &cabinet), Err(Unidentified::Moved));
     assert!(
         fs::read_to_string(cabinet.compiler())
             .unwrap()
@@ -92,6 +92,7 @@ fn two_binaries_digest_differently() {
     fs::write(root.join("one"), b"a compiler").unwrap();
     fs::write(root.join("two"), b"a compilor").unwrap();
 
-    assert_ne!(digest(&root.join("one")), digest(&root.join("two")));
-    assert_eq!(digest(&root.join("one")), digest(&root.join("one")));
+    let digested = |name: &str| digest(&root.join(name)).expect("a file just written");
+    assert_ne!(digested("one"), digested("two"));
+    assert_eq!(digested("one"), digested("one"));
 }

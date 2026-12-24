@@ -14,8 +14,8 @@ use {
     curios_module::{RootSource, SYNTAX, UnitSource},
     curios_package::Cabinet,
     curios_pipeline::{
-        Cache, CompileError, Judging, Unmade, Unread, compile_read, compile_units, fold_sources,
-        read_core_text, stood_in_for, test_support::compiled_read_over,
+        Cache, CompileError, Judging, Took, Unmade, Unread, compile_read, compile_units,
+        fold_sources, read_core_text, stood_in_for, test_support::compiled_read_over,
     },
     curios_prelude::{root_prefixes, with_prelude},
     curios_surface::{FormScope, ReadError, WrittenIn},
@@ -220,7 +220,8 @@ fn read(
         None => compile_read(&judging, predecessors, &SYNTAX, source.claims(), &read),
     }
     .map_err(Unbuilt::Unmade)?;
-    verdicts.put(source, &unit).expect("the unit is filed");
+    let took = verdicts.put(source, &unit).expect("a cabinet of its own");
+    assert_eq!(took, Took::Stored, "the unit is filed");
 
     Ok(unit)
 }

@@ -10,7 +10,7 @@ use {
     curios_document::Documentation,
     curios_module::{Compiled, RootSource, ScopedUnit},
     curios_package::{Named, Program, Refused, Runs, Target},
-    curios_pipeline::{Cache, CompileError, Fold, Judging, Progress, Stage, fold_sources},
+    curios_pipeline::{Cache, CompileError, Fold, Judging, Progress, Stage, Took, fold_sources},
     curios_surface::Entrypoint,
     curios_verdict::Verdicts,
     curios_wasm::Module,
@@ -223,40 +223,52 @@ impl How {
     }
 }
 
-/// The kinds of refusal the command has said why of: each is said once, beneath the first `store` node a cabinet refused for it.
-static WHY_UNSTORED: Mutex<BTreeSet<io::ErrorKind>> = Mutex::new(BTreeSet::new());
-
-/// Why a cabinet did not take what it was handed.
-struct Unstored {
-    kind: io::ErrorKind,
-    why: String,
+/// Why something was not stored, as one reason is told from another: the compiler's own reason for skipping it, by its words, and the error it could not be written for by its kind, since its text names a path of its own at each unit.
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+enum Unstored {
+    Skipped(String),
+    Refused(io::ErrorKind),
 }
 
-impl Unstored {
-    fn of(error: &io::Error) -> Self {
-        Self {
-            kind: error.kind(),
-            why: error.to_string(),
-        }
-    }
-}
+/// The reasons the command has said something was not stored for: each is said once, beneath the first `store` node it closed.
+static WHY_UNSTORED: Mutex<BTreeSet<Unstored>> = Mutex::new(BTreeSet::new());
 
-/// Close the open `store` node of `tree` by what the cabinet `refused` of what it was handed there: as finished where that is nothing, and otherwise as refused, with why beneath the first node it refused for that reason. A cabinet nobody can write refuses everything alike, so the reason is one line however much went past it.
-fn stored(tree: &mut Tree, refused: impl IntoIterator<Item = Unstored>) {
-    let mut refused = refused.into_iter().peekable();
-    if refused.peek().is_none() {
-        return tree.done();
-    }
-
+/// Close the open `store` node of `tree` by what the cabinet `took` of each thing it was handed there: as finished only where it stored something and left nothing out, as refused where any of it could not be written, and as skipped where the compiler chose to store less, with why beneath the first node closed for that reason, what refused it first. A cabinet nobody can write refuses everything alike, so the reason is one line however much went past it.
+fn stored(tree: &mut Tree, took: impl IntoIterator<Item = io::Result<Took>>) {
+    let (mut stored, mut skipped, mut refused) = (false, false, false);
+    let (mut refusals, mut skips) = (Vec::new(), Vec::new());
     let mut said = WHY_UNSTORED
         .lock()
         .expect("nothing panics while it is held");
-    let why = refused
-        .filter(|refusal| said.insert(refusal.kind))
-        .map(|refusal| Piece::from(refusal.why))
-        .collect();
+    for took in took {
+        match took {
+            Ok(Took::Stored) => stored = true,
+            // What has no place in the cabinet leaves the node to what does.
+            Ok(Took::Nowhere) => {}
+            Ok(Took::Skipped(reason)) => {
+                skipped = true;
+                if said.insert(Unstored::Skipped(reason.clone())) {
+                    skips.push(Piece::from(reason));
+                }
+            }
+            Err(error) => {
+                refused = true;
+                if said.insert(Unstored::Refused(error.kind())) {
+                    refusals.push(Piece::from(error.to_string()));
+                }
+            }
+        }
+    }
     drop(said);
-    tree.ending_beneath("refused", why);
+
+    if refused {
+        refusals.append(&mut skips);
+        tree.ending_beneath("refused", refusals);
+    } else if stored && !skipped {
+        tree.done();
+    } else {
+        tree.outcome_beneath("skipped", skips);
+    }
 }
 
 /// A compile narrated: a tree for each unit the fold compiles, with a `check` node and, where there is a cabinet, a `store` node; and the subject's own tree, whose `check`, `build` and `emit` nodes open and close as the program reaches each stage, and whose `store` node follows them, or its `check` where it is built no further. What the cabinet held narrates nothing.
@@ -273,8 +285,8 @@ pub struct Steps {
     emitting: bool,
     /// Whether the program is compiled beside a cabinet, so that a `store` node follows its build.
     stores: bool,
-    /// Why the cabinet did not take the declarations of a program being built, which its check files and its `store` node says.
-    unstored: Option<Unstored>,
+    /// What the cabinet took of the declarations of a program being built, which its check files and its `store` node says.
+    declarations: Option<io::Result<Took>>,
     /// Whether the program is the one that runs the subject's tests, which its tree says beside the subject as the unit's tree compiled with them does.
     tests: bool,
 }
@@ -289,7 +301,7 @@ impl Steps {
             program: None,
             emitting: false,
             stores: false,
-            unstored: None,
+            declarations: None,
             tests: false,
         }
     }
@@ -412,15 +424,13 @@ impl Steps {
                     tree.open(Step::Store, true);
                 }
             }
-            Progress::Filed { unit, refused } => {
-                let refused = refused.map(Unstored::of);
-
+            Progress::Filed { unit, took } => {
                 if let Some(tree) = self.tree_of(unit) {
-                    stored(tree, refused);
+                    stored(tree, [took]);
                 } else if let Some(tree) = self.checked() {
-                    stored(tree, refused);
+                    stored(tree, [took]);
                 } else if let Closing::Program(_) = self.closing {
-                    self.unstored = refused;
+                    self.declarations = Some(took);
                 }
             }
         }
@@ -446,8 +456,8 @@ impl Steps {
         }
     }
 
-    /// File what the program was built into by `file`, at the `store` node that follows its build: refused where the cabinet did not take that, or the declarations its check filed. One node for both, since either costs the next compile and says the one thing of the cabinet.
-    pub fn storing(&mut self, file: impl FnOnce() -> io::Result<()>) {
+    /// File what the program was built into by `file`, at the `store` node that follows its build, which closes on what the cabinet took of that and of the declarations its check filed. One node for both, since either costs the next compile and says the one thing of the cabinet.
+    pub fn storing(&mut self, file: impl FnOnce() -> io::Result<Took>) {
         // A test program that schedules no test is built into nothing, and its tree goes on to the tally that closes it.
         let last = self.closing == Closing::Program(Then::Nothing) && self.emitting;
         let tree = self
@@ -456,13 +466,8 @@ impl Steps {
             .expect("a program that was built was announced");
 
         tree.open(Step::Store, last);
-        let filed = file();
-        let refused = self
-            .unstored
-            .take()
-            .into_iter()
-            .chain(filed.as_ref().err().map(Unstored::of));
-        stored(tree, refused);
+        let took = file();
+        stored(tree, self.declarations.take().into_iter().chain([took]));
     }
 
     /// Close the node the compile ended in, where one is open, and answer whether one was: with what it took where the compile reached its end, with the count of the goals where they alone stopped it, as `failed` where the payload could not be made, and as `refused` in every other case.

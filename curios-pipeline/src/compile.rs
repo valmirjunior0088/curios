@@ -1617,14 +1617,11 @@ fn file(
     progress: &mut dyn FnMut(Progress<'_>),
 ) {
     progress(Progress::Filing { unit: of });
-    let filed = profile!("cache::put" => cache.put(source, unit));
-    progress(Progress::Filed {
-        unit: of,
-        refused: filed.as_ref().err(),
-    });
+    let took = profile!("cache::put" => cache.put(source, unit));
+    progress(Progress::Filed { unit: of, took });
 }
 
-/// Hand `cache` the declarations of a program whose closing term is refused: they are judged and erased, whatever is said of that term, so the next compile takes them. What the cache refuses of them is told nowhere, since the program's own refusal is what its check ends on, and the compile that accepts it files them and says so.
+/// Hand `cache` the declarations of a program whose closing term is refused: they are judged and erased, whatever is said of that term, so the next compile takes them. What the cache did not take of them is told nowhere, since the program's own refusal is what its check ends on, and the compile that accepts it files them and says so.
 fn file_refused(source: &UnitSource<'_>, unit: &Unit, cache: Option<&dyn Cache>) {
     if let Some(cache) = cache {
         let _ = profile!("cache::put" => cache.put(source, unit));
@@ -2218,10 +2215,21 @@ pub trait Cache {
         None
     }
 
-    /// Record what `source` compiled to, answering why it could not be where it could not. Best effort: a cabinet that cannot be written costs the next compilation the work and nothing else, so the fold says what was answered ([`Progress::Filed`]) and goes on. A cache with nothing to file of a unit refused nothing.
+    /// Record what `source` compiled to, answering whether it was, and why not where it was not: an error where the record could not be written, and [`Took::Skipped`] where this cache chose to write none. Best effort: a unit nothing recorded costs the next compilation the work and nothing else, so the fold says what was answered ([`Progress::Filed`]) and goes on.
     ///
-    /// **A cabinet that cannot be written is invisible unless this is said.** Every compilation would compile everything again, and read as a compiler that is slow.
-    fn put(&self, source: &UnitSource<'_>, unit: &Unit) -> io::Result<()>;
+    /// **A unit nothing recorded is invisible unless this is said.** Every compilation would compile it again, and read as a compiler that is slow.
+    fn put(&self, source: &UnitSource<'_>, unit: &Unit) -> io::Result<Took>;
+}
+
+/// What came of handing a [`Cache`] something to record, where writing it met no error.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Took {
+    /// It is recorded, for the next compilation to take.
+    Stored,
+    /// The cache chose not to record it, for this reason: a record of it would vouch for what nothing could show again.
+    Skipped(String),
+    /// The cache has no place for it: none is kept behind it, or none is named for what it was handed.
+    Nowhere,
 }
 
 /// A unit to compile another text of its sources over, with what it was compiled after and what the cache holds of what was made before: what a cache offers the fold on a miss.
@@ -2642,10 +2650,10 @@ pub enum Progress<'a> {
     Compiled { unit: &'a Qualifier },
     /// `unit`, just compiled, is about to be handed to the cache, which records what it compiled to and what each of its items read: a unit by the prefix it claims, and a program's own declarations by the empty one, once the program is accepted. Sent only where the fold has a cache, and followed by [`Progress::Filed`].
     Filing { unit: &'a Qualifier },
-    /// The cache has taken `unit`, or, where `refused` holds why, could not.
+    /// The cache was handed `unit`, and answered what it `took` of it.
     Filed {
         unit: &'a Qualifier,
-        refused: Option<&'a io::Error>,
+        took: io::Result<Took>,
     },
 }
 

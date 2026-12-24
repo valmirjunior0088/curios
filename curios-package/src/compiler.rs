@@ -21,9 +21,10 @@ use {
     crate::Cabinet,
     curios_common::{Fingerprint, write_whole},
     std::{
+        fmt,
         fs::{self, File},
         hash::Hasher,
-        io::Read,
+        io::{self, Read},
         os::unix::fs::MetadataExt,
         path::{Path, PathBuf},
         sync::LazyLock,
@@ -38,17 +39,49 @@ struct Running {
 }
 
 impl Running {
-    /// Whether the file at the path is still the one the process runs from.
-    fn stands(&self) -> bool {
-        stamp(&self.path).is_some_and(|now| now == self.stamp)
+    /// That the file at the path is still the one the process runs from, or why it is not said to be: another is there or none is, or the system would not answer.
+    fn stands(&self) -> Result<(), Unidentified> {
+        match stamp(&self.path) {
+            Ok(now) if now == self.stamp => Ok(()),
+            Ok(_) => Err(Unidentified::Moved),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Err(Unidentified::Moved),
+            Err(error) => Err(Unidentified::unread(error)),
+        }
     }
 }
 
-static RUNNING: LazyLock<Option<Running>> = LazyLock::new(|| {
-    let path = std::env::current_exe().ok()?;
-    let stamp = stamp(&path)?;
+/// Why a compiler has no identity.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Unidentified {
+    /// The file it runs from could not be found or read, for this reason.
+    Unread(String),
+    /// The file at its path is no longer the one it runs from.
+    Moved,
+}
 
-    Some(Running { path, stamp })
+impl Unidentified {
+    fn unread(error: io::Error) -> Self {
+        Self::Unread(error.to_string())
+    }
+}
+
+impl fmt::Display for Unidentified {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Unread(why) => {
+                write!(formatter, "the compiler could not read its own file: {why}")
+            }
+            Self::Moved => formatter
+                .write_str("the compiler's own file was replaced, changed or removed as it ran"),
+        }
+    }
+}
+
+static RUNNING: LazyLock<Result<Running, Unidentified>> = LazyLock::new(|| {
+    let path = std::env::current_exe().map_err(Unidentified::unread)?;
+    let stamp = stamp(&path).map_err(Unidentified::unread)?;
+
+    Ok(Running { path, stamp })
 });
 
 /// Note which file this process runs from. A product that outlives one question calls it before anything else: until it is called, a file put in that one's place is taken for it, and [`compiler`] notes the file itself where nothing has.
@@ -56,19 +89,17 @@ pub fn note_running() {
     LazyLock::force(&RUNNING);
 }
 
-/// The identity of the compiler running now, or `None` when it cannot identify itself, or where the file it runs from has been replaced or changed since it was noted ([`note_running`]).
+/// The identity of the compiler running now, or why it has none: the file it runs from could not be read, or has been replaced or changed since it was noted ([`note_running`]).
 ///
-/// `None` is an answer, and the answer is *do not cache*: a verdict recorded under an identity nobody can reproduce is a verdict that would later be believed on behalf of a different compiler. Failing closed here costs a re-certification; failing open costs soundness.
+/// Having none is an answer, and the answer is *do not cache*: a verdict recorded under an identity nobody can reproduce is a verdict that would later be believed on behalf of a different compiler. Failing closed here costs a re-certification; failing open costs soundness.
 ///
 /// The identity is the *running* binary, which is exactly right for the compiler and coarse for an embedder: linked into somebody's application, the running binary is their application, so their rebuild invalidates verdicts this compiler would still stand behind. That is over-invalidation — the safe direction — and it is not fixable from here, because nothing can point at the compiler-shaped part of another program.
-pub fn compiler(cabinet: &Cabinet) -> Option<String> {
-    identity(RUNNING.as_ref()?, cabinet)
+pub fn compiler(cabinet: &Cabinet) -> Result<String, Unidentified> {
+    identity(RUNNING.as_ref().map_err(Clone::clone)?, cabinet)
 }
 
-fn identity(running: &Running, cabinet: &Cabinet) -> Option<String> {
-    if !running.stands() {
-        return None;
-    }
+fn identity(running: &Running, cabinet: &Cabinet) -> Result<String, Unidentified> {
+    running.stands()?;
 
     let stamp = &running.stamp;
     let record = cabinet.compiler();
@@ -76,14 +107,13 @@ fn identity(running: &Running, cabinet: &Cabinet) -> Option<String> {
         && let Some((seen, digest)) = recorded.rsplit_once(' ')
         && seen == stamp
     {
-        return Some(digest.to_string());
+        return Ok(digest.to_string());
     }
 
-    let digest = digest(&running.path)?;
+    let digest = digest(&running.path);
     // The digest reads the file by its path, so it is the running compiler's only where the file still stands once it has been read.
-    if !running.stands() {
-        return None;
-    }
+    running.stands()?;
+    let digest = digest.map_err(Unidentified::unread)?;
 
     // Best-effort: a cabinet that cannot be written costs the next compile another digest, and nothing else. It must not cost the verdict.
     //
@@ -93,21 +123,20 @@ fn identity(running: &Running, cabinet: &Cabinet) -> Option<String> {
     }
     let _ = write_whole(&record, format!("{stamp} {digest}").as_bytes());
 
-    Some(digest)
+    Ok(digest)
 }
 
 /// What tells the file at `path` from every other and from itself once written again: its length, modification time, device, inode and status-change time.
-fn stamp(path: &Path) -> Option<String> {
-    let metadata = fs::metadata(path).ok()?;
+fn stamp(path: &Path) -> io::Result<String> {
+    let metadata = fs::metadata(path)?;
 
-    Some(format!(
+    Ok(format!(
         "{} {} {} {} {}.{}",
         metadata.len(),
         metadata
-            .modified()
-            .ok()?
+            .modified()?
             .duration_since(UNIX_EPOCH)
-            .ok()?
+            .map_err(io::Error::other)?
             .as_nanos(),
         metadata.dev(),
         metadata.ino(),
@@ -117,17 +146,17 @@ fn stamp(path: &Path) -> Option<String> {
 }
 
 /// SHA-256 over a file, read in chunks rather than into memory — a compiler binary is large enough that the difference matters and small enough that reading it once per compiler does not.
-fn digest(path: &Path) -> Option<String> {
-    let mut file = File::open(path).ok()?;
+fn digest(path: &Path) -> io::Result<String> {
+    let mut file = File::open(path)?;
     let mut fingerprint = Fingerprint::new();
     let mut buffer = [0_u8; 64 * 1024];
 
     loop {
-        match file.read(&mut buffer).ok()? {
+        match file.read(&mut buffer)? {
             0 => break,
             read => fingerprint.write(&buffer[..read]),
         }
     }
 
-    Some(fingerprint.hex())
+    Ok(fingerprint.hex())
 }

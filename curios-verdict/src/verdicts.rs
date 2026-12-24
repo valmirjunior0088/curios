@@ -24,14 +24,14 @@ use {
         Blob, Candidates, Digest, Facet, Qualifier, Source, SourceName, candidate_prefix, digest,
     },
     curios_module::{Compiled, Overlay, PackageRoot, UnitSource},
-    curios_package::{Cabinet, compiler},
-    curios_pipeline::{After, Cache, Earlier, complete_records},
+    curios_package::{Cabinet, Unidentified, compiler},
+    curios_pipeline::{After, Cache, Earlier, Took, complete_records},
     curios_tracing::profile,
     curios_unit::{Indexed, Record, Unit, recorded},
     std::{
         cell::{Cell, OnceCell, RefCell},
         collections::{BTreeMap, BTreeSet},
-        fs, io,
+        fmt, fs, io,
         path::{Path, PathBuf},
         rc::Rc,
         sync::Arc,
@@ -179,16 +179,32 @@ fn contents(reach: &BTreeSet<String>, taken: &[Taken]) -> Option<Vec<(String, St
         .collect()
 }
 
+/// Why a unit, or a payload, is not filed over a unit that has no place in the cabinet.
+const AFTER_UNPLACED: &str = "a unit it was compiled after was not stored";
+
+/// Why what read a file for no package is not filed: a record has nothing to name the file by.
+const READ_FOR_NO_PACKAGE: &str = "it read a file that no package holds";
+
+/// What is answered of something the cabinet chooses not to file, `why` it does not.
+fn skipped(why: impl ToString) -> io::Result<Took> {
+    Ok(Took::Skipped(why.to_string()))
+}
+
+/// What is answered of something whose bytes could not be made, and `why`: nothing was asked of the disk, so nothing there refused it.
+fn unserialized(why: impl fmt::Display) -> io::Result<Took> {
+    skipped(format_args!("it could not be serialized: {why}"))
+}
+
 /// The cabinet, as a compilation sees it — the fold's units through [`Cache`], and the invocation's own payload through [`Verdicts::payload_get`] and [`Verdicts::payload_put`].
 ///
 /// One handle for both because they are one cabinet: one compiler's directory holds every file of both families, the units the fold takes *are* what a payload was made from, and a directory nobody can write refuses both, each filing answering for itself.
 pub struct Verdicts {
     /// `None` for a handle with no cabinet behind it ([`Verdicts::kept_by`]): nothing is read and nothing is filed, and the handle is what its session keeps a unit through.
     cabinet: Option<Cabinet>,
-    /// The identity of the compiler running now, asked for where the cabinet is first read or filed into and not before. `None` when the compiler cannot identify itself — in which case nothing is read and nothing is written, because a verdict recorded under an identity nobody can reproduce would later be believed on behalf of a different compiler.
+    /// The identity of the compiler running now, or why it has none, asked for where the cabinet is first read or filed into and not before. Without one nothing is read and nothing is written, because a verdict recorded under an identity nobody can reproduce would later be believed on behalf of a different compiler.
     ///
     /// Lazy because identifying the compiler writes its memo beside the cabinet, and opening a cabinet is not yet a decision to file anything in it: a compilation that is refused before its first unit is addressed — a package claiming a prefix the prelude mounts — would otherwise leave a `.curios/` holding that memo and nothing else.
-    compiler: OnceCell<Option<String>>,
+    compiler: OnceCell<Result<String, Unidentified>>,
     /// Every unit this fold has taken so far, in fold order: restored by [`Verdicts::hit`], kept by [`Verdicts::keep`] or filed by [`Cache::put`]. Read afterwards by [`Verdicts::payload_put`], which files what the whole fold compiled to.
     taken: RefCell<Vec<Taken>>,
     /// What the session this handle belongs to has in hand — `None` for a handle nobody attached one to, a one-shot question's or a build's, which keeps nothing and so copies nothing.
@@ -387,11 +403,14 @@ impl Verdicts {
             .all(|taken| unchanged(&taken.reads, None))
     }
 
-    /// The compiler's identity, memoized on first use — see the field.
+    /// The compiler's identity, memoized on first use, or why it has none — see the field.
+    fn identified(&self, cabinet: &Cabinet) -> Result<&String, &Unidentified> {
+        self.compiler.get_or_init(|| compiler(cabinet)).as_ref()
+    }
+
+    /// The compiler's identity, for what reads the cabinet, which reads nothing where there is none.
     pub(crate) fn compiler(&self) -> Option<&String> {
-        self.compiler
-            .get_or_init(|| compiler(self.cabinet.as_ref()?))
-            .as_ref()
+        self.identified(self.cabinet.as_ref()?).ok()
     }
 
     /// The address `source` is filed at, or `None` when it may not be filed at all.
@@ -443,10 +462,12 @@ impl Verdicts {
 
     /// The packs this compiler keeps at `address`, opened the first time this handle asks for them. `None` for a handle with no cabinet, and for a compiler that cannot identify itself, which files nothing.
     fn packs(&self, address: &str) -> Option<Rc<Packs>> {
-        let cabinet = self.cabinet.as_ref()?;
-        let compiler = self.compiler()?;
-        let packs = self
-            .packs
+        Some(self.packs_in(self.cabinet.as_ref()?, self.compiler()?, address))
+    }
+
+    /// The packs `compiler` keeps in `cabinet` at `address`, opened the first time this handle asks for them.
+    fn packs_in(&self, cabinet: &Cabinet, compiler: &str, address: &str) -> Rc<Packs> {
+        self.packs
             .borrow_mut()
             .entry(address.to_string())
             .or_insert_with(|| {
@@ -455,9 +476,7 @@ impl Verdicts {
                     SystemTime::now(),
                 ))
             })
-            .clone();
-
-        Some(packs)
+            .clone()
     }
 
     /// What the packs at `address` hold of declarations elaborated before that a compile of the object there may take one from (`curios_elab::Candidating`): every one they hold ([`Offered`]). `None` for a handle with no cabinet.
@@ -477,29 +496,9 @@ impl Verdicts {
             .map(|unit| unit.read_for(source.packages()))
     }
 
-    /// File the blobs of `stored` the packs at `address` do not hold, in one pack: what an object naming them is renamed into place after.
-    fn file_blobs(&self, address: &str, stored: &Indexed) -> io::Result<()> {
-        profile!("verdicts::file_blobs");
-        let packs = self
-            .packs(address)
-            .ok_or_else(|| io::Error::other("a cabinet files blobs"))?;
-        let missing = packs
-            .missing(stored.digests())
-            .into_iter()
-            .collect::<BTreeSet<_>>();
-        let blobs = stored
-            .blobs(|digest| missing.contains(digest))
-            .map_err(io::Error::other)?;
-
-        packs.write(&blobs)
-    }
-
-    /// Collect what a filing at `address` leaves: this compiler's packs there, keeping `kept`, what its object's two records name ([`Packs::collect`]), and every other compiler's objects, whole, since a cabinet keeps one compiler's ([`keep`]).
-    fn collect(&self, address: &str, kept: &BTreeSet<Digest>) -> io::Result<()> {
-        let packs = self
-            .packs(address)
-            .ok_or_else(|| io::Error::other("a cabinet collects blobs"))?;
-        packs.collect(kept)?;
+    /// Collect what a filing leaves: `packs`, this compiler's at the address it filed at, keeping `kept`, what its object's two records name ([`Packs::collect`]), and every other compiler's objects, whole, since a cabinet keeps one compiler's ([`keep`]). Best effort: what is left costs disk alone, and the next filing at the address collects it.
+    fn collect(&self, packs: &Packs, kept: &BTreeSet<Digest>) {
+        let _ = packs.collect(kept);
         if let (Some(cabinet), Some(compiler)) = (self.cabinet.as_ref(), self.compiler()) {
             keep(
                 &cabinet.families().objects,
@@ -507,8 +506,6 @@ impl Verdicts {
                 SystemTime::now(),
             );
         }
-
-        Ok(())
     }
 
     /// What each unit of `sources` is filed as, in order, verified against the cabinet without deserializing any of it — the probe [`Verdicts::payload_get`] decides a hit with.
@@ -641,14 +638,19 @@ impl Verdicts {
         })
     }
 
-    /// The place `unit` takes after everything taken so far — its address, what each unit it could have read contains, and what it would be filed as with its index's digest — or `None` when it may not be placed at all.
+    /// The place `unit` takes after everything taken so far — its address, what each unit it could have read contains, and what it would be filed as with its index's digest — or what is answered of a unit that has none: that this handle has nowhere to file it, having no cabinet or no address for its source (`Verdicts::address`); or why it is not filed.
     ///
-    /// A unit this refuses has no place, and neither has a unit that could have read it: a record would vouch for a unit nothing here can produce again.
-    fn placement(&self, source: &UnitSource<'_>, unit: &Unit) -> Option<Placement> {
+    /// A unit skipped here has no place, and neither has a unit that could have read it: a record would vouch for a unit nothing here can produce again.
+    fn placement(
+        &self,
+        source: &UnitSource<'_>,
+        unit: &Unit,
+    ) -> Result<Placement, io::Result<Took>> {
         profile!("verdicts::placement");
-        let cabinet = self.cabinet.as_ref()?;
-        let compiler = self.compiler()?;
-        let address = self.address(source)?;
+        let (Some(cabinet), Some(address)) = (self.cabinet.as_ref(), self.address(source)) else {
+            return Err(Ok(Took::Nowhere));
+        };
+        let compiler = self.identified(cabinet).map_err(skipped)?;
         let after = {
             let taken = self.taken.borrow();
             // The fold may have taken this unit already, kept and not yet placed: it is no unit before itself.
@@ -659,27 +661,31 @@ impl Verdicts {
                 _ => &taken[..],
             };
 
-            contents(&reach(source, before), before)?
+            contents(&reach(source, before), before).ok_or_else(|| skipped(AFTER_UNPLACED))?
         };
 
-        // The rule a stored unit is checked against, at the second seam a unit is written — the first being the prelude's build script. An identity meaningful only in the compilation that made it has no safe direction to degrade in: restored beside a unit whose own counters hand out the same index, it aliases silently rather than failing, which admits. Storing nothing is always safe, so a unit that would carry one is dropped rather than refused: the compilation it came from is correct, and only the record is withheld.
-        if curios_core::validate_stored_identities(unit.core(), unit.mounts()).is_err() {
-            return None;
-        }
+        // The rule a stored unit is checked against, at the second seam a unit is written — the first being the prelude's build script. An identity meaningful only in the compilation that made it has no safe direction to degrade in: restored beside a unit whose own counters hand out the same index, it aliases silently rather than failing, which admits. Storing nothing is always safe, so a unit that would carry one is skipped rather than refused: the compilation it came from is correct, and only the record is withheld.
+        curios_core::validate_stored_identities(unit.core(), unit.mounts()).map_err(|carried| {
+            skipped(format_args!(
+                "no other compilation could read it: {carried}"
+            ))
+        })?;
 
         // A unit that read a file for no package has nothing a record can name it by.
-        let reads = recorded(&source.reads())?;
+        let reads = recorded(&source.reads()).ok_or_else(|| skipped(READ_FOR_NO_PACKAGE))?;
         // What the certifier records of each judgment is completed where the unit is filed, by the certifier, so a later walk at this address finds each verdict by the item it judged.
         complete_records(unit);
-        let stored = unit.stored().ok()?;
+        let stored = unit.stored().map_err(unserialized)?;
 
-        Some(Placement {
+        let contained = digest(stored.index());
+
+        Ok(Placement {
             path: cabinet.unit(compiler, &address),
             replaced: cabinet.replaced(compiler, &address),
+            packs: self.packs_in(cabinet, compiler, &address),
+            record: Record::of(reads, after, source.answered().to_vec(), contained.clone()),
             address,
-            reads,
-            after,
-            contained: digest(stored.index()),
+            contained,
             stored,
         })
     }
@@ -691,10 +697,37 @@ struct Placement {
     /// Where the record the filing replaces is kept beside it.
     replaced: PathBuf,
     address: String,
-    reads: Vec<(SourceName, String)>,
-    after: Vec<(String, String)>,
+    /// What this compiler keeps at the address.
+    packs: Rc<Packs>,
+    record: Record,
     contained: String,
     stored: Indexed,
+}
+
+impl Placement {
+    /// Write the unit to its object: the blobs of it the packs at its address do not hold, in one pack, so an object never names one not yet written; then its record, with the one it replaces kept beside it, so an edit undone hits it still.
+    fn file(&self) -> io::Result<Took> {
+        profile!("verdicts::file");
+        let Self { packs, stored, .. } = self;
+        let record = match curios_archive::to_bytes(&self.record) {
+            Ok(record) => record,
+            Err(why) => return unserialized(why),
+        };
+        let missing = packs
+            .missing(stored.digests())
+            .into_iter()
+            .collect::<BTreeSet<_>>();
+        let blobs = match stored.blobs(|digest| missing.contains(digest)) {
+            Ok(blobs) => blobs,
+            Err(why) => return unserialized(why),
+        };
+
+        packs.write(&blobs)?;
+        set_aside(&self.path, &self.replaced)?;
+        replace(&self.path, &record, stored.index())?;
+
+        Ok(Took::Stored)
+    }
 }
 
 /// The candidates a compile at an address may take ([`Verdicts::candidates`]): every blob its packs hold under a candidate's name.
@@ -749,46 +782,38 @@ impl Cache for Verdicts {
     }
 
     /// Filed, and taken into the fold with what its object holds: [`Verdicts::payload_put`] files a payload under what every unit of the fold was filed as.
-    fn put(&self, source: &UnitSource<'_>, unit: &Unit) -> io::Result<()> {
+    fn put(&self, source: &UnitSource<'_>, unit: &Unit) -> io::Result<Took> {
         profile!("verdicts::put");
-        let Some(placement) = self.placement(source, unit) else {
-            // A unit with no place is still one the fold took: every unit after it is checked against it.
-            if self
-                .taken
-                .borrow()
-                .last()
-                .is_none_or(|last| last.key != key(source))
-            {
-                self.take(source, logged(&source.reads()), Some(unit.clone()), None);
+        let placement = match self.placement(source, unit) {
+            Ok(placement) => placement,
+            Err(answer) => {
+                // A unit with no place is still one the fold took: every unit after it is checked against it.
+                if self
+                    .taken
+                    .borrow()
+                    .last()
+                    .is_none_or(|last| last.key != key(source))
+                {
+                    self.take(source, logged(&source.reads()), Some(unit.clone()), None);
+                }
+
+                return answer;
             }
-            return Ok(());
         };
 
-        let record = Record::of(
-            placement.reads,
-            placement.after,
-            source.answered().to_vec(),
-            placement.contained.clone(),
-        );
-        // The blobs first, so an object never names one not yet written; then the record this filing replaces, kept beside it, so an edit undone hits it still; then what neither record names is collected, and what another compiler filed in the cabinet.
         let kept = kept(&placement.path, &placement.replaced, &placement.stored);
-        let filed = self
-            .file_blobs(&placement.address, &placement.stored)
-            .and_then(|()| curios_archive::to_bytes(&record).map_err(io::Error::other))
-            .and_then(|record| {
-                set_aside(&placement.path, &placement.replaced)?;
-                replace(&placement.path, &record, placement.stored.index())
-            })
-            .and_then(|()| self.collect(&placement.address, &kept));
+        let took = placement.file();
         // Best effort: a cabinet that cannot be written costs the next compilation the work it would have saved, and nothing else. What it must never do is cost the verdict — so this unit takes its place below whether or not any of it landed, and the refusal is answered to the caller, which goes on.
-        if filed.is_ok() {
+        if matches!(took, Ok(Took::Stored)) {
             // The session holds this very unit, now the bytes the object holds: a later hit on them is answered with it.
             self.filed_as(source, &placement.address, unit, &placement.contained);
+            // Then what neither record names is collected, and what another compiler filed in the cabinet: the unit is stored whether or not that lands.
+            self.collect(&placement.packs, &kept);
         }
 
         self.placed(source, unit, placement.contained);
 
-        filed
+        took
     }
 }
 

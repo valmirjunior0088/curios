@@ -16,7 +16,7 @@ use {
     curios_native::{Compiled, Stop, TestEnd},
     curios_package::{Cabinet, Entry, LIBRARY, Named, Runs, Selection, Target, tests_filed_as},
     curios_pipeline::{
-        Cache, CompileError, Fold, Judging, Progress, ScheduledTest, Stage, TestModule,
+        Cache, CompileError, Fold, Judging, Progress, ScheduledTest, Stage, TestModule, Took,
         fold_sources,
     },
     curios_surface::Entrypoint,
@@ -213,7 +213,7 @@ impl TestSubject {
 
     /// The cabinet the subject is filed in, opened by `open` at the governing root, and told the executable its own declarations are filed as where it is one. `None` for a loose subject, which has no project to keep anything for.
     ///
-    /// One handle per subject, as `run` holds one per invocation: a handle's placed chain is one compilation's, and a second fold on the same handle would carry the first's placements into the chain the second payload is filed against — one entry too long, which the cabinet withholds without a word.
+    /// One handle per subject, as `run` holds one per invocation: a handle's placed chain is one compilation's, and a second fold on the same handle would carry the first's placements into the chain the second payload is filed against — one entry too long, which the cabinet skips.
     pub fn filed(&self, open: impl FnOnce(&Cabinet) -> Option<Verdicts>) -> Option<Verdicts> {
         let filing = self.filing.as_ref()?;
         let verdicts = open(&filing.cabinet)?;
@@ -232,7 +232,7 @@ impl TestSubject {
         under: &[Qualifier],
         observe: impl FnMut(Stage<'_>),
         progress: impl FnMut(Progress<'_>),
-        storing: impl FnOnce(&dyn Fn() -> io::Result<()>),
+        storing: impl FnOnce(&dyn Fn() -> io::Result<Took>),
     ) -> Result<Tested<P>, CompileError> {
         let sources = fold_sources(&self.units);
         let program = self.filing.as_ref().map(|filing| Program {
@@ -278,15 +278,22 @@ impl TestSubject {
             reused: false,
         };
 
-        if let Some((verdicts, program)) = verdicts.zip(program.as_ref())
-            && let Some(bytes) = encode(&tested)
-        {
-            let foreigns = tested
-                .built
-                .as_ref()
-                .map(|(_, foreigns)| foreigns.clone())
-                .unwrap_or_default();
-            storing(&|| verdicts.payload_put(program, &sources, bytes.as_ref(), &foreigns, runs));
+        if let Some((verdicts, program)) = verdicts.zip(program.as_ref()) {
+            storing(&|| {
+                let bytes = match encode(&tested) {
+                    Ok(bytes) => bytes,
+                    Err(why) => {
+                        return Ok(Took::Skipped(format!("it could not be serialized: {why}")));
+                    }
+                };
+                let foreigns = tested
+                    .built
+                    .as_ref()
+                    .map(|(_, foreigns)| foreigns.clone())
+                    .unwrap_or_default();
+
+                verdicts.payload_put(program, &sources, bytes.as_ref(), &foreigns, runs)
+            });
         }
 
         Ok(tested)
@@ -484,8 +491,8 @@ struct ScheduledPayload {
     location: Option<Location>,
 }
 
-/// `tested` as the bytes the cabinet files — `None` when they will not serialize, on which the record is withheld exactly as a unit's is.
-fn encode<P: TargetPayload>(tested: &Tested<P>) -> Option<curios_archive::Serialized> {
+/// `tested` as the bytes the cabinet files, or why they will not serialize, for which nothing is filed, exactly as of a unit.
+fn encode<P: TargetPayload>(tested: &Tested<P>) -> Result<curios_archive::Serialized, String> {
     let payload = TestPayload {
         modules: tested
             .modules
@@ -518,7 +525,7 @@ fn encode<P: TargetPayload>(tested: &Tested<P>) -> Option<curios_archive::Serial
             .map(|(payload, _)| payload.bytes().to_vec()),
     };
 
-    curios_archive::to_bytes(&payload).ok()
+    curios_archive::to_bytes(&payload)
 }
 
 /// The inverse of [`encode`], with the rows the cabinet filed beside the bytes, read as the payload of the target whose directory they were filed in, `None` on any malformation; each test's file found again through `packages`, those the subject reads its files for.

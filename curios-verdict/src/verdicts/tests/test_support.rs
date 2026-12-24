@@ -77,9 +77,9 @@ impl Cache for Overlaid<'_> {
         })
     }
 
-    fn put(&self, source: &UnitSource<'_>, unit: &Unit) -> io::Result<()> {
+    fn put(&self, source: &UnitSource<'_>, unit: &Unit) -> io::Result<Took> {
         self.0.keep(source, unit);
-        Ok(())
+        Ok(Took::Nowhere)
     }
 }
 
@@ -217,7 +217,7 @@ impl Cache for Watching<'_> {
         earlier
     }
 
-    fn put(&self, source: &UnitSource<'_>, unit: &Unit) -> io::Result<()> {
+    fn put(&self, source: &UnitSource<'_>, unit: &Unit) -> io::Result<Took> {
         Cache::put(self.verdicts, source, unit)
     }
 }

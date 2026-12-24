@@ -651,9 +651,9 @@ impl Cache for Keeping<'_> {
         Cache::baseline(self.0, source, offered)
     }
 
-    fn put(&self, source: &UnitSource<'_>, unit: &Unit) -> io::Result<()> {
+    fn put(&self, source: &UnitSource<'_>, unit: &Unit) -> io::Result<Took> {
         self.0.keep(source, unit);
-        Ok(())
+        Ok(Took::Nowhere)
     }
 }
 

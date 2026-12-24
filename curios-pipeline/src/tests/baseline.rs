@@ -40,9 +40,9 @@ impl Cache for Stub {
             })
     }
 
-    fn put(&self, _: &UnitSource<'_>, _: &Unit) -> io::Result<()> {
+    fn put(&self, _: &UnitSource<'_>, _: &Unit) -> io::Result<Took> {
         self.put.set(self.put.get() + 1);
-        Ok(())
+        Ok(Took::Nowhere)
     }
 }
 

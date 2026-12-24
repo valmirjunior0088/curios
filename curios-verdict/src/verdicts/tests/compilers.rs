@@ -6,18 +6,42 @@ use {
     curios_archive::Bytes,
     curios_common::{candidate_name, test_support::*},
     curios_unit::{Pack, Unit, pack_name, pack_names, packed},
-    std::{collections::BTreeMap, path::Path},
+    std::{cell::RefCell, collections::BTreeMap, io, path::Path},
 };
 
 /// A handle on the own cabinet of the project at `root`, filing as the compiler identifying itself as `compiler`, in place of the binary running the suite.
 fn filing_as(root: &Path, compiler: &str) -> Verdicts {
+    identified(root, Ok(compiler.to_string()))
+}
+
+/// [`filing_as`], for a compiler that identifies itself as `compiler` says, or has no identity for the reason it says.
+fn identified(root: &Path, compiler: Result<String, Unidentified>) -> Verdicts {
     let verdicts = Verdicts::at(own(root));
     verdicts
         .compiler
-        .set(Some(compiler.to_string()))
+        .set(compiler)
         .expect("a fresh handle's compiler");
 
     verdicts
+}
+
+/// The cabinet, noting what it answered of each unit it was handed, in fold order.
+struct Answering<'a> {
+    verdicts: &'a Verdicts,
+    answers: RefCell<Vec<Took>>,
+}
+
+impl Cache for Answering<'_> {
+    fn get(&self, source: &UnitSource<'_>) -> Option<Unit> {
+        Cache::get(self.verdicts, source)
+    }
+
+    fn put(&self, source: &UnitSource<'_>, unit: &Unit) -> io::Result<Took> {
+        let took = Cache::put(self.verdicts, source, unit)?;
+        self.answers.borrow_mut().push(took.clone());
+
+        Ok(took)
+    }
 }
 
 /// What the fold did to the one mounted unit, compiled by `compiler` through the project's own cabinet.
@@ -328,4 +352,35 @@ fn a_run_another_compiler_archived_is_never_read() {
         ["recompiling /shape"],
         "over the unit it filed, read out of runs it archived"
     );
+}
+
+/// A compiler with no identity files nothing, and is answered why of each unit it would have filed. The entry's unit, which the handle was told no executable of, has nowhere to go whichever compiler it is.
+#[test]
+fn a_compiler_with_no_identity_skips_each_unit_and_answers_why() {
+    let root = project("unidentified");
+    let answered = |compiler: Result<String, Unidentified>| {
+        let verdicts = identified(&root, compiler);
+        let answering = Answering {
+            verdicts: &verdicts,
+            answers: RefCell::new(Vec::new()),
+        };
+        folded_through(&root, &root.join("shape"), &answering, Compiled::Built);
+
+        answering.answers.into_inner()
+    };
+
+    assert_eq!(
+        answered(Err(Unidentified::Moved)),
+        [
+            Took::Skipped(Unidentified::Moved.to_string()),
+            Took::Nowhere
+        ]
+    );
+    assert!(own(&root).unit_files().is_empty(), "nothing is filed");
+
+    assert_eq!(
+        answered(Ok("one".to_string())),
+        [Took::Stored, Took::Nowhere]
+    );
+    assert_eq!(own(&root).unit_files().len(), 1, "the unit is filed");
 }

@@ -27,8 +27,8 @@ struct Invocation {
     reused: bool,
     /// The payload, however it was obtained.
     payload: Vec<u8>,
-    /// Why nothing could be filed, if nothing could.
-    refused: Option<String>,
+    /// What the cabinet answered of the payload it was handed: nothing where it answered in place of the compiler.
+    took: Option<io::Result<Took>>,
 }
 
 /// One invocation of `target`, standing in `directory`, over exactly what its manifest declares.
@@ -104,7 +104,7 @@ fn invoke_over(
         return Invocation {
             reused: true,
             payload,
-            refused: None,
+            took: None,
         };
     }
 
@@ -115,7 +115,7 @@ fn invoke_over(
     // The module's own bytes stand in for machine code: the cabinet digests a payload and never reads it, and nothing here runs one.
     let payload =
         to_bytes(&module, Names::Written).expect("the module keeps to its engines' limits");
-    let filed = verdicts.payload_put(
+    let took = verdicts.payload_put(
         &program,
         &sources,
         &payload,
@@ -126,7 +126,7 @@ fn invoke_over(
     Invocation {
         reused: false,
         payload,
-        refused: filed.err().map(|error| error.to_string()),
+        took: Some(took),
     }
 }
 
@@ -553,8 +553,8 @@ fn an_unwritable_cabinet_refuses_once_and_stops_nothing() {
         "the compilation is unaffected by a cabinet it cannot write"
     );
     assert!(
-        first.refused.is_some(),
-        "and the reason is recorded rather than raised"
+        matches!(first.took, Some(Err(_))),
+        "and the reason is answered rather than raised"
     );
 
     let second = run(&root);
@@ -592,6 +592,11 @@ fn a_payload_is_not_filed_over_a_chain_with_a_gap() {
         0,
         "the fold placed nothing for the supplied unit, so there is no chain to file a payload under"
     );
+    assert_eq!(
+        gapped.took.expect("a payload was handed over").ok(),
+        Some(Took::Skipped(AFTER_UNPLACED.to_string())),
+        "and the filing answers why it filed nothing"
+    );
 
     // The guard refuses a gap rather than refusing everything.
     let plain = run(&root);
@@ -600,4 +605,8 @@ fn a_payload_is_not_filed_over_a_chain_with_a_gap() {
         "and the gapped invocation left nothing to reuse"
     );
     assert_eq!(filed(&root), 1, "a chain with no gap in it still files");
+    assert_eq!(
+        plain.took.expect("a payload was handed over").ok(),
+        Some(Took::Stored)
+    );
 }

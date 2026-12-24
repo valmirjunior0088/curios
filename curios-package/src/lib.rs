@@ -14,7 +14,7 @@ pub use compatibility::CompilerVersion;
 use compatibility::*;
 
 mod compiler;
-pub use compiler::{compiler, note_running};
+pub use compiler::{Unidentified, compiler, note_running};
 
 mod curate;
 use curate::*;

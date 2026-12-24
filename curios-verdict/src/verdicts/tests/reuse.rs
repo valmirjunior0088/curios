@@ -6,7 +6,7 @@ use {
     curios_common::{Qualifier, identity, test_support::*},
     curios_core::{Certification, Global},
     curios_module::open_entrypoint,
-    curios_package::{Governing, order},
+    curios_package::{Governing, Unidentified, order},
     curios_pipeline::{Fold, Judging, Progress},
     curios_surface::Anchors,
     std::{cell::RefCell, collections::BTreeMap, io, path::Path},
@@ -58,7 +58,7 @@ impl Cache for Recorded<'_> {
         Some(unit)
     }
 
-    fn put(&self, source: &UnitSource<'_>, unit: &Unit) -> io::Result<()> {
+    fn put(&self, source: &UnitSource<'_>, unit: &Unit) -> io::Result<Took> {
         if !source.is_entry() {
             self.filed.borrow_mut().push(unit.certification().clone());
         }
@@ -82,7 +82,7 @@ impl Cache for Taking<'_> {
         hit
     }
 
-    fn put(&self, source: &UnitSource<'_>, unit: &Unit) -> io::Result<()> {
+    fn put(&self, source: &UnitSource<'_>, unit: &Unit) -> io::Result<Took> {
         Cache::put(self.verdicts, source, unit)
     }
 }
@@ -118,10 +118,9 @@ fn folded_chain(root: &Path) -> Result<Vec<String>, String> {
                 events.push(format!("recompiling {}", prefix.join()));
             }
             Progress::Reused(prefix) => events.push(format!("reused {}", prefix.join())),
-            Progress::Filed {
-                unit,
-                refused: Some(_),
-            } => events.push(format!("refused {}", unit.join())),
+            Progress::Filed { unit, took: Err(_) } => {
+                events.push(format!("refused {}", unit.join()))
+            }
             _ => {}
         },
     );
@@ -443,9 +442,9 @@ impl Cache for Unfiled<'_> {
         self.0.baseline(source, offered)
     }
 
-    fn put(&self, source: &UnitSource<'_>, unit: &Unit) -> io::Result<()> {
+    fn put(&self, source: &UnitSource<'_>, unit: &Unit) -> io::Result<Took> {
         self.0.verdicts.keep(source, unit);
-        Ok(())
+        Ok(Took::Nowhere)
     }
 }
 
@@ -482,7 +481,7 @@ fn a_session_keeps_the_units_of_a_compiler_with_no_identity() {
         let mut verdicts = Verdicts::at(own(&root));
         verdicts
             .compiler
-            .set(None)
+            .set(Err(Unidentified::Moved))
             .expect("a fresh handle's compiler");
         verdicts.reuse(session.clone());
         let cache = Unfiled(Watching {

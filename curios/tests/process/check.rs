@@ -11,7 +11,7 @@ use {
         io::Write,
         os::unix,
         path::{Path, PathBuf},
-        process::{Command, Output, Stdio},
+        process::{self, Command, Output, Stdio},
     },
 };
 
@@ -412,26 +412,28 @@ fn a_dependency_is_reached_by_the_path_written_and_not_by_what_it_resolves_into(
     assert!(!text.contains("`shape`"), "{text}");
 }
 
+/// A package that checks, of a library and the one executable that reads it.
+fn checking(name: &str) -> Temporary {
+    let root = temporary(name);
+    write(
+        &root,
+        "curios.toml",
+        concat!(
+            "compiler = \"",
+            env!("CARGO_PKG_VERSION"),
+            "\"\nname = \"app\"\n\n[executables]\napp = {}\n"
+        ),
+    );
+    write(&root, "lib.crs", "pub let word : /std/Str = \"clean\";\n");
+    write(&root, "app.crs", "/std/print(/app/word)\n");
+
+    root
+}
+
 /// A cabinet that cannot be written costs the reuse and never the answer: `check` reports and exits as it would have, each unit's store and the program's says it was refused, and why is said once, beneath the first of them, however many subjects the package has.
 #[test]
 fn a_cabinet_that_cannot_be_written_is_said_once_and_changes_nothing() {
-    let package = |name: &str| {
-        let root = temporary(name);
-        write(
-            &root,
-            "curios.toml",
-            concat!(
-                "compiler = \"",
-                env!("CARGO_PKG_VERSION"),
-                "\"\nname = \"app\"\n\n[executables]\napp = {}\n"
-            ),
-        );
-        write(&root, "lib.crs", "pub let word : /std/Str = \"clean\";\n");
-        write(&root, "app.crs", "/std/print(/app/word)\n");
-        root
-    };
-
-    let taken = package("stored");
+    let taken = checking("stored");
     let stored = curios(&taken, &["check"], "");
     assert_eq!(stored.status.code(), Some(0), "{}", stdout(&stored));
     let filed = String::from_utf8_lossy(&stored.stderr);
@@ -444,7 +446,7 @@ fn a_cabinet_that_cannot_be_written_is_said_once_and_changes_nothing() {
         "and the program's declarations are filed as a unit's are: {filed}"
     );
 
-    let refused = package("unstored");
+    let refused = checking("unstored");
     // A file where the objects would go.
     let objects = Cabinet::of(&refused, None).objects();
     fs::create_dir_all(objects.parent().unwrap()).unwrap();
@@ -477,6 +479,54 @@ fn a_cabinet_that_cannot_be_written_is_said_once_and_changes_nothing() {
         narrated.matches(reason).count(),
         1,
         "once, for a library and a program asked of one cabinet: {narrated}"
+    );
+}
+
+/// A compiler that cannot read the file it runs from cannot say who reached a verdict, so it chooses to store none, and says so: `skipped`, with why beneath the first alone, where a disk that turned something down is `refused` and what is stored closes with its time. Nothing is written, and the answer is the one any compiler gives.
+///
+/// The file is a copy of the compiler under test, opened and removed by the shell that then runs what it opened. It is never a second name of it: a name made or removed moves the stamp of the file every other test runs from.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_compiler_whose_own_file_is_gone_says_what_it_skipped_and_why() {
+    let root = checking("gone");
+    let compiler = Path::new(env!("CARGO_BIN_EXE_curios"));
+    let named = compiler.with_file_name(format!("curios-gone-{}", process::id()));
+    fs::copy(compiler, &named).expect("a copy beside the first");
+
+    let ran = Command::new("sh")
+        .env_remove(CABINET)
+        .current_dir(&root)
+        .args([
+            "-c",
+            "exec 3<\"$1\" && rm \"$1\" && exec /proc/self/fd/3 check",
+            "sh",
+        ])
+        .arg(&named)
+        .output()
+        .expect("run the compiler");
+    let narrated = String::from_utf8_lossy(&ran.stderr);
+
+    assert_eq!(ran.status.code(), Some(0), "{narrated}");
+    let stored = narrated
+        .lines()
+        .skip_while(|line| !line.starts_with("Stored "))
+        .filter(|line| line.starts_with("Stored ") || line.starts_with("  "))
+        .collect::<Vec<_>>();
+    assert!(
+        matches!(
+            stored[..],
+            [
+                "Stored `/app` · tests: skipped",
+                why,
+                "Stored `/app`: skipped",
+                "Stored `app`: skipped",
+            ] if why.starts_with("  the compiler could not read its own file: ")
+        ),
+        "{narrated}"
+    );
+    assert!(
+        !root.join(".curios").exists(),
+        "and nothing was written: {narrated}"
     );
 }
 

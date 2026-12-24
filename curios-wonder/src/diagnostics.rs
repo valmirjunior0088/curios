@@ -8,7 +8,7 @@ use {
         overlay_entrypoint, supply_entrypoint,
     },
     curios_pipeline::{
-        Cache, Checked, CompileError, Earlier, EntryTail, Findings, Fold, Judging, Progress,
+        Cache, Checked, CompileError, Earlier, EntryTail, Findings, Fold, Judging, Progress, Took,
     },
     curios_surface::{Entrypoint, Lowered, WrittenIn},
     curios_unit::Unit,
@@ -383,15 +383,17 @@ impl Cache for Overlaid<'_> {
     ///
     /// **Every unit is kept, filed or not.** Keeping hands the session its next baseline, with the units it was compiled after, and takes the unit into the fold, so a unit after it is checked against it whether or not it was filed.
     ///
-    /// **The disk is asked as the unit is handed over**, of everything the fold has read so far, which is what catches a file rewritten while its unit compiled.
+    /// **The disk is asked as the unit is handed over**, of everything the fold has read so far, which is what catches a file rewritten while its unit compiled. Where it does not hold every text, that is what is answered: a command says so at the unit's `store` node, and a server says nothing of its cabinet.
     ///
     /// **A unit that is not filed has no place in the cabinet.** No object is addressed after another, so a unit that cannot read it is restored as though it were not there, and one that can is compiled over its baseline, each stage asking again what it read of the unit that moved. Saying what an unfiled unit's object would hold costs a serialization of the whole unit, which on the standard library is most of what a cache would cost a keystroke, and nothing reads it.
-    fn put(&self, source: &UnitSource<'_>, unit: &Unit) -> io::Result<()> {
+    fn put(&self, source: &UnitSource<'_>, unit: &Unit) -> io::Result<Took> {
         self.cache.keep(source, unit);
 
         match self.cache.taken_on_disk() {
             true => Cache::put(self.cache, source, unit),
-            false => Ok(()),
+            false => Ok(Took::Skipped(
+                "a source file does not hold the text that was compiled".to_string(),
+            )),
         }
     }
 }

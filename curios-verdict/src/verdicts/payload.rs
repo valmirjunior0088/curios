@@ -10,12 +10,13 @@
 mod tests;
 
 use {
-    super::resolved,
+    super::{AFTER_UNPLACED, READ_FOR_NO_PACKAGE, resolved, skipped, unserialized},
     crate::{Verdicts, opened, payload_address, replace, sweep, unchanged},
     curios_abi::ForeignStore,
     curios_common::{Qualifier, SourceName, digest},
     curios_module::{RootSource, UnitSource},
     curios_package::Runs,
+    curios_pipeline::Took,
     curios_unit::recorded,
     std::{collections::BTreeSet, io, time::SystemTime},
 };
@@ -109,9 +110,9 @@ impl Verdicts {
 
     /// File `bytes` as `program`'s payload, against what the fold just filed each of `units` as.
     ///
-    /// Called after the fold, which is what makes the units it took the right ones to record: each with what it was filed as in *this* compilation, whether it was reused or compiled. Best effort, exactly as a unit's write is — a cabinet that cannot be written costs the next invocation the work it would have saved and nothing else, and the refusal is answered to the caller.
+    /// Called after the fold, which is what makes the units it took the right ones to record: each with what it was filed as in *this* compilation, whether it was reused or compiled. Best effort, exactly as a unit's write is — a payload that is not filed costs the next invocation the work it would have saved and nothing else, and why it is not is answered to the caller.
     ///
-    /// **`units` is taken so this can refuse a compilation one of whose units has no place, and it is the same slice [`Verdicts::payload_get`] probes with.** The probe verifies each unit through `Verdicts::chain`, which refuses any unit `Verdicts::address` declines, so no payload filed over such a unit is ever found: not a stale answer, but an object rewritten by every build and found by none. Withholding the record is free, since the compilation it came from is correct either way.
+    /// **`units` is taken so this can skip a compilation one of whose units has no place, and it is the same slice [`Verdicts::payload_get`] probes with.** The probe verifies each unit through `Verdicts::chain`, which refuses any unit `Verdicts::address` declines, so no payload filed over such a unit is ever found: not a stale answer, but an object rewritten by every build and found by none. Withholding the record is free, since the compilation it came from is correct either way, and why it is withheld is answered.
     pub fn payload_put(
         &self,
         program: &Program<'_>,
@@ -119,19 +120,27 @@ impl Verdicts {
         bytes: &[u8],
         foreigns: &ForeignStore,
         runs: Runs<'_>,
-    ) -> io::Result<()> {
-        // What every unit of the compilation was filed as: a payload vouches for the whole of it, so a unit with no place leaves nothing to file.
-        let Some(filed) = self.filed().filter(|filed| filed.len() == units.len()) else {
-            return Ok(());
+    ) -> io::Result<Took> {
+        let Some(cabinet) = &self.cabinet else {
+            return Ok(Took::Nowhere);
+        };
+        // Asked first, since it is why no unit has a place either: one reason is said once.
+        let compiler = match self.identified(cabinet) {
+            Ok(compiler) => compiler,
+            Err(unidentified) => return skipped(unidentified),
         };
 
-        let (Some(cabinet), Some(compiler)) = (&self.cabinet, self.compiler()) else {
-            return Ok(());
+        // What every unit of the compilation was filed as: a payload vouches for the whole of it, so a unit with no place leaves nothing to file.
+        let Some(filed) = self.filed() else {
+            return skipped(AFTER_UNPLACED);
         };
+        if filed.len() != units.len() {
+            return skipped("the units compiled are not the ones it stands on");
+        }
 
         // A loader that read a file for no package has nothing a record can name it by.
         let Some(reads) = recorded(&program.loader.reads()) else {
-            return Ok(());
+            return skipped(READ_FOR_NO_PACKAGE);
         };
 
         let path = cabinet.payload(
@@ -139,29 +148,31 @@ impl Verdicts {
             runs,
             &payload_address(program.package, program.executable),
         );
-        let filed = curios_archive::to_bytes(foreigns)
-            .and_then(|rows| {
-                curios_archive::to_bytes(&Record {
-                    entry: entered(program),
-                    reads,
-                    predecessors: filed,
-                    tests: selection(program),
-                    declares: declared(program),
-                    engine: engine(runs).map(str::to_string),
-                    payload: digest(bytes),
-                    rows: digest(&rows),
-                    foreigns: rows.to_vec(),
-                })
+        let record = curios_archive::to_bytes(foreigns).and_then(|rows| {
+            curios_archive::to_bytes(&Record {
+                entry: entered(program),
+                reads,
+                predecessors: filed,
+                tests: selection(program),
+                declares: declared(program),
+                engine: engine(runs).map(str::to_string),
+                payload: digest(bytes),
+                rows: digest(&rows),
+                foreigns: rows.to_vec(),
             })
-            .map_err(io::Error::other)
-            .and_then(|record| replace(&path, &record, bytes));
+        });
+        let record = match record {
+            Ok(record) => record,
+            Err(why) => return unserialized(why),
+        };
+        let filed = replace(&path, &record, bytes);
 
         // What an interrupted filing left staged in the executable's object, swept by the filing that lands a payload there: each is a whole executable, and no other process renames it. Best effort, as the filing is.
         if let Some(object) = path.parent() {
             let _ = sweep(object, SystemTime::now());
         }
 
-        filed
+        filed.map(|()| Took::Stored)
     }
 }
 

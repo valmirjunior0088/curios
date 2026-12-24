@@ -7,7 +7,7 @@ use {
     curios_core::Global,
     curios_module::{Overlay, RootSource, UnitSource},
     curios_package::Cabinet,
-    curios_pipeline::{Cache, Earlier, EntryTail, Fold, Judging, Progress},
+    curios_pipeline::{Cache, Earlier, EntryTail, Fold, Judging, Progress, Took},
     curios_unit::Unit,
     curios_verdict::{Session, Verdicts},
     std::{
@@ -228,6 +228,7 @@ fn a_file_rewritten_while_its_unit_compiles_leaves_the_cabinet_as_it_was() {
         reached: Overlaid<'a>,
         file: PathBuf,
         rewritten: Cell<bool>,
+        answers: RefCell<Vec<Took>>,
     }
 
     impl Cache for Rewriting<'_> {
@@ -239,7 +240,7 @@ fn a_file_rewritten_while_its_unit_compiles_leaves_the_cabinet_as_it_was() {
             self.reached.baseline(source, offered)
         }
 
-        fn put(&self, source: &UnitSource<'_>, unit: &Unit) -> io::Result<()> {
+        fn put(&self, source: &UnitSource<'_>, unit: &Unit) -> io::Result<Took> {
             if !self.rewritten.replace(true) {
                 fs::write(
                     &self.file,
@@ -247,7 +248,10 @@ fn a_file_rewritten_while_its_unit_compiles_leaves_the_cabinet_as_it_was() {
                 )
                 .expect("a rewritten module");
             }
-            self.reached.put(source, unit)
+            let took = self.reached.put(source, unit)?;
+            self.answers.borrow_mut().push(took.clone());
+
+            Ok(took)
         }
     }
 
@@ -258,6 +262,7 @@ fn a_file_rewritten_while_its_unit_compiles_leaves_the_cabinet_as_it_was() {
         reached: Overlaid::over(&verdicts, &overlay),
         file: root.join("a/lib.crs"),
         rewritten: Cell::new(false),
+        answers: RefCell::new(Vec::new()),
     };
 
     assert_eq!(
@@ -267,6 +272,13 @@ fn a_file_rewritten_while_its_unit_compiles_leaves_the_cabinet_as_it_was() {
     assert!(
         objects(&root).is_empty(),
         "a unit was filed for a text the disk no longer holds, or after one"
+    );
+    let skipped =
+        Took::Skipped("a source file does not hold the text that was compiled".to_string());
+    assert_eq!(
+        rewriting.answers.into_inner(),
+        [skipped.clone(), skipped],
+        "and each is answered why, in the same words"
     );
 }
 
@@ -589,8 +601,7 @@ fn a_cabinet_that_cannot_be_written_answers_as_one_that_can() {
             Some(&verdicts),
             &mut |progress| {
                 if let Progress::Filed {
-                    refused: Some(error),
-                    ..
+                    took: Err(error), ..
                 } = progress
                 {
                     refusal = Some(error.to_string());
@@ -772,7 +783,7 @@ impl Cache for Noting<'_> {
         earlier
     }
 
-    fn put(&self, source: &UnitSource<'_>, unit: &Unit) -> io::Result<()> {
+    fn put(&self, source: &UnitSource<'_>, unit: &Unit) -> io::Result<Took> {
         self.cache.put(source, unit)
     }
 }

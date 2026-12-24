@@ -48,7 +48,7 @@ pub fn collect_project(root: &Path, now: SystemTime) {
     );
     keep(cabinet.directory(), cabinet.families().all(), now);
     // A compiler that cannot name itself filed no object, and has none of its own to tell from the rest.
-    if let Some(compiler) = compiler(&cabinet) {
+    if let Ok(compiler) = compiler(&cabinet) {
         let payloads = reach.packages.iter().flat_map(payloads).collect::<Vec<_>>();
         keep_nested(
             &families.objects,

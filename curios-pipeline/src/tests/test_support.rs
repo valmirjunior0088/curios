@@ -42,9 +42,9 @@ impl Cache for Keeping {
         })
     }
 
-    fn put(&self, _: &UnitSource<'_>, unit: &Unit) -> io::Result<()> {
+    fn put(&self, _: &UnitSource<'_>, unit: &Unit) -> io::Result<Took> {
         *self.kept.borrow_mut() = Some(unit.clone());
-        Ok(())
+        Ok(Took::Stored)
     }
 }
 

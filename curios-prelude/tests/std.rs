@@ -8,7 +8,7 @@ use {
     curios_module::{Overlay, RootSource, ScopedUnit},
     curios_native::{ForeignBindings, TestEnd, test_support::*},
     curios_package::{Cabinet, Selection, Sought},
-    curios_pipeline::{Judging, compile_with_prelude},
+    curios_pipeline::{Judging, Took, compile_with_prelude},
     curios_prelude_build::{std_directory, std_source},
     curios_surface::Entrypoint,
     curios_unicode::{
@@ -86,8 +86,9 @@ fn opened() -> Verdicts {
 }
 
 /// File what a test program was built into, which the scratch cabinet takes.
-fn filed(file: &dyn Fn() -> io::Result<()>) {
-    file().expect("a directory of the build's own is written");
+fn filed(file: &dyn Fn() -> io::Result<Took>) {
+    let took = file().expect("a directory of the build's own is written");
+    assert_eq!(took, Took::Stored, "the scratch cabinet takes the program");
 }
 
 /// The library's one test subject: the package at [`std_directory`] as `curios test` selects it there.
