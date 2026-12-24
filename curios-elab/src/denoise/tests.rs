@@ -3,7 +3,8 @@ use {
     curios_common::{Qualifier, test_support::*},
     curios_core::{
         Build, DefinitionKind, Free, Global, Intrinsic, Level, Nat, RecGroup, RecMember, Subterm,
-        Term, UniverseContext, UniverseParam, Universes, instantiate_universes,
+        Term, UniverseContext, UniverseParam, Universes, instantiate_universes, looks,
+        test_support::BuildMatch,
     },
     std::rc::Rc,
 };
@@ -54,6 +55,68 @@ fn an_applied_lambda_is_contracted_where_it_stands() {
     );
 
     assert_eq!(super::contract_redexes(&applied), shown);
+}
+
+/// A contraction costs the graph it is handed: twice the levels are under three times the looks, however often a level names the one below. A second contraction finds nothing left to contract.
+#[test]
+fn a_contraction_costs_the_graph_it_is_handed() {
+    type Level<'a> = &'a dyn Fn(Term) -> Term;
+
+    let [v, n, t, x, a, b] = [(0, "v"), (1, "n"), (2, "t"), (3, "x"), (4, "a"), (5, "b")]
+        .map(|(id, name)| Free::local(id, Some(name)));
+    let nat = || Term::intrinsic(Intrinsic::NatType);
+    let call = |arguments: Vec<Term>| Term::apply(Term::free_var(&v), arguments);
+    let held = || Term::func([(x, nat())], Term::free_var(&t));
+    let twice = || call(vec![held(), held()]);
+    let family = Global::Authored(Qualifier::from(["Box"]));
+
+    let applied = |below: Term| Term::apply(Term::func([(t, nat())], twice()), [below]);
+    let under_a_call = |below: Term| applied(call(vec![below]));
+    let curried = |below: Term| {
+        let zero = Term::intrinsic(Intrinsic::Nat(Nat::new(0usize)));
+        Term::apply(call(vec![below]), [zero])
+    };
+    let payload = |below: Term| {
+        Term::induct_match(
+            family,
+            Term::variant(family, Vec::<Term>::new(), "box", [below]),
+            nat(),
+            [("box", vec![t], twice())],
+        )
+    };
+    let handed_twice = |below: Term| {
+        let both = call(vec![Term::free_var(&a), Term::free_var(&b)]);
+        Term::apply(
+            Term::func([(a, nat()), (b, nat())], both),
+            [below.clone(), below],
+        )
+    };
+
+    let rows: [(&str, Level<'_>, bool); 5] = [
+        ("a redex in a redex's argument", &applied, true),
+        ("a redex in a call a redex is handed", &under_a_call, true),
+        ("a call in the head of a call", &curried, false),
+        ("a redex in a constructor's payload", &payload, true),
+        ("one node handed to a redex twice", &handed_twice, true),
+    ];
+    for (shape, level, holds_a_redex) in rows {
+        let looked = |depth: usize| {
+            let term = (0..depth).fold(Term::free_var(&n), |below, _| level(below));
+            let before = looks();
+            let contracted = super::contract_redexes(&term);
+            let looked = looks() - before;
+            assert_eq!(contracted != term, holds_a_redex, "{shape}");
+            assert_eq!(super::contract_redexes(&contracted), contracted, "{shape}");
+
+            looked
+        };
+        let (shallow, deep) = (looked(8), looked(16));
+
+        assert!(
+            deep < 3 * shallow,
+            "{shape}: {shallow} looks at eight levels and {deep} at sixteen"
+        );
+    }
 }
 
 /// `rec spin(n: Nat): Nat = spin(n)`: a group of one member and no level, which two names may each be defined as.

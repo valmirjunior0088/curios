@@ -32,6 +32,26 @@ fn doubled_record(base: Term) -> Term {
     })
 }
 
+/// `n` under sixty levels that each hand the one below to two lambdas through a redex, `((t) => v((x) => t, (x) => t))(below)`, with a call of `w` around the level below where `called`: contracted, a tree past anything a walk per path finishes.
+fn doubled_redex(context: &mut Context, called: bool) -> Term {
+    let [v, w, n, t, x] = ["v", "w", "n", "t", "x"].map(|name| context.fresh(Some(name)));
+    let nat = || Term::intrinsic(Intrinsic::NatType);
+    let held = || Term::func([(x, nat())], Term::free_var(&t));
+    let twice = Term::func(
+        [(t, nat())],
+        Term::apply(Term::free_var(&v), [held(), held()]),
+    );
+
+    (0..60).fold(Term::free_var(&n), |below, _| {
+        let below = match called {
+            true => Term::apply(Term::free_var(&w), [below]),
+            false => below,
+        };
+
+        Term::apply(twice.clone(), [below])
+    })
+}
+
 /// `term` as a report built where it is reported shows it.
 fn displayed(context: &mut Context, term: &Term) -> Term {
     let raised = pending(context, [term], |reporting, [term]| {
@@ -97,6 +117,9 @@ fn every_walk_answers_a_doubling_term_in_its_own_size() {
         && asked.is_ok_and(|reduct| reduct.universe_metas().contains(&UniverseMetaId(8)))
         && context.consumed().units() == spent;
 
+    let redex = doubled_redex(&mut context, true);
+    let bare = doubled_redex(&mut context, false);
+
     let rows: Vec<(&str, bool)> = vec![
         ("the second door's alignment", served_across),
         (
@@ -119,6 +142,16 @@ fn every_walk_answers_a_doubling_term_in_its_own_size() {
         (
             "the display rendering",
             displayed(&mut context, &solved).mentions_free(&f),
+        ),
+        (
+            "the contraction of redexes",
+            contracted_redexes(&mut context, &redex)
+                .is_ok_and(|contracted| matches!(&*contracted, Subterm::Apply(_))),
+        ),
+        (
+            "the contraction of a redex put at two places",
+            contracted_redexes(&mut context, &bare)
+                .is_ok_and(|contracted| matches!(&*contracted, Subterm::Apply(_))),
         ),
         // And a type that reduces to nothing smaller is normalized position by position, each of its sixty-one nodes once.
         (

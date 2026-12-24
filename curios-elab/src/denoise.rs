@@ -11,11 +11,13 @@ use {
     super::Context,
     crate::{DefinedGroup, EveryPosition},
     curios_analysis::{AsReduced, contracted},
+    curios_common::recurse,
     curios_core::{
-        Apply, Build, Enter, Func, Global, Intrinsic, Match, RecGroup, ReduceError, Subterm, Term,
-        Traverse, Universes, Visit, reduce_intrinsic,
+        Apply, Build, Enter, Func, Global, Intrinsic, Match, NodeMemo, RecGroup, ReduceError,
+        Subterm, Term, Traverse, Universes, Visit, reduce_intrinsic,
     },
     std::{
+        cell::RefCell,
         collections::{HashMap, HashSet},
         rc::Rc,
     },
@@ -95,47 +97,77 @@ fn scrutinees_folded(context: &mut Context, term: &Term) -> Result<Term, ReduceE
 ///
 /// A reduct holds such a redex wherever reduction stopped above it. A definition unfolded at an argument that is itself a function leaves that function's value applied under the binders reduction did not enter: `Ord/Trans(Ord/le_by(ord))` unfolds to a bound over `((a, b) => Ordering/is_le(ord(a, b)))(x, y)`. A reader would not have written the redex, and it does not read back: a lambda's parameters take their types from an annotation or from the position it is checked at, and an applied lambda has neither.
 pub fn contract_redexes(term: &Term) -> Term {
-    // Memoized on node identity, as the refold is and for its reason.
-    let mut visit = Visit::rewriting_shared(
-        |_, _| None,
-        Box::new(|_, term| {
-            if let Some(contracted) = contracted(term) {
-                // The arm or the component is walked in turn, since a substituted node is not descended into.
-                return Some(contract_redexes(&contracted));
+    Contractions::default().of(term)
+}
+
+/// What one contraction made of each node it met: a term's parts are contracted before its own redex is, and what that redex gives is contracted in turn, all through this one table.
+///
+/// **Kept by node, and not by the term.** Two equal terms may name their binders apart and stand at different places, and a report shows each as it was written.
+///
+/// **A result is filed as its own contraction.** Substitution gives each occurrence of a variable a root node of its own over the value's parts, so a value put at two places is looked at again for its two roots alone.
+#[derive(Clone, Default)]
+struct Contractions(Rc<RefCell<NodeMemo>>);
+
+impl Contractions {
+    /// `term` contracted.
+    fn of(&self, term: &Term) -> Term {
+        let known = self.0.borrow().get(term);
+        if let Some(known) = known {
+            return known;
+        }
+
+        let contracted = recurse(|| {
+            let beneath = self.beneath(term);
+            match stepped(&beneath) {
+                Some(reduct) => self.of(&reduct),
+                None => beneath,
             }
-            let Subterm::Apply(Apply { head, arguments }) = &**term else {
-                return None;
-            };
-            // A head that is itself an application may contract to the lambda this one applies.
-            let head = match &**head {
-                Subterm::Apply(_) => contract_redexes(head),
-                _ => head.clone(),
-            };
-            let Subterm::Func(Func { telescope }) = &*head else {
-                return None;
-            };
-            if arguments.len() < telescope.len() {
-                return None;
-            }
-            let (taken, rest) = arguments.split_at(telescope.len());
-            let refs = taken
-                .iter()
-                .map(|argument| &argument.term)
-                .collect::<Vec<_>>();
-            let body = telescope.open(&refs);
-            let contracted = match rest.is_empty() {
-                true => body,
-                false => Term::apply_marked(
-                    body,
-                    rest.iter()
-                        .map(|argument| (argument.plicity, argument.term.clone())),
-                ),
-            };
-            // The contracted body is walked in turn, since a substituted node is not descended into.
-            Some(contract_redexes(&contracted))
-        }),
-    );
-    term.traverse(&mut visit)
+        });
+        let mut known = self.0.borrow_mut();
+        known.put(term, contracted.clone());
+        if contracted.identity() != term.identity() {
+            known.put(&contracted, contracted.clone());
+        }
+
+        contracted
+    }
+
+    /// `term` with each of its parts contracted.
+    fn beneath(&self, term: &Term) -> Term {
+        let parts = self.clone();
+        let mut visit =
+            Visit::rewriting(|_, _| None, Box::new(move |_, part| Some(parts.of(part))));
+
+        term.rebuilt((**term).traverse(&mut visit))
+    }
+}
+
+/// `term` with its own redex contracted, its parts as they stand, where it is one: a lambda applied to every argument it takes, or a redex [`contracted`] knows.
+fn stepped(term: &Term) -> Option<Term> {
+    let Subterm::Apply(Apply { head, arguments }) = &**term else {
+        return contracted(term);
+    };
+    let Subterm::Func(Func { telescope }) = &**head else {
+        return None;
+    };
+    if arguments.len() < telescope.len() {
+        return None;
+    }
+    let (taken, rest) = arguments.split_at(telescope.len());
+    let taken = taken
+        .iter()
+        .map(|argument| &argument.term)
+        .collect::<Vec<_>>();
+    let body = telescope.open(&taken);
+
+    Some(match rest.is_empty() {
+        true => body,
+        false => Term::apply_marked(
+            body,
+            rest.iter()
+                .map(|argument| (argument.plicity, argument.term.clone())),
+        ),
+    })
 }
 
 /// `term` with every member of a top-level `rec` group it holds spelled by the member's name, at the universe instance it stands at: how a term the elaborator commits — a metavariable's solution, a proof it wrote — names a recursive definition it calls.
