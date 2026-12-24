@@ -5,7 +5,7 @@ use {
     crate::{test_support::*, *},
     curios_analysis::Driver,
     curios_common::{fill, test_support::*},
-    curios_core::{Reducer, Term},
+    curios_core::{Build, Exhaustion, Free, Reducer, Term},
 };
 
 /// Assume `guard` holds, for the arm `inside` runs in.
@@ -468,4 +468,23 @@ fn a_stuck_elimination_takes_the_arm_the_algebra_reads() {
         let stuck = certifier.reduce(open.clone()).expect("reduces");
         assert!(stuck.as_nat().is_none(), "{open:?} takes an arm: {stuck:?}");
     }
+}
+
+/// A binder is counted no proof while it is asked, and the answer that says so stands for the asking alone: `h`'s type is a list of lists a thousand million deep, the question runs the budget out, and no answer of `h` is left behind for a later stuck form to read as one that was asked through.
+#[test]
+fn a_proof_question_the_budget_ends_leaves_no_answer_behind() {
+    let mut certifier = certifier();
+    declared(
+        &mut certifier,
+        "#{rec = /t}\nlet /t: (n: #NatType) -> Type = (n: #NatType) => #{goal = Type} match n | 0 => #NatType | below + 1 => #ListType(/t(below)) end;",
+    );
+    let h = Free::local(900, Some("h"));
+    certifier.assume(&h, &term("/t(1000000000)"));
+
+    assert!(
+        certifier
+            .reading(|certifier| certifier.proofs_named(&Term::free_var(&h)))
+            .is_err_and(|spent| spent.is_exhausted())
+    );
+    assert_eq!(certifier.scope.classified(&h), None);
 }

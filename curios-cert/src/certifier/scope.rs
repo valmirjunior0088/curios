@@ -738,10 +738,10 @@ impl Scope {
         self.local(name)?.proof
     }
 
-    /// Remember whether the binder `name` is a proof.
-    pub fn classify(&mut self, name: &Free, proof: bool) {
+    /// Remember whether the binder `name` is a proof, or with `None` that it has not been asked.
+    pub fn classify(&mut self, name: &Free, proof: Option<bool>) {
         if let Some(&at) = self.innermost.get(name) {
-            self.locals[at].proof = Some(proof);
+            self.locals[at].proof = proof;
         }
     }
 

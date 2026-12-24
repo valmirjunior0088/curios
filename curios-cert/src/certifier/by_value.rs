@@ -495,7 +495,7 @@ impl ByValue<'_, '_> {
 
     /// The binders `term` names that are themselves proofs: opened at a proposition, so conversion reads them nowhere, and a stuck form naming one the key of an equation does not may still be that key's term (`curios_analysis::could_answer`).
     ///
-    /// **Each binder is asked once**, where a stuck form naming it first reaches the equations in force, and remembered with the binder. It is asked by plain reduction, which no question interrupts, and counted not a proof while it is being asked, so a type whose classification comes back to its own binder ends there, toward refusal. A failure that is no exhaustion of the budget is that the binder is not known to be a proof.
+    /// **Each binder is asked once**, where a stuck form naming it first reaches the equations in force, and remembered with the binder. It is asked by plain reduction, which no question interrupts, and counted not a proof while it is being asked, so a type whose classification comes back to its own binder ends there, toward refusal: the answer that says so stands for the asking alone and is taken back however the question ends, so one the budget ends leaves none behind. A failure that is no exhaustion of the budget is that the binder is not known to be a proof.
     pub(crate) fn proofs_named(&mut self, term: &Term) -> Result<Vec<Free>, ReduceError> {
         let mut proofs = Vec::new();
         for name in term.mentions().locals() {
@@ -505,10 +505,11 @@ impl ByValue<'_, '_> {
                     let Some(type_) = self.certifier.scope.local_type(name).cloned() else {
                         continue;
                     };
-                    self.certifier.scope.classify(name, false);
+                    self.certifier.scope.classify(name, Some(false));
                     let sort = self.plainly(|certifier| certifier.sort_of(&type_));
+                    self.certifier.scope.classify(name, None);
                     let proof = sort.probed_refusal()?.is_some_and(|sort| sort.is_prop());
-                    self.certifier.scope.classify(name, proof);
+                    self.certifier.scope.classify(name, Some(proof));
                     proof
                 }
             };
