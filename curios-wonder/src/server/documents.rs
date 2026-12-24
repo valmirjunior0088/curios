@@ -2,20 +2,22 @@
 
 use {
     super::path_of,
+    curios_common::Source,
     lsp_types::Uri,
     std::{
         collections::BTreeMap,
         path::{Path, PathBuf},
+        sync::Arc,
     },
 };
 
-/// A document the editor holds: the address it opened it at, the file that address came to last, and the version and text it holds.
-#[derive(Debug, Clone, PartialEq)]
+/// A document the editor holds: the address it opened it at, the file that address came to last, the version it holds, and its text, one source from an edit to the next, so that its places are found by one index of its lines.
+#[derive(Debug, Clone)]
 pub struct Document {
     pub address: Uri,
     pub path: PathBuf,
     pub version: i32,
-    pub text: String,
+    pub source: Arc<Source>,
 }
 
 impl Document {
@@ -32,7 +34,7 @@ impl Document {
 /// **A document is its address, and its file is where that comes to.** The address is the one name the editor gives a document in every message about it, and what an address comes to moves with the disk under it: kept by its path, a document closed after a checkout took its directory away leaves its text standing for the file. So it is held by its address, and the address is followed through its links where a check of the document is asked for; one whose directory is gone keeps the file it came to last.
 ///
 /// **Two addresses may be open on one file**, a link's and the file's own. A check reads one text a file, the one opened or edited last, which is where the editor is, and what it says goes to every address open on the file; a place is answered at each address from the text held there.
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default)]
 pub struct Documents(Vec<Document>);
 
 impl Documents {
@@ -44,7 +46,7 @@ impl Documents {
             address,
             path: path.clone(),
             version,
-            text,
+            source: Source::inline(text),
         });
 
         Some(path)
@@ -57,7 +59,7 @@ impl Documents {
         self.0.push(Document {
             path: path.clone(),
             version,
-            text,
+            source: Source::inline(text),
             ..document
         });
 
@@ -89,7 +91,7 @@ impl Documents {
         let document = self.at(address)?;
         let read = self.read_at(&document.path)?;
 
-        (read.text == document.text).then_some(document.version)
+        (read.source.text() == document.source.text()).then_some(document.version)
     }
 
     /// Every address open on the file at `path`.
@@ -118,7 +120,7 @@ impl Documents {
         let mut texts = BTreeMap::new();
         for document in &self.0 {
             // The later one stands, which is the one opened or edited last.
-            texts.insert(document.path.clone(), document.text.clone());
+            texts.insert(document.path.clone(), document.source.text().to_string());
         }
 
         texts

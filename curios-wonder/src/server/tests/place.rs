@@ -314,9 +314,10 @@ fn a_declaration_typed_above_another_that_opens_alike_leaves_it_standing() {
 #[test]
 fn a_position_names_the_offset_it_was_derived_from() {
     let text = "first\ns\u{e9}cond \u{1d538} line\n\nlast";
+    let source = Source::inline(text);
 
     for offset in (0..=text.len()).filter(|offset| text.is_char_boundary(*offset)) {
-        assert_eq!(offset_of(text, position_of(text, offset)), offset);
+        assert_eq!(offset_of(text, position_of(&source, offset)), offset);
     }
 
     // Past a line's end is its end, and past the last line the text's.

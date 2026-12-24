@@ -27,7 +27,7 @@ fn a_burst_is_one_batch_from_the_text_it_ended_on() {
         rest.next()
     });
 
-    assert_eq!(documents, overlay("mmm"));
+    assert_eq!(documents.texts(), overlay("mmm").texts());
     assert!(dirty == BTreeMap::from([(scratch(), Raised::Document)]));
     assert_eq!(waits, [spent / SETTLE_SHARE; 3]);
 }
@@ -66,7 +66,7 @@ fn a_warming_batch_waits_the_cap_until_a_document_joins_it() {
         rest.next()
     });
 
-    assert_eq!(documents, overlay("m"));
+    assert_eq!(documents.texts(), overlay("m").texts());
     assert_eq!(waits, [SETTLE, Duration::ZERO]);
 }
 

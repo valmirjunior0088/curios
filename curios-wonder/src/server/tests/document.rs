@@ -41,7 +41,7 @@ fn decoded(program: &str, buffer: &str) -> Vec<(u32, u32, u32, String, Vec<Strin
     let legend = legend();
     let mut at = (0, 0);
 
-    tokens(buffer, &checked_program(program))
+    tokens(&Source::inline(buffer), &checked_program(program))
         .into_iter()
         .map(|token| {
             at = match token.delta_line {
@@ -70,7 +70,7 @@ const TOKENED: &str =
 fn an_outline_holds_the_declarations_that_stand_where_they_stand() {
     let texts = checked_program(CHECKED);
     assert_eq!(
-        outlined(&outline(CHECKED, &texts)),
+        outlined(&outline(&Source::inline(CHECKED), &texts)),
         [
             ("one".to_string(), 0, Vec::new()),
             ("two".to_string(), 1, Vec::new()),
@@ -80,7 +80,7 @@ fn an_outline_holds_the_declarations_that_stand_where_they_stand() {
 
     let edited = CHECKED.replace("= one;", "=\n    one;");
     assert_eq!(
-        outlined(&outline(&edited, &texts)),
+        outlined(&outline(&Source::inline(edited), &texts)),
         [
             ("one".to_string(), 0, Vec::new()),
             ("three".to_string(), 3, Vec::new()),
@@ -107,7 +107,7 @@ satisfy Painted(Colour) {
 
 /std/print(\"\")
 ";
-    let symbols = outline(DECLARED, &checked_program(DECLARED));
+    let symbols = outline(&Source::inline(DECLARED), &checked_program(DECLARED));
 
     assert_eq!(
         outlined(&symbols),
@@ -137,7 +137,7 @@ let Count: Type = /std/Nat;
 
 /std/print(\"\")
 ";
-    let symbols = outline(DEFINED, &checked_program(DEFINED));
+    let symbols = outline(&Source::inline(DEFINED), &checked_program(DEFINED));
 
     assert_eq!(
         symbols.iter().map(|symbol| symbol.kind).collect::<Vec<_>>(),
@@ -156,7 +156,7 @@ fn a_selection_grows_through_each_term_around_a_position_to_its_declaration() {
     let checked = checked_program(program);
     let mut grown = Vec::new();
     let mut selection = selected(
-        program,
+        &Source::inline(program),
         &checked,
         program.find("2;").expect("the program writes it"),
     );
@@ -176,7 +176,7 @@ fn a_selection_grows_through_each_term_around_a_position_to_its_declaration() {
     );
     assert_eq!(
         selected(
-            program,
+            &Source::inline(program),
             &checked,
             program.find("\n\n").expect("a blank line") + 1
         ),
@@ -188,7 +188,7 @@ fn a_selection_grows_through_each_term_around_a_position_to_its_declaration() {
 #[test]
 fn a_declaration_over_several_lines_folds_and_one_on_a_line_does_not() {
     let program = "pub let one(x: Nat) -> Nat => x;\n\npub let two(x: Nat) -> Nat =>\n    x + x;\n\n/std/print(\"ok\")\n";
-    let folds = folded(program, &checked_program(program))
+    let folds = folded(&Source::inline(program), &checked_program(program))
         .into_iter()
         .map(|fold| (fold.start_line, fold.end_line))
         .collect::<Vec<_>>();
@@ -201,7 +201,7 @@ fn a_declaration_over_several_lines_folds_and_one_on_a_line_does_not() {
 fn a_path_through_a_module_links_to_where_its_mod_line_names_it() {
     let program = "use /std/{Nat}\n\nmod Shapes {\n    use /std/{Nat}\n\n    pub let side() -> Nat => 3;\n}\n\n/std/print(Nat/to_str(Shapes/side()))\n";
     let checked = checked_program(program);
-    let links = linked(program, &checked)
+    let links = linked(&Source::inline(program), &checked)
         .into_iter()
         .map(|(range, declared)| (covered(program, &range), declared.start))
         .collect::<Vec<_>>();
@@ -220,9 +220,9 @@ fn a_binder_that_states_no_type_where_it_could_is_hinted_with_its_type() {
     let program = "use /std/{Nat, List, Option}\n\npub let total(n: Nat, o: Option(Nat)) -> Nat =>\n    let sum = n + 1;\n    let stated: Nat = sum;\n    let held = match o | some(v) => v | none() => 0 end;\n    List/fold([1, 2], stated + held, (x, acc: Nat) => x + acc);\n\n/std/print(\"ok\")\n";
     let whole = Range {
         start: Position::new(0, 0),
-        end: position_of(program, program.len()),
+        end: position_of(&Source::inline(program), program.len()),
     };
-    let hints = hinted(program, &checked_program(program), whole)
+    let hints = hinted(&Source::inline(program), &checked_program(program), whole)
         .into_iter()
         .map(|hint| {
             let before = &program[..offset_of(program, hint.position)];

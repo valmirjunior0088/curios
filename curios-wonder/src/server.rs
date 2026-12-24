@@ -672,13 +672,15 @@ impl Server {
 
     /// `curios format`'s machinery over the document the editor holds at `uri`, or the file on disk where it holds none there: one edit replacing the whole text when the canonical form differs, none when it does not. A document that cannot be formatted — it does not parse, or the formatter refused its own output — is the request failing with the formatter's message, since silently editing nothing would read as "already canonical".
     fn format(&self, uri: &Uri) -> Result<Vec<TextEdit>, String> {
-        let (path, text) = match self.documents.at(uri) {
-            Some(Document { path, text, .. }) => (path.clone(), text.clone()),
+        let (path, source) = match self.documents.at(uri) {
+            Some(Document { path, source, .. }) => {
+                (path.clone(), Source::held(path, source.text()))
+            }
             None => {
                 let path = path_of(uri).ok_or_else(|| format!("{} is not a file", uri.as_str()))?;
-                let text = std::fs::read_to_string(&path).map_err(|error| error.to_string())?;
+                let source = Source::read(&path).map_err(|error| error.to_string())?;
 
-                (path, text)
+                (path, source)
             }
         };
         // An editor states no width the protocol carries, so the document's format is its package's, as `curios format` reads it.
@@ -686,19 +688,14 @@ impl Server {
             .format_of_file(&path, self.manifest.as_deref(), self.cabinet.as_deref())
             .map_err(|report| report.listed())?;
 
-        match Formatted::from_source(
-            &Source::held(&path, text.as_str()),
-            WrittenIn::of(&path),
-            format,
-            &SYNTAX,
-        )
-        .map_err(|report| report.listed())?
+        match Formatted::from_source(&source, WrittenIn::of(&path), format, &SYNTAX)
+            .map_err(|report| report.listed())?
         {
             Formatted::Unchanged(_) => Ok(Vec::new()),
             Formatted::Changed(formatted) => Ok(vec![TextEdit {
                 range: Range {
                     start: Position::default(),
-                    end: position_of(&text, text.len()),
+                    end: position_of(&source, source.text().len()),
                 },
                 new_text: formatted,
             }]),
@@ -706,8 +703,8 @@ impl Server {
     }
 
     /// The document `uri` names as the editor holds it, beside what its last check left. `None` for a document that is not open, and for one nothing has checked yet.
-    fn held(&self, uri: &Uri) -> Option<(&str, Arc<Placed>)> {
-        let Document { path, text, .. } = self.documents.at(uri)?;
+    fn held(&self, uri: &Uri) -> Option<(&Source, Arc<Placed>)> {
+        let Document { path, source, .. } = self.documents.at(uri)?;
         let checked = self
             .answers
             .lock()
@@ -715,14 +712,18 @@ impl Server {
             .get(path)
             .cloned()?;
 
-        Some((text.as_str(), checked))
+        Some((source.as_ref(), checked))
     }
 
     /// Where the name at a position of a document is declared. Nothing where no name stands there, where the declaration it stands in was edited since the document's last check, and where no file holds the declaration it names.
     fn definition(&self, params: &GotoDefinitionParams) -> Option<GotoDefinitionResponse> {
         let asked = &params.text_document_position_params;
         let (buffer, checked) = self.held(&asked.text_document.uri)?;
-        let (answer, _) = answered_at(buffer, &checked, offset_of(buffer, asked.position))?;
+        let (answer, _) = answered_at(
+            buffer.text(),
+            &checked,
+            offset_of(buffer.text(), asked.position),
+        )?;
         let place = match &answer.stands {
             Stands::Declaration { described, .. } => described.declaration.as_ref()?.place()?,
             Stands::Local { bound, .. } | Stands::Field { bound, .. } => bound.as_ref()?,
@@ -738,7 +739,11 @@ impl Server {
     fn implementations(&self, params: &GotoImplementationParams) -> Option<GotoDefinitionResponse> {
         let asked = &params.text_document_position_params;
         let (buffer, checked) = self.held(&asked.text_document.uri)?;
-        let places = witnessed_at(buffer, &checked, offset_of(buffer, asked.position))?;
+        let places = witnessed_at(
+            buffer.text(),
+            &checked,
+            offset_of(buffer.text(), asked.position),
+        )?;
 
         Some(GotoDefinitionResponse::Array(
             places
@@ -754,7 +759,11 @@ impl Server {
     fn hover(&self, params: &HoverParams) -> Option<Hover> {
         let asked = &params.text_document_position_params;
         let (buffer, checked) = self.held(&asked.text_document.uri)?;
-        let (answer, moved) = answered_at(buffer, &checked, offset_of(buffer, asked.position))?;
+        let (answer, moved) = answered_at(
+            buffer.text(),
+            &checked,
+            offset_of(buffer.text(), asked.position),
+        )?;
         let answer = answer.shown();
         let range = &answer.range;
 
@@ -779,8 +788,8 @@ impl Server {
             .filter(|document| document.path == path)
             .or_else(|| self.documents.read_at(path));
         let range = match opened {
-            Some(Document { text: buffer, .. }) => {
-                let moved = Standing::of(span.source.text(), buffer).moved(span)?;
+            Some(Document { source: buffer, .. }) => {
+                let moved = Standing::of(span.source.text(), buffer.text()).moved(span)?;
 
                 Range {
                     start: position_of(buffer, span.start.checked_add_signed(moved)?),
@@ -808,7 +817,7 @@ impl Server {
             .map(|position| {
                 held.as_ref()
                     .and_then(|(buffer, checked)| {
-                        selected(buffer, checked, offset_of(buffer, *position))
+                        selected(buffer, checked, offset_of(buffer.text(), *position))
                     })
                     .unwrap_or(SelectionRange {
                         range: Range {
@@ -988,8 +997,8 @@ fn answered_at(buffer: &str, checked: &Placed, offset: usize) -> Option<(Answer,
 /// The selection at `offset` of `buffer` and each one it grows to, by what the buffer's last check left: the terms of the text that holds the offset, innermost first, then the text itself. Nothing where no text stands there as it was checked.
 ///
 /// The terms come a term before the ones it holds (`Written::terms`), so the ones holding the offset run from the outermost in; a term beside the last one kept, as one starting where its sibling ends does at the offset they share, is passed over, so each range holds the next.
-fn selected(buffer: &str, checked: &Placed, offset: usize) -> Option<SelectionRange> {
-    let standing = Standing::of(checked.texts.first()?.text.source.text(), buffer);
+fn selected(buffer: &Source, checked: &Placed, offset: usize) -> Option<SelectionRange> {
+    let standing = Standing::of(checked.texts.first()?.text.source.text(), buffer.text());
 
     checked.texts.iter().find_map(|written| {
         let moved = standing.moved(&written.text)?;
@@ -1028,11 +1037,11 @@ fn selected(buffer: &str, checked: &Placed, offset: usize) -> Option<SelectionRa
 }
 
 /// One fold for each text of `buffer` that spans more than one line, by what its last check left: a declaration's, or the term a program closes with, where it stands in the buffer as it was checked.
-fn folded(buffer: &str, checked: &Placed) -> Vec<FoldingRange> {
+fn folded(buffer: &Source, checked: &Placed) -> Vec<FoldingRange> {
     let Some(first) = checked.texts.first() else {
         return Vec::new();
     };
-    let standing = Standing::of(first.text.source.text(), buffer);
+    let standing = Standing::of(first.text.source.text(), buffer.text());
 
     checked
         .texts
@@ -1055,12 +1064,15 @@ fn folded(buffer: &str, checked: &Placed) -> Vec<FoldingRange> {
 }
 
 /// A hint after each written binder of `buffer` within `range` that states no type where its form takes one ([`crate::Written::untyped`]): `: ` and the type it was opened at, as a reader standing there writes it ([`crate::Written::binders`]), read off `checked`, the document's last check. Nothing for a declaration edited since, whose binders that check holds at other places, and for a binder no type was settled for.
-fn hinted(buffer: &str, checked: &Placed, range: Range) -> Vec<InlayHint> {
+fn hinted(buffer: &Source, checked: &Placed, range: Range) -> Vec<InlayHint> {
     let Some(first) = checked.texts.first() else {
         return Vec::new();
     };
-    let standing = Standing::of(first.text.source.text(), buffer);
-    let (start, end) = (offset_of(buffer, range.start), offset_of(buffer, range.end));
+    let standing = Standing::of(first.text.source.text(), buffer.text());
+    let (start, end) = (
+        offset_of(buffer.text(), range.start),
+        offset_of(buffer.text(), range.end),
+    );
 
     checked
         .texts
@@ -1088,11 +1100,11 @@ fn hinted(buffer: &str, checked: &Placed, range: Range) -> Vec<InlayHint> {
 }
 
 /// Each segment of `buffer`'s paths that reaches a module, where it stands in the buffer, beside where the module's `mod` line names it, by what the buffer's last check left: none for a module no such line declares, a mount's root among them, nor for a segment the buffer was edited at since.
-fn linked<'a>(buffer: &str, checked: &'a Placed) -> Vec<(Range, &'a Span)> {
+fn linked<'a>(buffer: &Source, checked: &'a Placed) -> Vec<(Range, &'a Span)> {
     let Some(first) = checked.texts.first() else {
         return Vec::new();
     };
-    let standing = Standing::of(first.text.source.text(), buffer);
+    let standing = Standing::of(first.text.source.text(), buffer.text());
 
     checked
         .texts
@@ -1182,11 +1194,11 @@ fn markup(answer: &Answer) -> String {
 }
 
 /// What `buffer` declares, by what its last check left: each definition of each text that stands in the buffer as it was checked, a constructor under its type and a method under its concept.
-fn outline(buffer: &str, checked: &Placed) -> Vec<DocumentSymbol> {
+fn outline(buffer: &Source, checked: &Placed) -> Vec<DocumentSymbol> {
     let Some(first) = checked.texts.first() else {
         return Vec::new();
     };
-    let standing = Standing::of(first.text.source.text(), buffer);
+    let standing = Standing::of(first.text.source.text(), buffer.text());
 
     let mut symbols = Vec::<DocumentSymbol>::new();
     for written in &checked.texts {
@@ -1314,11 +1326,11 @@ fn legend() -> SemanticTokensLegend {
 }
 
 /// The classes `checked`, `buffer`'s last check, leaves of it ([`Placed::classes`]), as the protocol encodes semantic tokens over [`legend`]: each where it stands in the buffer, a text a difference reaches answering none as it answers no place ([`Standing`]), its line and its start in UTF-16 and each relative to the token before it, as every position here is converted at the boundary.
-fn tokens(buffer: &str, checked: &Placed) -> Vec<SemanticToken> {
+fn tokens(buffer: &Source, checked: &Placed) -> Vec<SemanticToken> {
     let Some(first) = checked.texts.first() else {
         return Vec::new();
     };
-    let standing = Standing::of(first.text.source.text(), buffer);
+    let standing = Standing::of(first.text.source.text(), buffer.text());
     let legend = legend();
     let bit = |modifier: &SemanticTokenModifier| {
         MODIFIERS
@@ -1348,7 +1360,7 @@ fn tokens(buffer: &str, checked: &Placed) -> Vec<SemanticToken> {
             continue;
         };
         let Position { line, character } = position_of(buffer, start);
-        let length = u32::try_from(buffer[start..end].encode_utf16().count())
+        let length = u32::try_from(buffer.text()[start..end].encode_utf16().count())
             .expect("a token is shorter than a document");
         let token_type = legend
             .token_types
@@ -1838,30 +1850,17 @@ fn range_of(span: &Span) -> Range {
             .map_or(span.start, |c| span.start + c.len_utf8()),
     };
 
-    // The source finds a line by its line starts, so a file's diagnostics cost what they name and not the lines before each.
-    let at = |offset: usize| {
-        let offset = offset.min(text.len());
-        let (line, line_start) = span.source.line_of(offset);
-        position_at(text, line, line_start, offset)
-    };
-
     Range {
-        start: at(span.start),
-        end: at(end),
+        start: position_of(&span.source, span.start),
+        end: position_of(&span.source, end),
     }
 }
 
-/// `offset` in a buffer an edit has moved, which no source holds: its line counted from the text's start.
-fn position_of(text: &str, offset: usize) -> Position {
+/// `offset` of `source` as a protocol position: its line, which the source finds by its line starts, so a document's places cost what they name and not the lines before each, and the UTF-16 units from the line's start to it.
+fn position_of(source: &Source, offset: usize) -> Position {
+    let text = source.text();
     let offset = offset.min(text.len());
-    let line_start = text[..offset].rfind('\n').map_or(0, |index| index + 1);
-    let line = text[..line_start].matches('\n').count();
-
-    position_at(text, line, line_start, offset)
-}
-
-/// `offset` on line `line`, which begins at `line_start`, as a protocol position: its line, and the UTF-16 units from the line's start to it.
-fn position_at(text: &str, line: usize, line_start: usize, offset: usize) -> Position {
+    let (line, line_start) = source.line_of(offset);
     let character = text[line_start..offset]
         .chars()
         .map(char::len_utf16)

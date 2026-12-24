@@ -32,7 +32,7 @@ fn a_check_reads_the_document_edited_last_of_two_on_one_file() {
         documents.addresses(&scratch()),
         [other.clone(), own.clone()]
     );
-    assert_eq!(documents.at(&other).unwrap().text, "two");
+    assert_eq!(documents.at(&other).unwrap().source.text(), "two");
 
     documents.close(&own);
     assert_eq!(documents.texts(), reads("two"));
@@ -45,12 +45,13 @@ fn an_address_nothing_is_open_at_moves_nothing() {
     let other = address("file:///scratch%2Ecrs");
 
     assert_eq!(documents.edit(&other, 2, "two".to_string()), None);
-    assert_eq!(documents.close(&other), None);
+    assert!(documents.close(&other).is_none());
     assert_eq!(
         documents.open(address("untitled:one"), 1, "two".to_string()),
         None
     );
-    assert_eq!(documents, overlay("one"));
+    assert_eq!(documents.texts(), overlay("one").texts());
+    assert_eq!(documents.version(&address("file:///scratch.crs")), Some(1));
 }
 
 /// A list says the version of the text that was checked, and none at an address that holds another text than the one read.
