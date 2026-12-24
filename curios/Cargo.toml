@@ -62,6 +62,8 @@ httparse = { version = "1.10.1" }
 
 # The cross-stage suites in `src/tests` reach into individual pipeline stages; the product code never does.
 [dev-dependencies]
+# The unit a cabinet is handed, which the nesting sweep's store names to compare it with what it reads back.
+curios-unit = { workspace = true }
 # The runtime's test support too, for the replies no checked host gives that the guest's own checks of a reply are tested against.
 curios-native = { workspace = true, features = ["test-support"] }
 # The puts, which judge a program or a module with the prelude in scope as the board does. A dev-dependency entry beside the normal one, because the feature must not reach a build that ships.

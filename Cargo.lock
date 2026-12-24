@@ -644,6 +644,7 @@ dependencies = [
  "curios-profile",
  "curios-surface",
  "curios-tracing",
+ "curios-unit",
  "curios-verdict",
  "curios-wasm",
  "curios-wonder",

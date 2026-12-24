@@ -1,26 +1,46 @@
 //! Every place the grammar nests, taken through every stage at a depth no walk without a bracket survives, or below it where a filed cost holds the growth there, which shows such a walk only where its frames outgrow the room left.
 //!
 //! A walk over the depth a program writes recurses inside `curios_common::recurse` (`documentation/design/compilation/depth-is-bought-with-stack-not-with-hand-rolled-frames.md`), and nothing but this holds a walk to it. [`held`] answers, for each place a node of a program's tree holds another, how the node beneath stands there and the growth of [`Growth`] that puts a program's depth through that place, matching every form with nothing left to a catch-all: a form or a field the grammar gains does not compile here until it says so. `each_growth_a_place_names_puts_its_depth_there` holds each growth to what its places claim of it, `the_sweep_takes_each_growth_a_place_names` holds the sweep's list to the growths the places name, and `each_growth_compiles_at_its_depth` takes each of them through every stage, a test apiece.
+//!
+//! Each program is compiled over a cabinet of its own, which reads back the unit it files and compares the two, and is walked as `format` walks it: a filing, a reading and `format` run outside every stage, so no compile alone enters their recursions.
 
 use {
     crate::test_support::*,
-    curios_common::Qualifier,
-    curios_module::RootSource,
-    curios_pipeline::{Fold, Judging},
+    curios_common::{Qualifier, Source, test_support::Temporary},
+    curios_core::{Build, Global},
+    curios_elab::Concluded,
+    curios_module::{PackageRoot, SYNTAX, UnitSource, open_entrypoint},
+    curios_package::Cabinet,
+    curios_pipeline::{Cache, Earlier, Fold, Judging, Took},
     curios_surface::{
         Alternative, Apply, Argument, BytesSegment, CasePayloadParam, ConceptField, Elements,
-        Entrypoint, Func, FuncParam, FuncSignature, FuncSugarParam, FuncType, FuncTypeParam, Guard,
-        HeadlessArm, HeadlessMatch, Infix, LambdaSignature, Let, LetBinding, LetSignature,
-        ListEntry, Literal, Match, MatchPattern, MatchPatternField, MatrixArm, Nested, Pattern,
-        PatternField, Proj, StructField, StructLit, StructLitEntry, StructMatchPattern,
-        StructPattern, Subterm, Term, TopCase, TopConcept, TopInduct, TopItem, TopLet, TopMod,
-        TopStruct, TopTest, TopWitness, Tuple, TupleField, TuplePattern, TupleType, TupleTypeParam,
-        VariantPattern, WitnessField,
+        Entrypoint, Format, Formatted, Func, FuncParam, FuncSignature, FuncSugarParam, FuncType,
+        FuncTypeParam, Guard, HeadlessArm, HeadlessMatch, Infix, LambdaSignature, Let, LetBinding,
+        LetSignature, ListEntry, Literal, Match, MatchPattern, MatchPatternField, MatrixArm,
+        Nested, Pattern, PatternField, Proj, StructField, StructLit, StructLitEntry,
+        StructMatchPattern, StructPattern, Subterm, Term, TopCase, TopConcept, TopInduct, TopItem,
+        TopLet, TopMod, TopStruct, TopTest, TopWitness, Tuple, TupleField, TuplePattern, TupleType,
+        TupleTypeParam, VariantPattern, WitnessField, WrittenIn,
+    },
+    curios_unit::Unit,
+    curios_verdict::Verdicts,
+    std::{
+        cell::Cell,
+        fmt::{self, Write},
+        fs, io, mem,
+        path::Path,
     },
 };
 
 /// The depth every growth a place names is compiled at, past which no walk without a bracket was seen to go on a stage's segment.
 const DEPTH: usize = 20_000;
+
+/// The deepest a row is laid out as `format` writes it. An indented level is written behind every level above it, so what stops a deeper row is the text itself, which grows with the square of the depth, and no walk: what `format` walks is taken at the depth the row states ([`walked_as_format_does`]).
+const LAID_OUT: usize = 2_500;
+
+/// The package a row is compiled for and the executable of it the row is: what its declarations are filed as.
+const PACKAGE: &str = "nesting";
+const EXECUTABLE: &str = "row";
 
 /// How deep the sweep compiles a growth.
 enum Depth {
@@ -849,13 +869,154 @@ fn names() -> Vec<(Growth, Reach)> {
     names
 }
 
-/// Whether `source` compiles through every stage, Binaryen and Cranelift included, and where it declares a test, as the program of its tests too: a test's body is compiled by no other build.
+/// A cabinet of a row's own, which reads back each unit it files.
+struct ReadBack {
+    verdicts: Verdicts,
+    /// Who reads each unit back, in the order they are filed: it holds a unit only as the store gave it one, and a unit is read back only over the units it was compiled after.
+    reader: Verdicts,
+    /// How many units it has filed and read back.
+    units: Cell<usize>,
+}
+
+impl ReadBack {
+    fn at(root: &Path) -> Self {
+        let cabinet = Cabinet::of(root, None);
+
+        Self {
+            verdicts: Self::verdicts(&cabinet),
+            reader: Self::verdicts(&cabinet),
+            units: Cell::new(0),
+        }
+    }
+
+    fn verdicts(cabinet: &Cabinet) -> Verdicts {
+        Verdicts::at(cabinet.clone()).executing(PACKAGE, EXECUTABLE)
+    }
+}
+
+impl Cache for ReadBack {
+    fn get(&self, source: &UnitSource<'_>) -> Option<Unit> {
+        self.verdicts.get(source)
+    }
+
+    fn baseline(&self, source: &UnitSource<'_>, offered: Option<&Unit>) -> Option<Earlier> {
+        self.verdicts.baseline(source, offered)
+    }
+
+    /// Filed, then read back through a handle that has only what it read before, and compared where a deep term stands. A stored item is restored where it is first read, so it is the comparison that restores each. Nothing is printed of two units that differ, a term of this depth being no report.
+    fn put(&self, source: &UnitSource<'_>, unit: &Unit) -> io::Result<Took> {
+        let took = self.verdicts.put(source, unit);
+        assert!(
+            matches!(took, Ok(Took::Stored)),
+            "a row's unit is filed, and this one was not: {took:?}"
+        );
+
+        let back = self
+            .reader
+            .get(source)
+            .expect("a unit just filed is read back");
+        assert!(
+            back.text().map(|text| text.core()) == unit.text().map(|text| text.core()),
+            "the lowered module read back is the one filed"
+        );
+        assert!(
+            back.core() == unit.core(),
+            "the elaborated module read back is the one filed"
+        );
+        assert!(
+            concluded(&back) == concluded(unit),
+            "what elaboration concluded, read back, is what was filed"
+        );
+        self.units.set(self.units.get() + 1);
+
+        took
+    }
+}
+
+/// What elaboration concluded of each declaration of `unit`, and beside it every type those records hold, of a written place or of a written binder, in their order, as the fields of one tuple, a placeholder left where each stood.
+///
+/// **One term, so that one comparison reads them all.** The comparison of two terms enters a pair of shared nodes once, and remembers for its own length alone. A binder's type may hold the type of every binder written inside it, and two units share no node, so compared one by one each type is walked to its end: a row's depth squared.
+fn concluded(unit: &Unit) -> (Vec<(Global, Concluded)>, curios_core::Term) {
+    let mut types = Vec::new();
+    let mut taken = |type_: &mut curios_core::Term| {
+        types.push(mem::replace(type_, curios_core::Term::prop()));
+    };
+    let records = unit
+        .traces()
+        .declarations()
+        .map(|(name, held)| {
+            let mut record = held.concluded().clone();
+            for place in &mut record.settled {
+                taken(&mut place.type_);
+            }
+            for (_, type_) in &mut record.binders {
+                taken(type_);
+            }
+
+            (*name, record)
+        })
+        .collect();
+
+    (records, curios_core::Term::tuple(types))
+}
+
+/// A writer that takes nothing.
+struct Untaken;
+
+impl fmt::Write for Untaken {
+    fn write_str(&mut self, _: &str) -> fmt::Result {
+        Err(fmt::Error)
+    }
+}
+
+/// What `format` walks of a program, at any depth: `entrypoint` made into a document, which a writer refuses at its first character so that none of its text is made, and compared with `again`, the same text parsed apart.
+fn walked_as_format_does(entrypoint: &Entrypoint, again: &Entrypoint) {
+    assert!(
+        write!(Untaken, "{}", entrypoint.printed(&SYNTAX)).is_err(),
+        "a document that holds a character is refused by a writer that takes none"
+    );
+    assert!(entrypoint == again, "one text parsed twice is one tree");
+}
+
+/// Whether `source` is laid out as `format` writes it, and what it writes reads back as the program it was.
+fn laid_out(source: &str) -> Result<(), String> {
+    Formatted::from_source(
+        &Source::inline(source),
+        WrittenIn::Program,
+        Format::default(),
+        &SYNTAX,
+    )
+    .map(|_| ())
+    .map_err(|refused| refused.message())
+}
+
+/// Whether `source` compiles through every stage, Binaryen and Cranelift included, over a cabinet that files its unit and reads it back, and where it declares a test, as the program of its tests too: a test's body is compiled by no other build.
 fn compiled(source: &str) -> Result<(), String> {
-    compile(source)?;
-    let entrypoint = source
-        .parse::<Entrypoint>()
-        .map_err(|error| error.format())?;
-    if !entrypoint
+    let root = Temporary::new(PACKAGE, EXECUTABLE);
+    let path = root.join("row.crs");
+    fs::create_dir_all(&root).expect("a directory of the row's own is made");
+    fs::write(&path, source).expect("the row's text is written");
+    let opened = || {
+        open_entrypoint(&path, Some(&PackageRoot::new(PACKAGE, &*root)))
+            .map_err(|refused| refused.format())
+    };
+    let store = ReadBack::at(&root);
+    let judging = Judging::default();
+
+    let (entrypoint, loader, _) = opened()?;
+    let (module, foreigns) = Fold::new(&judging, &[], Some(&store))
+        .compile(&entrypoint, &loader, &mut |_| {}, &mut |_| {})
+        .map_err(|refused| refused.to_string())?;
+    to_compiled(&module, foreigns)?;
+    assert_eq!(
+        store.units.get(),
+        1,
+        "the row's unit is filed and read back"
+    );
+
+    let (again, loader, _) = opened()?;
+    walked_as_format_does(&entrypoint, &again);
+    if !again
         .module
         .items
         .iter()
@@ -863,10 +1024,11 @@ fn compiled(source: &str) -> Result<(), String> {
     {
         return Ok(());
     }
-    let program = Fold::new(&Judging::default(), &[], None)
+
+    let program = Fold::new(&judging, &[], Some(&store))
         .tests(
-            &entrypoint,
-            &RootSource::none().tested(),
+            &again,
+            &loader.tested(),
             vec![Qualifier::empty()],
             &mut |_| {},
             &mut |_| {},
@@ -875,7 +1037,14 @@ fn compiled(source: &str) -> Result<(), String> {
     let (module, foreigns) = program
         .compiled
         .ok_or("a test program that declares a test is built, and this one was not")?;
-    to_compiled(&module, foreigns).map(|_| ())
+    to_compiled(&module, foreigns)?;
+    assert_eq!(
+        store.units.get(),
+        2,
+        "the row's tests are filed and read back"
+    );
+
+    Ok(())
 }
 
 /// Each growth a place names puts its depth there: read at [`READ_AT`], its program passes that many places it nests through along one path where a place names it nesting, and stands that many levels beneath a place it holds through where one names it holding.
@@ -921,14 +1090,22 @@ fn the_sweep_takes_each_growth_a_place_names() {
     assert_eq!(SWEPT.len(), named.len(), "a growth the sweep takes twice");
 }
 
-/// `growth`'s program at `depth`, compiled through every stage; a refusal of a lowered one names the entry it is lowered under.
+/// `growth`'s program at `depth`, compiled through every stage and over a store, and laid out at that depth or at [`LAID_OUT`] where that is less; a refusal of a lowered one names the entry it is lowered under.
 fn sweeps(growth: Growth, depth: Depth) {
-    match depth {
-        Depth::Full => assert_eq!(compiled(&grown(growth, DEPTH)), Ok(()), "{growth:?}"),
-        Depth::Lowered { depth, held_by } => assert_eq!(
-            compiled(&grown(growth, depth)),
-            Ok(()),
-            "{growth:?} at {depth}, lowered while {held_by} stands"
-        ),
-    }
+    let (depth, lowered) = match depth {
+        Depth::Full => (DEPTH, String::new()),
+        Depth::Lowered { depth, held_by } => (depth, format!(", lowered while {held_by} stands")),
+    };
+    assert_eq!(
+        compiled(&grown(growth, depth)),
+        Ok(()),
+        "{growth:?} at {depth}{lowered}"
+    );
+
+    let depth = depth.min(LAID_OUT);
+    assert_eq!(
+        laid_out(&grown(growth, depth)),
+        Ok(()),
+        "{growth:?} laid out at {depth}"
+    );
 }
