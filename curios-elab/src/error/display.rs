@@ -1552,6 +1552,9 @@ impl Displayed<'_> {
                     "scrutinee: {}",
                     reducing(head_type, reduced, spelling)
                 ));
+                if !readable(reduced.held()) {
+                    f.stating("which is not known here to be an inductive type");
+                }
             }
             Error::SortDecided { prop, at_decider } => {
                 let sort = match prop {
@@ -2086,6 +2089,9 @@ impl Displayed<'_> {
                     "scrutinee: {}",
                     reducing(scrutinee, reduced, spelling)
                 ));
+                if !readable(reduced.held()) {
+                    f.stating("which is not known here to be a structure");
+                }
             }
             // A scrutinee whose type nothing has settled where the pattern reads it is no tuple of another arity: what is missing is its type, which an annotation where the value is bound gives.
             Error::MatrixTupleArity {
@@ -2115,8 +2121,15 @@ impl Displayed<'_> {
                     "scrutinee: {}",
                     reducing(scrutinee, reduced, spelling)
                 ));
-                if *written > 0 && matches!(&**reduced.held(), Subterm::TupleType(_)) {
-                    f.stating("write a pattern for every field, `_` for one it does not read");
+                match &**reduced.held() {
+                    Subterm::TupleType(_) if *written > 0 => {
+                        f.stating("write a pattern for every field, `_` for one it does not read");
+                    }
+                    // A type stuck on a variable or on a call names no shape, and without this line the refusal states the pattern's own rule and nothing against it.
+                    _ if !readable(reduced.held()) => {
+                        f.stating("which does not reduce to a tuple type");
+                    }
+                    _ => {}
                 }
             }
             Error::MatrixLiteralColumn {

@@ -452,6 +452,76 @@ fn a_tuple_pattern_takes_apart_every_field_of_its_tuple() {
         !error.contains("write a pattern for every field"),
         "{error}"
     );
+    assert!(!error.contains("does not reduce"), "{error}");
+}
+
+/// A tuple pattern over a type that reduces to no former is told so: the type is shown as it is written, which alone says nothing against the pattern.
+#[test]
+fn a_tuple_pattern_over_a_type_that_does_not_reduce_says_so() {
+    for (pattern, rule) in [
+        (
+            "(_, _)",
+            "a tuple pattern of 2 fields matches a tuple of 2 fields",
+        ),
+        ("()", "`()` matches the value of `{}`"),
+    ] {
+        let error = error(&fill!(
+            r#"
+            use /std/{Nat}
+            let f(@A: Type, t: A) -> Nat => match t | ${pattern} => 0 end;
+            /std/print(Nat/to_str(f((1, 2))))
+            "#,
+            pattern
+        ));
+        assert!(
+            error.contains(&format!(
+                "{rule}\n│  scrutinee: `A`\n│  which does not reduce to a tuple type"
+            )),
+            "{pattern}: {error}"
+        );
+        assert!(
+            !error.contains("write a pattern for every field"),
+            "{pattern}: {error}"
+        );
+    }
+}
+
+/// A constructor's arm, a match with no arms and a structure's pattern over a type that reduces to no former say what is not known of it, as a tuple's does.
+#[test]
+fn a_pattern_over_a_type_that_does_not_reduce_says_what_is_not_known() {
+    for (arms, rule, known) in [
+        (
+            "| none() => 0",
+            "constructor arms match a value of an inductive type",
+            "an inductive type",
+        ),
+        (
+            "",
+            "a match with no arms eliminates only a type with no constructors",
+            "an inductive type",
+        ),
+        (
+            "| P { x } => x",
+            "a `P` pattern matches a value of that structure",
+            "a structure",
+        ),
+    ] {
+        let error = error(&fill!(
+            r#"
+            use /std/{Nat}
+            struct P: Type { x: Nat }
+            let f(@A: Type, t: A) -> Nat => match t ${arms} end;
+            /std/print(Nat/to_str(f(1)))
+            "#,
+            arms
+        ));
+        assert!(
+            error.contains(&format!(
+                "{rule}\n│  scrutinee: `A`\n│  which is not known here to be {known}"
+            )),
+            "{arms}: {error}"
+        );
+    }
 }
 
 // A tuple pattern's label is the tuple's at the place it is written, as a literal's is, under a `let`, a parameter and an arm. One written out of its place is refused, beside an unlabeled field, which would read by its place what the label read by name, and beside another label.
