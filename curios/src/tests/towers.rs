@@ -132,6 +132,80 @@ fn a_sixty_line_doubled_value_is_compared() {
     assert!(program("let same: Eq()(0x[..b60, 0x01], 0x[..c60, 0x02]) = Eq/refl();").is_err());
 }
 
+/// `a0` to `a${lines}`, each line holding the one before it twice over a run of sixty-five bytes, and `claim` after them, under a budget far below the default one.
+fn doubled_bytes(lines: usize, claim: &str) -> Result<(), String> {
+    let run = vec!["0x07"; 65].join(", ");
+    let mut source = format!("use /std/{{Bytes, Eq, Nat}}\n\nlet a0: Bytes = 0x[{run}];\n");
+    for below in 0..lines {
+        source.push_str(&format!(
+            "let a{}: Bytes = 0x[..a{below}, ..a{below}];\n",
+            below + 1
+        ));
+    }
+    source.push_str(&format!("{claim}\n\n/std/print(\"ok\")\n"));
+
+    typecheck_within(1_000_000, &source)
+}
+
+/// A byte moved from one end of a doubled value to the other leaves no part the two hold at one place, so they are read generator by generator, by conversion and by `Bytes/eql` alike: at ten lines they are one, and at sixty, more than any budget reads, the claim is refused for its budget and never as two values apart.
+#[test]
+fn a_byte_moved_past_a_sixty_line_doubled_value_is_refused_for_its_budget() {
+    let claims = |last: usize| {
+        let (left, right) = (
+            format!("0x[0x07, ..a{last}]"),
+            format!("0x[..a{last}, 0x07]"),
+        );
+        [
+            format!("let moved: Eq()({left}, {right}) = Eq/refl();"),
+            format!("let moved: Eq()(Bytes/eql({left}, {right}), true) = Eq/refl();"),
+        ]
+    };
+
+    for claim in claims(10) {
+        assert_eq!(doubled_bytes(10, &claim), Ok(()));
+    }
+    for claim in claims(60) {
+        let refusal = doubled_bytes(60, &claim).expect_err("no budget reads sixty lines");
+        assert!(refusal.contains("budget spent"), "{refusal}");
+    }
+}
+
+/// A literal is cut against a doubled value by a length counted a line at a time, so one byte against sixty lines behind an open value is refused as two values apart, and no budget is spent on it.
+#[test]
+fn a_literal_is_told_apart_from_a_sixty_line_doubled_value() {
+    let refusal = doubled_bytes(
+        60,
+        "let take(@x: Bytes, _e: Eq()(0x[..x, ..a60], 0x[0x07])) -> Nat => 0;\nlet taken = take(Eq/refl());",
+    )
+    .expect_err("one byte is no doubled value");
+
+    assert!(!refusal.contains("budget spent"), "{refusal}");
+}
+
+/// Inversion takes two doubled lists apart an element at a time and pays for each: a match whose case is met only by comparing them is checked at six lines, and refused for its budget at sixty.
+#[test]
+fn a_match_at_a_sixty_line_doubled_list_is_refused_for_its_budget() {
+    let program = |lines: usize| {
+        let mut source =
+            String::from("use /std/{List, Nat}\n\nlet l0(v: Nat) -> List(Nat) => [v];\n");
+        for below in 0..lines {
+            source.push_str(&format!(
+                "let l{}(v: Nat) -> List(Nat) => [..l{below}(v), ..l{below}(v)];\n",
+                below + 1
+            ));
+        }
+        source.push_str(&format!(
+            "induct At: (l: List(Nat)) -> Type\n| at(g: (Nat) -> Nat, y: Nat): (l{lines}(g(y)))\nend\npub let f(h: (Nat) -> Nat, x: Nat, e: At(l{lines}(h(x)))) -> Nat => match e | at(g, y) => 0 end;\n\n/std/print(\"ok\")\n"
+        ));
+
+        typecheck_within(200_000, &source)
+    };
+
+    assert_eq!(program(6), Ok(()));
+    let refusal = program(60).expect_err("no budget reads sixty lines");
+    assert!(refusal.contains("budget spent"), "{refusal}");
+}
+
 /// A fold over a list that holds the line before it twice, sixty lines, has a step for each element, and is refused for its budget before they are gathered.
 #[test]
 fn a_fold_over_a_sixty_line_doubled_list_is_refused_for_its_budget() {

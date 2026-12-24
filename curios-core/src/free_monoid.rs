@@ -2,18 +2,18 @@
 //!
 //! For `Bytes` and `List`, the same front decode also feeds the operation level: `Bytes/get`/`Bytes/slice` and `List/get`/`List/slice` peel one generator at a time via `peel_first_atom`/`peel_first_elem`. Every one of them reads the value through one traversal ([`Reading`]); `Bytes` reflects the peeled head two ways — a `Byte` for the eliminator, a one-byte `Bytes` chunk for the operations — while `List`'s head is the element term for both.
 //!
-//! Beside the destructors, this module owns the free monoid's *product*, its *measure* and its *front*, because all three are walks over the same spine. [`normalize_concat`] is the product: it reads away the empty operands a concatenation's definition on its first operand does and fuses literal operands up to [`FUSION_CAP`], past which a value keeps its `Concat` node rather than being recopied into a longer run. The measure is how many generators a value read whole carries, folded off the spine and counted once for each node of it ([`Lengths`]): `get` and `slice` locate a window through [`FreeMonoid::measured_window`], which enters only the operands an edge falls in, while `len` goes through [`FreeMonoid::measure`], which answers for strictly more values because a length can be known where a generator cannot. The front is the generators a value opens with ([`Sequence::counted`], [`Sequence::items`], [`fronts`]): a concatenation is read as `x1 ++ (x2 ++ …)`, its generators those of `x1` and, where `x1` is read to its end, of what follows it, which is the definition's two equations, `[] ++ b` is `b` and `[h, ..t] ++ b` is `[h, ..(t ++ b)]`, and nothing a law of the monoid adds. None takes a [`crate::Reducer`]: measuring or reading cannot re-enter reduction, and that is enforced by the signatures rather than asserted in a comment.
+//! Beside the destructors, this module owns the free monoid's *product*, its *measure* and its *front*, because all three are walks over the same spine. [`normalize_concat`] is the product: it reads away the empty operands a concatenation's definition on its first operand does and fuses literal operands up to [`FUSION_CAP`], past which a value keeps its `Concat` node rather than being recopied into a longer run. The measure is how many generators a value read whole carries, folded off the spine and counted once for each node of it ([`Lengths`]): `get` and `slice` locate a window through [`FreeMonoid::measured_window`], which enters only the operands an edge falls in, while `len` goes through [`FreeMonoid::measure`], which answers for strictly more values because a length can be known where a generator cannot. The front is the generators a value opens with ([`Sequence::counted`], [`Sequence::items`], [`fronts`]): a concatenation is read as `x1 ++ (x2 ++ …)`, its generators those of `x1` and, where `x1` is read to its end, of what follows it, which is the definition's two equations, `[] ++ b` is `b` and `[h, ..t] ++ b` is `[h, ..(t ++ b)]`, and nothing a law of the monoid adds. None takes a [`crate::Reducer`]: measuring or reading cannot re-enter reduction, and that is enforced by the signatures rather than asserted in a comment. [`fronts`] alone is handed what to pay with: a measure enters a part once, and two values read together are read a generator at a time.
 //!
 //! **No law of the free monoid is read here.** Associativity, the right unit and a length's sum over a concatenation are lemmas of `/std`'s `List` and `Bytes` subjects, proved by induction from the equations these readers compute, and a reader that took one would hold two values one that no step of a definition does.
 
 use {
-    super::{Build, Intrinsic, ListItems, Nat, Subterm, Term},
+    super::{Build, Cost, Intrinsic, ListItems, Nat, Subterm, Term},
     curios_algebra::{Concatenated, Joining, Span, holding, join, locate},
     curios_common::recurse,
     curios_num::{Binary, Natural},
     std::{
         collections::{HashMap, HashSet},
-        slice,
+        mem, slice,
     },
 };
 
@@ -508,7 +508,7 @@ impl Sequence {
         }
     }
 
-    /// How many generators an already-reduced `value` opens with, and what follows them: `length`'s own steps taken together, `length([h, ..t])` being `length(t) + 1`. `None` where it opens with none. A part read to its end is counted in one go, and once however many paths lead to it ([`Lengths`]); only a concatenation that is not is entered.
+    /// How many generators an already-reduced `value` opens with, and what follows them: `length`'s own steps taken together, `length([h, ..t])` being `length(t) + 1`. `None` where it opens with none. A part read to its end is counted in one go, and once however many paths lead to it (`Lengths`); only a concatenation that is not is entered.
     pub fn counted(&self, value: &Term) -> Option<(Natural, Term)> {
         let mut lengths =
             Lengths::crediting(self.carrier(), |part| symbolic_byte(part).then_some(1));
@@ -550,20 +550,37 @@ impl Sequence {
         items
     }
 
-    /// What an already-reduced value certainly holds: the generators it opens with that are terms, whether it opens with any, and what follows them where anything does.
+    /// What an already-reduced value certainly holds: the generators it opens with that are terms, whether it opens with any, and what follows them where anything does. A concatenation is entered once however many paths lead to it: one met again was read to its end, since the reading stops where one is not.
     pub fn spelled(&self, value: &Term) -> (Vec<Term>, bool, Option<Term>) {
-        let mut reading = Reading::of(value);
+        let mut entered = HashSet::new();
         let mut elements = Vec::new();
         let mut spelled = false;
-        while let Some(stretch) = &reading.stretch {
-            let length = stretch.len();
-            match stretch {
-                Stretch::Bytes(..) => {}
-                Stretch::Items(run, at) => elements.extend(run[*at..].iter().cloned()),
-                Stretch::Atom(atom) => elements.push((*atom).clone()),
+        let mut reading = Reading::before(value);
+        while let Some(part) = reading.following() {
+            match &**part {
+                Subterm::Intrinsic(Intrinsic::Bytes(run)) => spelled |= !run.is_empty(),
+                Subterm::Intrinsic(Intrinsic::List { items, .. }) => {
+                    spelled |= !items.is_empty();
+                    elements.extend(items.iter().cloned());
+                }
+                Subterm::Intrinsic(Intrinsic::BytesAppend { element, .. })
+                    if symbolic_byte(part) =>
+                {
+                    spelled = true;
+                    elements.push(element.clone());
+                }
+                Subterm::Intrinsic(
+                    Intrinsic::BytesConcat { operands } | Intrinsic::ListConcat { operands, .. },
+                ) => {
+                    if entered.insert(part.identity()) {
+                        reading.levels.push(operands);
+                    }
+                }
+                _ => {
+                    reading.stuck = Some(part);
+                    break;
+                }
             }
-            spelled = true;
-            reading.skip(length);
         }
         let rest = (!reading.ended()).then(|| reading.rest(self));
 
@@ -582,17 +599,6 @@ enum Stretch<'a> {
     Atom(&'a Term),
 }
 
-impl Stretch<'_> {
-    /// How many generators are still to read, never none.
-    fn len(&self) -> usize {
-        match self {
-            Stretch::Bytes(run, at) => run.len() - at,
-            Stretch::Items(items, at) => items.len() - at,
-            Stretch::Atom(_) => 1,
-        }
-    }
-}
-
 /// A reduced sequence read from its front, a stretch at a time, down to the operand no generator is read off.
 ///
 /// A concatenation is `x1 ++ (x2 ++ …)`, so its generators are `x1`'s and, where `x1` is read to its end, those of what follows it: an empty operand met on the way holds none, and a concatenation met as an operand is entered as any other, what follows it waiting a level out. The reading stops at the first operand that is neither a literal, a one-generator value nor a concatenation, and whatever stands after that operand is never read, at any level.
@@ -606,6 +612,8 @@ struct Reading<'a> {
     stretch: Option<Stretch<'a>>,
     /// The operand the reading stopped at.
     stuck: Option<&'a Term>,
+    /// How many operands it took up that are not paid for yet ([`fronts`]).
+    taken: u64,
 }
 
 impl<'a> Reading<'a> {
@@ -614,6 +622,7 @@ impl<'a> Reading<'a> {
             levels: Vec::new(),
             stretch: None,
             stuck: None,
+            taken: 0,
         };
         reading.enter(value);
 
@@ -626,6 +635,7 @@ impl<'a> Reading<'a> {
             levels: vec![slice::from_ref(value)],
             stretch: None,
             stuck: None,
+            taken: 0,
         }
     }
 
@@ -656,6 +666,7 @@ impl<'a> Reading<'a> {
                 ) => {
                     if let Some((first, rest)) = operands.split_first() {
                         self.levels.push(rest);
+                        self.taken += 1;
                         value = first;
                         continue;
                     }
@@ -678,6 +689,7 @@ impl<'a> Reading<'a> {
             let operands: &'a [Term] = level;
             if let Some((first, rest)) = operands.split_first() {
                 *level = rest;
+                self.taken += 1;
                 return Some(first);
             }
             self.levels.pop();
@@ -882,7 +894,7 @@ pub enum Fronts {
         heads: (Term, Term),
         tails: (Term, Term),
     },
-    /// Each is a concatenation opening with an operand no generator is read off: the two operands, and what follows each.
+    /// Each is a concatenation opening with an operand no generator is read off: the two operands, and what follows each. The two values are one where these are, and may be one where they are not, as `[a] ++ [b, c]` and `[a, b] ++ [c]` are.
     Operands {
         firsts: (Term, Term),
         rests: (Term, Term),
@@ -895,8 +907,16 @@ pub enum Fronts {
 ///
 /// `symbols` says whether two generators that are terms are held one where they are one term, as conversion holds them; without it only two literal bytes are compared, which is all a fold that decides may read. Only `Bytes` is read without it.
 ///
+/// **What is read is paid for once it is read**, a stretch at a time, through `spend`: a step for each operand either reading takes up, a part passed over whole among them, a unit for eight bytes compared and a step for each other pair of generators. A value that names one part twice at every level holds a generator for each path, which nothing charged when it was built. The two terms alone tell the charge: a part both hold is passed over because it is equal, never because it is one node. What a step answers for is bounded by what was built and not by the step: a part passed over is measured and compared whole, a walk of its nodes, whatever its length.
+///
 /// What is handed back is smaller than what was read wherever anything is: a `Rest` lost a generator at least, a `Heads` splits one generator off each side, and an `Operands` splits one operand off each, so a reader that carries on with them ends.
-pub fn fronts(sequence: &Sequence, left: &Term, right: &Term, symbols: bool) -> Fronts {
+pub fn fronts<E>(
+    sequence: &Sequence,
+    left: &Term,
+    right: &Term,
+    symbols: bool,
+    spend: &mut impl FnMut(Cost) -> Result<(), E>,
+) -> Result<Fronts, E> {
     let (mut this, mut that) = (Reading::before(left), Reading::before(right));
     // A symbolic byte is one with itself only where the comparison reads symbols.
     let mut lengths = Lengths::crediting(
@@ -906,43 +926,53 @@ pub fn fronts(sequence: &Sequence, left: &Term, right: &Term, symbols: bool) -> 
             false => |_| None,
         },
     );
-    let mut read = abreast(&mut this, &mut that, &mut lengths);
-    while let (Some(one), Some(other)) = (&this.stretch, &that.stretch) {
+    let mut read = false;
+    loop {
+        read |= abreast(&mut this, &mut that, &mut lengths);
+        let taken = mem::take(&mut this.taken) + mem::take(&mut that.taken);
+        spend(Cost::STEP.saturating_mul(taken))?;
+        let (Some(one), Some(other)) = (&this.stretch, &that.stretch) else {
+            break;
+        };
         let (count, apart) = shared(one, other, symbols);
+        let compared = count.max(1) as u64;
+        spend(match one {
+            Stretch::Bytes(..) => Cost::read_bytes(compared),
+            Stretch::Items(..) | Stretch::Atom(_) => Cost::STEP.saturating_mul(compared),
+        })?;
         if apart {
-            return Fronts::Apart;
+            return Ok(Fronts::Apart);
         }
         if count == 0 {
             break;
         }
         this.pass(count);
         that.pass(count);
-        abreast(&mut this, &mut that, &mut lengths);
         read = true;
     }
 
     match (this.ended(), that.ended()) {
-        (true, true) => return Fronts::Equal,
+        (true, true) => return Ok(Fronts::Equal),
         // A generator against the end, a fill's atom as a run's byte.
-        (true, false) if that.head(sequence).is_some() => return Fronts::Apart,
-        (false, true) if this.head(sequence).is_some() => return Fronts::Apart,
+        (true, false) if that.head(sequence).is_some() => return Ok(Fronts::Apart),
+        (false, true) if this.head(sequence).is_some() => return Ok(Fronts::Apart),
         _ => {}
     }
     if read {
         let (left, right) = (this.rest(sequence), that.rest(sequence));
         // What follows the generators read is one term on both sides, which a reader that holds a term one with itself takes as read.
-        return match symbols && left == right {
+        return Ok(match symbols && left == right {
             true => Fronts::Equal,
             false => Fronts::Rest(left, right),
-        };
+        });
     }
     if let (Some((head, tail)), Some((other_head, other_tail))) =
         (this.head(sequence), that.head(sequence))
     {
-        return Fronts::Heads {
+        return Ok(Fronts::Heads {
             heads: (head, other_head),
             tails: (tail, other_tail),
-        };
+        });
     }
 
     // A concatenation is its first operand before what follows it, so two that each open with a standing operand are one where the operands are and what follows them is.
@@ -957,15 +987,17 @@ pub fn fronts(sequence: &Sequence, left: &Term, right: &Term, symbols: bool) -> 
         },
         _ => None,
     };
-    match (this.stuck, that.stuck, parted(left), parted(right)) {
-        (Some(_), Some(_), Some((first, rest)), Some((other_first, other_rest))) => {
-            Fronts::Operands {
-                firsts: (first, other_first),
-                rests: (rest, other_rest),
+    Ok(
+        match (this.stuck, that.stuck, parted(left), parted(right)) {
+            (Some(_), Some(_), Some((first, rest)), Some((other_first, other_rest))) => {
+                Fronts::Operands {
+                    firsts: (first, other_first),
+                    rests: (rest, other_rest),
+                }
             }
-        }
-        _ => Fronts::Undecided,
-    }
+            _ => Fronts::Undecided,
+        },
+    )
 }
 
 #[cfg(test)]

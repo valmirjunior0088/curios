@@ -3,7 +3,10 @@
 use {
     crate::reduce::intrinsic::test_support::*,
     crate::{
-        spine::{peel_int_pair, peel_sequence, test_support::peel_nat_terms},
+        spine::{
+            peel_int_pair,
+            test_support::{peel_nat_terms, peeled_sequence, sequence_parts},
+        },
         *,
     },
     curios_algebra::Deduction,
@@ -276,7 +279,7 @@ fn every_bytes_peel_verdict_holds_at_every_closed_instantiation() {
     let (mut equal, mut clash, mut carried, mut parted, mut stuck) = (0, 0, 0, 0, 0);
 
     for (label, left, right) in &cases {
-        let peel = peel_sequence(&as_intrinsic(left), &as_intrinsic(right))
+        let peel = peeled_sequence(&as_intrinsic(left), &as_intrinsic(right))
             .expect("two Bytes values are read together");
         let parts = match &peel {
             Deduction::Undecided => sequence_parts(&as_intrinsic(left), &as_intrinsic(right)),
@@ -561,7 +564,7 @@ fn every_list_peel_verdict_holds_at_every_closed_instantiation() {
     let (mut equal, mut clash, mut carried, mut parted, mut stuck) = (0, 0, 0, 0, 0);
 
     for (label, left, right) in &cases {
-        let peel = peel_sequence(&as_intrinsic(left), &as_intrinsic(right))
+        let peel = peeled_sequence(&as_intrinsic(left), &as_intrinsic(right))
             .expect("two List values are read together");
         let parts = match &peel {
             Deduction::Undecided => sequence_parts(&as_intrinsic(left), &as_intrinsic(right)),

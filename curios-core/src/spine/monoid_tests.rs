@@ -32,7 +32,7 @@ fn a_literal_run_split_across_operands_is_the_whole_run() {
     };
 
     assert!(
-        matches!(peel_sequence(&split, &whole), Some(Deduction::Equal)),
+        matches!(peeled_sequence(&split, &whole), Some(Deduction::Equal)),
         "a run split across operands is the run"
     );
 }
@@ -61,7 +61,7 @@ fn a_left_nested_literal_run_is_the_flat_run() {
     };
 
     assert!(
-        matches!(peel_sequence(&nested, &flat), Some(Deduction::Equal)),
+        matches!(peeled_sequence(&nested, &flat), Some(Deduction::Equal)),
         "a nesting of runs read to their ends is the run"
     );
 }
@@ -81,7 +81,7 @@ fn an_element_run_split_across_operands_is_the_whole_run() {
     };
 
     assert!(
-        matches!(peel_sequence(&split, &whole), Some(Deduction::Equal)),
+        matches!(peeled_sequence(&split, &whole), Some(Deduction::Equal)),
         "a run split across operands is the run"
     );
 }
@@ -96,7 +96,7 @@ fn a_reordered_run_is_apart() {
 
     assert!(
         matches!(
-            peel_sequence(&split, as_intrinsic(&swapped)),
+            peeled_sequence(&split, as_intrinsic(&swapped)),
             Some(Deduction::Impossible)
         ),
         "`0x30 ++ 0x31` is not `0x31 0x30`"
@@ -115,7 +115,7 @@ fn a_shared_run_leaves_what_follows_it() {
         operands: vec![bytes([0x30]), bytes([0x31]), y.clone(), bytes([0x32])],
     };
 
-    let Some(Deduction::Equivalent((left, right))) = peel_sequence(&this, &that) else {
+    let Some(Deduction::Equivalent((left, right))) = peeled_sequence(&this, &that) else {
         panic!("two values that open with one run leave what follows it")
     };
     assert_eq!(left, x);
@@ -140,7 +140,7 @@ fn a_nesting_under_an_operand_that_stands_is_not_regrouped() {
     let flat = cat(vec![x.clone(), bytes([0x30]), y.clone()]);
 
     assert!(
-        matches!(peel_sequence(&nested, &flat), Some(Deduction::Undecided)),
+        matches!(peeled_sequence(&nested, &flat), Some(Deduction::Undecided)),
         "associativity under a standing operand is a lemma"
     );
     let Some([(_, first, other_first), (_, rest, other_rest)]) = sequence_parts(&nested, &flat)
@@ -171,7 +171,7 @@ fn two_concatenations_opening_with_standing_operands_are_compared_operand_by_ope
     let that = cat(vec![ys.clone(), single.clone()]);
 
     assert!(
-        matches!(peel_sequence(&this, &that), Some(Deduction::Undecided)),
+        matches!(peeled_sequence(&this, &that), Some(Deduction::Undecided)),
         "a pair with unlike first operands is the caller's"
     );
     let list = Term::intrinsic(Intrinsic::list_type(elem));
@@ -195,7 +195,7 @@ fn two_unlike_leading_elements_are_compared_with_what_follows_them() {
     let that = cat(vec![nats([2]), tail.clone()]);
 
     assert!(
-        matches!(peel_sequence(&this, &that), Some(Deduction::Undecided)),
+        matches!(peeled_sequence(&this, &that), Some(Deduction::Undecided)),
         "two elements as written are no clash"
     );
     assert_eq!(
@@ -221,7 +221,7 @@ fn a_run_behind_an_operand_that_stands_is_not_read_against_the_end() {
 
     assert!(
         matches!(
-            peel_sequence(&suffixed, as_intrinsic(&bytes([]))),
+            peeled_sequence(&suffixed, as_intrinsic(&bytes([]))),
             Some(Deduction::Undecided)
         ),
         "nothing is read past an operand that stands"
@@ -236,7 +236,7 @@ fn a_symbolic_byte_against_the_end_is_apart() {
 
     assert!(
         matches!(
-            peel_sequence(&one, as_intrinsic(&bytes([]))),
+            peeled_sequence(&one, as_intrinsic(&bytes([]))),
             Some(Deduction::Impossible)
         ),
         "a generator is no end"
@@ -299,7 +299,7 @@ fn a_fill_whose_count_is_no_successor_opens_with_no_generator() {
     };
 
     assert!(
-        matches!(peel_sequence(&fill, &consed), Some(Deduction::Undecided)),
+        matches!(peeled_sequence(&fill, &consed), Some(Deduction::Undecided)),
         "a fill that might be empty exposes no generator to clash on"
     );
     assert_eq!(sequence_parts(&fill, &consed), None);

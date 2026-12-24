@@ -79,25 +79,48 @@ fn a_cons_index_is_taken_apart_at_its_known_element() {
     });
 }
 
-// Two words solve nothing where neither starts with a known element: `[..c, ..a] ~ [..d, ..b]` does not say `a = b`, the lengths of `c` and `d` being unknown. The control cancels a known head and learns the tails are one.
+// Two words solve nothing where neither starts with a known element: `[..x, ..a] ~ [..y, ..b]` says neither `x = y` nor `a = b`, `[1]` before `[2, 3]` being one with `[1, 2]` before `[3]`. The control cancels a known element at the head of each and learns both, of a list and of bytes.
 #[test]
 fn a_word_with_no_known_element_at_its_head_is_not_taken_apart() {
-    control(
-        r#"
-        use /std/{Nat, Eq, List}
+    for (named, element, word, open) in [
+        ("Nat, List", "Nat", "List(Nat)", "["),
+        ("Byte, Bytes", "Byte", "Bytes", "0x["),
+    ] {
+        for (left, right) in [("x", "y"), ("a", "b")] {
+            control(
+                &fill!(
+                    r#"
+        use /std/{Eq, ${named}}
 
-        let tails(@x: Nat, @y: Nat, @a: List(Nat), @b: List(Nat), e: Eq()([x, ..a], [y, ..b])) -> Eq()(a, b) =>
+        let learned(@x: ${element}, @y: ${element}, @a: ${word}, @b: ${word}, e: Eq()(${open}x, ..a], ${open}y, ..b])) -> Eq()(${left}, ${right}) =>
             match e | refl() => Eq/refl() end;
 
         /std/print("ok")
         "#,
-        b"ok",
-    )
-    .refused(&[(
-        "@x: Nat, @y: Nat, @a: List(Nat), @b: List(Nat), e: Eq()([x, ..a], [y, ..b])",
-        "@c: List(Nat), @d: List(Nat), @a: List(Nat), @b: List(Nat), e: Eq()([..c, ..a], [..d, ..b])",
-    )])
-    .by_elaborator_in("/tails", |error| matches!(error, Error::TypeMismatch { .. }));
+                    named,
+                    element,
+                    word,
+                    open,
+                    left,
+                    right
+                ),
+                b"ok",
+            )
+            .refused(&[
+                (
+                    &fill!("@x: ${element}, @y: ${element}", element),
+                    &fill!("@x: ${word}, @y: ${word}", word),
+                ),
+                (
+                    &fill!("${open}x, ..a], ${open}y, ..b]", open),
+                    &fill!("${open}..x, ..a], ${open}..y, ..b]", open),
+                ),
+            ])
+            .by_elaborator_in("/learned", |error| {
+                matches!(error, Error::TypeMismatch { .. })
+            });
+        }
+    }
 }
 
 // An equation that stands undecided does not take its siblings with it. `f(a) ~ f(z)` holds of an opaque `f` whatever `a` and `z` are, so it decides nothing, while `n ~ z` beside it in the same tuple refines `n`. The refusal claims what only the undecided component could say.

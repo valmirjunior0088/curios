@@ -1,6 +1,9 @@
 //! The `Nat` peel: sums decided up to the order of their summands, a surviving floor clashed, and monomials paired by the identity of their factors.
 
-use super::{test_support::*, *};
+use {
+    super::{test_support::*, *},
+    crate::Subterm,
+};
 
 // The conclusion cancelling summands adds to the peel: two sums that differ only in the order of their addends are the same number, so peeling decides them equal instead of handing a pair to a structural comparison that compares spellings and refuses. Sound because `+` commutes; new, because nothing else in the peel normalises summand order.
 #[test]

@@ -11,6 +11,12 @@ fn every_payload_formula_rounds_up() {
     );
     assert_eq!(Cost::packed_bytes(9).get(), Cost::packed_bytes(8).get() + 1);
 
+    // What is read is no value built, so its first unit is its first byte's.
+    assert_eq!(
+        [0, 1, 8, 9].map(|length| Cost::read_bytes(length).get()),
+        [0, 1, 1, 2]
+    );
+
     assert_eq!(Cost::big_number(1).get(), Cost::big_number(64).get());
     assert_eq!(Cost::big_number(65).get(), Cost::big_number(64).get() + 1);
 }

@@ -1,4 +1,9 @@
-use {super::*, curios_algebra::Deduction};
+use {
+    super::*,
+    crate::spine::test_support::{peeled_sequence, unpaid},
+    curios_algebra::Deduction,
+    std::convert::Infallible,
+};
 
 /// The shape [`FUSION_CAP`] makes reachable: a left-nested concatenation as deep as an accumulation loop is long, since an accumulator past the cap keeps one node per step instead of fusing into one run.
 fn deep_bytes(depth: usize) -> Term {
@@ -78,7 +83,7 @@ fn a_deep_concatenation_is_read_for_conversion() {
 
     assert!(
         matches!(
-            crate::spine::peel_sequence(intrinsic, intrinsic),
+            peeled_sequence(intrinsic, intrinsic),
             Some(Deduction::Equal)
         ),
         "a value is itself, however deeply it is nested"
@@ -91,7 +96,7 @@ fn a_deep_concatenation_is_read_for_conversion() {
 
     assert!(
         matches!(
-            crate::spine::peel_sequence(intrinsic, intrinsic),
+            peeled_sequence(intrinsic, intrinsic),
             Some(Deduction::Equal)
         ),
         "the `List` twin"
@@ -125,7 +130,7 @@ fn two_values_are_one_where_their_bytes_are_however_their_parts_are_shared() {
 
     for (this, these) in &values {
         for (that, those) in &values {
-            let read = fronts(&Sequence::Bytes, this, that, false);
+            let Ok(read) = fronts(&Sequence::Bytes, this, that, false, &mut unpaid);
 
             assert!(
                 match these == those {
@@ -155,8 +160,8 @@ fn a_shared_part_is_passed_over_only_where_it_is_read_whole() {
     };
     let rest = |shared: &dyn Fn() -> Term, ends: [&Term; 2], symbols| {
         let [left, right] = ends.map(|end| joined([&shared(), end]));
-        match fronts(&Sequence::Bytes, &left, &right, symbols) {
-            Fronts::Rest(left, right) => Some((left, right)),
+        match fronts(&Sequence::Bytes, &left, &right, symbols, &mut unpaid) {
+            Ok(Fronts::Rest(left, right)) => Some((left, right)),
             _ => None,
         }
     };
@@ -199,12 +204,117 @@ fn twins_over_a_standing_operand_are_read_in_their_depth() {
         let _ = (left.structural_hash(), right.structural_hash());
         let before = crate::looks();
         assert!(matches!(
-            fronts(&Sequence::Bytes, &left, &right, true),
-            Fronts::Operands { .. }
+            fronts(&Sequence::Bytes, &left, &right, true, &mut unpaid),
+            Ok(Fronts::Operands { .. })
         ));
         crate::looks() - before
     };
 
     let (once, twice) = (looked(100), looked(200));
     assert!(twice < 3 * once, "{once} looks, then {twice}");
+}
+
+/// What two values come to, read together with their symbols, and the units the reading paid.
+fn paid(sequence: &Sequence, left: &Term, right: &Term) -> (Fronts, u64) {
+    let mut units = 0;
+    let Ok(read) = fronts(sequence, left, right, true, &mut |cost: Cost| {
+        units += cost.get();
+        Ok::<(), Infallible>(())
+    });
+
+    (read, units)
+}
+
+fn sevens(length: usize) -> Term {
+    Term::intrinsic(Intrinsic::Bytes(Binary::from_bytes(vec![7; length])))
+}
+
+fn joined(left: Term, right: Term) -> Term {
+    Term::intrinsic(Intrinsic::BytesConcat {
+        operands: vec![left, right],
+    })
+}
+
+/// A run of sixty-five bytes under `levels` that each name the one below twice.
+fn doubled_run(levels: usize) -> Term {
+    (0..levels).fold(sevens(65), |below, _| joined(below.clone(), below))
+}
+
+/// [`doubled_run`]'s value, every part of it built apart.
+fn doubled_run_apart(levels: usize) -> Term {
+    let mut parts = (0..1 << levels).map(|_| sevens(65)).collect::<Vec<_>>();
+    while parts.len() > 1 {
+        parts = parts
+            .chunks(2)
+            .map(|pair| joined(pair[0].clone(), pair[1].clone()))
+            .collect();
+    }
+
+    parts.pop().expect("one value is left")
+}
+
+// A byte moved from one end of a doubled value to the other leaves no part the two hold at one place, so every generator is read and paid for: a leaf is taken up in two operands a side and compared in two stretches, one byte and sixty-four, for thirteen units, beside three for the two ends. The charge is one for a value that names its parts twice and for one built apart, and a reader with a unit less is refused before the end. The control: a value ending in another byte than its twin shares the whole of what stands before, one operand a side at any depth.
+#[test]
+fn a_byte_moved_past_a_doubled_value_is_paid_for_by_its_generators() {
+    for levels in [1, 4, 5] {
+        for value in [doubled_run, doubled_run_apart] {
+            let left = joined(sevens(1), value(levels));
+            let right = joined(value(levels), sevens(1));
+            let (read, units) = paid(&Sequence::Bytes, &left, &right);
+
+            assert!(matches!(read, Fronts::Equal));
+            assert_eq!(units, (13 << levels) + 3);
+
+            let mut left_over = units - 1;
+            let refused = fronts(&Sequence::Bytes, &left, &right, true, &mut |cost: Cost| {
+                left_over
+                    .checked_sub(cost.get())
+                    .map(|rest| left_over = rest)
+                    .ok_or(())
+            });
+            assert!(refused.is_err());
+        }
+    }
+
+    for levels in [1, 60] {
+        let ending = |last| {
+            let last = Term::intrinsic(Intrinsic::Bytes(Binary::from_bytes(vec![last])));
+            joined(doubled_run(levels), last)
+        };
+        let (read, units) = paid(&Sequence::Bytes, &ending(1), &ending(2));
+
+        assert!(matches!(read, Fronts::Apart));
+        assert_eq!(units, 7);
+    }
+}
+
+// Two runs of elements alike at no place are handed back an element at a time, for a checker to compare each pair: each reading pays for the one pair it compares and never for the runs it opens, so the whole is three units an element, the two runs taken up and the pair, and two for the two ends.
+#[test]
+fn elements_apart_are_paid_for_one_at_a_time() {
+    let element = Term::free_var(&crate::Free::local(0, Some("T")));
+    let sequence = Sequence::List(element.clone());
+
+    for length in [1, 10, 100] {
+        let run = |first: u64| {
+            Term::intrinsic(Intrinsic::List {
+                element: element.clone(),
+                items: (first..first + length)
+                    .map(|index| Term::free_var(&crate::Free::local(index, Some("e"))))
+                    .collect::<Vec<_>>()
+                    .into(),
+            })
+        };
+        let (mut left, mut right, mut spent) = (run(1), run(1 + length), 0);
+        loop {
+            let (read, units) = paid(&sequence, &left, &right);
+            spent += units;
+            match read {
+                Fronts::Heads { tails, .. } => (left, right) = tails,
+                Fronts::Equal => break,
+                _ => panic!("two elements are alike at no place"),
+            }
+        }
+
+        assert_eq!(spent, 3 * length + 2);
+    }
 }

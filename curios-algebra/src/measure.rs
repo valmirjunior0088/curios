@@ -125,16 +125,20 @@ pub enum Cut {
     Undetermined,
 }
 
-/// A literal of `total` elements cut against operands of the given `lengths`, consumed left to right: an operand of unknown length is admitted last, where it takes the remainder, and anywhere else leaves the split undetermined. Lengths that run past the literal, or fall short of it with nothing left to take the rest, clash.
+/// A literal of `total` elements cut against operands of the given `lengths`, consumed left to right: an operand of unknown length is admitted last, where it takes the remainder, and anywhere else leaves the split undetermined. Lengths that run past the literal, or fall short of it with nothing left to take the rest, clash, a length no machine word counts among them, since the literal's is one.
 ///
 /// The ranges placed before the split stopped are handed back whatever it concluded, so a caller relating each operand to its range as the split reaches it relates exactly those.
-pub fn split(lengths: &[Option<usize>], total: usize) -> Split {
+pub fn split(lengths: &[Option<Natural>], total: usize) -> Split {
     let mut ranges = Vec::with_capacity(lengths.len());
     let mut offset = 0usize;
     let cut = 'cut: {
         for (index, length) in lengths.iter().enumerate() {
             match length {
-                Some(length) => match offset.checked_add(*length).filter(|end| *end <= total) {
+                Some(length) => match usize::try_from(length)
+                    .ok()
+                    .and_then(|length| offset.checked_add(length))
+                    .filter(|end| *end <= total)
+                {
                     Some(end) => {
                         ranges.push(offset..end);
                         offset = end;

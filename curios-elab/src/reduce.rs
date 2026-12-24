@@ -398,6 +398,15 @@ impl Judge for Context<'_> {
         })
     }
 
+    /// The declaration's own budget, the refusal naming `term`.
+    fn charge(&mut self, cost: Cost, term: &Term) -> Result<(), Self::Error> {
+        Context::spend(self, cost).map_err(|error| {
+            Error::from_reduce(error, |refusal| {
+                Error::reduce_exhausted(term.clone(), refusal)
+            })
+        })
+    }
+
     /// The parameters entered in a frame of their own, as every walk of the elaborator's enters a member it opens, by `Context::enter`.
     fn under_parameters<R>(
         &mut self,

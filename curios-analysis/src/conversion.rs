@@ -25,9 +25,9 @@ use {
     curios_algebra::{Carrier, Conclusion, Integral},
     curios_common::SyntaxRegistry,
     curios_core::{
-        Build, Foreign, Hearing, Intrinsic, Nat, Operand, Probe, Produced, ReduceError, Reducer,
-        Subterm, Term, Visit, foreign_operands, int_has_stuck_product, int_normalize, int_same,
-        peel_commutative, peel_monomial, peel_spine, sequence_parts,
+        Build, Foreign, Fronts, Hearing, Intrinsic, Nat, Operand, Probe, Produced, ReduceError,
+        Reducer, Subterm, Term, Visit, foreign_operands, int_has_stuck_product, int_normalize,
+        int_same, paired_fronts, peel_commutative, peel_monomial, peel_spine,
     },
     curios_tracing::judged,
 };
@@ -215,7 +215,7 @@ fn chained(
     };
 
     // Step 3 reads the pair through the carriers' algebra ([`read`]); what it leaves undecided is handed back for its atoms to be classed, and read once more as its partition spells it (step 4, [`read_classed`]), and what that leaves undecided goes on to the congruence as it stands.
-    if let Some((outcome, step)) = read(&this, &that) {
+    if let Some((outcome, step)) = read(driver, &this, &that)? {
         return Ok((Pass::Settled(outcome), step));
     }
     let mut unasked = Classes::default();
@@ -342,50 +342,65 @@ pub fn intrinsics_agree(
         return Ok(false);
     };
     let (this, that) = *pair;
-    Ok(matches!(read(&this, &that), Some((Outcome::Equal, _))))
+    Ok(matches!(
+        read(driver, &this, &that)?,
+        Some((Outcome::Equal, _))
+    ))
 }
 
 /// Step 3 over one pair: what the peels decide of it, with the step that decided it as a judgment of the chain names it, and `None` where they decide nothing. It reduces nothing, so the classification holds a node to another by it ([`agree`](crate::agree)) as the chain reads a pair by it.
-pub fn read(this: &Intrinsic, that: &Intrinsic) -> Option<(Outcome, &'static str)> {
-    // `Nat`, `Bytes` and `List` are free monoids, so two values of one are equal exactly when they agree after their longest common prefix is peeled off, `Bytes` and `List` read by their generators alone. This decides `x + 2 ≡ y + 2` by comparing `x` with `y` rather than two opaque literals. `Undecided` falls through to the congruence, which still compares like-shaped operands, so a peel can only strengthen conversion. A sufficient residual is compared exactly as an equivalent one is: conversion establishes the equation by establishing it, and a residual that fails leaves the pair to the refusal it would have met anyway.
+pub fn read(
+    reducer: &mut impl Reducer,
+    this: &Intrinsic,
+    that: &Intrinsic,
+) -> Result<Option<(Outcome, &'static str)>, ReduceError> {
+    // Two values of `Bytes` or of `List` are no other rule's shape below, so what their generators come to is the whole answer.
+    if let Some((sequence, read)) = paired_fronts(this, that, &mut |cost| reducer.spend(cost))? {
+        return Ok(match read {
+            Fronts::Equal => Some((Outcome::Equal, "peel")),
+            Fronts::Apart => Some((Outcome::Unequal, "peel")),
+            Fronts::Rest(left, right) => Some((Outcome::Residual(left, right), "peel")),
+            read => read.parts(&sequence).map(|parts| {
+                let operands = parts
+                    .into_iter()
+                    .map(|(type_, this, that)| Obligation {
+                        by: By::Type(type_),
+                        this,
+                        that,
+                    })
+                    .collect();
+
+                (
+                    Outcome::Congruence(Congruence {
+                        operands: Some(operands),
+                    }),
+                    "sequence",
+                )
+            }),
+        });
+    }
+
+    // `Nat` is a free monoid, so two values of it are equal exactly when they agree after what they share is peeled off. This decides `x + 2 ≡ y + 2` by comparing `x` with `y` rather than two opaque literals. `Undecided` falls through to the congruence, which still compares like-shaped operands, so a peel can only strengthen conversion. A sufficient residual is compared exactly as an equivalent one is: conversion establishes the equation by establishing it, and a residual that fails leaves the pair to the refusal it would have met anyway.
     // The sufficient pairing is asked before the list because a peel of it answers undecided for a pair it takes apart, and an answer ends the asking: `Int`'s reads a product as one summand.
     if let Some(conclusion) =
         peel_monomial(this, that).or_else(|| peel_spine(this, that).map(Conclusion::from))
     {
         match conclusion {
-            Conclusion::Equal => return Some((Outcome::Equal, "peel")),
-            Conclusion::Impossible => return Some((Outcome::Unequal, "peel")),
+            Conclusion::Equal => return Ok(Some((Outcome::Equal, "peel"))),
+            Conclusion::Impossible => return Ok(Some((Outcome::Unequal, "peel"))),
             Conclusion::Equivalent((left, right)) | Conclusion::Sufficient((left, right)) => {
-                return Some((Outcome::Residual(left, right), "peel"));
+                return Ok(Some((Outcome::Residual(left, right), "peel")));
             }
             Conclusion::Undecided => {}
         }
     }
 
-    // Two values of one sequence carrier the peel reads nothing off together are compared by their parts: a generator of each and what follows it, or, a concatenation being its first operand before what follows, the two first operands and what follows each.
-    if let Some(parts) = sequence_parts(this, that) {
-        let operands = parts
-            .into_iter()
-            .map(|(type_, this, that)| Obligation {
-                by: By::Type(type_),
-                this,
-                that,
-            })
-            .collect();
-        return Some((
-            Outcome::Congruence(Congruence {
-                operands: Some(operands),
-            }),
-            "sequence",
-        ));
-    }
-
     // A commutative operation with one operand paired on each side: the other two are what is left to compare. Asked last, since every reader above pairs more than one operand where it pairs any.
     if let Some(Conclusion::Sufficient((left, right))) = peel_commutative(this, that) {
-        return Some((Outcome::Residual(left, right), "commutative"));
+        return Ok(Some((Outcome::Residual(left, right), "commutative")));
     }
 
-    None
+    Ok(None)
 }
 
 /// Step 4's second reading: `this` and `that` read once more as the classification spells them, each opaque atom as its class's representative and each node as the first node its readers hold it one with — `None` where that moved neither side, or the classed pair decided nothing either — with the step that decided it, the classes themselves where they spell the two as one.
@@ -411,7 +426,7 @@ fn read_classed(
     let (Some(this), Some(that)) = (as_intrinsic(&this), as_intrinsic(&that)) else {
         return Ok(None);
     };
-    Ok(read(&this, &that))
+    read(driver, &this, &that)
 }
 
 /// Whether two applications of one operation are one value as terms, wherever the carrier they produce a value of holds no type, and a number through the cancellation as well, which reads every summand as written.

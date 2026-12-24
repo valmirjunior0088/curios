@@ -15,9 +15,9 @@ use {
     curios_common::SyntaxRegistry,
     curios_core::{
         Build, Cost, Free, Global, Hearing, Intrinsic, Member, Produced, ReduceError, Reducer,
-        Subterm, Term, Universes,
+        Sequence, Subterm, Term, Universes,
     },
-    curios_num::Binary,
+    curios_num::{Binary, Natural},
     curios_tracing::profile,
     std::rc::Rc,
 };
@@ -179,19 +179,12 @@ fn literal_of(intrinsic: &Intrinsic) -> Option<&Binary> {
     }
 }
 
-/// The number of atoms `intrinsic` denotes when its shape determines it: a literal's stored length, an `append`'s base plus one, a `concat`'s segment sum. `None` for anything symbolic-length (a variable, a slice, a metavariable).
-fn known_len(term: &Term) -> Option<usize> {
-    let Subterm::Intrinsic(intrinsic) = &**term else {
-        return None;
-    };
-    match intrinsic {
-        Intrinsic::Bytes(value) => Some(value.len()),
-        Intrinsic::BytesAppend {
-            bytes: base,
-            element: _,
-        } => known_len(base).map(|len| len + 1),
-        Intrinsic::BytesConcat { operands } => operands.iter().map(known_len).sum(),
-        _ => None,
+/// The number of atoms `term` denotes where it is read to its end: `None` for anything symbolic-length (a variable, a slice, a metavariable).
+fn known_len(term: &Term) -> Option<Natural> {
+    let empty = |term: &Term| *term == Sequence::Bytes.empty();
+    match Sequence::Bytes.counted(term) {
+        Some((length, rest)) => empty(&rest).then_some(length),
+        None => empty(term).then(Natural::zero),
     }
 }
 

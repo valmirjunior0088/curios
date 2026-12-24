@@ -650,6 +650,11 @@ impl Judge for Certifier<'_> {
         looked_up(self, term)
     }
 
+    /// The judgment's own budget: a refusal of this checker's names the declaration, and no term.
+    fn charge(&mut self, cost: Cost, _: &Term) -> Result<(), Self::Error> {
+        Ok(self.spend(cost)?)
+    }
+
     /// The parameters opened as the sort rules open a function type's (`func_sort`): in a bracket of the scope, each minted and assumed at its domain.
     fn under_parameters<R>(
         &mut self,

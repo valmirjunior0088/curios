@@ -1,8 +1,7 @@
 //! Memoized rewrites keep sharing, and a deep term compares, releases and captures without native recursion.
 
 use {
-    crate::term::test_support::*,
-    crate::*,
+    crate::{spine::test_support::unpaid, term::test_support::*, *},
     curios_num::{Binary, Natural},
     std::{collections::BTreeSet, rc::Rc},
 };
@@ -421,8 +420,8 @@ fn every_walk_answers_a_doubling_term_in_its_own_size() {
         (
             "two values built apart, read together",
             matches!(
-                fronts(&Sequence::Bytes, &bytes, &twin, false),
-                Fronts::Equal
+                fronts(&Sequence::Bytes, &bytes, &twin, false, &mut unpaid),
+                Ok(Fronts::Equal)
             ),
         ),
         (
@@ -432,14 +431,25 @@ fn every_walk_answers_a_doubling_term_in_its_own_size() {
                     &Sequence::Bytes,
                     &ending(&bytes, 1),
                     &ending(&twin, 2),
-                    true
+                    true,
+                    &mut unpaid
                 ),
-                Fronts::Apart
+                Ok(Fronts::Apart)
             ),
         ),
         (
             "two lists read together",
-            matches!(fronts(&elements, &list, &list, true), Fronts::Equal),
+            matches!(
+                fronts(&elements, &list, &list, true, &mut unpaid),
+                Ok(Fronts::Equal)
+            ),
+        ),
+        (
+            "what a list certainly holds",
+            matches!(
+                elements.spelled(&list),
+                (found, true, None) if found.len() == 2
+            ),
         ),
     ];
 

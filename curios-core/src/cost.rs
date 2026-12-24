@@ -152,6 +152,11 @@ impl Cost {
             .saturating_add(Self::of(units_of(length, 8), Category::Payload))
     }
 
+    /// `length` bytes of payload read against as many: one unit per eight bytes, rounded up, and no header, since nothing is built.
+    pub fn read_bytes(length: u64) -> Self {
+        Self::of(units_of(length, 8), Category::Payload)
+    }
+
     /// A big natural or integer of `bits` magnitude bits: the value header, plus one unit per base-2^64 logical limb, rounded up.
     ///
     /// Logical limbs, from the magnitude's bit length, rather than whatever `num-bigint` chose for this target — which is the whole reason this takes a bit count and not a limb count.

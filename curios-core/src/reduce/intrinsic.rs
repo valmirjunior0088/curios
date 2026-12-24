@@ -664,7 +664,10 @@ pub fn reduce_intrinsic(
             let right = reducer.reduce_forced(right.clone())?;
 
             // Equality's own steps over two values read together from their fronts: two ends are equal, a generator and an end are not, and two generators are the bytes' own comparison before that of what follows them, `eql([h, ..a], [k, ..b])` being `h == k && eql(a, b)`, two literal bytes compared here. Where neither a generator nor an end is read off both it is stuck, a value against itself as any other: that every run equals itself is a lemma of `/std`'s `Bytes`, by induction.
-            match fronts(&Sequence::Bytes, &left, &right, false) {
+            let read = fronts(&Sequence::Bytes, &left, &right, false, &mut |cost| {
+                reducer.spend(cost)
+            })?;
+            match read {
                 Fronts::Equal => Ok(Subterm::Intrinsic(Intrinsic::Bool(true))),
                 Fronts::Apart => Ok(Subterm::Intrinsic(Intrinsic::Bool(false))),
                 Fronts::Rest(left, right) => reducer

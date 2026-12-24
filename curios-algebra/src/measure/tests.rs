@@ -105,6 +105,14 @@ fn an_empty_operand_that_ends_a_concatenation_is_read_away_only_after_one_read_w
 
 #[test]
 fn a_literal_splits_at_known_lengths_and_a_trailing_unknown_takes_the_rest() {
+    let split = |lengths: &[Option<usize>], total| {
+        let lengths = lengths
+            .iter()
+            .map(|length| length.map(Natural::from))
+            .collect::<Vec<_>>();
+        split(&lengths, total)
+    };
+
     assert_eq!(
         split(&[Some(2), None], 5),
         Split {
@@ -131,6 +139,20 @@ fn a_literal_splits_at_known_lengths_and_a_trailing_unknown_takes_the_rest() {
         Split {
             ranges: vec![0..1, 1..2],
             cut: Cut::Undetermined
+        }
+    );
+}
+
+// A length past a machine word is longer than any literal, so it clashes wherever the split reaches it.
+#[test]
+fn a_length_past_a_machine_word_clashes() {
+    let long = Natural::from(65u128 << 60);
+
+    assert_eq!(
+        split(&[Some(Natural::one()), Some(long), None], 5),
+        Split {
+            ranges: vec![0..1; 1],
+            cut: Cut::Clash
         }
     );
 }

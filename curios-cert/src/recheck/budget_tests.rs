@@ -220,3 +220,51 @@ fn a_group_accepted_states_its_proofs_as_a_larger_budget_does() {
         );
     }
 }
+
+/// `Same(x, y)`, which `same` proves of one byte string, and `/moved`, which claims it of `levels` lines over a run of sixty-five bytes, each naming the one before twice, with one more byte before them and after them.
+fn a_byte_moved_past(levels: usize) -> String {
+    let mut module = fill!(
+        r#"
+induct /Same: (x: #BytesType, y: #BytesType) -> pub Prop
+| same(x: #BytesType): (x, x)
+end
+let /a0: #BytesType =
+    0x[${run}];
+"#,
+        run = vec!["0x07"; 65].join(", ")
+    );
+    for below in 0..levels {
+        module.push_str(&fill!(
+            "let /a${line}: #BytesType =\n    #BytesConcat([/a${below}, /a${below}]);\n",
+            line = below + 1,
+            below
+        ));
+    }
+    module.push_str(&fill!(
+        r#"let /moved: #{node = InductType} /Same()(#BytesConcat([0x[0x07], /a${levels}]), #BytesConcat([/a${levels}, 0x[0x07]])) =
+    #{node = Variant} /Same/same(#BytesConcat([0x[0x07], /a${levels}]));
+"#,
+        levels
+    ));
+
+    module
+}
+
+/// Two byte strings with no part at one place are read generator by generator, and the certifier alone counts what it reads: at ten lines they are one inside the suite's budget, and at eighteen, whose reading is three times it, the claim is refused for the budget and for nothing else.
+#[test]
+fn a_reading_of_two_sequences_is_ended_by_the_budget() {
+    assert_eq!(
+        text_certified_within(&a_byte_moved_past(10), BUDGET).refusals(),
+        Vec::new()
+    );
+
+    let verdicts = text_certified_within(&a_byte_moved_past(18), BUDGET).into_refusals();
+    assert!(
+        verdicts.len() == 1
+            && refuses(&verdicts, Some("moved"), |error| matches!(
+                error,
+                Error::Reduce(ReduceError::Exhausted { .. })
+            )),
+        "{verdicts:?}"
+    );
+}

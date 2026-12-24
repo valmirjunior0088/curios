@@ -1,11 +1,11 @@
-//! The peels shared by inversion (`invert`) and conversion (`convert`). An intrinsic whose values are a literal run of generators over a symbolic tail — a `Nat` count or sum, a `Bytes` byte run, a `List` element run — reduces two values by stripping what they carry in common; the residual tails go back to the caller's own recursion. `Bool`/`Int` are the degenerate, zero-generator spines. The point of the seam: a new instance is one entry of `PEELS` and nothing else — the drivers, the verdict vocabulary (`curios-algebra`'s `Deduction`), and the termination argument are shared. `Bytes` and `List` are read as their constructors alone ([`peel_sequence`]): no law of the free monoid is a peel's.
+//! The peels shared by inversion (`invert`) and conversion (`convert`). An intrinsic whose values are a literal run of generators over a symbolic tail — a `Nat` count or sum, a `Bytes` byte run, a `List` element run — reduces two values by stripping what they carry in common; the residual tails go back to the caller's own recursion. `Bool`/`Int` are the degenerate, zero-generator spines. The point of the seam: a new instance that pays for nothing is one entry of `PEELS` and nothing else, and one that is paid for is read apart, as [`peel_sequence`] is — the drivers, the verdict vocabulary (`curios-algebra`'s `Deduction`), and the termination argument are shared. `Bytes` and `List` are read as their constructors alone ([`peel_sequence`]): no law of the free monoid is a peel's.
 //!
 //! `Nat` is the one whose gate is a *shape* rather than a carrier, because it is the one commutative member: its values are also spelled as `NatAdd` spines, which no `Intrinsic::Nat` arm can match. See [`peel_nat_pair`].
 
 use {
     super::{
-        Atoms, Build, Declaration, Fronts, Intrinsic, Layer, Nat, Operands, Sequence, Subterm,
-        Term, fronts, int_cancellation, int_monomial, int_rebuild_cancelled,
+        Atoms, Build, Cost, Declaration, Fronts, Intrinsic, Nat, Operands, Sequence, Term, fronts,
+        int_cancellation, int_monomial, int_rebuild_cancelled,
     },
     curios_algebra::{Conclusion, Deduction, pair_factors},
 };
@@ -27,8 +27,8 @@ pub fn peel_intrinsic(left: &Intrinsic, right: &Intrinsic) -> Option<Verdict> {
 /// One of the peels at [`Deduction`]'s strength: what it concludes of a pair, or `None` for a pair that is not its shape.
 type Peel = fn(&Intrinsic, &Intrinsic) -> Option<Verdict>;
 
-/// The peels at [`Deduction`]'s strength: `Nat` the free commutative monoid on its summands, `Int` the group, `Bytes` and `List` read by their generators, and a symmetric operation's two orders. Each answers `None` for a pair that is not its shape, so the four are one set of alternatives.
-const PEELS: [Peel; 4] = [peel_nat_pair, peel_int_pair, peel_sequence, peel_symmetric];
+/// The peels at [`Deduction`]'s strength that pay for nothing: `Nat` the free commutative monoid on its summands, `Int` the group, and a symmetric operation's two orders. Each answers `None` for a pair that is not its shape, so the three are one set of alternatives. Two values of `Bytes` or of `List` are no shape of theirs and are read apart, by [`peel_sequence`], since that reading is paid for.
+const PEELS: [Peel; 3] = [peel_nat_pair, peel_int_pair, peel_symmetric];
 
 /// What `PEELS` conclude of a pair, or `None` where the pair is no peel's shape: the one statement of the list, which inversion reads through [`peel_intrinsic`] and conversion between its own sufficient pairings.
 ///
@@ -217,16 +217,50 @@ fn int_shaped_intrinsic(intrinsic: &Intrinsic) -> bool {
     )
 }
 
-/// `Bytes` and `List` are the free monoids on their bytes and elements, and a generator is a constructor: two values are read together from their fronts ([`fronts`]), every generator they share as written comes off both, and what follows rides back on `Equivalent`, so the inverter can solve a flex binder forced to equal a leftover suffix and conversion can enqueue the rest. A byte facing a different one, or a generator facing the end, is `Impossible`, and two ends are `Equal`. `Undecided` where nothing comes off: two generators that are different terms, which may still convert, and an operand no generator is read off, of which nothing is known — that it is no longer than the value it stands in is a law, and no law is read here. `None` means the pair is not two values of one carrier, so the caller keeps its own handling.
-pub fn peel_sequence(left: &Intrinsic, right: &Intrinsic) -> Option<Verdict> {
-    let (sequence, left, right) = paired_sequences(left, right)?;
+/// What two values of one sequence carrier are one exactly where, once read together.
+pub enum Peeled {
+    /// What follows the generators they share.
+    Rest(Term, Term),
+    /// A generator of each, and what follows each.
+    Heads {
+        heads: (Term, Term),
+        tails: (Term, Term),
+    },
+}
 
-    Some(match fronts(&sequence, &left, &right, true) {
+/// `Bytes` and `List` are the free monoids on their bytes and elements, and a generator is a constructor: two values are read together from their fronts (`fronts`), every generator they share as written comes off both, and what follows rides back on `Equivalent`, so the inverter can solve a flex binder forced to equal a leftover suffix. Where the first two are different terms, which may still convert, the pair is the two of them and what follows each. A byte facing a different one, or a generator facing the end, is `Impossible`, and two ends are `Equal`. `Undecided` where an operand no generator is read off stands first, of which nothing is known — that it is no longer than the value it stands in is a law, and no law is read here. `None` means the pair is not two values of one carrier, so the caller keeps its own handling.
+///
+/// **Inversion's, at [`Deduction`]'s strength.** Two concatenations compared by their operands are one value where those are and may be one where they are not, so the pairing is no residual this can carry: it is [`paired_fronts`]' to hand back, to conversion alone.
+pub fn peel_sequence<E>(
+    left: &Intrinsic,
+    right: &Intrinsic,
+    spend: &mut impl FnMut(Cost) -> Result<(), E>,
+) -> Result<Option<Deduction<Peeled>>, E> {
+    let read = paired_fronts(left, right, spend)?;
+
+    Ok(read.map(|(_, read)| match read {
         Fronts::Equal => Deduction::Equal,
         Fronts::Apart => Deduction::Impossible,
-        Fronts::Rest(left, right) => Deduction::Equivalent((left, right)),
-        Fronts::Heads { .. } | Fronts::Operands { .. } | Fronts::Undecided => Deduction::Undecided,
-    })
+        Fronts::Rest(left, right) => Deduction::Equivalent(Peeled::Rest(left, right)),
+        Fronts::Heads { heads, tails } => Deduction::Equivalent(Peeled::Heads { heads, tails }),
+        Fronts::Operands { .. } | Fronts::Undecided => Deduction::Undecided,
+    }))
+}
+
+/// Two intrinsics read together from their fronts (`fronts`) beside the sequence they are values of, or `None` where they are not two values of one carrier.
+///
+/// **Conversion's alone**, as the monomial pairing is: what it hands back may be a pairing that is merely sufficient ([`Fronts::Operands`]), which conversion may establish an equation by and nothing may be solved from. Inversion reads [`peel_sequence`].
+pub fn paired_fronts<E>(
+    left: &Intrinsic,
+    right: &Intrinsic,
+    spend: &mut impl FnMut(Cost) -> Result<(), E>,
+) -> Result<Option<(Sequence, Fronts)>, E> {
+    let Some((sequence, left, right)) = paired_sequences(left, right) else {
+        return Ok(None);
+    };
+    let read = fronts(&sequence, &left, &right, true, spend)?;
+
+    Ok(Some((sequence, read)))
 }
 
 /// Two intrinsics as the values of one sequence carrier they are, or `None`.
@@ -243,40 +277,20 @@ fn paired_sequences(left: &Intrinsic, right: &Intrinsic) -> Option<(Sequence, Te
     })
 }
 
-/// The parts two values of one sequence carrier are compared by where `peel_sequence` reads nothing off them, each pair beside the type it is compared at: a generator of each and what follows it, or, a concatenation being its first operand before what follows, the two first operands and what follows each. `None` for any other pair.
-///
-/// **Conversion's alone**, as the monomial pairing is: two concatenations whose first operands differ may still be one value, so the pairs are a sufficient condition and no inversion.
-pub fn sequence_parts(left: &Intrinsic, right: &Intrinsic) -> Option<[(Term, Term, Term); 2]> {
-    let (sequence, left, right) = paired_sequences(left, right)?;
-
-    match fronts(&sequence, &left, &right, true) {
-        Fronts::Heads { heads, tails } => Some([
-            (sequence.generator(), heads.0, heads.1),
-            (sequence.type_(), tails.0, tails.1),
-        ]),
-        Fronts::Operands { firsts, rests } => Some([
-            (sequence.type_(), firsts.0, firsts.1),
-            (sequence.type_(), rests.0, rests.1),
-        ]),
-        Fronts::Equal | Fronts::Apart | Fronts::Rest(..) | Fronts::Undecided => None,
-    }
-}
-
-/// A `List` or `Bytes` value's first generator and the value after it, where it opens with one: a literal's first element or byte, a symbolic byte, a fill's atom. `None` where it opens with an operand no generator is read off, where it is empty, and where `intrinsic` is no such value.
-///
-/// The piece the inverter's injectivity for a sequence reads: a generator is a constructor, so `[a, ..u] = [b, ..v]` holds exactly where `a = b` and `u = v`. The peel above keeps its one residual; which pair to cancel is the caller's.
-pub fn leading_element(intrinsic: &Intrinsic) -> Option<(Term, Term)> {
-    let sequence = Sequence::of(intrinsic)?;
-
-    match sequence
-        .carrier()
-        .uncons(Subterm::Intrinsic(intrinsic.clone()))
-    {
-        Layer::Cons {
-            head: Some(head),
-            tail,
-        } => Some((head, tail)),
-        _ => None,
+impl Fronts {
+    /// The parts conversion compares two values by where the reading takes nothing off them, each pair beside the type it is compared at.
+    pub fn parts(self, sequence: &Sequence) -> Option<[(Term, Term, Term); 2]> {
+        match self {
+            Fronts::Heads { heads, tails } => Some([
+                (sequence.generator(), heads.0, heads.1),
+                (sequence.type_(), tails.0, tails.1),
+            ]),
+            Fronts::Operands { firsts, rests } => Some([
+                (sequence.type_(), firsts.0, firsts.1),
+                (sequence.type_(), rests.0, rests.1),
+            ]),
+            Fronts::Equal | Fronts::Apart | Fronts::Rest(..) | Fronts::Undecided => None,
+        }
     }
 }
 

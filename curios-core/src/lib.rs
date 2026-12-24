@@ -94,13 +94,13 @@ pub use intrinsic::{
 
 mod spine;
 pub use spine::{
-    SequenceContents, leading_element, peel_commutative, peel_intrinsic, peel_monomial, peel_spine,
-    sequence_contents, sequence_parts,
+    Peeled, SequenceContents, paired_fronts, peel_commutative, peel_intrinsic, peel_monomial,
+    peel_sequence, peel_spine, sequence_contents,
 };
 
 mod free_monoid;
 use free_monoid::*;
-pub use free_monoid::{FreeMonoid, Layer};
+pub use free_monoid::{FreeMonoid, Fronts, Layer, Sequence};
 
 mod cost;
 pub use cost::{Category, Cost, DEFAULT_BUDGET};

@@ -7,7 +7,7 @@
 //! - **Deletion.** An equation whose sides the walk meets as one value is removed: one term on both sides, a pair the peel answers `Equal`, and two inhabitants of a proposition, at which inversion decides nothing.
 //! - **Solution.** A flexible variable on one side is solved to the other where the equation is homogeneous, no equation its type names standing ([`At`]), the variable is not among the locals that side reaches through what is in force ([`Unifier::reaches`]), and the value fits it ([`fits_its_variable`]). Where both sides are flexible variables the scrutinee's is refined to the case's, the orientation `curios_core::goal_at` reads a variable actual index in, and the case's is solved instead where that does not fit. Every equation after a solution, and every solution before it, is read through it.
 //! - **A field read.** Where neither side is a flexible variable, a field read is solved as a variable is ([`Unifier::field_root`]): a positional projection whose head is a flexible variable or another field read, solved to the other side where the equation is homogeneous, that side does not reach the read's root, and where the value's sort fits the field's at a field that is a type ([`Unifier::solve_field`]). Where both sides are field reads the scrutinee's is refined to the case's, and a field read met against a value that holds it as a proper part is a cycle. A field read is no binder: it is handed back as an equation, which each checker assumes in the arm as an arm on that field read assumes its own, and a root solved after one of its fields turns that field's equation into one between the solution's field and the value.
-//! - **Injectivity.** Two applications of one constructor of a relevant family, two tuples of one arity, two literals of one structure, a pair the peel reduces to another, and two words that each start with a known element ([`leading_element`]) become an equation per component.
+//! - **Injectivity.** Two applications of one constructor of a relevant family, two tuples of one arity, two literals of one structure, a pair the peel reduces to another, and two words that each start with a known element ([`Peeled::Heads`]) become an equation per component.
 //! - **Eta.** A tuple or structure literal the rules above leave undecided, against a side a lookup types at the literal's record ([`Judge::looked_up`]), is one equation per slot: the literal's field against the side's projection, a hidden field among them ([`Unifier::take_apart`]).
 //! - **Conflict.** Two constructors of a relevant family under different tags, and a pair the peel answers `Impossible`, make the case unreachable.
 //! - **Cycle.** A flexible variable not solved to a value that holds it as a proper part — beneath a layer injectivity takes apart, a struct literal's among them, or as a chunk of a longer word, or a summand of a greater `Nat` — makes the case unreachable too, no finite value being its own proper part ([`Unifier::cycles`]).
@@ -27,11 +27,11 @@ mod tests;
 use {
     crate::{Driver, Judge, locals_beneath},
     curios_algebra::Deduction,
-    curios_common::recurse,
+    curios_common::{Keyed, recurse},
     curios_core::{
-        Bound, Build, Entry, Field, Free, Func, FuncType, Global, Names, Nat, Proj, Quality, Sort,
-        StructType, Subterm, Telescope, Term, TupleType, Universes, leading_element,
-        peel_intrinsic, sequence_contents,
+        Bound, Build, Entry, Field, Free, Func, FuncType, Global, Names, Nat, Peeled, Proj,
+        Quality, Sort, StructType, Subterm, Telescope, Term, TupleType, Universes, peel_intrinsic,
+        peel_sequence, sequence_contents,
     },
     curios_tracing::profile,
     std::{
@@ -376,9 +376,9 @@ struct At {
     names: Vec<usize>,
 }
 
-/// One problem's state: the variables it may solve, what the arms in force refine, the solutions found so far, the field reads equated so far with the equation each solved, how many of either the problem has found, the equations set aside, the pairs of nodes it has unified, each of which answered `Ok` as the equation it names, and for each equation its holders, the one it is a part of and every later one of its pair, and how many hold it standing: itself where it is set aside, and each equation it holds that stands.
+/// One problem's state: the variables it may solve, what the arms in force refine, the solutions found so far, the field reads equated so far with the equation each solved, how many of either the problem has found, the equations set aside, the pairs of terms it has unified, each of which answered `Ok` as the equation it names, and for each equation its holders, the one it is a part of and every later one of its pair, and how many hold it standing: itself where it is set aside, and each equation it holds that stands.
 ///
-/// **Solutions are kept as found.** A solution is not substituted through the equations after it: the walk reads a solved variable as its value where it meets one, so a pair of nodes once unified stays unified as solutions grow, and an index that holds a node twice is walked once per node and not once per path. A pair is keyed by its nodes' identities and holds the two nodes, so no identity is reused while the problem runs: a peel and a forcing hand back nodes of their own. The solutions are made one idempotent substitution at the end.
+/// **Solutions are kept as found.** A solution is not substituted through the equations after it: the walk reads a solved variable as its value where it meets one, so a pair once unified stays unified as solutions grow, and an index that holds a term twice is walked once for it and not once per path. A pair is keyed by its two terms, so what a problem reads, and what it spends reading it, is the same whichever of its equal parts are one node. The solutions are made one idempotent substitution at the end.
 struct Unifier<'f> {
     flex: &'f [Free],
     refined: Vec<(Term, Term)>,
@@ -386,7 +386,7 @@ struct Unifier<'f> {
     fields: Vec<(Term, Term, At)>,
     found: usize,
     aside: Vec<Equation>,
-    unified: HashMap<(usize, usize), (Term, Term, usize)>,
+    unified: HashMap<Keyed<(Term, Term)>, usize>,
     holders: Vec<Vec<usize>>,
     standing: Vec<usize>,
 }
@@ -491,7 +491,7 @@ impl<'f> Unifier<'f> {
         self.standing[id] > 0
     }
 
-    /// Depth is bought with stack, as every walk over data-shaped depth buys it: this walk, `unify_node` and `unify_all` descend a pair of index terms one level per constructor or tuple layer, forcing both sides at each, and nothing between the levels is a loop or a charge. Without the bracket the native stack goes first and the process dies, which is no refusal ([The soundness board](../../documentation/design/soundness/the-soundness-board.md)).
+    /// Depth is bought with stack, as every walk over data-shaped depth buys it: this walk, `unify_node` and `unify_all` descend a pair of index terms one level per constructor or tuple layer, forcing both sides at each, and what a level reads of two sequences is charged ([`Judge::charge`]) while the level itself is not. Without the bracket the native stack goes first and the process dies, which is no refusal ([The soundness board](../../documentation/design/soundness/the-soundness-board.md)).
     fn unify<J: Judge>(&mut self, judge: &mut J, equation: &Equation) -> Result<Step, J::Error> {
         recurse(|| self.unify_within(judge, equation))
     }
@@ -501,22 +501,15 @@ impl<'f> Unifier<'f> {
         judge: &mut J,
         equation: &Equation,
     ) -> Result<Step, J::Error> {
-        let pair = (equation.actual.identity(), equation.target.identity());
-        if let Some(&(.., unified)) = self.unified.get(&pair) {
+        let pair = Keyed::new((equation.actual.clone(), equation.target.clone()));
+        if let Some(&unified) = self.unified.get(&pair) {
             self.meet_again(unified, equation.at.id);
             return Ok(Step::Ok);
         }
         let step = self.unify_node(judge, equation)?;
         match step {
             Step::Ok => {
-                self.unified.insert(
-                    pair,
-                    (
-                        equation.actual.clone(),
-                        equation.target.clone(),
-                        equation.at.id,
-                    ),
-                );
+                self.unified.insert(pair, equation.at.id);
             }
             Step::Aside => self.set_aside(equation.clone()),
             Step::Clash => {}
@@ -685,30 +678,30 @@ impl<'f> Unifier<'f> {
             }
 
             (Subterm::Intrinsic(this), Subterm::Intrinsic(that)) => {
-                match peel_intrinsic(this, that) {
+                let read = peel_sequence(this, that, &mut |cost| judge.charge(cost, actual))?;
+                let verdict = read.or_else(|| {
+                    peel_intrinsic(this, that)
+                        .map(|verdict| verdict.map(|(left, right)| Peeled::Rest(left, right)))
+                });
+                match verdict {
                     Some(Deduction::Equal) => Ok(Step::Ok),
                     Some(Deduction::Impossible) => Ok(Step::Clash),
-                    Some(Deduction::Equivalent((left, right))) => {
+                    Some(Deduction::Equivalent(Peeled::Rest(left, right))) => {
                         let read = vec![(at.type_.clone(), Vec::new())];
                         self.unify_all(judge, Some(at), &[left], &[right], read)
                     }
-                    // A free monoid cancels a generator: two words that each start with a known element are one value exactly where the two elements are one and so are the words after them. Two literals of one length are this taken element by element.
-                    Some(Deduction::Undecided) | None => {
-                        match (leading_element(this), leading_element(that)) {
-                            // The element at no type a telescope states, the rest at the word's.
-                            (Some((head, tail)), Some((other_head, other_tail))) => {
-                                let read = vec![(None, Vec::new()), (at.type_.clone(), Vec::new())];
-                                self.unify_all(
-                                    judge,
-                                    Some(at),
-                                    &[head, tail],
-                                    &[other_head, other_tail],
-                                    read,
-                                )
-                            }
-                            _ => Ok(Step::Aside),
-                        }
+                    // A free monoid cancels a generator: two words that each start with a known element are one value exactly where the two elements are one and so are the words after them. The element is read at no type a telescope states, the rest at the word's.
+                    Some(Deduction::Equivalent(Peeled::Heads { heads, tails })) => {
+                        let read = vec![(None, Vec::new()), (at.type_.clone(), Vec::new())];
+                        self.unify_all(
+                            judge,
+                            Some(at),
+                            &[heads.0, tails.0],
+                            &[heads.1, tails.1],
+                            read,
+                        )
                     }
+                    Some(Deduction::Undecided) | None => Ok(Step::Aside),
                 }
             }
 

@@ -26,7 +26,7 @@ use {
     crate::HeldHeads,
     curios_common::SyntaxRegistry,
     curios_core::{
-        Applications, Argument, Bound, Carrier, Cases, Exhaustion, Free, Global, InductDecl,
+        Applications, Argument, Bound, Carrier, Cases, Cost, Exhaustion, Free, Global, InductDecl,
         Member, Polarity, RecursionAt, StructDecl, Subterm, Telescope, Term, Universes, Variance,
     },
 };
@@ -251,6 +251,9 @@ pub trait Judge: Driver {
     ///
     /// **Inversion takes a literal apart against such a side alone** ([`invert_indices`](crate::invert_indices)), as conversion takes a literal's eta against it and against no side by its shape. A lookup, as [`Judge::sort_below`]'s classification is, and no inference.
     fn looked_up(&mut self, term: &Term) -> Result<Option<Term>, Self::Error>;
+
+    /// Charge `cost` to the judgment in progress, `term` being what a refusal names where this checker's names one: what inversion reads of two sequences, which no reduction it asks for counts.
+    fn charge(&mut self, cost: Cost, term: &Term) -> Result<(), Self::Error>;
 
     /// Run `walk` beneath the parameters of a function type's `telescope`, each minted fresh and assumed at its domain in turn: `walk` is handed each as an argument under its mark, and the telescope's answer opened at them, and every parameter is closed again after, however `walk` ends. What a shared analysis asks of a term beneath the parameters a function type binds, as a solution's answer is held to its variable's ([`invert_indices`](crate::invert_indices)); each checker opens them as its own walk over a function type's binders does.
     fn under_parameters<R>(

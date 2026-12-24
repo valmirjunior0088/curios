@@ -974,14 +974,17 @@ pub fn classed_in(
 /// **Two nodes spelled alike are one, and none other is one outright.** An atom of either that conversion holds one with an atom of the other was spelled as their class's representative before the two are read, one apart in a universe instance alone among them ([`Classes::of`]).
 ///
 /// **A residual is not followed.** A reader that pairs all but one operand of each side hands the other two back for a checker to compare, and here they are spelled already: two that were one are one term, which the reader pairs, and two that are left are two.
-pub fn agree(this: &Term, that: &Term) -> bool {
+pub fn agree(reducer: &mut impl Reducer, this: &Term, that: &Term) -> Result<bool, ReduceError> {
     if this == that {
-        return true;
+        return Ok(true);
     }
     let (Subterm::Intrinsic(left), Subterm::Intrinsic(right)) = (&**this, &**that) else {
-        return false;
+        return Ok(false);
     };
-    matches!(read(left, right), Some((Outcome::Equal, _)))
+    Ok(matches!(
+        read(reducer, left, right)?,
+        Some((Outcome::Equal, _))
+    ))
 }
 
 /// `links`, each two classes, in the groups they link: two links are in one group where a chain of links, each sharing a class with the next, runs between them.
@@ -1165,11 +1168,11 @@ fn agree_spines(
     if this == that
         || !(stuck_under(&mut classes.stuck, this) || stuck_under(&mut classes.stuck, that))
     {
-        return Ok(agree(this, that));
+        return agree(reducer, this, that);
     }
     let this = canonical(reducer, classes, this)?;
     let that = canonical(reducer, classes, that)?;
-    Ok(agree(&this, &that))
+    agree(reducer, &this, &that)
 }
 
 /// `term` in its carrier's sum normal form, every product the fold left stuck distributed and charged as `Nat::normalize` charges it, computed once per classification: the canonizer the fold stops short of, taken over the representatives and written back nowhere.
