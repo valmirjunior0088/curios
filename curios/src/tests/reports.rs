@@ -404,6 +404,54 @@ fn a_report_writes_an_arm_under_the_field_equations_it_assumes() {
     );
 }
 
+// A term every arm of a match holds is written once, so a report over arms nested in one another grows with the source and not with the paths through it: past the depth its lines are cut at, three more levels add their own text, where one copy an arm multiplied it by eight.
+#[test]
+fn a_report_writes_a_term_two_arms_hold_once() {
+    let printed = |depth: usize| {
+        let nested = (0..depth).fold("n".to_string(), |inner, _| {
+            format!("w(((t: Nat) => match b | true => t | false => t end)({inner}))")
+        });
+        error(&fill!(
+            r#"
+            use /std/{Nat, Bool, Eq}
+            let w(a: Nat) -> Nat => a;
+            let shown(b: Bool, n: Nat) -> Nat =>
+                let _: Eq()(${nested}, 2) = Eq/refl();
+                0;
+            /std/print("ok")
+            "#,
+            nested = nested
+        ))
+        .len()
+    };
+
+    let (twelve, fifteen) = (printed(12), printed(15));
+    assert!(
+        fifteen < 2 * twelve,
+        "{twelve} bytes at 12, {fifteen} at 15"
+    );
+}
+
+// An operator is written by its sign where the carrier's own witness answers it and by its function's call where a premise answers it first, though both are one node: what was written outside a `use` binder is not read under it.
+#[test]
+fn a_report_writes_an_operator_anew_under_a_premise() {
+    let report = error(
+        r#"
+        use /std/{Nat, Eq}
+        use /std/ops/{Mul}
+        let shown(n: Nat, k: (m: Nat, g: (use Mul(Nat)) -> Nat) -> Nat) -> Nat =>
+            let _: Eq()(((t: Nat) => k(t, (use _) => t))(n * n), 2) = Eq/refl();
+            0;
+        /std/print("ok")
+        "#,
+    );
+
+    assert!(
+        report.contains("k(n * n, (use _) => Nat/mul(n, n))"),
+        "{report}"
+    );
+}
+
 // The report re-enters the arm of a match on a call as it was typed: the case is solved before its scrutinee is recorded there too, so `q.x` is `p.x` in the arm on `f(p, q)`, the bound `same` asks is filled again where the reader stands, and the report leaves it out.
 #[test]
 fn a_report_enters_the_arm_of_a_match_on_a_call_as_it_was_typed() {

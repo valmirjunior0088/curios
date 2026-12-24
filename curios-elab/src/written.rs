@@ -30,6 +30,7 @@ use {
     std::{
         collections::HashMap,
         hash::{Hash, Hasher},
+        mem,
     },
 };
 
@@ -37,7 +38,9 @@ use {
 pub fn written(context: &mut Context, term: &Term) -> Lowered {
     Writing {
         entered: Vec::new(),
+        unasked: HashMap::new(),
         layers: vec![HashMap::new()],
+        asked: false,
         unrefined: 0,
     }
     .term(context, term)
@@ -64,8 +67,12 @@ impl Hash for Addressed {
 struct Writing {
     /// The terms standing for the binders entered, outermost first: a loose index `k` names the `k`th from the end.
     entered: Vec<Term>,
-    /// What a term with no loose index was written as, by node: one table for each witness scope the walk stands in, since a `use` binder or an arm's equation changes what resolution answers and nothing else the walk enters does.
+    /// What a term with no loose index was written as where writing it asked the context nothing, by node: the same wherever the walk stands under the same `use` binders, so a term every arm of a match holds is written once. A `use` binder is a function's or a tuple's alone, a constructor's payload taking none.
+    unasked: HashMap<Addressed, Lowered>,
+    /// What any other term with no loose index was written as, by node: one table for each witness scope the walk stands in, since a `use` binder or an arm's equation changes what resolution answers and nothing else the walk enters does.
     layers: Vec<HashMap<Addressed, Lowered>>,
+    /// Whether what is being written has asked the context a question a witness scope may answer otherwise. A question is marked before a walk that holds no equation of its arm leaves it unasked: there too the term is written otherwise than elsewhere.
+    asked: bool,
     /// How many arms the walk stands in whose equations it could not install: a witness under one is left as it stands.
     unrefined: usize,
 }
@@ -78,24 +85,28 @@ impl Writing {
         ) {
             return embed(term);
         }
-        let closed = term.closed();
-        if closed && let Some(written) = self.layer().get(&Addressed(term.clone())) {
+        if !term.closed() {
+            return recurse(|| self.node(context, term));
+        }
+        let node = Addressed(term.clone());
+        if let Some(written) = self.unasked.get(&node) {
             return written.clone();
         }
-
-        let written = recurse(|| self.node(context, term));
-        if closed {
-            self.layer_mut()
-                .insert(Addressed(term.clone()), written.clone());
+        if let Some(written) = self.layer_mut().get(&node).cloned() {
+            self.asked = true;
+            return written;
         }
 
-        written
-    }
+        let before = mem::replace(&mut self.asked, false);
+        let written = recurse(|| self.node(context, term));
+        let kept = match self.asked {
+            true => self.layer_mut(),
+            false => &mut self.unasked,
+        };
+        kept.insert(node, written.clone());
+        self.asked |= before;
 
-    fn layer(&self) -> &HashMap<Addressed, Lowered> {
-        self.layers
-            .last()
-            .expect("the walk stands in a witness scope")
+        written
     }
 
     fn layer_mut(&mut self) -> &mut HashMap<Addressed, Lowered> {
@@ -181,6 +192,7 @@ impl Writing {
                 head,
                 field: Field::Tuple(index),
             }) => {
+                self.asked = true;
                 let label = tuple_label(context, &self.instantiated(head), *index);
                 let head = self.term(context, head);
                 match label {
@@ -331,13 +343,15 @@ impl Writing {
                 )
             }
             Subterm::Intrinsic(intrinsic) => {
-                let held = self
+                let mut held = self
                     .proved_again_there(context, intrinsic)
                     .into_iter()
-                    .chain(self.typed_again_there(context, intrinsic))
                     .collect::<Vec<_>>();
+                held.extend(self.typed_again_there(context, intrinsic));
 
                 let written = self.children(context, term, &held);
+                // Which premises are in scope is not marked, the table of what asked nothing being one for each list of them ([`Writing::telescope`]); what they answer is.
+                self.asked |= context.witness_scope().next().is_some();
                 operation_there(context, term, intrinsic, written)
             }
             _ => self.children(context, term, &[]),
@@ -386,7 +400,7 @@ impl Writing {
 
     /// Which of `members`, filled at one site against the telescope `telescope_of` reads where the walk stands, elaboration would fill again there were it left out: a hidden member whose type is a proposition the fill proves, or the procedure that proves a bound from the facts in scope ([`proved_there`]), and any other hidden member unification solves to it from the explicit members after it ([`determined`]). The telescope is the declaration's at levels of its own, as the name the reader writes is read, and each member's type is read with the members before it as they stand. None where the telescope cannot be read, and none under an arm whose equations were not installed.
     fn filled_again<B: Bound>(
-        &self,
+        &mut self,
         context: &mut Context,
         members: &[(Plicity, &Term)],
         telescope_of: impl FnOnce(&mut Context) -> Option<Telescope<B>>,
@@ -396,7 +410,11 @@ impl Writing {
         let asked = |(mark, member): &(Plicity, &Term)| {
             *mark == Plicity::Implicit && !matches!(&***member, Subterm::Metavar(_))
         };
-        if self.unrefined > 0 || !members.iter().any(asked) {
+        if !members.iter().any(asked) {
+            return filled;
+        }
+        self.asked = true;
+        if self.unrefined > 0 {
             return filled;
         }
         let opened = members
@@ -438,9 +456,14 @@ impl Writing {
     }
 
     /// Whether resolution, asked where the walk stands for the concept application `witness` is a dictionary of, answers with a dictionary that converts with it.
-    fn restored(&self, context: &mut Context, witness: &Term) -> bool {
-        // An open slot is one already, and nothing is known of a witness under an arm whose equations were not installed.
-        if self.unrefined > 0 || matches!(&**witness, Subterm::Metavar(_)) {
+    fn restored(&mut self, context: &mut Context, witness: &Term) -> bool {
+        // An open slot is one already.
+        if matches!(&**witness, Subterm::Metavar(_)) {
+            return false;
+        }
+        self.asked = true;
+        // Nothing is known of a witness under an arm whose equations were not installed.
+        if self.unrefined > 0 {
             return false;
         }
         let opened = self.instantiated(witness);
@@ -483,6 +506,8 @@ impl Writing {
         }
         // Each concept parameter at the mark its concept declares it with: a law's concept takes the dictionary it is about as a `use` parameter, `Eql/Lawful(A: Type, use Eql(A))`.
         let marks = record.arity.marks();
+        // What the dictionary's type reduces to is read below as well, whatever is answered here.
+        self.asked = true;
         let restored = self.restored(context, dictionary);
 
         // An operator takes no written argument, so it stands only where resolution would put the dictionary back.
@@ -631,7 +656,7 @@ impl Writing {
 
     /// Whether every proof the operator form of a call of the method at `index` leaves out — what stands after its two operands — is proved again where the walk stands by the procedure that proves a bound from the facts in scope, or is a place left to elaboration already ([`left_to_elaboration`]), which the operator leaves out as a program's does.
     fn proved_again(
-        &self,
+        &mut self,
         context: &mut Context,
         dictionary: &Term,
         concept: &Global,
@@ -676,13 +701,15 @@ impl Writing {
                     let binder = context.fresh(rest.first_hint());
                     context.enter(&binder, &opened, mark);
                     self.entered.push(Term::free_var(&binder));
-                    let witness = mark == Plicity::Witness;
-                    if witness {
+                    // A premise is answered ahead of a declaration's witness, so an operator under one is written otherwise though nothing was asked of it outside.
+                    let outside = (mark == Plicity::Witness).then(|| {
                         self.layers.push(HashMap::new());
-                    }
+                        mem::take(&mut self.unasked)
+                    });
                     let rest = rest.map_body(|inner| self.telescope(context, inner, payload));
-                    if witness {
+                    if let Some(outside) = outside {
                         self.layers.pop();
+                        self.unasked = outside;
                     }
                     self.entered.pop();
                     rest
@@ -1071,9 +1098,17 @@ impl Writing {
     }
 
     /// The operand of `intrinsic` that is the proof of its bound ([`Intrinsic::bound`]), by its place among the node's operands ([`Intrinsic::bound_slot`]), where elaboration would prove it again were the operation written without it where the walk stands ([`proved_there`]): the bound is the one the node's row demands of that operand ([`Intrinsic::signature`]), read under the binders entered. None for an operation that holds no proof, for a proof that is an open slot already, and under an arm whose equations were not installed.
-    fn proved_again_there(&self, context: &mut Context, intrinsic: &Intrinsic) -> Option<usize> {
+    fn proved_again_there(
+        &mut self,
+        context: &mut Context,
+        intrinsic: &Intrinsic,
+    ) -> Option<usize> {
         let proof = intrinsic.bound()?;
-        if self.unrefined > 0 || matches!(&**proof, Subterm::Metavar(_)) {
+        if matches!(&**proof, Subterm::Metavar(_)) {
+            return None;
+        }
+        self.asked = true;
+        if self.unrefined > 0 {
             return None;
         }
         let slot = intrinsic.bound_slot()?;
@@ -1092,11 +1127,18 @@ impl Writing {
     }
 
     /// The type operands of `intrinsic` elaboration infers again where the walk stands, each by its position among the operands: one a later operand's type determines, which unification solves to it from that operand ([`typed_again`]) as it solves a call's hidden argument ([`determined`]). A program writes the operation by its call, `List/length(xs)`, and the type it was taken at is the elaborator's to fill.
-    fn typed_again_there(&self, context: &mut Context, intrinsic: &Intrinsic) -> Vec<usize> {
+    fn typed_again_there(&mut self, context: &mut Context, intrinsic: &Intrinsic) -> Vec<usize> {
+        let signature = intrinsic.signature(&context.syntax()).operands;
+        if !signature
+            .iter()
+            .any(|operand| matches!(operand, Operand::IsType))
+        {
+            return Vec::new();
+        }
+        self.asked = true;
         if self.unrefined > 0 {
             return Vec::new();
         }
-        let signature = intrinsic.signature(&context.syntax()).operands;
         let operands = intrinsic
             .operands()
             .into_iter()
