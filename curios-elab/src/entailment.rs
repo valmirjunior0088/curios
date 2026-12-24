@@ -6,7 +6,7 @@
 //!
 //! **What it proves.**
 //!
-//! - A proposition a fact in scope states outright — a hypothesis, a proof field one level down, or a conjunct of a conjunction either of them or a live guard's true arm states, its heads opened, whose statement converts with the bound with nothing solved: [`stated_by_a_fact`]. The fact is the proof, whatever the proposition is: a decision the linear view reads nothing in, or an inductive proposition the procedure never opens, such as an equation.
+//! - A proposition a fact in scope states outright — a hypothesis, a proof field one level down, or a conjunct of a conjunction either of them or a live guard's true arm states, its heads opened or, where the search finds no proof either, its reduct read, whose statement converts with the bound with nothing solved: [`stated_by_a_fact`]. The fact is the proof, whatever the proposition is: a decision the linear view reads nothing in, or an inductive proposition the procedure never opens, such as an equation.
 //! - A `Nat` or `Int` comparison that follows from the facts in scope ([`Reader`]) by linear arithmetic over the rationals, a strict integer fact strengthened to its successor, within the search's cap ([`refute`]): a `<` or a `<=` as it stands, a disequality through the equation its negation is, and an equality through the two cases its negation makes ([`negated`]), `Bool/not` of each read as the comparison true exactly where it fails, in a fact, a guard or the goal alike.
 //! - Through the operations whose definitions are linear facts: a truncated subtraction through the case split `omega` makes and an `Int`'s `abs` through the split on its operand's sign, each opened only where the search needs it ([`plan`]) — a subtraction being asked first through what both of its cases state, so a sum of them that turns on no case opens none. A quotient, a remainder, a shift and a power are read as the atoms they are, at either carrier: Euclid's two facts of a division, a shift's bounds and that a power is positive are facts an author brings, `/std/Nat/DivMod/of`'s and `/std/Int/DivMod/of`'s, `/std/Nat/shr/bounds`'s and `/std/Int/shr/bounds`'s and `/std/Nat/pow/positive`'s.
 //! - Where linear arithmetic finds an assignment, through the products of pairs of facts and the negated goal, as `nlinarith` does ([`products`]): what a multiplier that is no literal needs, `Nat/div_mod`'s among them. A case a split opens multiplies its own facts by them and by one another ([`case_products`]), so the fact a case adds — each order the disequality an equality goal is refuted through makes — enters a product as an order's negated goal does.
@@ -169,14 +169,20 @@ fn searched(context: &mut Context, bound: &Term, reduced: &Term) -> Result<Entai
         goal => goal,
     };
 
-    let entailed = context.with_entailing(|context| {
-        if let Some(entailed) = stated_by_a_fact(context, bound)? {
+    let entailed = context.with_entailing(|context| -> Result<Entailed, Error> {
+        if let Some(entailed) = stated_by_a_fact(context, bound, StatedBy::Heads)? {
             return Ok(entailed);
         }
-        match &goal {
-            Some(goal) => linear(context, goal, stated.as_ref(), bound),
-            None => Ok(Entailed::Refused(Refusal::default())),
-        }
+        let refused = match &goal {
+            Some(goal) => match linear(context, goal, stated.as_ref(), bound)? {
+                Entailed::Refused(refusal) => refusal,
+                proved => return Ok(proved),
+            },
+            None => Refusal::default(),
+        };
+        // Last, so a bound proved without a fact's reduct costs nothing for it.
+        Ok(stated_by_a_fact(context, bound, StatedBy::Reduct)?
+            .unwrap_or(Entailed::Refused(refused)))
     })?;
     // The binders the proof reads are used, though the author wrote no reference to them.
     if let Entailed::Proved(proof) = &entailed {
@@ -205,26 +211,32 @@ pub fn facts_in_scope(context: &mut Context) -> Result<Vec<(Origin, Reported)>, 
 
 /// What the fact that states `bound` outright makes of it, its proof where that checks: the first hypothesis, proof field one level down, or conjunct of a conjunction either states, in scope order, and then the first conjunct a live guard's true arm decides ([`conjuncts`], [`guard_conjuncts`]), whose statement converts with the bound and checks against it.
 ///
-/// **Conversion alone, and nothing solved.** A statement is put to the bound only where the two convert with no metavariable assigned and no universe constrained, so the step makes no solving choice: a bound still waiting on its subject is stated by no fact yet, and is asked again once the subject is known. Congruence and a fact's consequences are no part of it — within its fragment they are the linear half's, and past it the author's — but a conjunct is no consequence: a conjunction its heads open to states each conjunct as its own statement, at any type, as the linear half reads it for its comparisons.
+/// **Conversion alone, and nothing solved.** A statement is put to the bound only where the two convert with no metavariable assigned and no universe constrained, so the step makes no solving choice: a bound still waiting on its subject is stated by no fact yet, and is asked again once the subject is known. Congruence and a fact's consequences are no part of it — within its fragment they are the linear half's, and past it the author's — but a conjunct is no consequence: a conjunction its heads open to, or its reduct is, states each conjunct as its own statement, at any type, as the linear half reads it for its comparisons. The reducts are read by an asking of their own ([`StatedBy`]), which leaves out the statements the first compared whole.
 ///
 /// **Any proposition.** The bound need be nothing the search reads: a proposition is proof-irrelevant, so the fact that states it is as good a proof as any, and which fact is taken decides nothing.
 ///
 /// **A proof that does not check ends the search.** The procedure wrote the fact's proof, so a check that refuses it is the procedure's mistake, answered as a refusal that says what the check said ([`Refusal::rejected`]), as a certificate's is: no later fact is asked in its place.
-fn stated_by_a_fact(context: &mut Context, bound: &Term) -> Result<Option<Entailed>, Error> {
+fn stated_by_a_fact(
+    context: &mut Context,
+    bound: &Term,
+    stated_by: StatedBy,
+) -> Result<Option<Entailed>, Error> {
     profile!("entailment::stated_by_a_fact");
     for (name, type_) in binders(context) {
         for statement in statements(context, &name, &type_)? {
-            if let Some(entailed) = stating(context, &statement, bound)? {
+            if stated_by == StatedBy::Heads
+                && let Some(entailed) = stating(context, &statement, bound)?
+            {
                 return Ok(Some(entailed));
             }
-            for conjunct in conjuncts(context, &statement)? {
+            for conjunct in conjuncts(context, &statement, stated_by)? {
                 if let Some(entailed) = stating(context, &conjunct, bound)? {
                     return Ok(Some(entailed));
                 }
             }
         }
     }
-    for conjunct in guard_conjuncts(context)? {
+    for conjunct in guard_conjuncts(context, stated_by)? {
         if let Some(entailed) = stating(context, &conjunct, bound)? {
             return Ok(Some(entailed));
         }
@@ -261,7 +273,9 @@ fn conjoined(
     second: &Term,
 ) -> Result<Entailed, Error> {
     let both = context.syntax().conjunction.both;
-    let proof = match context.with_entailing(|context| stated_by_a_fact(context, bound))? {
+    let stated =
+        context.with_entailing(|context| stated_by_a_fact(context, bound, StatedBy::Heads))?;
+    let proof = match stated {
         Some(Entailed::Proved(proof)) => proof,
         Some(refused) => return Ok(refused),
         None => {
@@ -318,7 +332,9 @@ fn equated(context: &mut Context, bound: &Term, reduced: &Term) -> Result<Option
     if !crossing_in_scope(context) {
         return Ok(None);
     }
-    match context.with_entailing(|context| stated_by_a_fact(context, bound))? {
+    let fact =
+        context.with_entailing(|context| stated_by_a_fact(context, bound, StatedBy::Heads))?;
+    match fact {
         Some(Entailed::Proved(proof)) => {
             context.credit(&proof);
             return Ok(Some(Entailed::Proved(proof)));

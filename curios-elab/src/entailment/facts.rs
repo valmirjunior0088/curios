@@ -14,7 +14,7 @@
 //!
 //! A local definition and a variable a match refined need no reading of their own: every statement is read reduced, so a fact stated over a `let` meets a goal stated over its value, and one over `k` meets one over the successor an arm refined `k` to.
 //!
-//! **What a bound is found stated by**, at any type and whatever it is: a hypothesis and its fields ([`statements`]), and each conjunct of a conjunction one of them or a live guard's true arm opens to by its heads ([`conjuncts`], [`guard_conjuncts`]), which the fact that states a bound outright puts to it by conversion. A conjunction only a reduct holds is no statement's: reading one would be a search through what the definition behind it computes.
+//! **What a bound is found stated by**, at any type and whatever it is: a hypothesis and its fields ([`statements`]), and each conjunct of a conjunction one of them or a live guard's true arm opens to by its heads, or, where no statement read so is the bound and the search finds no proof, holds as its reduct ([`conjuncts`], [`guard_conjuncts`], [`StatedBy`]), which the fact that states a bound outright puts to it by conversion.
 //!
 //! **A statement is written as it is stated and read as it reduces.** A hypothesis, a field, a guard and the goal are opened by their heads alone, as a guard's resolved spelling is, to the comparison, range check or conjunction they state ([`opened`]) — `Bool/not` of a comparison being the comparison true exactly where it fails, `Bool/not(a < b)` being `b <= a` ([`sides`]) — and their sides are the operands as stated; only the view reads their reducts, each with the metavariables elaboration has solved substituted and its atoms classed by the elaborator's conversion among those of every operand read before it ([`reading`]), so a call is one atom however each statement spells it. A reduct is no spelling to write: a call reduced to the body it unfolds to carries that body's own arms, which elaborate only where they were written, and a local definition reduced to its value names locals the arm's key does not. What the facts invent over atoms is written through the spellings the atoms were read from ([`Facts::respelling`]). Where opening reaches none of the three, the statement is read reduced.
 //!
@@ -715,7 +715,7 @@ impl<'a> Reader<'a> {
 
     /// The guards live now — the arm's at insertion, the birth's at a retry, since the caller installed those.
     ///
-    /// **A guard's fact is proved at the spelling reduction gives the guard.** `qed` checks against a guard wherever the arm's equation answers the statement it is given, and an equation answers every term conversion holds equal to its key (`reduce`'s `refined_reduct`), so the fact is written over the guard's reduct, taken in the view the guard's own spelling is settled in ([`Context::settling`]), so that the arm does not answer `true` for it and the guards assumed before it do answer: `i < m` written through `Ord` is read as the `Nat/lt` comparison it reduces to. A conjunction in its true arm is the guard read from its written spelling, opened by its heads alone ([`opened`]) — `Char/is_ascii_upper(c)` through the `in_range` call it makes to the conjunction that defines it — because its conjuncts are proved from the conjunction as it is stated, and from no reduct. A range check in its false arm is read by its reduct like any other guard: a comparison where the check is from zero, its lower bound folding away.
+    /// **A guard's fact is proved at the spelling reduction gives the guard.** `qed` checks against a guard wherever the arm's equation answers the statement it is given, and an equation answers every term conversion holds equal to its key (`reduce`'s `refined_reduct`), so the fact is written over the guard's reduct, taken in the view the guard's own spelling is settled in ([`Context::settling`]), so that the arm does not answer `true` for it and the guards assumed before it do answer: `i < m` written through `Ord` is read as the `Nat/lt` comparison it reduces to. A conjunction in its true arm is the guard read from its written spelling, opened by its heads ([`opened`]) — `Char/is_ascii_upper(c)` through the `in_range` call it makes to the conjunction that defines it — and from its reduct where they open to none, as a match a guard assumed before it decides. A range check in its false arm is read by its reduct like any other guard: a comparison where the check is from zero, its lower bound folding away.
     ///
     /// A guard written through a concept is recorded as written and as the dispatch resolves, two spellings of one fact, and is read once.
     fn guards(&mut self, context: &mut Context) -> Result<(), Error> {
@@ -744,8 +744,15 @@ impl<'a> Reader<'a> {
                 case,
                 reduct: spelled.clone().into(),
             };
-            match (opened, &*spelled) {
-                (Some(Opened::Conjunction(first, second)), _) if case => {
+            let conjunction = match (opened, &*spelled) {
+                (Some(Opened::Conjunction(first, second)), _) => Some((first, second)),
+                (_, Subterm::Intrinsic(Intrinsic::BoolAnd(first, second))) => {
+                    Some((first.clone(), second.clone()))
+                }
+                _ => None,
+            };
+            match (conjunction, &*spelled) {
+                (Some((first, second)), _) if case => {
                     let proof = qed(context);
                     let parts = [(&first, &first), (&second, &second)];
                     let conjoined = |first| conjoined(first, &second);
@@ -1563,8 +1570,12 @@ pub struct Statement {
     pub origin: Origin,
 }
 
-/// What `statement` states beside itself: each conjunct of a conjunction its heads open to ([`held`], then [`opened`]), at any depth of `&&`, as a statement of its own, proved by `and/first` or `and/second` over the proof of the whole — so a bound a conjunct states is found by conversion as one a hypothesis states is, at any type. A conjunction only a reduct holds, as a match's arm under a refinement, is opened by nothing here.
-pub fn conjuncts(context: &mut Context, statement: &Statement) -> Result<Vec<Statement>, Error> {
+/// What `statement` states beside itself: each conjunct of the conjunction it is, read as far as `stated_by` says, at any depth of `&&`, as a statement of its own, proved by `and/first` or `and/second` over the proof of the whole — so a bound a conjunct states is found by conversion as one a hypothesis states is, at any type.
+pub fn conjuncts(
+    context: &mut Context,
+    statement: &Statement,
+    stated_by: StatedBy,
+) -> Result<Vec<Statement>, Error> {
     let conjunction = context.syntax().conjunction;
     if !in_scope(context, &[conjunction.first, conjunction.second]) {
         return Ok(Vec::new());
@@ -1572,16 +1583,23 @@ pub fn conjuncts(context: &mut Context, statement: &Statement) -> Result<Vec<Sta
     let mut found = Vec::new();
     let mut open = vec![(statement.stated.clone(), statement.proof.clone())];
     while let Some((stated, proof)) = open.pop() {
-        let Some(decision) = held(context, &stated)? else {
-            continue;
+        let decision = match held(context, &stated)? {
+            Some(decision) => decision,
+            None if stated_by == StatedBy::Heads => continue,
+            None => {
+                let reduced = reduce_with(context, &stated)?;
+                let Some(decision) = decision_of(context, &reduced)? else {
+                    continue;
+                };
+                decision
+            }
         };
-        let Some(Opened::Conjunction(first, second)) = opened(context, &decision)? else {
+        let Some((first, second)) = conjunction_by(context, &decision, stated_by)? else {
             continue;
         };
         for (lemma, conjunct) in [(conjunction.first, &first), (conjunction.second, &second)] {
-            let Some(part) = holding(context, &stated, conjunct)? else {
-                continue;
-            };
+            let part =
+                holding(context, &stated, conjunct)?.unwrap_or_else(|| held_as(context, conjunct));
             let proof = Lowered::apply(
                 global(lemma),
                 [embed(&first), embed(&second), proof.clone()],
@@ -1598,7 +1616,10 @@ pub fn conjuncts(context: &mut Context, statement: &Statement) -> Result<Vec<Sta
 }
 
 /// The conjuncts the live guards' true arms state, as [`conjuncts`] reads a statement's: each guard a conjunction opens to is stated as one, `Holds(first && second)` elaborated as a program writes it, over the guard's `qed`, which checks wherever the arm's key answers it. A guard is opened in the view its own spelling is settled in, as [`Reader::guards`] opens one, so its spelling is the key's.
-pub fn guard_conjuncts(context: &mut Context) -> Result<Vec<Statement>, Error> {
+pub fn guard_conjuncts(
+    context: &mut Context,
+    stated_by: StatedBy,
+) -> Result<Vec<Statement>, Error> {
     let holds = context.syntax().proof.holds;
     let entries = context
         .visible_scrutinee_entries()
@@ -1610,8 +1631,9 @@ pub fn guard_conjuncts(context: &mut Context) -> Result<Vec<Statement>, Error> {
             continue;
         }
         let own = context.own_bound(&name);
-        let Some(Opened::Conjunction(first, second)) =
-            context.settling(&name, own, |context| opened(context, &written))?
+        let Some((first, second)) = context.settling(&name, own, |context| {
+            conjunction_by(context, &written, stated_by)
+        })?
         else {
             continue;
         };
@@ -1629,7 +1651,7 @@ pub fn guard_conjuncts(context: &mut Context) -> Result<Vec<Statement>, Error> {
                 reduct: conjunction.into(),
             },
         };
-        found.extend(conjuncts(context, &whole)?);
+        found.extend(conjuncts(context, &whole, stated_by)?);
     }
     Ok(found)
 }
@@ -2053,8 +2075,29 @@ pub fn holding(
 
 /// The two conjuncts of `decision`, where it is a conjunction: as its spelling states them where opening its heads reaches one, and as its reduct does otherwise, as a `Bool` function unfolding to one is.
 pub fn conjunction(context: &mut Context, decision: &Term) -> Result<Option<(Term, Term)>, Error> {
+    conjunction_by(context, decision, StatedBy::Reduct)
+}
+
+/// How far a statement is read for the conjunction it is.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum StatedBy {
+    /// Opened by its heads alone.
+    Heads,
+    /// Reduced where its heads open to none.
+    Reduct,
+}
+
+/// [`conjunction`], read as far as `stated_by` says.
+fn conjunction_by(
+    context: &mut Context,
+    decision: &Term,
+    stated_by: StatedBy,
+) -> Result<Option<(Term, Term)>, Error> {
     if let Some(Opened::Conjunction(first, second)) = opened(context, decision)? {
         return Ok(Some((first, second)));
+    }
+    if stated_by == StatedBy::Heads {
+        return Ok(None);
     }
     Ok(match &*reduce_with(context, decision)? {
         Subterm::Intrinsic(Intrinsic::BoolAnd(first, second)) => {

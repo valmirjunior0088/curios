@@ -82,6 +82,27 @@ const ROWS: &[Row] = &[
         "f: /std/Flt, p: Holds(/std/Flt/is_signaling(f))",
         "Holds(/std/Flt/is_nan(f))",
     ),
+    // The same of a conjunction only a reduct is: of a hypothesis, in the arm that decides the match it is stated by, and of a guard whose match one assumed before it decides, at `Str` and at `Nat`, where the bound is one the conjunct gives.
+    body(
+        "n: Nat, b: Bool, c: Bool, p: Holds(match n | 0 => b && c | _ => false end)",
+        "{}",
+        "match n | 0 => let _: Holds(c) = prove(); () | _ => () end",
+    ),
+    body(
+        "n: Nat, a: Str, b: Str, c: Str, d: Str, p: Holds(match n | 0 => a == b && c == d | _ => false end)",
+        "{}",
+        "match n | 0 => let _: Holds(c == d) = prove(); () | _ => () end",
+    ),
+    body(
+        "n: Nat, a: Str, b: Str, c: Str, d: Str",
+        "{}",
+        "let said: Bool = match n < 5 | true => a == b && c == d | false => false end; match n < 5 | true => match said | true => let _: Holds(c == d) = prove(); () | false => () end | false => () end",
+    ),
+    body(
+        "n: Nat, m: Nat",
+        "{}",
+        "let said: Bool = match n < 5 | true => 3 < m && m < 9 | false => false end; match n < 5 | true => match said | true => let _: Holds(2 < m) = prove(); () | false => () end | false => () end",
+    ),
     // An equation at a type that decides its equality, proved as the decision is and crossed by the laws of that equality: one reduction decides, one the facts' arithmetic proves at each carrier it reads, one an equation read the other way round gives as its two bounds, and one a fact states decided at a carrier whose equality is derived.
     claim("", "Eq()(List/length([1, 2, 3]), 3)"),
     claim(
@@ -862,15 +883,15 @@ const CONTROLS: &[Row] = &[
     claim("b: Bool", "Holds(b)"),
     claim("b: Bool", "Holds(b || Bool/not(b))"),
     claim("b: Bool", "Holds(Bool/not(b && Bool/not(b)))"),
-    // A decision no fact states outright: one of another operand, a conjunct of a conjunction only a match arm's reduct holds, and one stated two levels down.
+    // A decision no fact states outright: one of another operand, a conjunct only the reduct of a match's other arm holds, and one stated two levels down.
     claim(
         "f: (Nat) -> Bool, n: Nat, m: Nat, p: Holds(f(n))",
         "Holds(f(m))",
     ),
     body(
-        "n: Nat, b: Bool, c: Bool, p: Holds(match n | 0 => b && c | _ => false end)",
+        "n: Nat, b: Bool, c: Bool, p: Holds(match n | 0 => b && c | _ => b end)",
         "{}",
-        "match n | 0 => let _: Holds(c) = prove(); () | _ => () end",
+        "match n | 0 => () | _ => let _: Holds(c) = prove(); () end",
     ),
     // A conjunction's guard in its false arm, which is a disjunction of the conjuncts' failures.
     body(
