@@ -151,7 +151,7 @@ struct Mounted<'s> {
     unit: Filed<'s>,
     /// Whether the unit is the compiler's own, of which no read is recorded ([`Globals::standing`]).
     fixed: bool,
-    /// Whether the unit is other than the one a baseline's walk read ([`Globals::standing`]).
+    /// Whether the unit is other than the one a baseline's walk read, as each is taken to be until something says otherwise ([`Globals::standing`]).
     moved: bool,
 }
 
@@ -202,7 +202,7 @@ impl<'s> Globals<'s> {
         let mounted = Mounted {
             unit,
             fixed: false,
-            moved: false,
+            moved: true,
         };
         assert!(
             !self

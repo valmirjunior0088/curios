@@ -312,7 +312,7 @@ fn revise_abroad(
     readers: &AskedBy,
 ) {
     let earlier = over.earlier();
-    if scope.settled() && made.is_empty() && over.lost().is_empty() {
+    if over.settled() && made.is_empty() && over.lost().is_empty() {
         asked.read_abroad_of(earlier.asked_items());
         return;
     }
@@ -338,7 +338,7 @@ fn revise_abroad(
             read,
             dropped,
             declared,
-            |(name, _)| !scope.unmoved(name),
+            |(name, _)| !over.unmoved(name),
             |part| scope.part_digest(*part),
             |(name, part)| readers.asks(name, *part),
         )

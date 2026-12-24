@@ -136,6 +136,7 @@ pub fn elaborated_over(
         std.core(),
         std.places(),
         std.classifications(),
+        &vec![false; predecessors.units().len()],
     );
     let mut context = Context::new(DEFAULT_BUDGET, SYNTAX);
     context.set_imports(lowered.imports().clone());

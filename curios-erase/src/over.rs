@@ -31,6 +31,8 @@ pub struct ErasedBaseline<'a> {
     pub certification: &'a curios_core::Certification,
     pub erased: &'a ErasedUnit,
     pub dropped: &'a BTreeSet<curios_core::Global>,
+    /// Whether each unit in scope, in dependency order, is other than the one the baseline was erased after.
+    pub moved: &'a [bool],
     /// Where the module being erased holds each name.
     pub now: &'a curios_core::Places,
     /// The record the certifier filed of the module being erased: what a part read of it is digested under.
@@ -52,7 +54,7 @@ pub struct ErasedOver<'a> {
     kept: HashMap<usize, bool>,
     /// Whether each part of a declaration that is not the baseline's digests as the baseline's, compared the first time a record asks.
     same: HashMap<(curios_core::Global, Part), bool>,
-    /// The units in scope, which say whether each is the one the baseline was erased after.
+    /// The units in scope.
     scope: Erasures<'a>,
     /// Whether each part a kept form's erasure read of a declaration the unit does not hold, in a scope that moved, is the one the baseline read: asked again once.
     read: HashMap<(curios_core::Global, Part), bool>,
@@ -76,6 +78,11 @@ impl<'a> ErasedOver<'a> {
         definitions: &'a curios_core::Definitions,
         scope: Erasures<'a>,
     ) -> Self {
+        assert_eq!(
+            scope.units().len(),
+            baseline.moved.len(),
+            "what moved is said of each unit in scope",
+        );
         let changes = definitions.items.changed_since(&baseline.core.items);
         let then = curios_cert::Filed {
             definitions: baseline.core,
@@ -154,7 +161,7 @@ impl<'a> ErasedOver<'a> {
             }
         }
         // A part of a declaration of another unit, where that unit moved and the part digests otherwise now, or the baseline recorded nothing of it.
-        if !self.scope.settled() {
+        if !self.settled() {
             let mut foreign = readers
                 .names()
                 .filter(|name| {
@@ -216,9 +223,23 @@ impl<'a> ErasedOver<'a> {
         self.baseline.erased
     }
 
+    /// Whether every unit in scope is the one the baseline was erased after.
+    pub fn settled(&self) -> bool {
+        !self.baseline.moved.contains(&true)
+    }
+
+    /// Whether what the baseline's erasure read of `name`, which the unit does not declare, stands unasked: every unit in scope is the one the baseline was erased after, or the one that declares `name` is.
+    pub fn unmoved(&self, name: &curios_core::Global) -> bool {
+        self.settled()
+            || self
+                .scope
+                .place(name)
+                .is_some_and(|(unit, _)| !self.baseline.moved[unit])
+    }
+
     /// Whether `part` of `name`, a declaration the unit does not hold, is what the baseline's erasure read: the unit that holds it is the one the baseline was erased after, or it digests now to what the baseline recorded of it. A read the baseline recorded nothing of does not stand.
     fn read_stands(&mut self, name: &curios_core::Global, part: Part) -> bool {
-        if self.scope.unmoved(name) {
+        if self.unmoved(name) {
             return true;
         }
         if let Some(stands) = self.read.get(&(*name, part)) {
@@ -337,7 +358,7 @@ impl<'a> ErasedOver<'a> {
             (_, Some(_)) => declared_digest(self.now, (name, part)),
             _ if !self.scope.recorded(&name) => return Some(None),
             _ => match self.baseline.erased.asked_items().abroad(&name, part) {
-                Some(then) if self.scope.unmoved(&name) => Ok(then.clone()),
+                Some(then) if self.unmoved(&name) => Ok(then.clone()),
                 _ => self.scope.part_digest((name, part)),
             },
         };

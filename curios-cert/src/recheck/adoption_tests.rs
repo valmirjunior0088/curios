@@ -104,7 +104,8 @@ fn a_walk_over_a_version_files_what_a_walk_over_every_declaration_files() {
 #[test]
 fn a_name_a_unit_in_scope_declares_written_over_a_baseline_is_refused_for_it() {
     let environment = already_judged(&judged_environment());
-    let globals = environment.globals();
+    let mut globals = environment.globals();
+    globals.standing(&[false], &[false]);
     let baseline = versioned(written());
     let certification = fixture_certified(&baseline, BUDGET, &globals, SYNTAX)
         .certification()
@@ -886,4 +887,34 @@ fn items_made_again_in_each_others_places_take_the_statements_of_their_own_names
         statements("datum"),
         (vec![false, false], vec!["B".to_string(), "b".to_string()])
     );
+}
+
+/// A walk over a baseline told nothing of its scope asks each read of it again: `three : alias = 3`, judged where `alias` is `Nat`, is refused where it is `Bool`, and stands where `alias` is as it was.
+#[test]
+fn a_read_of_a_unit_nothing_was_said_of_is_asked_again() {
+    let scope = |alias: &str| {
+        already_judged(&core_text_module(&fill!(
+            "let /alias: Type =\n    ${alias};\n",
+            alias
+        )))
+    };
+    let (then, now) = (scope("#NatType"), scope("#BoolType"));
+    let module = versioned(core_text_module("let /three: /alias =\n    3;\n"));
+    let certification = fixture_certified(&module, BUDGET, &then.globals(), SYNTAX)
+        .certification()
+        .clone();
+    let refused = |scope: &AlreadyJudged| {
+        crate::test_support::Put {
+            globals: Some(&scope.globals()),
+            ..put()
+        }
+        .over(&module, &module, &certification, None)
+        .refusals()
+        .iter()
+        .map(|refusal| refusal.name)
+        .collect::<Vec<_>>()
+    };
+
+    assert_eq!(refused(&now), vec![Some(global("three"))]);
+    assert_eq!(refused(&then), Vec::new());
 }

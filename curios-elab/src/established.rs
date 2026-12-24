@@ -65,7 +65,7 @@ struct Standing<'a> {
     islands: Option<&'a Islands>,
     /// Which of its items this unit answers for, where it is a baseline ([`Answering`]). `None` for a unit in scope, which answers for every name it holds.
     answering: Option<RefCell<Answering>>,
-    /// Whether this unit is other than the one the baseline was compiled after ([`Established::after`]).
+    /// Whether this unit is other than the one the baseline was compiled after ([`Established::keeping`]).
     moved: bool,
     /// Whether this unit is the compiler's own ([`Established::fixed`]).
     fixed: bool,
@@ -384,30 +384,25 @@ impl<'a> Established<'a> {
         self
     }
 
-    /// This scope as one a baseline was not compiled after, unit for unit: `moved` says of each unit, in the order they stand, whether it is other than the one the baseline was compiled after — one whose contents changed since, or one the baseline's compile was never handed. Asked before the baseline is laid over the scope ([`Established::keeping`]).
-    ///
-    /// **A unit that did not move answers for every read of it.** What a kept declaration asked of one stands unasked. What it asked of a unit that moved, or of a name no unit in scope declares where one moved, is asked again by its digest (`Foreign`).
-    pub fn after(mut self, moved: &[bool]) -> Self {
-        assert_eq!(
-            moved.len(),
-            self.units.len(),
-            "what moved is said of each unit in scope, before a baseline is laid over them"
-        );
-        for (unit, moved) in self.units.iter_mut().zip(moved) {
-            unit.moved = *moved;
-        }
-        self.moved = moved.contains(&true);
-
-        self
-    }
-
     /// This scope with `baseline` above it: the unit being compiled, as an earlier text of it elaborated, with the places its unit keeps and what its elaboration concluded of its definitions, answering for none of its declarations until the walk over the unit says which it answers for (`Established::answer_but`) or keeps one (`Established::keep`). It answers names alone: a kept declaration's terms and entries are read where the context publishes them, from here, as each is first read.
+    ///
+    /// `moved` says of each unit in scope, in the order they stand, whether it is other than the one the baseline was compiled after: one whose contents changed since, or one the baseline's compile was never handed. **A unit that did not move answers for every read of it.** What a kept declaration asked of one stands unasked. What it asked of a unit that moved, or of a name no unit in scope declares where one moved, is asked again by its digest (`Foreign`).
     pub fn keeping(
         mut self,
         baseline: &'a Definitions,
         places: &'a Places,
         classifications: &'a Classifications,
+        moved: &[bool],
     ) -> Self {
+        assert_eq!(
+            moved.len(),
+            self.units.len(),
+            "what moved is said of each unit in scope"
+        );
+        for (unit, moved) in self.units.iter_mut().zip(moved) {
+            unit.moved = *moved;
+        }
+        self.moved = moved.contains(&true);
         self.units.push(Standing {
             definitions: baseline,
             consed: Consed::default(),

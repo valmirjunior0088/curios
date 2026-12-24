@@ -634,8 +634,6 @@ pub struct Erasures<'a> {
     places: &'a [&'a curios_core::Places],
     certifications: &'a [&'a curios_core::Certification],
     erased: &'a [&'a ErasedUnit],
-    /// Which units are other than the ones the baseline was erased after ([`Erasures::after`]): none where nothing says.
-    moved: Option<&'a [bool]>,
     /// Which units are the compiler's own ([`Erasures::fixed`]): none where nothing says.
     fixed: Option<&'a [bool]>,
 }
@@ -665,22 +663,7 @@ impl<'a> Erasures<'a> {
             places,
             certifications,
             erased,
-            moved: None,
             fixed: None,
-        }
-    }
-
-    /// These units with `moved` saying of each, in the same order, whether it is other than the one the baseline was erased after: what `Established::after` says of elaboration's scope.
-    pub fn after(self, moved: &'a [bool]) -> Self {
-        assert_eq!(
-            self.cores.len(),
-            moved.len(),
-            "what moved is said of each unit in scope",
-        );
-
-        Self {
-            moved: Some(moved),
-            ..self
         }
     }
 
@@ -696,20 +679,6 @@ impl<'a> Erasures<'a> {
             fixed: Some(fixed),
             ..self
         }
-    }
-
-    /// Whether every unit in scope is the one the baseline was erased after.
-    pub(super) fn settled(&self) -> bool {
-        !self.moved.is_some_and(|moved| moved.contains(&true))
-    }
-
-    /// Whether what a baseline's erasure read of `name`, which the unit being erased does not declare, stands unasked: every unit in scope is the one the baseline was erased after, or the one that declares `name` is.
-    pub(super) fn unmoved(&self, name: &curios_core::Global) -> bool {
-        let Some(moved) = self.moved.filter(|moved| moved.contains(&true)) else {
-            return true;
-        };
-
-        self.place(name).is_some_and(|(unit, _)| !moved[unit])
     }
 
     /// Whether the unit at `place` is the compiler's own, of which no read is recorded.

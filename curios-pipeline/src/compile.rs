@@ -463,9 +463,9 @@ pub fn spelling_for<T: Build + 'static>(
     .spelling()
 }
 
-/// The certifier's environment for `predecessors`: every unit in scope where it stands, read by the places it keeps for its names, with the record the certifier filed with it. Nothing of a unit is copied.
+/// The certifier's environment for `predecessors`: every unit in scope where it stands, read by the places it keeps for its names, with the record the certifier filed with it. Nothing of a unit is copied. Each is said to have moved, since no baseline's walk is said to have read one.
 pub fn globals(predecessors: Predecessors<'_>) -> Globals<'_> {
-    globals_after(predecessors, &vec![false; predecessors.units().len()])
+    globals_after(predecessors, &vec![true; predecessors.units().len()])
 }
 
 /// [`globals`] for a walk over a baseline: `moved` says of each predecessor whether it is other than the unit the baseline's walk read.
@@ -1932,10 +1932,11 @@ pub fn compile_lowered(
     let established = match over {
         Some(Over {
             baseline, moved, ..
-        }) => established.after(moved).keeping(
+        }) => established.keeping(
             baseline.core(),
             baseline.places(),
             baseline.classifications(),
+            moved,
         ),
         None => established,
     };
@@ -2070,27 +2071,24 @@ pub fn compile_lowered(
     let erased = predecessors.erased();
     let scope = Erasures::of(&cores, &places, &certifications, &erased).fixed(&fixed);
     // Over a baseline, erasure decides what it keeps by its own record: an erased form stands where its declaration is the baseline's and everything its erasure read digests as it did.
-    let (scope, baseline) = match &revision {
-        Some(Revision {
-            over,
-            places,
+    let baseline = revision.as_ref().map(
+        |Revision {
+             over,
+             places,
+             dropped,
+             ..
+         }| ErasedBaseline {
+            core: over.baseline.core(),
+            places: over.baseline.places(),
+            certification: over.baseline.certification(),
+            erased: over.baseline.erased(),
             dropped,
-            ..
-        }) => (
-            scope.after(over.moved),
-            Some(ErasedBaseline {
-                core: over.baseline.core(),
-                places: over.baseline.places(),
-                certification: over.baseline.certification(),
-                erased: over.baseline.erased(),
-                dropped,
-                now: places,
-                recorded: core.certification(),
-                candidates: over.candidates,
-            }),
-        ),
-        None => (scope, None),
-    };
+            moved: over.moved,
+            now: places,
+            recorded: core.certification(),
+            candidates: over.candidates,
+        },
+    );
     let anf = erase_unit(&mut certifier, scope, &core, baseline).map_err(|error| {
         let refusal = erasure_refusal(
             &error,
