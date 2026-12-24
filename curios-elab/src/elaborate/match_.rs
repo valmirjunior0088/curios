@@ -1204,11 +1204,6 @@ impl NominalSplit {
         Ok(self)
     }
 
-    /// Whether the match is written as a function's body, its arm then typed at another goal than the match stands at.
-    pub fn moves_its_goal(&self) -> bool {
-        self.convoy.is_some()
-    }
-
     /// The match's own type: the result at the scrutinee's actual indices and the scrutinee itself.
     pub fn result_type(&self) -> Term {
         self.goal.clone()

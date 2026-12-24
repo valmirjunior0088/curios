@@ -547,6 +547,54 @@ pub let pred(n: Nat, ok: Holds(0 < n)) -> Nat =>
     assert_eq!(lints_of(&unit), Vec::<String>::new());
 }
 
+/// A body that solves an argument left out asks where the hole was born, which reads no case: a match whose arm reads nothing else of its case is reported. One whose solution rests on the case is kept.
+#[test]
+fn a_lone_arm_whose_body_solves_a_hole_is_reported_where_nothing_rests_on_its_case() {
+    let unit = unit_of(
+        "use /std/{Nat, Eq, Option}
+use /std/Bool/{Holds}
+
+pub let solved(n: Nat, ok: Holds(0 < n)) -> Option(Nat) =>
+    match n
+    | _ + 1 => Option/some(1)
+    end;
+
+pub let rests(a: Nat, b: Nat, ok: Holds(a < b)) -> Option(Eq()(a < b, true)) =>
+    match a < b
+    | true => Option/some(Eq/refl())
+    end;
+",
+    );
+
+    assert_eq!(
+        lints_of(&unit),
+        [
+            "unused-case: unused case\n  this match decides nothing its body reads\n  write the body without the match"
+        ]
+    );
+}
+
+/// A case written into a goal that names its scrutinee moves the goal, which its body is typed at and reads by no lookup, so its match is no `unused-case`, whatever it takes apart.
+#[test]
+fn a_lone_arm_typed_at_a_goal_that_names_its_scrutinee_is_kept() {
+    let unit = unit_of(
+        "use /std/{Nat, Bool, List, Eq}
+use /std/Bool/{Holds}
+
+pub let nat(m: Nat, long: Eq()(0, m)) -> Eq()(0, m) =>
+    match m | 0 => Eq/refl() end;
+
+pub let bool(b: Bool, holds: Holds(b)) -> Eq()(b, true) =>
+    match b | true => Eq/refl() end;
+
+pub let list(A: Type, l: List(A), long: Eq()(0, List/length(l))) -> Eq()([], l) =>
+    match l | [] => Eq/refl() end;
+",
+    );
+
+    assert_eq!(lints_of(&unit), Vec::<String>::new());
+}
+
 /// A match on an equation whose goal names its right side moves that goal, which its body is typed at and reads by no lookup, so it is no `unused-case`. One whose goal names neither side decides nothing its body reads, as any other.
 #[test]
 fn a_lone_arm_typed_at_the_goal_its_equation_moved_is_kept() {
@@ -562,6 +610,66 @@ pub let after(f: (Nat) -> Nat, g: (Nat) -> Nat, F: (Nat) -> Type, n: Nat, e: Eq(
 
 pub let idle(f: (Nat) -> Nat, g: (Nat) -> Nat, F: (Nat) -> Type, n: Nat, e: Eq()(f(n), g(n)), d: F(n)) -> F(n) =>
     match e | refl() => d end;
+",
+    );
+
+    assert_eq!(
+        lints_of(&unit),
+        [
+            "unused-case: unused case\n  this match decides nothing its body reads\n  write the body without the match"
+        ]
+    );
+}
+
+/// A head that runs an action keeps its match, whose way out would not run it; the same match over a value is reported.
+#[test]
+fn a_lone_arm_whose_head_runs_an_action_is_kept() {
+    let unit = unit_of(
+        "use /std/{Io, print}
+
+pub induct Done: pub Type
+| done()
+end
+
+let step() -> Io(Done) => Io/pure(Done/done());
+
+pub let runs() -> Io({}) =>
+    match step()! | done() => print(\"end\") end;
+
+pub let idle(d: Done) -> Io({}) =>
+    match d | done() => print(\"end\") end;
+",
+    );
+
+    assert_eq!(
+        lints_of(&unit),
+        [
+            "unused-case: unused case\n  this match decides nothing its body reads\n  write the body without the match"
+        ]
+    );
+}
+
+/// A body that calls the recursion it is part of keeps its match, a declaration's or a block's: that `n - 1` is below `n` is read off the case, once the body is typed. The same match over a body that calls none is reported.
+#[test]
+fn a_lone_arm_whose_body_calls_its_own_recursion_is_kept() {
+    let unit = unit_of(
+        "use /std/{Nat}
+use /std/Bool/{Holds}
+
+pub let drain(n: Nat, @ok: Holds(0 < n)) -> Nat =>
+    match n | _ + 1 => rest(n - 1) end
+and rest(n: Nat) -> Nat =>
+    match 0 < n | true => drain(n) | false => 0 end;
+
+pub let within(k: Nat) -> Nat =>
+    let drain(n: Nat, @ok: Holds(0 < n)) -> Nat =>
+        match n | _ + 1 => rest(n - 1) end
+    and rest(n: Nat) -> Nat =>
+        match 0 < n | true => drain(n) | false => 0 end;
+    rest(k);
+
+pub let idle(n: Nat, @ok: Holds(0 < n)) -> Nat =>
+    match n | _ + 1 => n - 1 end;
 ",
     );
 

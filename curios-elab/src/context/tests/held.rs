@@ -327,9 +327,9 @@ fn a_birth_is_told_from_where_a_judgment_stands_by_the_frames_the_two_do_not_sha
     drop(context);
 }
 
-/// A question put to the refinements in force reads the innermost frame that registers one: where a birth is told from where a judgment stands, a watched case is marked read.
+/// Telling a birth from where a judgment stands compares what the two register and answers nothing of either, so a watched case is not marked read by it. A lookup the case answers is.
 #[test]
-fn telling_a_birth_from_where_a_judgment_stands_reads_the_case_in_force() {
+fn telling_a_birth_from_where_a_judgment_stands_reads_no_case() {
     let mut context = context();
     let nought = Term::intrinsic(Intrinsic::Nat(Nat::new(0usize)));
     let n = context.fresh(Some("n"));
@@ -342,6 +342,9 @@ fn telling_a_birth_from_where_a_judgment_stands_reads_the_case_in_force() {
     assert!(!context.typing.frames.read_any(&watched));
 
     assert!(context.typing.frames.stands_on(&born));
+    assert!(!context.typing.frames.read_any(&watched));
+
+    context.typing.frames.refinement_of(&n);
     assert!(context.typing.frames.read_any(&watched));
 }
 

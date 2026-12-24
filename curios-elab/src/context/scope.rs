@@ -10,7 +10,8 @@ use {
     curios_analysis::{recorded_as_written, recorded_equation, records_case_equation, retyped},
     curios_common::Plicity,
     curios_core::{
-        Advance, Build, DefinitionKind, Free, Global, Label, Mention, RecGroup, Term, Universes,
+        Advance, Build, DefinitionKind, Free, Global, Label, Mention, RecGroup, Subterm, Term,
+        Universes,
     },
     curios_surface::WrittenPlace,
     std::rc::Rc,
@@ -687,6 +688,13 @@ impl<'s> Context<'s> {
         }
 
         body
+    }
+
+    /// Whether the local `name` is a member of a recursive group whose check is not over, what it is defined as being its slot.
+    pub(crate) fn is_recursive_member(&self, name: &Free) -> bool {
+        self.typing.frames.definition_body(name).is_some_and(
+            |value| matches!(&**value, Subterm::Metavar(metavar) if self.is_rec_slot(metavar.id)),
+        )
     }
 
     /// [`Frames::declaration_body`](super::Frames::declaration_body), and a need where the body is missing because its declaration has not finished ([`Context::absent`]): a reduction that asks for one would otherwise go stuck on a name that only has no body yet, and the attempt would be judged on a term it could have reduced.

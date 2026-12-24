@@ -31,8 +31,8 @@ use {
     },
     curios_common::{Plicity, SyntaxRegistry, recurse},
     curios_core::{
-        Atom, Build, Free, Global, InductArm, Intrinsic, IntrinsicHead, Keyed, Keys, Label, Many,
-        Mention, Nat, Scope, StructType, Subterm, Telescope, Term, TupleType,
+        Atom, Bound, Build, Free, Global, InductArm, Intrinsic, IntrinsicHead, Keyed, Keys, Label,
+        Many, Mention, Nat, Scope, StructType, Subterm, Telescope, Term, TupleType,
     },
     curios_num::{Integer, Natural},
     curios_surface::{
@@ -737,8 +737,6 @@ struct Compiler<'m> {
     fallthrough: Option<Fallthrough<'m>>,
     /// The rows a binder of their own put under a case another row wrote.
     strays: Vec<bool>,
-    /// Whether a dispatch read so far is written as a function's body, its arms then typed at a goal it moved ([`NominalSplit::written_as_a_function`]).
-    goal_moved: bool,
     /// Each such row as its own walk elaborated it, once a leaf takes it.
     walks: Vec<Option<Rc<Walked>>>,
     /// The rows some leaf takes.
@@ -787,7 +785,6 @@ impl<'m> Compiler<'m> {
             held: context.hold_frames(),
             fallthrough: None,
             strays: vec![false; rows],
-            goal_moved: false,
             walks: vec![None; rows],
             taken: vec![false; rows],
             covers: vec![None; rows],
@@ -1404,7 +1401,7 @@ impl<'m> Compiler<'m> {
 
         match stray {
             None => {
-                self.watch_lone(context, row);
+                self.watch_lone(context, row, &at);
                 let leaf = self.body_of(context, line);
 
                 elaborate(context, &leaf, at.mode())
@@ -1417,8 +1414,8 @@ impl<'m> Compiler<'m> {
         }
     }
 
-    /// Watch the row at `row` where it is its match's one arm, written as one alternative with no guard and taking something apart: the frames that stand at its leaf, above the match's own, are the cases it states, which the `unused-case` lint asks whether its body read ([`Context::watch_lone_arm`]). A match written nowhere, or a row whose binders the lowering did not write, is no written arm a lint can name.
-    fn watch_lone(&self, context: &mut Context, row: usize) {
+    /// Watch the row at `row` where it is its match's one arm, written as one alternative with no guard and taking something apart: the frames that stand at its leaf, above the match's own, are the cases it states, which the `unused-case` lint asks whether its body read ([`Context::watch_lone_arm`]), and the goal the body stands at, `at`, beside the match's own says whether they moved it. A match written nowhere, or a row whose binders the lowering did not write, is no written arm a lint can name.
+    fn watch_lone(&self, context: &mut Context, row: usize, at: &At<'m>) {
         let written = self.row(row);
         if self.rows.len() != 1
             || !written.guards().is_empty()
@@ -1426,9 +1423,19 @@ impl<'m> Compiler<'m> {
         {
             return;
         }
-        let Some(at) = self.matrix.head.extent() else {
+        let Some(head) = self.matrix.head.extent() else {
             return;
         };
+        // An action run in the head is bound ahead of the match, under a name nobody wrote: the body without the match would not run it.
+        if self
+            .matrix
+            .head
+            .mentions()
+            .locals()
+            .any(|name| !name.nameable())
+        {
+            return;
+        }
         let Some(places) = self.labels[row]
             .iter()
             .map(|label| written_place(label.as_ref()))
@@ -1437,7 +1444,14 @@ impl<'m> Compiler<'m> {
             return;
         };
 
-        context.watch_lone_arm(&self.held, at, places, self.goal_moved);
+        let goal_moved = match at {
+            At::Top(_) => false,
+            At::Case {
+                expected,
+                outermost,
+            } => expected.type_ != outermost.stands,
+        };
+        context.watch_lone_arm(&self.held, head, places, written.body().body(), goal_moved);
     }
 
     /// The first candidate at a leaf when it has guards to run, and `rest`, the candidates after it: what a value there takes where one of its guards fails.
@@ -1730,7 +1744,6 @@ impl<'m> Compiler<'m> {
             let mut split = NominalSplit::resolve(context, scrutinee, &goal, &mode, vacuous)?;
             if moves {
                 split = split.written_as_a_function(context)?;
-                self.goal_moved |= split.moves_its_goal();
             }
             let split = Rc::new(split);
             let outermost = self.outermost(&at, split.result_type(), || {

@@ -499,9 +499,10 @@ impl<'s> Frames<'s> {
     }
 
     /// Whether the refinements a lookup reads now are the ones `held` registers, as sets: two frames may have recorded the same refinements in different orders. What the solver asks before it commits a spelling reduced where it stands: one that rests on a guard the metavariable's birth lacks is not the metavariable's.
+    ///
+    /// It marks no case read, comparing what the two sides register and answering nothing of either: where they differ, what is judged is judged again at the birth, and an answer that rests on a case is a lookup's, which marks it.
     pub fn reads_the_refinements_of(&self, held: &HeldFrames) -> bool {
         self.read_scope();
-        self.read_refinements();
         // A frame the two share answers for itself, so what is compared is what either side registers apart from the other, the base frame, which is never held, among the live side's.
         let [read, born] = refined_apart(self.local_in_view(), held.innermost());
 

@@ -10,7 +10,9 @@ use {
         Context, HeldFrames, LINT_ALLOWANCE, Mode, Resolved, SettledPlace, SiteClass, Traces,
         binder_lints, elaborate, recorded, reduce_with, zonk_solved_term_metas,
     },
-    curios_core::{Definitions, Extent, Global, HeadKey, Subterm, Term, WitnessKey, WrittenBinder},
+    curios_core::{
+        Bound, Definitions, Extent, Global, HeadKey, Subterm, Term, WitnessKey, WrittenBinder,
+    },
     curios_surface::{FieldLabel, Lint, Lowered, WrittenAt},
     curios_tracing::sample,
     std::{
@@ -39,8 +41,10 @@ pub struct LoneArm {
     pub frames: Vec<u64>,
     /// The written binders its pattern writes.
     pub binders: Vec<WrittenBinder>,
-    /// Whether a case its row states moves the goal its body is typed at, which the body reads by standing at it and no lookup says.
-    pub goal_moved: bool,
+    /// Its body as it is written. One that calls a declaration of its own item reads the case: whether the recursion comes to an end is read off the finished term, where the case may be what says that an argument is smaller.
+    pub body: Lowered,
+    /// Whether the body rests on the cases its row states in a way no lookup says: it is typed at another goal than the match stands at, which the cases moved, or it calls a recursion written around it, read as one of its own item is.
+    pub rests: bool,
 }
 
 /// How many structs of one field a class reads through to the action one holds: `Try(Io, E, A)` holds `Io(Result(E, A))` one deep.
@@ -106,8 +110,14 @@ impl Context<'_> {
         held: &HeldFrames,
         at: Extent,
         places: Vec<u32>,
+        body: &Lowered,
         goal_moved: bool,
     ) {
+        let rests = goal_moved
+            || body
+                .mentions()
+                .locals()
+                .any(|name| self.is_recursive_member(name));
         let declaration = self.underway.declaration;
         let frames = self.typing.frames.watch_above(held);
         self.underway.lone_arms.push(LoneArm {
@@ -121,7 +131,8 @@ impl Context<'_> {
                     ordinal,
                 })
                 .collect(),
-            goal_moved,
+            body: body.clone(),
+            rests,
         });
     }
 
@@ -359,7 +370,10 @@ impl Context<'_> {
         let lints = binder_lints(
             sites,
             &lone,
-            |arm| self.typing.frames.read_any(&arm.frames),
+            |arm| {
+                self.typing.frames.read_any(&arm.frames)
+                    || names.iter().any(|name| arm.body.mentions_declaration(name))
+            },
             |binder| {
                 binder
                     .declaration
