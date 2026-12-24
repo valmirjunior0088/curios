@@ -18,7 +18,7 @@ Where the certifier opens a binder again over one in scope — an arm binding th
 
 ## Settled
 
-- **Nothing is kept past an equation's assumption or a frame's exit**, which [A reduction step costs what it builds](../../design/soundness/a-reduction-step-costs-what-it-builds.md) rejects on its census: a case equation assumed, restated or retracted still drops what was read off the scope, and an answer is still filed with the binders in scope and taken only while they stand. A binder opened again is no equation in the certifier: a solution is bound as a `let` and read by value, so a term that read the variable is another key once it is bound.
+- **Nothing is kept past an equation's assumption or a frame's exit**, which [A reduction step costs what it builds](../../design/soundness/a-reduction-step-costs-what-it-builds.md) rejects on its census: a case equation assumed, restated or retracted still drops what was read off the scope, and an answer is still filed with the binders in scope and taken only while they stand. A binder opened again is no equation in the certifier: a solution is bound as a `let` and read by value, so a term that read the variable is another key once it is bound. What a term reduces to with no equation in view is outside that census, and is [a finding of its own](../soundness/000-findings.md).
 - **What a re-opening moves is one analysis both checkers call**, as `curios-analysis`'s `specialize` states of the re-typing: a second copy would be a second transcription.
 - **A judgment is told apart by the newest binder the locals it names stand at**, as `Certifier::typing_once` tells a typing in progress from another.
 
