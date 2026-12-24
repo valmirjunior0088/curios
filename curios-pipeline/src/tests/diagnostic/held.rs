@@ -353,3 +353,28 @@ fn a_case_the_facts_close_is_shown_by_the_call_that_closes_it() {
         );
     }
 }
+
+/// A hidden argument the scrutinee's type at its case decides is left out of a call in an arm, as the program left it out, whether the family's index is a variable or a call.
+#[test]
+fn an_arm_leaves_out_what_its_scrutinees_case_decides() {
+    for index in ["n", "f(n)"] {
+        let report = on_one_line(&refused(&fill!(
+            r#"
+            use /std/{Nat, Eq, Io}
+
+            pub induct Vect: (Nat) -> Type | nil(): (0) | cons(k: Nat, r: Vect(k)): (k + 1) end
+            pub let size(@n: Nat, v: Vect(n)) -> Nat => n;
+            pub let t(f: (Nat) -> Nat, n: Nat, v: Vect(${index})) -> Nat =>
+                let same: Eq()(match v | nil() => 0 | cons(k, r) => size(v) end, 7) = Eq/refl();
+                0;
+
+            Io/pure(())
+        "#,
+            index = index,
+        )));
+        assert!(
+            report.contains("=> size(v)") && !report.contains("size(@"),
+            "unexpected report at `Vect({index})`: {report}"
+        );
+    }
+}

@@ -8,13 +8,14 @@ use convoy::*;
 use {
     super::{Expectation, Fill, Misaligned, Mode, align, elaborate, stands_at},
     crate::{
-        BinderSite, Context, DeadArm, Error, ParkedMark, SolutionMark, SortReader, check_as,
-        check_is_sort, contradicted_guard, decided_sort_of, expect, hold_prop, is_prop, mismatch,
-        pending, quality_of, read_through_unnamed, reduce_with, refine_case, refine_head,
-        refuted_guard, resolved_for_display, same_uncommitted, solve_case_indices,
-        stuck_on_metavar, zonk_solved_term_metas,
+        BinderSite, Context, DeadArm, EnteredCase, Error, InductCase, ParkedMark, ScrutineeCase,
+        SolutionMark, SortReader, check_as, check_is_sort, contradicted_guard, decided_sort_of,
+        enter_catch_all, enter_induct_case, expect, hold_prop, is_prop, mismatch, pending,
+        quality_of, read_through_unnamed, reduce_with, refine_case, refuted_guard,
+        resolved_for_display, same_uncommitted, solve_case_indices, stuck_on_metavar,
+        zonk_solved_term_metas,
     },
-    curios_analysis::{Invert, catch_all_tests, scrutinee_solution, wholly_pinned},
+    curios_analysis::{Invert, scrutinee_solution, wholly_pinned},
     curios_common::Plicity,
     curios_core::{
         Advance, Atom, Build, Carrier, Cases, Entry, Exhaustion, Free, Global, InductArm,
@@ -828,10 +829,7 @@ impl SwitchSplit {
         body: impl FnOnce(&mut Context, Term) -> Result<Term, Error>,
     ) -> Result<Term, Error> {
         context.with_frame(|context| {
-            let failed = Term::intrinsic(Intrinsic::Bool(false));
-            for test in catch_all_tests(&self.head, keys) {
-                refine_head(context, &test, &failed)?;
-            }
+            enter_catch_all(context, &self.head, keys)?;
 
             body(context, self.goal.clone())
         })
@@ -1462,44 +1460,23 @@ impl NominalSplit {
                 None => self.goal.clone(),
                 Some(convoy) => convoy.enter(context),
             };
-            let ix_c = assume_payload(context, payload, labels);
-            // Before the arm is opened, which records the scrutinee as its case ([`solve_case_indices`]).
-            let indices = self.indices(context)?;
-            let inversion = solve_case_indices(context, &indices, &actual_indices, &ix_c, labels)?;
-            // The index equations: the most-general solution of `actual indices ~ case targets` over the arm's binders and the outer variables, by the certifier's own function, and recorded as the same frame-scoped refinements. A definite clash means the arm is unreachable; it is checked as is, with nothing solved, and an error it raises is reported as one in an arm that may be left out, or withdrawn with the arm where elaboration built the match ([`or_as_built`]). Refinements never justify the typing (the goal at the case does); they are convertibility aids, so the body's occurrences of a solved variable reduce at the arm's indices.
-            let (solutions, fields, clash) = match inversion {
-                Invert::Solved { variables, fields } => (variables, fields, false),
-                Invert::Impossible => (Vec::new(), Vec::new(), true),
+            let family = InductCase {
+                name: &self.name,
+                universes: &self.universes,
+                params: &self.params,
+                actual_indices: &actual_indices,
             };
-            // The function's parameter is named by nothing an arm is written with, so no case of it is recorded.
-            match self.convoy {
-                None => {
-                    context.open_arm(&head, &ctor_val);
-                    refine_case(context, &head, &ctor_val, &solutions)?;
-                }
-                Some(_) => {
-                    let mut moving = solutions.clone();
-                    let value = ctor_val.substitute(&solutions);
-                    moving.extend(scrutinee_solution(&*context, &head, &value));
-                    context.solve(&solutions, &moving);
-                }
-            }
-            // The type the case's value has: the family at the case's targets.
-            let case = Term::induct_type_at(
-                self.name,
-                self.universes.clone(),
-                self.params.clone(),
-                ix_c.clone(),
-            );
-            // The scrutinee, where it is a local, is typed in its own arm as its case is, at the case's targets under the solution, which is the type the certifier binds it at. An index equation the unifier leaves standing keeps that type apart from the one the scrutinee was declared at, so an occurrence typed at the declared one is a term the certifier refuses; what the declared type states is read through a second name ([`NominalSplit::second_name`]). A family with no index has one type for both, and nothing is assumed.
-            let cased = match actual_indices.is_empty() {
-                true => None,
-                false => scrutinee_solution(&*context, &head, &ctor_val)
-                    .map(|(name, _)| (name, case.substitute(&solutions))),
+            let assumed = match self.convoy {
+                None => ScrutineeCase::Whole,
+                Some(_) => ScrutineeCase::Type,
             };
-            if let Some((name, type_)) = cased {
-                context.assume(&name, &type_);
-            }
+            let EnteredCase {
+                targets: ix_c,
+                type_: case,
+                solutions,
+                clash,
+            } = enter_induct_case(context, &head, family, &ctor_val, labels, payload, assumed)?;
+            // An arm whose indices clash is unreachable: it is checked as is, with nothing solved, and an error it raises is reported as one in an arm that may be left out, or withdrawn with the arm where elaboration built the match ([`or_as_built`]).
             if clash {
                 let scrutinee = Term::induct_type_at(
                     self.name,
@@ -1507,11 +1484,7 @@ impl NominalSplit {
                     self.params.clone(),
                     actual_indices.clone(),
                 );
-                *ruled_out = Some(context.rule_out_arm(case.clone(), scrutinee));
-            }
-            // A field read the equations solve is assumed as an arm on that field read assumes its own case, under the spelling the certifier records it by; it binds nothing.
-            for (read, value) in &fields {
-                refine_head(context, read, value)?;
+                *ruled_out = Some(context.rule_out_arm(case, scrutinee));
             }
 
             // The goal at this case: the case's targets and value substituted for its variable indices and scrutinee.
@@ -1765,31 +1738,9 @@ fn eliminated_into_data(context: &mut Context, name: &Global, result_type: &Term
     }
 }
 
-/// Open a case's instantiated telescope under `labels`, each entered at its declared (dependent) type under its payload's mark, and answer the index targets the signature terminates in, stated over those binders. The caller holds the frame the assumptions live in.
+/// Open a case's instantiated telescope under a binder of the compiler's for each entry, named as the walk reaches it and entered as [`enter_induct_case`] enters a written arm's: the binders, and the index targets the signature terminates in, stated over them. The caller holds the frame the assumptions live in.
 ///
-/// A written arm, an omitted one and a suggested constructor open their case the same way ([`open_payload`]), so inversion is put the same question about each — which is also the question the certifier puts, its callers reaching the unifier through a payload open that assumes every binder.
-fn assume_payload(
-    context: &mut Context,
-    telescope: Telescope<Vec<Term>>,
-    labels: &[Free],
-) -> Vec<Term> {
-    let mut cursor = telescope.cursor();
-    for label in labels {
-        // A written arm's binders are named by the match compiler, one for each payload, before the arm is entered.
-        let Some(Entry { mark, domain, .. }) = cursor.entry() else {
-            unreachable!("a case's binders parallel its telescope");
-        };
-        context.enter(label, &domain, mark);
-        cursor.advance(Term::free_var(label));
-    }
-
-    match cursor.body() {
-        Some(targets) => targets,
-        None => unreachable!("a case's binders parallel its telescope"),
-    }
-}
-
-/// Open a case's instantiated telescope under a binder of the compiler's for each entry, named as the walk reaches it and entered as [`assume_payload`] enters a written arm's: the binders, and the index targets the signature terminates in, stated over them. The caller holds the frame the assumptions live in.
+/// A written arm, an omitted one and a suggested constructor open their case the same way, so inversion is put the same question about each — which is also the question the certifier puts, its callers reaching the unifier through a payload open that assumes every binder.
 pub fn open_payload(
     context: &mut Context,
     telescope: Telescope<Vec<Term>>,

@@ -8,12 +8,12 @@
 
 use {
     crate::{
-        Binders, Context, Entailed, InductCase, Occurrence, Opened, Outcome, Resolution, Trivial,
-        convert_outcome, entail, enter_induct_case, is_prop, method_type, read_through_unnamed,
-        reduce_with, reference, refine_case, refine_head, resolve_witness, sort_of, states_a_fact,
-        subsume_outcome, synth_neutral, trivially_inhabited, zonk_solved_term_metas,
+        Binders, Context, Entailed, InductCase, Occurrence, Opened, Outcome, Resolution,
+        ScrutineeCase, Trivial, convert_outcome, entail, enter_catch_all, enter_induct_case,
+        is_prop, method_type, read_through_unnamed, reduce_with, reference, refine_case,
+        resolve_witness, sort_of, states_a_fact, subsume_outcome, synth_neutral,
+        trivially_inhabited, zonk_solved_term_metas,
     },
-    curios_analysis::catch_all_tests,
     curios_common::{InfixOp, Keyed, Plicity, recurse},
     curios_core::{
         Apply, Argument, Arity, Atom, Bound, Build, CalleeId, Carrier, Cases, Entry, Field, Free,
@@ -876,7 +876,7 @@ impl Writing {
             };
 
             self.layers.push(Layer::default());
-            let written = self.matched(context, term, head, matched);
+            let written = self.matched(context, term, head, matched, ScrutineeCase::Value);
             self.layers.pop();
 
             let places = proofs.iter().map(|_| held(context)).collect::<Vec<_>>();
@@ -892,7 +892,7 @@ impl Writing {
     fn match_(&mut self, context: &mut Context, term: &Term, elimination: &Match) -> Lowered {
         let head = self.term(context, &elimination.head);
 
-        self.matched(context, term, head, elimination)
+        self.matched(context, term, head, elimination, ScrutineeCase::Whole)
     }
 
     /// [`Writing::match_`], its scrutinee written as `walked_head`.
@@ -902,6 +902,7 @@ impl Writing {
         term: &Term,
         walked_head: Lowered,
         Match { head, goal, cases }: &Match,
+        assumed: ScrutineeCase,
     ) -> Lowered {
         let goal = self.term(context, goal);
         let opened = self.instantiated(head);
@@ -937,7 +938,12 @@ impl Writing {
                 family: *family,
                 cases: cases
                     .iter()
-                    .map(|(tag, arm)| (tag.clone(), self.induct_arm(context, &opened, tag, arm)))
+                    .map(|(tag, arm)| {
+                        (
+                            tag.clone(),
+                            self.induct_arm(context, &opened, tag, arm, assumed),
+                        )
+                    })
                     .collect(),
                 default: default.as_ref().map(|default| self.term(context, default)),
                 stated: stated.as_ref().map(|stated| self.term(context, stated)),
@@ -970,7 +976,7 @@ impl Writing {
         })
     }
 
-    /// What a dispatch on `head` takes past every one of `keys`, walked in a frame where each key's test failed, as elaboration types it ([`catch_all_tests`]).
+    /// What a dispatch on `head` takes past every one of `keys`, walked in a frame where each key's test failed, as elaboration types it ([`enter_catch_all`]).
     fn catch_all(
         &mut self,
         context: &mut Context,
@@ -978,13 +984,8 @@ impl Writing {
         keys: &Keys,
         body: &Term,
     ) -> Lowered {
-        let failed = Term::intrinsic(Intrinsic::Bool(false));
-
-        context.with_frame(|context| {
-            let installed = catch_all_tests(head, keys)
-                .all(|test| refine_head(context, &test, &failed).is_ok());
-
-            match installed {
+        context.with_frame(
+            |context| match enter_catch_all(context, head, keys).is_ok() {
                 true => {
                     self.layers.push(Layer::default());
                     let written = self.term(context, body);
@@ -992,8 +993,8 @@ impl Writing {
                     written
                 }
                 false => self.unrefined_term(context, body),
-            }
-        })
+            },
+        )
     }
 
     /// `body`, under an arm whose equations were not installed.
@@ -1019,6 +1020,7 @@ impl Writing {
         head: &Term,
         tag: &Atom,
         arm: &InductArm,
+        assumed: ScrutineeCase,
     ) -> InductArm<Lowered> {
         let plicities = arm.plicities().to_vec();
         let before = self.entered.len();
@@ -1030,7 +1032,7 @@ impl Writing {
                 .map(|hint| context.fresh(hint))
                 .collect::<Vec<_>>();
             let vars = labels.iter().map(Term::free_var).collect::<Vec<_>>();
-            let refined = enter_case_of(context, head, tag, &labels, &vars);
+            let refined = enter_case_of(context, head, tag, &labels, assumed);
             self.entered.extend(vars.iter().rev().cloned());
             let body = match refined {
                 true => {
@@ -1693,7 +1695,7 @@ fn enter_case_of(
     head: &Term,
     tag: &Atom,
     labels: &[Free],
-    vars: &[Term],
+    assumed: ScrutineeCase,
 ) -> bool {
     let Some(type_) = synth_neutral(context, &Binders::default(), &Opened::default(), head)
         .ok()
@@ -1726,7 +1728,15 @@ fn enter_case_of(
         actual_indices: indices,
     };
 
-    enter_induct_case(context, head, family, tag, (labels, vars), telescope).is_ok()
+    let value = Term::variant_at(
+        *name,
+        universes.clone(),
+        params.clone(),
+        tag.clone(),
+        labels.iter().map(Term::free_var).collect::<Vec<_>>(),
+    );
+
+    enter_induct_case(context, head, family, &value, labels, telescope, assumed).is_ok()
 }
 
 /// The type of a dictionary: a literal's structure at its parameters, and a neutral's as synthesized. `None` for any other term.

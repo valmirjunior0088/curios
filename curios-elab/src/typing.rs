@@ -17,14 +17,14 @@ use {
         sort_of_in, tuple_literal,
     },
     curios_analysis::{
-        Invert, RESOLVED_SPELLING_LAYERS, another_case, records_case_equation, scrutinee_solution,
-        solve_indices, unfold_kept_call, written_as_a_case,
+        Invert, RESOLVED_SPELLING_LAYERS, another_case, catch_all_tests, records_case_equation,
+        scrutinee_solution, solve_indices, unfold_kept_call, written_as_a_case,
     },
     curios_common::Plicity,
     curios_core::{
-        Advance, ArgumentSite, Atom, Bound, Build, CalleeId, Enter, Entry, Extent, Free, Func,
-        FuncType, Global, Mention, Metavar, MetavarId, MetavarOrigin, MetavarSpine, Names, Quality,
-        ReduceError, Reducer, Sort, Subterm, Telescope, Term, Traverse, Universes, Visit,
+        Advance, ArgumentSite, Bound, Build, CalleeId, Enter, Entry, Extent, Free, Func, FuncType,
+        Global, Intrinsic, Keys, Mention, Metavar, MetavarId, MetavarOrigin, MetavarSpine, Names,
+        Quality, ReduceError, Reducer, Sort, Subterm, Telescope, Term, Traverse, Universes, Visit,
         former_marks,
     },
     curios_surface::{Lowered, Node, Transient},
@@ -1759,47 +1759,106 @@ impl InductCase<'_> {
     }
 }
 
-/// Enter the arm of the constructor `tag` of a match on `head`, a value of `family`, as it was elaborated: each payload binder of `labels`, standing as `vars`, assumed at the constructor's signature `telescope`, the scrutinee refined to the value the case constructs, and the index equations to their most-general solution, as elaboration and the certifier solve them ([`solve_case_indices`]), each field read it solves refined as an arm on it refines it ([`refine_head`]). Hands back the case's target indices and the value it constructs. Typing-only: it touches the context and builds nothing.
+/// What an inductive arm assumes of its scrutinee ([`enter_induct_case`]).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum ScrutineeCase {
+    /// That it is the case, and of the case's type: a match's own scrutinee.
+    Whole,
+    /// That it is the case, its declared type kept: an equation a report writes a match on where elaboration wrote a function of it ([`Func::kept_side`]), whose arm is typed over the function's parameter and leaves the equation as it was declared.
+    Value,
+    /// That it is of the case's type: the parameter of such a function, which nothing an arm is written with names.
+    Type,
+}
+
+/// What entering an inductive arm answers ([`enter_induct_case`]).
+pub struct EnteredCase {
+    /// The case's target indices, over its payload's binders.
+    pub targets: Vec<Term>,
+    /// The type of the case's value: the family at those targets.
+    pub type_: Term,
+    /// What the index equations hold each variable to.
+    pub solutions: Vec<(Free, Term)>,
+    /// Whether the index equations clash, so that no value takes the arm.
+    pub clash: bool,
+}
+
+/// Enter the arm at `value` of a match on `head`, a value of `family`, in the frame being elaborated: each binder of `labels` entered at its type in `payload` under its mark, the index equations solved, the scrutinee held to the case as `assumed` says, and each field read the equations solve refined as an arm on that field read refines it ([`refine_head`]). Elaboration enters an arm by this, and so does the writer of a report, so the two read one scope. It touches the context and builds nothing.
+///
+/// The index equations are the most-general solution of the actual indices against the case's targets over the arm's binders and the outer variables, by the certifier's own function ([`solve_case_indices`]), asked before the scrutinee is recorded as its case. A definite clash solves nothing. Refinements never justify the typing, which is the goal at the case: they are convertibility aids, so the body's occurrences of a solved variable reduce at the arm's indices.
+///
+/// The scrutinee, where it is a local, is typed as its case is, at the case's targets under the solution, which is the type the certifier binds it at. An index equation the unifier leaves standing keeps that type apart from the declared one, so an occurrence typed at the declared one is a term the certifier refuses; what the declared type states is read through a second name (`NominalSplit::second_name`). A family with no index has one type for both, and nothing is assumed.
 pub fn enter_induct_case(
     context: &mut Context,
     head: &Term,
     family: InductCase<'_>,
-    tag: &Atom,
-    (labels, vars): (&[Free], &[Term]),
-    telescope: Telescope<Vec<Term>>,
-) -> Result<(Vec<Term>, Term), Error> {
-    let mut cursor = telescope.cursor();
-    for (label, var) in labels.iter().zip(vars) {
-        let Entry { domain: type_, .. } = cursor
+    value: &Term,
+    labels: &[Free],
+    payload: Telescope<Vec<Term>>,
+    assumed: ScrutineeCase,
+) -> Result<EnteredCase, Error> {
+    let mut cursor = payload.cursor();
+    for label in labels {
+        let Entry { mark, domain, .. } = cursor
             .entry()
-            .expect("a constructor's arity is checked where its match elaborates");
-        context.assume(label, &type_);
-        cursor.advance(var.clone());
+            .expect("a case's binders parallel its telescope");
+        context.enter(label, &domain, mark);
+        cursor.advance(Term::free_var(label));
     }
     let targets = cursor
         .body()
-        .expect("a constructor's arity is checked where its match elaborates");
-
-    let value = Term::variant_at(
+        .expect("a case's binders parallel its telescope");
+    let type_ = Term::induct_type_at(
         *family.name,
         family.universes.clone(),
         family.params.to_vec(),
-        tag.clone(),
-        vars.to_vec(),
+        targets.clone(),
     );
-    // Before the scrutinee is recorded as its case ([`solve_case_indices`]).
+
     let indices = family.indices(context)?;
     let inversion = solve_case_indices(context, &indices, family.actual_indices, &targets, labels)?;
-    let (variables, fields) = match inversion {
-        Invert::Solved { variables, fields } => (variables, fields),
-        Invert::Impossible => (Vec::new(), Vec::new()),
+    let (solutions, fields, clash) = match inversion {
+        Invert::Solved { variables, fields } => (variables, fields, false),
+        Invert::Impossible => (Vec::new(), Vec::new(), true),
     };
-    refine_case(context, head, &value, &variables)?;
-    for (read, value) in fields {
-        refine_head(context, &read, &value)?;
+
+    match assumed {
+        ScrutineeCase::Whole | ScrutineeCase::Value => {
+            context.open_arm(head, value);
+            refine_case(context, head, value, &solutions)?;
+        }
+        ScrutineeCase::Type => {
+            let mut moving = solutions.clone();
+            let case = value.substitute(&solutions);
+            moving.extend(scrutinee_solution(&*context, head, &case));
+            context.solve(&solutions, &moving);
+        }
+    }
+    if assumed != ScrutineeCase::Value
+        && !family.actual_indices.is_empty()
+        && let Some((name, _)) = scrutinee_solution(&*context, head, value)
+    {
+        context.assume(&name, &type_.substitute(&solutions));
+    }
+    for (read, value) in &fields {
+        refine_head(context, read, value)?;
     }
 
-    Ok((targets, value))
+    Ok(EnteredCase {
+        targets,
+        type_,
+        solutions,
+        clash,
+    })
+}
+
+/// Enter what a dispatch on `head` takes past every one of `keys`, in the frame being elaborated: each key's test failed, as the certifier types it ([`catch_all_tests`]).
+pub fn enter_catch_all(context: &mut Context, head: &Term, keys: &Keys) -> Result<(), Error> {
+    let failed = Term::intrinsic(Intrinsic::Bool(false));
+    for test in catch_all_tests(head, keys) {
+        refine_head(context, &test, &failed)?;
+    }
+
+    Ok(())
 }
 
 /// Why the arm at `value` of a match on `head` is never taken, where its own guard says so: the guard is always a case other than `value`, and an error its body raises is reported as one in a dead arm — which is where a proof resting on the guard fails, since no equation is recorded under a spelling that mentions no local ([`records_case_equation`]). `None` where the guard is the arm's own case, or no literal or constructor at all — a guard its locals decide stays stuck. Asked where the arm's own equation answers nothing, once its frame has closed or on the frames beneath it: under it the guard is the arm's case, whatever it computes to.
