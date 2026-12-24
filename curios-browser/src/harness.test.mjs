@@ -1257,6 +1257,24 @@ test("a row the program calls needs a hook, a row it never calls needs none, and
     /hooks\.foreign implements \/other, which the program declares no foreign row for/,
   );
 
+  for (const [given, said] of [
+    [5, "number 5"],
+    [undefined, "undefined"],
+  ]) {
+    await stopped(
+      HOOKS,
+      { foreign: { "/used": given } },
+      new RegExp(`hooks\\.foreign gives /used ${said}, which is no function`),
+    );
+  }
+
+  // One the host would answer itself is refused as well.
+  await stopped(
+    HOOKS,
+    { foreign: { ...used, "/std/internal/Handle/handle_write": 5 } },
+    /hooks\.foreign gives \/std\/internal\/Handle\/handle_write number 5, which is no function/,
+  );
+
   // The rows are what the import object is built from, so a module importing a row they do not describe is refused by the engine where it is instantiated, naming the import.
   const compiled = compile(HOOKS);
   const { trap } = await run(

@@ -737,15 +737,21 @@ export async function run(config) {
         : withToken(row, reply, null);
     };
 
-  // The `ffi` import object, built from the rows the program reaches, which are every row its module may import: the compiler harvests them from the calls it emits, and an optimizer drops an import but never adds one, so an entry the module does not import is one it never reads. Reading the rows rather than the module's own imports is what runs a page in an engine that cannot reflect a GC module's imports, as JavaScriptCore cannot. A hook answers a row before this host does, as a module answers one before the native host, and is held to the row `compile` described; a row no hook implements is this host's where it answers that name, and otherwise refused before anything runs, as the native link refuses it. Each row that returns is entered through the lane, read off the row's description. A hook naming no row is a hook for a program other than this one.
+  // The `ffi` import object, built from the rows the program reaches, which are every row its module may import: the compiler harvests them from the calls it emits, and an optimizer drops an import but never adds one, so an entry the module does not import is one it never reads. Reading the rows rather than the module's own imports is what runs a page in an engine that cannot reflect a GC module's imports, as JavaScriptCore cannot. A hook answers a row before this host does, as a module answers one before the native host, and is held to the row `compile` described; a row no hook implements is this host's where it answers that name, and otherwise refused before anything runs, as the native link refuses it. Each row that returns is entered through the lane, read off the row's description. A hook naming no row is a hook for a program other than this one, and one that is no function answers nothing: passed over, it would leave the row to this host without a word, or be called missing where it was given.
   const ffiEnv = () => {
     const implemented = hooks.foreign ?? {};
     const rows = new Set(config.compiled.foreigns.map((row) => row.name));
 
-    for (const name of Object.keys(implemented)) {
+    for (const [name, hook] of Object.entries(implemented)) {
       if (!rows.has(name)) {
         throw new Error(
           `hooks.foreign implements ${name}, which the program declares no foreign row for`,
+        );
+      }
+
+      if (typeof hook !== "function") {
+        throw new Error(
+          `hooks.foreign gives ${name} ${describe(hook)}, which is no function`,
         );
       }
     }
