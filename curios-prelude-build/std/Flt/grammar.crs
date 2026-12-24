@@ -2,6 +2,7 @@ use /std/{Nat, Int, Str, Char, Bool, Option, Result, Parse, Flt, prove}
 use /std/Flt/{Rounding, exact}
 use /std/Flt/internal/{Dyadic}
 use /std/Flt/digits/{pow2, div_mod}
+use /std/internal/digits/{past_zeros, deciding, decimal_kept, hex_kept}
 use /std/Bool/{Holds}
 
 --- What a value of `negative`'s sign beyond the overflow threshold rounds to in `r`, or one below half the least subnormal when `below`. The decimal and hex readers answer with it rather than build so large or so small a number.
@@ -83,20 +84,27 @@ pub let hex_mark() -> Parse(Str, {}) =>
     let _ = Parse/str/char_if((c) => c == 'x' || c == 'X')!;
     Parse/pure(());
 
---- What follows a significand: nothing, which is an exponent of zero, or `lower` or `upper` and then an optional sign and at least one decimal digit.
-pub let exponent_after(lower: Char, upper: Char) -> Parse(Str, Int) =>
+--- What follows a significand: nothing, which is an exponent of zero, or `lower` or `upper` and then an optional sign and at least one decimal digit. `digits` is how many the significand is written with.
+pub let exponent_after(lower: Char, upper: Char, digits: Nat) -> Parse(Str, Int) =>
     let marker = Parse/optional(Parse/str/char_if((c) => c == lower || c == upper))!;
     match marker
     | none() => Parse/pure(+0)
     | some(_) =>
         let negative = sign()!;
         let run = decimal_run()!;
-        match Nat/try_of_str(run)
+        -- A significand of `digits` digits is below `2^(4 * digits)`, and its fraction scales it by no more, so an exponent this large rounds it to the overflow or to the zero any larger one does.
+        let far = 4 * digits + 1200;
+        let magnitude =
+            match Str/length(past_zeros(run)) > Str/length(Nat/to_str(far))
+            | true => Option/some(far)
+            | false => Nat/try_of_str(run)
+            end;
+        match magnitude
         | none() => Parse/fail("expected an exponent")
         | some(read) =>
-            let magnitude = Int/of_nat(read);
+            let exponent = Int/of_nat(read);
             Parse/pure(
-                match negative | true => +0 - magnitude | false => magnitude end)
+                match negative | true => +0 - exponent | false => exponent end)
         end
     end;
 
@@ -114,7 +122,8 @@ pub let nan_payload(signaling: Bool) -> Parse(Str, Nat) =>
         let () = hex_mark()!;
         let run = hex_run()!;
         let _ = Parse/str/expect(')')!;
-        match hex_value(run)
+        -- A run cut here is past every payload a NaN carries, as the whole of it is.
+        match hex_value(deciding(run, hex_kept).digits)
         | some(payload) => Parse/pure(payload)
         | none() => Parse/fail("expected a payload")
         end
@@ -152,11 +161,13 @@ pub let hexadecimal(r: Rounding, negative: Bool) -> Parse(Str, Flt) =>
     let () = hex_mark()!;
     let whole = hex_run()!;
     let fraction = fraction_of(hex_run())!;
-    let exponent = exponent_after('p', 'P')!;
-    match hex_value(Str/concat(whole, fraction))
+    let written = Str/concat(whole, fraction);
+    let exponent = exponent_after('p', 'P', Str/length(written))!;
+    let read = deciding(written, hex_kept);
+    match hex_value(read.digits)
     | none() => Parse/fail("expected a hex digit")
     | some(h) =>
-        let scaled = exponent - Int/of_nat(4 * Str/length(fraction));
+        let scaled = exponent + Int/of_nat(4 * read.dropped) - Int/of_nat(4 * Str/length(fraction));
         Parse/pure(
             match h == 0
             | true => match negative | true => -0.0 | false => +0.0 end
@@ -174,11 +185,14 @@ pub let hexadecimal(r: Rounding, negative: Bool) -> Parse(Str, Flt) =>
 pub let decimal(r: Rounding, negative: Bool) -> Parse(Str, Flt) =>
     let whole = decimal_run()!;
     let fraction = fraction_of(decimal_run())!;
-    match Nat/try_of_str(Str/concat(whole, fraction))
+    let written = Str/concat(whole, fraction);
+    let read = deciding(written, decimal_kept);
+    match Nat/try_of_str(read.digits)
     | none() => Parse/fail("expected a digit")
     | some(digits) =>
-        let exponent = exponent_after('e', 'E')!;
-        Parse/pure(of_decimal_in(r, negative, digits, exponent - Int/of_nat(Str/length(fraction))))
+        let exponent = exponent_after('e', 'E', Str/length(written))!;
+        let scaled = exponent + Int/of_nat(read.dropped) - Int/of_nat(Str/length(fraction));
+        Parse/pure(of_decimal_in(r, negative, digits, scaled))
     end;
 
 --- A whole number text, read to its end: a sign, then a special name, hex text, or — where `decimals` — decimal text.

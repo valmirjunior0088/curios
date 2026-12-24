@@ -114,18 +114,31 @@ pub let digit() -> Parse(Str, Nat) =>
         Parse/map(char_if(Char/is_ascii_digit), (c) => Char/to_nat(c) - '0'),
         "expected digit");
 
--- Exactly `count` decimal digits, read onto `acc`.
-let digits_onto(count: Nat, acc: Nat) -> Parse(Str, Nat) =>
+-- `count` more digits of `base`, each read by `one`, onto those read so far: `whole`, then `part`, the ones read since the last full step, with `scale` the power of `base` that makes room for them. A step is full where that reaches `full`, so the whole number is multiplied once a step and not once a digit.
+let digits_in(
+    base: Nat,
+    full: Nat,
+    one: Parse(Str, Nat),
+    count: Nat,
+    whole: Nat,
+    part: Nat,
+    scale: Nat,
+) -> Parse(Str, Nat) =>
     match count
-    | 0 => Parse/pure(acc)
+    | 0 => Parse/pure(whole * scale + part)
     | pred + 1 =>
-        let d = digit()!;
-        digits_onto(pred, acc * 10 + d)
+        let d = one!;
+        let next = part * base + d;
+        let scaled = scale * base;
+        match scaled == full
+        | true => digits_in(base, full, one, pred, whole * full + next, 0, 1)
+        | false => digits_in(base, full, one, pred, whole, next, scaled)
+        end
     end;
 
 --- Exactly `count` decimal digits, as the number they write.
 pub let digits(count: Nat) -> Parse(Str, Nat) =>
-    digits_onto(count, 0);
+    digits_in(10, 1000000000, digit(), count, 0, 0, 1);
 
 --- The next character as the hexadecimal digit it writes, in either case; declines on any other, consuming nothing.
 pub let hex_digit() -> Parse(Str, Nat) =>
@@ -137,15 +150,6 @@ pub let hex_digit() -> Parse(Str, Nat) =>
     | none() => Parse/fail("expected hex digit")
     end;
 
--- Exactly `count` hexadecimal digits, read onto `acc`.
-let hex_digits_onto(count: Nat, acc: Nat) -> Parse(Str, Nat) =>
-    match count
-    | 0 => Parse/pure(acc)
-    | pred + 1 =>
-        let d = hex_digit()!;
-        hex_digits_onto(pred, acc * 0x10 + d)
-    end;
-
 --- Exactly `count` hexadecimal digits, in either case, as the number they write.
 pub let hex_digits(count: Nat) -> Parse(Str, Nat) =>
-    hex_digits_onto(count, 0);
+    digits_in(0x10, 0x10000000, hex_digit(), count, 0, 0, 1);

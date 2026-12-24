@@ -6,6 +6,9 @@ pub use Handle/{let Handle}
 pub mod Status
 pub use Status/{let Status}
 
+--- The digits of a numeral a rounding reads.
+pub mod digits
+
 use /std/{Bytes, Str, List, Option, Io, Try, Path, Proc, Show, rand}
 use /std/Io/{Latch}
 

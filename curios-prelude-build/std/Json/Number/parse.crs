@@ -1,5 +1,6 @@
 use /std/{Str, Char, Nat, Int, Parse}
 use /std/Json/{Number}
+use /std/internal/digits/{past_zeros}
 
 --- A nonempty run of decimal digits, owed once the character before it has been read.
 let digits1() -> Parse(Str, Str) =>
@@ -34,11 +35,7 @@ let exp_fields() -> Parse(Str, Int) =>
     let sign = Parse/optional(Parse/str/char_if((c) => c == '+' || c == '-'))!;
     let run = digits1()!;
     -- The zeros that open an exponent say nothing, and a number is read where what is left holds up to 4,300 digits, the bound `Json/Number/try_to_int` has.
-    let opened =
-        match Str/find_index(run, (c) => c != '0')
-        | some(at) => Str/after(run, at)
-        | none() => ""
-        end;
+    let opened = past_zeros(run);
     match Str/length(opened) > 4300
     | true => Parse/fail("exponent past 4,300 digits")
     | false =>

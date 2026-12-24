@@ -4,6 +4,7 @@ pub use parse/{let parse}
 use /std/{Int, Nat, Flt, Bool, Char, Str, Option, Spell, prove}
 use /std/ops/{Eql}
 use /std/Bool/{True, Holds}
+use /std/internal/digits/{deciding, decimal_kept}
 
 --- Whether `digits`, scaled by `10^exponent` and below zero where `negative`, are written the one way `Number` holds a number: digits that neither open nor close with a zero, or none at all, with no sign and exponent zero.
 pub let canonical(negative: Bool, digits: Str, exponent: Int) -> Bool =>
@@ -85,13 +86,14 @@ pub let try_of_flt(f: Flt) -> Option(Number) =>
         Option/some(of_digits(decimal.negative, Nat/to_str(decimal.digits), decimal.exponent))
     end;
 
--- What the digits of `n` spell as one integer: worked out where a conversion asks for it.
-let magnitude(n: Number) -> Nat =>
-    Str/fold(n.digits, 0, (c, value) => value * 10 + (Char/to_nat(c) - '0'));
+-- What a run of digits spells as one integer.
+let magnitude(digits: Str) -> Nat =>
+    Str/fold(digits, 0, (c, value) => value * 10 + (Char/to_nat(c) - '0'));
 
 --- The float nearest `n`, correctly rounded as `Flt/of_decimal` rounds: an infinity past binary64's range and a zero of its sign below it.
 pub let to_flt(n: Number) -> Flt =>
-    Flt/of_decimal(n.negative, magnitude(n), n.exponent);
+    let read = deciding(n.digits, decimal_kept);
+    Flt/of_decimal(n.negative, magnitude(read.digits), n.exponent + Int/of_nat(read.dropped));
 
 --- `n` as an integer: `none` where it has a fraction, and where it would have more than 4,300 digits, the bound Python 3.11 puts on converting a decimal to an integer (CVE-2020-10735), since `1e1000000000` is small to hold and enormous to multiply out.
 pub let try_to_int(n: Number) -> Option(Int) =>
@@ -102,7 +104,7 @@ pub let try_to_int(n: Number) -> Option(Int) =>
         match Str/length(n.digits) + shift > 4300
         | true => Option/none()
         | false =>
-            let value = Int/of_nat(magnitude(n) * Nat/pow(10, shift));
+            let value = Int/of_nat(magnitude(n.digits) * Nat/pow(10, shift));
             Option/some(match n.negative | true => +0 - value | false => value end)
         end
     end;

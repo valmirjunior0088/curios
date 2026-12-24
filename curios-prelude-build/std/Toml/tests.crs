@@ -297,6 +297,13 @@ test a_float_exponent_is_read_whole =>
             fbits(Str/flatten(["f = -1e-1", run_of("0", 40)]))],
         ["000000000000f03f", "000000000000f03f", "000000000000f07f", "0000000000000080"]);
 
+-- A float of a million digits, and an exponent of as many, round as all their digits say.
+test a_float_of_a_million_digits_rounds_as_its_first_ones_say =>
+    let long = Str/repeat("7", 1000000);
+    Test/equal(
+        [fbits(Str/concat("f = 0.", long)), fbits(Str/concat("f = 1e", long))],
+        [fbits("f = 0.77777777777777777777"), "000000000000f07f"]);
+
 -- The encoder on a map built by hand rather than decoded, which is the one path no test above reaches: a key is a string, so every table has a spelling, and a key that is no bare key is quoted.
 test encode_spells_a_map_built_by_hand =>
     Test/equal(Toml/encode(Map/insert(Map/empty(), "a key", Toml/int(+1))), "\"a key\" = 1\n");

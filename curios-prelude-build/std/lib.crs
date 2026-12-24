@@ -120,7 +120,7 @@ pub mod Parse
 pub use Parse/{let Parse}
 
 -- Host: what describes work the host does.
--- What every host module stands on and no program sees: a `pub` inside it reaches all of `/std` and no further, so no program holds a raw handle.
+-- What `/std`'s own modules share and no program sees: a `pub` inside it reaches all of `/std` and no further, so no program holds a raw handle.
 mod internal
 
 --- A description of a computation that touches the host, never its result.

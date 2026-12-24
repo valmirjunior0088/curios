@@ -189,8 +189,9 @@ pub let to_str(n: Nat) -> Str =>
         Str/concat(to_str(n / 1000000000), nine)
     end;
 
---- The number a nonempty run of decimal digits spells, or `none` for any other text.
+--- The number a nonempty run of decimal digits spells, or `none` for any other text. A run of any length is read whole, so a program bounds the text it does not trust.
 pub let try_of_str(s: Str) -> Option(Nat) =>
+    -- No bound here: one would answer a numeral too long with the `none` of a text that is no numeral, and leave a program that needs more digits no function.
     -- Nine digits a step: `part` holds those read since the last, and `scale` ten to how many they are, so the whole number is multiplied a ninth as often. A digit is one byte, and a byte of a longer character is none.
     let go(b: Bytes, whole: Nat, part: Nat, scale: Nat) -> Option(Nat) =>
         match b

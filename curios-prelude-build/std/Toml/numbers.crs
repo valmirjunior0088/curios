@@ -124,66 +124,41 @@ pub let int_value() -> Parse(Str, Toml) =>
     | _ => Parse/pure(Toml/int(Int/of_nat(mag)))
     end;
 
-let flt_digits_stop(sig: Nat, shift: Nat, seen: Bool, pend: Bool) -> Parse(Str, {Nat, Nat}) =>
+let digit_run_stop(seen: Bool, pend: Bool) -> Parse(Str, {}) =>
     match
     | pend => Parse/commit(Parse/fail("malformed underscore"))
-    | seen => Parse/pure((sig, shift))
+    | seen => Parse/pure(())
     | _ => Parse/fail("expected digit")
     end;
 
-let flt_digits(sig0: Nat, frac: Bool) -> Parse(Str, {Nat, Nat}) =>
-    let go(sig: Nat, shift: Nat, seen: Bool, pend: Bool) -> Parse(Str, {Nat, Nat}) =>
+-- Past a run of digits, each `_` in it between two of them.
+let digit_run() -> Parse(Str, {}) =>
+    let go(seen: Bool, pend: Bool) -> Parse(Str, {}) =>
         let next = Parse/str/peek()!;
         match next
-        | none() => flt_digits_stop(sig, shift, seen, pend)
+        | none() => digit_run_stop(seen, pend)
         | some(c) =>
-            let n = Char/to_nat(c);
             match
-            | n == '_' =>
+            | c == '_' =>
                 match seen && Bool/not(pend)
                 | true =>
                     let _ = Parse/str/char()!;
-                    go(sig, shift, seen, true)
+                    go(true, true)
                 | false => Parse/commit(Parse/fail("malformed underscore"))
                 end
-            | Nat/in_range(n, '0', '9') =>
+            | Char/is_ascii_digit(c) =>
                 let _ = Parse/str/char()!;
-                let shift2 = match frac | true => shift + 1 | false => shift end;
-                go(sig * 10 + (n - '0'), shift2, true, false)
-            | _ => flt_digits_stop(sig, shift, seen, pend)
+                go(true, false)
+            | _ => digit_run_stop(seen, pend)
             end
         end;
-    go(sig0, 0, false, false);
+    go(false, false);
 
-let exp_stop(acc: Nat, seen: Bool, pend: Bool) -> Parse(Str, Nat) =>
-    match
-    | pend => Parse/commit(Parse/fail("malformed underscore"))
-    | seen => Parse/pure(acc)
-    | _ => Parse/fail("expected digit")
-    end;
-
-let exp_digits() -> Parse(Str, Nat) =>
-    let go(acc: Nat, seen: Bool, pend: Bool) -> Parse(Str, Nat) =>
-        let next = Parse/str/peek()!;
-        match next
-        | none() => exp_stop(acc, seen, pend)
-        | some(c) =>
-            let n = Char/to_nat(c);
-            match
-            | n == '_' =>
-                match seen && Bool/not(pend)
-                | true =>
-                    let _ = Parse/str/char()!;
-                    go(acc, seen, true)
-                | false => Parse/commit(Parse/fail("malformed underscore"))
-                end
-            | Nat/in_range(n, '0', '9') =>
-                let _ = Parse/str/char()!;
-                go(acc * 10 + (n - '0'), true, false)
-            | _ => exp_stop(acc, seen, pend)
-            end
-        end;
-    go(0, false, false);
+--- The digits of a run, its underscores left out.
+let flt_digits() -> Parse(Str, Str) =>
+    let run = Parse/lookahead(Parse/str/take_while((c) => Char/is_ascii_digit(c) || c == '_'))!;
+    let () = digit_run()!;
+    Parse/pure(Str/replace(run, "_", ""));
 
 --- A float's named values, `inf` and `nan`, under either sign.
 pub let flt_special() -> Parse(Str, Toml) =>
@@ -196,26 +171,24 @@ pub let flt_special() -> Parse(Str, Toml) =>
             Parse/str/literal("nan"),
             (()) => Toml/flt(match negative | true => -nan.0 | false => +nan.0 end)));
 
-let frac_fields(sig0: Nat) -> Parse(Str, {Nat, Nat, Bool}) =>
-    let (sig, down) = flt_digits(sig0, true)!;
-    Parse/pure((sig, down, true));
-
-let frac_part(sig0: Nat) -> Parse(Str, {Nat, Nat, Bool}) =>
+--- A fraction as `Flt/try_of_str` reads one, or nothing where no point is written.
+let frac_part() -> Parse(Str, Str) =>
     let dot = Parse/optional(Parse/str/expect('.'))!;
     match dot
-    | none() => Parse/pure((sig0, 0, false))
-    | some(_) => Parse/commit(frac_fields(sig0))
+    | none() => Parse/pure("")
+    | some(_) => Parse/commit(Parse/map(flt_digits(), (digits) => Str/concat(".", digits)))
     end;
 
-let exp_fields() -> Parse(Str, {Nat, Bool, Bool}) =>
-    let (eneg, _) = sign()!;
-    let emag = exp_digits()!;
-    Parse/pure((emag, eneg, true));
+let exp_fields() -> Parse(Str, Str) =>
+    let (negative, _) = sign()!;
+    let digits = flt_digits()!;
+    Parse/pure(Str/concat(match negative | true => "e-" | false => "e" end, digits));
 
-let exp_part() -> Parse(Str, {Nat, Bool, Bool}) =>
+--- An exponent as `Flt/try_of_str` reads one, or nothing where none is written.
+let exp_part() -> Parse(Str, Str) =>
     let marker = Parse/optional(Parse/str/char_if((c) => c == 'e' || c == 'E'))!;
     match marker
-    | none() => Parse/pure((0, false, false))
+    | none() => Parse/pure("")
     | some(_) => Parse/commit(exp_fields())
     end;
 
@@ -226,18 +199,16 @@ pub let flt_number() -> Parse(Str, Toml) =>
     match leading
     | true => Parse/commit(refuse_leading_zero())
     | false =>
-        let (sig1, _) = flt_digits(0, false)!;
-        let (sig2, down2, has_frac) = frac_part(sig1)!;
-        let (emag, eneg, has_exp) = exp_part()!;
-        match has_frac || has_exp
-        | true =>
-            let exponent =
-                match eneg
-                | true => +0 - Int/of_nat(emag)
-                | false => Int/of_nat(emag)
-                end;
-            let scale = exponent - Int/of_nat(down2);
-            Parse/pure(Toml/flt(Flt/of_decimal(negative, sig2, scale)))
-        | false => Parse/fail("expected float")
+        let whole = flt_digits()!;
+        let fraction = frac_part()!;
+        let exponent = exp_part()!;
+        match Str/is_empty(fraction) && Str/is_empty(exponent)
+        | true => Parse/fail("expected float")
+        | false =>
+            let sign = match negative | true => "-" | false => "" end;
+            match Flt/try_of_str(Str/flatten([sign, whole, fraction, exponent]))
+            | some(value) => Parse/pure(Toml/flt(value))
+            | none() => Parse/fail("expected float")
+            end
         end
     end;

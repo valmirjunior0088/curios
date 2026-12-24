@@ -201,6 +201,17 @@ test a_number_converts_to_an_integer_and_a_float =>
             "0.1 is the float nearest it",
             Flt/identical(Json/Number/to_flt(number("0.1")), +0.1))]);
 
+-- A number of a million digits is as near a float as its first ones say.
+test a_number_of_a_million_digits_converts_to_the_float_its_first_ones_say =>
+    let float(input: Str) -> Option(Flt) =>
+        match Json/decode(input)
+        | success(num(n)) => Option/some(Json/Number/to_flt(n))
+        | _ => Option/none()
+        end;
+    Test/equal(
+        Option/map(float(Str/concat("0.", Str/repeat("7", 1000000))), Flt/to_str),
+        Option/map(float("0.77777777777777777777"), Flt/to_str));
+
 -- A number is read out of a text of its own by `Json/Number/parse`, and a text that is no number is refused: a list's comma or a closing brace after the digits, which a document would take for its own, among them.
 test a_number_is_read_from_a_text_of_its_own =>
     let whole() -> Parse(Str, Json/Number) =>

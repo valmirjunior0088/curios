@@ -279,6 +279,34 @@ test a_number_written_with_many_zeros_reads_at_once =>
                 Test/equal(read(written(323, "24703282292062328")), read("5e-324")),
                 Test/equal(read(written(323, "24703282292062327")), Option/some("+0"))]));
 
+-- A long numeral is cut to the digits that decide its rounding: the widest midpoint between two floats has 768, and one digit past a midpoint, however far, is above it. The hexadecimal ones are at a midpoint of fifteen digits and beside it.
+test a_long_numeral_rounds_as_all_its_digits_say =>
+    let read(s: Str) -> Option(Str) => Option/map(Flt/try_of_str(s), Flt/to_hex_str);
+    let widest = Nat/to_str((Nat/pow(2, 54) - 1) * Nat/pow(5, 1075));
+    let least = Nat/to_str(Nat/pow(5, 1075));
+    Test/all([
+        Test/equal(Str/length(widest), 768),
+        Test/equal(read(Str/concat(widest, "e-1075")), Option/some("+0x1p-1021")),
+        Test/equal(read(Str/concat(least, "e-1075")), Option/some("+0x0p+0")),
+        Test/equal(
+            read(Str/flatten([least, Str/repeat("0", 50), "1e-1126"])),
+            Option/some("+0x0.0000000000001p-1022")),
+        Test/equal(read("0x1.00000000000018p0"), Option/some("+0x1.0000000000002p+0")),
+        Test/equal(read("0x1.00000000000008p0"), Option/some("+0x1p+0")),
+        Test/equal(
+            read("0x1.00000000000017ffffffffffffffffffffffp0"),
+            Option/some("+0x1.0000000000001p+0"))]);
+
+-- A numeral of a million digits, and an exponent of as many, round as all their digits say.
+test a_numeral_of_a_million_digits_rounds_as_its_first_ones_say =>
+    let read(s: Str) -> Option(Str) => Option/map(Flt/try_of_str(s), Flt/to_str);
+    let long = Str/repeat("7", 1000000);
+    Test/all([
+        Test/equal(read(Str/concat("0.", long)), read("0.77777777777777777777")),
+        Test/equal(read(Str/concat("1e", long)), Option/some("+inf")),
+        Test/equal(read(Str/concat("1e-", long)), Option/some("+0")),
+        Test/equal(read(Str/concat("0x0.", long)), read("0x0.77777777777777777777"))]);
+
 -- A finite float is the number `to_str` writes: its shortest digits and the power of ten that scales them, a zero no digits under its sign, and an infinity and a NaN no decimal.
 test try_to_decimal_answers_the_number_to_str_writes =>
     let decimal(f: Flt) -> Str =>
@@ -561,9 +589,11 @@ test nan_and_hex_text_spell_as_ieee_writes_them =>
             ["+0x1.8p+1", "-0x0p+0", "+0x0.0000000000001p-1022", "+0x1p+0"]),
         Test/equal(
             List/map(
-                ["snan(0x0)", "nan(0x)", "NaN(0X5)", "0x1p-1074", "-0x1.8P1", "0x"],
+                ["snan(0x0)", "nan(0x)", "nan(0x10000000000000000)", "NaN(0X5)", "0x1p-1074",
+                    "-0x1.8P1", "0x"],
                 (s) => Option/map(Flt/try_of_str(s), Flt/to_str)),
             [
+                Option/none(),
                 Option/none(),
                 Option/none(),
                 Option/some("+nan(0x5)"),

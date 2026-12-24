@@ -179,3 +179,23 @@ test a_take_of_more_than_remains_declines =>
     Test/equal(
         [taken(2, 0x[0x1, 0x2]), taken(4, 0x[0x1, 0x2])],
         ["2", "unexpected end of input at byte 0"]);
+
+-- A count of digits reads as the number they write, on either side of a full step and past two of them, in decimal and in hexadecimal; and one that is no digit is refused where it stands.
+test a_count_of_digits_reads_as_the_number_they_write =>
+    let decimal(count: Nat, input: Str) -> Str =>
+        shown(Parse/run(Parse/str/digits(count), input), Nat/to_str);
+    let hex(count: Nat, input: Str) -> Str =>
+        shown(Parse/run(Parse/str/hex_digits(count), input), Nat/to_str);
+    Test/equal(
+        Str/join(
+            [
+                decimal(0, ""),
+                decimal(9, "123456789"),
+                decimal(10, "1234567890"),
+                decimal(20, "12345678900000000001"),
+                decimal(3, "12x"),
+                hex(7, "fffffff"),
+                hex(8, "10000000"),
+                hex(16, "ffffffffffffffff")],
+            "|"),
+        "0|123456789|1234567890|12345678900000000001|expected digit at byte 2|268435455|268435456|18446744073709551615");
