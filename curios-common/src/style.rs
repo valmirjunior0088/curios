@@ -14,9 +14,9 @@ pub enum Kind {
     Goal,
     /// An exact finding nothing stops on.
     Lint,
-    /// A declaration asked about by its path, its whole text following the block.
+    /// A declaration asked about by its path or its place.
     Declaration,
-    /// A module asked about by its path, the names it exposes following the block.
+    /// A module asked about by its path or its place.
     Module,
     /// A term asked about by its place, where no name stands.
     Term,
@@ -47,7 +47,7 @@ impl Kind {
         }
     }
 
-    /// Whether a report of this kind shows the code at its own place: every kind but a declaration's, whose whole text follows the block, and a module's, whose names do. A term's place is the term.
+    /// Whether a report of this kind shows the code at its own place, where no entry on its block shows it already ([`Report::listing`](crate::Report::listing)): every kind but a declaration's and a module's, whose place is where a name is written and says nothing more of it. A term's place is the term.
     pub fn quotes_its_place(self) -> bool {
         !matches!(self, Kind::Declaration | Kind::Module)
     }

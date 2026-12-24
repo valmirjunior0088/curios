@@ -204,6 +204,40 @@ fn a_listings_block_hangs_each_entry_on_its_trunk() {
     );
 }
 
+/// A block whose entries show what it is about quotes no code at its own place, and the same block with none quotes it.
+#[test]
+fn a_block_quotes_its_place_only_where_no_entry_shows_it() {
+    let text = "let point: {along: Nat};\n";
+    let at = text.find("along").unwrap();
+    let place = Span::new(Source::held("lib.crs", text), at, at + 5);
+    let report = Report::about(About::Place(place), Said::line("along")).stating("a field");
+    let entry = "struct Point: pub Type {\n    along: Nat,\n}".to_string();
+
+    assert_eq!(
+        report.listing(Kind::Field, &Style::plain(), &[entry]),
+        concat!(
+            "along\n",
+            "│  a field\n",
+            "├─ struct Point: pub Type {\n",
+            "│      along: Nat,\n",
+            "│  }\n",
+            "└─ [field] lib.crs:1:13",
+        )
+    );
+    assert_eq!(
+        report.listing(Kind::Field, &Style::plain(), &[]),
+        concat!(
+            "along\n",
+            "│  a field\n",
+            "│\n",
+            "│  1 │ let point: {along: Nat};\n",
+            "│    │             ^^^^^\n",
+            "│\n",
+            "└─ [field] lib.crs:1:13",
+        )
+    );
+}
+
 /// Every pane of one report shares a gutter: a line's number ends in the column the widest ends in, so the code of each begins in one column.
 #[test]
 fn the_panes_of_a_report_share_one_gutter() {
