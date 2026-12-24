@@ -4,6 +4,8 @@
 //!
 //! **The acts.** A node uses, lends, shares, lifts and gives what it names, one act after another and nothing set down until all is lifted. A lift needs one sure place, no mark there or above and no lent root over it; what is lent, shared or given is whole, with no hole in it; a lost name is used by nothing. A write lifts what it writes into and loses every name of it.
 //!
+//! **Why it holds.** After every node, a name not lost stands at one of its places or is a constant; a slot still pointing at what was lifted out of it is a hole; what something else holds is marked, or its name or its slot is shared; and only lost names point at what was given or written over. A lift asks for one sure place and no mark there or above, so nothing else holds what it takes; and a join keeps every place, hole and mark of each path, and a name lost on one is lost.
+//!
 //! **What is stated is only checked.** How each parameter takes what it is handed, what each result is, which constructions and which slots are shared and which writes are made are [`Stated`], by whoever proposes them. A refusal names what it weakens ([`Ask`]), [`settle`] weakens it by one step and judges again what reads it, and what stands is each function's last judgment, which refused nothing. With everything shared and nothing written there is nothing to refuse, so it ends.
 //!
 //! **Believed beside it**: which values may be objects, which constants may reach a value, the tests of a tag around a node, and the reads that show a slot kept.

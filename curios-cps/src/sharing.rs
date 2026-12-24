@@ -65,7 +65,7 @@ pub fn in_place(module: &Module, plan: Plan, copies: &BTreeMap<FunctionId, Copie
     writes(&believed, plan.carried(copies))
 }
 
-/// The version of a function a judgment is of: its base version, or its reuse version, which assumes unique the parameters it takes apart at a row.
+/// The version of a function a judgment is of: its base version, or its reuse version, which may own the parameters it takes apart as a row, where the base version is only lent them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum World {
     Base,
