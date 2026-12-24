@@ -2,10 +2,10 @@
 
 use {
     crate::{
-        EmissionBody, EmissionModule, EmissionTail, hoist_consts, lower, structurize,
-        test_support::*, value_id, value_name,
+        EmissionBody, EmissionData, EmissionModule, EmissionTail, EmissionValue, hoist_consts,
+        lower, structurize, test_support::*, value_id, value_name,
     },
-    std::collections::BTreeSet,
+    std::collections::{BTreeMap, BTreeSet},
 };
 
 #[test]
@@ -43,17 +43,18 @@ fn big_scalars_and_their_aggregates_hoist_into_start_initialized_globals() {
     assert_eq!(refusals_besides_the_exit(&wat), 0);
 }
 
-/// Every binding hoisting interns is constant data as `curios_cps::Module::constant_data` states it: the values a rebuild in place never writes into, since one interned global serves every use of an equal constant. A name structurization mints for itself is no value of the module, and is not asked about.
+/// Every binding hoisting interns is constant data as `curios_cps::Module::constant_data` states it: the values a rebuild in place never writes into, since one interned global serves every use of an equal constant. A name the emitter mints is held to it as well: it is a literal's or a closure's, and no list, tuple or row.
 #[test]
 fn every_hoisted_binding_is_constant_data() {
-    let mut asked = 0;
-    for module in [
-        constant_tuple_pair(),
-        runtime_tuple(),
-        tuple_project(),
-        bytes_len(),
-        list_len(),
-        big_tuple(),
+    // Each module beside how many of its own values hoist.
+    for (module, constants) in [
+        (constant_tuple_pair(), 2),
+        (runtime_tuple(), 0),
+        (tuple_project(), 1),
+        (bytes_len(), 1),
+        (list_len(), 1),
+        (big_tuple(), 1),
+        (constant_row(), 2),
     ] {
         let representation = curios_cps::representation(&module);
         let mut structured = structurize(&lower(
@@ -61,12 +62,10 @@ fn every_hoisted_binding_is_constant_data() {
             &representation.results,
             module.entry_suspension(),
         ));
-        let before = bound(&mut structured);
+        let mut hoisted = bound(&mut structured);
         hoist_consts(&mut structured);
-        let hoisted = before
-            .difference(&bound(&mut structured))
-            .cloned()
-            .collect::<BTreeSet<_>>();
+        let left = bound(&mut structured);
+        hoisted.retain(|name, _| !left.contains_key(name));
         let named = |values: &mut dyn Iterator<Item = curios_cps::ValueId>| {
             values
                 .map(|value| value_name(value_id(value)).as_string())
@@ -76,15 +75,20 @@ fn every_hoisted_binding_is_constant_data() {
         let values = named(&mut module.value_ids());
         let stray = hoisted
             .iter()
-            .filter(|name| values.contains(*name) && !constant.contains(*name))
+            .filter(|(name, built)| {
+                (**built || values.contains(*name)) && !constant.contains(*name)
+            })
             .collect::<Vec<_>>();
         assert!(
             stray.is_empty(),
             "{stray:?} hoisted beside constant data {constant:?}"
         );
-        asked += hoisted.iter().filter(|name| values.contains(*name)).count();
+        assert_eq!(
+            hoisted.keys().filter(|name| values.contains(*name)).count(),
+            constants,
+            "{hoisted:?}"
+        );
     }
-    assert!(asked > 0, "no fixture hoists a value of its module");
 }
 
 /// A block takes its own parameters and no other: one that reads a value bound before it reads it where the function holds it, so a jump into it hands nothing for that value, and hoisting the value leaves the block and its edges as they stand.
@@ -144,18 +148,24 @@ fn parameters(structured: &mut EmissionModule) -> (usize, usize) {
     (taken, handed)
 }
 
-/// The names every region of `structured` binds.
-fn bound(structured: &mut EmissionModule) -> BTreeSet<String> {
-    let mut names = BTreeSet::new();
+/// The names every region of `structured` binds, each with whether it is bound to a list, a tuple or a row.
+fn bound(structured: &mut EmissionModule) -> BTreeMap<String, bool> {
+    let mut names = BTreeMap::new();
     for region in structured.regions_mut() {
         collect(region, &mut names);
     }
     names
 }
 
-fn collect(region: &EmissionBody, names: &mut BTreeSet<String>) {
-    for (name, _) in region.values() {
-        names.insert(name.as_string());
+fn collect(region: &EmissionBody, names: &mut BTreeMap<String, bool>) {
+    for (name, value) in region.values() {
+        let built = matches!(
+            value,
+            EmissionValue::Pure(
+                EmissionData::List(_) | EmissionData::Tuple(_) | EmissionData::Row(..)
+            )
+        );
+        names.insert(name.as_string(), built);
     }
     for (_, block) in region.blocks() {
         collect(&block.region, names);

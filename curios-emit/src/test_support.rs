@@ -1239,6 +1239,83 @@ pub fn big_tuple() -> curios_cps::Module {
     module
 }
 
+/// `main` binds a list of numbers and a constant row over it and the closure of `answer`, which reads nothing bound outside it: a structure the start function builds once, holding a list a write in place would be seen through. It then reads the list's length off the row.
+pub fn constant_row() -> curios_cps::Module {
+    let mut module = curios_cps::Module::new();
+    let row = module.add_row(curios_cps::Row {
+        debug_name: Some("held".into()),
+        slots: vec![curios_cps::Slot::List, curios_cps::Slot::Closure(0)],
+    });
+    let main = module.reserve_function();
+    let main_return = module.reserve_continuation();
+    let answer = module.reserve_function();
+    let answer_return = module.reserve_continuation();
+    let [list, held, got, len] =
+        ["list", "held", "got", "len"].map(|name| module.add_value(Some(name.into())));
+
+    let answer_body = module.add_node(curios_cps::Node::ApplyCont(curios_cps::Edge {
+        target: answer_return,
+        args: vec![nat(0)],
+    }));
+    module.define_function(
+        answer,
+        curios_cps::Function {
+            lineage: None,
+            debug_name: Some("answer".into()),
+            params: vec![],
+            return_cont: answer_return,
+            body: answer_body,
+            droppable: curios_cps::Droppable::Never,
+            terminates: false,
+        },
+    );
+
+    let exit = module.add_node(halt(vec![curios_cps::Atom::Value(len)]));
+    let measure = module.add_node(curios_cps::Node::LetIntrinsic {
+        result: len,
+        op: curios_cps::Intrinsic::ListLen,
+        args: vec![curios_cps::Atom::Value(got)],
+        next: exit,
+    });
+    let read = module.add_node(curios_cps::Node::LetIntrinsic {
+        result: got,
+        op: curios_cps::Intrinsic::RowGet(row, 0),
+        args: vec![curios_cps::Atom::Value(held)],
+        next: measure,
+    });
+    let build_held = module.add_node(curios_cps::Node::LetValue {
+        result: held,
+        value: curios_cps::ValueExpr::Row(
+            row,
+            vec![curios_cps::Atom::Value(list), curios_cps::Atom::Fun(answer)],
+        ),
+        next: read,
+    });
+    let build_list = module.add_node(curios_cps::Node::LetValue {
+        result: list,
+        value: curios_cps::ValueExpr::List(vec![nat(7), nat(8)]),
+        next: build_held,
+    });
+    let bind_answer = module.add_node(curios_cps::Node::LetFun {
+        functions: vec![answer],
+        body: build_list,
+    });
+    module.define_function(
+        main,
+        curios_cps::Function {
+            lineage: None,
+            debug_name: Some("main".into()),
+            params: vec![],
+            return_cont: main_return,
+            body: bind_answer,
+            droppable: curios_cps::Droppable::Never,
+            terminates: false,
+        },
+    );
+    module.set_entry(main);
+    module
+}
+
 /// A `Nat` or `Int` operation grows rather than refusing: the module reaches no refusal but its exit's.
 #[track_caller]
 pub fn assert_refuses_nothing(wat: &str) {
