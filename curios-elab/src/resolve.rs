@@ -939,7 +939,8 @@ fn named_through_formers(
     let (marks, own, asked) = match (&*own, &*asked) {
         (Subterm::StructType(own), Subterm::StructType(asked)) if own.name == asked.name => (
             context
-                .in_hand(context.struct_decl(&own.name))?
+                .struct_decl(&own.name)
+                .expect("a former a term in hand names is in hand")
                 .arity
                 .marks(),
             own.params.clone(),
@@ -947,7 +948,8 @@ fn named_through_formers(
         ),
         (Subterm::InductType(own), Subterm::InductType(asked)) if own.name == asked.name => (
             context
-                .in_hand(context.induct_decl(&own.name))?
+                .induct_decl(&own.name)
+                .expect("a former a term in hand names is in hand")
                 .arity()
                 .marks(),
             own.params.clone(),

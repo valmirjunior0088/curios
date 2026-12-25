@@ -291,10 +291,9 @@ impl Writing {
                 }
             }
             Subterm::InductType(induct_type) => {
-                let Ok(declaration) = context.in_hand(context.induct_decl(&induct_type.name))
-                else {
-                    return embed(term);
-                };
+                let declaration = context
+                    .induct_decl(&induct_type.name)
+                    .expect("a former a term in hand names is in hand");
                 let marks = declaration.arity().marks();
                 let callee = CalleeId::Function(Mention::Declaration(induct_type.name));
                 let params = self.marked(context, &induct_type.params, &marks, &callee);
@@ -314,10 +313,9 @@ impl Writing {
                 )
             }
             Subterm::StructType(struct_type) => {
-                let Ok(declaration) = context.in_hand(context.struct_decl(&struct_type.name))
-                else {
-                    return embed(term);
-                };
+                let declaration = context
+                    .struct_decl(&struct_type.name)
+                    .expect("a former a term in hand names is in hand");
                 let marks = declaration.arity.marks();
                 let callee = CalleeId::Function(Mention::Declaration(struct_type.name));
                 let params = self.marked(context, &struct_type.params, &marks, &callee);
@@ -332,9 +330,9 @@ impl Writing {
             }
             Subterm::Variant(variant) => {
                 // A constructor is called by its family's parameters, every one hidden, then its payload.
-                let Ok(declaration) = context.in_hand(context.induct_decl(&variant.name)) else {
-                    return embed(term);
-                };
+                let declaration = context
+                    .induct_decl(&variant.name)
+                    .expect("a former a term in hand names is in hand");
                 let leading = declaration.parameter_marks();
                 let payload = declaration
                     .payload_plicities(&variant.tag)
@@ -380,9 +378,9 @@ impl Writing {
                 )
             }
             Subterm::Struct(literal) => {
-                let Ok(declaration) = context.in_hand(context.struct_decl(&literal.name)) else {
-                    return embed(term);
-                };
+                let declaration = context
+                    .struct_decl(&literal.name)
+                    .expect("a former a term in hand names is in hand");
                 let (parameters, fields) =
                     (declaration.arity.marks(), declaration.fields().marks());
                 let callee = CalleeId::Structure(literal.name);
