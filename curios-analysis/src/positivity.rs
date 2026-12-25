@@ -230,7 +230,7 @@ pub fn positivity_vectors<D: Driver>(
 ///
 /// A position is field-only where every step to it is a field of a structure, a component of a tuple, or, in the walk of a structure declared at `Type`, the result of a function. A parameter at one is held; a structure at one is met, and an argument it is given at a parameter it holds continues the position; a recursive call reduction left folded is read by what its member's body holds, an argument at a parameter held there continuing the position, and a structure the body meets being met here; anything else — a family, a function's domain, an intrinsic, another stuck form — ends it. A family between ends a path because a case of a variable is stuck where a projection of one reduces, and an applied field is read no further (the `Subterm::Proj` arm of totality's `Grader::shape_read`), so it is fields alone that the size order reads below a binder without end. A function's result continues one because eta by the goal's type projects a structure's fields and applies a function, so two neutrals at a structure that reaches itself through those positions pose their goal again without end; a family ends that too, conversion comparing two neutrals at one by their heads. The step is taken at `Type` alone, where eta is asked: at a proposition two terms convert unread, and a path out of a structure declared at `Type` never comes back through one, every field of a `Prop` structure being a proposition.
 ///
-/// A structure is climbed as a recursive group is ([`climb`]), each of its fields and each of the group's members finding what it holds under what the others are known to hold so far, which is nothing at first: so a structure holds itself where the structures its finding names lead back to it, each by its own finding, whichever of the set is read first and whatever a member no field calls would hold. What a finding names is finite, a structure of the program or a binder that stands for the whole climb, a parameter of the structure or of the member read; an arm's binder is its `match`'s own, which nothing is handed an argument at, and is none. A structure outside the set is read off its declaration as the driver holds it. One judged earlier names none of the set but in the arguments it is handed, so it is read for the parameters it holds alone, and not at all where it is handed none; one not judged yet ([`Driver::judged`]) may name one of the set, so what it leads to is followed as it is of one of the set.
+/// A structure is climbed as a recursive group is ([`climb`]), each of its fields and each of the group's members finding what it holds under what the others are known to hold so far, which is nothing at first: so a structure holds itself where the structures its finding names lead back to it, each by its own finding, whichever of the set is read first and whatever a member no field calls would hold. What a finding names is finite, a structure of the program or a binder that stands for the whole climb, a parameter of the structure or of the member read; an arm's binder is its `match`'s own, which nothing is handed an argument at, and is none. A structure outside the set is read off its declaration as the driver holds it. One judged earlier names none of the set but in the arguments it is handed, so it is read for the parameters it holds alone, and not at all where it is handed none; one not judged yet ([`Driver::judged`]) the strict walk has refused already.
 ///
 /// A node one field's walk has entered is not entered again, told apart by its address and held so the address stays the node's, as the strict-positivity walk's [`Entered`] is: a node a second path reaches holds what it held on the first, and a field typed by a tower of tuples, each level naming the one below twice, is walked in its size and not in its paths.
 struct Holding<'d, 'e, D: Driver> {
@@ -261,7 +261,7 @@ enum Holder {
 struct Held {
     /// Which of the structure's parameters, or of the member's leading lambdas'.
     params: Vec<bool>,
-    /// The structures met that may lead back to the set, of it or not judged yet: what each leads to is its own fields' to say.
+    /// The structures of the set met: what each leads to is its own fields' to say.
     structures: BTreeSet<Global>,
 }
 
@@ -576,20 +576,9 @@ impl<D: Driver> Holding<'_, '_, D> {
                 params: arguments,
                 ..
             }) => {
-                match self.declarations.struct_(name) {
-                    Some(_) => {
-                        reach.structures.insert(*name);
-                    }
-                    None => match self.driver.judged(name) {
-                        Ok(true) => {}
-                        Ok(false) => {
-                            reach.structures.insert(*name);
-                        }
-                        Err(error) => {
-                            self.refused.get_or_insert(error);
-                            return;
-                        }
-                    },
+                // One outside the set is judged: the strict walk refused what reaches one that is not.
+                if self.declarations.struct_(name).is_some() {
+                    reach.structures.insert(*name);
                 }
                 if arguments.is_empty() {
                     return;
