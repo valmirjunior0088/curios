@@ -54,7 +54,7 @@ impl Context<'_> {
     }
 
     /// The visit that replaces each key `open` holds by the identity minted for it here, in key order.
-    fn opening(&mut self, open: &Open) -> Rewrite<impl FnMut(&Lowered) -> Option<Lowered> + use<>> {
+    fn opening(&mut self, open: &Open) -> Rewrite<'static> {
         let mut minted = Minted::default();
         for key in &open.holes {
             minted.holes.insert(*key, self.mint_metavar());
@@ -92,7 +92,7 @@ impl Context<'_> {
 }
 
 /// The visit that notes in `open` each key a term holds, and leaves the term as it is.
-fn collecting(open: Rc<RefCell<Open>>) -> Rewrite<impl FnMut(&Lowered) -> Option<Lowered>> {
+fn collecting(open: Rc<RefCell<Open>>) -> Rewrite<'static> {
     Rewrite::new(move |term: &Lowered| {
         if !term.has_transient() {
             return Some(term.clone());

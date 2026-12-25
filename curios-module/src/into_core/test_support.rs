@@ -170,19 +170,19 @@ pub fn written_type(key: usize) -> Lowered {
 pub fn sorts_in(walk: impl FnOnce(&mut Noting)) -> Vec<LoweredSort> {
     let sorts = Rc::new(RefCell::new(BTreeMap::new()));
     let noted = Rc::clone(&sorts);
-    let mut visit: Noting = Rewrite::new(Box::new(move |term: &Lowered| {
+    let mut visit: Noting = Rewrite::new(move |term: &Lowered| {
         if let Node::Transient(Transient::Sort(sort)) = &**term {
             noted.borrow_mut().insert(sort.key, sort.clone());
         }
         None
-    }));
+    });
     walk(&mut visit);
 
     sorts.take().into_values().collect()
 }
 
 /// The visit [`sorts_in`] hands its walk: one that notes each node and rewrites none.
-pub type Noting = Rewrite<Box<dyn FnMut(&Lowered) -> Option<Lowered>>>;
+pub type Noting = Rewrite<'static>;
 
 /// `src` lowered and elaborated as a program against `established`, its entry inferred.
 fn elaborate_program(

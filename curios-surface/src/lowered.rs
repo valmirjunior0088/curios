@@ -690,23 +690,27 @@ impl Visitor<Lowered, Term> for Disembed {
     fn leave_scope(&mut self, _: usize) {}
 }
 
+/// What replaces a node of a [`Rewrite`], or `None` where it stands.
+type NodeRewrite<'f> = Box<dyn FnMut(&Lowered) -> Option<Lowered> + 'f>;
+
 /// A walk of a lowered term that replaces nodes where they stand, at whatever depth: `rewrite` answers what replaces a node, the node itself where the walk passes over it, or nothing for one rebuilt over its children. A node is answered for once, by its identity, however many occurrences hold it, and what replaces an occurrence stands at the extent it stood at.
-pub struct Rewrite<F> {
-    rewrite: F,
+pub struct Rewrite<'f> {
+    /// Behind a pointer, so the walk is one type and is compiled once.
+    rewrite: NodeRewrite<'f>,
     /// Each node rewritten, by its address, held beside what it was rewritten to so the address names it for as long as the walk does.
     rewritten: HashMap<usize, (Lowered, Lowered)>,
 }
 
-impl<F: FnMut(&Lowered) -> Option<Lowered>> Rewrite<F> {
-    pub fn new(rewrite: F) -> Self {
+impl<'f> Rewrite<'f> {
+    pub fn new(rewrite: impl FnMut(&Lowered) -> Option<Lowered> + 'f) -> Self {
         Self {
-            rewrite,
+            rewrite: Box::new(rewrite),
             rewritten: HashMap::new(),
         }
     }
 }
 
-impl<F: FnMut(&Lowered) -> Option<Lowered>> Visitor<Lowered> for Rewrite<F> {
+impl Visitor<Lowered> for Rewrite<'_> {
     fn term(&mut self, term: &Lowered) -> Lowered {
         let key = term.identity();
         if let Some((_, rewritten)) = self.rewritten.get(&key) {
