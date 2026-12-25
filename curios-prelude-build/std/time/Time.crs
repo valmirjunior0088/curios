@@ -35,7 +35,8 @@ satisfy Eql/Lawful(Time) {
 satisfy Cmp(Time) {
     ..
 }
-and Ord(Time) {
+
+satisfy Ord(Time) {
     ..
 }
 

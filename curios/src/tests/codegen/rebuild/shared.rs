@@ -221,17 +221,17 @@ fn a_branch_read_on_every_round_of_a_loop_is_inserted_into_by_a_copy() {
         &[
             SEARCH_TREE,
             r#"
+            let drip_from(t: Tree, k: Nat, acc: Nat) -> Nat =>
+                match k
+                | 0 => acc
+                | j + 1 =>
+                    match t
+                    | leaf() => acc
+                    | node(l, _, _) => drip_from(t, j, acc + size(insert(l, 70000 + j)))
+                    end
+                end;
             let drip(n: Nat, t: Tree) -> Nat =>
-                let go(k: Nat, acc: Nat) -> Nat =>
-                    match k
-                    | 0 => acc
-                    | j + 1 =>
-                        match t
-                        | leaf() => acc
-                        | node(l, _, _) => go(j, acc + size(insert(l, 70000 + j)))
-                        end
-                    end;
-                go(n, 0);
+                drip_from(t, n, 0);
             "#,
         ]
         .concat(),
@@ -391,8 +391,8 @@ fn a_structure_the_program_only_rebuilds_compiles_and_answers() {
         let insert(m: Option(N), k: Nat, v: Nat) -> Option(N) =>
             match m | none() => Option/some(first(k, v)) | some(t) => Option/some(replace(t, k, v)) end;
         let fold_twigs(tw: T(N), i: Nat, acc: Nat) -> Nat =>
-            match i < 2 | false => acc | true => fold_twigs(tw, i + 1, fold(get2(tw, i), acc)) end
-        and fold(t: N, acc: Nat) -> Nat =>
+            match i < 2 | false => acc | true => fold_twigs(tw, i + 1, fold(get2(tw, i), acc)) end;
+        let fold(t: N, acc: Nat) -> Nat =>
             match t | empty() => acc | leaf(_, v) => acc + v | branch(tw) => fold_twigs(tw, 0, acc) end;
         let walk(n: Nat, m: Option(N)) -> Option(N) => match n | 0 => m | j + 1 => walk(j, insert(m, j, j + 1)) end;
     "#;

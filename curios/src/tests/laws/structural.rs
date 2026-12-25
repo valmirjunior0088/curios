@@ -17,7 +17,7 @@ struct Bounded: pub Type { n: Nat, ok: Holds(n < 10) }
 struct Flags: pub Type { x: Bool, y: Bool }
 struct Box(A: Type): pub Type { held: A }
 struct Holder: pub Type { member: Member, unit: {} }
-and Member: pub Type { unit: {}, holders: List(Holder) }
+struct Member: pub Type { unit: {}, holders: List(Holder) }
 induct Zero: (Nat) -> pub Prop
 | zero(): (0)
 end

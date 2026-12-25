@@ -285,8 +285,8 @@ fn a_member_whose_type_is_a_siblings_call_to_a_universe_is_a_type() {
     let source = r#"
         use /std/{Nat}
 
-        let K(n: Nat) -> Type => match n | 0 => Type | m + 1 => D end
-        and D: K(0) = {held: Nat, tag: Nat};
+        let K(n: Nat) -> Type => match n | 0 => Type | m + 1 => D end;
+        let D: K(0) = {held: Nat, tag: Nat};
 
         let held: D = (held = 3, tag = 0);
 

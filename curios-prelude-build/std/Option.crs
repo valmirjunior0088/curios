@@ -100,7 +100,8 @@ satisfy Monad(Option) {
 satisfy (@A: Type, use Ord(A)) -> Cmp(Option(A)) {
     ..
 }
-and (@A: Type, use Ord(A)) -> Ord(Option(A)) {
+
+satisfy (@A: Type, use Ord(A)) -> Ord(Option(A)) {
     ..
 }
 

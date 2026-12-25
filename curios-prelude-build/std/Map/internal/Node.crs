@@ -67,9 +67,10 @@ pub let Sound(@K: Type, use Hash/Key(K), @V: Type, t: Node(K, V)) -> Prop =>
     match t
     | empty() | leaf(_, _) => True
     | branch(at, tw) => Branched(Twigs(tw.list, at, 0, first_in(tw.list)), 1 < count(tw.list))
-    end
+    end;
+
 --- The twigs of a branch at `at`, the first at the digit `d`, each where it stands under the branch whose first key is `a`.
-pub and Twigs(
+pub let Twigs(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -81,9 +82,10 @@ pub and Twigs(
     match l
     | [] => True
     | [h, ..r] => {Twig(h, at, d, a), Twigs(r, at, d + 1, a)}
-    end
+    end;
+
 --- One twig, at the digit `d`: nothing, or [`Placed`].
-pub and Twig(
+pub let Twig(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -151,8 +153,9 @@ pub let keys(@K: Type, @V: Type, t: Node(K, V)) -> List(K) =>
     | empty() => []
     | leaf(k, _) => [k]
     | branch(_, tw) => keys_in(tw.list)
-    end
-pub and keys_in(@K: Type, @V: Type, l: List(Node(K, V))) -> List(K) =>
+    end;
+
+pub let keys_in(@K: Type, @V: Type, l: List(Node(K, V))) -> List(K) =>
     match l | [] => [] | [h, ..r] => [..keys(h), ..keys_in(r)] end;
 
 --- A node that forks past a position forks past every one before it.
@@ -192,9 +195,10 @@ pub let within(
             (e) => Eq/cong((y: K) => digit(Hash/hash(y), j), e),
             (rest) => match Member/absent(rest) end)
     | branch(at, tw) => within_in(tw.list, at, 0, first_in(tw.list), sound.twigs, x, i, j, prove())
-    end
+    end;
+
 --- A key under twigs placed under a branch's first key `a` agrees with it below the branch's position, and has the digit of the twig holding it there.
-pub and within_in(
+pub let within_in(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -264,9 +268,10 @@ pub let found(
             (n: Node(K, V)) => Holds(Option/is_some(find(n, Hash/hash(x)))),
             Eq/sym(picked(tw.list, digit(Hash/hash(x), at), @prove())),
             inner.1)
-    end
+    end;
+
 --- A key under twigs placed from the digit `d` on stands past `d`, and the twig its digit picks finds it.
-pub and found_in(
+pub let found_in(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -357,9 +362,10 @@ pub let missing(
                 past,
                 k,
                 apart))
-    end
+    end;
+
 --- No twig placed under a branch whose first key is `a`, `c` before the branch's position, finds an encoding whose digit at `c` is not `a`'s.
-pub and missing_in(
+pub let missing_in(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -2140,8 +2146,9 @@ pub let fold(@K: Type, @V: Type, @A: Type, t: Node(K, V), acc: A, f: (K, V, A) -
     | empty() => acc
     | leaf(k, v) => f(k, v, acc)
     | branch(_, tw) => fold_in(tw.list, acc, f)
-    end
-pub and fold_in(
+    end;
+
+pub let fold_in(
     @K: Type,
     @V: Type,
     @A: Type,
@@ -2173,8 +2180,9 @@ pub let same(
         | branch(at2, t2) => at1 == at2 && same_in(t1.list, t2.list)
         | _ => false
         end
-    end
-pub and same_in(
+    end;
+
+pub let same_in(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -2233,8 +2241,9 @@ pub let eq_of_same(
                         Bool/and/second(at1 == at2, same_in(t1.list, t2.list), h)));
             Eq/refl()
         end
-    end
-pub and eq_of_same_in(
+    end;
+
+pub let eq_of_same_in(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -2279,8 +2288,9 @@ pub let same_refl(
             Eql/Lawful/refl(v))
     | branch(at, t) =>
         Bool/and/both(at == at, same_in(t.list, t.list), Eql/Lawful/refl(at), same_refl_in(t.list))
-    end
-pub and same_refl_in(
+    end;
+
+pub let same_refl_in(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -2309,8 +2319,9 @@ pub let collect(@K: Type, @V: Type, t: Node(K, V), acc: List(K)) -> List(K) =>
     | empty() => acc
     | leaf(k, _) => [..acc, k]
     | branch(_, tw) => collect_in(tw.list, acc)
-    end
-pub and collect_in(@K: Type, @V: Type, l: List(Node(K, V)), acc: List(K)) -> List(K) =>
+    end;
+
+pub let collect_in(@K: Type, @V: Type, l: List(Node(K, V)), acc: List(K)) -> List(K) =>
     match l | [] => acc | [h, ..r] => collect_in(r, collect(h, acc)) end;
 
 --- The walk leaves the node's keys behind what it began with.
@@ -2324,8 +2335,9 @@ pub let collected(
     | empty() => Eq/sym(List/concat/empty_r(acc))
     | leaf(_, _) => Eq/refl()
     | branch(_, tw) => collected_in(tw.list, acc)
-    end
-pub and collected_in(
+    end;
+
+pub let collected_in(
     @K: Type,
     @V: Type,
     l: List(Node(K, V)),
@@ -2347,8 +2359,9 @@ pub let entries(@K: Type, @V: Type, t: Node(K, V)) -> List({K, V}) =>
     | empty() => []
     | leaf(k, v) => [(k, v)]
     | branch(_, tw) => entries_in(tw.list)
-    end
-pub and entries_in(@K: Type, @V: Type, l: List(Node(K, V))) -> List({K, V}) =>
+    end;
+
+pub let entries_in(@K: Type, @V: Type, l: List(Node(K, V))) -> List({K, V}) =>
     match l | [] => [] | [h, ..r] => [..entries(h), ..entries_in(r)] end;
 
 --- Appending each entry in turn leaves the node's entries behind what the walk began with.
@@ -2362,8 +2375,9 @@ pub let listed(
     | empty() => Eq/sym(List/concat/empty_r(acc))
     | leaf(_, _) => Eq/refl()
     | branch(_, tw) => listed_in(tw.list, acc)
-    end
-pub and listed_in(
+    end;
+
+pub let listed_in(
     @K: Type,
     @V: Type,
     l: List(Node(K, V)),
@@ -2452,8 +2466,9 @@ pub let mapped(
                     Eq/sym(map_first_in(l, f)),
                     mapped_in(l, at, 0, first_in(l), f, sound.twigs)),
             many = Eq/subst((m: Nat) => Holds(1 < m), Eq/sym(map_count(l, f)), sound.many) }
-    end
-pub and mapped_in(
+    end;
+
+pub let mapped_in(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -2604,9 +2619,10 @@ pub let ascending(
     | empty() => Pairwise/empty()
     | leaf(_, _) => Pairwise/cons((_, i) => match Member/absent(i) end, Pairwise/empty())
     | branch(at, tw) => ascending_in(tw.list, at, 0, first_in(tw.list), sound.twigs)
-    end
+    end;
+
 --- The keys under placed twigs are in strict order.
-pub and ascending_in(
+pub let ascending_in(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -2639,8 +2655,9 @@ pub let least(@K: Type, @V: Type, t: Node(K, V)) -> Option({K, V}) =>
     | empty() => Option/none()
     | leaf(k, v) => Option/some((k, v))
     | branch(_, tw) => least_in(tw.list)
-    end
-pub and least_in(@K: Type, @V: Type, l: List(Node(K, V))) -> Option({K, V}) =>
+    end;
+
+pub let least_in(@K: Type, @V: Type, l: List(Node(K, V))) -> Option({K, V}) =>
     match l
     | [] => Option/none()
     | [h, ..r] =>
@@ -2653,8 +2670,9 @@ pub let greatest(@K: Type, @V: Type, t: Node(K, V)) -> Option({K, V}) =>
     | empty() => Option/none()
     | leaf(k, v) => Option/some((k, v))
     | branch(_, tw) => greatest_in(tw.list)
-    end
-pub and greatest_in(@K: Type, @V: Type, l: List(Node(K, V))) -> Option({K, V}) =>
+    end;
+
+pub let greatest_in(@K: Type, @V: Type, l: List(Node(K, V))) -> Option({K, V}) =>
     match l
     | [] => Option/none()
     | [h, ..r] =>
@@ -2676,8 +2694,9 @@ pub let held(
     | empty() => match Member/absent(i) end
     | leaf(_, _) => (True/qed(), True/qed())
     | branch(_, tw) => held_in(tw.list, x, i)
-    end
-pub and held_in(
+    end;
+
+pub let held_in(
     @K: Type,
     @V: Type,
     l: List(Node(K, V)),
@@ -2721,8 +2740,9 @@ end =>
     | empty() => True/qed()
     | leaf(_, _) => Member/here()
     | branch(_, tw) => least_among_in(tw.list)
-    end
-pub and least_among_in(
+    end;
+
+pub let least_among_in(
     @K: Type,
     @V: Type,
     l: List(Node(K, V)),
@@ -2756,8 +2776,9 @@ end =>
     | empty() => True/qed()
     | leaf(_, _) => Member/here()
     | branch(_, tw) => greatest_among_in(tw.list)
-    end
-pub and greatest_among_in(
+    end;
+
+pub let greatest_among_in(
     @K: Type,
     @V: Type,
     l: List(Node(K, V)),
@@ -2822,8 +2843,9 @@ end =>
                 le_self(k),
             (rest) => match Member/absent(rest) end)
     | branch(at, tw) => least_below_in(tw.list, at, 0, first_in(tw.list), sound.twigs, x, i)
-    end
-pub and least_below_in(
+    end;
+
+pub let least_below_in(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -2884,8 +2906,9 @@ end =>
                 le_self(k),
             (rest) => match Member/absent(rest) end)
     | branch(at, tw) => greatest_above_in(tw.list, at, 0, first_in(tw.list), sound.twigs, x, i)
-    end
-pub and greatest_above_in(
+    end;
+
+pub let greatest_above_in(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -3085,8 +3108,9 @@ pub let entry_key(
                 Member/here(),
             (rest) => match Member/absent(rest) end)
     | branch(_, tw) => entry_key_in(tw.list, e, i)
-    end
-pub and entry_key_in(
+    end;
+
+pub let entry_key_in(
     @K: Type,
     @V: Type,
     l: List(Node(K, V)),
@@ -3128,8 +3152,9 @@ pub let entry_found(
             (n: Node(K, V)) => Eq()(find(n, Hash/hash(e.0)), Option/some(e.1)),
             Eq/sym(picked(tw.list, digit(Hash/hash(e.0), at), @prove())),
             entry_found_in(tw.list, at, 0, first_in(tw.list), sound.twigs, e, i))
-    end
-pub and entry_found_in(
+    end;
+
+pub let entry_found_in(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -3247,9 +3272,10 @@ pub let node_key(
     | leaf(k, _) => then(k, Member/here())
     | branch(at, tw) =>
         one_key(tw.list, at, 0, first_in(tw.list), sound.twigs, prove(), (x, i, _) => then(x, i))
-    end
+    end;
+
 --- Placed twigs some of which hold anything hold a key at or past their first digit, which `then` is handed.
-pub and one_key(
+pub let one_key(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -3633,9 +3659,10 @@ pub let canonical(
                 (w: Sized(Node(K, V), 16)) => Node/branch(at1, w),
                 Sized/eq_of_list(tw1, tw2, lists))
         end
-    end
+    end;
+
 --- Two lists of placed twigs of one length, whose twigs at each key's digit find alike at that key, are one list.
-pub and canonical_in(
+pub let canonical_in(
     @K: Type,
     use Hash/Key(K),
     @V: Type,

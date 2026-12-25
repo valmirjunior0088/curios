@@ -430,7 +430,7 @@ fn a_record_holding_itself_through_a_recursion_another_record_wrote_is_refused()
                     n: Nat,
                     f: (() => let R(k: Nat) -> Type => match k | 0 => B | j + 1 => R(j) end; R(n))(),
                 }
-                and B: Type {
+                struct B: Type {
                     n: Nat,
                     back: Option(${other}),
                     g: (() => let R(k: Nat) -> Type => match k | 0 => Option(B) | j + 1 => R(j) end; R(n))(),
@@ -520,24 +520,23 @@ fn records_that_each_name_every_other_are_judged_together() {
     }
 }
 
-// **A local recursion's call stuck on a variable is its expansion in an arm.** The arm hands on the group whole, its tail stuck, which is a neutral of its tail's type. The refusal beside it swaps the expansion's components.
+// **A recursion's call stuck on a variable is its expansion in an arm.** The arm hands on the call, which is a neutral of its member's type. The refusal beside it swaps the expansion's components.
 #[test]
-fn a_local_recursions_stuck_call_is_its_expansion_in_an_arm() {
+fn a_recursions_stuck_call_is_its_expansion_in_an_arm() {
     control(
         r#"
         use /std/{Bool, Eq, Nat}
 
+        let f(k : Nat) -> {Nat, Nat} => match k | 0 => (0, 1) | j + 1 => f(j) end;
         let expansion(c : Bool, n : Nat)
             -> Eq(@({Nat, Nat}))(
                 match c
                 | true =>
-                    let f(k : Nat) -> {Nat, Nat} => match k | 0 => (0, 1) | j + 1 => f(j) end;
                     f(n)
                 | false => (0, 0)
                 end,
                 match c
                 | true =>
-                    let f(k : Nat) -> {Nat, Nat} => match k | 0 => (0, 1) | j + 1 => f(j) end;
                     (f(n).0, f(n).1)
                 | false => (0, 0)
                 end)
@@ -553,9 +552,9 @@ fn a_local_recursions_stuck_call_is_its_expansion_in_an_arm() {
     });
 }
 
-// **A local recursion's stuck call types the arms of its elimination.** `last(t, n)` unfolds to the group, its tail stuck, which is what the elimination is of. Its arm's binders are opened at the types the constructor gives them only where the group is typed by its tail, and two proofs they bind are one. The refusal beside it binds two numbers.
+// **A recursion's stuck call types the arms of its elimination.** `last(t, n)` unfolds to a stuck call of `f`, which is what the elimination is of. Its arm's binders are opened at the types the constructor gives them only where the call is typed by its member, and two proofs they bind are one. The refusal beside it binds two numbers.
 #[test]
-fn a_local_recursions_stuck_call_types_the_arms_of_its_elimination() {
+fn a_recursions_stuck_call_types_the_arms_of_its_elimination() {
     control(
         r#"
         use /std/{Eq, Nat}
@@ -565,9 +564,9 @@ fn a_local_recursions_stuck_call_types_the_arms_of_its_elimination() {
         | two(a: Holds(0 < 1), b: Holds(0 < 1))
         end
 
+        let f(t: Pair, k: Nat) -> Pair => match k | 0 => t | j + 1 => f(t, j) end;
         let last(t: Pair, n: Nat) -> Pair =>
-            let f(k: Nat) -> Pair => match k | 0 => t | j + 1 => f(j) end;
-            f(n);
+            f(t, n);
 
         let handed(t: Pair, n: Nat)
             -> Eq(@({Holds(0 < 1), Nat}))(
@@ -591,9 +590,9 @@ fn a_local_recursions_stuck_call_types_the_arms_of_its_elimination() {
     });
 }
 
-// **A `let` between the local recursion and the `match` that sticks hides no type.** The group's tail is a `let` as written, which no lookup types, and the stuck `match` once reduced.
+// **A `let` before the `match` that sticks hides no type.** The body is a `let` as written, which no lookup types, and the stuck `match` once reduced.
 #[test]
-fn a_local_recursions_stuck_call_past_a_let_types_the_arms_of_its_elimination() {
+fn a_stuck_match_past_a_let_types_the_arms_of_its_elimination() {
     control(
         r#"
         use /std/{Eq, Nat}
@@ -603,10 +602,10 @@ fn a_local_recursions_stuck_call_past_a_let_types_the_arms_of_its_elimination() 
         | two(a: Holds(0 < 1), b: Holds(0 < 1))
         end
 
+        let f(t: Pair, k: Nat) -> Pair => match k | 0 => t | j + 1 => f(t, j) end;
         let last(t: Pair, n: Nat) -> Pair =>
-            let f(k: Nat) -> Pair => match k | 0 => t | j + 1 => f(j) end;
             let m = n;
-            match m | 0 => t | j + 1 => f(j) end;
+            match m | 0 => t | j + 1 => f(t, j) end;
 
         let handed(t: Pair, n: Nat)
             -> Eq(@({Holds(0 < 1), Nat}))(

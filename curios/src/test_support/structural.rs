@@ -104,8 +104,8 @@ pub const FUNCTION_ONLY: &str = r#"
 pub const MUTUAL_RECURSION: &str = r#"
     use /std/{Nat, List, Proc}
     let ping(n : Nat) -> Nat =>
-        match n | 0 => 0 | p + 1 => pong(p) end
-    and pong(n : Nat) -> Nat =>
+        match n | 0 => 0 | p + 1 => pong(p) end;
+    let pong(n : Nat) -> Nat =>
         match n | 0 => 1 | p + 1 => ping(p) end;
     let entry() -> /std/Io({}) =>
         let taint = List/length(Proc/args()!);

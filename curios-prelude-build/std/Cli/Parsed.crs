@@ -117,8 +117,10 @@ pub induct Parsed: (Command) -> pub Type
     @commands: List(Command),
     values: Values(option_slots(options)),
     chosen: Chosen(commands)): (Command/group(name, about, options, commands))
+end
+
 --- Which of a group's commands a line chose, and what it parsed into against it.
-pub and Chosen: (List(Command)) -> pub Type
+pub induct Chosen: (List(Command)) -> pub Type
 --- The first of the commands, and its parse.
 | here(@c: Command, @rest: List(Command), parsed: Parsed(c)): ([c, ..rest])
 --- One of the commands after the first.

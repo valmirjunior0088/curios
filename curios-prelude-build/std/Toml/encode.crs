@@ -88,8 +88,9 @@ let value_str(v: Toml) -> Str =>
         | true => "{}"
         | false => Fmt/render("{ % }")(pairs_str(Map/to_list(m)))
         end
-    end
-and pairs_str(entries: List({Str, Toml})) -> Str =>
+    end;
+
+let pairs_str(entries: List({Str, Toml})) -> Str =>
     let start: List(Str) = [];
     let parts =
         List/fold(entries, start, (entry, parts) =>

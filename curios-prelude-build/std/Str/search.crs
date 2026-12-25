@@ -1,4 +1,4 @@
-use /std/{Str, Char, Bool, Bytes, Nat, Option, Eq, prove}
+use /std/{Str, Char, Bool, Bytes, Byte, Nat, Option, Eq, prove}
 use /std/Str/{At}
 use /std/Bool/{Holds}
 
@@ -116,6 +116,51 @@ let found_at(
         progress = prove());
 
 -- Searched as bytes, one walk over what follows `from`: a valid needle begins with a byte no character continues, so where its bytes stand they stand where a character begins, and valid text that holds them goes on past them as valid text. No character is decoded.
+-- `occurrence` where the walk has come to: `b` is what follows `from` past its first `k` bytes, and `lead` the needle's first byte.
+let occurrence_from(
+    s: Str,
+    from: At(s),
+    needle: Str,
+    @some: Holds(0 < Bytes/length(needle.bytes)),
+    lead: Byte,
+    b: Bytes,
+    k: Nat,
+    @w: Holds(k <= Bytes/length(Str/after(s, from).bytes)),
+    @e: Eq()(Bytes/drop(Str/after(s, from).bytes, k, @w), b),
+) -> Option(Found(s, from)) =>
+    let n = Bytes/length(needle.bytes);
+    let rest = Str/after(s, from);
+    match b
+    | 0x[] => Option/none()
+    | 0x[h, ..t] =>
+        let onward = Str/passing(@rest.bytes, @0x[h], @t, k, w, e);
+        match h == lead
+        | false =>
+            occurrence_from(s, from, needle, @some, lead, t, k + 1, @onward.within, @onward.cut)
+        | true =>
+            match Bool/holds(k + n <= Bytes/length(rest.bytes))
+            | none() =>
+                occurrence_from(s, from, needle, @some, lead, t, k + 1, @onward.within, @onward.cut)
+            | some(inside) =>
+                match Bytes/slice(rest.bytes, k, n, @inside) == needle.bytes
+                | false =>
+                    occurrence_from(
+                        s,
+                        from,
+                        needle,
+                        @some,
+                        lead,
+                        t,
+                        k + 1,
+                        @onward.within,
+                        @onward.cut)
+                | true =>
+                    Option/some(found_at(s, from, needle, some, b, k, @w, @e, @inside, @prove()))
+                end
+            end
+        end
+    end;
+
 --- The first occurrence at or after `from` of the needle whose first character `first` reads, or `none`.
 pub let occurrence(
     s: Str,
@@ -123,37 +168,24 @@ pub let occurrence(
     needle: Str,
     first: {char: Char, past: At(needle), progress: Holds(0 < past.offset)},
 ) -> Option(Found(s, from)) =>
-    let n = Bytes/length(needle.bytes);
-    let some: Holds(0 < n) =
-        Nat/lt/of_lt_le(0, first.past.offset, n, first.progress, first.past.within);
-    let lead_byte = Bytes/get(needle.bytes, 0, @some);
     let rest = Str/after(s, from);
-    let go(
-        b: Bytes,
-        k: Nat,
-        @w: Holds(k <= Bytes/length(rest.bytes)),
-        @e: Eq()(Bytes/drop(rest.bytes, k, @w), b),
-    ) -> Option(Found(s, from)) =>
-        match b
-        | 0x[] => Option/none()
-        | 0x[h, ..t] =>
-            let onward = Str/passing(@rest.bytes, @0x[h], @t, k, w, e);
-            match h == lead_byte
-            | false => go(t, k + 1, @onward.within, @onward.cut)
-            | true =>
-                match Bool/holds(k + n <= Bytes/length(rest.bytes))
-                | none() => go(t, k + 1, @onward.within, @onward.cut)
-                | some(inside) =>
-                    match Bytes/slice(rest.bytes, k, n, @inside) == needle.bytes
-                    | false => go(t, k + 1, @onward.within, @onward.cut)
-                    | true =>
-                        Option/some(
-                            found_at(s, from, needle, some, b, k, @w, @e, @inside, @prove()))
-                    end
-                end
-            end
-        end;
-    go(rest.bytes, 0, @prove(), @Bytes/drop/none(rest.bytes));
+    let some: Holds(0 < Bytes/length(needle.bytes)) =
+        Nat/lt/of_lt_le(
+            0,
+            first.past.offset,
+            Bytes/length(needle.bytes),
+            first.progress,
+            first.past.within);
+    occurrence_from(
+        s,
+        from,
+        needle,
+        @some,
+        Bytes/get(needle.bytes, 0, @some),
+        rest.bytes,
+        0,
+        @prove(),
+        @Bytes/drop/none(rest.bytes));
 
 --- The first occurrence of `needle` in `s`: where it starts and the position past it, or `none`. An empty needle occurs at the start.
 pub let first_occurrence(s: Str, needle: Str) -> Option({start: At(s), past: At(s)}) =>

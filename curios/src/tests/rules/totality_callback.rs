@@ -224,8 +224,8 @@ fn a_callback_a_member_answers_is_graded_as_unrelated() {
             match n
             | 0 => give(n, f)(n + 1)
             | k + 1 => match k | 0 => h(k, f) | j + 1 => f(j) end
-            end
-        and give(m: Nat, g: (Nat) -> True) -> (Nat) -> True =>
+            end;
+        let give(m: Nat, g: (Nat) -> True) -> (Nat) -> True =>
             match m
             | 0 => (_) => True/qed()
             | i + 1 => (_) => h(i, g)
@@ -300,8 +300,8 @@ fn a_callback_handed_to_a_member_at_a_place_its_leading_lambdas_bind_is_graded_w
             match n
             | 0 => wrap(n)(f)
             | k + 1 => f(k)
-            end
-        and wrap(m: Nat) -> ((Nat) -> True) -> True =>
+            end;
+        let wrap(m: Nat) -> ((Nat) -> True) -> True =>
             (g) =>
                 match m
                 | 0 => True/qed()
@@ -335,8 +335,8 @@ fn a_callback_handed_past_a_members_hidden_and_plain_parameters_is_graded_as_unr
             match n
             | 0 => wrap(@A, n)((_) => True/qed())
             | k + 1 => f(k)
-            end
-        and wrap(@B: Type, m: Nat, @_: Holds(0 == 0)) -> ((Nat) -> True) -> True =>
+            end;
+        let wrap(@B: Type, m: Nat, @_: Holds(0 == 0)) -> ((Nat) -> True) -> True =>
             match m
             | 0 => (g) => g(0)
             | k + 1 => (g) => hide(@B, k, g)
@@ -371,8 +371,8 @@ fn a_callback_handed_past_a_members_parameters_through_a_let_is_graded_as_unrela
                 let w = wrap(n);
                 w((_) => True/qed())
             | k + 1 => f(k)
-            end
-        and wrap(m: Nat) -> ((Nat) -> True) -> True =>
+            end;
+        let wrap(m: Nat) -> ((Nat) -> True) -> True =>
             match m
             | 0 => (g) => g(0)
             | k + 1 => (g) => hide(k, g)
@@ -407,8 +407,8 @@ fn a_member_applied_in_part_relates_its_unfilled_places_to_nothing() {
             match n
             | 0 => True/qed()
             | k + 1 => wrap(k)(f)(k)
-            end
-        and wrap(m: Nat) -> ((Nat) -> True) -> (Nat) -> True =>
+            end;
+        let wrap(m: Nat) -> ((Nat) -> True) -> (Nat) -> True =>
             (g) => (z) =>
                 match m
                 | 0 => g(z)
@@ -450,8 +450,8 @@ fn a_callback_handed_to_a_witness_method_is_graded_as_unrelated() {
             match n
             | 0 => wrap(n, f)
             | k + 1 => f(k)
-            end
-        and wrap(m: Nat, g: (Nat) -> True) -> True =>
+            end;
+        let wrap(m: Nat, g: (Nat) -> True) -> True =>
             match m
             | 0 => Relay/relay(m, (_) => True/qed())
             | k + 1 => hide(k, g)
@@ -484,8 +484,8 @@ fn a_callback_is_handed_on_at_the_place_core_counts_hidden_binders_included() {
             match n
             | 0 => wrap(@Nat, n, f, 0)
             | k + 1 => f(k)
-            end
-        and wrap(@_: Type, m: Nat, g: (Nat) -> True, z: Nat) -> True =>
+            end;
+        let wrap(@_: Type, m: Nat, g: (Nat) -> True, z: Nat) -> True =>
             match m
             | 0 => True/qed()
             | k + 1 => hide(@Nat, k, g)
@@ -507,7 +507,7 @@ fn a_callback_is_handed_on_at_the_place_core_counts_hidden_binders_included() {
         });
     aligned
         .refused(&[
-            ("and wrap(@_: Type, m: Nat,", "and wrap(m: Nat,"),
+            ("let wrap(@_: Type, m: Nat,", "let wrap(m: Nat,"),
             ("wrap(@Nat, n, f, 0)", "wrap(n, f, 0)"),
             ("| 0 => True/qed()", "| 0 => g(z)"),
         ])
@@ -702,9 +702,9 @@ fn a_lambda_handed_to_a_list_fold_binds_its_accumulator_below_nothing() {
     });
 }
 
-// A callback handed inside a local member's body stands to the parameters of every member whose body holds it, each graded against its own: `go`, local to `has_zero`, hands `List/any` a lambda, or itself bare, over the children of its own argument, and descends. Each refusal has it hand `List/any` `has_zero`'s children instead, below `t` and below nothing `go` is handed, so `go` visits the same children for ever: graded against `has_zero`'s parameters, or with the standing the callback takes to them, `go`'s call would descend.
+// A callback handed in a member's body stands to that member's parameters and to no caller's: `go`, which `has_zero` hands its own children beside `t`, hands `List/any` a lambda over the children of its own argument, and descends, as `walk` does handing itself bare. The refusals have `go` hand `List/any` the children it was given instead, which are below `has_zero`'s `t` and below nothing of its own, so it visits the same children for ever, and `walk` its own argument.
 #[test]
-fn a_local_member_recurring_through_a_callback_is_graded_against_its_own_parameters() {
+fn a_member_recurring_through_a_callback_is_graded_against_its_own_parameters() {
     let program = control(
         r#"
         use /std/{Nat, Bool, List}
@@ -713,23 +713,23 @@ fn a_local_member_recurring_through_a_callback_is_graded_against_its_own_paramet
         | node(label: Nat, children: List(Rose))
         end
 
+        let go(children: List(Rose), u: Rose) -> Bool =>
+            match u | node(l, cs) => l == 0 || List/any(cs, (c) => go(children, c)) end;
         let has_zero(t: Rose) -> Bool =>
             match t
             | node(label, children) =>
-                let go(u: Rose) -> Bool =>
-                    match u | node(l, cs) => l == 0 || List/any(cs, (c) => go(c)) end;
-                label == 0 || go(t)
+                label == 0 || go(children, t)
             end;
 
         let Zeroed(t: Rose) -> /std/Bool/True =>
             match has_zero(t) | true => /std/Bool/True/qed() | false => /std/Bool/True/qed() end;
 
+        let walk(u: Rose) -> Bool =>
+            match u | node(l, cs) => l == 0 || List/any(cs, walk) end;
         let bare(t: Rose) -> Bool =>
             match t
             | node(label, children) =>
-                let go(u: Rose) -> Bool =>
-                    match u | node(l, cs) => l == 0 || List/any(cs, go) end;
-                label == 0 || go(t)
+                label == 0 || walk(t)
             end;
 
         let Bare(t: Rose) -> /std/Bool/True =>
@@ -742,12 +742,12 @@ fn a_local_member_recurring_through_a_callback_is_graded_against_its_own_paramet
     for (edit, at) in [
         (
             (
-                "List/any(cs, (c) => go(c))",
-                "List/any(children, (c) => go(c))",
+                "List/any(cs, (c) => go(children, c))",
+                "List/any(children, (c) => go(children, c))",
             ),
             "/Zeroed",
         ),
-        (("List/any(cs, go)", "List/any(children, go)"), "/Bare"),
+        (("List/any(cs, walk)", "List/any([u], walk)"), "/Bare"),
     ] {
         program
             .refused(&[edit])
@@ -833,10 +833,10 @@ fn a_callback_handed_to_a_definition_through_a_let_is_graded_where_it_applies_it
             r#"
             use /std/{Nat, Eq}
             let apply(g: (Nat) -> Nat, x: Nat) -> Nat => g(x);
+            let go(i: Nat) -> Nat =>
+                let via: ((Nat) -> Nat, Nat) -> Nat = apply;
+                match i | 0 => 0 | p + 1 => ${callee}(go, ${at}) end;
             let f(n: Nat) -> Nat =>
-                let go(i: Nat) -> Nat =>
-                    let via: ((Nat) -> Nat, Nat) -> Nat = apply;
-                    match i | 0 => 0 | p + 1 => ${callee}(go, ${at}) end;
                 let _: Eq()(go(2), 0) = Eq/refl();
                 go(n);
             /std/print(Nat/to_str(f(3)))

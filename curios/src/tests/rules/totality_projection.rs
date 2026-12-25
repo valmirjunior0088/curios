@@ -53,8 +53,8 @@ fn a_field_of_a_parameters_structure_is_below_the_parameter() {
         end
 
         let eval(e: Expr) -> Nat =>
-            match e | lit(n) => n | both(q) => eval_two(q) end
-        and eval_two(p: Two(Expr)) -> Nat =>
+            match e | lit(n) => n | both(q) => eval_two(q) end;
+        let eval_two(p: Two(Expr)) -> Nat =>
             eval(p.first) + eval(p.second);
 
         let Small(e: Expr) -> /std/Bool/True =>
@@ -116,8 +116,8 @@ fn a_field_of_a_record_built_around_the_argument_is_no_descent() {
         end
 
         let eval(e: Expr) -> Nat =>
-            match e | lit(n) => n | pair(p) => eval_both(p) end
-        and eval_both(b: {Expr, Expr}) -> Nat =>
+            match e | lit(n) => n | pair(p) => eval_both(p) end;
+        let eval_both(b: {Expr, Expr}) -> Nat =>
             eval(b.0) + eval(b.1);
 
         let Small(e: Expr) -> /std/Bool/True =>

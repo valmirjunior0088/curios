@@ -269,8 +269,8 @@ fn a_callback_handed_past_a_members_parameters_is_graded_as_unrelated() {
             match n
             | 0 => wrap(n)((_) => True/qed())
             | k + 1 => f(k)
-            end
-        and wrap(m: Nat) -> ((Nat) -> True) -> True =>
+            end;
+        let wrap(m: Nat) -> ((Nat) -> True) -> True =>
             match m
             | 0 => (g) => g(0)
             | k + 1 => (g) => hide(k, g)
@@ -408,8 +408,8 @@ fn a_let_over_a_variable_an_inversion_solves_is_graded_as_the_variable() {
         let inlined(t : Nat, q : Q(t)) -> Bool =>
             match q
             | c(k) => step(t)
-            end
-        and step(m : Nat) -> Bool =>
+            end;
+        let step(m : Nat) -> Bool =>
             match m
             | 0 => false
             | j + 1 => inlined(j, Q/c(j))
@@ -422,8 +422,8 @@ fn a_let_over_a_variable_an_inversion_solves_is_graded_as_the_variable() {
             let u = t;
             match q
             | c(k) => hop(u)
-            end
-        and hop(m : Nat) -> Bool =>
+            end;
+        let hop(m : Nat) -> Bool =>
             match m
             | 0 => false
             | j + 1 => bound(j, Q/c(j))

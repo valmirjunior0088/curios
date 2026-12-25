@@ -27,14 +27,14 @@ fn witnesses(declared: &str, key: &str, rank: &str) -> String {
         satisfy (@A: Type, use Rank(A)) -> Below(List(A)) {
             below(a, b) => Rank/rank(a, b) == 0,
         }
-        and (@A: Type, use Rank(A)) -> Rank(List(A)) {
+        satisfy (@A: Type, use Rank(A)) -> Rank(List(A)) {
             rank(xs, ys) => ranked(xs, ys),
         }
 
         ${declared}
 
         satisfy Below(${key}) { below(a, b) => Rank/rank(a, b) == 0 }
-        and Rank(${key}) { rank(a, b) => ${rank} }
+        satisfy Rank(${key}) { rank(a, b) => ${rank} }
 
         let law(a: ${key}, b: ${key}) -> Eq()(Below/below(a, b), Rank/rank(a, b) == 0) => Eq/refl();
 
@@ -73,7 +73,7 @@ fn read_off(declared: &str, key: &str, rank: &str, loops: &[(&str, &str)]) {
 fn a_witness_read_off_its_holder_proves_its_law_over_a_structure() {
     read_off("struct Point: Type { x: Nat }", "Point", "a.x + b.x", &[]);
     read_off(
-        "struct Point: Type { x: Nat }\n\n        satisfy Below(Point) { below(a, b) => Rank/rank(a, b) == 0 }\n        and Rank(Point) { rank(a, b) => a.x + b.x }\n\n        struct Points: Type { all: List(Point) }",
+        "struct Point: Type { x: Nat }\n\n        satisfy Below(Point) { below(a, b) => Rank/rank(a, b) == 0 }\n        satisfy Rank(Point) { rank(a, b) => a.x + b.x }\n\n        struct Points: Type { all: List(Point) }",
         "Points",
         "Rank/rank(a.all, b.all)",
         &[],

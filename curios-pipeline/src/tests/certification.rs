@@ -25,8 +25,8 @@ pub let twice: Nat = double(2);
 const VERDICTS: &str = "use /std/{Nat, Byte, Io}
 use /std/Bool/{True}
 
-pub let looping(n: Nat) -> Nat => sibling(n + 1)
-pub and sibling(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => looping(k) end;
+pub let looping(n: Nat) -> Nat => sibling(n + 1);
+pub let sibling(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => looping(k) end;
 
 pub let encloses(n: Nat) -> Nat =>
     let again(k: Nat) -> Nat => again(k);
@@ -302,12 +302,12 @@ fn the_restored_prelude_carries_a_record_covering_every_definition() {
 fn a_sealed_program_marks_its_functions_from_the_certifiers_records() {
     let source = "use /std/{Nat, List, Proc}
 
+let halve(k: Nat, acc: Nat) -> Nat => match k | 0 => acc | j + 1 => halve(j, acc + 2) end;
 let double(n: Nat) -> Nat =>
-    let halve(k: Nat, acc: Nat) -> Nat => match k | 0 => acc | j + 1 => halve(j, acc + 2) end;
     halve(n, 0);
 
+let whirl(k: Nat) -> Nat => whirl(k);
 let spin(n: Nat) -> Nat =>
-    let whirl(k: Nat) -> Nat => whirl(k);
     whirl(n);
 
 let subject : /std/Nat = double(2) + spin(0);

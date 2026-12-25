@@ -21,7 +21,8 @@ satisfy Eql/Lawful(DateTime) {
 satisfy Cmp(DateTime) {
     ..
 }
-and Ord(DateTime) {
+
+satisfy Ord(DateTime) {
     ..
 }
 

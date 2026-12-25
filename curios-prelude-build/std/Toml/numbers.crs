@@ -32,33 +32,41 @@ let magnitude_stop(acc: Nat, seen: Bool, pend: Bool) -> Parse(Str, Nat) =>
 let magnitude_limit: Nat =
     9223372036854775808;
 
-let magnitude(radix: Nat, digit_of: (Char) -> Option(Nat)) -> Parse(Str, Nat) =>
-    let go(acc: Nat, seen: Bool, pend: Bool) -> Parse(Str, Nat) =>
-        let next = Parse/str/peek()!;
-        match next
-        | none() => magnitude_stop(acc, seen, pend)
-        | some(c) =>
-            let n = Char/to_nat(c);
-            match
-            | n == '_' =>
-                match seen && Bool/not(pend)
-                | true =>
-                    let _ = Parse/str/char()!;
-                    go(acc, seen, true)
-                | false => Parse/commit(Parse/fail("malformed underscore"))
-                end
-            | let some(d) = digit_of(c) =>
-                let next = acc * radix + d;
-                match next > magnitude_limit
-                | true => Parse/commit(Parse/fail("integer out of range"))
-                | false =>
-                    let _ = Parse/str/char()!;
-                    go(next, true, false)
-                end
-            | _ => magnitude_stop(acc, seen, pend)
+-- `magnitude` past the digits `acc` holds: `seen` says whether one was read, and `pend` whether an underscore was last.
+let magnitude_from(
+    radix: Nat,
+    digit_of: (Char) -> Option(Nat),
+    acc: Nat,
+    seen: Bool,
+    pend: Bool,
+) -> Parse(Str, Nat) =>
+    let next = Parse/str/peek()!;
+    match next
+    | none() => magnitude_stop(acc, seen, pend)
+    | some(c) =>
+        let n = Char/to_nat(c);
+        match
+        | n == '_' =>
+            match seen && Bool/not(pend)
+            | true =>
+                let _ = Parse/str/char()!;
+                magnitude_from(radix, digit_of, acc, seen, true)
+            | false => Parse/commit(Parse/fail("malformed underscore"))
             end
-        end;
-    go(0, false, false);
+        | let some(d) = digit_of(c) =>
+            let next = acc * radix + d;
+            match next > magnitude_limit
+            | true => Parse/commit(Parse/fail("integer out of range"))
+            | false =>
+                let _ = Parse/str/char()!;
+                magnitude_from(radix, digit_of, next, true, false)
+            end
+        | _ => magnitude_stop(acc, seen, pend)
+        end
+    end;
+
+let magnitude(radix: Nat, digit_of: (Char) -> Option(Nat)) -> Parse(Str, Nat) =>
+    magnitude_from(radix, digit_of, 0, false, false);
 
 let leading_zero() -> Parse(Str, Bool) =>
     Parse/lookahead(
@@ -131,33 +139,31 @@ let digit_run_stop(seen: Bool, pend: Bool) -> Parse(Str, {}) =>
     | _ => Parse/fail("expected digit")
     end;
 
--- Past a run of digits, each `_` in it between two of them.
-let digit_run() -> Parse(Str, {}) =>
-    let go(seen: Bool, pend: Bool) -> Parse(Str, {}) =>
-        let next = Parse/str/peek()!;
-        match next
-        | none() => digit_run_stop(seen, pend)
-        | some(c) =>
-            match
-            | c == '_' =>
-                match seen && Bool/not(pend)
-                | true =>
-                    let _ = Parse/str/char()!;
-                    go(true, true)
-                | false => Parse/commit(Parse/fail("malformed underscore"))
-                end
-            | Char/is_ascii_digit(c) =>
+-- Past a run of digits, each `_` in it between two of them: `seen` says whether a digit was read, and `pend` whether an underscore was last.
+let digit_run_from(seen: Bool, pend: Bool) -> Parse(Str, {}) =>
+    let next = Parse/str/peek()!;
+    match next
+    | none() => digit_run_stop(seen, pend)
+    | some(c) =>
+        match
+        | c == '_' =>
+            match seen && Bool/not(pend)
+            | true =>
                 let _ = Parse/str/char()!;
-                go(true, false)
-            | _ => digit_run_stop(seen, pend)
+                digit_run_from(true, true)
+            | false => Parse/commit(Parse/fail("malformed underscore"))
             end
-        end;
-    go(false, false);
+        | Char/is_ascii_digit(c) =>
+            let _ = Parse/str/char()!;
+            digit_run_from(true, false)
+        | _ => digit_run_stop(seen, pend)
+        end
+    end;
 
 --- The digits of a run, its underscores left out.
 let flt_digits() -> Parse(Str, Str) =>
     let run = Parse/lookahead(Parse/str/take_while((c) => Char/is_ascii_digit(c) || c == '_'))!;
-    let () = digit_run()!;
+    let () = digit_run_from(false, false)!;
     Parse/pure(Str/replace(run, "_", ""));
 
 --- A float's named values, `inf` and `nan`, under either sign.

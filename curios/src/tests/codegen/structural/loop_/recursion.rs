@@ -360,16 +360,16 @@ fn a_map_inserts_leaf_key_is_encoded_through_a_direct_call() {
     );
 }
 
-/// A loop a total definition defines in its body is part of that definition's evaluation, so a call of the definition nothing reads is dropped with its loop; the same loop in a definition the certifier found partial keeps its call, since it may never return. What licenses the drop is the definition's record reaching the function nested in it ([`curios_anf::Function::total`]). The partial loop dispatches on its parameter, so the literal that marks it stays read: one whose parameter only builds its own next value keeps its call with no parameter left to mark it.
+/// A loop a total definition hands its argument to is part of that definition's evaluation, so a call of the definition nothing reads is dropped with its loop; the same call of a loop the certifier found partial is kept, since it may never return ([`curios_anf::Function::total`]). The partial loop dispatches on its parameter, so the literal that marks it stays read: one whose parameter only builds its own next value keeps its call with no parameter left to mark it.
 #[test]
-fn an_unread_call_through_a_total_definitions_local_loop_is_dropped() {
+fn an_unread_call_through_a_total_definition_is_dropped_with_its_loop() {
     const LOCAL_LOOPS: &str = r#"
         use /std/{Nat, List, Proc}
+        let count(k: Nat, acc: Nat) -> Nat => match k | 0 => acc | j + 1 => count(j, acc + 30011) end;
         let tally(n: Nat) -> Nat =>
-            let count(k: Nat, acc: Nat) -> Nat => match k | 0 => acc | j + 1 => count(j, acc + 30011) end;
             count(n, 0);
+        let spin(k: Nat) -> Nat => match k | 0 => 0 | _ => spin(k + 30013) end;
         let whirl(n: Nat) -> Nat =>
-            let spin(k: Nat) -> Nat => match k | 0 => 0 | _ => spin(k + 30013) end;
             spin(n);
         let entry() -> /std/Io({}) =>
             let taint = List/length(Proc/args()!);

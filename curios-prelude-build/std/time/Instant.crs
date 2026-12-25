@@ -18,7 +18,8 @@ satisfy Eql/Lawful(Instant) {
 satisfy Cmp(Instant) {
     ..
 }
-and Ord(Instant) {
+
+satisfy Ord(Instant) {
     ..
 }
 

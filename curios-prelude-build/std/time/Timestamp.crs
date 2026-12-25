@@ -18,7 +18,8 @@ satisfy Eql/Lawful(Timestamp) {
 satisfy Cmp(Timestamp) {
     ..
 }
-and Ord(Timestamp) {
+
+satisfy Ord(Timestamp) {
     ..
 }
 

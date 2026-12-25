@@ -126,8 +126,8 @@ const RECURSIONS: [(&str, &str, &str, &str); 10] = [
         "two members calling each other",
         r#"
         let ping(n: Nat) -> Nat =>
-            match n | 0 => 0 | m + 1 => (pong(m) * 3 + 1) % 1000003 end
-        and pong(n: Nat) -> Nat =>
+            match n | 0 => 0 | m + 1 => (pong(m) * 3 + 1) % 1000003 end;
+        let pong(n: Nat) -> Nat =>
             match n | 0 => 1 | m + 1 => (ping(m) * 5 + 2) % 1000003 end;
         "#,
         "ping(n)",
@@ -197,10 +197,10 @@ const RECURSIONS: [(&str, &str, &str, &str); 10] = [
     (
         "a recursion defined within a recursion",
         r#"
+        let inner(n: Nat, m: Nat) -> Nat =>
+            match m | 0 => n | j + 1 => (inner(n, j) * 3 + 1) % 1000003 end;
         let outer(n: Nat) -> Nat =>
-            let inner(m: Nat) -> Nat =>
-                match m | 0 => n | j + 1 => (inner(j) * 3 + 1) % 1000003 end;
-            match n | 0 => 0 | k + 1 => (outer(k) + inner(n % 7)) % 1000003 end;
+            match n | 0 => 0 | k + 1 => (outer(k) + inner(n, n % 7)) % 1000003 end;
         "#,
         "outer(n)",
         "571106",

@@ -2,18 +2,22 @@ use /std/{Bytes, Byte, Str, Nat, Bool, List, Option, Result}
 use /std/http/{Field, Status, Version, Refusal, read, octets}
 use /std/Bool/{Holds}
 
+-- The lines of `head` from `from`, after those `found` holds, last first.
+let lines_from(
+    head: Bytes,
+    from: Nat,
+    found: List(Bytes),
+    @reached: Holds(from <= Bytes/length(head)),
+) -> List(Bytes) =>
+    match read/line_end(head, from)
+    | some(ended) =>
+        lines_from(head, ended.at + 2, [Bytes/slice(head, from, ended.at - from), ..found])
+    | none() => List/reverse([Bytes/drop(head, from), ..found])
+    end;
+
 --- The lines of a head's bytes, in order, their line ends left out: the start line first.
 pub let lines(head: Bytes) -> List(Bytes) =>
-    let go(
-        from: Nat,
-        found: List(Bytes),
-        @reached: Holds(from <= Bytes/length(head)),
-    ) -> List(Bytes) =>
-        match read/line_end(head, from)
-        | some(ended) => go(ended.at + 2, [Bytes/slice(head, from, ended.at - from), ..found])
-        | none() => List/reverse([Bytes/drop(head, from), ..found])
-        end;
-    go(0, []);
+    lines_from(head, 0, []);
 
 -- The digit `byte` is, or `none`.
 let digit(byte: Byte) -> Option(Nat) =>
@@ -103,24 +107,30 @@ let folded(f: Field, line: Bytes) -> Result(Refusal, Field) =>
     | none() => Result/failure(Refusal/malformed("a field's value holds no control octet"))
     end;
 
+-- The fields the lines left hold, after those `found` holds, last first.
+let fields_from(
+    folding: Bool,
+    rest: List(Bytes),
+    found: List(Field),
+) -> Result(Refusal, List(Field)) =>
+    match rest
+    | [] => Result/success(List/reverse(found))
+    | [line, ..more] =>
+        match indented(line)
+        | false =>
+            let read = field(line)!;
+            fields_from(folding, more, [read, ..found])
+        | true =>
+            match (folding, found)
+            | (true, [last, ..before]) =>
+                let joined = folded(last, line)!;
+                fields_from(folding, more, [joined, ..before])
+            | (true, []) | (false, _) =>
+                Result/failure(Refusal/malformed("a field line begins with whitespace"))
+            end
+        end
+    end;
+
 --- The fields `lines` hold, in order. A line that begins with whitespace is refused, or, where `folding`, read as a space and the rest of the line before it, which a head's first field line has none of.
 pub let fields(lines: List(Bytes), folding: Bool) -> Result(Refusal, List(Field)) =>
-    let go(rest: List(Bytes), found: List(Field)) -> Result(Refusal, List(Field)) =>
-        match rest
-        | [] => Result/success(List/reverse(found))
-        | [line, ..more] =>
-            match indented(line)
-            | false =>
-                let read = field(line)!;
-                go(more, [read, ..found])
-            | true =>
-                match (folding, found)
-                | (true, [last, ..before]) =>
-                    let joined = folded(last, line)!;
-                    go(more, [joined, ..before])
-                | (true, []) | (false, _) =>
-                    Result/failure(Refusal/malformed("a field line begins with whitespace"))
-                end
-            end
-        end;
-    go(lines, []);
+    fields_from(folding, lines, []);

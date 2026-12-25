@@ -144,16 +144,20 @@ let value() -> Parse(Str, Json) =>
         | true => number()
         | false => Parse/fail("expected value")
         end
-    end
-and array: Parse(Str, Json) =
-    Parse/map(bracketed('[', value(), ']', "expected ',' or ']'"), (elems) => Json/arr(elems))
-and object: Parse(Str, Json) =
-    Parse/map(bracketed('{', member(), '}', "expected ',' or '}'"), (pairs) => Json/obj(pairs))
-and member() -> Parse(Str, {Str, Json}) =>
+    end;
+
+let array: Parse(Str, Json) =
+    Parse/map(bracketed('[', value(), ']', "expected ',' or ']'"), (elems) => Json/arr(elems));
+
+let object: Parse(Str, Json) =
+    Parse/map(bracketed('{', member(), '}', "expected ',' or '}'"), (pairs) => Json/obj(pairs));
+
+let member() -> Parse(Str, {Str, Json}) =>
     let () = ws()!;
     let key = raw_str()!;
-    Parse/commit(member_value(key))
-and member_value(key: Str) -> Parse(Str, {Str, Json}) =>
+    Parse/commit(member_value(key));
+
+let member_value(key: Str) -> Parse(Str, {Str, Json}) =>
     let _ = symbol(':')!;
     let val = value()!;
     Parse/pure((key, val));

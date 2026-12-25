@@ -72,7 +72,8 @@ satisfy Spell(Ordering) {
 satisfy Cmp(Ordering) {
     ..
 }
-and Ord(Ordering) {
+
+satisfy Ord(Ordering) {
     ..
 }
 

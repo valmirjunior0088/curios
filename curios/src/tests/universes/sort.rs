@@ -77,6 +77,11 @@ fn a_predicate_into_a_sort_serves_data_and_proofs() {
             match p | refl() => v end;
         let none_below(m: Nat, k: Nat, below: Holds(m < k), within: Holds(k <= 0)) -> False =>
             prove();
+        let descend_within(@S: Type, measure: (S) -> Nat, P: (S) -> Sort, step: (s: S, ih: (t: S, r: Holds(measure(t) < measure(s))) -> P(t)) -> P(s), k: Nat, s: S, within: Holds(measure(s) <= k)) -> P(s) =>
+            match k
+            | 0 => step(s, (t, r) => match none_below(measure(t), measure(s), r, within) end)
+            | kp + 1 => step(s, (t, r) => descend_within(measure, P, step, kp, t, prove()))
+            end;
         let down(
             @S: Type,
             measure: (S) -> Nat,
@@ -84,12 +89,7 @@ fn a_predicate_into_a_sort_serves_data_and_proofs() {
             step: (s: S, ih: (t: S, r: Holds(measure(t) < measure(s))) -> P(t)) -> P(s),
             s: S,
         ) -> P(s) =>
-            let go(k: Nat, s: S, within: Holds(measure(s) <= k)) -> P(s) =>
-                match k
-                | 0 => step(s, (t, r) => match none_below(measure(t), measure(s), r, within) end)
-                | kp + 1 => step(s, (t, r) => go(kp, t, prove()))
-                end;
-            go(measure(s), s, Nat/le/refl(measure(s)));
+            descend_within(measure, P, step, measure(s), s, Nat/le/refl(measure(s)));
         let three: Eq()(3, 3) = Eq/refl();
         let data: Nat = carry((n: Nat) => Nat, three, 38);
         let proof: Holds(Nat/eql(3, 3)) =

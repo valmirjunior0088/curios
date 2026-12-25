@@ -44,7 +44,7 @@ end
 satisfy Eql(Expr) { .. }
 satisfy Eql/Lawful(Expr) { .. }
 satisfy Cmp(Expr) { .. }
-and Ord(Expr) { .. }
+satisfy Ord(Expr) { .. }
 "#;
 
 /// A chain, whose every constructor but the first holds one chain, and a function of another group that answers its second argument.

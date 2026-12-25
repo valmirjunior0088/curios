@@ -33,7 +33,8 @@ satisfy Eql/Lawful(Weekday) {
 satisfy Cmp(Weekday) {
     ..
 }
-and Ord(Weekday) {
+
+satisfy Ord(Weekday) {
     ..
 }
 

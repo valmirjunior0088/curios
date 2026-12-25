@@ -283,8 +283,8 @@ fn a_recursive_group_holds_the_levels_its_unfolding_holds() {
         | node(kids: List(Rose(V)))
         end
         pub let Ok(@V: Type, t: Rose(V)) -> Prop =>
-            match t | leaf(_) => Bool/True | node(kids) => All(kids) end
-        and All(@V: Type, l: List(Rose(V))) -> Prop =>
+            match t | leaf(_) => Bool/True | node(kids) => All(kids) end;
+        let All(@V: Type, l: List(Rose(V))) -> Prop =>
             match l | [] => Bool/True | [x, ..rest] => {Ok(x), All(rest)} end;
         pub struct Held(V: Type): pub Type { t: Rose(V), @ok: Ok(t) }
         pub induct Tree(V: Type): pub Type

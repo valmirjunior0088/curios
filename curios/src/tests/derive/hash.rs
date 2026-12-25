@@ -50,7 +50,7 @@ fn a_derived_encoding_orders_as_the_derived_order_does() {
         satisfy Eql(Pair) { .. }
         satisfy Eql/Lawful(Pair) { .. }
         satisfy Cmp(Pair) { .. }
-        and Ord(Pair) { .. }
+        satisfy Ord(Pair) { .. }
         satisfy Hash(Pair) { .. }
         let shown(o: Ordering) -> Str => match o | lt() => "lt" | eq() => "eq" | gt() => "gt" end;
         let both(a: Pair, b: Pair) -> Str =>

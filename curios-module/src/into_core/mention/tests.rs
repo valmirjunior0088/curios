@@ -66,8 +66,8 @@ let opened(held: Pairing(Colour)) -> Colour =>
 
 let again(count: Colour) -> Colour => again(count);
 
-let even_step(count: Colour) -> Colour => odd_step(count)
-and odd_step(count: Colour) -> Colour => even_step(count);
+let even_step(count: Colour) -> Colour => odd_step(count);
+let odd_step(count: Colour) -> Colour => even_step(count);
 
 test stays_painted => depth(Tree/tip());
 

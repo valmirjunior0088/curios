@@ -83,11 +83,11 @@ fn a_recursive_family_spells_through_its_own_entry_and_re_parses() {
 fn a_mutual_group_derives_as_one() {
     let source = r#"
         use /std/{Nat, Str, Spell, print}
-        induct Tree: pub Type | leaf(Nat) | forest(Forest)
-        and Forest: pub Type | nil() | cons(Tree, Forest)
+        induct Tree: pub Type | leaf(Nat) | forest(Forest) end
+        induct Forest: pub Type | nil() | cons(Tree, Forest)
         end
         satisfy Spell(Tree) { .. }
-        and Spell(Forest) { .. }
+        satisfy Spell(Forest) { .. }
         print(Spell/spell(Tree/forest(Forest/cons(Tree/leaf(1), Forest/nil()))))
         "#;
 

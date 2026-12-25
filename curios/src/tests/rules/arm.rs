@@ -277,7 +277,8 @@ fn a_case_reads_its_own_familys_parameter_in_a_group() {
 
         induct A(n: Nat): Type
         | mkA(h: Holds(n == 1), other: B(true))
-        and B(n: Bool): Type
+        end
+        induct B(n: Bool): Type
         | mkB(h: Holds(n), other: A(0))
         | base()
         end

@@ -51,8 +51,8 @@ fn a_mutual_pair_over_a_list_of_trees_is_read_by_its_unfolding() {
         end
 
         let Ok(@V: Type, t: Rose(V)) -> Prop =>
-            match t | leaf(_) => Bool/True | node(kids) => All(kids) end
-        and All(@V: Type, l: List(Rose(V))) -> Prop =>
+            match t | leaf(_) => Bool/True | node(kids) => All(kids) end;
+        let All(@V: Type, l: List(Rose(V))) -> Prop =>
             match l | [] => Bool/True | [x, ..rest] => {Ok(x), All(rest)} end;
 
         struct Held(V: Type): pub Type { t: Rose(V), @ok: Ok(t) }
@@ -328,9 +328,9 @@ fn a_block_whose_tail_re_sticks_is_read_by_its_tail() {
     let definition = r#"
         use /std/{Nat}
 
+        let Inner(X: Type, k: Nat) -> Type => match k | 0 => X | j + 1 => {Nat, Inner(X, j)} end;
         let Outer(X: Type, n: Nat) -> Type =>
-            let Inner(k: Nat) -> Type => match k | 0 => X | j + 1 => {Nat, Inner(j)} end;
-            Inner(n);
+            Inner(X, n);
 
         induct Good: pub Type
         | c(n: Nat, f: Outer(Good, n))
@@ -344,13 +344,13 @@ fn a_block_whose_tail_re_sticks_is_read_by_its_tail() {
     assert_eq!(run(definition), b"inner only");
 }
 
-// A binder typed by a definition that answers a type through a local recursion applied in its tail is classified as the call it is: `f(n)` is forced to the block whose tail `a(n)` re-sticks on `n`, and its sort is read off the member's type, where a block read by no rule left the certifier refusing a program the elaborator admits.
+// A binder typed by a definition that answers a type through a recursion it calls is classified as the call it is: `f(n)` is forced to `a(n)`, which re-sticks on `n`, and its sort is read off the member's type.
 #[test]
-fn a_binder_typed_through_a_local_recursion_is_classified() {
+fn a_binder_typed_through_a_recursion_is_classified() {
     let source = r#"
         use /std/{Nat}
+        let a(k: Nat) -> Type => match k | 0 => Nat | s + 1 => a(s) end;
         pub let f(n: Nat) -> Type =>
-            let a(k: Nat) -> Type => match k | 0 => Nat | s + 1 => a(s) end;
             a(n);
         pub let same(x: f(3)) -> f(3) => x;
         pub let g(n: Nat, x: f(n)) -> Nat => 0;
@@ -359,13 +359,13 @@ fn a_binder_typed_through_a_local_recursion_is_classified() {
     assert_eq!(run(source), b"x");
 }
 
-// A type computed by two local recursions, the second calling the first, is forced to a block that stands in another, and is classified by the innermost tail wherever it is asked for: a parameter's by the certifier, and a field's and a payload's by erasure too.
+// A type computed by a local function that hands on to a recursion is forced to the recursion's call, and is classified by it wherever it is asked for: a parameter's by the certifier, and a field's and a payload's by erasure too.
 #[test]
-fn a_type_computed_by_one_local_recursion_through_another_is_classified() {
+fn a_type_computed_by_a_recursion_through_a_local_function_is_classified() {
     let source = r#"
         use /std/{Nat}
+        let first(k: Nat) -> Type => match k | 0 => {} | j + 1 => {first(j)} end;
         let T(n: Nat) -> Type =>
-            let first(k: Nat) -> Type => match k | 0 => {} | j + 1 => {first(j)} end;
             let second(k: Nat) -> Type => match k | 0 => Nat | j + 1 => first(j) end;
             second(n);
         let given(n: Nat, _t: T(n)) -> Nat => n;
@@ -379,13 +379,13 @@ fn a_type_computed_by_one_local_recursion_through_another_is_classified() {
     assert_eq!(run(source), b"7");
 }
 
-// The tail of a kept block is forced before it is read, so a `let` between the local recursion and the `match` that sticks hides nothing.
+// A kept call is forced before it is read, so a `let` before the `match` that sticks hides nothing.
 #[test]
-fn a_type_computed_past_a_let_inside_a_local_recursion_is_classified() {
+fn a_type_computed_past_a_let_and_through_a_recursion_is_classified() {
     let source = r#"
         use /std/{Nat}
+        let below(j: Nat) -> Type => match j | 0 => Nat | s + 1 => below(s) end;
         pub let T(n: Nat) -> Type =>
-            let below(j: Nat) -> Type => match j | 0 => Nat | s + 1 => below(s) end;
             let m = n;
             match m | 0 => Nat | _ => below(m) end;
         pub let given(n: Nat, _t: T(n)) -> Nat => n;
@@ -399,8 +399,8 @@ fn a_type_computed_past_a_let_inside_a_local_recursion_is_classified() {
 fn a_list_literal_at_a_type_computed_past_a_let_is_classified() {
     let source = r#"
         use /std/{List, Nat}
+        let below(j: Nat) -> Type => match j | 0 => Nat | s + 1 => below(s) end;
         let T(n: Nat) -> Type =>
-            let below(j: Nat) -> Type => match j | 0 => Nat | s + 1 => below(s) end;
             let m = n;
             match m | 0 => Nat | _ => below(m) end;
         let one(n: Nat, t: T(n)) -> List(T(n)) => [t];

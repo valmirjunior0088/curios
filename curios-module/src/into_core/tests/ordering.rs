@@ -48,8 +48,8 @@ fn a_definition_that_names_itself_lowers_to_a_group_of_one() {
 fn the_members_of_a_declared_group_are_items_of_their_own() {
     let definitions = lowered_definitions(
         r#"
-        pub let f : Type = g
-        and g : Type = f;
+        pub let f : Type = g;
+        let g : Type = f;
         Type
         "#,
     );

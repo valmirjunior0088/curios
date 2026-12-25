@@ -22,7 +22,7 @@ fn a_derived_comparison_reads_a_written_order() {
             | high() => match y | low() => Ordering/lt() | high() => Ordering/eq() end
             end;
         satisfy Cmp(Two) { .. }
-        and Ord(Two) {
+        satisfy Ord(Two) {
             ord = reversed,
         }
         satisfy Ord/Lawful(Two) {

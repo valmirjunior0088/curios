@@ -423,25 +423,27 @@ let below_root(path: Str) -> Str =>
     | none() => path
     end;
 
+-- `kept`, then what is left of `segments` with its `.` and `..` removed.
+let undotted(segments: List(Str), kept: List(Str)) -> List(Str) =>
+    match segments
+    | [] => kept
+    | [s, ..more] =>
+        let closed(k: List(Str)) -> List(Str) =>
+            match more | [] => [..k, ""] | _ => k end;
+        match s
+        | "." => undotted(more, closed(kept))
+        | ".." =>
+            undotted(
+                more,
+                closed(
+                    match List/length(kept) | 0 => [] | n + 1 => List/take(kept, n) end))
+        | _ => undotted(more, [..kept, s])
+        end
+    end;
+
 -- `path` with its `.` and `..` segments removed, as RFC 3986 §5.2.4 removes them: a `.` is dropped and a `..` drops the segment before it, neither climbing past the root, and either one ending the path leaves it ending in `/`.
 let without_dots(path: Str) -> Str =>
-    let walk(segments: List(Str), kept: List(Str)) -> List(Str) =>
-        match segments
-        | [] => kept
-        | [s, ..more] =>
-            let closed(k: List(Str)) -> List(Str) =>
-                match more | [] => [..k, ""] | _ => k end;
-            match s
-            | "." => walk(more, closed(kept))
-            | ".." =>
-                walk(
-                    more,
-                    closed(
-                        match List/length(kept) | 0 => [] | n + 1 => List/take(kept, n) end))
-            | _ => walk(more, [..kept, s])
-            end
-        end;
-    Str/concat("/", Str/join(walk(Str/split(below_root(path), "/"), []), "/"));
+    Str/concat("/", Str/join(undotted(Str/split(below_root(path), "/"), []), "/"));
 
 -- `reference` beside the last segment of `base`, as RFC 3986 §5.2.3 merges a relative path.
 let merged(base: Str, reference: Str) -> Str =>

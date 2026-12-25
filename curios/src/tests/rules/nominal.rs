@@ -108,7 +108,8 @@ fn a_members_cases_are_read_by_no_sibling_wherever_each_is_written() {
         pub induct A: pub Type
         | a0()
         | a1(b: B, y: Nat)
-        pub and B: pub Type
+        end
+        pub induct B: pub Type
         | b0()
         | b1(a: A)
         end
@@ -124,7 +125,8 @@ fn a_members_cases_are_read_by_no_sibling_wherever_each_is_written() {
         pub induct B: pub Type
         | b0()
         | b1(a: A)
-        pub and A: pub Type
+        end
+        pub induct A: pub Type
         | a0()
         | a1(b: B, y: Nat)
         end

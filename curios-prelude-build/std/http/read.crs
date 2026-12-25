@@ -143,25 +143,27 @@ let hex(byte: Byte) -> Option(Nat) =>
     | _ => Option/none()
     end;
 
+-- `chunk_size` from `i`, past `digits` digits that make `value`.
+let chunk_size_from(line: Bytes, i: Nat, value: Nat, digits: Nat) -> Option(Nat) =>
+    match Bool/holds(i < Bytes/length(line))
+    | none() =>
+        match digits | 0 => Option/none() | _ => Option/some(value) end
+    | some(inside) =>
+        let byte = Bytes/get(line, i, @inside);
+        match hex(byte)
+        | some(d) => chunk_size_from(line, i + 1, value * 16 + d, digits + 1)
+        | none() =>
+            match Byte/to_nat(byte) == ';' && digits != 0
+                && Bytes/all(Bytes/drop(line, i), Field/Value/admits)
+            | true => Option/some(value)
+            | false => Option/none()
+            end
+        end
+    end;
+
 -- A chunk's size, read from its size line: hexadecimal digits, one or more, then nothing or an extension, which begins with `;` and holds no control octet. Anything else is no size line.
 let chunk_size(line: Bytes) -> Option(Nat) =>
-    let go(i: Nat, value: Nat, digits: Nat) -> Option(Nat) =>
-        match Bool/holds(i < Bytes/length(line))
-        | none() =>
-            match digits | 0 => Option/none() | _ => Option/some(value) end
-        | some(inside) =>
-            let byte = Bytes/get(line, i, @inside);
-            match hex(byte)
-            | some(d) => go(i + 1, value * 16 + d, digits + 1)
-            | none() =>
-                match Byte/to_nat(byte) == ';' && digits != 0
-                    && Bytes/all(Bytes/drop(line, i), Field/Value/admits)
-                | true => Option/some(value)
-                | false => Option/none()
-                end
-            end
-        end;
-    go(0, 0, 0);
+    chunk_size_from(line, 0, 0, 0);
 
 --- How far into a chunk the reading of a chunked body has come, in bytes held that begin at the chunk's size line.
 pub induct Chunking: pub Type
@@ -229,9 +231,10 @@ let size_from(
                 end
             end
         end
-    end
+    end;
+
 -- A chunk whose size line ends at `at` and states `size`: its data once it and the line end after it have arrived, read on into the chunks after it.
-and data_from(
+let data_from(
     limits: Limits,
     content: Bytes,
     at: Nat,

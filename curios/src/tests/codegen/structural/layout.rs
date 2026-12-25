@@ -147,6 +147,16 @@ fn a_family_of_three_hundred_constructors_takes_its_own_arms() {
         ${constructors}
         end
 
+        let show(read: (Big) -> Nat, bigs: List(Big), acc: Str) -> Str =>
+            match bigs
+            | [] => acc
+            | [big, ..rest] => show(read, rest, Str/concat(acc, Str/concat(" ", Nat/to_str(read(big)))))
+            end;
+        let walk(pick: (Nat) -> Big, k: Nat, acc: List(Big)) -> List(Big) =>
+            match k
+            | 0 => acc
+            | m + 1 => walk(pick, m, [..acc, pick(m)])
+            end;
         let entry() -> /std/Io({}) =>
             let taint = List/length(Proc/args()!);
             let pick(k: Nat) -> Big =>
@@ -160,17 +170,7 @@ fn a_family_of_three_hundred_constructors_takes_its_own_arms() {
                 match big
                 ${arms}
                 end;
-            let walk(k: Nat, acc: List(Big)) -> List(Big) =>
-                match k
-                | 0 => acc
-                | m + 1 => walk(m, [..acc, pick(m)])
-                end;
-            let show(bigs: List(Big), acc: Str) -> Str =>
-                match bigs
-                | [] => acc
-                | [big, ..rest] => show(rest, Str/concat(acc, Str/concat(" ", Nat/to_str(read(big)))))
-                end;
-            /std/print(show(walk(taint, []), ""));
+            /std/print(show(read, walk(pick, taint, []), ""));
         entry()
         "#,
         constructors,
@@ -244,12 +244,12 @@ fn a_text_two_arms_walk_is_measured_in_those_arms_alone() {
             | _ => Event/pair(k, k * k)
             end;
 
+        let walk(t: Bytes, a: Nat) -> Nat =>
+            match t
+            | 0x[] => a
+            | 0x[h, ..r] => walk(r, (a * 31 + Byte/to_nat(h) * 7 + 5) % 65521)
+            end;
         let score(event: Event, acc: Nat, k: Nat) -> Nat =>
-            let walk(t: Bytes, a: Nat) -> Nat =>
-                match t
-                | 0x[] => a
-                | 0x[h, ..r] => walk(r, (a * 31 + Byte/to_nat(h) * 7 + 5) % 65521)
-                end;
             match event
             | quiet() => acc + 1
             | pair(x, y) => (x * 3 + y * 5 + acc * 7 + k) % 65521
@@ -371,18 +371,18 @@ fn a_two_way_dispatch_is_a_branch_not_a_table() {
         | right(Nat)
         end
 
+        let decide(flag: Bool, n : Nat, acc : Nat) -> Nat =>
+            match n
+            | 0 => acc
+            | m + 1 =>
+                let chosen : Pair = match flag | true => Pair/left(m) | false => Pair/right(m) end;
+                let folded = match chosen | left(x) => x + 65521 | right(x) => x + 65519 end;
+                decide(flag, m, acc + folded)
+            end;
         let entry() -> /std/Io({}) =>
             let taint = List/length(Proc/args()!);
             let flag : Bool = taint == 0;
-            let decide(n : Nat, acc : Nat) -> Nat =>
-                match n
-                | 0 => acc
-                | m + 1 =>
-                    let chosen : Pair = match flag | true => Pair/left(m) | false => Pair/right(m) end;
-                    let folded = match chosen | left(x) => x + 65521 | right(x) => x + 65519 end;
-                    decide(m, acc + folded)
-                end;
-            /std/print(Nat/to_str(decide(taint + 3, 0) + decide(taint + 4, 1)));
+            /std/print(Nat/to_str(decide(flag, taint + 3, 0) + decide(flag, taint + 4, 1)));
         entry()
         "#;
 
@@ -412,18 +412,18 @@ fn a_tuple_is_read_at_its_own_final_type() {
         | link(Nat, Chain)
         end
 
+        let total(c : Chain, acc : Nat) -> Nat =>
+            match c
+            | stop() => acc
+            | link(v, rest) => total(rest, (acc + v) % 999983)
+            end;
+        let build(n : Nat, acc : Chain) -> Chain =>
+            match n
+            | 0 => acc
+            | m + 1 => build(m, Chain/link(m, acc))
+            end;
         let entry() -> /std/Io({}) =>
             let taint = List/length(Proc/args()!);
-            let build(n : Nat, acc : Chain) -> Chain =>
-                match n
-                | 0 => acc
-                | m + 1 => build(m, Chain/link(m, acc))
-                end;
-            let total(c : Chain, acc : Nat) -> Nat =>
-                match c
-                | stop() => acc
-                | link(v, rest) => total(rest, (acc + v) % 999983)
-                end;
             /std/print(Nat/to_str(total(build(taint + 3, Chain/stop()), 0) + total(build(taint + 4, Chain/stop()), 1)));
         entry()
         "#;
@@ -655,18 +655,18 @@ fn a_monomorphic_slot_carries_its_own_type() {
         | link(Nat, Chain)
         end
 
+        let total(c : Chain, acc : Nat) -> Nat =>
+            match c
+            | stop() => acc
+            | link(v, rest) => total(rest, (acc + v) % 999983)
+            end;
+        let build(n : Nat, acc : Chain) -> Chain =>
+            match n
+            | 0 => acc
+            | m + 1 => build(m, Chain/link(m, acc))
+            end;
         let entry() -> /std/Io({}) =>
             let taint = List/length(Proc/args()!);
-            let build(n : Nat, acc : Chain) -> Chain =>
-                match n
-                | 0 => acc
-                | m + 1 => build(m, Chain/link(m, acc))
-                end;
-            let total(c : Chain, acc : Nat) -> Nat =>
-                match c
-                | stop() => acc
-                | link(v, rest) => total(rest, (acc + v) % 999983)
-                end;
             /std/print(Nat/to_str(total(build(taint + 3, Chain/stop()), 0) + total(build(taint + 4, Chain/stop()), 1)));
         entry()
         "#;

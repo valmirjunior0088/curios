@@ -42,7 +42,8 @@ satisfy Eql/Lawful(Month) {
 satisfy Cmp(Month) {
     ..
 }
-and Ord(Month) {
+
+satisfy Ord(Month) {
     ..
 }
 

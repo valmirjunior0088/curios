@@ -308,7 +308,7 @@ fn an_unused_parser_built_through_a_witness_method_is_pruned() {
     assert!(!cps.contains("/std/Parse/"), "{cps}");
 }
 
-// A recursion on a bound runs as its step and nothing else: the proofs that keep the measure under the bound are erased, and `descend` is a wrapper around a local loop, so inlining the wrapper fuses the step into the loop. A `recurse` passing `step` to itself would survive to the optimized program as a function of its own, calling the step through a closure at every level.
+// A recursion on a bound runs as its step and nothing else: the proofs that keep the measure under the bound are erased, and the loop hands its step on unchanged, so the optimizer writes the step into the loop in the parameter's place. A loop still handed `step` would call it through a closure at every level.
 #[test]
 fn a_recursion_on_a_bound_is_fused_with_its_step() {
     let source = r#"
@@ -322,8 +322,13 @@ fn a_recursion_on_a_bound_is_fused_with_its_step() {
         Io/bind(Proc/args(), (args) => Proc/exit(Byte/low(sum_to(List/length(args)))))
         "#;
     let optimized = cps_optm(source);
+    let loops = optimized
+        .lines()
+        .filter(|line| line.contains("Nat/descend/descend_within(") && line.ends_with(" ="))
+        .collect::<Vec<_>>();
+    assert!(!loops.is_empty(), "no loop to read:\n{optimized}");
     assert!(
-        !optimized.contains("Nat/descend"),
-        "the fixpoint survived the step it should have fused:\n{optimized}"
+        loops.iter().all(|parameters| !parameters.contains("$step")),
+        "a loop is handed the step it should hold:\n{optimized}"
     );
 }

@@ -289,15 +289,13 @@ pub let copy(
     from: S,
     to: T,
 ) -> Try(M, Error, {}) =>
-    let go() -> Try(M, Error, {}) =>
-        let c = Monad/lift(Read/read(from, 4096))!;
-        match c
-        | bytes(b) =>
-            let () = Monad/lift(Write/write(to, b))!;
-            go()
-        | ended() => Try/pure(())
-        end;
-    go();
+    let c = Monad/lift(Read/read(from, 4096))!;
+    match c
+    | bytes(b) =>
+        let () = Monad/lift(Write/write(to, b))!;
+        copy(from, to)
+    | ended() => Try/pure(())
+    end;
 
 -- Descriptions run side by side under one: each runs until it suspends, and the one that holds them waits on what all of them wait on. A branch no longer needed — a loser, a timed-out action, a child of a scope whose body has answered — is cancelled where it waits.
 -- A branch the driver holds: one still to start, or one suspended on what its suspension named, with what cancels it and the rest of it. A branch that ran to its end is dropped, its answer in whatever it wrote to.

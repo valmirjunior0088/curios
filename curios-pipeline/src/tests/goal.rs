@@ -422,7 +422,7 @@ fn a_broken_obligation_beside_a_goal_is_told_with_it() {
 fn a_proof_over_a_declaration_holding_a_goal_is_told_nothing() {
     let through_a_group = |hole: &str| {
         fill!(
-            "let even(n: Nat) -> Nat => match n | 0 => ${hole} | k + 1 => odd(k) end\nand odd(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => even(k) end;\nlet _p: True = of_nat(spin(odd(3)));",
+            "let even(n: Nat) -> Nat => match n | 0 => ${hole} | k + 1 => odd(k) end;\nlet odd(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => even(k) end;\nlet _p: True = of_nat(spin(odd(3)));",
             hole
         )
     };

@@ -24,7 +24,8 @@ satisfy Eql/Lawful(Offset) {
 satisfy Cmp(Offset) {
     ..
 }
-and Ord(Offset) {
+
+satisfy Ord(Offset) {
     ..
 }
 

@@ -141,8 +141,9 @@ satisfy Eql/Lawful(Uuid) {
 satisfy Cmp(Uuid) {
     ..
 }
+
 --- The order of their bytes, which is the order a version 7's were made in.
-and Ord(Uuid) {
+satisfy Ord(Uuid) {
     ..
 }
 

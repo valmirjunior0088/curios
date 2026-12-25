@@ -78,7 +78,8 @@ fn a_rec_group_over_a_dependent_family_closes_without_expanding_its_own_members(
         | one(h: Nat): (Shape/leaf(), h)
         | many(@ps: List(Shape), @h: Nat, col: Column(ps, h)): (Shape/node(ps), h)
         | fitted(@s: Shape, @h0: Nat, h: Nat, inner: Sizes(s, h0)): (s, h)
-        and Column: (List(Shape), Nat) -> pub Type
+        end
+        induct Column: (List(Shape), Nat) -> pub Type
         | stop(): ([], 0)
         | part(
             @s: Shape,
@@ -96,8 +97,8 @@ fn a_rec_group_over_a_dependent_family_closes_without_expanding_its_own_members(
             | node(ps) =>
                 let made = split_column(ps, h);
                 Sizes/fitted(h, Sizes/many(made.col))
-            end
-        and split_column(ps: List(Shape), h: Nat) -> {th: Nat, col: Column(ps, th)} =>
+            end;
+        let split_column(ps: List(Shape), h: Nat) -> {th: Nat, col: Column(ps, th)} =>
             match ps
             | [] => (th = 0, col = Column/stop())
             | [child, ..rest] =>
@@ -155,8 +156,8 @@ fn no_judgment_inside_a_group_reads_a_member_withheld_from_it() {
     );
     bounded(
         "h",
-        "let g(n: Nat) -> Nat => match n | 0 => 0 | _ + 1 => List/get([1, 2, 3], h(0)) end
-        and h(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => g(k) end;",
+        "let g(n: Nat) -> Nat => match n | 0 => 0 | _ + 1 => List/get([1, 2, 3], h(0)) end;
+        let h(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => g(k) end;",
     );
     bounded(
         "r",
@@ -190,8 +191,8 @@ fn a_cycle_that_does_not_descend_is_read_by_value_in_neither_order() {
                 use /std/{Nat, List}
                 use /std/Bool/{True, Holds}
                 let need(n: Nat, p: Holds(n == 0)) -> Nat => n;
-                let ${first}
-                and ${second};
+                let ${first};
+                let ${second};
                 /std/print("")
                 "#,
                 first,
@@ -273,8 +274,8 @@ fn a_group_member_type_cannot_fold_to_a_proposition() {
         r#"
         use /std/{Nat}
         use /std/Bool/{True, Holds}
-        let T(n: Nat) -> Type => match n | 0 => Holds(true) | k + 1 => T(k) end
-        and val: T(2) = True/qed();
+        let T(n: Nat) -> Type => match n | 0 => Holds(true) | k + 1 => T(k) end;
+        let val: T(2) = True/qed();
         /std/print("")
         "#,
     );
@@ -312,8 +313,8 @@ fn a_slot_reached_from_its_own_solution_is_judged() {
     assert_eq!(
         run(&program(
             "let outer(m: Nat) -> Nat =>
-            let T(n: Nat) -> Type => match n | 0 => (Nat) -> Nat | k + 1 => T(k) end
-            and val: T(2) = id((x) => x + 1);
+            let T(n: Nat) -> Type => match n | 0 => (Nat) -> Nat | k + 1 => T(k) end;
+            let val: T(2) = id((x) => x + 1);
             val(m);",
             "outer(3)",
         )),
@@ -321,15 +322,15 @@ fn a_slot_reached_from_its_own_solution_is_judged() {
     );
     refused(
         "let outer(m: Nat) -> Nat =>
-            let T(n: Nat) -> Type => match n | 0 => (Nat) -> Nat | k + 1 => T(k) end
-            and val: T(2) = id(@T(2), m);
+            let T(n: Nat) -> Type => match n | 0 => (Nat) -> Nat | k + 1 => T(k) end;
+            let val: T(2) = id(@T(2), m);
             val(m);",
         "outer(3)",
         "expected: `T(2)`",
     );
     refused(
-        "let T(n: Nat) -> Type => match n | 0 => (Nat) -> Nat | k + 1 => let _w = val; T(k) end
-        and val: T(2) = id((x) => x + 1);",
+        "let T(n: Nat) -> Type => match n | 0 => (Nat) -> Nat | k + 1 => let _w = val; T(k) end;
+        let val: T(2) = id((x) => x + 1);",
         "val(3)",
         "is a type position\n│  it is not known to terminate",
     );
@@ -344,8 +345,8 @@ fn two_members_met_again_where_one_takes_a_constructor_apart_convert() {
             use /std/{Nat, List, Eq}
             induct T: Type | nil() | leaf(n: Nat) | node(kids: List(T)) end
             let first(t: T) -> Nat =>
-                match t | nil() => 0 | leaf(n) => n | node(kids) => first_in(kids) end
-            and first_in(l: List(T)) -> Nat =>
+                match t | nil() => 0 | leaf(n) => n | node(kids) => first_in(kids) end;
+            let first_in(l: List(T)) -> Nat =>
                 match l
                 | [] => 0
                 | [h, ..r] => match h | nil() => first_in(r) | leaf(_) => first(h) | node(_) => first(h) end

@@ -244,59 +244,67 @@ pub let repeat(s: Str, n: Nat) -> Str =>
     end;
 
 -- A character is read whole at its lead byte, its continuation bytes in a line rather than a turn each, so no bits of one are carried from a turn to the next. The walk carries the string's validity between characters and reads off it what the scan would find, that the continuation bytes a lead byte owes are there, each in its range, so it tests none of them and a character cut short is no arm at all; every character it hands `f` is built with its proof. The proofs erase.
---- Left to right over the characters with `f(char, acc)`.
-pub let fold(@A: Type, s: Str, init: A, f: (Char, A) -> A) -> A =>
-    let go(b: Bytes, v: Valid(b), acc: A) -> A =>
-        match b
-        | 0x[] => acc
-        | 0x[h, ..t] =>
-            match classify(h)
-            | ascii() =>
-                go(t, v, f(Char { code = Byte/to_nat(h), @valid = Char/Valid/of_byte(h) }, acc))
-            | bad() => match Valid/from_bad(@t, v) end
-            | lead(rem, lo, hi, partial) =>
-                let p = begins_scalars_of(h);
-                match t
-                | 0x[c1, ..t1] =>
-                    let first = Valid/continuing(rem, lo, hi, @c1, @t1, v);
-                    match rem
-                    | 1 => go(t1, first.onward, f(two(lo, hi, partial, c1, p, first.inside), acc))
-                    | r2 + 2 =>
-                        match t1
-                        | 0x[c2, ..t2] =>
-                            let second =
-                                Valid/continuing(rem - 1, 0x80, 0xBF, @c2, @t2, first.onward);
-                            match r2
-                            | 0 =>
+let fold_from(@A: Type, f: (Char, A) -> A, b: Bytes, v: Valid(b), acc: A) -> A =>
+    match b
+    | 0x[] => acc
+    | 0x[h, ..t] =>
+        match classify(h)
+        | ascii() =>
+            fold_from(
+                f,
+                t,
+                v,
+                f(Char { code = Byte/to_nat(h), @valid = Char/Valid/of_byte(h) }, acc))
+        | bad() => match Valid/from_bad(@t, v) end
+        | lead(rem, lo, hi, partial) =>
+            let p = begins_scalars_of(h);
+            match t
+            | 0x[c1, ..t1] =>
+                let first = Valid/continuing(rem, lo, hi, @c1, @t1, v);
+                match rem
+                | 1 =>
+                    fold_from(
+                        f,
+                        t1,
+                        first.onward,
+                        f(two(lo, hi, partial, c1, p, first.inside), acc))
+                | r2 + 2 =>
+                    match t1
+                    | 0x[c2, ..t2] =>
+                        let second = Valid/continuing(rem - 1, 0x80, 0xBF, @c2, @t2, first.onward);
+                        match r2
+                        | 0 =>
+                            let c = three(lo, hi, partial, c1, c2, p, first.inside, second.inside);
+                            fold_from(f, t2, second.onward, f(c, acc))
+                        | 1 =>
+                            match t2
+                            | 0x[c3, ..t3] =>
+                                let third =
+                                    Valid/continuing(1, 0x80, 0xBF, @c3, @t3, second.onward);
                                 let c =
-                                    three(lo, hi, partial, c1, c2, p, first.inside, second.inside);
-                                go(t2, second.onward, f(c, acc))
-                            | 1 =>
-                                match t2
-                                | 0x[c3, ..t3] =>
-                                    let third =
-                                        Valid/continuing(1, 0x80, 0xBF, @c3, @t3, second.onward);
-                                    let c =
-                                        four(
-                                            lo,
-                                            hi,
-                                            partial,
-                                            c1,
-                                            c2,
-                                            c3,
-                                            p,
-                                            first.inside,
-                                            second.inside,
-                                            third.inside);
-                                    go(t3, third.onward, f(c, acc))
-                                end
+                                    four(
+                                        lo,
+                                        hi,
+                                        partial,
+                                        c1,
+                                        c2,
+                                        c3,
+                                        p,
+                                        first.inside,
+                                        second.inside,
+                                        third.inside);
+                                fold_from(f, t3, third.onward, f(c, acc))
                             end
                         end
                     end
                 end
             end
-        end;
-    go(s.bytes, s.valid, init);
+        end
+    end;
+
+--- Left to right over the characters with `f(char, acc)`.
+pub let fold(@A: Type, s: Str, init: A, f: (Char, A) -> A) -> A =>
+    fold_from(f, s.bytes, s.valid, init);
 
 --- What a walk over the bytes of `whole` answers: how many it took, which lie within `whole`, that a character may begin past them, and the character it stopped before, or `none` at the end.
 let Leading(whole: Bytes) -> Type =>

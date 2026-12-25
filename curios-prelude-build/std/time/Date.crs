@@ -63,7 +63,8 @@ satisfy Eql/Lawful(Date) {
 satisfy Cmp(Date) {
     ..
 }
-and Ord(Date) {
+
+satisfy Ord(Date) {
     ..
 }
 

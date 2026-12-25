@@ -141,8 +141,8 @@ fn two_dead_definitions_reaching_each_other_are_both_dead() {
     assert_eq!(
         lints(
             r#"
-        let a : Type = b
-        and b : Type = a;
+        let a : Type = b;
+        let b : Type = a;
         Type
     "#
         ),

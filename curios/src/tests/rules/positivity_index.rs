@@ -167,7 +167,7 @@ fn a_family_its_own_target_names_is_refused() {
             "/Bad",
             (
                 "end\n\ninduct Held: pub Prop\n| held()",
-                "and Held: pub Prop\n| held(b: Bad(True))",
+                "end\n\ninduct Held: pub Prop\n| held(b: Bad(True))",
             ),
         ),
     ] {

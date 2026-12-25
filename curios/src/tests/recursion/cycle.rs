@@ -190,8 +190,8 @@ fn members_joined_that_do_not_need_one_another_are_what_they_are_apart() {
         (
             r#"
             use /std/{Nat}
-            let alone(n: Nat) -> Nat => n
-            and generic(A: Type, n: Nat) -> Nat => alone(n);
+            let alone(n: Nat) -> Nat => n;
+            let generic(A: Type, n: Nat) -> Nat => alone(n);
             /std/print(Nat/to_str(generic(Nat, 1)))
             "#,
             b"1",
@@ -200,7 +200,8 @@ fn members_joined_that_do_not_need_one_another_are_what_they_are_apart() {
             r#"
             induct Pause: pub Type
             | yield_now()
-            and Step(A: Type): pub Type
+            end
+            induct Step(A: Type): pub Type
             | done(A)
             | step(pause: Pause)
             end
@@ -216,7 +217,7 @@ fn members_joined_that_do_not_need_one_another_are_what_they_are_apart() {
             satisfy Show(A) {
                 show(_) => "3",
             }
-            and Show(B) {
+            satisfy Show(B) {
                 show(_) => Show/show(A/a()),
             }
             /std/print(Show/show(B/b()))
@@ -336,8 +337,8 @@ fn a_cycle_through_a_local_value_is_refused_where_a_local_function_reads_it() {
     };
     let naming = |value: &str| {
         program(&fill!(
-            r#"let n: Nat = f(0)
-            and f(p: Nat) -> Nat =>
+            r#"let n: Nat = f(0);
+            let f(p: Nat) -> Nat =>
                 let k: Knot = ${value};
                 let read() -> Nat => head(k);
                 read();"#,

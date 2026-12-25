@@ -141,8 +141,9 @@ pub let problems(c: Command, version: Option(Str)) -> List(Problem) =>
             ..own(name, options, [], version),
             ..List/map(duplicates(List/map(commands, Cli/name)), Problem/duplicate_command),
             ..beneath(commands, version)]
-    end
-and beneath(commands: List(Command), version: Option(Str)) -> List(Problem) =>
+    end;
+
+let beneath(commands: List(Command), version: Option(Str)) -> List(Problem) =>
     match commands
     | [] => []
     | [c, ..more] =>

@@ -70,7 +70,7 @@ const LOOPS: (&str, &str) = ("(_) => spin(k)", "(x) => spin(x)");
 // A callback the holder hands the member it stores at its own place is applied where the member's field lambda runs, so the holder's summary states it there: by the path through the slot, through a definition that applies the slot, and where the record escapes. A record that stores the holder states it in turn.
 #[test]
 fn a_callback_handed_to_a_stored_member_is_applied_where_its_field_runs() {
-    let holder = "let less(e: (Nat) -> True) -> Less =>\n            Less { lt(n) => let _ = order(e).ord(n); e(n) }\n        and order(e: (Nat) -> True) -> Order => Order { less = less(e), ord = (n) => n };";
+    let holder = "let less(e: (Nat) -> True) -> Less =>\n            Less { lt(n) => let _ = order(e).ord(n); e(n) };\n        let order(e: (Nat) -> True) -> Order => Order { less = less(e), ord = (n) => n };";
     for reached in [
         "order((_) => spin(k)).less.lt(n)",
         "drive(order((_) => spin(k)), n)",
@@ -80,7 +80,7 @@ fn a_callback_handed_to_a_stored_member_is_applied_where_its_field_runs() {
         refuses(&declared, "/spin", LOOPS);
     }
 
-    let deep = "let less(e: (Nat) -> True) -> Less =>\n            Less { lt(n) => let _ = deep(e).size; e(n) }\n        and order(e: (Nat) -> True) -> Order => Order { less = less(e), ord = (n) => n }\n        and deep(e: (Nat) -> True) -> Deep => Deep { order = order(e), size = 0 };";
+    let deep = "let less(e: (Nat) -> True) -> Less =>\n            Less { lt(n) => let _ = deep(e).size; e(n) };\n        let order(e: (Nat) -> True) -> Order => Order { less = less(e), ord = (n) => n };\n        let deep(e: (Nat) -> True) -> Deep => Deep { order = order(e), size = 0 };";
     let declared = fill!(
         "${deep}\n\n        ${spin}",
         deep,
@@ -97,7 +97,7 @@ fn a_callback_handed_to_a_stored_member_any_other_way_is_used_otherwise() {
         ("less(e: (Nat) -> True)", "less((x) => e(x))"),
     ] {
         let declared = fill!(
-            "let ${less} -> Less =>\n            Less { lt(n) => let _ = order(e).ord(n); e(n) }\n        and order(e: (Nat) -> True) -> Order => Order { less = ${given}, ord = (n) => n };\n\n        ${spin}",
+            "let ${less} -> Less =>\n            Less { lt(n) => let _ = order(e).ord(n); e(n) };\n        let order(e: (Nat) -> True) -> Order => Order { less = ${given}, ord = (n) => n };\n\n        ${spin}",
             less,
             given,
             spin = spin("order((_) => spin(k)).less.lt(n)"),
@@ -111,19 +111,19 @@ fn a_callback_handed_to_a_stored_member_any_other_way_is_used_otherwise() {
 fn a_callback_a_stored_field_lambda_takes_is_applied_at_its_place() {
     for (declared, reached) in [
         (
-            "let takes: Takes = Takes { lt(f, n) => let _ = taken.ord(n); f(n) }\n        and taken: Taken = Taken { takes = takes, ord = (n) => n };",
+            "let takes: Takes = Takes { lt(f, n) => let _ = taken.ord(n); f(n) };\n        let taken: Taken = Taken { takes = takes, ord = (n) => n };",
             "taken.takes.lt((_) => spin(k), n)",
         ),
         (
-            "let takes: Takes = Takes { lt(f, n) => let _ = taken(0).ord(n); f(n) }\n        and taken(k: Nat) -> Taken => Taken { takes = takes, ord = (n) => n + k };",
+            "let takes: Takes = Takes { lt(f, n) => let _ = taken(0).ord(n); f(n) };\n        let taken(k: Nat) -> Taken => Taken { takes = takes, ord = (n) => n + k };",
             "taken(0).takes.lt((_) => spin(k), n)",
         ),
         (
-            "let takes(k: Nat) -> Takes => Takes { lt(f, n) => let _ = taken.ord(n + k); f(n) }\n        and taken: Taken = Taken { takes = takes(0), ord = (n) => n };",
+            "let takes(k: Nat) -> Takes => Takes { lt(f, n) => let _ = taken.ord(n + k); f(n) };\n        let taken: Taken = Taken { takes = takes(0), ord = (n) => n };",
             "taken.takes.lt((_) => spin(k), n)",
         ),
         (
-            "let last: Last = Last { lt(n, f) => let _ = lasts(0).ord(n); f(n) }\n        and lasts(k: Nat) -> Lasts => Lasts { last = last, ord = (n) => n + k };",
+            "let last: Last = Last { lt(n, f) => let _ = lasts(0).ord(n); f(n) };\n        let lasts(k: Nat) -> Lasts => Lasts { last = last, ord = (n) => n + k };",
             "lasts(0).last.lt(n, (_) => spin(k))",
         ),
     ] {
@@ -144,14 +144,14 @@ fn an_argument_of_a_stored_member_is_read_where_its_record_is_answered() {
     for (declared, edit) in [
         (
             fill!(
-                "let less(e: (Nat) -> True) -> Less => Less { lt(n) => let _ = order.ord(n); e(n) }\n        and order: Order = Order { less = less((_) => True/qed()), ord = (n) => n };\n\n        ${by_path}",
+                "let less(e: (Nat) -> True) -> Less => Less { lt(n) => let _ = order.ord(n); e(n) };\n        let order: Order = Order { less = less((_) => True/qed()), ord = (n) => n };\n\n        ${by_path}",
                 by_path
             ),
             ("(_) => True/qed()), ord", "(x) => order.less.lt(x)), ord"),
         ),
         (
             fill!(
-                "let less(e: (Nat) -> True) -> Less => Less { lt(n) => let _ = order(n).ord(n); e(n) }\n        and order(k: Nat) -> Order => Order { less = less((_) => True/qed()), ord = (n) => n + k };\n\n        ${applied}",
+                "let less(e: (Nat) -> True) -> Less => Less { lt(n) => let _ = order(n).ord(n); e(n) };\n        let order(k: Nat) -> Order => Order { less = less((_) => True/qed()), ord = (n) => n + k };\n\n        ${applied}",
                 applied
             ),
             (
@@ -161,7 +161,7 @@ fn an_argument_of_a_stored_member_is_read_where_its_record_is_answered() {
         ),
         (
             fill!(
-                "let kept(_: Order) -> True => True/qed();\n\n        let less(o: (Nat) -> Order) -> Less =>\n            Less { lt(n) => let _ = order(n).ord(n); kept(o(n)) }\n        and order(k: Nat) -> Order => Order { less = less((_) => plain), ord = (n) => n + k };\n\n        ${applied}",
+                "let kept(_: Order) -> True => True/qed();\n\n        let less(o: (Nat) -> Order) -> Less =>\n            Less { lt(n) => let _ = order(n).ord(n); kept(o(n)) };\n        let order(k: Nat) -> Order => Order { less = less((_) => plain), ord = (n) => n + k };\n\n        ${applied}",
                 applied
             ),
             ("less((_) => plain)", "less(order)"),
@@ -174,7 +174,7 @@ fn an_argument_of_a_stored_member_is_read_where_its_record_is_answered() {
 // A holder that takes no parameter and hands itself to the member it stores evaluates itself as it is answered, which the elaborator refuses before its recursion is asked after; the certifier, which evaluates nothing, refuses the recursion, read where the record is answered as any other argument's is. The control hands a record that names nothing of the group.
 #[test]
 fn a_holder_handed_to_the_member_it_stores_is_refused_by_both() {
-    let declared = "let less(o: Order) -> Less => Less { lt(n) => let _ = order.ord(n); o.less.lt(n) }\n        and order: Order = Order { less = less(plain), ord = (n) => n };\n\n        let spin(n: Nat) -> True => order.less.lt(n);";
+    let declared = "let less(o: Order) -> Less => Less { lt(n) => let _ = order.ord(n); o.less.lt(n) };\n        let order: Order = Order { less = less(plain), ord = (n) => n };\n\n        let spin(n: Nat) -> True => order.less.lt(n);";
     control(&attack(declared), b"ok")
         .refused(&[("less(plain)", "less(order)")])
         .by_elaborator_in("/spin", |error| {
@@ -190,11 +190,11 @@ fn a_holder_handed_to_the_member_it_stores_is_refused_by_both() {
 fn a_recursion_through_a_stored_field_of_a_member_is_refused() {
     for (declared, edit) in [
         (
-            "let less: Less = Less { lt(n) => let _ = order.ord(n); True/qed() }\n        and order: Order = Order { less = deep.order.less, ord = (n) => n }\n        and deep: Deep = Deep { order = Order { less = less, ord = (n) => n }, size = 0 };\n\n        let spin(n: Nat) -> True => order.less.lt(n);",
+            "let less: Less = Less { lt(n) => let _ = order.ord(n); True/qed() };\n        let order: Order = Order { less = deep.order.less, ord = (n) => n };\n        let deep: Deep = Deep { order = Order { less = less, ord = (n) => n }, size = 0 };\n\n        let spin(n: Nat) -> True => order.less.lt(n);",
             ("let _ = order.ord(n); True/qed() }", "order.less.lt(n) }"),
         ),
         (
-            "struct Based: Type { less: Less, base: (Nat) -> True }\n\n        let less: Less = Less { lt = based.base }\n        and based: Based = Based { less = Less { lt(n) => less.lt(n) }, base = (_) => True/qed() };\n\n        let spin(n: Nat) -> True => less.lt(n);",
+            "struct Based: Type { less: Less, base: (Nat) -> True }\n\n        let less: Less = Less { lt = based.base };\n        let based: Based = Based { less = Less { lt(n) => less.lt(n) }, base = (_) => True/qed() };\n\n        let spin(n: Nat) -> True => less.lt(n);",
             ("lt = based.base }", "lt = based.less.lt }"),
         ),
     ] {
@@ -207,19 +207,19 @@ fn a_recursion_through_a_stored_field_of_a_member_is_refused() {
 fn a_callback_a_stored_function_takes_is_applied_at_its_place() {
     for (declared, reached) in [
         (
-            "let gives: Gives = Gives { go = go, size = 0 }\n        and go(f: (Nat) -> True, n: Nat) -> True => let _ = gives.size; f(n);",
+            "let gives: Gives = Gives { go = go, size = 0 };\n        let go(f: (Nat) -> True, n: Nat) -> True => let _ = gives.size; f(n);",
             "gives.go((_) => spin(k), n)",
         ),
         (
-            "let gives: Gives = Gives { go = go(0), size = 0 }\n        and go(k: Nat) -> ((Nat) -> True, Nat) -> True => (f, n) => let _ = gives.size + k; f(n);",
+            "let gives: Gives = Gives { go = go(0), size = 0 };\n        let go(k: Nat) -> ((Nat) -> True, Nat) -> True => (f, n) => let _ = gives.size + k; f(n);",
             "gives.go((_) => spin(k), n)",
         ),
         (
-            "let gives(k: Nat) -> Gives => Gives { go = go(k), size = k }\n        and go(k: Nat) -> ((Nat) -> True, Nat) -> True => (f, n) => let _ = gives(k).size; f(n);",
+            "let gives(k: Nat) -> Gives => Gives { go = go(k), size = k };\n        let go(k: Nat) -> ((Nat) -> True, Nat) -> True => (f, n) => let _ = gives(k).size; f(n);",
             "gives(0).go((_) => spin(k), n)",
         ),
         (
-            "let late(j: Nat, k: Nat) -> Late => Late { go = go(k), size = j }\n        and go(k: Nat) -> (Nat, (Nat) -> True) -> True => (n, f) => let _ = late(k, k).size; f(n);",
+            "let late(j: Nat, k: Nat) -> Late => Late { go = go(k), size = j };\n        let go(k: Nat) -> (Nat, (Nat) -> True) -> True => (n, f) => let _ = late(k, k).size; f(n);",
             "late(0, 0).go(n, (_) => spin(k))",
         ),
     ] {

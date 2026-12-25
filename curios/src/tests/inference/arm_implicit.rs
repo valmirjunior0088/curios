@@ -31,15 +31,15 @@ fn an_implicit_solves_through_a_binding_whose_value_discharges_a_bound_in_an_arm
                 end
             end;
 
+        let codes_from(b: Bytes, acc: List(Char)) -> List(Char) =>
+            match b
+            | 0x[] => acc
+            | 0x[_, ..t] =>
+                let code = Byte/to_nat(Bytes/get(b, 0, @True/qed()));
+                codes_from(t, [..acc, Option/unwrap_or(Char/try_of_nat(code), '?')])
+            end;
         let codes(s: Str) -> List(Char) =>
-            let go(b: Bytes, acc: List(Char)) -> List(Char) =>
-                match b
-                | 0x[] => acc
-                | 0x[_, ..t] =>
-                    let code = Byte/to_nat(Bytes/get(b, 0, @True/qed()));
-                    go(t, [..acc, Option/unwrap_or(Char/try_of_nat(code), '?')])
-                end;
-            go(Str/to_bytes(s), []);
+            codes_from(Str/to_bytes(s), []);
 
         let padded(s: Str, w: Nat) -> Vec(Char)(w) =>
             let t = of_list(codes(s));
@@ -180,21 +180,21 @@ fn an_implicit_solves_through_an_arm_whose_guard_it_meets_respelled() {
         let from_bad(@l: List(Nat), v: Holds(fine(run_from(S/bad(), l)))) -> False =>
             match l | [] => match v end | [_, ..t] => from_bad(@t, v) end;
 
-        let total(l: List(Nat), v: Holds(fine(run_from(S/ok(), l)))) -> Nat =>
-            let go(s: S, l: List(Nat), acc: Nat, v: Holds(fine(run_from(s, l)))) -> Nat =>
-                match l
-                | [] => acc
-                | [h, ..t] =>
-                    match s
-                    | bad() => match from_bad(@t, v) end
-                    | ok() =>
-                        match h + 1 < 10
-                        | false => match from_bad(@t, v) end
-                        | true => go(S/ok(), t, acc + h, v)
-                        end
+        let total_from(s: S, l: List(Nat), acc: Nat, v: Holds(fine(run_from(s, l)))) -> Nat =>
+            match l
+            | [] => acc
+            | [h, ..t] =>
+                match s
+                | bad() => match from_bad(@t, v) end
+                | ok() =>
+                    match h + 1 < 10
+                    | false => match from_bad(@t, v) end
+                    | true => total_from(S/ok(), t, acc + h, v)
                     end
-                end;
-            go(S/ok(), l, 0, v);
+                end
+            end;
+        let total(l: List(Nat), v: Holds(fine(run_from(S/ok(), l)))) -> Nat =>
+            total_from(S/ok(), l, 0, v);
 
         let counted(l: List(Nat), v: Holds(fine(run_from(S/ok(), l)))) -> {w: Nat, v: List/Sized(Nat, w)} =>
             let n = total(l, v);

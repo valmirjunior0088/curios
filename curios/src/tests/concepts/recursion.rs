@@ -254,15 +254,15 @@ fn a_definition_and_the_witness_it_resolves_to_are_one_recursion_in_either_order
     }
 }
 
-// The way out, run: the recursion lives in one top-level group and each witness delegates to it. This is the form every witness in `/std` already takes, and it must stay the answer the refusal above points at.
+// The recursion lives in two functions, and each witness delegates to one of them.
 #[test]
-fn mutual_recursion_hoisted_into_one_group_is_admitted() {
+fn witnesses_may_delegate_to_functions_that_need_one_another() {
     let source = r#"
         use /std/{Nat, Str, Show}
-        induct A : pub Type | a(Nat) | ab(B) and B : pub Type | b(Nat) | ba(A) end
+        induct A : pub Type | a(Nat) | ab(B) end induct B : pub Type | b(Nat) | ba(A) end
         let show_a(x : A) -> Str =>
-            match x | a(n) => Nat/to_str(n) | ab(y) => show_b(y) end
-        and show_b(x : B) -> Str =>
+            match x | a(n) => Nat/to_str(n) | ab(y) => show_b(y) end;
+        let show_b(x : B) -> Str =>
             match x | b(n) => Nat/to_str(n) | ba(y) => show_a(y) end;
         satisfy Show(A) { show(x) => show_a(x), }
         satisfy Show(B) { show(x) => show_b(x), }
@@ -272,31 +272,31 @@ fn mutual_recursion_hoisted_into_one_group_is_admitted() {
     assert_eq!(run(source), b"5");
 }
 
-// The declared form: one `satisfy … and …` group, every member registered before any body elaborates, so each resolves through the other's entry and the certifier meets one recursive group.
+// Two witnesses that resolve through one another are one recursion, every member registered before any body elaborates, so each resolves through the other's entry and the certifier meets one recursive group.
 #[test]
-fn a_witness_group_resolves_its_members_through_the_table() {
+fn witnesses_that_need_one_another_resolve_through_the_table() {
     let source = r#"
         use /std/{Nat, Str, Show}
-        induct A : pub Type | a(Nat) | ab(B) and B : pub Type | b(Nat) | ba(A) end
+        induct A : pub Type | a(Nat) | ab(B) end induct B : pub Type | b(Nat) | ba(A) end
         satisfy Show(A) { show(x) => match x | a(n) => Nat/to_str(n) | ab(y) => Show/show(y) end, }
-        and Show(B) { show(x) => match x | b(n) => Nat/to_str(n) | ba(y) => Show/show(y) end, }
+        satisfy Show(B) { show(x) => match x | b(n) => Nat/to_str(n) | ba(y) => Show/show(y) end, }
         /std/print(Show/show(A/ab(B/ba(A/a(5)))))
         "#;
 
     assert_eq!(run(source), b"5");
 }
 
-// A parameterized group: each member's premises are its own, and the group shares one universe context.
+// With parameters each member's premises are its own, and the recursion shares one universe context.
 #[test]
-fn a_parameterized_witness_group_resolves_under_its_premises() {
+fn parameterized_witnesses_that_need_one_another_resolve_under_their_premises() {
     let source = r#"
         use /std/{Nat, Str, Show}
-        induct Tree(A : Type) : pub Type | node(A, Forest(A))
-        and Forest(A : Type) : pub Type | nil() | cons(Tree(A), Forest(A)) end
+        induct Tree(A : Type) : pub Type | node(A, Forest(A)) end
+        induct Forest(A : Type) : pub Type | nil() | cons(Tree(A), Forest(A)) end
         satisfy (@A : Type, use Show(A)) -> Show(Tree(A)) {
             show(t) => match t | node(a, f) => Str/concat(Show/show(a), Str/concat("[", Str/concat(Show/show(f), "]"))) end,
         }
-        and (@A : Type, use Show(A)) -> Show(Forest(A)) {
+        satisfy (@A : Type, use Show(A)) -> Show(Forest(A)) {
             show(f) => match f | nil() => "" | cons(t, rest) => Str/concat(Show/show(t), Show/show(rest)) end,
         }
         /std/print(Show/show(Tree/node(1, Forest/cons(Tree/node(2, Forest/nil()), Forest/nil()))))
@@ -305,30 +305,30 @@ fn a_parameterized_witness_group_resolves_under_its_premises() {
     assert_eq!(run(source), b"1[2[]]");
 }
 
-// A member may also recurse through its own entry inside the group: the group's binder covers every member, itself included. Its knot's forcing function, initializer and built closure reach one another through a definition rather than a call, so it also holds the CPS inliner's recursion verdict to what an inline copies.
+// A member may also recurse through its own entry: the recursion's binder covers every member, itself included. Its knot's forcing function, initializer and built closure reach one another through a definition rather than a call, so it also holds the CPS inliner's recursion verdict to what an inline copies.
 #[test]
 fn a_group_member_also_resolves_through_its_own_entry() {
     let source = r#"
         use /std/{Nat, Str, Show}
-        induct A : pub Type | a(Nat) | aa(A) | ab(B) and B : pub Type | b(Nat) | ba(A) end
+        induct A : pub Type | a(Nat) | aa(A) | ab(B) end induct B : pub Type | b(Nat) | ba(A) end
         satisfy Show(A) {
             show(x) => match x | a(n) => Nat/to_str(n) | aa(y) => Str/concat("(", Str/concat(Show/show(y), ")")) | ab(y) => Show/show(y) end,
         }
-        and Show(B) { show(x) => match x | b(n) => Nat/to_str(n) | ba(y) => Show/show(y) end, }
+        satisfy Show(B) { show(x) => match x | b(n) => Nat/to_str(n) | ba(y) => Show/show(y) end, }
         /std/print(Show/show(A/aa(A/ab(B/ba(A/a(7))))))
         "#;
 
     assert_eq!(run(source), b"(7)");
 }
 
-/// Over a mutual `Tree` and `Forest`, a concept `Law` whose law reads its superclass `Base`, a witness of each declared as one group, and `Law(Forest)`'s `same` reading its own law at `${rest}`.
+/// Over a mutual `Tree` and `Forest`, a concept `Law` whose law reads its superclass `Base`, a witness of each, and `Law(Forest)`'s `same` reading its own law at `${rest}`.
 const LAWS: &str = r#"
 use /std/{Nat, Eq, print}
-induct Tree: pub Type | leaf(Nat) | node(Forest) and Forest: pub Type | nil() | cons(Tree, Forest) end
+induct Tree: pub Type | leaf(Nat) | node(Forest) end induct Forest: pub Type | nil() | cons(Tree, Forest) end
 pub concept Base(A: Type): pub Type { size(a: A) -> Nat, }
 pub concept Law(A: Type): pub Type { use Base(A), same(a: A) -> Eq()(Base/size(a), Base/size(a)), }
 satisfy Base(Tree) { size(t) => match t | leaf(n) => n | node(f) => Base/size(f) end, }
-and Base(Forest) { size(f) => match f | nil() => 0 | cons(t, rest) => Base/size(t) + Base/size(rest) end, }
+satisfy Base(Forest) { size(f) => match f | nil() => 0 | cons(t, rest) => Base/size(t) + Base/size(rest) end, }
 satisfy Law(Tree) {
     same(t) =>
         match t
@@ -338,7 +338,7 @@ satisfy Law(Tree) {
             Eq/refl()
         end,
 }
-and Law(Forest) {
+satisfy Law(Forest) {
     same(f) =>
         match f
         | nil() => Eq/refl()
@@ -382,7 +382,7 @@ fn a_written_key_recurses_through_its_own_entry_over_its_superclasses() {
         satisfy Eql(Tree) { .. }
         satisfy Eql/Lawful(Tree) { .. }
         satisfy Cmp(Tree) { .. }
-        and Ord(Tree) { .. }
+        satisfy Ord(Tree) { .. }
         satisfy Ord/Lawful(Tree) { .. }
         satisfy Hash(Tree) { .. }
         satisfy Hash/Key(Tree) {
@@ -487,11 +487,11 @@ fn a_lone_witness_not_known_to_terminate_reads_nothing_through_its_entry() {
 fn a_witnesss_call_over_a_constructor_is_its_siblings_call_over_the_payload() {
     let group = r#"
         use /std/{Nat, Eq}
-        pub induct Tree: pub Type | leaf(Nat) | node(Forest)
-        and Forest: pub Type | nil() | cons(Tree, Forest) end
+        pub induct Tree: pub Type | leaf(Nat) | node(Forest) end
+        induct Forest: pub Type | nil() | cons(Tree, Forest) end
         pub concept Size(T: Type): pub Type { size(T) -> Nat }
         satisfy Size(Tree) { size(t) => match t | leaf(_) => 1 | node(f) => Size/size(f) end }
-        and Size(Forest) {
+        satisfy Size(Forest) {
             size(f) => match f | nil() => 0 | cons(t, r) => Size/size(t) + Size/size(r) end,
         }
         "#;

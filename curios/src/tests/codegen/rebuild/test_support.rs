@@ -185,8 +185,8 @@ pub const ACCESSED_TRIE: &str = r#"
         end;
     let put(t: N, k: Nat, v: Nat) -> N => match near(t, k) != 1000000007 | true => replace(t, k, v) | false => t end;
     let fold_twigs(tw: T(N), i: Nat, acc: Nat) -> Nat =>
-        match i < 8 | false => acc | true => fold_twigs(tw, i + 1, fold(get(tw, i), acc)) end
-    and fold(t: N, acc: Nat) -> Nat =>
+        match i < 8 | false => acc | true => fold_twigs(tw, i + 1, fold(get(tw, i), acc)) end;
+    let fold(t: N, acc: Nat) -> Nat =>
         match t | empty() => acc | leaf(_, v) => acc + v | branch(tw) => fold_twigs(tw, 0, acc) end;
     let walk(n: Nat, t: N) -> N => match n | 0 => t | j + 1 => walk(j, put(t, j % 64, j)) end;
 "#;

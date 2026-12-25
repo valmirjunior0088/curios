@@ -147,7 +147,7 @@ fn a_witness_a_test_and_a_group_member_are_each_stated() {
     );
 
     const GROUP: &str =
-        "let even(n: Nat) -> Bool =>\n    odd(n)\nand odd(n: Nat) -> Bool =>\n    even(n);";
+        "let even(n: Nat) -> Bool =>\n    odd(n);\nlet odd(n: Nat) -> Bool =>\n    even(n);";
     assert_eq!(
         stated(GROUP, "odd", 1),
         said("let odd(n: Nat) -> Bool", &[])

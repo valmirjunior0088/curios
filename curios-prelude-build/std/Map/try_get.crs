@@ -294,9 +294,10 @@ let inserted_all(
                 (x: Option(V), r: Option(V)) => Option/or(x, r),
                 (_) => Eq/refl(),
                 try_get(acc, key)))
-    end
+    end;
+
 -- Inserting placed twigs' entries into a map one by one leaves at a key what the twigs answer there, asked in turn.
-and inserted_in(
+let inserted_in(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
@@ -413,9 +414,10 @@ let kept_all(
                 (x: Option(V), r: Option(V)) => kept(pred, key, x, r),
                 (_) => Eq/refl(),
                 try_get(acc, key)))
-    end
+    end;
+
 -- Inserting the entries of placed twigs `pred` accepts into a map one by one leaves at a key what the twigs keep there, asked in turn.
-and kept_in(
+let kept_in(
     @K: Type,
     use Hash/Key(K),
     @V: Type,

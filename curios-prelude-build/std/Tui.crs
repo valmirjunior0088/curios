@@ -111,8 +111,9 @@ let asked(@N: (Type) -> Type, @E: Type, d: Directive(N, E)) -> Asked(N, E) =>
     | redraw() => Asked { ..nothing(), redraw = true }
     | release(a) => Asked { ..nothing(), released = [a] }
     | quit() => Asked { ..nothing(), quit = true }
-    end
-and all(@N: (Type) -> Type, @E: Type, ds: List(Directive(N, E))) -> Asked(N, E) =>
+    end;
+
+let all(@N: (Type) -> Type, @E: Type, ds: List(Directive(N, E))) -> Asked(N, E) =>
     match ds
     | [] => nothing()
     | [d, ..more] =>
@@ -207,8 +208,9 @@ let carried_directive(
     | redraw() => Directive/redraw()
     | release(a) => Directive/release(into(a))
     | quit() => Directive/quit()
-    end
-and carried_all(
+    end;
+
+let carried_all(
     @N: (Type) -> Type,
     @O: (Type) -> Type,
     @E: Type,
@@ -371,6 +373,82 @@ let deadline(
         Monad/pure(Option/some(task))
     end;
 
+-- `app` run on from the model `m` once `events` are in it: drawn and stepped, or quit where its directives ask to.
+let after(
+    @children: Io/Scope,
+    @M: Type,
+    @E: Type,
+    app: Tui(Io/Scoped(children), M, E),
+    s: Session(children),
+    answers: Channel(E),
+    m: M,
+    events: List(Event(E)),
+    reading: Bool,
+    due: Option(Io/Scope/Task(children, {})),
+) -> Try(Io/Scoped(children), Io/Error, M) =>
+    let queued = waiting(answers, events)!;
+    let folded = fold(app, s, answers, m, queued)!;
+    match folded.quit
+    | true => quitting(folded.model, folded.tasks)
+    | false =>
+        let () = draw(app, s, folded.model)!;
+        step(app, s, answers, folded.model, reading, due)
+    end;
+
+-- `app` waiting, with `m` drawn, for input, an answer of the work it asked for or a deadline: `reading` says whether the terminal still has input, and `due` is the deadline for asking it its size, where it does not report one.
+let step(
+    @children: Io/Scope,
+    @M: Type,
+    @E: Type,
+    app: Tui(Io/Scoped(children), M, E),
+    s: Session(children),
+    answers: Channel(E),
+    m: M,
+    reading: Bool,
+    due: Option(Io/Scope/Task(children, {})),
+) -> Try(Io/Scoped(children), Io/Error, M) =>
+    let never: Io/Within(children, Wake(E)) = Monad/lift(Io/select([]));
+    let read() -> Io/Within(children, Wake(E)) =>
+        match reading
+        | true =>
+            let r = Try/run(Session/read(s))!;
+            Monad/pure(Wake/read(r))
+        | false => never
+        end;
+    let answer() -> Io/Within(children, Wake(E)) =>
+        let got = Channel/take(answers)!;
+        match got
+        | some(e) => Monad/pure(Wake/answer(e))
+        | none() => never
+        end;
+    let tick() -> Io/Within(children, Wake(E)) =>
+        match due
+        | some(task) =>
+            let passed = Io/Scope/Task/join(task)!;
+            match passed
+            | some(()) => Monad/pure(Wake/tick())
+            | none() => never
+            end
+        | none() => never
+        end;
+    -- A deadline that has passed is acted on before what arrived as it passed, which the read leaves where it was.
+    let woke = Io/Scope/select(children, [tick(), answer(), read()])!;
+    match woke
+    | read(failure(why)) => Try/raise(why)
+    | read(success(none())) => step(app, s, answers, m, false, due)
+    | read(success(some(inputs))) =>
+        after(app, s, answers, m, List/map(inputs, Event/input), reading, due)
+    | answer(e) => after(app, s, answers, m, [Event/custom(e)], reading, due)
+    | tick() =>
+        let next = deadline(s)!;
+        let known = Session/size(s)!;
+        let now = Session/measure(s)!;
+        match now == known
+        | true => step(app, s, answers, m, reading, next)
+        | false => after(app, s, answers, m, [Event/input(Input/resize(now))], reading, next)
+        end
+    end;
+
 -- The loop of `app` over the session `s`, with the work its directives ask for spawned into `children`.
 let running(
     @children: Io/Scope,
@@ -380,69 +458,10 @@ let running(
     s: Session(children),
 ) -> Try(Io/Scoped(children), Io/Error, M) =>
     let answers: Channel(E) = Channel/new(256)!;
-    let never: Io/Within(children, Wake(E)) = Monad/lift(Io/select([]));
-    let after(
-        m: M,
-        events: List(Event(E)),
-        reading: Bool,
-        due: Option(Io/Scope/Task(children, {})),
-    ) -> Try(Io/Scoped(children), Io/Error, M) =>
-        let queued = waiting(answers, events)!;
-        let folded = fold(app, s, answers, m, queued)!;
-        match folded.quit
-        | true => quitting(folded.model, folded.tasks)
-        | false =>
-            let () = draw(app, s, folded.model)!;
-            step(folded.model, reading, due)
-        end
-    and step(
-        m: M,
-        reading: Bool,
-        due: Option(Io/Scope/Task(children, {})),
-    ) -> Try(Io/Scoped(children), Io/Error, M) =>
-        let read() -> Io/Within(children, Wake(E)) =>
-            match reading
-            | true =>
-                let r = Try/run(Session/read(s))!;
-                Monad/pure(Wake/read(r))
-            | false => never
-            end;
-        let answer() -> Io/Within(children, Wake(E)) =>
-            let got = Channel/take(answers)!;
-            match got
-            | some(e) => Monad/pure(Wake/answer(e))
-            | none() => never
-            end;
-        let tick() -> Io/Within(children, Wake(E)) =>
-            match due
-            | some(task) =>
-                let passed = Io/Scope/Task/join(task)!;
-                match passed
-                | some(()) => Monad/pure(Wake/tick())
-                | none() => never
-                end
-            | none() => never
-            end;
-        -- A deadline that has passed is acted on before what arrived as it passed, which the read leaves where it was.
-        let woke = Io/Scope/select(children, [tick(), answer(), read()])!;
-        match woke
-        | read(failure(why)) => Try/raise(why)
-        | read(success(none())) => step(m, false, due)
-        | read(success(some(inputs))) => after(m, List/map(inputs, Event/input), reading, due)
-        | answer(e) => after(m, [Event/custom(e)], reading, due)
-        | tick() =>
-            let next = deadline(s)!;
-            let known = Session/size(s)!;
-            let now = Session/measure(s)!;
-            match now == known
-            | true => step(m, reading, next)
-            | false => after(m, [Event/input(Input/resize(now))], reading, next)
-            end
-        end;
     let first = issue(s, answers, app.init.1)!;
     match first.quit
     | true => quitting(app.init.0, first.tasks)
     | false =>
         let due = deadline(s)!;
-        after(app.init.0, List/map(first.answered, Event/custom), true, due)
+        after(app, s, answers, app.init.0, List/map(first.answered, Event/custom), true, due)
     end;

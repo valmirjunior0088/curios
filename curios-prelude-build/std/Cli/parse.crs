@@ -357,8 +357,9 @@ pub let command(
                 end
             end
         end
-    end
-and chosen(
+    end;
+
+let chosen(
     commands: List(Command),
     word: Bytes,
     tokens: List(Bytes),

@@ -217,7 +217,7 @@ fn a_group_member_with_a_taken_key_is_a_duplicate() {
         b"first",
     )
     .refused(&[
-        ("satisfy Show(A) { show(x) => \"first\", }", "satisfy Show(A) { show(x) => \"first\", }\n        and Show(A) { show(x) => \"second\", }"),
+        ("satisfy Show(A) { show(x) => \"first\", }", "satisfy Show(A) { show(x) => \"first\", }\n        satisfy Show(A) { show(x) => \"second\", }"),
     ])
     .by_elaborator_in("/witness~/Show(/A)#1", |error| {
         matches!(error, Error::DuplicateWitness { concept, key, .. } if *concept == global("/Show") && pinned_key(key) == "/A")

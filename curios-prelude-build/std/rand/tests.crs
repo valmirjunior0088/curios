@@ -21,16 +21,18 @@ test a_draw_past_one_word_draws_each_word =>
     let halves = (Bytes/slice(drawn.bytes, 0, 8), Bytes/slice(drawn.bytes, 8, 8));
     Test/assert("the second word is not the first", halves.0 != halves.1);
 
+-- `k` draws of a die, ahead of `acc`.
+let rolls(k: Nat, acc: List(Nat)) -> Io(List(Nat)) =>
+    match k
+    | 0 => Io/pure(acc)
+    | j + 1 =>
+        let d = rand/below(6)!;
+        rolls(j, [d, ..acc])
+    end;
+
 -- `below` answers every number under its bound and none past it: over six hundred draws of a die each face turns up, which misses one with a chance below one in `10^40`.
 test below_answers_every_number_under_its_bound_and_none_past_it =>
-    let draws(k: Nat, acc: List(Nat)) -> Io(List(Nat)) =>
-        match k
-        | 0 => Io/pure(acc)
-        | j + 1 =>
-            let d = rand/below(6)!;
-            draws(j, [d, ..acc])
-        end;
-    let faces = draws(600, [])!;
+    let faces = rolls(600, [])!;
     let one = rand/below(1)!;
     Test/all([
         Test/equal(List/filter(faces, (d) => d >= 6), []),

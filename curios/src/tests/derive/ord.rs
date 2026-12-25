@@ -13,7 +13,7 @@ fn derived_order_ranks_constructors_then_payloads() {
         satisfy Eql(Tree) { .. }
         satisfy Eql/Lawful(Tree) { .. }
         satisfy Cmp(Tree) { .. }
-        and Ord(Tree) { .. }
+        satisfy Ord(Tree) { .. }
         let show(t: Tree, u: Tree) -> Str => Str/concat(Show/show(Ord/ord(t, u)), " ");
         let entry() -> /std/Io({}) =>
             let _ = print(show(Tree/leaf(1), Tree/node(Tree/leaf(1), Tree/leaf(1))))!;
@@ -41,19 +41,19 @@ fn an_answer_past_the_first_difference_is_not_computed() {
         satisfy Eql(Tree) { .. }
         satisfy Eql/Lawful(Tree) { .. }
         satisfy Cmp(Tree) { .. }
-        and Ord(Tree) { .. }
+        satisfy Ord(Tree) { .. }
 
         struct Fields: Type { first: Nat, second: Tree }
         satisfy Eql(Fields) { .. }
         satisfy Eql/Lawful(Fields) { .. }
         satisfy Cmp(Fields) { .. }
-        and Ord(Fields) { .. }
+        satisfy Ord(Fields) { .. }
 
         induct Payloads: Type | both(Nat, Tree) | neither() end
         satisfy Eql(Payloads) { .. }
         satisfy Eql/Lawful(Payloads) { .. }
         satisfy Cmp(Payloads) { .. }
-        and Ord(Payloads) { .. }
+        satisfy Ord(Payloads) { .. }
 
         let tower(n: Nat) -> Tree =>
             match n | 0 => Tree/leaf() | k + 1 => let below = tower(k); Tree/node(below, below) end;
@@ -83,7 +83,7 @@ fn every_order_answers_the_comparison_operators() {
         satisfy Eql(Tree) { .. }
         satisfy Eql/Lawful(Tree) { .. }
         satisfy Cmp(Tree) { .. }
-        and Ord(Tree) { .. }
+        satisfy Ord(Tree) { .. }
         let show(b: Bool) -> Str => Str/concat(Bool/to_str(b), " ");
         let pair: {Nat, Nat} = (1, 2);
         let entry() -> /std/Io({}) =>
@@ -108,11 +108,11 @@ fn a_struct_and_a_parameterized_family_order_fieldwise() {
         satisfy Eql(Point) { .. }
         satisfy Eql/Lawful(Point) { .. }
         satisfy Cmp(Point) { .. }
-        and Ord(Point) { .. }
+        satisfy Ord(Point) { .. }
         satisfy (@A: Type, use Eql(A)) -> Eql(Box(A)) { .. }
         satisfy (@A: Type, use Eql(A), use Eql/Lawful(A)) -> Eql/Lawful(Box(A)) { .. }
         satisfy (@A: Type, use Ord(A)) -> Cmp(Box(A)) { .. }
-        and (@A: Type, use Ord(A)) -> Ord(Box(A)) { .. }
+        satisfy (@A: Type, use Ord(A)) -> Ord(Box(A)) { .. }
         let show(@A: Type, use Ord(A), a: A, b: A) -> Str => Str/concat(Show/show(Ord/ord(a, b)), " ");
         let entry() -> /std/Io({}) =>
             let _ = print(show(Point { x = 1, y = 2 }, Point { x = 1, y = 3 }))!;
@@ -135,7 +135,7 @@ fn a_parameterized_family_with_a_constructor_of_no_fields_derives_its_order() {
         satisfy (@A: Type, use Eql(A)) -> Eql(T(A)) { .. }
         satisfy (@A: Type, use Eql(A), use Eql/Lawful(A)) -> Eql/Lawful(T(A)) { .. }
         satisfy (@A: Type, use Ord(A)) -> Cmp(T(A)) { .. }
-        and (@A: Type, use Ord(A)) -> Ord(T(A)) { .. }
+        satisfy (@A: Type, use Ord(A)) -> Ord(T(A)) { .. }
         let show(a: T(Nat), b: T(Nat)) -> Str => Str/concat(Show/show(Ord/ord(a, b)), " ");
         let entry() -> /std/Io({}) =>
             let _ = print(show(T/a(), T/b(1)))!;
@@ -158,11 +158,11 @@ fn a_family_nested_through_a_witness_over_its_order_alone_derives_its_order() {
         satisfy (@A: Type, use Eql(A)) -> Eql(Box(A)) { .. }
         satisfy (@A: Type, use Eql(A), use Eql/Lawful(A)) -> Eql/Lawful(Box(A)) { .. }
         satisfy (@A: Type, use Ord(A)) -> Cmp(Box(A)) { .. }
-        and (@A: Type, use Ord(A)) -> Ord(Box(A)) { .. }
+        satisfy (@A: Type, use Ord(A)) -> Ord(Box(A)) { .. }
         satisfy Eql(Forest) { .. }
         satisfy Eql/Lawful(Forest) { .. }
         satisfy Cmp(Forest) { .. }
-        and Ord(Forest) { .. }
+        satisfy Ord(Forest) { .. }
         let show(a: Forest, b: Forest) -> Str => Str/concat(Show/show(Ord/ord(a, b)), " ");
         let entry() -> /std/Io({}) =>
             let _ = print(show(Forest/none(), Forest/some(Box/boxed(Forest/none()))))!;
@@ -183,7 +183,7 @@ fn proofs_and_implicit_payloads_take_no_part_in_ordering() {
         satisfy Eql(Certified) { .. }
         satisfy Eql/Lawful(Certified) { .. }
         satisfy Cmp(Certified) { .. }
-        and Ord(Certified) { .. }
+        satisfy Ord(Certified) { .. }
         let show(a: Certified, b: Certified) -> Str => Str/concat(Show/show(Ord/ord(a, b)), " ");
         let entry() -> /std/Io({}) =>
             let _ = print(show(Certified/cert(1, Eq/refl()), Certified/cert(2, Eq/refl())))!;

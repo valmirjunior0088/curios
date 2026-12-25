@@ -196,8 +196,8 @@ let even(n: Nat) -> Bool =>
     match n
     | 0 => true
     | p + 1 => odd(p)
-    end
-and odd(n: Nat) -> Bool =>
+    end;
+let odd(n: Nat) -> Bool =>
     match n
     | 0 => false
     | p + 1 => even(p)
@@ -228,7 +228,7 @@ fn a_contextual_word_is_the_keyword_where_it_opened_a_member() {
         .map(|(_, class, declaration, _)| (*class, *declaration))
         .collect::<Vec<_>>();
 
-    assert_eq!(keywords, ["concept", "satisfy", "and", "and", "test"]);
+    assert_eq!(keywords, ["concept", "satisfy", "and", "test"]);
     assert_eq!(
         tests,
         [

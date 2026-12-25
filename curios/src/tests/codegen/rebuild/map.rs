@@ -148,15 +148,15 @@ fn a_map_a_reader_holds_beside_its_insert_answers_as_if_copied() {
                 Option/unwrap_or(Map/try_get(a, 1), 0) * 1000 + Map/length(b2)
             | j + 1 => match called(a, b, j) | 0 => 1 | i + 1 => i + 1 end
             end;
+        let probe(x: Map(Nat, Nat), t: Map(Nat, Nat), k: Nat) -> Nat =>
+            match k
+            | 0 =>
+                let x2 = Map/insert(x, 1, 99);
+                Map/length(x2) * 1000 + Option/unwrap_or(Map/try_get(t, 1), 0)
+            | j + 1 => probe(x, t, j)
+            end;
         let outer(x: Map(Nat, Nat), n: Nat) -> Nat =>
-            let probe(t: Map(Nat, Nat), k: Nat) -> Nat =>
-                match k
-                | 0 =>
-                    let x2 = Map/insert(x, 1, 99);
-                    Map/length(x2) * 1000 + Option/unwrap_or(Map/try_get(t, 1), 0)
-                | j + 1 => probe(t, j)
-                end;
-            probe(x, n);
+            probe(x, x, n);
     "#;
     for start in [
         "(() => let m = fill(n % 50 + 3, Map/empty()); looped(m, m, n % 7))()",

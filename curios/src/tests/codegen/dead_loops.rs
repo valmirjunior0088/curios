@@ -117,9 +117,9 @@ fn a_total_walk_whose_partial_step_cycles_through_a_total_loop_stays() {
     let module = optimized(
         r#"
         use /std/{Nat, Proc, List}
+        let folded(k: (Nat) -> Nat, m: Nat, acc: Nat) -> Nat => match m | 0 => acc | p + 1 => folded(k, p, k(acc)) end;
         let f(k: (Nat) -> Nat, n: Nat) -> Nat =>
-            let go(m: Nat, acc: Nat) -> Nat => match m | 0 => acc | p + 1 => go(p, k(acc)) end;
-            go(n, 1);
+            folded(k, n, 1);
         let h(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => h(k) + 1 end;
         let g(n: Nat) -> Nat => match h(n) == 0 | true => 0 | false => g(n + 1) end;
         let entry() -> /std/Io({}) =>

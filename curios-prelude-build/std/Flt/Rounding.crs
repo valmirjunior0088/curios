@@ -45,7 +45,8 @@ satisfy Spell(Rounding) {
 satisfy Cmp(Rounding) {
     ..
 }
-and Ord(Rounding) {
+
+satisfy Ord(Rounding) {
     ..
 }
 

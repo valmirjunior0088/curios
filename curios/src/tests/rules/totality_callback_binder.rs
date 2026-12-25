@@ -206,8 +206,8 @@ fn a_callback_a_sibling_applies_is_graded_through_what_the_call_hands_the_siblin
             match fuel
             | 0 => false
             | k + 1 => visit(k, l, p)
-            end
-        and visit(fuel : Nat, l : List(Rose), p : (Rose) -> Bool) -> Bool =>
+            end;
+        let visit(fuel : Nat, l : List(Rose), p : (Rose) -> Bool) -> Bool =>
             match l
             | [] => false
             | [h, ..t] => p(h) || walk(fuel, t, p)
@@ -241,8 +241,8 @@ fn each_member_of_a_group_publishes_how_it_applies_its_own_callback() {
             match l
             | [] => false
             | [_, ..t] => p(t) || above(t, p)
-            end
-        and above(l : List(Nat), p : (List(Nat)) -> Bool) -> Bool =>
+            end;
+        let above(l : List(Nat), p : (List(Nat)) -> Bool) -> Bool =>
             match l
             | [] => false
             | [_, ..t] => p(l) || below(t, p)
@@ -250,12 +250,12 @@ fn each_member_of_a_group_publishes_how_it_applies_its_own_callback() {
         let zeros(l : List(Nat)) -> Bool => below(l, (c) => zeros(c));
         let Zeros(l : List(Nat)) -> /std/Bool/True =>
             match zeros(l) | true => /std/Bool/True/qed() | false => /std/Bool/True/qed() end;
-        let handed(l : List(Nat)) -> Bool => below(l, twice)
-        and twice(l : List(Nat)) -> Bool => handed(l);
+        let handed(l : List(Nat)) -> Bool => below(l, twice);
+        let twice(l : List(Nat)) -> Bool => handed(l);
         let Handed(l : List(Nat)) -> /std/Bool/True =>
             match handed(l) | true => /std/Bool/True/qed() | false => /std/Bool/True/qed() end;
-        let sibling(l : List(Nat)) -> Bool => below(l, (c) => other(c))
-        and other(l : List(Nat)) -> Bool => sibling(l);
+        let sibling(l : List(Nat)) -> Bool => below(l, (c) => other(c));
+        let other(l : List(Nat)) -> Bool => sibling(l);
         let Sibling(l : List(Nat)) -> /std/Bool/True =>
             match sibling(l) | true => /std/Bool/True/qed() | false => /std/Bool/True/qed() end;
         /std/print("ok")
@@ -531,8 +531,8 @@ fn a_callback_is_bounded_by_every_application_its_callee_reaches() {
             match t
             | leaf(n) => whole(p, r)
             | node(a, b) => p(a) + kids(p, r, b)
-            end
-        and whole(p : (Tr) -> Nat, r : Tr) -> Nat =>
+            end;
+        let whole(p : (Tr) -> Nat, r : Tr) -> Nat =>
             match r
             | leaf(n) => n
             | node(a, b) => p(a) + kids(p, a, a)

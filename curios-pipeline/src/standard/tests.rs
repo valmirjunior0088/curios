@@ -445,7 +445,7 @@ const DECLINED: [&str; 19] = [
     "/std/Nat/hash/tails",
     "/std/Str/Valid/decode_head",
     "/std/Str/Valid/encoded",
-    "/std/Str/fold",
+    "/std/Str/fold_from",
     "/std/Str/leading",
     "/std/time/Weekday/of_days_from_monday",
 ];

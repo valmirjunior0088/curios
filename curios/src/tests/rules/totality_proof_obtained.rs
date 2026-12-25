@@ -933,8 +933,8 @@ pub let outer(n: Nat) -> True => let go(m: Nat) -> True => go(m); go(n);
     let grouped = "use /std/{Nat}
 use /std/Bool/{True}
 
-pub let outer(n: Nat) -> True => match n | 0 => let go(m: Nat) -> True => go(m); go(n) | k + 1 => inner(k) end
-and inner(n: Nat) -> True => outer(n);
+pub let outer(n: Nat) -> True => match n | 0 => let go(m: Nat) -> True => go(m); go(n) | k + 1 => inner(k) end;
+let inner(n: Nat) -> True => outer(n);
 
 /std/print(\"ok\")
 ";
@@ -976,8 +976,8 @@ pub struct Less: Type { lt: (Nat) -> Bool }
 pub struct Order: Type { less: Less, ord: (Nat) -> Nat }
 
 pub let less(k: Nat) -> Less =>
-    Less { lt = (n) => match k | 0 => order(k).ord(n) == 0 | j + 1 => order(j).less.lt(n) end }
-and order(k: Nat) -> Order => Order { less = less(k), ord = (n) => n };
+    Less { lt = (n) => match k | 0 => order(k).ord(n) == 0 | j + 1 => order(j).less.lt(n) end };
+let order(k: Nat) -> Order => Order { less = less(k), ord = (n) => n };
 
 pub let Small(n: Nat) -> /std/Bool/True =>
     match less(n).lt(n) | true => /std/Bool/True/qed() | false => /std/Bool/True/qed() end;

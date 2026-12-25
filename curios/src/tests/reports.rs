@@ -126,14 +126,14 @@ fn an_evaluation_cycle_through_a_call_says_that_the_call_runs_first() {
             "│  3 │ let looped: Nat = apply(() => looped);\n│    │                         ^^^^^^^^^^^^\n│\n├─ the function is written here; 3:25\n",
         ),
         (
-            "use /std/{Nat}\nlet apply(g: () -> Nat) -> Nat => g() + 1;\nlet thunk() -> Nat => looped\nand looped: Nat = apply(thunk);\n/std/print(Nat/to_str(looped))\n",
+            "use /std/{Nat}\nlet apply(g: () -> Nat) -> Nat => g() + 1;\nlet thunk() -> Nat => looped;\nlet looped: Nat = apply(thunk);\n/std/print(Nat/to_str(looped))\n",
             "evaluation cycle\n│  `looped` evaluates itself through a call to `thunk` as it is initialized\n│  that call runs before `looped` exists\n│  a value may mention itself only under a lambda that nothing calls until the value exists\n",
-            "│  4 │ and looped: Nat = apply(thunk);\n│    │                   ^^^^^^^^^^^^\n│\n└─ [error] 4:19",
+            "│  4 │ let looped: Nat = apply(thunk);\n│    │                   ^^^^^^^^^^^^\n│\n└─ [error] 4:19",
         ),
         (
-            "use /std/{Nat}\nlet f() -> Nat => b\nand g() -> Nat => a\nand a: Nat = f() + 1\nand b: Nat = g() + 1;\n/std/print(Nat/to_str(a))\n",
+            "use /std/{Nat}\nlet f() -> Nat => b;\nlet g() -> Nat => a;\nlet a: Nat = f() + 1;\nlet b: Nat = g() + 1;\n/std/print(Nat/to_str(a))\n",
             "evaluation cycle\n│  `a` and `b` evaluate each other through calls to `f` and `g` as they are initialized\n│  those calls run before the values exist\n│  values may mention one another only under a lambda that nothing calls until they exist\n",
-            "│  4 │ and a: Nat = f() + 1\n│    │              ^^^^^^^\n│\n└─ [error] 4:14",
+            "│  4 │ let a: Nat = f() + 1;\n│    │              ^^^^^^^\n│\n└─ [error] 4:14",
         ),
     ] {
         let report = error(source);

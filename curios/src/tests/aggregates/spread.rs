@@ -94,13 +94,13 @@ fn list_spread_operand_hoists_bangs() {
     assert_eq!(
         run(r#"
         use /std/{Str, Nat, List, Io}
+        let digits_of(l : List(Nat)) -> Nat =>
+            match l
+            | [] => 0
+            | [h, ..t] => Nat/add(Nat/mul(digits_of(t), 10), h)
+            end;
         let prog() -> Io({}) =>
             let ys : List(Nat) = [1, ..Io/pure([2, 3])!, 4];
-            let digits_of(l : List(Nat)) -> Nat =>
-                match l
-                | [] => 0
-                | [h, ..t] => Nat/add(Nat/mul(digits_of(t), 10), h)
-                end;
             let digits : Nat = digits_of(ys);
             let wrote = /std/print(Nat/to_str(digits))!;
             Io/pure(());

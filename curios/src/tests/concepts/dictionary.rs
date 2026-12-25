@@ -61,7 +61,7 @@ fn a_superclass_reads_alike_through_the_table_and_through_a_witness() {
         satisfy Eql(Mine) { .. }
         satisfy Eql/Lawful(Mine) { .. }
         satisfy Cmp(Mine) { .. }
-        and Ord(Mine) { .. }
+        satisfy Ord(Mine) { .. }
         let via_table(x: Mine, y: Mine) -> Bool => x == y;
         let via_super(@A: Type, use Ord(A), x: A, y: A) -> Bool => x == y;
         print(Str/concat(
@@ -223,14 +223,14 @@ fn concept_literal_spread_use_on_non_concept_rejected() {
     assert!(error(source).contains("not a concept"));
 }
 
-// Concepts whose method types name one another's dictionaries are declared as one group, exactly as structures are: their formers lower to one recursive item. The dictionaries sit in result positions, each held through a family, as a structure group's are — a dictionary left of an arrow is a negative occurrence, and positivity refuses it as it would for an inductive, and one in a bare result reaches its own concept through what eta applies and projects, which the refusal beside the control is. `a` is a recursive value: `back` closes over it under a lambda, which is a knot forced by need, and `Later` has a case that holds nothing, so its type has a value without the knot.
+// Concepts whose method types name one another's dictionaries are one recursion, exactly as structures are. The dictionaries sit in result positions, each held through a family, as a recursion of structures holds its own — a dictionary left of an arrow is a negative occurrence, and positivity refuses it as it would for an inductive, and one in a bare result reaches its own concept through what eta applies and projects, which the refusal beside the control is. `a` is a recursive value: `back` closes over it under a lambda, which is a knot forced by need, and `Later` has a case that holds nothing, so its type has a value without the knot.
 #[test]
-fn a_concept_group_may_name_one_anothers_dictionaries() {
+fn concepts_may_name_one_anothers_dictionaries() {
     let source = r#"
         use /std/{Nat}
         induct Later(X : Type) : pub Type | later(X) | gone() end
         concept A(T : Type) : pub Type { fa(T) -> Later(B(T)) }
-        and B(T : Type) : pub Type { fb(T) -> Nat, back(T) -> Later(A(T)) }
+        concept B(T : Type) : pub Type { fb(T) -> Nat, back(T) -> Later(A(T)) }
         let a : A(Nat) = A { fa(x) => Later/later(B { fb(y) => x + y, back(y) => Later/later(a) }) };
         let total : Nat =
             match A/fa(@_, use a, 1)
@@ -384,7 +384,7 @@ fn a_superclass_cycle_is_refused_inside_a_group() {
     let source = r#"
         use /std/{Nat}
         concept A(T : Type) : pub Type { use B(T), fa(T) -> Nat }
-        and B(T : Type) : pub Type { use A(T), fb(T) -> Nat }
+        concept B(T : Type) : pub Type { use A(T), fb(T) -> Nat }
         /std/print("unreachable")
         "#;
 

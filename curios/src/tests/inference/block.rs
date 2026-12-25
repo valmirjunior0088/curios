@@ -27,21 +27,22 @@ fn a_blocks_type_reads_its_local_by_value_where_the_block_is_left() {
     assert_eq!(output, b"0");
 }
 
-/// A recursive block's type reads a member as its projection out of the group, which computes wherever the type is read: `tag(g(1))` is typed `Eq()(0, 0)` where the block is left.
+/// A block's type computes the recursion it calls wherever the type is read: `tag(g(1))` is typed `Eq()(0, 0)` where the block is left.
 #[test]
-fn a_recursive_blocks_type_reads_its_member_as_the_groups() {
+fn a_blocks_type_computes_the_recursion_it_calls() {
     let output = run(r#"
         use /std/{Eq, Nat, print}
 
         let tag(z: Nat) -> Eq()(z, z) => Eq/refl();
 
+        let g(k: Nat) -> Nat => match k | 0 => 0 | j + 1 => g(j) end;
         let read() -> Nat =>
-            let x = (() => let g(k: Nat) -> Nat => match k | 0 => 0 | j + 1 => g(j) end; tag(g(1)))();
+            let x = (() => tag(g(1)))();
             let _y: Eq()(0, 0) = x;
             0;
 
         let unread() -> Nat =>
-            let _x = (() => let g(k: Nat) -> Nat => match k | 0 => 0 | j + 1 => g(j) end; tag(g(1)))();
+            let _x = (() => tag(g(1)))();
             0;
 
         print(Nat/to_str(read() + unread()))

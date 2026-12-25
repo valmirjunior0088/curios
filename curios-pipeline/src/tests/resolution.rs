@@ -247,8 +247,8 @@ fn a_name_a_group_never_declares_is_never_read_as_its_member() {
         r#"
         use /std/{Nat}
 
-        let f(n: Nat) -> Nat => Q(n)
-        and g(m: Nat) -> Nat => match m | 0 => 100 | k + 1 => f(k) end;
+        let f(n: Nat) -> Nat => Q(n);
+        let g(m: Nat) -> Nat => match m | 0 => 100 | k + 1 => f(k) end;
 
         /std/print("x")
     "#,
@@ -262,8 +262,8 @@ fn a_family_of_a_group_is_told_how_to_reach_a_name_its_parameter_reads() {
         r#"
         use /std/{Bool}
 
-        induct A(n: Nat): Type | mkA(other: Zed(true))
-        and Zed(m: Bool): Type | mkB(other: A(0))
+        induct A(n: Nat): Type | mkA(other: Zed(true)) end
+        induct Zed(m: Bool): Type | mkB(other: A(0))
         end
 
         /std/print("x")

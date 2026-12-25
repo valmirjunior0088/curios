@@ -265,14 +265,15 @@ fn a_self_mentioning_parameter_needs_the_fixpoint_to_settle() {
     assert_eq!(run(source), b"settled");
 }
 
-// A step and the suspended rest of it in miniature: two declarations in one `and` block, each reaching the other, with the recursive occurrence behind a thunk. The group boundary lives on `Item::Rec` and not on the registry entry, so this passes only because the occurrence relation is closed transitively rather than by asking who shares a declaration block.
+// A step and the suspended rest of it in miniature: two declarations, each reaching the other, with the recursive occurrence behind a thunk. The group boundary lives on `Item::Rec` and not on the registry entry, so this passes only because the occurrence relation is closed transitively rather than by asking who shares a recursion.
 #[test]
 fn a_mutually_recursive_group_reaching_itself_through_a_thunk_is_admitted() {
     let source = r#"
         induct Step : Type
         | halt()
         | again(next : () -> Machine)
-        and Machine : Type
+        end
+        induct Machine : Type
         | done()
         | more(step : Step, rest : () -> Machine)
         end
@@ -294,7 +295,8 @@ fn a_negative_cycle_through_a_mutual_group_is_rejected() {
 
         induct Left : Type
         | wrap(Right)
-        and Right : Type
+        end
+        induct Right : Type
         | back(f : (False) -> Left)
         end
 

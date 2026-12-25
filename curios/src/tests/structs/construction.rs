@@ -365,7 +365,7 @@ fn a_struct_group_may_name_one_another() {
     let source = r#"
         use /std/{Nat, Option}
         struct Node : pub Type { value: Nat, next: Option(Edge) }
-        and Edge : pub Type { weight: Nat, to: Node }
+        struct Edge : pub Type { weight: Nat, to: Node }
         let n : Node = Node {
             value = 1,
             next = Option/some(Edge { weight = 2, to = Node { value = 3, next = Option/none() } }),

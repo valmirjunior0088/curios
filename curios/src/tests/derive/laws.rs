@@ -26,8 +26,8 @@ fn laws_derive_wherever_an_equality_does() {
         induct Certified: pub Type | cert(n: Nat, proof: Eq()(n, n)) end
         struct Style: pub Type { name: Str, width: Nat, bold: Bool }
         induct Tile: pub Type | tile(Style, Style) | gap() end
-        induct Tree: pub Type | leaf(Nat) | node(Forest)
-        and Forest: pub Type | nil() | cons(Tree, Forest)
+        induct Tree: pub Type | leaf(Nat) | node(Forest) end
+        induct Forest: pub Type | nil() | cons(Tree, Forest)
         end
 
         satisfy Eql(Point) { .. }
@@ -39,7 +39,7 @@ fn laws_derive_wherever_an_equality_does() {
         satisfy Eql(Style) { .. }
         satisfy Eql(Tile) { .. }
         satisfy Eql(Tree) { .. }
-        and Eql(Forest) { .. }
+        satisfy Eql(Forest) { .. }
 
         satisfy Eql/Lawful(Point) { .. }
         satisfy Eql/Lawful(Expr) { .. }
@@ -50,7 +50,7 @@ fn laws_derive_wherever_an_equality_does() {
         satisfy Eql/Lawful(Style) { .. }
         satisfy Eql/Lawful(Tile) { .. }
         satisfy Eql/Lawful(Tree) { .. }
-        and Eql/Lawful(Forest) { .. }
+        satisfy Eql/Lawful(Forest) { .. }
 
         let one(@A: Type, use Eql(A), use Eql/Lawful(A), a: A, b: A, h: Holds(a == b)) -> Eq()(a, b) =>
             Eql/Lawful/eq(a, b, h);
@@ -322,8 +322,8 @@ fn order_laws_derive_wherever_an_order_does() {
         induct Expr: pub Type | lit(Nat) | neg(Expr) | add(Expr, Expr) end
         induct Doc: pub Type | num(Nat) | arr(List(Doc)) | obj(List({Str, Doc})) end
         induct Tagged(A: Type): pub Type | tagged(A, List(A)) end
-        induct Tree: pub Type | leaf(Nat) | node(Forest)
-        and Forest: pub Type | nil() | cons(Tree, Forest)
+        induct Tree: pub Type | leaf(Nat) | node(Forest) end
+        induct Forest: pub Type | nil() | cons(Tree, Forest)
         end
         induct Certified: pub Type | cert(n: Nat, proof: Eq()(n, n)) end
         induct Day: pub Type | mon() | tue() | wed() | thu() end
@@ -334,7 +334,7 @@ fn order_laws_derive_wherever_an_order_does() {
         satisfy Eql(Doc) { .. }
         satisfy (@A: Type, use Eql(A)) -> Eql(Tagged(A)) { .. }
         satisfy Eql(Tree) { .. }
-        and Eql(Forest) { .. }
+        satisfy Eql(Forest) { .. }
         satisfy Eql(Certified) { .. }
         satisfy Eql(Day) { .. }
         satisfy Eql(Small) { .. }
@@ -344,36 +344,36 @@ fn order_laws_derive_wherever_an_order_does() {
         satisfy Eql/Lawful(Doc) { .. }
         satisfy (@A: Type, use Eql(A), use Eql/Lawful(A)) -> Eql/Lawful(Tagged(A)) { .. }
         satisfy Eql/Lawful(Tree) { .. }
-        and Eql/Lawful(Forest) { .. }
+        satisfy Eql/Lawful(Forest) { .. }
         satisfy Eql/Lawful(Certified) { .. }
         satisfy Eql/Lawful(Day) { .. }
         satisfy Eql/Lawful(Small) { .. }
 
         satisfy Cmp(Span) { .. }
-        and Ord(Span) { .. }
+        satisfy Ord(Span) { .. }
         satisfy Cmp(Expr) { .. }
-        and Ord(Expr) { .. }
+        satisfy Ord(Expr) { .. }
         satisfy Cmp(Doc) { .. }
-        and Ord(Doc) { .. }
+        satisfy Ord(Doc) { .. }
         satisfy (@A: Type, use Ord(A)) -> Cmp(Tagged(A)) { .. }
-        and (@A: Type, use Ord(A)) -> Ord(Tagged(A)) { .. }
+        satisfy (@A: Type, use Ord(A)) -> Ord(Tagged(A)) { .. }
         satisfy Cmp(Tree) { .. }
-        and Cmp(Forest) { .. }
-        and Ord(Tree) { .. }
-        and Ord(Forest) { .. }
+        satisfy Cmp(Forest) { .. }
+        satisfy Ord(Tree) { .. }
+        satisfy Ord(Forest) { .. }
         satisfy Cmp(Certified) { .. }
-        and Ord(Certified) { .. }
+        satisfy Ord(Certified) { .. }
         satisfy Cmp(Day) { .. }
-        and Ord(Day) { .. }
+        satisfy Ord(Day) { .. }
         satisfy Cmp(Small) { .. }
-        and Ord(Small) { .. }
+        satisfy Ord(Small) { .. }
 
         satisfy Ord/Lawful(Span) { .. }
         satisfy Ord/Lawful(Expr) { .. }
         satisfy Ord/Lawful(Doc) { .. }
         satisfy (@A: Type, use Ord(A), use Ord/Lawful(A)) -> Ord/Lawful(Tagged(A)) { .. }
         satisfy Ord/Lawful(Tree) { .. }
-        and Ord/Lawful(Forest) { .. }
+        satisfy Ord/Lawful(Forest) { .. }
         satisfy Ord/Lawful(Certified) { .. }
         satisfy Ord/Lawful(Day) { .. }
         satisfy Ord/Lawful(Small) { .. }
@@ -427,9 +427,9 @@ fn order_laws_derive_through_a_container_under_a_premise() {
         satisfy Eql/Lawful(Doc) { .. }
         satisfy (@A: Type, use Eql(A), use Eql/Lawful(A)) -> Eql/Lawful(Rose(A)) { .. }
         satisfy Cmp(Doc) { .. }
-        and Ord(Doc) { .. }
+        satisfy Ord(Doc) { .. }
         satisfy (@A: Type, use Ord(A)) -> Cmp(Rose(A)) { .. }
-        and (@A: Type, use Ord(A)) -> Ord(Rose(A)) { .. }
+        satisfy (@A: Type, use Ord(A)) -> Ord(Rose(A)) { .. }
         satisfy Ord/Lawful(Doc) { .. }
         satisfy (@A: Type, use Ord(A), use Ord/Lawful(A)) -> Ord/Lawful(Rose(A)) { .. }
         let _roses(a: Rose(Doc), b: Rose(Doc)) -> Eq()(Ord/ord(b, a), Ordering/flip(Ord/ord(a, b))) => flipped(a, b);
@@ -458,7 +458,7 @@ fn order_laws_beside_a_written_order_that_computes_otherwise_are_refused_naming_
                 | high() => match y | low() => Ordering/lt() | high() => Ordering/eq() end
                 end;
             satisfy Cmp(Two) { .. }
-            and Ord(Two) { ord = reversed }
+            satisfy Ord(Two) { ord = reversed }
             satisfy Ord/Lawful(Two) { ${laws} }
             print("ok")
             "#,
@@ -614,13 +614,13 @@ fn a_payload_without_order_laws_is_reported_against_the_payload() {
             satisfy Eql(Inner) { .. }
             satisfy Eql/Lawful(Inner) { .. }
             satisfy Cmp(Inner) { .. }
-            and Ord(Inner) { .. }
+            satisfy Ord(Inner) { .. }
             ${payload}
             induct Held(A: Type): pub Type | held(A, Inner) end
             satisfy (@A: Type, use Eql(A)) -> Eql(Held(A)) { .. }
             satisfy (@A: Type, use Eql(A), use Eql/Lawful(A)) -> Eql/Lawful(Held(A)) { .. }
             satisfy (@A: Type, use Ord(A)) -> Cmp(Held(A)) { .. }
-            and (@A: Type, use Ord(A)) -> Ord(Held(A)) { .. }
+            satisfy (@A: Type, use Ord(A)) -> Ord(Held(A)) { .. }
             satisfy (@A: Type, use Ord(A)${laws}) -> Ord/Lawful(Held(A)) { .. }
             print("ok")
             "#,

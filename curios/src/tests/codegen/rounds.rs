@@ -210,8 +210,8 @@ fn functions_calling_each_other_over_one_of_theirs_are_not_copied_into_themselve
         use /std/{Str, Nat, List, Try, Io, Proc, Fmt}
         let walk(n: Nat, seen: Nat) -> Nat =>
             let add(x: Nat) -> Nat => x * 2 + seen;
-            match n | 0 => seen | p + 1 => beside(add, p, seen) end
-        and beside(f: (Nat) -> Nat, p: Nat, seen: Nat) -> Nat =>
+            match n | 0 => seen | p + 1 => beside(add, p, seen) end;
+        let beside(f: (Nat) -> Nat, p: Nat, seen: Nat) -> Nat =>
             walk(p, f(seen)) * 3 + f(p);
         let execute() -> Try(Io, Str, {}) =>
             let arguments = Proc/args()!;

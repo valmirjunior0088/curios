@@ -584,7 +584,8 @@ fn no_index_holding_a_proof_excuses_the_arm_a_recursion_on_a_propositions_case_o
     induct G: Type
     | ga()
     | gb(x: G2)
-    and G2: Type
+    end
+    induct G2: Type
     | c(y: G)
     | d()
     end
@@ -628,7 +629,7 @@ fn no_index_holding_a_proof_excuses_the_arm_a_recursion_on_a_propositions_case_o
             "G/gb(G2/d())",
             vec![
                 ("induct G: Type", "induct G: Prop"),
-                ("and G2: Type", "and G2: Prop"),
+                ("induct G2: Type", "induct G2: Prop"),
             ],
         ),
     ] {
@@ -670,8 +671,8 @@ fn a_payload_a_cast_reads_off_a_proofs_index_is_no_descent() {
         end
 
         let g(i: W, s: S(i)) -> True =>
-            h(i)
-        and h(w: W) -> True =>
+            h(i);
+        let h(w: W) -> True =>
             match w
             | up(u) => g(u, S/mk(u))
             end;
@@ -685,8 +686,8 @@ fn a_payload_a_cast_reads_off_a_proofs_index_is_no_descent() {
     .refused(&[
         ("| up(w: W)", "| base()"),
         (
-            "            h(i)\n",
-            "            match s\n            | mk(v) => h(v)\n            end\n",
+            "            h(i);\n",
+            "            match s\n            | mk(v) => h(v)\n            end;\n",
         ),
         ("| up(u) => g(u, S/mk(u))", "| base() => g(w, S/mk(w))"),
         ("let _bad = h;", "let _bad: True = h(W/base());"),
@@ -729,8 +730,8 @@ fn a_call_passing_a_variable_an_arm_solved_is_graded_on_the_variable() {
         let g(i: W, s: S(i)) -> True =>
             match s
             | mk(v) => h(i)
-            end
-        and h(w: W) -> True =>
+            end;
+        let h(w: W) -> True =>
             match w
             | up(u) => g(u, S/mk(u))
             end;
@@ -970,8 +971,8 @@ fn a_call_at_a_variable_an_index_inversion_solved_starts_no_descending_thread() 
         end
 
         let g(i: W, s: S(i)) -> True =>
-            h(i)
-        and h(w: W) -> True =>
+            h(i);
+        let h(w: W) -> True =>
             match w
             | up(u) => g(u, S/mk(u))
             end;
@@ -985,8 +986,8 @@ fn a_call_at_a_variable_an_index_inversion_solved_starts_no_descending_thread() 
     .refused(&[
         ("| up(w: W)", "| base()\n        | up(w: W)"),
         (
-            "            h(i)\n",
-            "            match s\n            | mk(v) => h(i)\n            end\n",
+            "            h(i);\n",
+            "            match s\n            | mk(v) => h(i)\n            end;\n",
         ),
         (
             "| up(u) => g(u, S/mk(u))",

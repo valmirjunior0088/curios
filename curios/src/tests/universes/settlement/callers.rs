@@ -401,8 +401,8 @@ fn a_definition_whose_type_reduces_to_a_sort_answers_a_type() {
             "Holder",
         ),
         (
-            "pub let K(n: Nat) -> Type => match n | 0 => Type | m + 1 => Holder end
-            and Holder: K(0) = {held: Value, tag: Nat};",
+            "pub let K(n: Nat) -> Type => match n | 0 => Type | m + 1 => Holder end;
+            pub let Holder: K(0) = {held: Value, tag: Nat};",
             "Holder",
         ),
         (
@@ -410,8 +410,8 @@ fn a_definition_whose_type_reduces_to_a_sort_answers_a_type() {
                 match n
                 | 0 => Type
                 | m + 1 => match m == 7 | true => Holder | false => K(m) end
-                end
-            and Holder: K(1) = {held: Value, tag: Nat};",
+                end;
+            pub let Holder: K(1) = {held: Value, tag: Nat};",
             "Holder",
         ),
     ] {
@@ -537,13 +537,13 @@ fn a_level_nothing_holds_settles_at_its_least_value() {
         pub let large() -> Io(Type) =>
             let _n = drained(3)!;
             Io/pure(Nat);
+        let parameters_from(j: Nat) -> Option({nums: List(Nat), final: Nat}) =>
+            match j
+            | 0 => Option/none()
+            | m + 1 => parameters_from(m)
+            end;
         pub let parameters(n: Nat) -> Option({nums: List(Nat), final: Nat}) =>
-            let go(j: Nat) -> Option({nums: List(Nat), final: Nat}) =>
-                match j
-                | 0 => Option/none()
-                | m + 1 => go(m)
-                end;
-            go(n);
+            parameters_from(n);
         /std/print("least")
         "#;
 

@@ -18,7 +18,7 @@ fn library(name: &str) -> (Temporary, PreparedText) {
         ),
         (
             "m.crs",
-            "pub concept C(A: Type): pub Type {\n    meth: A,\n}\n\nsatisfy C(Type) {\n    meth = Type,\n}\n\npub concept D(A: Type): pub Type {\n    first: A,\n}\n\npub concept E(A: Type): pub Type {\n    second: A,\n}\n\nsatisfy D(Type) {\n    first = Type,\n}\nand E(Type) {\n    second = Type,\n}\n",
+            "pub concept C(A: Type): pub Type {\n    meth: A,\n}\n\nsatisfy C(Type) {\n    meth = Type,\n}\n\npub concept D(A: Type): pub Type {\n    first: A,\n}\n\npub concept E(A: Type): pub Type {\n    second: A,\n}\n\nsatisfy D(Type) {\n    first = Type,\n}\nsatisfy E(Type) {\n    second = Type,\n}\n",
         ),
         (
             "n.crs",

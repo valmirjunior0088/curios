@@ -151,7 +151,7 @@ fn a_group_listing_itself_is_refused_for_not_descending() {
     )
     .refused(&[(
         "let b: Type = List(Nat);\n            let c: b = [];",
-        "let b: Type = List(b)\n            and c: b = [];",
+        "let b: Type = List(b);\n            let c: b = [];",
     )])
     .by_elaborator_in("/outer", |error| {
         matches!(error, Error::PartialInErasedPosition { .. })

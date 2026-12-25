@@ -189,28 +189,29 @@ pub let to_str(n: Nat) -> Str =>
         Str/concat(to_str(n / 1000000000), nine)
     end;
 
+-- Nine digits a step: `part` holds those read since the last, and `scale` ten to how many they are, so the whole number is multiplied a ninth as often. A digit is one byte, and a byte of a longer character is none.
+let digits_from(b: Bytes, whole: Nat, part: Nat, scale: Nat) -> Option(Nat) =>
+    match b
+    | 0x[] => Option/some(whole * scale + part)
+    | 0x[h, ..t] =>
+        let c = Byte/to_nat(h);
+        match in_range(c, '0', '9')
+        | true =>
+            let next = part * 10 + (c - '0');
+            match scale == 100000000
+            | true => digits_from(t, whole * 1000000000 + next, 0, 1)
+            | false => digits_from(t, whole, next, scale * 10)
+            end
+        | false => Option/none()
+        end
+    end;
+
+-- No bound here: one would answer a numeral too long with the `none` of a text that is no numeral, and leave a program that needs more digits no function.
 --- The number a nonempty run of decimal digits spells, or `none` for any other text. A run of any length is read whole, so a program bounds the text it does not trust.
 pub let try_of_str(s: Str) -> Option(Nat) =>
-    -- No bound here: one would answer a numeral too long with the `none` of a text that is no numeral, and leave a program that needs more digits no function.
-    -- Nine digits a step: `part` holds those read since the last, and `scale` ten to how many they are, so the whole number is multiplied a ninth as often. A digit is one byte, and a byte of a longer character is none.
-    let go(b: Bytes, whole: Nat, part: Nat, scale: Nat) -> Option(Nat) =>
-        match b
-        | 0x[] => Option/some(whole * scale + part)
-        | 0x[h, ..t] =>
-            let c = Byte/to_nat(h);
-            match in_range(c, '0', '9')
-            | true =>
-                let next = part * 10 + (c - '0');
-                match scale == 100000000
-                | true => go(t, whole * 1000000000 + next, 0, 1)
-                | false => go(t, whole, next, scale * 10)
-                end
-            | false => Option/none()
-            end
-        end;
     match Str/is_empty(s)
     | true => Option/none()
-    | false => go(Str/to_bytes(s), 0, 0, 1)
+    | false => digits_from(Str/to_bytes(s), 0, 0, 1)
     end;
 
 --- `a - 1`, and `0` at zero.
@@ -229,18 +230,20 @@ pub let lcm(a: Nat, b: Nat) -> Nat =>
 pub let bit_length(n: Nat) -> Nat =>
     match n | 0 => 0 | _ => log2(n) + 1 end;
 
+-- Newton's iteration for the root of `n`, from an `x` no smaller than the root.
+let sqrt_from(n: Nat, x: Nat) -> Nat =>
+    match x
+    | 0 => 0
+    | xp + 1 =>
+        let y = (x + n / (xp + 1)) / 2;
+        match y < x | true => sqrt_from(n, y) | false => x end
+    end;
+
 --- The floor of the square root. General recursion, so a type may not mention it.
 ---
 --- Newton's iteration from a power of two above the root, so the cost grows with the root's bit width rather than the root: counting up would take `2⁶⁴` steps for a 128-bit `n`.
 pub let sqrt(n: Nat) -> Nat =>
-    let go(x: Nat) -> Nat =>
-        match x
-        | 0 => 0
-        | xp + 1 =>
-            let y = (x + n / (xp + 1)) / 2;
-            match y < x | true => go(y) | false => x end
-        end;
-    go(shl(1, (bit_length(n) + 1) / 2));
+    sqrt_from(n, shl(1, (bit_length(n) + 1) / 2));
 
 --- Whether `n` is even.
 pub let is_even(n: Nat) -> Bool =>

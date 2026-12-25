@@ -123,6 +123,46 @@ let looked(
         (Held { cuts = cuts, bytes = bytes }, (step, cuts))
     end;
 
+-- `take` where the search has come to: `from` is where the last look left it and `seen` the count of pieces cut then.
+let take_from(
+    @S: Type,
+    @St: Type,
+    @R: Type,
+    @A: Type,
+    use Io/Read(S),
+    r: Reader(S),
+    piece: (St, Bytes) -> Step(St, R, A),
+    state: St,
+    from: St,
+    seen: Nat,
+) -> Try((A: Type) => Io/Read/On(@S, A), Stop(St, R), A) =>
+    let (step, cuts) = Box/change(r.ahead, (now: Held) => looked(piece, state, from, seen, now))!;
+    match step
+    | took(a, _) => Try/pure(a)
+    | refused(why) => Try/raise(Stop/refused(why))
+    | more(next, bytes) =>
+        let arrived = Try/outcome(Io/read(@S, r.stream, 65536))!;
+        match arrived
+        | success(bytes(fresh)) =>
+            let () =
+                Box/update(r.ahead, (then: Held) =>
+                    Held { cuts = then.cuts, bytes = 0x[..then.bytes, ..fresh] })!;
+            take_from(r, piece, state, next, cuts)
+        | success(ended()) =>
+            let moved = touched(r, cuts, bytes)!;
+            match moved
+            | true => take_from(r, piece, state, next, cuts)
+            | false => Try/raise(Stop/ended(next))
+            end
+        | failure(e) =>
+            let moved = touched(r, cuts, bytes)!;
+            match moved
+            | true => take_from(r, piece, state, next, cuts)
+            | false => Try/raise(Stop/failed(next, e))
+            end
+        end
+    end;
+
 --- `piece` asked of the bytes `r` holds, and asked again each time its stream yields more, until it answers: the piece, or how it went unread. The bytes after the piece, and all of them where there is none, stay in `r`.
 ---
 --- The bytes are put back before every read of the stream, so a read abandoned while it waits has lost nothing. A piece another reader cut meanwhile is seen by its count, and the search starts over from `state`.
@@ -136,35 +176,7 @@ pub let take(
     piece: (St, Bytes) -> Step(St, R, A),
     state: St,
 ) -> Try((A: Type) => Io/Read/On(@S, A), Stop(St, R), A) =>
-    let go(from: St, seen: Nat) -> Try((A: Type) => Io/Read/On(@S, A), Stop(St, R), A) =>
-        let (step, cuts) =
-            Box/change(r.ahead, (now: Held) => looked(piece, state, from, seen, now))!;
-        match step
-        | took(a, _) => Try/pure(a)
-        | refused(why) => Try/raise(Stop/refused(why))
-        | more(next, bytes) =>
-            let arrived = Try/outcome(Io/read(@S, r.stream, 65536))!;
-            match arrived
-            | success(bytes(fresh)) =>
-                let () =
-                    Box/update(r.ahead, (then: Held) =>
-                        Held { cuts = then.cuts, bytes = 0x[..then.bytes, ..fresh] })!;
-                go(next, cuts)
-            | success(ended()) =>
-                let moved = touched(r, cuts, bytes)!;
-                match moved
-                | true => go(next, cuts)
-                | false => Try/raise(Stop/ended(next))
-                end
-            | failure(e) =>
-                let moved = touched(r, cuts, bytes)!;
-                match moved
-                | true => go(next, cuts)
-                | false => Try/raise(Stop/failed(next, e))
-                end
-            end
-        end;
-    go(state, 0);
+    take_from(r, piece, state, state, 0);
 
 -- A named read's answer where its piece went unread: the refusal or the failure raised, and `at_end` of what `r` held where its stream ended.
 let settled(

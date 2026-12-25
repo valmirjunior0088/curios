@@ -7,22 +7,24 @@ let words(parts: List(Str)) -> Str =>
 let bracket(s: Str) -> Str =>
     match s | "" => "" | _ => Fmt/render("[%]")(s) end;
 
+-- The deepest command `path`, read below `c`, reaches.
+let reached(c: Command, path: List(Str)) -> Command =>
+    match path
+    | [] => c
+    | [next, ..more] =>
+        match c
+        | group(_, _, _, commands) =>
+            match List/find(commands, (child) => Cli/name(child) == next)
+            | some(child) => reached(child, more)
+            | none() => c
+            end
+        | leaf(_, _, _, _) => c
+        end
+    end;
+
 -- The command `path` names, the root's own name first: the deepest one the path reaches.
 let at(c: Command, path: List(Str)) -> Command =>
-    let descend(c: Command, path: List(Str)) -> Command =>
-        match path
-        | [] => c
-        | [next, ..more] =>
-            match c
-            | group(_, _, _, commands) =>
-                match List/find(commands, (child) => Cli/name(child) == next)
-                | some(child) => descend(child, more)
-                | none() => c
-                end
-            | leaf(_, _, _, _) => c
-            end
-        end;
-    match path | [_, ..beneath] => descend(c, beneath) | [] => c end;
+    match path | [_, ..beneath] => reached(c, beneath) | [] => c end;
 
 let visible(options: List(Field)) -> List(Field) =>
     List/filter(options, (f) => Bool/not(f.hidden));

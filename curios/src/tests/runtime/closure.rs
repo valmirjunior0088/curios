@@ -177,13 +177,13 @@ fn nested_local_rec_runs_correctly() {
     assert_eq!(
         run(r#"
         use /std/{Nat, Str, List, Io}
-        let f(n : Nat) -> Nat =>
-            (() => let go(i : Nat) -> Nat =>
+        let go(i : Nat) -> Nat =>
                 match i
                 | 0 => 0
                 | k + 1 => go(k) + 1
                 end;
-             go(n))();
+        let f(n : Nat) -> Nat =>
+            (() => go(n))();
         let entry() -> /std/Io({}) =>
             /std/print(Nat/to_str(f(List/length(/std/Proc/args()!) + 4)));
         entry()

@@ -359,9 +359,9 @@ fn a_solution_holding_a_call_whose_body_holds_a_proof_the_elaborator_wrote_is_th
     .expect("the two sides are one call");
 }
 
-/// A local recursive function elaborated again is itself. A local group has no name a solution could take, so `Eq/refl`'s implicit holds a copy of `of`'s group, and re-validating it elaborates the group again: each rebuilt match keeps the goal it holds, where the type it is checked at converts with it. Given the goal its arm specializes the second time, the copy is a second term to conversion, which holds the two groups one where their members convert under shared binders, and unfolds neither.
+/// A recursion whose arms prove what their types state is read by what reads it as itself: `Eq/refl`'s implicit names `of`, and nothing elaborates or unfolds its body again.
 #[test]
-fn a_local_recursive_function_elaborated_again_is_itself() {
+fn a_recursion_a_solution_names_is_itself() {
     typecheck_within(
         2_000_000,
         r#"
@@ -374,31 +374,31 @@ fn a_local_recursive_function_elaborated_again_is_itself() {
             joined: Eq()(n, Nat/shl(2 * half + 1, count)),
         }
 
-        pub let same(n: Nat, ok: Holds(0 < n)) -> Nat =>
-            let of(n: Nat, @ok: Holds(0 < n)) -> Scale(n) =>
-                match 0 < n
+        let of(n: Nat, @ok: Holds(0 < n)) -> Scale(n) =>
+            match 0 < n
+            | true =>
+                let _ = Nat/DivMod/of(n, 2);
+                match 0 < n % 2
                 | true =>
-                    let _ = Nat/DivMod/of(n, 2);
-                    match 0 < n % 2
-                    | true =>
-                        Scale {
-                            count = 0,
-                            half = n / 2,
-                            joined =
-                                Nat/le/antisym(n, 2 * (n / 2) + 1, prove(), prove()),
-                        }
-                    | false =>
-                        let inner = of(n / 2);
-                        let even: Eq()(n, 2 * (n / 2)) =
-                            Nat/le/antisym(n, 2 * (n / 2), prove(), prove());
-                        Scale {
-                            count = inner.count + 1,
-                            half = inner.half,
-                            joined = Eq/subst((q: Nat) => Eq()(n, 2 * q), inner.joined, even),
-                        }
-                    end
-                | false => match ok end
-                end;
+                    Scale {
+                        count = 0,
+                        half = n / 2,
+                        joined =
+                            Nat/le/antisym(n, 2 * (n / 2) + 1, prove(), prove()),
+                    }
+                | false =>
+                    let inner = of(n / 2);
+                    let even: Eq()(n, 2 * (n / 2)) =
+                        Nat/le/antisym(n, 2 * (n / 2), prove(), prove());
+                    Scale {
+                        count = inner.count + 1,
+                        half = inner.half,
+                        joined = Eq/subst((q: Nat) => Eq()(n, 2 * q), inner.joined, even),
+                    }
+                end
+            | false => match ok end
+            end;
+        pub let same(n: Nat, ok: Holds(0 < n)) -> Nat =>
             let commuted: Eq()(of(n, @ok).count + 1, 1 + of(n, @ok).count) = Eq/refl();
             of(n, @ok).count;
 

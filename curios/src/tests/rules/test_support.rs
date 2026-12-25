@@ -822,7 +822,7 @@ pub const A_GOALS_TYPE_IS_READ_FORCED: &str = r#"
     induct Same(@P: Prop): (P, P) -> pub Prop | same(@p: P): (p, p) end
 
     struct Outer: pub Prop { inner: Inner, p: Eq()(0, 0) }
-    and Inner: pub Prop { p: Eq()(0, 0), outer: () -> Outer }
+    struct Inner: pub Prop { p: Eq()(0, 0), outer: () -> Outer }
 
     struct Pair(A: Type): pub Type { a: A, b: A }
 
@@ -1306,8 +1306,8 @@ pub const A_GROUP_MEMBER_IS_USED_A_LEVEL_UP_BY_ITS_SIBLING: &str = r#"
     use /std/{Nat}
 
     let pick(@A: Type, n: Nat, x: A) -> Nat =>
-        match n | 0 => 1 | k + 1 => other(k) end
-    and other(n: Nat) -> Nat =>
+        match n | 0 => 1 | k + 1 => other(k) end;
+    let other(n: Nat) -> Nat =>
         match n | 0 => 1 | k + 1 => pick(k, Nat) end;
 
     /std/print(Nat/to_str(other(1)))

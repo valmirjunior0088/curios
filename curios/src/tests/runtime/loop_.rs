@@ -51,20 +51,20 @@ fn peel_loops_are_linear_by_construction() {
             | 0 => acc
             | k + 1 => build(k, 0x[..acc, ..Str/to_bytes("0123456789")])
             end;
+        let drain(c: Box(Bytes), fuel : Nat, acc : Nat) -> Io(Nat) =>
+            match fuel
+            | 0 => Io/pure(acc)
+            | f + 1 =>
+                match Box/get(c)!
+                | 0x[] => Io/pure(acc)
+                | 0x[h, ..t] =>
+                    let next = Box/new(t)!;
+                    drain(next, f, acc + (Byte/to_nat(h) - 48))
+                end
+            end;
         let entry() -> /std/Io({}) =>
             let built = build(10000, 0x[]);
             let c = Box/new(built)!;
-            let drain(c: Box(Bytes), fuel : Nat, acc : Nat) -> Io(Nat) =>
-                match fuel
-                | 0 => Io/pure(acc)
-                | f + 1 =>
-                    match Box/get(c)!
-                    | 0x[] => Io/pure(acc)
-                    | 0x[h, ..t] =>
-                        let next = Box/new(t)!;
-                        drain(next, f, acc + (Byte/to_nat(h) - 48))
-                    end
-                end;
             let total = drain(c, Bytes/length(built) + 1, 0)!;
             let _ = /std/print(Nat/to_str(total))!;
             /std/Io/pure(());

@@ -8,16 +8,18 @@ let expect(want: Char, what: Str) -> Parse(Str, {}) =>
 let padded(n: Nat, width: Nat) -> Str =>
     Str/pad_start(Nat/to_str(n), width, '0');
 
+-- `m`, written in `width` digits, without its trailing zeros: what is left, and in how many digits.
+let trimmed(m: Nat, width: Nat) -> {Nat, Nat} =>
+    match width
+    | w + 2, m % 10 == 0 => trimmed(m / 10, w + 1)
+    | _ => (m, width)
+    end;
+
 -- `n` nanoseconds as the fraction after a second's point: its nine digits with the trailing zeros dropped, or nothing at all for none.
 let fraction(n: Nat) -> Str =>
     match n == 0
     | true => ""
     | false =>
-        let trimmed(m: Nat, width: Nat) -> {Nat, Nat} =>
-            match width
-            | w + 2, m % 10 == 0 => trimmed(m / 10, w + 1)
-            | _ => (m, width)
-            end;
         let (digits, width) = trimmed(n, 9);
         Str/concat(".", padded(digits, width))
     end;

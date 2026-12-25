@@ -125,13 +125,15 @@ let _adjacent_order_reaches_every_pair(
 ) -> Pairwise(le)(l) =>
     Pairwise/of_ordered(le, carries, l, given);
 
+-- `acc`, then `each` of the `left` numbers from `i`.
+let counted_from(each: (Nat) -> Nat, i: Nat, left: Nat, acc: List(Nat)) -> List(Nat) =>
+    match left
+    | 0 => acc
+    | fewer + 1 => counted_from(each, i + 1, fewer, [..acc, each(i)])
+    end;
+
 let counted(n: Nat, each: (Nat) -> Nat) -> List(Nat) =>
-    let go(i: Nat, left: Nat, acc: List(Nat)) -> List(Nat) =>
-        match left
-        | 0 => acc
-        | fewer + 1 => go(i + 1, fewer, [..acc, each(i)])
-        end;
-    go(0, n, []);
+    counted_from(each, 0, n, []);
 
 let whole_and_in_order(l: List(Nat)) -> Test({}) =>
     let sorted = List/sort(l);

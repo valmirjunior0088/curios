@@ -1742,7 +1742,10 @@ fn a_proof_found_of_an_implicit_statement_names_what_the_statement_names() {
         "let row(n: Nat) -> Nat => let p = (Nat/sqrt(n) + 1, 0); let _p: Holds(p.0 <= p.0) = prove(); n;",
     ] {
         let refused = over(body).expect_err("the proof reaches the call the statement names");
-        assert!(refused.contains("reaches `Nat/sqrt`"), "{body}: {refused}");
+        assert!(
+            refused.contains("reaches `/std/Nat/sqrt_from`"),
+            "{body}: {refused}"
+        );
     }
 }
 

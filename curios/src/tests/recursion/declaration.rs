@@ -6,8 +6,8 @@ use crate::test_support::*;
 fn a_declared_group_of_definitions_is_mutually_recursive() {
     let source = r#"
         use /std/{Nat}
-        let f(n : Nat) -> Nat => match n | 0 => 0 | p + 1 => g(p) end
-        and g(n : Nat) -> Nat => match n | 0 => 1 | p + 1 => f(p) end;
+        let f(n : Nat) -> Nat => match n | 0 => 0 | p + 1 => g(p) end;
+        let g(n : Nat) -> Nat => match n | 0 => 1 | p + 1 => f(p) end;
         /std/print(Nat/to_str(f(3)))
         "#;
 

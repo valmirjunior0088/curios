@@ -18,7 +18,8 @@ satisfy Eql/Lawful(Duration) {
 satisfy Cmp(Duration) {
     ..
 }
-and Ord(Duration) {
+
+satisfy Ord(Duration) {
     ..
 }
 

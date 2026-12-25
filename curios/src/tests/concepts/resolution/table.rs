@@ -275,7 +275,7 @@ fn a_type_is_keyed_inside_its_own_item_as_the_declaration_it_will_be() {
             "satisfy Shaped(Tree) { of = Nat }",
         ),
         (
-            "struct Tree: Type { fruit: Option(Fruit), held: Named/of(@Fruit) } and Fruit: Type { tree: Option(Tree) }",
+            "struct Tree: Type { fruit: Option(Fruit), held: Named/of(@Fruit) } struct Fruit: Type { tree: Option(Tree) }",
             "satisfy Named(Fruit) { of = Nat }",
         ),
     ] {

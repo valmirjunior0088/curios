@@ -202,8 +202,8 @@ fn a_live_match_beside_a_withdrawn_arm_of_a_group_is_erased() {
                     | (true, true) => 3
                     end
                 | m + 1 => g(m, b, e, d, x)
-                end
-            and g(n: Nat, b: Bool, e: Bool, d: Bool, x: F(either(b, e))) -> Nat =>
+                end;
+            let g(n: Nat, b: Bool, e: Bool, d: Bool, x: F(either(b, e))) -> Nat =>
                 match n | 0 => 9 | m + 1 => f(m, b, e, d, x) end;
             /std/print(Nat/to_str(${call}))
             "#,

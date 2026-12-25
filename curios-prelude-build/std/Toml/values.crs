@@ -34,8 +34,9 @@ let inline_comma() -> Parse(Str, {}) =>
 
 let array_value() -> Parse(Str, Toml) =>
     let _ = Parse/label(Parse/str/expect('['), "expected array")!;
-    array_items([])
-and array_items(acc: List(Toml)) -> Parse(Str, Toml) =>
+    array_items([]);
+
+let array_items(acc: List(Toml)) -> Parse(Str, Toml) =>
     let () = trivia()!;
     let closed = Parse/optional(Parse/str/expect(']'))!;
     match closed
@@ -54,8 +55,9 @@ and array_items(acc: List(Toml)) -> Parse(Str, Toml) =>
             | none() => Parse/fail("expected ',' or ']' in array")
             end
         end
-    end
-and inline_table_value() -> Parse(Str, Toml) =>
+    end;
+
+let inline_table_value() -> Parse(Str, Toml) =>
     let _ = Parse/label(Parse/str/expect('{'), "expected inline table")!;
     let () = ws()!;
     let empty = Parse/optional(Parse/str/expect('}'))!;
@@ -68,16 +70,18 @@ and inline_table_value() -> Parse(Str, Toml) =>
         | success(m) => Parse/pure(Toml/table(m))
         | failure(e) => Parse/fail(Error/message(e))
         end
-    end
-and inline_pair() -> Parse(Str, {List(Str), Toml}) =>
+    end;
+
+let inline_pair() -> Parse(Str, {List(Str), Toml}) =>
     let path = key_dotted()!;
     let () = ws()!;
     let _ = Parse/label(Parse/str/expect('='), "expected '=' in inline table")!;
     let () = ws()!;
     let v = value()!;
     let () = ws()!;
-    Parse/pure((path, v))
-pub and value() -> Parse(Str, Toml) =>
+    Parse/pure((path, v));
+
+pub let value() -> Parse(Str, Toml) =>
     let next = Parse/str/peek()!;
     match next
     | none() => Parse/fail("expected value")

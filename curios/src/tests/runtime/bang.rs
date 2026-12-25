@@ -128,11 +128,11 @@ fn a_failure_inside_an_argument_stops_the_enclosing_result_computation() {
 fn a_local_recursive_function_keeps_the_value_bound_before_it() {
     let source = r#"
         use /std/{Io, Nat, print}
+        let count(base: Nat, n: Nat) -> Nat =>
+            match n | 0 => base | k + 1 => count(base, k) + 1 end;
         let main() -> Io({}) =>
             let base = Io/pure(3)!;
-            let count(n: Nat) -> Nat =>
-                match n | 0 => base | k + 1 => count(k) + 1 end;
-            let result = Nat/add(count(2), 4);
+            let result = Nat/add(count(base, 2), 4);
             print(Nat/to_str(result));
         main()
         "#;

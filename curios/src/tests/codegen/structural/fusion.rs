@@ -160,17 +160,17 @@ fn regrown_field_store_stays_lazy() {
         | keep(items: List(Nat))
         end
 
+        let grow(taint: Nat, n: Nat, acc: Acc) -> Acc =>
+            match n
+            | 0 => acc
+            | m + 1 =>
+                match acc
+                | keep(items) => grow(taint, m, Acc/keep([..items, m + taint]))
+                end
+            end;
         let entry() -> /std/Io({}) =>
             let taint = List/length(Proc/args()!);
-            let grow(n: Nat, acc: Acc) -> Acc =>
-                match n
-                | 0 => acc
-                | m + 1 =>
-                    match acc
-                    | keep(items) => grow(m, Acc/keep([..items, m + taint]))
-                    end
-                end;
-            let result = grow(3, Acc/keep([]));
+            let result = grow(taint, 3, Acc/keep([]));
             match result
             | keep(items) => /std/print(Str/concat(Nat/to_str(List/length(items)), "\n"))
             end;

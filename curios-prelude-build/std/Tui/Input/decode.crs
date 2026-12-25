@@ -121,63 +121,68 @@ struct Sequence: Type {
     next: Nat,
 }
 
+-- `sequence` at `j`, past its private marker: the sub-parameter being read, the sub-parameters and the parameters before it, each last first, and the last intermediate byte.
+let sequence_from(
+    b: Bytes,
+    marker: Nat,
+    j: Nat,
+    current: Option(Nat),
+    subs: List(Option(Nat)),
+    params: List(List(Option(Nat))),
+    intermediate: Nat,
+) -> Option(Sequence) =>
+    match at(b, j)
+    | none() => Option/none()
+    | some(n) =>
+        match
+        | Nat/in_range(n, '0', '9') =>
+            sequence_from(
+                b,
+                marker,
+                j + 1,
+                Option/some(Option/unwrap_or(current, 0) * 10 + (n - '0')),
+                subs,
+                params,
+                intermediate)
+        | n == ':' =>
+            sequence_from(b, marker, j + 1, Option/none(), [current, ..subs], params, intermediate)
+        | n == ';' =>
+            sequence_from(
+                b,
+                marker,
+                j + 1,
+                Option/none(),
+                [],
+                [List/reverse([current, ..subs]), ..params],
+                intermediate)
+        | Nat/in_range(n, 0x3C, 0x3F) =>
+            sequence_from(b, marker, j + 1, current, subs, params, intermediate)
+        | Nat/in_range(n, 0x20, 0x2F) => sequence_from(b, marker, j + 1, current, subs, params, n)
+        | Nat/in_range(n, 0x40, 0x7E) =>
+            let last: List(List(Option(Nat))) =
+                match current
+                | some(_) => [List/reverse([current, ..subs])]
+                | none() =>
+                    match subs | [] => [] | _ => [List/reverse([current, ..subs])] end
+                end;
+            Option/some(
+                Sequence {
+                    private = marker,
+                    params = List/reverse([..last, ..params]),
+                    intermediate = intermediate,
+                    final = n,
+                    next = j + 1 })
+        | _ =>
+            Option/some(
+                Sequence { private = marker, params = [], intermediate = 0, final = 0, next = j })
+        end
+    end;
+
 --- The control sequence whose parameter bytes begin at `i`, or `none` where the chunk ends first. A private marker (`<`, `=`, `>` or `?`) is read where it opens the parameters. Parameters are `;` apart and their sub-parameters `:` apart, read as ECMA-48 reads them: digits accumulate from zero, an empty one is `none`, each control function stating its own default, and an empty last one is left out. A byte that cannot appear in a sequence ends it unread, with final byte 0, and is then read on its own.
 let sequence(b: Bytes, i: Nat) -> Option(Sequence) =>
     let marker = Option/unwrap_or(Option/filter(at(b, i), (n) => Nat/in_range(n, 0x3C, 0x3F)), 0);
     let start = match marker == 0 | true => i | false => i + 1 end;
-    let go(
-        j: Nat,
-        current: Option(Nat),
-        subs: List(Option(Nat)),
-        params: List(List(Option(Nat))),
-        intermediate: Nat,
-    ) -> Option(Sequence) =>
-        match at(b, j)
-        | none() => Option/none()
-        | some(n) =>
-            match
-            | Nat/in_range(n, '0', '9') =>
-                go(
-                    j + 1,
-                    Option/some(Option/unwrap_or(current, 0) * 10 + (n - '0')),
-                    subs,
-                    params,
-                    intermediate)
-            | n == ':' => go(j + 1, Option/none(), [current, ..subs], params, intermediate)
-            | n == ';' =>
-                go(
-                    j + 1,
-                    Option/none(),
-                    [],
-                    [List/reverse([current, ..subs]), ..params],
-                    intermediate)
-            | Nat/in_range(n, 0x3C, 0x3F) => go(j + 1, current, subs, params, intermediate)
-            | Nat/in_range(n, 0x20, 0x2F) => go(j + 1, current, subs, params, n)
-            | Nat/in_range(n, 0x40, 0x7E) =>
-                let last: List(List(Option(Nat))) =
-                    match current
-                    | some(_) => [List/reverse([current, ..subs])]
-                    | none() =>
-                        match subs | [] => [] | _ => [List/reverse([current, ..subs])] end
-                    end;
-                Option/some(
-                    Sequence {
-                        private = marker,
-                        params = List/reverse([..last, ..params]),
-                        intermediate = intermediate,
-                        final = n,
-                        next = j + 1 })
-            | _ =>
-                Option/some(
-                    Sequence {
-                        private = marker,
-                        params = [],
-                        intermediate = 0,
-                        final = 0,
-                        next = j })
-            end
-        end;
-    go(start, Option/none(), [], [], 0);
+    sequence_from(b, marker, start, Option/none(), [], [], 0);
 
 -- The first sub-parameter of the parameter at `k`, or `none` where the parameter is empty or absent.
 let parameter(p: Sequence, k: Nat) -> Option(Nat) =>
@@ -213,23 +218,25 @@ let scalar(bytes: Bytes, i: Nat, more: Nat) -> Step =>
         end
     end;
 
+-- Where the end marker begins, at or after `start`, with room for all six of its bytes: past the last place that has room, the chunk ends inside the paste.
+let paste_end_from(
+    bytes: Bytes,
+    start: Nat,
+    j: Nat,
+    @onward: Holds(start <= j),
+) -> Option({at: Nat, onward: Holds(start <= at), room: Holds(at + 6 <= Bytes/length(bytes))}) =>
+    match Bool/holds(j + 6 <= Bytes/length(bytes))
+    | none() => Option/none()
+    | some(room) =>
+        match Bytes/slice(bytes, j, 6, @room) == paste_end
+        | true => Option/some((at = j, onward = onward, room = room))
+        | false => paste_end_from(bytes, start, j + 1)
+        end
+    end;
+
 --- A bracketed paste whose text begins at `start` of `bytes`: the text up to the end marker, or a cut where the chunk ends inside the paste.
 let paste(bytes: Bytes, start: Nat) -> Step =>
-    -- Where the end marker begins, at or after `start`, with room for all six of its bytes: past the last place that has room, the chunk ends inside the paste.
-    let find(
-        j: Nat,
-        @onward: Holds(start <= j),
-    ) -> Option(
-        {at: Nat, onward: Holds(start <= at), room: Holds(at + 6 <= Bytes/length(bytes))}) =>
-        match Bool/holds(j + 6 <= Bytes/length(bytes))
-        | none() => Option/none()
-        | some(room) =>
-            match Bytes/slice(bytes, j, 6, @room) == paste_end
-            | true => Option/some((at = j, onward = onward, room = room))
-            | false => find(j + 1)
-            end
-        end;
-    match find(start, @Nat/le/refl(start))
+    match paste_end_from(bytes, start, start, @Nat/le/refl(start))
     | none() => Step/cut()
     | some(marker) =>
         let before = Bytes/slice(bytes, 0, marker.at);
@@ -338,39 +345,42 @@ let escape(bytes: Bytes, i: Nat) -> Step =>
         end
     end;
 
+-- `decode` from `i`: the inputs and the replies read before it, each last first.
+let decode_from(
+    bytes: Bytes,
+    i: Nat,
+    inputs: List(Input),
+    replies: List(Reply),
+) -> {inputs: List(Input), replies: List(Reply), rest: Bytes} =>
+    let read(rest: Bytes) -> {inputs: List(Input), replies: List(Reply), rest: Bytes} =>
+        (inputs = List/reverse(inputs), replies = List/reverse(replies), rest = rest);
+    match Bool/holds(i < Bytes/length(bytes))
+    | none() => read(0x[])
+    | some(inside) =>
+        let head = Bytes/get(bytes, i, @inside);
+        let n = Byte/to_nat(head);
+        let step =
+            match
+            | n == '\u{1B}' => escape(bytes, i)
+            | n < ' ' || n == '\u{7F}' => pressed(control(n), i + 1)
+            | _ =>
+                match Str/utf8/classify(head)
+                | ascii() => scalar(bytes, i, 0)
+                | lead(more, _, _, _) => scalar(bytes, i, more)
+                | bad() => Step/skip(i + 1)
+                end
+            end;
+        match step
+        | cut() => read(Bytes/drop(bytes, i))
+        | input(one, next) => decode_from(bytes, next, [one, ..inputs], replies)
+        | reply(one, next) => decode_from(bytes, next, inputs, [one, ..replies])
+        | skip(next) => decode_from(bytes, next, inputs, replies)
+        end
+    end;
+
 --- `bytes` as the inputs and the replies they encode, up to the first sequence the chunk ends inside; that tail is `rest`, for the next chunk to complete.
 pub let decode(bytes: Bytes) -> {inputs: List(Input), replies: List(Reply), rest: Bytes} =>
-    let go(
-        i: Nat,
-        inputs: List(Input),
-        replies: List(Reply),
-    ) -> {inputs: List(Input), replies: List(Reply), rest: Bytes} =>
-        let read(rest: Bytes) -> {inputs: List(Input), replies: List(Reply), rest: Bytes} =>
-            (inputs = List/reverse(inputs), replies = List/reverse(replies), rest = rest);
-        match Bool/holds(i < Bytes/length(bytes))
-        | none() => read(0x[])
-        | some(inside) =>
-            let head = Bytes/get(bytes, i, @inside);
-            let n = Byte/to_nat(head);
-            let step =
-                match
-                | n == '\u{1B}' => escape(bytes, i)
-                | n < ' ' || n == '\u{7F}' => pressed(control(n), i + 1)
-                | _ =>
-                    match Str/utf8/classify(head)
-                    | ascii() => scalar(bytes, i, 0)
-                    | lead(more, _, _, _) => scalar(bytes, i, more)
-                    | bad() => Step/skip(i + 1)
-                    end
-                end;
-            match step
-            | cut() => read(Bytes/drop(bytes, i))
-            | input(one, next) => go(next, [one, ..inputs], replies)
-            | reply(one, next) => go(next, inputs, [one, ..replies])
-            | skip(next) => go(next, inputs, replies)
-            end
-        end;
-    go(0, [], []);
+    decode_from(bytes, 0, [], []);
 
 --- `rest` once nothing more came: a leading Escape is the Escape key, and what follows it is read again on its own.
 pub let flush(rest: Bytes) -> {inputs: List(Input), replies: List(Reply)} =>

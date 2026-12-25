@@ -204,28 +204,74 @@ pub let eof(@I: Type, use Input(I)) -> Parse(I, {}) =>
             | false => Result/success((at, ()))
             end };
 
+-- `many0` where it has come to: the values collected, and the position after them.
+let many_from(
+    @I: Type,
+    use Input(I),
+    @A: Type,
+    p: Parse(I, A),
+    input: Bytes,
+    acc: List(A),
+    cur: Pos(I, input),
+) -> Result(Refusal, {Pos(I, input), List(A)}) =>
+    match p.run(input, cur)
+    | failure(e) =>
+        match e.committed
+        | false => Result/success((cur, acc))
+        | true => Result/failure(e)
+        end
+    | success((next, a)) =>
+        match next.offset == cur.offset
+        | true => Result/success((cur, acc))
+        | false => many_from(p, input, [..acc, a], next)
+        end
+    end;
+
 --- `p` repeated until it declines or consumes nothing, the values collected.
 pub let many0(@I: Type, use Input(I), @A: Type, p: Parse(I, A)) -> Parse(I, List(A)) =>
-    Of {
-        run(input, at) =>
-            let go(acc: List(A), cur: Pos(I, input)) -> Result(Refusal, {Pos(I, input), List(A)}) =>
-                match p.run(input, cur)
-                | failure(e) =>
-                    match e.committed
-                    | false => Result/success((cur, acc))
-                    | true => Result/failure(e)
-                    end
-                | success((next, a)) =>
-                    match next.offset == cur.offset
-                    | true => Result/success((cur, acc))
-                    | false => go([..acc, a], next)
-                    end
-                end;
-            go([], at) };
+    Of { run(input, at) => many_from(p, input, [], at) };
 
 --- `many0` with a first value owed: where `p` declines at the start, its refusal is the parser's rather than an empty list.
 pub let many1(@I: Type, use Input(I), @A: Type, p: Parse(I, A)) -> Parse(I, List(A)) =>
     bind(p, (first) => map(many0(p), (rest) => [first, ..rest]));
+
+-- `separated` past its first element: the elements collected, and the position after them.
+let separated_from(
+    @I: Type,
+    use Input(I),
+    @A: Type,
+    @S: Type,
+    elem: Parse(I, A),
+    sep: Parse(I, S),
+    trailing: Bool,
+    input: Bytes,
+    acc: List(A),
+    cur: Pos(I, input),
+) -> Result(Refusal, {Pos(I, input), List(A)}) =>
+    match sep.run(input, cur)
+    | failure(e) =>
+        match e.committed
+        | false => Result/success((cur, acc))
+        | true => Result/failure(e)
+        end
+    | success((sep_end, _)) =>
+        match elem.run(input, sep_end)
+        | failure(e) =>
+            match e.committed
+            | true => Result/failure(e)
+            | false =>
+                match trailing
+                | true => Result/success((sep_end, acc))
+                | false => Result/failure(e)
+                end
+            end
+        | success((next, x)) =>
+            match next.offset == cur.offset
+            | true => Result/success((cur, acc))
+            | false => separated_from(elem, sep, trailing, input, [..acc, x], next)
+            end
+        end
+    end;
 
 --- The loop behind the four `sep_by` parsers. `owed` says whether a first element that declines is the list's refusal or an empty list, and `trailing` whether a separator with no element after it closes the list, consumed, or leaves the element owed.
 let separated(
@@ -251,35 +297,7 @@ let separated(
                     end
                 end
             | success((first_end, first)) =>
-                let go(
-                    acc: List(A),
-                    cur: Pos(I, input),
-                ) -> Result(Refusal, {Pos(I, input), List(A)}) =>
-                    match sep.run(input, cur)
-                    | failure(e) =>
-                        match e.committed
-                        | false => Result/success((cur, acc))
-                        | true => Result/failure(e)
-                        end
-                    | success((sep_end, _)) =>
-                        match elem.run(input, sep_end)
-                        | failure(e) =>
-                            match e.committed
-                            | true => Result/failure(e)
-                            | false =>
-                                match trailing
-                                | true => Result/success((sep_end, acc))
-                                | false => Result/failure(e)
-                                end
-                            end
-                        | success((next, x)) =>
-                            match next.offset == cur.offset
-                            | true => Result/success((cur, acc))
-                            | false => go([..acc, x], next)
-                            end
-                        end
-                    end;
-                go([first], first_end)
+                separated_from(elem, sep, trailing, input, [first], first_end)
             end };
 
 --- `elem` separated by `sep`, zero or more times, the elements collected. Once a separator is read the next element is owed, so its refusal is the list's: a list a separator may close is `sep_by0_trailing`.

@@ -117,7 +117,7 @@ fn two_neutrals_at_structs_that_reach_each_other_stay_apart() {
         use /std/{Eq, Nat, Option}
 
         struct Left: pub Prop { right: (Nat) -> Right }
-        and Right: pub Prop { left: (Nat) -> Left }
+        struct Right: pub Prop { left: (Nat) -> Left }
 
         let apart(r : Left, s : Left) -> Eq(@(Left))(r, s) => Eq/refl();
 
@@ -131,8 +131,8 @@ fn two_neutrals_at_structs_that_reach_each_other_stay_apart() {
             "struct Left: pub Type { right: Option(Right) }",
         ),
         (
-            "and Right: pub Prop { left: (Nat) -> Left }",
-            "and Right: pub Type { left: Option(Left) }",
+            "struct Right: pub Prop { left: (Nat) -> Left }",
+            "struct Right: pub Type { left: Option(Left) }",
         ),
     ])
     .by_elaborator_in("/apart", |error| {
@@ -160,7 +160,7 @@ fn two_neutrals_at_a_struct_that_reaches_itself_stay_apart_inside_its_declaratio
     .by_elaborator_in("/R", |error| matches!(error, Error::TypeMismatch { .. }));
 }
 
-// **A goal's type is read forced in both checkers.** A struct declared with `and` is referred to through its group, and a type a recursive definition computes is a call of it: weak-head reduction leaves both folded, and what a type directs is keyed on the type's own shape and sort. Read in weak-head form, two proofs of a proposition declared in a group and two variables at a struct of units a definition computes are compared by their heads where the same type written out converges, and where a lookup, which forces what it reads, converges at a child no type was handed for. A group is a cycle, and a struct that reaches itself has no one inhabitant by its shape, so the group's members here are propositions.
+// **A goal's type is read forced in both checkers.** A struct of a recursion is referred to through its group, and a type a recursive definition computes is a call of it: weak-head reduction leaves both folded, and what a type directs is keyed on the type's own shape and sort. Read in weak-head form, two proofs of a proposition declared in a group and two variables at a struct of units a definition computes are compared by their heads where the same type written out converges, and where a lookup, which forces what it reads, converges at a child no type was handed for. A group is a cycle, and a struct that reaches itself has no one inhabitant by its shape, so the group's members here are propositions.
 //
 // The refusal beside it is a group's member with a relevant field.
 #[test]
@@ -176,7 +176,7 @@ fn two_neutrals_at_a_groups_member_with_a_relevant_field_stay_apart() {
         use /std/{Eq, Nat, Option}
 
         struct Outer: pub Prop { inner: Inner, u: Eq()(0, 0) }
-        and Inner: pub Prop { n: Eq()(0, 0), outer: () -> Outer }
+        struct Inner: pub Prop { n: Eq()(0, 0), outer: () -> Outer }
 
         let apart(r : Outer, s : Outer) -> Eq(@(Outer))(r, s) => Eq/refl();
 
@@ -190,8 +190,8 @@ fn two_neutrals_at_a_groups_member_with_a_relevant_field_stay_apart() {
             "struct Outer: pub Type { inner: Inner, u: {} }",
         ),
         (
-            "and Inner: pub Prop { n: Eq()(0, 0), outer: () -> Outer }",
-            "and Inner: pub Type { n: Nat, outer: () -> Option(Outer) }",
+            "struct Inner: pub Prop { n: Eq()(0, 0), outer: () -> Outer }",
+            "struct Inner: pub Type { n: Nat, outer: () -> Option(Outer) }",
         ),
     ])
     .by_elaborator_in("/apart", |error| {

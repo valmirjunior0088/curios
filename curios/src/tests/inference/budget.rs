@@ -29,13 +29,13 @@ fn nonproductive_inner_rec_in_type_position_exhausts_its_budget() {
 fn a_literal_depth_packed_recursion_refuses_within_a_small_budget() {
     let source = r#"
         use /std/{Nat, List, Byte, Bytes, Str, Proc}
+        let widen(t: Byte, n: Nat, acc: Bytes) -> Bytes =>
+            match n | 0 => acc | _ => widen(t, n - 1, 0x[..acc, t]) end;
         let entry() -> /std/Io({}) =>
             let taint = List/length(Proc/args()!);
             let t: Byte = match taint == 0 | true => 1 | false => 0 end;
             let grown = 0x[t, 1];
-            let widen(n: Nat, acc: Bytes) -> Bytes =>
-                match n | 0 => acc | _ => widen(n - 1, 0x[..acc, t]) end;
-            let wide = widen(30, grown);
+            let wide = widen(t, 30, grown);
             match Bytes/length(wide) == 32
             | true => /std/print("ok\n")
             | false => /std/print("bad\n")
@@ -50,13 +50,13 @@ fn a_literal_depth_packed_recursion_refuses_within_a_small_budget() {
 fn a_literal_depth_packed_recursion_compiles_within_the_default_budget() {
     let source = r#"
         use /std/{Nat, List, Byte, Bytes, Str, Proc}
+        let widen(t: Byte, n: Nat, acc: Bytes) -> Bytes =>
+            match n | 0 => acc | _ => widen(t, n - 1, 0x[..acc, t]) end;
         let entry() -> /std/Io({}) =>
             let taint = List/length(Proc/args()!);
             let t: Byte = match taint == 0 | true => 1 | false => 0 end;
             let grown = 0x[t, 1];
-            let widen(n: Nat, acc: Bytes) -> Bytes =>
-                match n | 0 => acc | _ => widen(n - 1, 0x[..acc, t]) end;
-            let wide = widen(30, grown);
+            let wide = widen(t, 30, grown);
             match Bytes/length(wide) == 32
             | true => /std/print("ok\n")
             | false => /std/print("bad\n")
@@ -80,13 +80,13 @@ fn acceptance_is_upward_closed_in_the_budget() {
             "a literal-depth packed recursion",
             r#"
             use /std/{Nat, List, Byte, Bytes, Str, Proc}
+            let widen(t: Byte, n: Nat, acc: Bytes) -> Bytes =>
+                match n | 0 => acc | _ => widen(t, n - 1, 0x[..acc, t]) end;
             let entry() -> /std/Io({}) =>
                 let taint = List/length(Proc/args()!);
                 let t: Byte = match taint == 0 | true => 1 | false => 0 end;
                 let grown = 0x[t, 1];
-                let widen(n: Nat, acc: Bytes) -> Bytes =>
-                    match n | 0 => acc | _ => widen(n - 1, 0x[..acc, t]) end;
-                let wide = widen(30, grown);
+                let wide = widen(t, 30, grown);
                 match Bytes/length(wide) == 32
                 | true => /std/print("ok\n")
                 | false => /std/print("bad\n")

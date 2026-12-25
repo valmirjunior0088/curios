@@ -18,8 +18,8 @@ fn a_callback_a_field_lambda_hands_on_to_a_member_is_applied_where_the_field_is_
                     let _ = f(k);
                     0
                 end,
-                (m) => app(n, (_) => True/qed()))
-        and app(n: Nat, f: (Nat) -> True) -> True =>
+                (m) => app(n, (_) => True/qed()));
+        let app(n: Nat, f: (Nat) -> True) -> True =>
             match n
             | 0 => f(n)
             | k + 1 =>
@@ -58,8 +58,8 @@ fn a_member_answering_another_members_record_states_what_its_fields_apply() {
         | node(Tree, Tree)
         end
 
-        let outer(t: Tree, f: (Tree) -> Nat) -> {Nat, (Nat) -> Nat} => inner(t, f)
-        and inner(t: Tree, f: (Tree) -> Nat) -> {Nat, (Nat) -> Nat} =>
+        let outer(t: Tree, f: (Tree) -> Nat) -> {Nat, (Nat) -> Nat} => inner(t, f);
+        let inner(t: Tree, f: (Tree) -> Nat) -> {Nat, (Nat) -> Nat} =>
             (match t | leaf(n) => n | node(l, r) => let _ = outer(l, f); f(l) + f(r) end, (m) => m);
 
         let call(r: {Nat, (Nat) -> Nat}, y: Nat) -> Nat => r.1(y);
@@ -164,9 +164,9 @@ fn a_field_lambdas_summary_closes_over_the_calls_its_group_hands_the_parameter_o
         | node(Tree, Tree)
         end
 
-        let sizes(t: Tree, f: (Tree) -> Nat) -> {Nat, (Nat) -> Nat} => (0, (_) => one(t, f))
-        and one(t: Tree, f: (Tree) -> Nat) -> Nat => two(t, f)
-        and two(t: Tree, f: (Tree) -> Nat) -> Nat =>
+        let sizes(t: Tree, f: (Tree) -> Nat) -> {Nat, (Nat) -> Nat} => (0, (_) => one(t, f));
+        let one(t: Tree, f: (Tree) -> Nat) -> Nat => two(t, f);
+        let two(t: Tree, f: (Tree) -> Nat) -> Nat =>
             match t | leaf(n) => n | node(l, r) => let _ = sizes(l, f); f(l) + f(r) end;
 
         let size(t: Tree) -> Nat => sizes(t, (c) => size(c)).1(0);

@@ -173,8 +173,8 @@ fn a_circuit_through_two_members_starts_at_the_member_reached() {
         r#"
         use /std/{Nat}
         use /std/Bool/{True}
-        pub let ping(n: Nat, m: Nat) -> True => pong(m, n)
-        and pong(a: Nat, b: Nat) -> True =>
+        pub let ping(n: Nat, m: Nat) -> True => pong(m, n);
+        let pong(a: Nat, b: Nat) -> True =>
             match a
             | 0 => ping(b, a)
             | _ + 1 => ping(a, b)
@@ -206,8 +206,8 @@ fn a_member_reaching_a_siblings_loop_names_the_siblings_circuit() {
         r#"
         use /std/{Nat}
         use /std/Bool/{True}
-        pub let down(n: Nat) -> True => match n | 0 => True/qed() | p + 1 => stay(p) end
-        and stay(n: Nat) -> True => match n | 0 => down(0) | _ + 1 => stay(n) end;
+        pub let down(n: Nat) -> True => match n | 0 => True/qed() | p + 1 => stay(p) end;
+        let stay(n: Nat) -> True => match n | 0 => down(0) | _ + 1 => stay(n) end;
         /std/print("unreachable")
         "#,
     );

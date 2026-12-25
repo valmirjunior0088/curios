@@ -435,8 +435,9 @@ let variables(c: Command) -> List(Str) =>
             ..List/concat_map(options, (f) =>
                 match f.env | some(n) => [n] | none() => [] end),
             ..variables_of(commands)]
-    end
-and variables_of(commands: List(Command)) -> List(Str) =>
+    end;
+
+let variables_of(commands: List(Command)) -> List(Str) =>
     match commands
     | [] => []
     | [c, ..more] => [..variables(c), ..variables_of(more)]
