@@ -1741,7 +1741,14 @@ fn normalize_level(
             intrinsic
                 .try_map(&mut |operand: &Term| normalize_known(context, known, operand.clone()))?,
         ),
-        // Leaves (`Type`/`Prop`/`Var`, and an `Intrinsic`, which already carries reduced operands) and the binder-heavy stuck forms (`Let`/`Match`) keep their weak-head normal shape. A stuck `Instance` is both at once: its head is a variable or an already-stuck projection, so there is nothing under it to normalize.
+        // A type former is its own weak-head form and holds its operand as it was written, which is what a report shows; what a judgement weighs is what the operand comes to.
+        Subterm::Intrinsic(
+            former @ (Intrinsic::ListType(_) | Intrinsic::BoxType(_) | Intrinsic::IoType(_)),
+        ) if !known.folds => Subterm::Intrinsic(
+            former
+                .try_map(&mut |operand: &Term| normalize_known(context, known, operand.clone()))?,
+        ),
+        // Leaves (`Type`/`Prop`/`Var`, and any other `Intrinsic`, which already carries reduced operands) and the binder-heavy stuck forms (`Let`/`Match`) keep their weak-head normal shape. A stuck `Instance` is both at once: its head is a variable or an already-stuck projection, so there is nothing under it to normalize.
         other => other,
     };
 

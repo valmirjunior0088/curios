@@ -548,3 +548,33 @@ fn a_witness_applying_no_concept_is_refused_as_naming_none() {
         "{parameterless}"
     );
 }
+
+/// A definition under a type former is weighed as it reduces, as one that stands alone is: under a `List` that comes to the head itself it is refused as the same premise written out is, and one that comes to less is taken.
+#[test]
+fn a_premise_holding_a_definition_under_a_list_is_weighed_as_it_reduces() {
+    let over = |premise: &str, head: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, List, Option, print}
+            concept Grows(A: Type): Type { size(A) -> Nat }
+            let Held: Type = Option(Nat);
+            let One(A: Type) -> Type => Option(A);
+            satisfy (@A: Type, use Grows(List(${premise}))) -> Grows(List(${head})) { size = (_) => 1 }
+            print("ok")
+            "#,
+            premise,
+            head
+        )
+    };
+
+    for premise in ["Option(Nat)", "Held"] {
+        let message = error(&over(premise, "Option(A)"));
+        assert!(
+            message.contains("non-regular premise"),
+            "{premise}: {message}"
+        );
+    }
+    for premise in ["Option(A)", "One(A)"] {
+        assert_eq!(run(&over(premise, "Option(Option(A))")), b"ok", "{premise}");
+    }
+}
