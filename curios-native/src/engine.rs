@@ -246,12 +246,12 @@ impl Arrays<ArrayType> {
 
 /// The type of each array the wire crosses as, which a lowering allocates under and an import is typed by: registered with `engine` once, beside it, since making a type takes the registry's lock and memory each time. The process has one engine, [`shared_engine`]'s, so the types registered at the first call are every caller's.
 pub fn array_types(engine: &Engine) -> &'static Arrays<ArrayType> {
-    static TYPES: OnceLock<Arrays<ArrayType>> = OnceLock::new();
+    static TYPES: OnceLock<(Engine, Arrays<ArrayType>)> = OnceLock::new();
 
-    TYPES.get_or_init(|| {
+    let (registered, types) = TYPES.get_or_init(|| {
         let array = |element| ArrayType::new(engine, FieldType::new(Mutability::Var, element));
 
-        Arrays {
+        let types = Arrays {
             bytes: array(StorageType::I8),
             elems: array(StorageType::ValType(ValType::Ref(RefType::new(
                 true,
@@ -259,8 +259,16 @@ pub fn array_types(engine: &Engine) -> &'static Arrays<ArrayType> {
             )))),
             longs: array(StorageType::ValType(ValType::I64)),
             words: array(StorageType::ValType(ValType::I32)),
-        }
-    })
+        };
+
+        (engine.clone(), types)
+    });
+    assert!(
+        Engine::same(registered, engine),
+        "the process has one engine, and the array types are registered with it"
+    );
+
+    types
 }
 
 /// The wasmtime type of one host import, derived from its `WireSignature`: each type as the carrier `WireType::carrier` states, which is the statement `curios-emit` types the module's import section by, and wasmtime validates the two against each other at instantiation. A scalar is the raw number, and the guest boxes a result; an array carrier is this engine's own registration of the payload type the emitter declares (`bytes_sub_type`, `longs_sub_type`, `words_sub_type`, `elems_sub_type`).

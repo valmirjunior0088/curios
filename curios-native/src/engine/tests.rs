@@ -31,6 +31,14 @@ fn exporting(code: &[u8]) -> Vec<u8> {
     .concat()
 }
 
+/// The array types are registered with the process's one engine, and asking for them by another is a defect, stopped where it is asked: a type of one engine is none of the other's.
+#[test]
+#[should_panic(expected = "the process has one engine")]
+fn the_array_types_are_asked_for_by_the_engine_they_are_of() {
+    array_types(test_engine());
+    array_types(&Engine::default());
+}
+
 /// What a module exports is told in the order it states it, and only of a module the engine admits: one whose function answers nothing where its type says an `i32` is refused, though its export section reads as well.
 #[test]
 fn a_modules_exports_are_read_where_the_engine_admits_it() {
