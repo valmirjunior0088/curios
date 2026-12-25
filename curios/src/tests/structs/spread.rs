@@ -71,9 +71,9 @@ fn struct_spread_dependent_override_runs() {
 #[test]
 fn struct_spread_dependent_field_mismatch_rejected() {
     let source = r#"
-        use /std/{Nat, Vec}
-        pub struct Sized : pub Type { n : Nat, v : Vec(Nat, n) }
-        let s : Sized = Sized { n = 2, v = Vec/cons(1, Vec/cons(2, Vec/nil())) };
+        use /std/{Nat, List}
+        pub struct Sized : pub Type { n : Nat, v : List/Sized(Nat, n) }
+        let s : Sized = Sized { n = 2, v = List/Sized/cons(1, List/Sized/cons(2, List/Sized/nil())) };
         let bad : Sized = Sized { ..s, n = 3 };
         /std/print("no")
         "#;

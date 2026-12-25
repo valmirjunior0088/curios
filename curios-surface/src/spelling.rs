@@ -31,7 +31,7 @@ use {
 
 // === Source-style names (diagnostics) ========================================
 //
-// Core spells names for the certifier's convenience, not the reader's: every binder is opened under a `Context::fresh` gensym (`n#15`, `(n#0 : Nat) -> …`) and every global is its fully-qualified canonical path (`/std/Vec/Vec`, `/sys/Nat/Nat`). A [`Spelling`] rewrites both back toward what the user wrote; the one a registry makes ([`Spelling::new`]) changes nothing, so a faithful render ([`Faithful::faithful`]) leaves names untouched.
+// Core spells names for the certifier's convenience, not the reader's: every binder is opened under a `Context::fresh` gensym (`n#15`, `(n#0 : Nat) -> …`) and every global is its fully-qualified canonical path (`/std/Map/Map`, `/sys/Nat/Nat`). A [`Spelling`] rewrites both back toward what the user wrote; the one a registry makes ([`Spelling::new`]) changes nothing, so a faithful render ([`Faithful::faithful`]) leaves names untouched.
 //
 // The configuration is threaded, not ambient. `Display::fmt` has no parameter channel, and thread-locals installed around a render would make a term's spelling depend on an enclosing frame nobody could see from the call, and "should this consumer erase universes?" a question answered by accident of where the installer sat rather than by the consumer. [`Spelled`] restores the parameter: `term.spelled(&spelling)` is an ordinary value that implements `Display`, and every printer function threads a `Frame` carrying that spelling beside the binder depth.
 //

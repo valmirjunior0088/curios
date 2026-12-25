@@ -90,20 +90,20 @@ fn a_suffix_is_counted_across_the_units_of_a_scope() {
     assert_eq!(shorten.get(&lone).as_deref(), Some("empty"));
 }
 
-/// A *nested* own declaration gets no such claim. Reaching `/Vec/nil` needs `Vec/nil` or an import, exactly as reaching `/std/Vec/nil` does, so its bare label is no more writable than the environment's and it stays in the shared contest — where a genuine tie leaves both spelled in full.
+/// A *nested* own declaration gets no such claim. Reaching `/Option/none` needs `Option/none` or an import, exactly as reaching `/std/Option/none` does, so its bare label is no more writable than the environment's and it stays in the shared contest — where a genuine tie leaves both spelled in full.
 ///
-/// Handing it the label instead spelled a goal candidate the reader could not paste: `? ≈ nil()` for a constructor only `Vec/nil()` reaches.
+/// Handing it the label instead spelled a goal candidate the reader could not paste: `? ≈ none()` for a constructor only `Option/none()` reaches.
 #[test]
 fn a_nested_own_declaration_does_not_claim_its_bare_label() {
-    let own_type = Global::Authored(Qualifier::from(["Vec"]));
-    let own_ctor = Global::Authored(Qualifier::from(["Vec", "nil"]));
-    let outer = Global::Authored(Qualifier::from(["std", "Vec", "nil"]));
+    let own_type = Global::Authored(Qualifier::from(["Option"]));
+    let own_ctor = Global::Authored(Qualifier::from(["Option", "none"]));
+    let outer = Global::Authored(Qualifier::from(["std", "Option", "none"]));
 
     let own = [own_type, own_ctor];
     let shorten = build_shorten(&own, std::slice::from_ref(&outer));
 
     // The type itself does sit at the unit root, so it takes its label and the environment's twin gives way.
-    assert_eq!(shorten.get(&own_type).as_deref(), Some("Vec"));
+    assert_eq!(shorten.get(&own_type).as_deref(), Some("Option"));
     assert_eq!(shorten.get(&own_ctor), None);
 }
 

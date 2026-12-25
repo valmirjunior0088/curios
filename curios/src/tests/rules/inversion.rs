@@ -1575,12 +1575,12 @@ fn a_field_equated_with_a_call_on_itself_does_not_answer_itself() {
 fn an_equated_field_is_read_in_the_type_of_a_later_one() {
     control(
         r#"
-        use /std/{Nat, Eq, Vec}
+        use /std/{Nat, Eq, List}
 
-        struct Sized: Type { len: Nat, data: Vec(Nat, len) }
+        struct Sized: Type { len: Nat, data: List/Sized(Nat, len) }
 
         let one_by_one(
-            l: (@n: Nat, x: Vec(Nat, n), y: Vec(Nat, n)) -> Eq()(x, y),
+            l: (@n: Nat, x: List/Sized(Nat, n), y: List/Sized(Nat, n)) -> Eq()(x, y),
             a: Sized,
             b: Sized,
             e: Eq()(a.len, b.len),

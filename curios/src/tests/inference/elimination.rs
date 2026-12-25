@@ -25,20 +25,20 @@ fn a_recursion_matches_at_its_declared_result() {
 
 #[test]
 fn a_goal_over_a_compound_scrutinee_is_read_at_each_case() {
-    // The goal `Vec(Nat, Nat/add(k, k))` writes the compound scrutinee, so each arm reads it with its case in the scrutinee's place: `Vec(Nat, 0)`, and `Vec(Nat, pred + 1)`.
+    // The goal `List/Sized(Nat, Nat/add(k, k))` writes the compound scrutinee, so each arm reads it with its case in the scrutinee's place: `List/Sized(Nat, 0)`, and `List/Sized(Nat, pred + 1)`.
     let source = r#"
-        use /std/{Nat, Vec, Io}
-        let build(n : Nat) -> Vec(Nat, n) =>
+        use /std/{Nat, List, Io}
+        let build(n : Nat) -> List/Sized(Nat, n) =>
             match n
-            | 0 => Vec/nil()
-            | pred + 1 => Vec/cons(0, build(pred))
+            | 0 => List/Sized/nil()
+            | pred + 1 => List/Sized/cons(0, build(pred))
             end;
-        let d(k : Nat) -> Vec(Nat, Nat/add(k, k)) =>
+        let d(k : Nat) -> List/Sized(Nat, Nat/add(k, k)) =>
             match Nat/add(k, k)
-            | 0 => Vec/nil()
+            | 0 => List/Sized/nil()
             | pred + 1 => build(Nat/succ(pred))
             end;
-        /std/print(Nat/to_str(Vec/length(d(2))))
+        /std/print(Nat/to_str(List/length(d(2).list)))
         "#;
 
     assert_eq!(run(source), b"4");

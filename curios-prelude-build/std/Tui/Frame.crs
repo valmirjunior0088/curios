@@ -1,10 +1,10 @@
-use /std/{Nat, Str, List, Vec, Option, prove}
+use /std/{Nat, Str, List, Option, prove}
 use /std/Tui/{Style, Glyph, Line, Tile, View}
 use /std/Bool/{Holds}
 
 --- `h` rows of `w` tiles: what a view is drawn as, and what the renderer compares from one frame to the next.
 pub let Frame(w: Nat, h: Nat) -> Type =>
-    Vec(Vec(Tile, w), h);
+    List/Sized(List/Sized(Tile, w), h);
 
 -- Pad with `fill` or cut, whichever the count calls for: fitting a frame into a box is this at both axes.
 let padded(@T: Type, fill: T, m: Nat) -> (List(T)) -> List(T) =>
@@ -23,7 +23,7 @@ let padded_length(
     @T: Type,
     fill: T,
     m: Nat,
-) -> (l: List(T)) -> Vec/Counted(padded(fill, m)(l), m) =>
+) -> (l: List(T)) -> List/Sized/Counted(padded(fill, m)(l), m) =>
     match m
     | 0 => (_) => prove()
     | k + 1 =>
@@ -39,8 +39,8 @@ let padded_length(
     end;
 
 -- The elements at exactly `m`, cut or padded with `fill`: what a box makes of a run along each of its axes, and the one place a count is given to a list.
-let resize(@T: Type, fill: T, m: Nat, l: List(T)) -> Vec(T, m) =>
-    Vec { list = padded(fill, m)(l), @counted = padded_length(fill, m)(l) };
+let resize(@T: Type, fill: T, m: Nat, l: List(T)) -> List/Sized(T, m) =>
+    List/Sized { list = padded(fill, m)(l), @counted = padded_length(fill, m)(l) };
 
 let drop_upto(@T: Type, l: List(T), k: Nat) -> List(T) =>
     match k
@@ -83,7 +83,7 @@ let owed(waiting: Option(Tile)) -> Nat =>
 let mended_length(
     waiting: Option(Tile),
     row: List(Tile),
-) -> Vec/Counted(mended_after(waiting, row), List/length(row) + owed(waiting)) =>
+) -> List/Sized/Counted(mended_after(waiting, row), List/length(row) + owed(waiting)) =>
     match row
     | [] => match waiting | some(_) => prove() | none() => prove() end
     | [tile, ..rest] =>
@@ -104,10 +104,10 @@ let mended_length(
     end;
 
 -- A row of exactly `w` tiles from `tiles`, cut or padded with blanks, its wide glyphs mended where the cut parted one.
-let row(w: Nat, tiles: List(Tile)) -> Vec(Tile, w) =>
+let row(w: Nat, tiles: List(Tile)) -> List/Sized(Tile, w) =>
     let cut = resize(Tile/blank, w, tiles);
     let kept = mended_length(Option/none(), cut.list);
-    Vec { list = mended_after(Option/none(), cut.list) };
+    List/Sized { list = mended_after(Option/none(), cut.list) };
 
 -- `rows` at exactly `w` by `h`: each row cut or padded, and rows of blanks beneath where they fall short.
 let boxed(rows: List(List(Tile)), w: Nat, h: Nat) -> Frame(w, h) =>
@@ -162,7 +162,7 @@ let drawn(v: View) -> List(List(Tile)) =>
     | beside(left, right) =>
         let tall = View/height(v);
         let paired =
-            Vec/zip(
+            List/Sized/zip(
                 boxed(drawn(left), View/width(left), tall),
                 boxed(drawn(right), View/width(right), tall));
         List/map(paired.list, (r) => [..r.0.list, ..r.1.list])
@@ -203,5 +203,5 @@ pub let get(
     @ok_x: Holds(x < w),
     @ok_y: Holds(y < h),
 ) -> Tile =>
-    let row = Vec/get(frame, y);
-    Vec/get(row, x);
+    let row = List/Sized/get(frame, y);
+    List/Sized/get(row, x);

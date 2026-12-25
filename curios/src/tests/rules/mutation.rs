@@ -36,8 +36,8 @@ const SUBJECTS: &[(&str, &str)] = &[
     (
         "an indexed family and its inhabitant",
         r#"
-        use /std/{Nat, Vec}
-        let pair : Vec(Nat, 2) = Vec/cons(1, Vec/cons(2, Vec/nil()));
+        use /std/{Nat, List}
+        let pair : List/Sized(Nat, 2) = List/Sized/cons(1, List/Sized/cons(2, List/Sized/nil()));
         let length : Nat = 2;
         /std/print(Nat/to_str(length))
         "#,
@@ -190,13 +190,13 @@ const GRAFTS: &[(&str, &str, &str)] = &[
     (
         "a vector of the wrong length",
         r#"
-        use /std/{Nat, Vec}
-        let subject : Vec(Nat, 2) = Vec/cons(1, Vec/cons(2, Vec/nil()));
+        use /std/{Nat, List}
+        let subject : List/Sized(Nat, 2) = List/Sized/cons(1, List/Sized/cons(2, List/Sized/nil()));
         /std/print("donor")
         "#,
         r#"
-        use /std/{Nat, Vec}
-        let subject : Vec(Nat, 3) = Vec/cons(1, Vec/cons(2, Vec/cons(3, Vec/nil())));
+        use /std/{Nat, List}
+        let subject : List/Sized(Nat, 3) = List/Sized/cons(1, List/Sized/cons(2, List/Sized/cons(3, List/Sized/nil())));
         /std/print("host")
         "#,
     ),

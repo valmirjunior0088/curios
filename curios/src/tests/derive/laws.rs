@@ -197,8 +197,7 @@ fn a_payload_without_laws_is_reported_against_the_payload() {
 fn laws_over_a_payload_two_values_read_at_two_types_are_refused_by_name() {
     let report = error(&fill!(
         r#"${NAMES}
-        use /std/{Vec}
-        struct Sized: pub Type { len: Nat, data: Vec(Nat, len) }
+        struct Sized: pub Type { len: Nat, data: List/Sized(Nat, len) }
         satisfy Eql(Sized) { eql(a, b) => a.len == b.len }
         satisfy Eql/Lawful(Sized) { .. }
         print("unreachable")
@@ -215,9 +214,9 @@ fn laws_over_a_payload_two_values_read_at_two_types_are_refused_by_name() {
 
     let report = error(&fill!(
         r#"${NAMES}
-        use /std/{Vec, Ordering}
+        use /std/{Ordering}
         use /std/ops/{Cmp, Ord}
-        struct Sized: pub Type { len: Nat, data: Vec(Nat, len) }
+        struct Sized: pub Type { len: Nat, data: List/Sized(Nat, len) }
         satisfy Eql(Sized) { eql(a, b) => a.len == b.len }
         satisfy Cmp(Sized) { lt(a, b) => a.len < b.len, le(a, b) => a.len <= b.len }
         satisfy Ord(Sized) { ord(a, b) => Nat/ord(a.len, b.len) }

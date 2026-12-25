@@ -344,7 +344,7 @@ An omitted implicit argument is inferred, from every part of its call and within
 
 An omitted implicit whose type is a proposition, a bound, is filled where the proposition equates a value with itself or reduces to `True`, and otherwise proved from the facts in scope ([Bounds from the facts in scope](#bounds-from-the-facts-in-scope)). An omitted witness is resolved ([Concepts resolve with global coherence](design/surface/concepts-resolve-with-global-coherence.md)).
 
-A call fills one parameter list: the one its head's type opens with. A function whose result is a function is called once per list: `let f(T: Type) -> (Nat) -> Type` is called `f(T)(n)`, and an indexed family `Sized(T)(n)`. A list of hidden parameters alone is no exception: its call carries its `@` and `use` arguments, or none, before the next list's call, as in `Eq()(x, y)` and `Eq(@Nat)(x, y)`, and the bare name is the function it names, never its empty call. Why: [A call fills one parameter group](design/theory/a-call-fills-one-parameter-group.md).
+A call fills one parameter list: the one its head's type opens with. A function whose result is a function is called once per list: `let f(T: Type) -> (Nat) -> Type` is called `f(T)(n)`, and an indexed family `Stack(T)(n)`. A list of hidden parameters alone is no exception: its call carries its `@` and `use` arguments, or none, before the next list's call, as in `Eq()(x, y)` and `Eq(@Nat)(x, y)`, and the bare name is the function it names, never its empty call. Why: [A call fills one parameter group](design/theory/a-call-fills-one-parameter-group.md).
 
 A projection names a field by position or by label:
 
@@ -455,7 +455,7 @@ A structure pattern writes its fields by label, as its literal does, and may lea
 
 - A field is written `label = pattern`, and `label` alone is `label = label`, which binds the field to its own name: `Point { color }` reads `color`. `_` is a pattern and never a label, so `Point { _ }` is refused.
 - A structure whose one plain field has no label is read by a pattern alone, `Meters { n }`.
-- A hidden field is written under its mark, as a literal's entry is: `@label = pattern`, or `@label` alone. A hidden field's label written with no mark is refused. Over `struct Sized: Type { @len: Nat, items: Vec(Nat, len) }`, `Sized { @len = n, items }` and `Sized { @len, items }` bind both.
+- A hidden field is written under its mark, as a literal's entry is: `@label = pattern`, or `@label` alone. A hidden field's label written with no mark is refused. Over `struct Batch: Type { @len: Nat, items: List/Sized(Nat, len) }`, `Batch { @len = n, items }` and `Batch { @len, items }` bind both.
 - The fields written keep their declared order, the hidden ones among the plain, and one written out of it is refused.
 - A pattern over a concept value writes its methods alone; a superclass field has no binder.
 
@@ -609,7 +609,7 @@ Embeddings never chain: an action of `Io` sequences in a `Sched` region only whe
 
 A `match` has a scrutinee, an arm `| pattern => body` for each case — or for several, written as [alternatives](#alternatives) — and a closing `end`. Its result is the type expected where it stands, and a match writes no result type of its own. Why: [An arm is checked in a context specialized by index inversion](design/theory/an-arm-is-checked-in-a-context-specialized-by-index-inversion.md).
 
-An arm may be left out where its constructor's indices cannot meet the scrutinee's: a match over a `Sized(T)(n + 1)` needs no `empty()` arm, and one over a type with no constructors, `match contradiction end`, writes no arm at all. An arm may also be left out where the facts in scope rule its case out, as they would prove a bound ([Bounds from the facts in scope](#bounds-from-the-facts-in-scope)): over `r: Vec(Nat, 3)`, `match r.list | [a, b, c] => a + b + c end` needs no arm for a list of any other length, and under `Holds(n < 3)`, `match n | 0 => … | 1 => … | 2 => … end` needs none for the naturals past `2`. A match left with one arm whose body reads nothing its case states decides nothing, which `unused-case` reports ([`curios check`](usage.md#check)). Where the facts in scope contradict each other elsewhere, `prove(@False)` is the contradiction to match on.
+An arm may be left out where its constructor's indices cannot meet the scrutinee's: a match over a `Stack(T)(n + 1)` needs no `empty()` arm, and one over a type with no constructors, `match contradiction end`, writes no arm at all. An arm may also be left out where the facts in scope rule its case out, as they would prove a bound ([Bounds from the facts in scope](#bounds-from-the-facts-in-scope)): over `r: List/Sized(Nat, 3)`, `match r.list | [a, b, c] => a + b + c end` needs no arm for a list of any other length, and under `Holds(n < 3)`, `match n | 0 => … | 1 => … | 2 => … end` needs none for the naturals past `2`. A match left with one arm whose body reads nothing its case states decides nothing, which `unused-case` reports ([`curios check`](usage.md#check)). Where the facts in scope contradict each other elsewhere, `prove(@False)` is the contradiction to match on.
 
 ### Inductive patterns
 
@@ -1065,21 +1065,21 @@ The result is a sort, or an index telescope and a sort:
 ```crs
 use /std/{Nat}
 
-pub induct Sized(T: Type): (length: Nat) -> pub Type
+pub induct Stack(T: Type): (length: Nat) -> pub Type
 | empty(): (0)
-| push(@n: Nat, head: T, tail: Sized(T)(n)): (n + 1)
+| push(@n: Nat, head: T, tail: Stack(T)(n)): (n + 1)
 end
 ```
 
-A family with both is a function of its parameters answering a function of its indices, and is applied as it is declared: `Sized` has type `(T: Type) -> (length: Nat) -> Type` and is written `Sized(T)(n)`, so `Sized(T)` is itself the family `(length: Nat) -> Type` a match over it takes apart. A family with only parameters, or only indices, takes them in one call: `Option(A)`, `Tagged(3, s)` below. Why: [A call fills one parameter group](design/theory/a-call-fills-one-parameter-group.md).
+A family with both is a function of its parameters answering a function of its indices, and is applied as it is declared: `Stack` has type `(T: Type) -> (length: Nat) -> Type` and is written `Stack(T)(n)`, so `Stack(T)` is itself the family `(length: Nat) -> Type` a match over it takes apart. A family with only parameters, or only indices, takes them in one call: `Option(A)`, `Tagged(3, s)` below. Why: [A call fills one parameter group](design/theory/a-call-fills-one-parameter-group.md).
 
 An index may be named or bare — `(length: Nat)` and `(Nat)` are both well-formed — and never takes `@`. An index's name is not in scope in the constructors: it shows in the family's printed signature, and a later index may depend on it, which is what makes the result a telescope rather than a list of types.
 
 ```crs
-use /std/{Nat, Vec}
+use /std/{Nat, List}
 
-pub induct Tagged: (size: Nat, contents: Vec(Nat, size)) -> pub Type
-| tag(@size: Nat, @contents: Vec(Nat, size)): (size, contents)
+pub induct Tagged: (size: Nat, contents: List/Sized(Nat, size)) -> pub Type
+| tag(@size: Nat, @contents: List/Sized(Nat, size)): (size, contents)
 end
 ```
 
@@ -1127,7 +1127,7 @@ Parameters are written as an inductive's are: plain, `@`, or a premise `use Conc
 A field is plain or hidden, and a label is a name of its own: `_` labels no field, in a structure or a tuple type. A hidden field is written under `@` with its label, `@label: type`, and takes no position among the plain fields: a literal and a pattern leave it out or write it under its mark, `@label = …` or `@label` alone, a projection `.N` counts only the plain ones, and a projection reads it by its label. Why: [A hidden member takes no position](design/theory/a-hidden-member-takes-no-position.md).
 
 ```crs
-use /std/{Nat, Vec}
+use /std/{Nat, List}
 use /std/Bool/{Holds}
 
 pub struct Positive: pub Type {
@@ -1135,9 +1135,9 @@ pub struct Positive: pub Type {
     @positive: Holds(0 < n),
 }
 
-pub struct Sized: pub Type {
+pub struct Batch: pub Type {
     @len: Nat,
-    items: Vec(Nat, len),
+    items: List/Sized(Nat, len),
 }
 ```
 
@@ -1175,8 +1175,8 @@ A hidden field is left out, filled as a call's omitted `@` argument is, or writt
 
 ```text
 Positive { n = 4 }
-Sized { @len = 2, items = two }
-Sized { @len, items }
+Batch { @len = 2, items = two }
+Batch { @len, items }
 ```
 
 ### Structure update
@@ -1188,7 +1188,7 @@ Pair { ..pair, snd = false }
 Pair(Str, Nat) { ..pair, fst = "new" }
 ```
 
-A spread copies the plain fields, and a hidden field is filled anew, as in any literal: the base's own is written where it is meant, `Sized { ..s, @len = s.len }`.
+A spread copies the plain fields, and a hidden field is filled anew, as in any literal: the base's own is written where it is meant, `Batch { ..s, @len = s.len }`.
 
 The spread stands first and once. An override is written as a literal's entry is, `snd = false` or `snd` alone, and the overrides follow the declared order. The head may choose other parameters, and every copied and replaced field is checked at them, so dependent fields stay consistent.
 
@@ -1219,7 +1219,7 @@ Every field is a method, named by its path in the concept's namespace: `Show/sho
 
 A method's call takes the concept's parameters and the witness in one parameter list with the method's own, so a method is called once, as it is declared: `Show/show(value)`, `Fun/name(@Pair)` for a `name() -> Str` at `Pair`, and `Show/show(@Nat, use loud, n)` with its witness written.
 
-A field that is no function is reached by the call that gives the witness, `Sized/Carrier(@Nat)`, and a method named where a function is expected is its field of the witness its type resolves: `List/map(xs, Show/show)`. A method is a field of its concept, and no definition of its own.
+A field that is no function is reached by the call that gives the witness, `Held/Carrier(@Nat)`, and a method named where a function is expected is its field of the witness its type resolves: `List/map(xs, Show/show)`. A method is a field of its concept, and no definition of its own.
 
 Concepts whose methods' types name one another's dictionaries are one group, joined by `and` ([Recursive groups](#recursive-groups)), and hold one another through a family, as a structure group does ([Structure declarations](#structure-declarations)). A superclass cycle — `use B(A)` in `A` and `use A(B)` in `B` — is refused, grouped or not.
 

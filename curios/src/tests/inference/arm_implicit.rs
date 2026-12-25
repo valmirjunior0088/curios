@@ -51,12 +51,12 @@ fn an_implicit_solves_through_a_binding_whose_value_discharges_a_bound_in_an_arm
     );
 }
 
-// An implicit born inside a match arm that generalizes a hypothesis over the scrutinee. `Sizes(s)` computes the size record by matching on the shape, so `z : Sizes(s)` mentions the scrutinee and `retype_locals` re-assumes it under the case-specialized `{Sizes(a), Sizes(b)}` — under its *original* name, shadowing the ambient binder. A birth telescope keeps one entry per name, at its innermost binding: with `z` held twice, every metavariable born in the arm would inherit a spine with a repeated argument, which `Convert::solve`'s inversion cannot invert, so the scope check would refuse `Total(a, z.0)` for mentioning a hypothesis plainly in scope and `Vec/append`'s length would never solve.
+// An implicit born inside a match arm that generalizes a hypothesis over the scrutinee. `Sizes(s)` computes the size record by matching on the shape, so `z : Sizes(s)` mentions the scrutinee and `retype_locals` re-assumes it under the case-specialized `{Sizes(a), Sizes(b)}` — under its *original* name, shadowing the ambient binder. A birth telescope keeps one entry per name, at its innermost binding: with `z` held twice, every metavariable born in the arm would inherit a spine with a repeated argument, which `Convert::solve`'s inversion cannot invert, so the scope check would refuse `Total(a, z.0)` for mentioning a hypothesis plainly in scope and `List/Sized/append`'s length would never solve.
 #[test]
 fn an_implicit_solves_in_an_arm_that_specializes_the_hypothesis_it_names() {
     assert_eq!(
         run(r#"
-        use /std/{Nat, Vec}
+        use /std/{Nat, List}
 
         induct Shape: Type
         | leaf() | node(a: Shape, b: Shape)
@@ -68,15 +68,15 @@ fn an_implicit_solves_in_an_arm_that_specializes_the_hypothesis_it_names() {
         let Total(s: Shape, z: Sizes(s)) -> Nat =>
             match s | leaf() => z | node(a, b) => Total(a, z.0) + Total(b, z.1) end;
 
-        let build(s: Shape, z: Sizes(s)) -> Vec(Nat, Total(s, z)) =>
+        let build(s: Shape, z: Sizes(s)) -> List/Sized(Nat, Total(s, z)) =>
             match s
-            | leaf() => Vec/replicate(z, 0)
-            | node(a, b) => Vec/append(build(a, z.0), build(b, z.1))
+            | leaf() => List/Sized/replicate(z, 0)
+            | node(a, b) => List/Sized/append(build(a, z.0), build(b, z.1))
             end;
 
         let tree: Shape = Shape/node(Shape/leaf(), Shape/node(Shape/leaf(), Shape/leaf()));
 
-        /std/print(Nat/to_str(Vec/length(build(tree, (2, (3, 4))))))
+        /std/print(Nat/to_str(List/length(build(tree, (2, (3, 4))).list)))
         "#),
         b"9"
     );
@@ -84,7 +84,7 @@ fn an_implicit_solves_in_an_arm_that_specializes_the_hypothesis_it_names() {
 
 /// The size records of the test above, with `build` over them, for the arms below that re-type `z` by other routes.
 const SIZES: &str = r#"
-    use /std/{Nat, Vec}
+    use /std/{Nat, List}
 
     induct Shape: Type
     | leaf() | node(a: Shape, b: Shape)
@@ -96,10 +96,10 @@ const SIZES: &str = r#"
     let Total(s: Shape, z: Sizes(s)) -> Nat =>
         match s | leaf() => z | node(a, b) => Total(a, z.0) + Total(b, z.1) end;
 
-    let build(s: Shape, z: Sizes(s)) -> Vec(Nat, Total(s, z)) =>
+    let build(s: Shape, z: Sizes(s)) -> List/Sized(Nat, Total(s, z)) =>
         match s
-        | leaf() => Vec/replicate(z, 0)
-        | node(a, b) => Vec/append(build(a, z.0), build(b, z.1))
+        | leaf() => List/Sized/replicate(z, 0)
+        | node(a, b) => List/Sized/append(build(a, z.0), build(b, z.1))
         end;
 
     let tree: Shape = Shape/node(Shape/leaf(), Shape/node(Shape/leaf(), Shape/leaf()));
@@ -114,12 +114,12 @@ fn an_implicit_solves_in_an_arm_that_learns_the_hypothesis_from_inside_an_index(
         | w(a : Shape, b : Shape) : (Shape/node(Shape/node(a, b), Shape/leaf()))
         end
 
-        let built(s : Shape, z : Sizes(s), x : W(Shape/node(s, Shape/leaf()))) -> Vec(Nat, Total(s, z)) =>
-            match x | w(a, b) => Vec/append(build(a, z.0), build(b, z.1)) end;
+        let built(s : Shape, z : Sizes(s), x : W(Shape/node(s, Shape/leaf()))) -> List/Sized(Nat, Total(s, z)) =>
+            match x | w(a, b) => List/Sized/append(build(a, z.0), build(b, z.1)) end;
 
         let pair: Shape = Shape/node(Shape/leaf(), Shape/leaf());
         let x : W(Shape/node(pair, Shape/leaf())) = W/w(Shape/leaf(), Shape/leaf());
-        /std/print(Nat/to_str(Vec/length(built(pair, (2, 3), x))))
+        /std/print(Nat/to_str(List/length(built(pair, (2, 3), x).list)))
         "#
     );
     assert_eq!(run(&source), b"5");
@@ -133,8 +133,8 @@ fn an_implicit_solves_in_an_arm_over_a_let_bound_scrutinee() {
             "a hypothesis typed over the variable",
             "let t = s;
             match t
-            | leaf() => Vec/replicate(z, 0)
-            | node(a, b) => Vec/append(build(a, z.0), build(b, z.1))
+            | leaf() => List/Sized/replicate(z, 0)
+            | node(a, b) => List/Sized/append(build(a, z.0), build(b, z.1))
             end",
         ),
         (
@@ -142,17 +142,17 @@ fn an_implicit_solves_in_an_arm_over_a_let_bound_scrutinee() {
             "let t = s;
             let w : Sizes(t) = z;
             match t
-            | leaf() => Vec/replicate(w, 0)
-            | node(a, b) => Vec/append(build(a, w.0), build(b, w.1))
+            | leaf() => List/Sized/replicate(w, 0)
+            | node(a, b) => List/Sized/append(build(a, w.0), build(b, w.1))
             end",
         ),
     ] {
         let source = format!(
             r#"{SIZES}
-            let built(s: Shape, z: Sizes(s)) -> Vec(Nat, Total(s, z)) =>
+            let built(s: Shape, z: Sizes(s)) -> List/Sized(Nat, Total(s, z)) =>
                 {arms};
 
-            /std/print(Nat/to_str(Vec/length(built(tree, (2, (3, 4))))))
+            /std/print(Nat/to_str(List/length(built(tree, (2, (3, 4))).list)))
             "#
         );
         assert_eq!(run(&source), b"9", "{label}");
@@ -164,7 +164,7 @@ fn an_implicit_solves_in_an_arm_over_a_let_bound_scrutinee() {
 fn an_implicit_solves_through_an_arm_whose_guard_it_meets_respelled() {
     assert_eq!(
         run(r#"
-        use /std/{Nat, Bool, List, Vec}
+        use /std/{Nat, Bool, List}
         use /std/Bool/{True, False, Holds}
 
         induct S: Type
@@ -196,10 +196,10 @@ fn an_implicit_solves_through_an_arm_whose_guard_it_meets_respelled() {
                 end;
             go(S/ok(), l, 0, v);
 
-        let counted(l: List(Nat), v: Holds(fine(run_from(S/ok(), l)))) -> {w: Nat, v: Vec(Nat, w)} =>
+        let counted(l: List(Nat), v: Holds(fine(run_from(S/ok(), l)))) -> {w: Nat, v: List/Sized(Nat, w)} =>
             let n = total(l, v);
-            (w = n, v = Vec/replicate(n, 0));
-        let width(@w: Nat, _v: Vec(Nat, w)) -> Nat => w;
+            (w = n, v = List/Sized/replicate(n, 0));
+        let width(@w: Nat, _v: List/Sized(Nat, w)) -> Nat => w;
         let use_it(l: List(Nat), v: Holds(fine(run_from(S/ok(), l)))) -> Nat => width(counted(l, v).v);
 
         /std/print(Nat/to_str(use_it([1, 2, 3], True/qed())))

@@ -1,6 +1,7 @@
 -- `/std/Flt` against IEEE 754-2019: the total order `ord` follows, the decimal text `to_str` writes and `try_of_str` reads back, and the operations built over the primitives. Each claim a type may depend on is stated twice: as a `let` whose type is the claim, which the certifier checks by reducing it on every build, and as a test that runs it in the compiled program.
 use /std/{Flt, Nat, Int, Ordering, List, Str, Option, Eq, Test, State, Spell, Toml, Map, Result,
-    Bool, Vec}
+    Bool}
+use /std/List/{Sized}
 use /std/Bool/{True}
 use /std/time/{Duration}
 use /std/Flt/{Rounding, rounded, signals, Exceptions, Env, Class}
@@ -651,10 +652,10 @@ let _a_cancelling_sum_does_not_overflow: Eq()(
 
 let _a_cancelling_dot_is_exact: Eq()(
     Flt/dot(
-        Vec/of_list([
+        Sized/of_list([
             +100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000.0,
             +100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000.0]),
-        Vec/of_list([
+        Sized/of_list([
             +100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000.0,
             -100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000.0])),
     +0.0) =
@@ -702,7 +703,7 @@ test reductions_round_once_and_signal_as_ieee_defines =>
         Test/equal(Flt/is_nan(Flt/sum([+inf.0, -inf.0])), true),
         Test/equal(signals/sum(Rounding/ties_to_even(), [+inf.0, -inf.0]), invalid),
         Test/equal(
-            signals/dot(Rounding/ties_to_even(), Vec/of_list([+inf.0]), Vec/of_list([+0.0])),
+            signals/dot(Rounding/ties_to_even(), Sized/of_list([+inf.0]), Sized/of_list([+0.0])),
             invalid),
         Test/equal(
             signals/sum(
@@ -716,10 +717,11 @@ test reductions_round_once_and_signal_as_ieee_defines =>
         Test/equal(sf, +1993),
         Test/equal(Flt/ge(pr, +1.0) && Flt/lt(pr, +2.0), true),
         Test/equal(
-            Spell/spell(Flt/scaled_prod_sum(Vec/of_list([+1.0, +2.0]), Vec/of_list([+2.0, +2.0]))),
+            Spell/spell(
+                Flt/scaled_prod_sum(Sized/of_list([+1.0, +2.0]), Sized/of_list([+2.0, +2.0]))),
             Spell/spell((+1.5, +3))),
         Test/equal(
-            Flt/is_nan(Flt/scaled_prod_diff(Vec/of_list([+inf.0]), Vec/of_list([+inf.0])).0),
+            Flt/is_nan(Flt/scaled_prod_diff(Sized/of_list([+inf.0]), Sized/of_list([+inf.0])).0),
             true)]);
 
 test augmented_operations_answer_the_error =>

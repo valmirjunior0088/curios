@@ -1,4 +1,5 @@
-use /std/{Flt, Nat, Int, Bool, Str, Option, List, Vec}
+use /std/{Flt, Nat, Int, Bool, Str, Option, List}
+use /std/List/{Sized}
 use /std/Flt/{Rounding, exact, reduction}
 use /std/Flt/internal/{Dyadic}
 use /std/Flt/grammar/{try_of_str_in, try_of_hex_str_in, of_decimal_in}
@@ -156,8 +157,8 @@ pub let sum(r: Rounding, p: List(Flt)) -> Flt =>
     reduction/summed(r, List/map(p, reduction/of));
 
 --- IEEE's `dot` (§9.4): `Σ p_i · q_i` over two vectors of one length, every product and the sum exact and rounded once in `r`. An infinity times a zero is invalid.
-pub let dot(r: Rounding, @n: Nat, p: Vec(Flt, n), q: Vec(Flt, n)) -> Flt =>
-    reduction/summed(r, List/map(Vec/zip(p, q).list, ((a, b)) => reduction/product(a, b)));
+pub let dot(r: Rounding, @n: Nat, p: Sized(Flt, n), q: Sized(Flt, n)) -> Flt =>
+    reduction/summed(r, List/map(Sized/zip(p, q).list, ((a, b)) => reduction/product(a, b)));
 
 --- IEEE's `sumSquare` (§9.4): `Σ p_i²`, exact and rounded once in `r`.
 pub let sum_square(r: Rounding, p: List(Flt)) -> Flt =>
@@ -172,9 +173,11 @@ pub let scaled_prod(r: Rounding, p: List(Flt)) -> {Flt, Int} =>
     reduction/scaled(r, List/map(p, reduction/of));
 
 --- IEEE's `scaledProdSum` (§9.4): `Π (p_i + q_i)` as `scaled_prod` answers a product, each sum exact.
-pub let scaled_prod_sum(r: Rounding, @n: Nat, p: Vec(Flt, n), q: Vec(Flt, n)) -> {Flt, Int} =>
-    reduction/scaled(r, List/map(Vec/zip(p, q).list, ((a, b)) => reduction/sum(r, a, b)));
+pub let scaled_prod_sum(r: Rounding, @n: Nat, p: Sized(Flt, n), q: Sized(Flt, n)) -> {Flt, Int} =>
+    reduction/scaled(r, List/map(Sized/zip(p, q).list, ((a, b)) => reduction/sum(r, a, b)));
 
 --- IEEE's `scaledProdDiff` (§9.4): `Π (p_i - q_i)` as `scaled_prod` answers a product, each difference exact.
-pub let scaled_prod_diff(r: Rounding, @n: Nat, p: Vec(Flt, n), q: Vec(Flt, n)) -> {Flt, Int} =>
-    reduction/scaled(r, List/map(Vec/zip(p, q).list, ((a, b)) => reduction/sum(r, a, Flt/neg(b))));
+pub let scaled_prod_diff(r: Rounding, @n: Nat, p: Sized(Flt, n), q: Sized(Flt, n)) -> {Flt, Int} =>
+    reduction/scaled(
+        r,
+        List/map(Sized/zip(p, q).list, ((a, b)) => reduction/sum(r, a, Flt/neg(b))));

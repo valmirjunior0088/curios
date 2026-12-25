@@ -1,8 +1,9 @@
 --- Waiting for a task's answer.
 pub mod Task
 
-use /std/{List, Option, Box, Io, Try, Vec}
+use /std/{List, Option, Box, Io, Try}
 use /std/ops/{Monad}
+use /std/List/{Sized}
 use /std/time/{Duration}
 use /std/Bool/{Holds}
 use /std/Io/{Latch, Scoped, Within}
@@ -50,10 +51,10 @@ pub let all(
     @A: Type,
     s: Scope,
     actions: List(Within(s, A)),
-) -> Within(s, Vec(A, List/length(actions))) =>
-    let bare = Vec/map(Vec/of_list(actions), (a: Within(s, A)) => a.0);
+) -> Within(s, Sized(A, List/length(actions))) =>
+    let bare = Sized/map(Sized/of_list(actions), (a: Within(s, A)) => a.0);
     let answers = Io/all(bare.list)!;
-    Monad/pure(Vec { list = answers.list });
+    Monad/pure(Sized { list = answers.list });
 
 --- The answer of the first of `actions` to finish in `s`, as `Io/select` runs actions of no scope.
 pub let select(@A: Type, s: Scope, actions: List(Within(s, A))) -> Within(s, A) =>

@@ -62,6 +62,10 @@ pub use sort/{let sort}
 pub mod ord
 pub use ord/{let ord}
 
+--- A list that carries its length in its type.
+pub mod Sized
+pub use Sized/{let Sized}
+
 use /std/{Nat, Bool, Bytes, Option, Str, Eq, Show, Spell, Fmt, Hash, prove}
 use /std/ops/{Eql, Monad}
 use /std/Bool/{True, False, Holds}

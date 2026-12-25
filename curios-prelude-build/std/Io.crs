@@ -22,8 +22,9 @@ pub use Reader/{let Reader}
 --- What a body does with the scope `scope` runs it in: spawning children into it and joining them, deferring releases to it, and how it ended as each release is told.
 pub mod Scope
 
-use /std/{Bytes, Nat, Int, Bool, List, Option, Result, Box, Program, Try, Vec, prove}
+use /std/{Bytes, Nat, Int, Bool, List, Option, Result, Box, Program, Try, prove}
 use /std/ops/{Monad}
+use /std/List/{Sized}
 use /std/Io/Scope/{Ended}
 use /std/internal/{Handle, Waiting, suspend_on, wait_tripped}
 use /std/time/{Duration, Instant}
@@ -456,27 +457,30 @@ pub let both(@A: Type, @B: Type, a: Io(A), b: Io(B)) -> Io({A, B}) =>
     pure((x, y));
 
 -- A future for each action of `actions`, beside it.
-let promised(@A: Type, actions: List(Io(A))) -> Io(Vec({Io(A), Future(A)}, List/length(actions))) =>
+let promised(
+    @A: Type,
+    actions: List(Io(A)),
+) -> Io(Sized({Io(A), Future(A)}, List/length(actions))) =>
     match actions
-    | [] => pure(Vec/nil())
+    | [] => pure(Sized/nil())
     | [a, ..more] =>
         let f = Future/new()!;
         let rest = promised(more)!;
-        pure(Vec/cons((a, f), rest))
+        pure(Sized/cons((a, f), rest))
     end;
 
 -- The answer of each future of `fs`, in their order.
-let awaited(@A: Type, fs: List(Future(A))) -> Io(Vec(A, List/length(fs))) =>
+let awaited(@A: Type, fs: List(Future(A))) -> Io(Sized(A, List/length(fs))) =>
     match fs
-    | [] => pure(Vec/nil())
+    | [] => pure(Sized/nil())
     | [f, ..more] =>
         let a = Future/wait(f)!;
         let rest = awaited(more)!;
-        pure(Vec/cons(a, rest))
+        pure(Sized/cons(a, rest))
     end;
 
 --- Every action of `actions` side by side, and their answers in their order once all have them, one for each action: an answer is read by its position, with no case for one missing, whatever the actions do.
-pub let all(@A: Type, actions: List(Io(A))) -> Io(Vec(A, List/length(actions))) =>
+pub let all(@A: Type, actions: List(Io(A))) -> Io(Sized(A, List/length(actions))) =>
     let pairs = promised(actions)!;
     let () =
         drive(
@@ -485,7 +489,7 @@ pub let all(@A: Type, actions: List(Io(A))) -> Io(Vec(A, List/length(actions))) 
             pure(false))!;
     let answers = awaited(List/map(pairs.list, (p: {Io(A), Future(A)}) => p.1))!;
     let kept = List/map/length(pairs.list, (p: {Io(A), Future(A)}) => p.1);
-    pure(Vec { list = answers.list });
+    pure(Sized { list = answers.list });
 
 --- The answer of the first of `actions` to finish; every other one is cancelled where it waits. They are stepped in list order, so of two that can answer at once the earlier wins: `select([a, Io/pure(d)])` tries `a` and answers `d` rather than wait, and in a loop an action that is always ready starves the ones after it. Which action answered is its answer's to say. With no action, nothing answers.
 ---

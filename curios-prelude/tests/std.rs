@@ -56,7 +56,7 @@ claims! {
     flt => ["Flt"],
     bytes => ["Bytes"],
     list => ["List"],
-    vec => ["Vec"],
+    list_sized => ["List", "Sized"],
     io => ["Io"],
     io_latch => ["Io", "Latch"],
     program => ["Program"],

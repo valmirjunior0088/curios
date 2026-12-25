@@ -55,7 +55,7 @@ const LOCAL: &str = "let twice(n: /std/Nat) -> /std/Nat => n + n;\nlet four: /st
 
 const NAMED: &str = "let outer(given: /std/Nat) -> /std/Nat =>\n    let inner(taken: /std/Nat) -> /std/Nat => taken;\n    inner(given);\n/std/print(\"\")";
 
-const TWO_OF_ONE_NAME: &str = "let outer(n: /std/Nat, v: /std/Vec(/std/Nat, n)) -> /std/Nat =>\n    let inner(n: /std/Nat, w: /std/Vec(/std/Nat, n)) -> /std/Nat =>\n        let both = (v, w);\n        n;\n    inner(n, v);\n/std/print(\"\")";
+const TWO_OF_ONE_NAME: &str = "let outer(n: /std/Nat, v: /std/List/Sized(/std/Nat, n)) -> /std/Nat =>\n    let inner(n: /std/Nat, w: /std/List/Sized(/std/Nat, n)) -> /std/Nat =>\n        let both = (v, w);\n        n;\n    inner(n, v);\n/std/print(\"\")";
 
 const GROUP: &str = "let outer(given: /std/Nat) -> /std/Nat =>\n    let left(k: /std/Nat) -> /std/Nat => right(k)\n    and right(m: /std/Nat) -> /std/Nat => m;\n    left(given);\n/std/print(\"\")";
 
@@ -192,7 +192,7 @@ fn a_type_that_names_two_locals_of_one_name_spells_them_apart() {
 
     assert_eq!(
         both,
-        Some("{/std/Vec(/std/Nat, n), /std/Vec(/std/Nat, n2)}".to_string())
+        Some("{/std/List/Sized(/std/Nat, n), /std/List/Sized(/std/Nat, n2)}".to_string())
     );
 }
 

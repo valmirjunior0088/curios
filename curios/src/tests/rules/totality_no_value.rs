@@ -400,7 +400,7 @@ fn what_the_rule_costs_is_written_another_way() {
     }
 }
 
-// A given function and a constructor are applied at the arguments the type asked holds where what each answers names its parameters: a monad's `pure` at `A` and `a` for `M(A)`, and at `Nat` and `0` for `F(Nat)`, a function handed in at `k` for `Vec(Nat, k)`, and a constructor whose payload is its index at `k`. Without the dictionary nothing gives a value of the monad, and where what is answered names the parameter under an operation the asked type does not hold, nothing is read and the loop is refused.
+// A given function and a constructor are applied at the arguments the type asked holds where what each answers names its parameters: a monad's `pure` at `A` and `a` for `M(A)`, and at `Nat` and `0` for `F(Nat)`, a function handed in at `k` for `List/Sized(Nat, k)`, and a constructor whose payload is its index at `k`. Without the dictionary nothing gives a value of the monad, and where what is answered names the parameter under an operation the asked type does not hold, nothing is read and the loop is refused.
 #[test]
 fn a_value_is_applied_at_the_arguments_the_type_asked_names() {
     for (source, prints, edits, at) in [
@@ -417,9 +417,9 @@ fn a_value_is_applied_at_the_arguments_the_type_asked_names() {
             "/count",
         ),
         (
-            "use /std/{Nat, Vec}\npub let fill(mk : (n : Nat) -> Vec(Nat, n), k : Nat) -> Vec(Nat, k) => fill(mk, k);\n/std/print(\"fill\")\n",
+            "use /std/{Nat, List}\npub let fill(mk : (n : Nat) -> List/Sized(Nat, n), k : Nat) -> List/Sized(Nat, k) => fill(mk, k);\n/std/print(\"fill\")\n",
             "fill",
-            vec![("-> Vec(Nat, n), k", "-> Vec(Nat, n + 1), k")],
+            vec![("-> List/Sized(Nat, n), k", "-> List/Sized(Nat, n + 1), k")],
             "/fill",
         ),
         (

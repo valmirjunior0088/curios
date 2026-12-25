@@ -1,7 +1,8 @@
 mod tests
 
-use /std/{Result, List, Io, Program, Show, Str, print_err, Proc, Vec}
+use /std/{Result, List, Io, Program, Show, Str, print_err, Proc}
 use /std/ops/{Monad}
+use /std/List/{Sized}
 use /std/Io/{Future}
 
 --- An `M(Result(E, A))` sequenced so that a failure stops the region.
@@ -87,17 +88,17 @@ pub let both(
     let failed: Future(E) = Future/new()!;
     first_failure(failed, Io/both(guarded(failed, a), guarded(failed, b)));
 
--- The guards are mapped as a vector, whose count carries over: a proof that a list's map keeps its length would name `guarded`, which reaches `Io/drive`, and no proof may reach what is not known to terminate.
+-- The guards are mapped as a sized list, whose count carries over: a proof that a list's map keeps its length would name `guarded`, which reaches `Io/drive`, and no proof may reach what is not known to terminate.
 --- Every action of `actions` side by side, and their answers in their order once all have them, one for each action, as `Io/all` answers them; the first to fail answers for all, the rest then cancelled where they wait.
 pub let all(
     @E: Type,
     @A: Type,
     actions: List(Try(Io, E, A)),
-) -> Try(Io, E, Vec(A, List/length(actions))) =>
+) -> Try(Io, E, Sized(A, List/length(actions))) =>
     let failed: Future(E) = Future/new()!;
-    let guards = Vec/map(Vec/of_list(actions), (x: Try(Io, E, A)) => guarded(failed, x));
+    let guards = Sized/map(Sized/of_list(actions), (x: Try(Io, E, A)) => guarded(failed, x));
     let answers = first_failure(failed, Io/all(guards.list))!;
-    pure(Vec { list = answers.list });
+    pure(Sized { list = answers.list });
 
 --- How `m` ended, as data, in a region that may fail otherwise.
 pub let outcome(

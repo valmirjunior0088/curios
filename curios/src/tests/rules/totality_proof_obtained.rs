@@ -729,17 +729,17 @@ fn a_proof_naming_its_own_groups_member_is_read_as_reduced_by_the_members_name()
 #[test]
 fn a_proof_carrying_a_loop_its_reduction_discards_is_accepted() {
     let source = r#"
-        use /std/{Nat, List, Io, Vec}
+        use /std/{Nat, List, Io}
 
         let spin(n: Nat) -> Io(Nat) => Io/bind(Io/yield(), (()) => spin(n));
 
-        let all_counted(@A: Type, actions: List(Io(A))) -> Io(Vec(A, List/length(actions))) =>
+        let all_counted(@A: Type, actions: List(Io(A))) -> Io(List/Sized(A, List/length(actions))) =>
             match actions
-            | [] => Io/pure(Vec/nil())
+            | [] => Io/pure(List/Sized/nil())
             | [a, ..more] =>
                 let x = a!;
                 let rest = all_counted(more)!;
-                Io/pure(Vec/cons(x, rest))
+                Io/pure(List/Sized/cons(x, rest))
             end;
 
         let first() -> Io(Nat) =>

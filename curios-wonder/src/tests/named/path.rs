@@ -448,7 +448,7 @@ fn a_module_no_page_shows_is_listed_off_the_lowering() {
             names: 1,
             modules: 1,
             entries: vec![
-                "pub induct Node(K: Type, V: Type): pub Type\n| empty()\n| leaf(key: K, value: V)\n| branch(at: Nat, twigs: Vec(Node(K, V), 16))\nend".to_string(),
+                "pub induct Node(K: Type, V: Type): pub Type\n| empty()\n| leaf(key: K, value: V)\n| branch(at: Nat, twigs: Sized(Node(K, V), 16))\nend".to_string(),
                 internal.entries[1].clone(),
             ],
         }

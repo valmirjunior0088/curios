@@ -225,10 +225,10 @@ fn a_member_reaching_a_siblings_loop_names_the_siblings_circuit() {
 fn a_loop_written_in_the_refused_position_is_named() {
     let report = error(
         r#"
-        use /std/{Nat, Vec}
+        use /std/{Nat, List}
         pub let Sized(n: Nat) -> Type =>
             let spin(k: Nat) -> Nat => spin(k);
-            Vec(Nat, spin(n));
+            List/Sized(Nat, spin(n));
         /std/print("unreachable")
         "#,
     );

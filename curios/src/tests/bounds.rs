@@ -1987,14 +1987,14 @@ fn a_hidden_argument_a_list_literal_restores_is_left_out() {
     }
 }
 
-const FRAMES: &str = "use /std/{Bool, List, Nat, Vec, Io}";
+const FRAMES: &str = "use /std/{Bool, List, Nat, Io}";
 
 /// A proof field of a term a bound names is a fact where the term stands: a row read out of a frame states its count in place as one a `let` names does, so the read of its cell holds either way. A refused bound lists the field of the row it names, and of no row it does not name.
 #[test]
 fn a_proof_field_of_a_term_a_bound_names_is_a_fact_where_the_term_stands() {
     let cell = |held: &str, body: &str| {
         format!(
-            "{FRAMES}\nlet cell(@w: Nat, @h: Nat, frame: Vec(Vec(Nat, w), h), other: Vec(Vec(Nat, w), h), x: Nat, y: Nat, @ok_y: Bool/Holds(y < h){held}) -> Nat =>\n    {body};\nIo/pure(())"
+            "{FRAMES}\nlet cell(@w: Nat, @h: Nat, frame: List/Sized(List/Sized(Nat, w), h), other: List/Sized(List/Sized(Nat, w), h), x: Nat, y: Nat, @ok_y: Bool/Holds(y < h){held}) -> Nat =>\n    {body};\nIo/pure(())"
         )
     };
     let within = ", @ok_x: Bool/Holds(x < w)";
@@ -2194,11 +2194,11 @@ fn a_written_goal_over_a_bound_shows_what_the_procedure_found() {
 #[test]
 fn a_vector_literal_of_another_length_is_refused_by_its_count() {
     let report = error(
-        "use /std/{Vec, Nat}\nlet v: Vec(Nat, 2) = Vec { list = [1, 2, 3] };\n/std/print(\"ok\")",
+        "use /std/{List, Nat}\nlet v: List/Sized(Nat, 2) = List/Sized { list = [1, 2, 3] };\n/std/print(\"ok\")",
     );
     // False as written, it says so and stops: no search could decide it, and no proof of it is there to write.
     assert!(
-        report.contains("the bound `counted` of `Vec` was not discharged")
+        report.contains("the bound `counted` of `List/Sized` was not discharged")
             && report.contains("which reduces to `/std/Bool/False`")
             && !report.contains("the search finds no proof")
             && !report.contains("write it explicitly"),

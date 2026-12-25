@@ -440,16 +440,16 @@ fn a_default_named_as_a_constructor_is_refused() {
 fn a_run_the_facts_refute_is_left_unwritten() {
     control(
         r#"
-        use /std/{Nat, Vec}
+        use /std/{Nat, List}
 
-        let sum(r: Vec(Nat, 3)) -> Nat =>
+        let sum(r: List/Sized(Nat, 3)) -> Nat =>
             match r.list | [a, b, c] => a + b + c end;
 
-        /std/print(Nat/to_str(sum(Vec/of_list([1, 2, 3]))))
+        /std/print(Nat/to_str(sum(List/Sized/of_list([1, 2, 3]))))
         "#,
         b"6",
     )
-    .refused(&[("r: Vec(Nat, 3)", "@n: Nat, r: Vec(Nat, n)")])
+    .refused(&[("r: List/Sized(Nat, 3)", "@n: Nat, r: List/Sized(Nat, n)")])
     .by_elaborator_in("/sum", |error| {
         matches!(error, Error::MatrixUncovered { value, refusal, .. }
             if value == "[]" && !refusal.considered().is_empty())

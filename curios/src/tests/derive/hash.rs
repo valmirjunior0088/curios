@@ -103,7 +103,8 @@ fn a_hash_derivation_needs_its_payloads_own_witness() {
 fn a_fields_missing_witness_is_wanted_at_the_type_its_declaration_states() {
     let wanted = |declared: &str, witness: &str| {
         error(&format!(
-            "use /std/{{Nat, Vec, Hash, print}}
+            "use /std/{{Nat, List, Hash, print}}
+            struct Row(A: Type, n: Nat): pub Type {{ cells: List(A) }}
             {declared}
             {witness} {{ .. }}
             print(\"unreachable\")"
@@ -111,21 +112,21 @@ fn a_fields_missing_witness_is_wanted_at_the_type_its_declaration_states() {
     };
 
     let field = wanted(
-        "struct Sized: pub Type { len: Nat, data: Vec(Nat, len) }",
-        "satisfy Hash(Sized)",
+        "struct Table: pub Type { len: Nat, data: Row(Nat, len) }",
+        "satisfy Hash(Table)",
     );
     assert!(
-        field.contains("wanted: `Hash(Vec(Nat, len))`\n│  needed by `Sized` for field `data`"),
+        field.contains("wanted: `Hash(Row(Nat, len))`\n│  needed by `Table` for field `data`"),
         "{field}"
     );
 
     let payload = wanted(
-        "induct Packed: pub Type | pack(len: Nat, data: Vec(Nat, len)) end",
+        "induct Packed: pub Type | pack(len: Nat, data: Row(Nat, len)) end",
         "satisfy Hash(Packed)",
     );
     assert!(
         payload.contains(
-            "wanted: `Hash(Vec(Nat, len))`\n│  needed by `Packed/pack` for payload `data`"
+            "wanted: `Hash(Row(Nat, len))`\n│  needed by `Packed/pack` for payload `data`"
         ),
         "{payload}"
     );

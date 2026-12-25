@@ -12,7 +12,7 @@ Today the elaborator solves the one unsolved metavariable an equation over `Nat`
 
 ## Refinement
 
-- Whether a metavariable at a power is solved at `Nat`, once a consumer needs it — a square matrix stored flat, `Vec(T, n * n)`, is the likely one. With the unknown on one side only, that side is strictly increasing in it, so the equation has at most one natural solution; the solution is an exact root, which the elaborator would propose and conversion check as it checks a quotient. At `Int` a square has two roots, so the equation stays refused there.
+- Whether a metavariable at a power is solved at `Nat`, once a consumer needs it — a square matrix stored flat, `List/Sized(T, n * n)`, is the likely one. With the unknown on one side only, that side is strictly increasing in it, so the equation has at most one natural solution; the solution is an exact root, which the elaborator would propose and conversion check as it checks a quotient. At `Int` a square has two roots, so the equation stays refused there.
 - Whether several equations are solved together as the linear system they are in their metavariables, which the worklist approximates by retrying a parked equation once another has solved one of its unknowns.
 - The fragment, the treatment of natural coefficients and integer signs, opaque atoms, and where a proposal ends and a search belongs to [the elaborator's search over the facts in scope](../../design/arithmetic/a-bound-that-follows-from-the-facts-in-scope-is-proved-by-the-elaborator.md) instead.
 

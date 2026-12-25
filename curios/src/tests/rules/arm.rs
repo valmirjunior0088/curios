@@ -7,22 +7,22 @@ use {super::test_support::*, curios_elab::Error};
 fn a_recursive_call_at_the_predecessor_is_typed_there() {
     control(
         r#"
-        use /std/{Nat, Vec}
-        let bogus(n : Nat) -> Vec(Nat, n) =>
+        use /std/{Nat, List}
+        let bogus(n : Nat) -> List/Sized(Nat, n) =>
             match n
-            | 0 => Vec/nil()
-            | k + 1 => Vec/cons(k, bogus(k))
+            | 0 => List/Sized/nil()
+            | k + 1 => List/Sized/cons(k, bogus(k))
             end;
-        /std/print(Nat/to_str(Vec/get(bogus(3), 0)))
+        /std/print(Nat/to_str(List/Sized/get(bogus(3), 0)))
         "#,
         b"2",
     )
     .refused(&[
-        ("{Nat, Vec}", "{Nat, Eq}"),
-        ("-> Vec(Nat, n) =>", "-> Eq()(n, 0) =>"),
-        ("| 0 => Vec/nil()", "| 0 => Eq/refl()"),
-        ("Vec/cons(k, bogus(k))", "bogus(k)"),
-        ("Nat/to_str(Vec/get(bogus(3), 0))", "\"FORGED\""),
+        ("{Nat, List}", "{Nat, Eq}"),
+        ("-> List/Sized(Nat, n) =>", "-> Eq()(n, 0) =>"),
+        ("| 0 => List/Sized/nil()", "| 0 => Eq/refl()"),
+        ("List/Sized/cons(k, bogus(k))", "bogus(k)"),
+        ("Nat/to_str(List/Sized/get(bogus(3), 0))", "\"FORGED\""),
     ])
     .by_elaborator_in("/bogus", |error| {
         matches!(error, Error::TypeMismatch { .. })

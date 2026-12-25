@@ -1657,13 +1657,13 @@ fn a_step_taken_through_an_annotation_is_one_the_certifier_takes_in_one() {
         },
         Binder {
             name: "v",
-            type_: "Vec(Nat, w(a, p1) * w(b, q1))",
+            type_: "List/Sized(Nat, w(a, p1) * w(b, q1))",
             needs: &["a", "b", "w", "p1", "q1"],
         },
     ];
     for binders in orders(&binders, ATOM_ORDERS) {
         let source = fill!(
-            "use /std/{Nat, Vec, Io} use /std/Bool/{Holds}\npub let stepped(${binders}) -> Vec(Nat, w(b, q2) * w(a, p2)) =>\n    let through: Vec(Nat, w(a, p2) * w(b, q1)) = v;\n    through;\nIo/pure(())",
+            "use /std/{Nat, List, Io} use /std/Bool/{Holds}\npub let stepped(${binders}) -> List/Sized(Nat, w(b, q2) * w(a, p2)) =>\n    let through: List/Sized(Nat, w(a, p2) * w(b, q1)) = v;\n    through;\nIo/pure(())",
             binders
         );
         if let Err(error) = typecheck(&source) {
@@ -1705,14 +1705,14 @@ fn implicit_under(operation: &str, result: &str, body: &str) -> Vec<String> {
     ["a: Nat, b: Nat", "b: Nat, a: Nat"]
         .iter()
         .map(|declared| {
-            fill!("use /std/{Nat, Vec, Io}\npub let item(${declared}, g: (@x: Nat, @y: Nat, v: Vec(Nat, x ${operation} y)) -> Vec(Nat, x), w: Vec(Nat, a ${operation} b)) -> ${result} =>\n    ${body};\nIo/pure(())", declared, operation, result, body)
+            fill!("use /std/{Nat, List, Io}\npub let item(${declared}, g: (@x: Nat, @y: Nat, v: List/Sized(Nat, x ${operation} y)) -> List/Sized(Nat, x), w: List/Sized(Nat, a ${operation} b)) -> ${result} =>\n    ${body};\nIo/pure(())", declared, operation, result, body)
         })
         .collect()
 }
 
 #[test]
 fn an_implicit_with_two_solutions_is_refused_and_never_picked() {
-    // `?x ⋆ ?y` against `a ⋆ b` has two solutions where `⋆` commutes, and the order a term holds its operands in is no reason to commit one: under a product it is a hash, which moves with the order `a` and `b` were declared in, so a pick would make `g(w)` a `Vec(Nat, a)` under one telescope and a `Vec(Nat, b)` under the other. The call is refused under both, naming the conversion it could not decide.
+    // `?x ⋆ ?y` against `a ⋆ b` has two solutions where `⋆` commutes, and the order a term holds its operands in is no reason to commit one: under a product it is a hash, which moves with the order `a` and `b` were declared in, so a pick would make `g(w)` a `List/Sized(Nat, a)` under one telescope and a `List/Sized(Nat, b)` under the other. The call is refused under both, naming the conversion it could not decide.
     for operation in ["*", "+"] {
         // No expected type reaches the call, so nothing but the argument says what `x` is.
         for source in implicit_under(operation, "{}", "let _ = g(w); ()") {
@@ -1729,7 +1729,7 @@ fn an_implicit_with_two_solutions_is_refused_and_never_picked() {
 fn an_implicit_with_one_solution_is_solved_through_a_commutative_operation() {
     // With `x` written, one operand of each side pairs by identity and the other two are what is left: `?y` against `b`, whichever way the operands stand.
     for operation in ["*", "+"] {
-        for source in implicit_under(operation, "Vec(Nat, a)", "g(@a, w)") {
+        for source in implicit_under(operation, "List/Sized(Nat, a)", "g(@a, w)") {
             if let Err(error) = typecheck(&source) {
                 panic!("{source}\n{error}");
             }
@@ -1740,7 +1740,7 @@ fn an_implicit_with_one_solution_is_solved_through_a_commutative_operation() {
 /// A function whose one implicit stands under `pattern`, applied to a vector of `actual` elements where nothing but that equation says what the implicit is: no type is expected of the call, and the item's own result does not mention it. `body` is what follows the call's binding to `r`.
 fn linear_in(pattern: &str, actual: &str, body: &str) -> String {
     fill!(
-        "use /std/{Nat, Vec, Io}\npub let item(x: Nat, y: Nat, z: Nat, g: (@w: Nat, v: Vec(Nat, ${pattern})) -> Vec(Nat, w), v: Vec(Nat, ${actual})) -> {} =>\n    let r = g(v);\n    ${body};\nIo/pure(())",
+        "use /std/{Nat, List, Io}\npub let item(x: Nat, y: Nat, z: Nat, g: (@w: Nat, v: List/Sized(Nat, ${pattern})) -> List/Sized(Nat, w), v: List/Sized(Nat, ${actual})) -> {} =>\n    let r = g(v);\n    ${body};\nIo/pure(())",
         pattern,
         actual,
         body
@@ -1768,7 +1768,7 @@ fn a_metavariable_an_equation_is_linear_in_is_solved_however_the_equation_is_wri
         let asked = linear_in(pattern, actual, "let t: ? = r; ()");
         let report = typecheck(&asked).expect_err("a program holding a goal never compiles");
         assert!(
-            report.contains(&format!("r : Vec(Nat, {solution})")),
+            report.contains(&format!("r : List/Sized(Nat, {solution})")),
             "{asked}\nsolved, but not to `{solution}`:\n{report}"
         );
     }

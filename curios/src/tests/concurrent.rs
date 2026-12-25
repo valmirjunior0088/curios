@@ -116,13 +116,13 @@ fn a_scope_inside_a_child_of_another_composes() {
 fn all_answers_in_the_order_of_its_actions() {
     assert_eq!(
         run(r#"
-        use /std/{Str, Nat, Io, Vec}
+        use /std/{Str, Nat, Io, List}
         let program() -> Io({}) =>
             let rs = Io/all([
                 Io/bind(/std/print("a;"), (_) => Io/pure(1)),
                 Io/bind(/std/print("b;"), (_) => Io/pure(2))
             ])!;
-            /std/print(Nat/to_str(Nat/add(Vec/get(rs, 0), Vec/get(rs, 1))));
+            /std/print(Nat/to_str(Nat/add(List/Sized/get(rs, 0), List/Sized/get(rs, 1))));
         program()
         "#),
         b"a;b;3"

@@ -70,15 +70,15 @@ fn parked_constraints_still_reject_the_unsolvable() {
     error(source);
 }
 
-// A form checked against a `match` waits where the `match` is stuck: on its head, an operation on a metavariable as much as the metavariable itself, since a solution of either may fold it. `take`'s lambda is checked before `Vec/nil()` pins `n`, against `match ? + ? | …`, and waits for it as `bare`'s does against `match ? | …`.
+// A form checked against a `match` waits where the `match` is stuck: on its head, an operation on a metavariable as much as the metavariable itself, since a solution of either may fold it. `take`'s lambda is checked before `List/Sized/nil()` pins `n`, against `match ? + ? | …`, and waits for it as `bare`'s does against `match ? | …`.
 #[test]
 fn a_lambda_waits_on_a_match_stuck_on_an_operation_of_a_metavariable() {
     let source = r#"
-        use /std/{Nat, Vec}
-        let take(@n: Nat, _: match n + n | 0 => (Nat) -> Nat | _ => Nat end, _: Vec(Nat, n)) -> Nat => 0;
-        let bare(@n: Nat, _: match n | 0 => (Nat) -> Nat | _ => Nat end, _: Vec(Nat, n)) -> Nat => 0;
-        pub let taken: Nat = take((x) => x, Vec/nil());
-        pub let bared: Nat = bare((x) => x, Vec/nil());
+        use /std/{Nat, List}
+        let take(@n: Nat, _: match n + n | 0 => (Nat) -> Nat | _ => Nat end, _: List/Sized(Nat, n)) -> Nat => 0;
+        let bare(@n: Nat, _: match n | 0 => (Nat) -> Nat | _ => Nat end, _: List/Sized(Nat, n)) -> Nat => 0;
+        pub let taken: Nat = take((x) => x, List/Sized/nil());
+        pub let bared: Nat = bare((x) => x, List/Sized/nil());
         /std/print("parked")
         "#;
 

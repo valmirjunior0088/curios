@@ -79,10 +79,6 @@ pub use Str/{let Str}
 pub mod List
 pub use List/{let List}
 
---- A list that carries its length in its type.
-pub mod Vec
-pub use Vec/{let Vec}
-
 --- A value that may be absent, with `IsSome` as the decided proposition that says which.
 pub mod Option
 pub use Option/{let Option}

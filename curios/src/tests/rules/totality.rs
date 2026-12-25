@@ -178,10 +178,10 @@ fn a_recursion_written_inline_under_a_carrier_is_still_partial() {
 fn a_type_holding_a_loop_it_writes_is_refused() {
     control(
         r#"
-        use /std/{Nat, Vec}
+        use /std/{Nat, List}
         let Sized(n : Nat) -> Type =>
             let spin(k : Nat) -> Nat => k;
-            Vec(Nat, spin(n));
+            List/Sized(Nat, spin(n));
         /std/print("ok")
         "#,
         b"ok",

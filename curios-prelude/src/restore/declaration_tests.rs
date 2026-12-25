@@ -118,7 +118,6 @@ const PURITY: &[(&str, Purity)] = &[
     ("Char", Purity::Pure),
     ("Str", Purity::Pure),
     ("List", Purity::Pure),
-    ("Vec", Purity::Pure),
     ("Option", Purity::Pure),
     ("Result", Purity::Pure),
     ("State", Purity::Pure),

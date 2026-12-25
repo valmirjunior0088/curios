@@ -18,45 +18,45 @@ Curios is a dependently typed programming language that compiles to WebAssembly.
 
 ## A taste
 
-Here is the standard library's vector, which carries its own length around in its type:
+Here is the standard library's `List/Sized`, a list which carries its own length around in its type:
 
 ```crs
 pub let Counted(@T: Type, l: List(T), n: Nat) -> Prop =>
     Holds(List/length(l) == n);
 
-pub struct Vec(T: Type, n: Nat): pub Type {
+pub struct Sized(T: Type, n: Nat): pub Type {
     list: List(T),
     @counted: Counted(list, n),
 }
 ```
 
-That length is not a comment, and nobody has to remember to check it. Try telling the compiler that an empty vector holds one element, in `vector.crs`:
+That length is not a comment, and nobody has to remember to check it. Try telling the compiler that an empty list holds one element, in `sized.crs`:
 
 ```crs
-use /std/{Nat, Vec}
+use /std/{Nat, List}
 
-pub let empty: Vec(Nat, 0) =
-    Vec/nil();
+pub let empty: List/Sized(Nat, 0) =
+    List/Sized/nil();
 
-pub let single: Vec(Nat, 1) =
+pub let single: List/Sized(Nat, 1) =
     empty;
 ```
 
-Then ask what it makes of that, with `curios check vector.crs`:
+Then ask what it makes of that, with `curios check sized.crs`:
 
 ```text
 type mismatch
-│  inferred: `Vec(Nat, 0)`
-│  expected: `Vec(Nat, 1)`
+│  inferred: `List/Sized(Nat, 0)`
+│  expected: `List/Sized(Nat, 1)`
 │  `0` and `1` differ
 │
 │  7 │     empty;
 │    │     ^^^^^
 │
-└─ [error] vector.crs:7:5
+└─ [error] sized.crs:7:5
 ```
 
-`Vec(Nat, 0)` and `Vec(Nat, 1)` are simply different types, so the off-by-one never reaches the generated program — there is nothing to test for, because there is nothing to run. And the `counted` field that made that work does its thinking at compile time and then goes home: a proof weighs nothing, so a `Vec` in the WebAssembly is exactly the list.
+`List/Sized(Nat, 0)` and `List/Sized(Nat, 1)` are simply different types, so the off-by-one never reaches the generated program — there is nothing to test for, because there is nothing to run. And the `counted` field that made that work does its thinking at compile time and then goes home: a proof weighs nothing, so a `List/Sized` in the WebAssembly is exactly the list.
 
 ## What you get
 

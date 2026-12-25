@@ -107,9 +107,9 @@ fn a_type_that_does_not_terminate_is_placed_at_its_name() {
 #[test]
 fn a_type_holding_a_loop_it_writes_is_placed_at_the_declarations_name() {
     let source = r#"
-        use /std/{Nat, Vec}
+        use /std/{Nat, List}
 
-        let take(x: Nat, y: Vec(Nat, ((u: {}) => let spin(k: Nat) -> Nat => spin(k); spin(x))(()))) -> Nat => x;
+        let take(x: Nat, y: List/Sized(Nat, ((u: {}) => let spin(k: Nat) -> Nat => spin(k); spin(x))(()))) -> Nat => x;
 
         /std/print("x")
     "#;

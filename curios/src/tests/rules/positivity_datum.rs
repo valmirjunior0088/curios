@@ -27,23 +27,23 @@ fn a_list_beside_a_proof_of_its_length_is_strict_in_its_element() {
     );
 }
 
-// `/std/Vec` is `Box` with its count a parameter, so a family holds a vector of itself. The control holds a vector of its refutations.
+// `/std/List/Sized` is `Box` with its count a parameter, so a family holds a vector of itself. The control holds a vector of its refutations.
 #[test]
 fn a_family_holds_a_vector_of_itself() {
     control(
         r#"
-        use /std/{Nat, Vec}
+        use /std/{Nat, List}
 
         induct Rose: pub Type
         | tip()
-        | node(k: Nat, kids: Vec(Rose, k))
+        | node(k: Nat, kids: List/Sized(Rose, k))
         end
 
         /std/print("rose")
         "#,
         b"rose",
     )
-    .refused(&[("kids: Vec(Rose, k)", "kids: Vec((Rose) -> Nat, k)")])
+    .refused(&[("kids: List/Sized(Rose, k)", "kids: List/Sized((Rose) -> Nat, k)")])
     .by_elaborator_in(
         "/Rose",
         |error| matches!(error, Error::NotStrictlyPositive { name, .. } if *name == global("/Rose")),

@@ -647,15 +647,15 @@ fn a_proof_scrutinee_naming_a_loop_is_refused_by_name_and_not_by_the_budget() {
 #[test]
 fn a_type_naming_a_loop_it_never_applies_is_accepted() {
     let preamble = r#"
-        use /std/{Nat, List, Io, Vec}
+        use /std/{Nat, List, Io}
 
         let spin(n: Nat) -> Io(Nat) => Io/bind(Io/yield(), (()) => spin(n));
     "#;
     for program in [
         r#"
-        let take(v: Vec(Io(Nat), List/length(List/map([1, 2, 3], spin)))) -> Nat => Vec/length(v);
+        let take(v: List/Sized(Io(Nat), List/length(List/map([1, 2, 3], spin)))) -> Nat => List/length(v.list);
 
-        /std/print(Nat/to_str(take(Vec/of_list(List/map([1, 2, 3], spin)))))
+        /std/print(Nat/to_str(take(List/Sized/of_list(List/map([1, 2, 3], spin)))))
         "#,
         r#"
         concept Joint(T: Type): Type {
@@ -678,20 +678,20 @@ fn a_type_naming_a_loop_it_never_applies_is_accepted() {
         main()
         "#,
         r#"
-        let all_counted(@A: Type, actions: List(Io(A))) -> Io(Vec(A, List/length(actions))) =>
+        let all_counted(@A: Type, actions: List(Io(A))) -> Io(List/Sized(A, List/length(actions))) =>
             match actions
-            | [] => Io/pure(Vec/nil())
+            | [] => Io/pure(List/Sized/nil())
             | [a, ..more] =>
                 let x = a!;
                 let rest = all_counted(more)!;
-                Io/pure(Vec/cons(x, rest))
+                Io/pure(List/Sized/cons(x, rest))
             end;
 
-        let counted() -> Nat => Vec/length(Vec/of_list(List/map([1, 2, 3], spin)));
+        let counted() -> Nat => List/length(List/Sized/of_list(List/map([1, 2, 3], spin)).list);
 
         let main() -> Io(Nat) =>
             let answers = all_counted(List/map([4, 5, 6], (n: Nat) => Io/pure(n)))!;
-            Io/pure(Vec/length(answers) + counted());
+            Io/pure(List/length(answers.list) + counted());
 
         /std/print(Nat/to_str(main()!))
         "#,

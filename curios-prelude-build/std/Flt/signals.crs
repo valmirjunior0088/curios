@@ -1,4 +1,5 @@
-use /std/{Flt, Nat, Int, Bool, List, Vec}
+use /std/{Flt, Nat, Int, Bool, List}
+use /std/List/{Sized}
 use /std/Flt/{Rounding, Exceptions, rounded, exact, reduction}
 use /std/Flt/internal/{Dyadic}
 use /std/Bool/{True}
@@ -195,19 +196,19 @@ let scaled(
     end;
 
 --- Both vectors' elements, `p`'s first.
-let both(@n: Nat, p: Vec(Flt, n), q: Vec(Flt, n)) -> List(Flt) =>
+let both(@n: Nat, p: Sized(Flt, n), q: Sized(Flt, n)) -> List(Flt) =>
     [..p.list, ..q.list];
 
 --- The pairs of two vectors' elements.
-let pairs(@n: Nat, p: Vec(Flt, n), q: Vec(Flt, n)) -> List({Flt, Flt}) =>
-    Vec/zip(p, q).list;
+let pairs(@n: Nat, p: Sized(Flt, n), q: Sized(Flt, n)) -> List({Flt, Flt}) =>
+    Sized/zip(p, q).list;
 
 --- What `rounded/sum(r, p)` raises.
 pub let sum(r: Rounding, p: List(Flt)) -> Exceptions =>
     summed(r, p, List/map(p, reduction/of), rounded/sum(r, p));
 
 --- What `rounded/dot(r, p, q)` raises: an infinity times a zero is invalid.
-pub let dot(r: Rounding, @n: Nat, p: Vec(Flt, n), q: Vec(Flt, n)) -> Exceptions =>
+pub let dot(r: Rounding, @n: Nat, p: Sized(Flt, n), q: Sized(Flt, n)) -> Exceptions =>
     summed(
         r,
         both(p, q),
@@ -227,7 +228,7 @@ pub let scaled_prod(r: Rounding, p: List(Flt)) -> Exceptions =>
     scaled(r, p, List/map(p, reduction/of), rounded/scaled_prod(r, p));
 
 --- What `rounded/scaled_prod_sum(r, p, q)` raises: the infinities of both signs in one factor are invalid.
-pub let scaled_prod_sum(r: Rounding, @n: Nat, p: Vec(Flt, n), q: Vec(Flt, n)) -> Exceptions =>
+pub let scaled_prod_sum(r: Rounding, @n: Nat, p: Sized(Flt, n), q: Sized(Flt, n)) -> Exceptions =>
     scaled(
         r,
         both(p, q),
@@ -235,7 +236,7 @@ pub let scaled_prod_sum(r: Rounding, @n: Nat, p: Vec(Flt, n), q: Vec(Flt, n)) ->
         rounded/scaled_prod_sum(r, p, q));
 
 --- What `rounded/scaled_prod_diff(r, p, q)` raises: an infinity less itself in one factor is invalid.
-pub let scaled_prod_diff(r: Rounding, @n: Nat, p: Vec(Flt, n), q: Vec(Flt, n)) -> Exceptions =>
+pub let scaled_prod_diff(r: Rounding, @n: Nat, p: Sized(Flt, n), q: Sized(Flt, n)) -> Exceptions =>
     scaled(
         r,
         both(p, q),

@@ -37,22 +37,22 @@ fn disambiguates_shadowed_binders() {
     assert!(!error.contains('#'), "fresh-name suffix leaked: {error}");
 }
 
-// Globals print under their shortest in-scope spelling, not their fully qualified canonical path (axis (b)): `Vec` and `Nat`, never `std/Vec/Vec` or `sys/Nat`.
+// Globals print under their shortest in-scope spelling, not their fully qualified canonical path (axis (b)): `List/Sized` and `Nat`, never `std/List/Sized/Sized` or `sys/Nat`.
 #[test]
 fn shortens_global_names() {
     let source = r#"
-        use /std/{Nat, Vec}
-        let bad(n : Nat, v : Vec(Nat, n)) -> Nat => v;
+        use /std/{Nat, List}
+        let bad(n : Nat, v : List/Sized(Nat, n)) -> Nat => v;
         bad
         "#;
 
     let error = error(source);
     assert!(
-        error.contains("inferred: `Vec(Nat, n)`"),
+        error.contains("inferred: `List/Sized(Nat, n)`"),
         "globals not shortened: {error}"
     );
     assert!(
-        !error.contains("std/Vec"),
+        !error.contains("std/List"),
         "qualified inductive path leaked: {error}"
     );
     assert!(
@@ -65,14 +65,15 @@ fn shortens_global_names() {
 #[test]
 fn writes_witness_dispatch_in_index_as_its_operator() {
     let source = r#"
-        use /std/{Nat, Vec}
-        let bad(@n : Nat) -> Vec(Nat, n) => Vec/cons(0, Vec/nil());
+        use /std/{Nat, List}
+        let bad(@n : Nat) -> List/Sized(Nat, n) => List/Sized/cons(0, List/Sized/nil());
         bad
         "#;
 
     let error = error(source);
     assert!(
-        error.contains("inferred: `Vec(Nat, 0 + 1)`") && error.contains("`1` and `n` differ"),
+        error.contains("inferred: `List/Sized(Nat, 0 + 1)`")
+            && error.contains("`1` and `n` differ"),
         "witness dispatch not written as its operator: {error}"
     );
     assert!(
@@ -85,15 +86,15 @@ fn writes_witness_dispatch_in_index_as_its_operator() {
 #[test]
 fn spells_index_arithmetic_infix() {
     let source = r#"
-        use /std/{Nat, Vec}
-        let bad(@n : Nat, @m : Nat, v : Vec(Nat, n), w : Vec(Nat, m)) -> Vec(Nat, n) =>
-            Vec/cons(0, Vec/append(v, w));
+        use /std/{Nat, List}
+        let bad(@n : Nat, @m : Nat, v : List/Sized(Nat, n), w : List/Sized(Nat, m)) -> List/Sized(Nat, n) =>
+            List/Sized/cons(0, List/Sized/append(v, w));
         bad
         "#;
 
     let error = error(source);
     assert!(
-        error.contains("inferred: `Vec(Nat, n + m + 1)`"),
+        error.contains("inferred: `List/Sized(Nat, n + m + 1)`"),
         "index arithmetic not spelled infix: {error}"
     );
 }
@@ -165,9 +166,9 @@ fn keeps_the_call_of_a_method_whose_unfolding_stalls() {
 #[test]
 fn collapses_witness_dispatch_in_an_evaluated_index() {
     let source = r#"
-        use /std/{Nat, Vec}
+        use /std/{Nat, List}
         induct Unsized: (Type) -> pub Prop end
-        let Sized() -> Prop => Unsized(Vec(Nat, 0 + 1));
+        let Sized() -> Prop => Unsized(List/Sized(Nat, 0 + 1));
         let sized(n: Nat, @_: Sized()) -> Nat => n;
         let bad(n: Nat) -> Nat => sized(n);
         bad
@@ -175,7 +176,7 @@ fn collapses_witness_dispatch_in_an_evaluated_index() {
 
     let error = error(source);
     assert!(
-        error.contains("which reduces to `Unsized(Vec(Nat, 1))`"),
+        error.contains("which reduces to `Unsized(List/Sized(Nat, 1))`"),
         "witness dispatch not collapsed to its value: {error}"
     );
     assert!(

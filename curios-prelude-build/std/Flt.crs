@@ -46,8 +46,9 @@ mod grammar
 use grammar/{of_decimal_in, try_of_str_in, try_of_hex_str_in}
 
 use /std/{Nat, Byte, Int, Str, Char, Bool, Option, Bytes, List, Ordering, Show, Spell, Fmt, Hash,
-    Vec, Eq, prove}
+    Eq, prove}
 use /std/ops/{Add, Sub, Mul, Div, Rem, Eql, Cmp}
+use /std/List/{Sized}
 use /std/Bool/{True, Holds}
 
 --- That `b` is eight bytes long, decided.
@@ -185,7 +186,7 @@ pub let sum(p: List(Flt)) -> Flt =>
     rounded/sum(Rounding/ties_to_even(), p);
 
 --- IEEE's `dot` (§9.4), rounded ties to even.
-pub let dot(@n: Nat, p: Vec(Flt, n), q: Vec(Flt, n)) -> Flt =>
+pub let dot(@n: Nat, p: Sized(Flt, n), q: Sized(Flt, n)) -> Flt =>
     rounded/dot(Rounding/ties_to_even(), p, q);
 
 --- IEEE's `sumSquare` (§9.4), rounded ties to even.
@@ -201,11 +202,11 @@ pub let scaled_prod(p: List(Flt)) -> {Flt, Int} =>
     rounded/scaled_prod(Rounding/ties_to_even(), p);
 
 --- IEEE's `scaledProdSum` (§9.4), rounded ties to even.
-pub let scaled_prod_sum(@n: Nat, p: Vec(Flt, n), q: Vec(Flt, n)) -> {Flt, Int} =>
+pub let scaled_prod_sum(@n: Nat, p: Sized(Flt, n), q: Sized(Flt, n)) -> {Flt, Int} =>
     rounded/scaled_prod_sum(Rounding/ties_to_even(), p, q);
 
 --- IEEE's `scaledProdDiff` (§9.4), rounded ties to even.
-pub let scaled_prod_diff(@n: Nat, p: Vec(Flt, n), q: Vec(Flt, n)) -> {Flt, Int} =>
+pub let scaled_prod_diff(@n: Nat, p: Sized(Flt, n), q: Sized(Flt, n)) -> {Flt, Int} =>
     rounded/scaled_prod_diff(Rounding/ties_to_even(), p, q);
 
 --- The pair §9.5's augmented operations answer for a nonzero exact value `v`: `a`, `v` rounded ties toward zero, and `b`, what `a` leaves of `v` rounded the same way, which is exact unless it underflows. An `a` that overflows answers itself twice, and a zero `b` takes `a`'s sign.

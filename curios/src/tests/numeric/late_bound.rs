@@ -25,11 +25,11 @@ fn a_bound_whose_subject_a_later_argument_pins_discharges() {
 fn a_bound_whose_subject_the_expected_type_pins_discharges() {
     assert_eq!(
         run(r#"
-        use /std/{Nat, Vec}
+        use /std/{Nat, List}
         use /std/Bool/{Holds}
-        let mk(@n: Nat, @_ok: Holds(n < 10)) -> Vec(Nat, n) => Vec/replicate(n, 0);
-        let v: Vec(Nat, 3) = mk();
-        /std/print(Nat/to_str(Vec/length(v)))
+        let mk(@n: Nat, @_ok: Holds(n < 10)) -> List/Sized(Nat, n) => List/Sized/replicate(n, 0);
+        let v: List/Sized(Nat, 3) = mk();
+        /std/print(Nat/to_str(List/length(v.list)))
         "#),
         b"3"
     );

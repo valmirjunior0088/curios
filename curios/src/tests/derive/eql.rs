@@ -76,14 +76,14 @@ fn proofs_take_no_part_in_equality() {
 fn a_payload_two_values_read_at_two_types_is_refused_by_name() {
     let refused = |declared: &str, witness: &str| {
         error(&format!(
-            "use /std/{{Nat, Vec, Hash, print}}
+            "use /std/{{Nat, List, Hash, print}}
             use /std/ops/{{Eql, Ord}}
             {declared}
             {witness} {{ .. }}
             print(\"unreachable\")"
         ))
     };
-    let sized = "struct Sized: pub Type { len: Nat, data: Vec(Nat, len) }";
+    let sized = "struct Sized: pub Type { len: Nat, data: List/Sized(Nat, len) }";
     let reports = [
         ("Eql", "satisfy Eql(Sized)"),
         ("Ord", "satisfy Ord(Sized)"),
@@ -108,7 +108,7 @@ fn a_payload_two_values_read_at_two_types_is_refused_by_name() {
     );
 
     let report = refused(
-        "induct Packed: pub Type | pack(len: Nat, data: Vec(Nat, len)) end",
+        "induct Packed: pub Type | pack(len: Nat, data: List/Sized(Nat, len)) end",
         "satisfy Eql(Packed)",
     );
     assert!(
@@ -120,7 +120,7 @@ fn a_payload_two_values_read_at_two_types_is_refused_by_name() {
 
     let report = refused(
         "induct Squared: (size: Nat) -> pub Type
-        | squared(n: Nat, data: Vec(Nat, n)): (n * n)
+        | squared(n: Nat, data: List/Sized(Nat, n)): (n * n)
         end",
         "satisfy (@n: Nat) -> Eql(Squared(n))",
     );
@@ -136,13 +136,13 @@ fn a_payload_two_values_read_at_two_types_is_refused_by_name() {
 #[test]
 fn a_payload_two_values_read_at_one_type_is_compared() {
     let source = r#"
-        use /std/{Nat, Bool, Str, Vec, print}
+        use /std/{Nat, Bool, Str, List, print}
         use /std/ops/{Eql}
         induct Fixed: (size: Nat) -> pub Type
-        | fixed(n: Nat, data: Vec(Nat, n)): (n)
+        | fixed(n: Nat, data: List/Sized(Nat, n)): (n)
         end
         induct Beside: (size: Nat) -> pub Type
-        | beside(@n: Nat, label: Nat, data: Vec(Nat, n)): (n + 1)
+        | beside(@n: Nat, label: Nat, data: List/Sized(Nat, n)): (n + 1)
         end
         let ignoring(_: Nat) -> Type => Nat;
         struct Named: pub Type { len: Nat, count: ignoring(len) }

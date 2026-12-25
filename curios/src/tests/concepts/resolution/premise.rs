@@ -196,17 +196,17 @@ fn a_head_written_through_a_definition_is_weighed_as_it_reduces() {
 #[test]
 fn a_call_over_a_witnesss_parameter_is_refused_in_a_premise() {
     let source = r#"
-        use /std/{Nat, List, Vec}
+        use /std/{Nat, List}
         concept Grows(A: Type): Type { size(A) -> Nat }
         let twice(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => twice(k) + 2 end;
-        satisfy (@n: Nat, use Grows(Vec(Nat, twice(n)))) -> Grows(List(Vec(Nat, n))) { size = (_) => 1 }
+        satisfy (@n: Nat, use Grows(List/Sized(Nat, twice(n)))) -> Grows(List(List/Sized(Nat, n))) { size = (_) => 1 }
         /std/print("unreached")
         "#;
 
     let message = error(source);
     assert!(
         message.contains("unweighed premise")
-            && message.contains("premise: `Grows(Vec(Nat, twice(n)))`"),
+            && message.contains("premise: `Grows(List/Sized(Nat, twice(n)))`"),
         "expected the premise unweighed, got: {message}"
     );
 }
@@ -217,10 +217,10 @@ fn a_head_at_a_successor_is_a_witness_of_what_is_past_zero() {
     let first = |length: &str| {
         fill!(
             r#"
-            use /std/{Nat, Vec, Show, Str, print}
+            use /std/{Nat, List, Show, Str, print}
             concept First(V: Type): Type { told(V) -> Str }
-            satisfy (@A: Type, @n: Nat, use Show(A)) -> First(Vec(A, n + 1)) { told = (_) => "some" }
-            let asked(v: Vec(Nat, ${length})) -> Str => First/told(v);
+            satisfy (@A: Type, @n: Nat, use Show(A)) -> First(List/Sized(A, n + 1)) { told = (_) => "some" }
+            let asked(v: List/Sized(Nat, ${length})) -> Str => First/told(v);
             print("read")
             "#,
             length,
@@ -239,11 +239,11 @@ fn a_head_at_a_successor_is_a_witness_of_what_is_past_zero() {
 #[test]
 fn a_successor_in_a_head_weighs_the_least_it_comes_to() {
     let source = r#"
-        use /std/{Nat, Vec, List}
+        use /std/{Nat, List}
         concept Grows(A: Type): Type { size(A) -> Nat }
         struct Three(X: Type, Y: Type, Z: Type): Type { x: X, y: Y, z: Z }
-        satisfy (@n: Nat, @m: Nat, @B: Type, use Grows(Three(Vec(Nat, 9), Vec(Nat, 9), List(B))))
-            -> Grows(Three(Vec(Nat, n + 1), Vec(Nat, m + 1), B)) { size = (_) => 1 }
+        satisfy (@n: Nat, @m: Nat, @B: Type, use Grows(Three(List/Sized(Nat, 9), List/Sized(Nat, 9), List(B))))
+            -> Grows(Three(List/Sized(Nat, n + 1), List/Sized(Nat, m + 1), B)) { size = (_) => 1 }
         /std/print("unreached")
         "#;
 
