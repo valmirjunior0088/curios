@@ -2232,6 +2232,31 @@ pub fn contradicted_guard(context: &mut Context, arm: &HeldFrames) -> Option<Dea
     None
 }
 
+/// Why no value takes an arm whose guards cannot all be what their arms assume: the innermost guard in force that the others decide otherwise, read with its own equation withheld and every other in view, with the case they give it. No checker leaves an arm out for it, each answering a guard by the innermost equation that speaks of it, so it is said beside a bound given up and excuses nothing, where [`contradicted_guard`] excuses an arm elaboration built.
+pub fn overruled_guard(context: &mut Context) -> Option<DeadArm> {
+    let height = context.scrutinee_height();
+    let guards = context
+        .visible_scrutinee_entries()
+        .map(|(name, entry)| (name, entry.original.clone(), entry.value.clone()))
+        .collect::<Vec<_>>();
+    for (name, guard, asked) in guards {
+        let spelled = context.certifier_spelling(&guard);
+        let otherwise =
+            context.with_equation_withheld(height, name.depth(), name.equation(), |context| {
+                let case = reduce_with(context, &spelled).ok()?;
+
+                another_case(context, &case, &asked, &[])
+                    .ok()?
+                    .then_some(case)
+            });
+        if let Some(case) = otherwise {
+            return Some(never_asked(context, Whose::Around, &guard, case, &asked));
+        }
+    }
+
+    None
+}
+
 /// The spellings a scrutinee that is no variable is met by, each with the term it was registered from: as written, and resolved through a concept dispatch where it has one.
 fn scrutinee_spellings(context: &mut Context, head: &Term) -> Result<Vec<(Term, Term)>, Error> {
     // Registered on the *cheap* key: the scrutinee as written, with its solved metavariables materialized. Reducing it here would make a guard cost its operand's evaluation before any use of the fact — see `key_spelling`. An occurrence this spelling does not meet is met at the stuck form reduction leaves it as, against the entry's reduced spelling (`reduce`'s `refined_reduct`), which is settled when a probe first needs it rather than at every site that records one.

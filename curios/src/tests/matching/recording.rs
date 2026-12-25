@@ -177,6 +177,54 @@ fn an_error_in_an_arm_that_contradicts_the_guard_around_it_says_so() {
     }
 }
 
+/// A bound given up in an arm whose guards contradict each other says so, though no case of the arm's rules it out: the guard the others decide otherwise is named. A proof written from the two fails its check, which is no fault of the compiler's, so nothing is said of one. The control's guards agree, and its report says neither.
+#[test]
+fn a_bound_given_up_under_guards_that_contradict_each_other_says_so() {
+    let report = |body: &str| {
+        error(&fill!(
+            r#"
+        use /std/{Nat, Bool, print}
+        use /std/Bool/{True, Holds}
+
+        let both(n: Nat, m: Nat) -> Bool => (0 < n) && (0 < m);
+        let f(n: Nat, m: Nat) -> Nat => ${body};
+
+        print(Nat/to_str(f(1, 1)))
+        "#,
+            body
+        ))
+    };
+
+    for (body, said) in [
+        (
+            "match 1 < n | true => 0 | false => match 1 < n | true => let q: Holds(1 < n) = True/qed(); 10 / n | false => 0 end end",
+            "its guard `1 < n` is always `false`",
+        ),
+        (
+            "match both(n, m) | false => 0 | true => match 0 < n | true => 0 | false => 10 / m end end",
+            "in it the guard `both(n, m)` is always `false`",
+        ),
+    ] {
+        let report = report(body);
+
+        assert!(
+            report.contains("undischarged bound")
+                && report.contains(&format!("this arm is never taken\n│  {said}"))
+                && !report.contains("a proof was found")
+                && !report.contains("the compiler's fault"),
+            "expected the report to say the arm is dead and no more, got: {report}"
+        );
+    }
+
+    let control = report(
+        "match both(n, m) | false => 0 | true => match 0 < n | true => 10 / (m - 1) | false => 0 end end",
+    );
+    assert!(
+        control.contains("undischarged bound") && !control.contains("this arm is never taken"),
+        "expected the report of a bound in an arm a value takes, got: {control}"
+    );
+}
+
 /// An arm inside a dead one is not told a second time what only the arm around it contradicts.
 #[test]
 fn an_arm_inside_a_dead_one_says_it_once() {

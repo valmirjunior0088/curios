@@ -3,8 +3,9 @@ mod tests;
 
 use {
     super::{
-        BirthTelescope, Context, Error, GoalReport, ReaderScope, Suggestions, callee, goal_shown,
-        read_through_unnamed, reduces_to_false, settle_qualities, suggest_candidates, written,
+        BirthTelescope, Conclusion, Context, Error, GoalReport, ReaderScope, Suggestions, callee,
+        goal_shown, read_through_unnamed, reduces_to_false, settle_qualities, suggest_candidates,
+        written,
     },
     crate::Reported,
     curios_common::recurse,
@@ -256,6 +257,12 @@ impl<'a> Zonk<'a> {
                 // Spelled for the scope the hole was born in, as a goal report's terms are, so a concept method projected off a witness reads as the method's call rather than as the witness's minted name. A member at a proposition is the bound procedure's to fill and any other unification's, and each is refused under the procedure that left it open.
                 let callee = callee(self, &origin.callee);
                 let binder = origin.parameter.map(|name| name.as_str().to_string());
+                // Minted in an arm no value reaches — one its scrutinee's indices rule out, or one a guard says is never taken, which was asked where the bound was given up — the hole is one no value reaches, which the report says beside it: the arm closed before this walk.
+                let dead = entry.frames().dead_arm().or(entry.dead_arm());
+                // The guards there may contradict each other, and a proof written from them then fails its check for that and by no fault of the compiler's, which is all its refusal would say.
+                let refusal = entry.refusal().filter(|refusal| {
+                    dead.is_none() || !matches!(refusal.conclusion(), Conclusion::Rejected(_))
+                });
                 let unsolved = match entry.proposition() {
                     true => Error::undischarged_bound(
                         callee,
@@ -265,12 +272,11 @@ impl<'a> Zonk<'a> {
                         entry
                             .reduct()
                             .is_some_and(|reduct| reduces_to_false(self.context, reduct)),
-                        entry.refusal().cloned(),
+                        refusal.cloned(),
                     ),
                     false => Error::uninferred_implicit(callee, binder, bound),
                 };
-                // Minted in an arm no value reaches — one its scrutinee's indices rule out, or one a guard says is never taken, which was asked where the bound was given up — the hole is one no value reaches, which the report says beside it: the arm closed before this walk.
-                let unsolved = match entry.frames().dead_arm().or(entry.dead_arm()) {
+                let unsolved = match dead {
                     Some(dead) => unsolved.in_dead_arm(dead),
                     None => unsolved,
                 };
