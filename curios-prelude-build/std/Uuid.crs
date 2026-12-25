@@ -1,7 +1,7 @@
 mod tests
 
-use /std/{Nat, Int, Byte, Bytes, Bool, Char, Option, List, Str, Eq, Ordering, Hash, Show, Spell,
-    Fmt, Io, rand, prove}
+use /std/{Nat, Int, Byte, Bytes, Bool, Char, Option, List, Str, Eq, Hash, Show, Spell, Fmt, Io,
+    rand, prove}
 use /std/ops/{Cmp, Ord, Eql}
 use /std/Bytes/{Sized}
 use /std/time/{Timestamp}
@@ -10,18 +10,16 @@ use /std/Bool/{Holds}
 --- A universally unique identifier (RFC 9562): sixteen bytes, laid out as the RFC lays them out, of any version and variant.
 pub struct Uuid: pub Type {
     --- The bytes, in the RFC's order.
-    bytes: Bytes,
-    --- That there are sixteen.
-    @sixteen: Holds(Bytes/length(bytes) == 16),
+    sixteen: Sized(16),
 }
 
 --- The UUID the sixteen bytes `b` spell, in the order RFC 9562 lays them out: any sixteen bytes, of any version and variant, as a UUID read off a wire or out of a store is. Their count is decided where `b` is written, so a literal needs nothing more.
 pub let of_bytes(b: Bytes, @sixteen: Holds(Bytes/length(b) == 16)) -> Uuid =>
-    Uuid { bytes = b };
+    Uuid { sixteen = Sized { bytes = b } };
 
 --- The sixteen bytes, in the order RFC 9562 lays them out.
 pub let to_bytes(u: Uuid) -> Bytes =>
-    u.bytes;
+    u.sixteen.bytes;
 
 -- `byte` with its high bits `high` in place of its own, as many of them as `mask` clears: a version's nibble or a variant's two bits.
 let marked(byte: Byte, mask: Byte, high: Byte) -> Byte =>
@@ -29,25 +27,23 @@ let marked(byte: Byte, mask: Byte, high: Byte) -> Byte =>
 
 -- The sixteen bytes of `drawn` as a UUID of version `version`, its version's nibble and its variant's bits, `10`, set.
 let versioned(drawn: Sized(16), version: Byte) -> Uuid =>
-    Uuid {
-        bytes =
-            0x[
-                Bytes/get(drawn.bytes, 0),
-                Bytes/get(drawn.bytes, 1),
-                Bytes/get(drawn.bytes, 2),
-                Bytes/get(drawn.bytes, 3),
-                Bytes/get(drawn.bytes, 4),
-                Bytes/get(drawn.bytes, 5),
-                marked(Bytes/get(drawn.bytes, 6), 0x0F, version),
-                Bytes/get(drawn.bytes, 7),
-                marked(Bytes/get(drawn.bytes, 8), 0x3F, 0x80),
-                Bytes/get(drawn.bytes, 9),
-                Bytes/get(drawn.bytes, 10),
-                Bytes/get(drawn.bytes, 11),
-                Bytes/get(drawn.bytes, 12),
-                Bytes/get(drawn.bytes, 13),
-                Bytes/get(drawn.bytes, 14),
-                Bytes/get(drawn.bytes, 15)] };
+    of_bytes(0x[
+        Bytes/get(drawn.bytes, 0),
+        Bytes/get(drawn.bytes, 1),
+        Bytes/get(drawn.bytes, 2),
+        Bytes/get(drawn.bytes, 3),
+        Bytes/get(drawn.bytes, 4),
+        Bytes/get(drawn.bytes, 5),
+        marked(Bytes/get(drawn.bytes, 6), 0x0F, version),
+        Bytes/get(drawn.bytes, 7),
+        marked(Bytes/get(drawn.bytes, 8), 0x3F, 0x80),
+        Bytes/get(drawn.bytes, 9),
+        Bytes/get(drawn.bytes, 10),
+        Bytes/get(drawn.bytes, 11),
+        Bytes/get(drawn.bytes, 12),
+        Bytes/get(drawn.bytes, 13),
+        Bytes/get(drawn.bytes, 14),
+        Bytes/get(drawn.bytes, 15)]);
 
 --- A random UUID, version 4 (RFC 9562 §5.4): 122 random bits beside its version and variant.
 pub let random() -> Io(Uuid) =>
@@ -65,25 +61,23 @@ let at_time(nanos: Int, drawn: Sized(8)) -> Uuid =>
     let since = Int/to_nat(Int/max(nanos, +0));
     let millis = since / 1000000 % Nat/pow(2, 48);
     let fraction = since % 1000000 * 4096 / 1000000;
-    Uuid {
-        bytes =
-            0x[
-                byte_of(millis, 5),
-                byte_of(millis, 4),
-                byte_of(millis, 3),
-                byte_of(millis, 2),
-                byte_of(millis, 1),
-                byte_of(millis, 0),
-                marked(byte_of(fraction, 1), 0x0F, 0x70),
-                byte_of(fraction, 0),
-                marked(Bytes/get(drawn.bytes, 0), 0x3F, 0x80),
-                Bytes/get(drawn.bytes, 1),
-                Bytes/get(drawn.bytes, 2),
-                Bytes/get(drawn.bytes, 3),
-                Bytes/get(drawn.bytes, 4),
-                Bytes/get(drawn.bytes, 5),
-                Bytes/get(drawn.bytes, 6),
-                Bytes/get(drawn.bytes, 7)] };
+    of_bytes(0x[
+        byte_of(millis, 5),
+        byte_of(millis, 4),
+        byte_of(millis, 3),
+        byte_of(millis, 2),
+        byte_of(millis, 1),
+        byte_of(millis, 0),
+        marked(byte_of(fraction, 1), 0x0F, 0x70),
+        byte_of(fraction, 0),
+        marked(Bytes/get(drawn.bytes, 0), 0x3F, 0x80),
+        Bytes/get(drawn.bytes, 1),
+        Bytes/get(drawn.bytes, 2),
+        Bytes/get(drawn.bytes, 3),
+        Bytes/get(drawn.bytes, 4),
+        Bytes/get(drawn.bytes, 5),
+        Bytes/get(drawn.bytes, 6),
+        Bytes/get(drawn.bytes, 7)]);
 
 --- A UUID ordered by when it was made, version 7 (RFC 9562 §5.7): the milliseconds since 1970 in its first 48 bits, the fraction of the millisecond in the twelve after its version, read off the nanosecond clock as §6.2's third method reads it, and 62 random bits after its variant, so the UUIDs a program makes sort by when it made them to about a quarter of a microsecond, as far as the wall clock moves forward. A clock before 1970 is read as 1970.
 pub let now() -> Io(Uuid) =>
@@ -95,7 +89,7 @@ pub let now() -> Io(Uuid) =>
 pub let to_str(u: Uuid) -> Str =>
     let written =
         Bytes/fold(
-            u.bytes,
+            to_bytes(u),
             ("", 0),
             (byte, (text, i)) =>
                 let hyphen =
@@ -132,42 +126,28 @@ pub let try_of_str(s: Str) -> Option(Uuid) =>
     | false => Option/none()
     | true =>
         let b = try_of_digits(List/filter(chars, (c) => c != '-'))!;
-        match Bool/holds(Bytes/length(b) == 16)
-        | some(sixteen) => Option/some(Uuid { bytes = b, @sixteen = sixteen })
-        | none() => Option/none()
-        end
+        let sixteen = Sized/try_of_bytes(16, b)!;
+        Option/some(Uuid { sixteen = sixteen })
     end;
 
---- Two UUIDs of the same bytes are one UUID: the count of sixteen is a proof, and any two of it are one.
-pub let eq_of_bytes(a: Uuid, b: Uuid, p: Eq()(a.bytes, b.bytes)) -> Eq()(a, b) =>
-    let refl() = p;
-    Eq/refl();
-
 satisfy Eql(Uuid) {
-    eql(a, b) => a.bytes == b.bytes,
+    ..
 }
 
 satisfy Eql/Lawful(Uuid) {
-    eq(a, b, h) => eq_of_bytes(a, b, prove()),
-    refl(a) => Eql/Lawful/refl(a.bytes),
+    ..
 }
 
 satisfy Cmp(Uuid) {
-    lt(a, b) => Ordering/is_lt(Bytes/ord(a.bytes, b.bytes)),
-    le(a, b) => Ordering/is_le(Bytes/ord(a.bytes, b.bytes)),
+    ..
 }
-
 --- The order of their bytes, which is the order a version 7's were made in.
-satisfy Ord(Uuid) {
-    ord(a, b) => Bytes/ord(a.bytes, b.bytes),
+and Ord(Uuid) {
+    ..
 }
 
 satisfy Ord/Lawful(Uuid) {
-    flips(a, b) => Ord/Lawful/flips(a.bytes, b.bytes),
-    trans(a, b, c, p, q) => Ord/Lawful/trans(a.bytes, b.bytes, c.bytes, p, q),
-    eq(a, b, h) => eq_of_bytes(a, b, Ord/Lawful/eq(a.bytes, b.bytes, h)),
-    is_lt(_, _) => Eq/refl(),
-    is_le(_, _) => Eq/refl(),
+    ..
 }
 
 --- The sixteen bytes.
@@ -187,5 +167,5 @@ satisfy Show(Uuid) {
 
 --- As the call over its bytes that makes it: `Uuid/of_bytes(0x[145, 145, …])`.
 satisfy Spell(Uuid) {
-    spell(u) => Fmt/render("Uuid/of_bytes(#)")(u.bytes),
+    spell(u) => Fmt/render("Uuid/of_bytes(#)")(to_bytes(u)),
 }
